@@ -20,7 +20,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const AUDIT_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..');
-const FP_RE = /<!-- audit-fp:([0-9a-f]{12})(?: [^>]*)? -->/g;
+// Marker stored after every finding line. A trailing " refuted" marks a
+// candidate the verifier refuted: remembered so it is not re-raised.
+const FP_RE = /<!-- audit-fp:([0-9a-f]{12})( refuted)? -->/g;
 
 export const LABELS = {
   audit: { color: '5319e7', description: 'Found by the nightly audit agent' },
@@ -71,9 +73,17 @@ export function fingerprint(angle, file, title) {
   return createHash('sha256').update(`${angle}|${file}|${normTitle(title)}`).digest('hex').slice(0, 12);
 }
 
-/** One line of text, safe inside an issue body (no HTML comments, no newlines). */
+/**
+ * One line of text, safe inside an issue body: no HTML comments, no newlines,
+ * and no live @mentions (agent text must never ping anyone).
+ */
 export const oneLine = (s, max = 300) =>
-  String(s ?? '').replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  String(s ?? '')
+    .replace(/<!--|-->/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/@(?=[A-Za-z0-9])/g, '@\u200b')
+    .trim()
+    .slice(0, max);
 
 /**
  * Every finding the audit has filed before, from issue bodies. A finding is
@@ -88,6 +98,7 @@ export function extractKnown(issues) {
     for (const line of String(issue.body ?? '').split('\n')) {
       for (const m of line.matchAll(FP_RE)) {
         const fp = m[1];
+        const refuted = Boolean(m[2]);
         const text = oneLine(line.replace(FP_RE, '').replace(/^\s*[-*]\s*\[[ xX]\]\s*/, '- '), 240);
         // The owner's mark goes after the marker ("... <!-- audit-fp:x --> rejected: why"),
         // so a finding whose own title contains the word is not misread.
@@ -100,6 +111,7 @@ export function extractKnown(issues) {
           issue: prev?.issue ?? issue.number,
           state: prev?.state ?? String(issue.state).toLowerCase(),
           rejected: Boolean(prev?.rejected || rejected),
+          refuted: Boolean(prev?.refuted || refuted),
         });
       }
     }
@@ -120,11 +132,14 @@ export function previousCoverage(issues, angleId, limit = 8) {
   return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
 }
 
-export function knownListMarkdown(known, limit = 200) {
+/** Known findings for the prompts: every owner-rejected one, plus the newest others. */
+export function knownListMarkdown(known, limit = 300) {
   if (!known.length) return '_(none yet)_';
-  return known
-    .slice(-limit)
-    .map((k) => `- \`${k.fp}\`${k.rejected ? ' **REJECTED**' : ''} (#${k.issue}) ${k.text.replace(/^- /, '')}`)
+  const rejected = known.filter((k) => k.rejected);
+  const rest = known.filter((k) => !k.rejected);
+  const keep = [...rejected, ...rest.slice(-Math.max(0, limit - rejected.length))];
+  return keep
+    .map((k) => `- \`${k.fp}\`${k.rejected ? ' **REJECTED by owner**' : k.refuted ? ' **refuted earlier**' : ''} (#${k.issue}) ${k.text.replace(/^- /, '')}`)
     .join('\n');
 }
 
@@ -208,6 +223,7 @@ export function triage({ angle, candidates, verdicts, knownFps, max }) {
   const counts = { candidates: candidates.length, confirmed: 0, refuted: 0, duplicate: 0, unverified: 0, overCap: 0 };
   const survivors = [];
   const refuted = [];
+  const duplicates = [];
   const seen = new Set(knownFps);
   candidates.forEach((c, index) => {
     const v = byIndex.get(index);
@@ -223,6 +239,7 @@ export function triage({ angle, candidates, verdicts, knownFps, max }) {
     }
     if (v.verdict === 'duplicate' || seen.has(fp)) {
       counts.duplicate += 1;
+      duplicates.push({ ...c, fp, duplicateOf: seen.has(fp) ? fp : oneLine(v.duplicate_of, 40) || '?' });
       return;
     }
     if (survivors.length >= max) {
@@ -234,13 +251,18 @@ export function triage({ angle, candidates, verdicts, knownFps, max }) {
     const severity = c.severity === 'critical' && v.severity !== 'normal' ? 'critical' : 'normal';
     survivors.push({ ...c, severity, fp, proof: v.proof, reason: v.reason });
   });
-  return { survivors, refuted, counts };
+  return { survivors, refuted, duplicates, counts };
 }
 
 export function findingLine(f, { critIssue } = {}) {
   const sev = f.severity === 'critical' ? '🔴 **critical**' : '**normal**';
   const crit = critIssue ? ` → #${critIssue}` : '';
   return `- [ ] ${sev} · ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\` · lane: ${f.lane}${crit} <!-- audit-fp:${f.fp} -->`;
+}
+
+/** A refuted candidate: kept with a " refuted" marker so it is not raised again. */
+export function refutedLine(f) {
+  return `- ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\`: ${oneLine(f.reason, 400)} <!-- audit-fp:${f.fp} refuted -->`;
 }
 
 export function findingDetails(f) {
@@ -251,6 +273,37 @@ export function findingDetails(f) {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export const DIGEST_ITEM_RE = /^- \[[ xX]\] .*<!-- audit-fp:[0-9a-f]{12} -->/;
+
+/**
+ * Append tonight's survivors to a digest body. Up to `max` checklist items in
+ * total; the rest go into a collapsed block, still with their markers, so an
+ * overflowing finding is remembered and never re-filed.
+ */
+export function appendToDigest({ body, dayIso, angleTitle, survivors, refuted = [], critIssues = {}, max }) {
+  const current = body.split('\n').filter((l) => DIGEST_ITEM_RE.test(l)).length;
+  const room = Math.max(0, max - current);
+  const add = survivors.slice(0, room);
+  const overflow = survivors.slice(room);
+  if (!survivors.length && !refuted.length) return { body, added: 0, overflow: 0 };
+  const lines = [`\n### ${dayIso} · ${angleTitle}`];
+  for (const f of add) lines.push(findingLine(f, { critIssue: critIssues[f.fp] }), findingDetails(f));
+  if (overflow.length) {
+    lines.push(
+      '',
+      `<details><summary>${overflow.length} more (the digest is full at ${max} items)</summary>`,
+      '',
+      ...overflow.map((f) => `${findingLine(f, { critIssue: critIssues[f.fp] }).replace(/^- \[ \] /, '- ')}`),
+      '',
+      '</details>',
+    );
+  }
+  if (refuted.length) {
+    lines.push('', `<details><summary>${refuted.length} refuted by the verifier</summary>`, '', ...refuted.map(refutedLine), '', '</details>');
+  }
+  return { body: `${body.trimEnd()}\n${lines.join('\n')}\n`, added: add.length, overflow: overflow.length };
 }
 
 /** Parse the execution file the action writes: the last `result` message. */
@@ -317,7 +370,8 @@ function summary(md) {
 }
 
 function listAuditIssues() {
-  const json = gh(['issue', 'list', '--label', 'audit', '--state', 'all', '--limit', '500',
+  // High limit: gh paginates. Old fingerprints (and owner rejections) must not age out.
+  const json = gh(['issue', 'list', '--label', 'audit', '--state', 'all', '--limit', '5000',
     '--json', 'number,title,body,state,labels']);
   const issues = JSON.parse(json || '[]');
   // Test-run issues never count as "already filed" for real runs.
@@ -398,12 +452,19 @@ function cmdVerify() {
 function createIssue({ title, body, labels, assignee }) {
   const args = ['issue', 'create', '--title', title, '--body-file', '-'];
   for (const l of isTest() ? [...labels, 'audit-test'] : labels) args.push('--label', l);
-  if (assignee) args.push('--assignee', assignee);
-  const url = gh(args, body);
+  let url;
+  try {
+    url = gh(assignee ? [...args, '--assignee', assignee] : args, body);
+  } catch (e) {
+    if (!assignee) throw e;
+    // e.g. the owner is an org and cannot be assigned: file it unassigned.
+    console.warn(`::warning::could not assign ${assignee}; filing unassigned`);
+    url = gh(args, body);
+  }
   return Number(url.split('/').pop());
 }
 
-function upsertDigest({ cfg, day, angle, survivors, critIssues }) {
+function upsertDigest({ cfg, day, angle, survivors, refuted, critIssues }) {
   const title = `Audit digest – week ${String(day.isoWeek).padStart(2, '0')} (${day.isoYear})${isTest() ? ' [test]' : ''}`;
   const open = JSON.parse(gh(['issue', 'list', '--label', 'digest', '--state', 'open', '--limit', '50',
     '--json', 'number,title,body']));
@@ -416,24 +477,23 @@ function upsertDigest({ cfg, day, angle, survivors, critIssues }) {
     '- See `.github/audit/README.md`.',
     '',
   ].join('\n');
-  const body = issue?.body ?? header;
-  const current = (body.match(FP_RE) ?? []).length;
-  const room = Math.max(0, cfg.settings.digest_max_items - current);
-  const add = survivors.slice(0, room);
-  const skipped = survivors.length - add.length;
-  if (!add.length) return { number: issue?.number ?? null, added: 0, skipped };
-  const section = [
-    `\n### ${day.iso} · ${angle.title}`,
-    ...add.map((f) => `${findingLine(f, { critIssue: critIssues[f.fp] })}\n${findingDetails(f)}`),
-  ].join('\n');
-  const newBody = `${body.trimEnd()}\n${section}\n`;
+  const r = appendToDigest({
+    body: issue?.body ?? header,
+    dayIso: day.iso,
+    angleTitle: angle.title,
+    survivors,
+    refuted,
+    critIssues,
+    max: cfg.settings.digest_max_items,
+  });
+  const newBody = r.body;
   if (issue) {
     gh(['issue', 'edit', String(issue.number), '--body-file', '-'], newBody);
   } else {
     const assignee = cfg.settings.report === 'weekly' ? env('GITHUB_REPOSITORY_OWNER') || undefined : undefined;
     issue = { number: createIssue({ title, body: newBody, labels: ['audit', 'digest'], assignee }) };
   }
-  return { number: issue.number, added: add.length, skipped };
+  return { number: issue.number, added: r.added, skipped: r.overflow };
 }
 
 function cmdFile() {
@@ -448,7 +508,7 @@ function cmdFile() {
   const candidates = finder?.findings ?? [];
   const verifierRan = Array.isArray(verifier?.verdicts);
 
-  const { survivors, refuted, counts } = triage({
+  const { survivors, refuted, duplicates, counts } = triage({
     angle: angle.id,
     candidates,
     verdicts: verifierRan ? verifier.verdicts : [],
@@ -458,8 +518,20 @@ function cmdFile() {
 
   const owner = env('GITHUB_REPOSITORY_OWNER') || undefined;
   const critIssues = {};
+  // Every write is isolated: one failing gh call must never cost the report,
+  // which is the only signal that the run happened.
+  const errors = [];
+  const attempt = (what, fn, fallback) => {
+    try {
+      return fn();
+    } catch (e) {
+      errors.push(`${what}: ${oneLine(e.message, 300)}`);
+      console.error(`::error::${what} failed: ${e.message}`);
+      return fallback;
+    }
+  };
   for (const f of survivors.filter((x) => x.severity === 'critical')) {
-    critIssues[f.fp] = createIssue({
+    const n = attempt(`critical issue for ${f.fp}`, () => createIssue({
       title: `Audit (critical): ${oneLine(f.title, 120)}`,
       labels: ['audit', 'critical'],
       assignee: owner,
@@ -475,12 +547,17 @@ function cmdFile() {
         '',
         `Run: ${runUrl()}`,
       ].join('\n'),
-    });
+    }), null);
+    if (n) critIssues[f.fp] = n;
   }
 
-  const digest = survivors.length
-    ? upsertDigest({ cfg, day, angle, survivors, critIssues })
-    : { number: null, added: 0, skipped: 0 };
+  // In daily mode the report remembers refuted candidates; in weekly mode the
+  // digest has to, since there is no report issue.
+  const weekly = cfg.settings.report === 'weekly';
+  const noDigest = { number: null, added: 0, skipped: 0 };
+  const digest = survivors.length || (weekly && refuted.length)
+    ? attempt('weekly digest', () => upsertDigest({ cfg, day, angle, survivors, refuted: weekly ? refuted : [], critIssues }), noDigest)
+    : noDigest;
 
   const stats = [fmtStats('Finder', runStats(env('FINDER_EXEC'))), fmtStats('Verifier', runStats(env('VERIFIER_EXEC')))];
   const total = [runStats(env('FINDER_EXEC')), runStats(env('VERIFIER_EXEC'))]
@@ -502,27 +579,33 @@ function cmdFile() {
       : '\n0 findings tonight.',
     digest.number ? `\nAdded to the weekly digest #${digest.number}${digest.skipped ? ` (${digest.skipped} not added: digest is full)` : ''}.` : '',
     refuted.length
-      ? `\n<details><summary>Refuted by the verifier (${refuted.length})</summary>\n\n${refuted.map((f) => `- ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\`: ${oneLine(f.reason, 400)}`).join('\n')}\n\n</details>`
+      ? `\n<details><summary>Refuted by the verifier (${refuted.length})</summary>\n\n${refuted.map(refutedLine).join('\n')}\n\n</details>`
       : '',
+    duplicates.length
+      ? `\n<details><summary>Duplicates of earlier findings (${duplicates.length})</summary>\n\n${duplicates.map((f) => `- ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\` = \`${f.duplicateOf}\``).join('\n')}\n\n</details>`
+      : '',
+    errors.length ? `\n⚠️ **Some GitHub writes failed:**\n${errors.map((e) => `- ${e}`).join('\n')}` : '',
     `\n**Usage:** ${stats.join(' · ')} · **agent time ${total.toFixed(1)} min** (Claude subscription usage).`,
     `\nLog: ${runUrl()}`,
   ].filter(Boolean).join('\n');
 
   summary(report);
 
-  if (cfg.settings.report === 'daily') {
-    const previous = JSON.parse(gh(['issue', 'list', '--label', 'report', '--label', 'audit', '--state', 'open',
-      '--limit', '50', '--json', 'number,labels']))
-      .filter((i) => i.labels.some((l) => l.name === 'audit-test') === isTest());
+  if (!weekly) {
+    const previous = attempt('list previous reports', () => JSON.parse(gh(['issue', 'list', '--label', 'report',
+      '--label', 'audit', '--state', 'open', '--limit', '50', '--json', 'number,labels']))
+      .filter((i) => i.labels.some((l) => l.name === 'audit-test') === isTest()), []);
     const n = createIssue({
       title: `Audit report ${day.iso}${isTest() ? ' [test]' : ''}`,
       labels: ['audit', 'report'],
       assignee: owner,
       body: `${report}\n\n_Daily report (\`settings.report: daily\` in \`.github/audit/angles.yml\`). Yesterday's report is closed automatically._`,
     });
-    for (const p of previous) gh(['issue', 'close', String(p.number), '--reason', 'completed']);
+    for (const p of previous) attempt(`close report #${p.number}`, () => gh(['issue', 'close', String(p.number), '--reason', 'completed']));
     console.log(`report issue #${n}`);
   }
+  // Fail the job after everything that could be written was written.
+  if (errors.length) process.exitCode = 1;
 }
 
 // ------------------------------------------------------------------------ main

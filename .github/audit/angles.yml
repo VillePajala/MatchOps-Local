@@ -11,8 +11,8 @@ settings:
   report: daily
   # Hard cap on findings the finder may hand to the verifier per night.
   max_findings: 5
-  # The weekly digest stops growing at this many items (overflow still goes to
-  # the daily report and is still fingerprinted, so it is not re-filed later).
+  # Checklist items per weekly digest. More findings go into a collapsed
+  # block of the same digest, still fingerprinted, so they are not re-filed.
   digest_max_items: 15
   # Timezone that decides "today" (rotation day, report date, digest week).
   timezone: Europe/Helsinki

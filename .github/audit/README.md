@@ -34,6 +34,21 @@ Helsinki, plus manual runs from the Actions tab).
 
 Severity: `critical` = data loss or a security hole; everything else `normal`.
 
+**What the audit remembers.** Every candidate that reached the verifier leaves a
+fingerprint somewhere: survivors in the digest and report, refuted ones with a
+` refuted` marker in the report (in `weekly` mode: in a collapsed block of the
+digest). All of them, plus owner rejections, go into the next finder's "known
+findings" list and count as duplicates. The fingerprint hashes the finding's
+title, so a reworded title is a new fingerprint; the verifier's `duplicate`
+verdict (it sees the same known list) catches those, and the report lists every
+duplicate with the fingerprint it matched, so a wrong call is visible.
+
+**Trust boundary.** Text from `audit` issues (titles, owner notes) goes into the
+agents' prompts. The agents are read-only and all agent text is flattened to
+one line with `@mentions` and HTML comments defused before it is written to an
+issue, so the worst a crafted issue edit can do is skew one night's report.
+Anyone with write access to the repo can edit those issues; nobody else can.
+
 ## Daily or weekly report
 
 `settings.report` in `angles.yml`:
@@ -71,7 +86,7 @@ stored as a GitHub secret first.
 ## Rejecting a finding (teaches the audit)
 
 - **A critical issue:** close it with the label `audit-rejected`.
-- **A digest item:** edit the digest issue and write `rejected` (and a short
+- **A digest or report item:** edit the issue and write `rejected` (and a short
   reason) at the very end of the item's line, after the hidden
   `<!-- audit-fp:… -->` marker.
 
