@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, fireEvent, screen, act } from '@testing-library/react';
-import { ToastProvider, useToast } from '../ToastProvider';
+import { ToastProvider, useToast, errorToastDurationMs } from '../ToastProvider';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
@@ -45,12 +45,16 @@ test('showToast displays and hides a toast message', async () => {
     });
     expect(screen.queryByText('Saved!')).not.toBeInTheDocument();
 
-    // Error toast stays longer (5s total), still visible at 3s
+    // Error toast stays longer (at least 6s), still visible at 3s and at 5.9s
+    expect(screen.getByText('Error!')).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(2900);
+    });
     expect(screen.getByText('Error!')).toBeInTheDocument();
 
-    // Error toast disappears after remaining 2s (5s total)
+    // ...and disappears at 6s
     act(() => {
-      jest.advanceTimersByTime(2000);
+      jest.advanceTimersByTime(100);
     });
     expect(screen.queryByText('Error!')).not.toBeInTheDocument();
   } finally {
@@ -221,4 +225,37 @@ test('renders an action button that runs its handler and dismisses the toast', (
   expect(onAction).toHaveBeenCalledTimes(1);
   // Acting on the toast dismisses it.
   expect(screen.queryByText('Goal logged')).not.toBeInTheDocument();
+});
+
+/**
+ * r31: a three-line restore error was gone before it could be read. Error toasts stay
+ * long enough for their text (6-15 s) and can be closed with their X sooner.
+ */
+test('error toasts stay longer for longer messages, within 6-15 s', () => {
+  expect(errorToastDurationMs('Error!')).toBe(6000);
+  const restoreError =
+    'Varmuuskopiota ei palautettu: tiedosto on vioittunut tai väärässä muodossa. Tietojasi ei muutettu.';
+  expect(errorToastDurationMs(restoreError)).toBeGreaterThanOrEqual(6000);
+  expect(errorToastDurationMs(restoreError)).toBe(restoreError.length * 70);
+  expect(errorToastDurationMs('x'.repeat(1000))).toBe(15000);
+});
+
+test('a long error toast is still visible after the old 5 s', () => {
+  jest.useFakeTimers();
+  try {
+    const long = 'The backup could not be restored: the file is damaged or in the wrong format. Your data was not changed.';
+    let show!: (msg: string, type?: 'success' | 'error' | 'info') => void;
+    render(
+      <ToastProvider>
+        <FlexibleTestComponent onMount={(fn) => { show = fn; }} />
+      </ToastProvider>
+    );
+    act(() => { show(long, 'error'); });
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(screen.getByText(long)).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(errorToastDurationMs(long) - 7000); });
+    expect(screen.queryByText(long)).not.toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
 });

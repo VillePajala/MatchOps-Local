@@ -298,6 +298,9 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       { label: t('migration.summary.games', 'Games'), count: counts.games },
       { label: t('migration.summary.personnel', 'Personnel'), count: counts.personnel },
       { label: t('migration.summary.playerAdjustments', 'Player Adjustments'), count: counts.playerAdjustments },
+      // The training planner (r31)
+      { label: t('migration.summary.drills', 'Drills', { count: counts.drills ?? 0 }), count: counts.drills ?? 0 },
+      { label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }), count: counts.trainingSessions ?? 0 },
     ];
 
     const booleanItems = [
@@ -579,6 +582,12 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                 <ul className="text-sm text-ink-2 space-y-1">
                   <li>&bull; {dataSummary.players} {t('migration.summary.players', 'Players')}</li>
                   <li>&bull; {dataSummary.games} {t('migration.summary.games', 'Games')}</li>
+                  {(dataSummary.drills ?? 0) > 0 && (
+                    <li>&bull; {dataSummary.drills} {t('migration.summary.drills', 'Drills', { count: dataSummary.drills })}</li>
+                  )}
+                  {(dataSummary.trainingSessions ?? 0) > 0 && (
+                    <li>&bull; {dataSummary.trainingSessions} {t('migration.summary.trainingSessions', 'Practice sessions', { count: dataSummary.trainingSessions })}</li>
+                  )}
                   <li>&bull; {t('reverseMigration.confirm.allData', 'All associated data')}</li>
                 </ul>
               )}

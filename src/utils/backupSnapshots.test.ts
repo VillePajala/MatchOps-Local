@@ -91,7 +91,7 @@ describe('backupSnapshots (Layer 1 restore points)', () => {
 
     expect(meta).not.toBeNull();
     expect(meta!.reason).toBe('manual');
-    expect(meta!.summary).toEqual({ games: 2, players: 3, seasons: 1, tournaments: 0 });
+    expect(meta!.summary).toEqual({ games: 2, players: 3, seasons: 1, tournaments: 0, drills: 0, trainingSessions: 0 });
 
     const list = await listSnapshots('user1');
     expect(list).toHaveLength(1);
@@ -161,6 +161,23 @@ describe('backupSnapshots (Layer 1 restore points)', () => {
     expect(await createSnapshot('user1', 'manual')).not.toBeNull();
     expect(await createSnapshot('user1', 'pre-clear')).not.toBeNull();
     expect(await createSnapshot('user1', 'pre-restore')).not.toBeNull();
+  });
+
+  it('takes an automatic snapshot of a Treenit-only device (r31: only drills and practices)', async () => {
+    const json = JSON.parse(buildBackupJson({ games: {}, players: [], seasons: [], tournaments: [] }));
+    json.localStorage.trainingDrills = [{ id: 'd1' }, { id: 'd2' }];
+    json.localStorage.trainingSessions = [{ id: 's1' }];
+    mockGenerate.mockImplementation(() => Promise.resolve(JSON.stringify(json)));
+    const meta = await createSnapshot('user1', 'auto');
+    expect(meta).not.toBeNull();
+    expect(meta!.summary).toMatchObject({ games: 0, players: 0, drills: 2, trainingSessions: 1 });
+  });
+
+  it('takes an automatic snapshot when the only data is teams (any content type counts)', async () => {
+    const json = JSON.parse(buildBackupJson({ games: {}, players: [], seasons: [], tournaments: [] }));
+    json.localStorage.soccerTeamsIndex = { t1: { id: 't1' } };
+    mockGenerate.mockImplementation(() => Promise.resolve(JSON.stringify(json)));
+    expect(await createSnapshot('user1', 'auto')).not.toBeNull();
   });
 
   it('isolates snapshots per user (separate databases)', async () => {
