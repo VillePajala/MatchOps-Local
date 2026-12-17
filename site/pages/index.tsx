@@ -841,16 +841,16 @@ export default function HomePage() {
             <div className="mt-8 md:mt-10 rounded-lg border border-slate-700/50 bg-slate-800/40">
               <div className="md:hidden px-5 pt-5">
                 <p className="sr-only">{t('home.moreTools.alsoInApp')}</p>
-                <ul className="text-center text-sm leading-relaxed text-slate-400">
+                <ul className="flex flex-wrap justify-center gap-x-2 gap-y-1 text-sm leading-relaxed text-slate-400">
                   {toolLine.map((label) => (
-                    <li key={label} className="inline whitespace-nowrap">
+                    <li key={label} className="whitespace-nowrap">
                       {label}
-                      <span className="ml-[0.6rem] mr-[0.35rem] text-slate-600" aria-hidden="true">
+                      <span className="ml-2 text-slate-600" aria-hidden="true">
                         ·
-                      </span>{' '}
+                      </span>
                     </li>
                   ))}
-                  <li className="inline whitespace-nowrap text-slate-200">{t('home.moreTools.more', { count: restCount })}</li>
+                  <li className="whitespace-nowrap text-slate-200">{t('home.moreTools.more', { count: restCount })}</li>
                 </ul>
               </div>
               <h3>
