@@ -2868,7 +2868,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                         setStartCard(false);
                         setSheet(null);
                       }}
-                      className={`s1-raised flex flex-col items-center gap-1 rounded-[14px] p-1.5 text-[12.5px] font-semibold leading-tight text-ink-2 ${BTN_FOCUS}`}
+                      className={`drill-card s1-raised flex flex-col items-center gap-1 p-1.5 text-[12.5px] font-semibold leading-tight text-ink-2 ${BTN_FOCUS}`}
                       data-testid={`diagram-formation-${id}`}
                     >
                       <span className="overflow-hidden" aria-hidden="true" data-court={court}>
@@ -2911,10 +2911,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               }}
               aria-label={t('training.diagram.previewDrawShort', 'Draw the drill')}
               aria-describedby={hintId}
-              className={`block flex-shrink-0 rounded-[18px] border-2 border-dashed border-action/90 bg-action/[0.06] p-1.5 ${BTN_FOCUS}`}
+              className={`drill-card block flex-shrink-0 border-2 border-dashed border-action/90 bg-action/[0.06] p-1.5 ${BTN_FOCUS}`}
               data-testid="diagram-fullscreen-open"
             >
-              <span className="relative block overflow-hidden rounded-[12px]" style={{ width: cardFit.boxW }}>
+              <span className="drill-pic relative block overflow-hidden" style={{ width: cardFit.boxW }}>
                 <DisplayBoard diagram={firstFrame} boxWidth={cardFit.boxW} still runoff overlay={overlay} />
                 <span className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center" data-testid="diagram-preview-empty">
                   <span className="grid h-[84px] w-[84px] place-items-center rounded-full border-2 border-action bg-[rgba(11,18,32,0.78)] shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
@@ -3430,7 +3430,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 dispatch({ type: 'formation', id });
                 closeStartCard();
               }}
-              className={`flex min-w-0 flex-col gap-1.5 rounded-[12px] text-left text-[12px] font-semibold text-ink-2 ${BTN_FOCUS}`}
+              className={`drill-card flex min-w-0 flex-col gap-1.5 text-left text-[12px] font-semibold text-ink-2 ${BTN_FOCUS}`}
               data-testid={`diagram-template-${id}`}
             >
               <TemplateThumb id={id} court={court} />
@@ -3775,7 +3775,7 @@ function TemplateThumb({ id, court }: { id: FormationId; court: GameType }) {
   const w = size.w || 150;
   const h = Math.round(w * 0.46);
   return (
-    <span ref={ref} className="relative block w-full overflow-hidden rounded-[10px]" style={{ height: h }} aria-hidden="true" data-court={court}>
+    <span ref={ref} className="drill-pic relative block w-full overflow-hidden" style={{ height: h }} aria-hidden="true" data-court={court}>
       <span className="absolute left-0" style={{ top: -(w - h) / 2 }}>
         <FormationPreview id={id} width={w} court={court} />
       </span>

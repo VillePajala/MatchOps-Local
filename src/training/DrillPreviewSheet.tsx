@@ -15,9 +15,10 @@ import {
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import { PhasedDiagram } from './DrillDiagramBoard';
-import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel, pointsHeadingLabel } from './DrillEditor';
+import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel } from './DrillEditor';
+import { pointListLabel } from './pointLists';
 import { playerRangeText } from './drillLibrary';
-import type { Drill } from './types';
+import { pointListsOf, type Drill } from './types';
 
 /** How long a press on a list row opens the preview (ms), and how far the finger may move meanwhile (px). */
 export const LONG_PRESS_MS = 450;
@@ -140,13 +141,18 @@ export default function DrillPreviewSheet({
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4" data-testid="drill-preview-body">
           {drill.diagram && <PhasedDiagram diagram={drill.diagram} fallbackWidth={320} ariaLabel={drill.name} />}
           <TextParagraphs text={drill.description} className="text-[16px] leading-relaxed text-ink" testId="drill-preview-description" />
-          {drill.coachingPoints.length > 0 && (
-            <section aria-labelledby="drill-preview-points" className="flex flex-col gap-2" data-testid="drill-preview-points">
-              <h3 id="drill-preview-points" className={sectionLabelStyle}>
-                {pointsHeadingLabel(t, drill.pointsHeading)}
+          {pointListsOf(drill).map(({ kind, points }) => (
+            <section
+              key={kind}
+              aria-labelledby={`drill-preview-points-${kind}`}
+              className="flex flex-col gap-2"
+              data-testid={kind === 'goals' ? 'drill-preview-points' : `drill-preview-points-${kind}`}
+            >
+              <h3 id={`drill-preview-points-${kind}`} className={sectionLabelStyle}>
+                {pointListLabel(t, kind)}
               </h3>
               <ul className="flex flex-col gap-1.5">
-                {drill.coachingPoints.map((point, i) => (
+                {points.map((point, i) => (
                   <li key={i} className="flex gap-2 text-[16px] leading-snug text-ink">
                     <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-ink-3" aria-hidden="true" />
                     {point}
@@ -154,7 +160,7 @@ export default function DrillPreviewSheet({
                 ))}
               </ul>
             </section>
-          )}
+          ))}
           <DrillAdaptations t={t} easier={drill.easier} harder={drill.harder} testId="drill-preview-adaptations" />
         </div>
 

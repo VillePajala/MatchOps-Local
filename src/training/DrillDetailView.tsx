@@ -27,14 +27,15 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { Z_LAYER, primaryButtonStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import { DiagramFullscreenViewer } from './DiagramFullscreen';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
-import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
+import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel } from './DrillEditor';
+import { pointListLabel } from './pointLists';
 import { displayAspect, emptyDiagram } from './diagram';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import { playerRangeText } from './drillLibrary';
 import { equipmentText, kindIconType, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
 import { canShareDrill, drillShareText, shareDrill } from './shareDrill';
 import { useTrainingSentryArea } from './TrainingModal';
-import { courtOf, type Drill, type DrillDiagram } from './types';
+import { courtOf, pointListsOf, type Drill, type DrillDiagram } from './types';
 
 /** The pause between two rounds of the picture's phases (it plays on a loop while the view is open). */
 const PHASE_LOOP_PAUSE_MS = 1200;
@@ -267,13 +268,13 @@ export default function DrillDetailView({
     { key: 'harder', icon: HiOutlineArrowTrendingUp, label: t('training.drills.harder', 'Harder'), text: drill.harder?.trim() },
   ].filter((a) => !!a.text);
   const eyebrow = [starter ? t('training.detail.starter', 'Starter drill') : t('training.detail.own', 'Own drill'), categoryLabel(t, drill.category)].join(' · ');
-  const pointsHeading = pointsHeadingLabel(t, drill.pointsHeading);
+  const lists = useMemo(() => pointListsOf(drill), [drill]);
 
   const share = useCallback(async () => {
     if (sharing) return;
     setSharing(true);
     try {
-      const result = await shareDrill(drill, drillShareText(drill, facts.map((f) => f.text), pointsHeading));
+      const result = await shareDrill(drill, drillShareText(drill, facts.map((f) => f.text), (kind) => pointListLabel(t, kind)));
       if (result === 'downloaded') showToast(t('training.detail.shareSaved', 'Picture saved.'), 'success');
       if (result === 'copied') showToast(t('training.detail.shareCopied', 'Drill copied as text.'), 'success');
     } catch {
@@ -281,7 +282,7 @@ export default function DrillDetailView({
     } finally {
       setSharing(false);
     }
-  }, [sharing, drill, facts, pointsHeading, showToast, t]);
+  }, [sharing, drill, facts, showToast, t]);
 
   return (
     <div
@@ -361,13 +362,19 @@ export default function DrillDetailView({
               )}
             </div>
 
-            {drill.coachingPoints.length > 0 && (
-              <section aria-labelledby={`${titleId}-points`} className="flex flex-col gap-2.5" data-testid="drill-detail-points">
-                <h3 id={`${titleId}-points`} className={sectionLabelStyle}>
-                  {pointsHeading}
+            {/* Painopisteet, then Tekninen / Taktinen sisältö (O10): each filled list under its own heading. */}
+            {lists.map(({ kind, points }) => (
+              <section
+                key={kind}
+                aria-labelledby={`${titleId}-points-${kind}`}
+                className="flex flex-col gap-2.5"
+                data-testid={kind === 'goals' ? 'drill-detail-points' : `drill-detail-points-${kind}`}
+              >
+                <h3 id={`${titleId}-points-${kind}`} className={sectionLabelStyle}>
+                  {pointListLabel(t, kind)}
                 </h3>
                 <ol className="flex flex-col gap-2.5">
-                  {drill.coachingPoints.map((point, i) => (
+                  {points.map((point, i) => (
                     <li key={i} className="flex items-start gap-3 text-[16px] leading-snug text-ink">
                       <span
                         className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[16px] font-extrabold leading-none text-on-action"
@@ -380,7 +387,7 @@ export default function DrillDetailView({
                   ))}
                 </ol>
               </section>
-            )}
+            ))}
 
             {adaptations.length > 0 && (
               <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2" data-testid="drill-detail-adaptations">
@@ -474,8 +481,7 @@ export default function DrillDetailView({
       {full && drill.diagram && <DiagramFullscreenViewer
           diagram={drill.diagram}
           title={drill.name}
-          points={drill.coachingPoints}
-          pointsHeading={pointsHeading}
+          lists={lists}
           onClose={() => setFull(false)}
         />}
     </div>

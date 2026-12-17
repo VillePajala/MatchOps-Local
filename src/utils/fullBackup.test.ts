@@ -799,6 +799,28 @@ describe("importFullBackup", () => {
     });
 
     /**
+     * r29 O10: a drill's Tekninen / Taktinen sisältö lists come back from a backup (no schema bump:
+     * optional fields of a drill); an older file's points heading is ignored, not an error.
+     */
+    it("restores a drill's technical and tactical lists; an old points heading is ignored", async () => {
+      const rich = { ...TestFixtures.training.drill({ id: 'd_rich' }), technicalPoints: ['Sisäsyrjä'], tacticalPoints: ['Kolmio auki'] };
+      const old = { ...TestFixtures.training.drill({ id: 'd_old' }), pointsHeading: 'tactical' };
+      const backupData = {
+        meta: { schema: 2, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {}, [TRAINING_DRILLS_KEY]: [rich, old] },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      const saved = (mockDataStore.saveDrill as jest.Mock).mock.calls.map(([d]) => d);
+      expect(saved[0]).toMatchObject({ id: 'd_rich', technicalPoints: ['Sisäsyrjä'], tacticalPoints: ['Kolmio auki'] });
+      expect(saved[1].id).toBe('d_old');
+      expect(saved[1]).not.toHaveProperty('pointsHeading');
+    });
+
+    /**
      * Each tournament level (taso) keeps its opponent list through a backup
      * and restore: the restore hands the tournament to the DataStore whole.
      * @critical

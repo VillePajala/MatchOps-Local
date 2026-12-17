@@ -679,6 +679,10 @@ refuses unknown columns, and a team-less session needs the NULL).
 Tavoitteet, else `technical` / `tactical`). Applied to **staging only**; **production needs it
 before this PR merges** (PostgREST refuses unknown columns). The diagram needed no DB change
 (`drills.diagram` is any JSONB object).
+**Superseded by migration 085 (r29 O10, owner 2026-12-17):** Painopisteet / Tekninen sisältö /
+Taktinen sisältö are three different lists, not heading choices. `coaching_points` is always
+Painopisteet; `drills.technical_points` / `tactical_points` are optional lists of their own;
+`points_heading` is no longer read or written.
 
 - **Diagram v2** (`DRILL_DIAGRAM_VERSION = 2`, `src/training/types.ts`). Every new field is
   optional except `texts` (an empty list): players `gk`, objects `rot` / `label` (coach name tag)

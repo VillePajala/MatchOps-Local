@@ -1671,7 +1671,6 @@ describe('DrillLibrary', () => {
     fireEvent.change(screen.getByTestId('drill-category'), { target: { value: 'rondo' } });
     fireEvent.click(screen.getByRole('button', { name: 'More minutes' }));
     fireEvent.change(screen.getByTestId('drill-description'), { target: { value: 'Ensimmäinen kappale.\n\nToinen kappale.' } });
-    fireEvent.change(screen.getByTestId('drill-points-heading'), { target: { value: 'technical' } });
     fireEvent.change(screen.getByTestId('drill-points'), { target: { value: 'Katse ylös\n\nAvaa vartalo' } });
     // P: a fixed type from the list, then an own thing (free text).
     fireEvent.click(screen.getByTestId('drill-equipment-add'));
@@ -1706,7 +1705,6 @@ describe('DrillLibrary', () => {
       durationMinutes: 15,
       description: 'Ensimmäinen kappale.\n\nToinen kappale.',
       coachingPoints: ['Katse ylös', 'Avaa vartalo'],
-      pointsHeading: 'technical',
       equipment: [
         { type: 'cones', kind: 'cone', quantity: 6 },
         { type: 'liivisarja', quantity: 1 },
@@ -1720,22 +1718,44 @@ describe('DrillLibrary', () => {
     expect(within(ownSection()).getByText('Kolmiosyötöt')).toBeInTheDocument();
   });
 
-  /** r5: the heading is a small choice beside the label, not tabs; the data is the same field. */
-  it('the Painopisteet heading: a small selector, Painopisteet by default, nothing stored for it', async () => {
+  /**
+   * O10 (owner 2026-12-17): Painopisteet always; Tekninen / Taktinen sisältö are lists of their own
+   * behind a quiet button each (no heading selector any more); an emptied list is not saved.
+   */
+  it('Painopisteet always; "+ Technical content" / "+ Tactical content" open their own lists', async () => {
     mockInitial = [drill()];
     render(<DrillLibrary />);
     editOwn('Rondo 4v1');
-    const select = screen.getByTestId('drill-points-heading') as HTMLSelectElement;
-    expect(select.tagName).toBe('SELECT');
-    expect(select.value).toBe('goals');
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
-    fireEvent.change(select, { target: { value: 'tactical' } });
-    fireEvent.change(select, { target: { value: 'goals' } });
-    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Rondo 4v2' } });
+    expect(screen.queryByTestId('drill-points-heading')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-technical-points')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-technical-add')).toHaveTextContent('Technical content');
+    expect(screen.getByTestId('drill-tactical-add')).toHaveTextContent('Tactical content');
+    fireEvent.click(screen.getByTestId('drill-technical-add'));
+    expect(screen.queryByTestId('drill-technical-add')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('drill-technical-points'), { target: { value: 'Sisäsyrjä\n\n  Nilkka lukkoon ' } });
+    fireEvent.click(screen.getByTestId('drill-tactical-add'));
+    // Opened but left empty: not saved.
+    fireEvent.change(screen.getByTestId('drill-tactical-points'), { target: { value: '   ' } });
     await act(async () => {
       fireEvent.click(screen.getByTestId('drill-save'));
     });
-    expect(mockSave.mock.calls[0][0]).not.toHaveProperty('pointsHeading');
+    const saved = mockSave.mock.calls[0][0] as Drill;
+    expect(saved.technicalPoints).toEqual(['Sisäsyrjä', 'Nilkka lukkoon']);
+    expect(saved).not.toHaveProperty('tacticalPoints');
+    expect(saved).not.toHaveProperty('pointsHeading');
+  });
+
+  it('a drill with a technical list opens with it showing; emptying it removes the list', async () => {
+    mockInitial = [drill({ technicalPoints: ['Sisäsyrjä'] })];
+    render(<DrillLibrary />);
+    editOwn('Rondo 4v1');
+    expect(screen.getByTestId('drill-technical-points')).toHaveValue('Sisäsyrjä');
+    expect(screen.queryByTestId('drill-technical-add')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('drill-technical-points'), { target: { value: '' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(mockSave.mock.calls[0][0]).not.toHaveProperty('technicalPoints');
   });
 
   /** Owner 2026-12-04: player count min-max and focus tags (fixed list + own). */
@@ -1776,6 +1796,11 @@ describe('DrillLibrary', () => {
     expect(screen.queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
     expect(screen.queryByTestId('drill-filter-count')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
+    // r29 O13: a drill card has the shared 5 px corner (.drill-card), no rounded-* of its own.
+    for (const card of screen.getAllByTestId('drill-card')) {
+      expect(card).toHaveClass('drill-card');
+      expect(card.className).not.toMatch(/\brounded-/);
+    }
 
     // Players: the stepper starts at 10, goes down to 2.
     openFilters();

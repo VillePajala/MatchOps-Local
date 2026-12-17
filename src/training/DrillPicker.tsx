@@ -249,7 +249,7 @@ export default function DrillPicker({
           data-drill-id={d.id}
         >
           {/* Polish #2: one square shape for every row; a drill without a drawing shows the no-picture tile. */}
-          <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]" data-testid="drill-picker-thumb">
+          <div className="drill-pic w-[76px] flex-shrink-0 overflow-hidden" data-testid="drill-picker-thumb">
             <DrillDiagramThumb diagram={d.diagram} fallbackWidth={76} square kind={d.category} />
           </div>
           <span className="min-w-0 flex-1">

@@ -896,7 +896,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </p>
           )}
           {funnel.band}
-          <div className={groupedListStyle} data-testid="session-list">
+          {/* r29 O13: the harjoite list is a drill card (5 px), not the shared 22 px list. */}
+          <div className={`${groupedListStyle} drill-card`} data-testid="session-list">
           {draft.blocks.length > 0 && (
             <ol ref={reorderListRef} aria-describedby="session-drag-hint">
               {draft.blocks.map((b, i) => {

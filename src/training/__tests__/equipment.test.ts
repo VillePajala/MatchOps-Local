@@ -263,7 +263,6 @@ describe('the AI drill (Luonnostele / kuvasta): its equipment text reads as fixe
         category: 'technical',
         durationMinutes: 10,
         description: 'x',
-        pointsHeading: 'goals',
         coachingPoints: [],
         playersMin: null,
         playersMax: null,

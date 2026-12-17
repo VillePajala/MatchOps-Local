@@ -434,7 +434,7 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
     sessions: [{ id: 's1', date: day(1), time: '17:30', theme: 'Kuvat', blocks: [{
       id: 'b1', type: 'activity', phase: 'main', minutes: 15, drillId: null, title: 'Kolmiopeli',
       description: 'Kolme hyökkääjää, yksi puolustaja.\n\nPallo kiertää kolmiossa; puolustaja yrittää katkaista.',
-      coachingPoints: ['Kehon asento auki', 'Syöttö oikealle jalalle'], pointsHeading: 'tactical', diagram,
+      coachingPoints: ['Kehon asento auki', 'Syöttö oikealle jalalle'], tacticalPoints: ['Kolmio auki'], diagram,
     }] }],
   });
   const phone = await open(browser, a, 'phone');
@@ -530,16 +530,17 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await board.scrollIntoViewIfNeeded();
   await shot(page, 'editor-full');
 
-  // #9: paragraphs and the goals heading.
+  // #9: paragraphs; O10: Painopisteet and a Tekninen sisältö list of its own.
   await page.getByTestId('drill-description').fill('Neljä ympärillä, yksi keskellä.\n\nKeskellä oleva vaihtuu, kun hän voittaa pallon.');
-  await page.getByTestId('drill-points-heading-technical').click();
   await page.getByTestId('drill-points').fill('Katse ylös\nKehon asento auki');
+  await page.getByTestId('drill-technical-add').click();
+  await page.getByTestId('drill-technical-points').fill('Sisäsyrjä');
   await page.getByTestId('drill-save').click();
   await expect(page.getByTestId('drill-editor')).toBeHidden();
   await expect.poll(async () =>
-    (await sql<{ points_heading: string | null; v: number | null; texts: number | null }>(
-      `select points_heading, (diagram->>'v')::int as v, jsonb_array_length(diagram->'texts') as texts from public.drills where user_id = ${q(a.id)}`))[0] ?? null,
-  { timeout: 90_000 }).toEqual({ points_heading: 'technical', v: 2, texts: 1 });
+    (await sql<{ technical_points: string[] | null; v: number | null; texts: number | null }>(
+      `select technical_points, (diagram->>'v')::int as v, jsonb_array_length(diagram->'texts') as texts from public.drills where user_id = ${q(a.id)}`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ technical_points: ['Sisäsyrjä'], v: 2, texts: 1 });
 
   // A warm-up starter drill with its picture and paragraphs (#11).
   await page.getByTestId('drill-section-starter').click();
@@ -556,11 +557,12 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await page.getByTestId('session-row').filter({ hasText: 'Kuvat' }).click();
   const card = page.getByTestId('practice-card');
   await expect(card).toBeVisible();
-  await expect(card.getByTestId('card-points-heading').first()).toHaveText(/Taktinen sisältö/i);
+  await expect(card.getByTestId('card-points-heading').first()).toHaveText(/Painopisteet/i);
   await shot(page, 'card');
   await card.getByTestId('card-drill-thumb').first().click();
   const view = page.getByTestId('card-drill-view');
   await expect(view.getByTestId('text-paragraph')).toHaveCount(2);
+  await expect(view.getByRole('heading', { name: 'Painopisteet' })).toBeVisible();
   await expect(view.getByRole('heading', { name: 'Taktinen sisältö' })).toBeVisible();
   await expect(view.locator('[data-testid="diagram-arrow"][data-bent="true"]')).toHaveCount(1);
   await expect(view.getByTestId('diagram-text')).toContainText('20 m');
@@ -595,7 +597,7 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
         { id: 'w', type: 'activity', phase: 'warmup', minutes: 15, drillId: null, title: 'Lämmittely', description: 'Kaksi kierrosta hölkkää.\n\nPallo kaikille: kuljetusrutiinit alueella.' },
         { id: 'g', type: 'groups', model: 'rotate', phase: 'main', minutes: 20, rotationMinutes: 10,
           drills: [
-            { id: 'g1', drillId: 'd_pass', title: 'Syöttöneliö', minutes: 10, coachIds: ['c1'], diagram, coachingPoints: ['Katse ylös', 'Syöttö vauhtiin'], pointsHeading: 'technical',
+            { id: 'g1', drillId: 'd_pass', title: 'Syöttöneliö', minutes: 10, coachIds: ['c1'], diagram, coachingPoints: ['Katse ylös', 'Syöttö vauhtiin'], technicalPoints: ['Sisäsyrjä'],
               description: 'Neljä kartiota, pelaajat kulmissa.\n\nSyötä ja seuraa syöttöäsi.', levelVariants: [{ levelId: 'lv1', text: 'Kilpa: kaksi kosketusta' }] },
             { id: 'g2', drillId: null, title: 'Laukaukset pikkumaaleihin', minutes: 10, coachIds: ['c2'] },
           ],

@@ -52,6 +52,8 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
     id: newTrainingId('drill'),
     name: `${base}${suffix}`,
     coachingPoints: [...drill.coachingPoints],
+    ...(drill.technicalPoints ? { technicalPoints: [...drill.technicalPoints] } : {}),
+    ...(drill.tacticalPoints ? { tacticalPoints: [...drill.tacticalPoints] } : {}),
     ...(drill.focusTags ? { focusTags: [...drill.focusTags] } : {}),
     equipment: drill.equipment.map((e) => ({ ...e })),
     diagram: drill.diagram ? structuredCloneDiagram(drill.diagram) : null,
@@ -65,7 +67,7 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
 /**
  * "Kopioi omaksi": an editable own copy of a starter drill under a new id,
  * with the same name (the coach's library does not hold the original). The
- * age range and the Helpota / Vaikeuta notes come along.
+ * age range, the Helpota / Vaikeuta notes and the Tekninen / Taktinen sisältö lists come along.
  */
 export function copyStarterDrill(drill: Drill, now: string = new Date().toISOString()): Drill {
   return { ...duplicateDrill(drill, '', now), name: drill.name.slice(0, TRAINING_LIMITS.NAME_MAX) };
