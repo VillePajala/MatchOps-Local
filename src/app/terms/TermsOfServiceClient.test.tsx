@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { inAppPageNav, noteInAppPageOpen } from '@/utils/inAppPages';
 import '@testing-library/jest-dom';
 import { TermsOfServiceClient } from './TermsOfServiceClient';
 
@@ -229,10 +230,27 @@ describe('TermsOfServiceClient', () => {
     expect(emailLink).toHaveAttribute('href', 'mailto:support@match-ops.com');
   });
 
-  it('should render back navigation link', () => {
+  /** r28 O1: opened in the app's own view, the page needs its own way back - a bar on top and one at the end. */
+  it('should render the back bar on top and a back button at the end', () => {
     render(<TermsOfServiceClient />);
 
-    const backButton = screen.getByRole('button', { name: /back/i });
-    expect(backButton).toBeInTheDocument();
+    const backButtons = screen.getAllByRole('button', { name: /back/i });
+    expect(backButtons).toHaveLength(2);
+    expect(backButtons[0]).toHaveAttribute('data-testid', 'legal-back');
+    expect(screen.getByTestId('in-app-page-bar').className).toContain('sticky');
+  });
+
+  it('the back buttons step back into the app when it opened the page', () => {
+    const back = jest.spyOn(inAppPageNav, 'back').mockImplementation(() => {});
+    const home = jest.spyOn(inAppPageNav, 'home').mockImplementation(() => {});
+    noteInAppPageOpen();
+    window.history.pushState({}, '');
+    render(<TermsOfServiceClient />);
+    for (const b of screen.getAllByRole('button', { name: /back/i })) fireEvent.click(b);
+    expect(back).toHaveBeenCalledTimes(2);
+    expect(home).not.toHaveBeenCalled();
+    sessionStorage.clear();
+    back.mockRestore();
+    home.mockRestore();
   });
 });

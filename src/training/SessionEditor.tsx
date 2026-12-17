@@ -105,8 +105,9 @@ import {
  * each with its clock time and a minutes stepper, reordered by the ⋮⋮ handle;
  * a break is blue; a row with no drill is amber with "Luo harjoite (AI)" (AI
  * connected only) and "Kirjastosta". "+ Harjoite", "Tauko" and the theme list
- * add rows; the sticky bar shows "85 / 90 min · 5 min vapaana" and Save. The
- * ⋯ menu holds "Jaa aika tasan", "Poista harjoitteita" and delete; the share
+ * add rows; the sticky bar shows "85 / 90 min · 5 min vapaana" and Save.
+ * "Jaa aika tasan" sits under the total (r25; always while a split is
+ * possible, r28 O6); the ⋯ menu holds the delete; the share
  * button shares the practice as it stands. "Ryhmissä" parts (#10-#13) only
  * with TRAINING_GROUPS_ENABLED (hidden for now, #20). Editing a harjoite asks
  * where the change goes: the library, a new version, or only this practice
@@ -195,6 +196,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // r5: the time and place sheet, the ⋯ menu (r25: only "Poista harjoitustapahtuma"), the share sheet.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  /** r28 O7 (owner option A): the delete mode - a red minus on every row removes it (Undo in the toast). */
+  const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
@@ -335,6 +338,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   useHardwareBackSubLevel(dirty && !covered && !menuOpen && !question, () => setConfirm('discard'));
   // Remove mode (above the unsaved-changes step): back leaves the mode first.
   useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
+  // The delete mode (r28 O7, above the unsaved-changes step): back ends the mode first.
+  useHardwareBackSubLevel(deleting && !covered, () => setDeleting(false));
 
   const total = blocksTotalMinutes(draft.blocks);
   const planned = draft.durationMinutes;
@@ -464,6 +469,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const removed = draft.blocks[index];
     if (!removed) return;
     setBlocks((bs) => bs.filter((b) => b.id !== id));
+    // The delete mode ends with the last row (r28 O7).
+    if (draft.blocks.length <= 1) setDeleting(false);
     const text =
       removed.type === 'activity' && removed.phase === 'break'
         ? t('training.session.removedBreak', 'Break removed')
@@ -485,8 +492,11 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
   const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
-  /** r25: "Jaa aika tasan" shows by the total (not in ⋯) when the harjoitteet do not fill the length exactly. */
-  const offerSplit = canSplit && total !== planned;
+  /**
+   * "Jaa aika tasan" by the total (r25: not in ⋯). r28 O6 (owner 2026-12-17): ALWAYS while a split is
+   * possible - also when the total already matches the length, to even out 25/20/20/25 = 90/90.
+   */
+  const offerSplit = canSplit;
   /** r25: another practice (not cancelled) on the same day at the same start time - allowed, with a quiet note. */
   const sameTime = useMemo(
     () => !!draft.startTime && others.some((x) => x.date === draft.date && x.startTime === draft.startTime && x.status !== 'cancelled'),
@@ -518,6 +528,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const save = async () => {
     setConfirm(null);
+    setDeleting(false);
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
     const { location: _l, theme: _t, ...rest } = draft;
@@ -838,17 +849,38 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </span>
             )}
           </div>
-          {/* r25 (owner): "Jaa aika tasan" in sight by the total when the harjoitteet do not fill the length (it hid in ⋯). */}
-          {offerSplit && (
-            <button
-              type="button"
-              onClick={splitTime}
-              className="-my-1 inline-flex min-h-11 items-center gap-1.5 self-end whitespace-nowrap rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="session-split"
-            >
-              <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
-              {t('training.session.splitEven', 'Split the time evenly')}
-            </button>
+          {/* r25 (owner): "Jaa aika tasan" in sight by the total (it hid in ⋯); r28 O6: always while a split is
+              possible. r28 O7: "Poista" beside it starts the delete mode ("Valmis" ends it). Centred, one line. */}
+          {(offerSplit || draft.blocks.length > 0) && (
+            <div className="-my-1 flex items-center justify-center gap-1 self-center whitespace-nowrap" data-testid="session-list-actions">
+              {offerSplit && (
+                <button
+                  type="button"
+                  onClick={splitTime}
+                  className="inline-flex min-h-11 items-center gap-1.5 self-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  data-testid="session-split"
+                >
+                  <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
+                  {t('training.session.splitEven', 'Split the time evenly')}
+                </button>
+              )}
+              {offerSplit && draft.blocks.length > 0 && (
+                <span className="text-ink-3" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              {draft.blocks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDeleting((v) => !v)}
+                  aria-pressed={deleting}
+                  className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${deleting ? 'text-action' : 'text-ink-2'}`}
+                  data-testid="session-delete-mode"
+                >
+                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove')}
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -897,6 +929,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     onRemove={() => removeBlock(b.id)}
                     onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
                     removing={b.type === 'activity' && b.phase === 'break'}
+                    deleteMode={deleting}
                     onPickDrill={noDrill ? pickHere : undefined}
                     onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
                     onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}

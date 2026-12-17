@@ -793,7 +793,9 @@ describe("importFullBackup", () => {
       expect(mockDataStore.saveTrainingSession).toHaveBeenCalledTimes(1);
       expect(mockDataStore.saveTrainingSession).toHaveBeenCalledWith(
         expect.objectContaining({ id: session.id, attendance: session.attendance, blocks: session.blocks }),
-      );
+      );      // r28 O4: the restore summary counts what was written - the dropped entries are not counted.
+      expect(result?.statistics.drillsImported).toBe(2);
+      expect(result?.statistics.trainingSessionsImported).toBe(1);
     });
 
     /**
@@ -830,7 +832,8 @@ describe("importFullBackup", () => {
 
       expect(result?.success).toBe(true);
       expect(mockDataStore.saveDrill).not.toHaveBeenCalled();
-      expect(mockDataStore.saveTrainingSession).not.toHaveBeenCalled();
+      expect(mockDataStore.saveTrainingSession).not.toHaveBeenCalled();      expect(result?.statistics.drillsImported).toBe(0);
+      expect(result?.statistics.trainingSessionsImported).toBe(0);
     });
 
     it("rejects a backup whose drills are not an array, before clearing anything", async () => {

@@ -873,11 +873,12 @@ async function restoreSnapshotEntities(
  * signed in - the old raw storage write always hit the legacy shared DB).
  * The backends validate entries on read, so a malformed entry in an old
  * backup degrades to that entry being dropped.
+ * Returns how many training drills and sessions were written (the restore summary).
  */
 async function restorePlannerStores(
   ls: FullBackupData['localStorage'],
   dataStore: DataStore
-): Promise<void> {
+): Promise<TrainingRestoreCounts> {
   const plans = ls[PLAYTIME_PLANS_KEY];
   if (plans && typeof plans === 'object') {
     // savePlaytimePlan in the LOCAL backend re-stamps updatedAt - correct here:
@@ -907,7 +908,13 @@ async function restorePlannerStores(
       if (clean.length > 0) await dataStore.setGameThemes(gameId, clean);
     }
   }
-  await restoreTraining(ls, dataStore);
+  return restoreTraining(ls, dataStore);
+}
+
+/** What restoreTraining wrote: own drills and training sessions (dropped entries not counted). */
+interface TrainingRestoreCounts {
+  drills: number;
+  sessions: number;
 }
 
 /**
@@ -920,8 +927,9 @@ async function restorePlannerStores(
 async function restoreTraining(
   ls: FullBackupData['localStorage'],
   dataStore: DataStore,
-): Promise<void> {
+): Promise<TrainingRestoreCounts> {
   let dropped = 0;
+  const counts: TrainingRestoreCounts = { drills: 0, sessions: 0 };
   const drills = ls[TRAINING_DRILLS_KEY];
   if (Array.isArray(drills)) {
     for (const raw of drills) {
@@ -931,6 +939,7 @@ async function restoreTraining(
         continue;
       }
       await dataStore.saveDrill(drill);
+      counts.drills++;
     }
   }
   const sessions = ls[TRAINING_SESSIONS_KEY];
@@ -942,9 +951,11 @@ async function restoreTraining(
         continue;
       }
       await dataStore.saveTrainingSession(session);
+      counts.sessions++;
     }
   }
   if (dropped > 0) logger.warn(`[Restore] Skipped ${dropped} invalid training entries`);
+  return counts;
 }
 
 export const importFullBackup = async (
@@ -980,6 +991,8 @@ export const importFullBackup = async (
     seasonsImported: 0,
     tournamentsImported: 0,
     personnelImported: 0,
+    drillsImported: 0,
+    trainingSessionsImported: 0,
   };
   const warnings: string[] = [];
 
@@ -1277,7 +1290,9 @@ export const importFullBackup = async (
 
       // Restore Playing-Time Planner stores (plans, subs, links), Playbook themes
       // and the training planner (drills, sessions).
-      await restorePlannerStores(backupData.localStorage, dataStore);
+      const training = await restorePlannerStores(backupData.localStorage, dataStore);
+      statistics.drillsImported = training.drills;
+      statistics.trainingSessionsImported = training.sessions;
 
     } catch (innerError) {
       logger.error('Error restoring data:', innerError);

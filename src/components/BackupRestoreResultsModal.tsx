@@ -27,6 +27,10 @@ export interface BackupRestoreResult {
     seasonsImported: number;
     tournamentsImported: number;
     personnelImported: number;
+    /** Own drills restored (Treenit, backup schema 2; starter drills ship with the app). */
+    drillsImported: number;
+    /** Training sessions restored (Treenit, backup schema 2). */
+    trainingSessionsImported: number;
   };
   mappingReport?: {
     totalGames: number;
@@ -94,7 +98,7 @@ const BackupRestoreResultsModal: React.FC<BackupRestoreResultsModalProps> = ({
           {/* Statistics Grid */}
           <div>
             <h3 className={`${sectionLabelStyle} mb-3`}>{t('backupRestore.statistics', 'Imported Data')}</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4" data-testid="restore-stat-grid">
               {/* Games */}
               <div className="rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
                 <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.gamesImported}</div>
@@ -129,6 +133,17 @@ const BackupRestoreResultsModal: React.FC<BackupRestoreResultsModalProps> = ({
               <div className="rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
                 <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.personnelImported}</div>
                 <div className="text-sm text-ink-3">{t('backupRestore.personnelImported', { count: statistics.personnelImported, defaultValue_one: 'Personnel', defaultValue_other: 'Personnel' })}</div>
+              </div>
+
+              {/* Treenit (r28 O4): own drills and practice sessions; 8 tiles keep the 2-column grid even. */}
+              <div className="rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" data-testid="restore-stat-drills">
+                <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.drillsImported ?? 0}</div>
+                <div className="text-sm text-ink-3">{t('backupRestore.drillsImported', { count: statistics.drillsImported ?? 0, defaultValue_one: 'Drill', defaultValue_other: 'Drills' })}</div>
+              </div>
+
+              <div className="rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" data-testid="restore-stat-sessions">
+                <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.trainingSessionsImported ?? 0}</div>
+                <div className="text-sm text-ink-3">{t('backupRestore.trainingSessionsImported', { count: statistics.trainingSessionsImported ?? 0, defaultValue_one: 'Practice', defaultValue_other: 'Practices' })}</div>
               </div>
             </div>
           </div>

@@ -555,7 +555,11 @@
     "exactMatches": "Exact ID Matches",
     "nameMatches": "Name Matches",
     "noMatches": "Unmapped Players",
-    "warnings": "Warnings"
+    "warnings": "Warnings",
+    "drillsImported_one": "Drill",
+    "drillsImported_other": "Drills",
+    "trainingSessionsImported_one": "Practice",
+    "trainingSessionsImported_other": "Practices"
   },
   "gameStatsModal": {
     "headToHeadPlayed": "P",
@@ -4016,7 +4020,9 @@
       "pieceLabel": "Part of the pitch:",
       "piece": "with a Quarter or an Eighth, tap on the small pitch in the ⋯ menu where on the pitch the drill is. A quarter's picture always has the goal end at the top and an eighth's on the right. The marks keep their places."
     },
-    "trainingSport": "Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport."
+    "trainingSport": "Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.",
+    "videosTitle": "Videos",
+    "videoSub": "{{length}} · opens in YouTube"
   },
   "aiSettings": {
     "title": "Voice notes and AI",
@@ -5045,7 +5051,10 @@
       "menuDeleteHint": "Asks you first",
       "removedDrill": "Drill removed",
       "removedBreak": "Break removed",
-      "sameTime": "Another practice at the same time"
+      "sameTime": "Another practice at the same time",
+      "deleteMode": "Remove",
+      "deleteModeDone": "Done",
+      "removeFromPracticeNamed": "Remove {{name}} from the practice"
     },
     "sessions": {
       "emptyBody": "Build a practice session: pick drills from your library or make new ones.",
@@ -5116,7 +5125,9 @@
       "attendanceHintUnmarked": "Tap the players who are away, or mark everyone here.",
       "notMarked": "not marked",
       "notMarkedShort": "Not marked",
-      "notMarkedTitle": "Not marked yet"
+      "notMarkedTitle": "Not marked yet",
+      "scheduleNow": "On schedule now: {{name}}",
+      "startFromBeginning": "Start from the beginning"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your practice sessions",
@@ -5609,7 +5620,8 @@
       "upcoming": "Coming up",
       "held": "Held",
       "drillsLabel": "Drills",
-      "break": "Break"
+      "break": "Break",
+      "startFromTheme": "Start from a theme"
     },
     "detail": {
       "phaseOf": "Phase {{n}}/{{total}}",
@@ -5716,6 +5728,12 @@
       "label": "Sport",
       "soccer": "Football",
       "futsal": "Futsal"
+    },
+    "video": {
+      "watch": "Watch the video",
+      "watchShort": "Watch the video ({{length}})",
+      "watchTreenit": "Watch the Training video ({{length}})",
+      "drawMenuSub": "Draw a drill · {{length}} · YouTube"
     }
   },
   "clubAdmin": {

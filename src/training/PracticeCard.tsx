@@ -450,9 +450,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   });
 
   // Plan view: Start (and the vibration switch) pinned under the card, the house sticky bar (X9).
+  // r28 O8 (owner): before the timer, the clock may highlight a later drill (the practice opened late),
+  // but Start always begins from the first one - the button and a quiet line say so.
+  const scheduleBlock = !timer && clockIndex !== null && clockIndex > 0 ? timeline[clockIndex]?.block : undefined;
+  const scheduleName = scheduleBlock ? (isBreakBlock(scheduleBlock) ? runBlockName(t, scheduleBlock) : blockName(t, scheduleBlock)) : null;
   const timerBar =
     timeline.length > 0 ? (
       <div className={modalStickyBarStyle} aria-hidden={covered ? true : undefined} data-testid="card-timer">
+        {scheduleName && (
+          <p className="mb-2 truncate text-center text-[13px] text-ink-3" data-testid="timer-schedule-now">
+            {t('training.card.scheduleNow', 'On schedule now: {{name}}', { name: scheduleName })}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -471,7 +480,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
             data-testid="timer-start"
           >
             <HiPlay className="h-6 w-6" aria-hidden="true" />
-            {t('training.card.start', 'Start')}
+            {scheduleName ? t('training.card.startFromBeginning', 'Start from the beginning') : t('training.card.start', 'Start')}
           </button>
         </div>
       </div>
