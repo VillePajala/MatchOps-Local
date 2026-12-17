@@ -1544,7 +1544,8 @@ CREATE TABLE drills (
   age_groups text[], created_at, updated_at, edited_at timestamptz,
   player_count_min int, player_count_max int,                       -- migration 073: 1-99, min <= max, NULL = open end
   focus_tags text[] NOT NULL DEFAULT '{}',                          -- migration 073: fixed ids (passing, ...) + own tags, <= 20
-  points_heading text,                                              -- migration 080: 'technical' | 'tactical', NULL = goals (Tavoitteet)
+  points_heading text,                                              -- migration 080; no longer read or written since 085
+  technical_points jsonb, tactical_points jsonb,                    -- migration 085: "Tekninen sisältö" / "Taktinen sisältö" lists, NULL = none
   PRIMARY KEY (user_id, id)
 );
 CREATE TABLE training_sessions (
@@ -1566,6 +1567,9 @@ CREATE TABLE training_sessions (
 
 - **No FKs** to teams / seasons / players / personnel / games (a record may reach the
   cloud before what it points at; a deleted team leaves its sessions as "no team").
+- **085** (Treenit r29 O10): `drills.technical_points` / `drills.tactical_points`, two optional
+  JSONB arrays beside the Painopisteet (`coaching_points`): different content, each under its own
+  heading. `points_heading` (080) is no longer read or written (kept until a CONTRACT migration).
 - **081** (iteration 1 PR 4): the `category` CHECK gets `finishing` and `game` (a superset; the
   app shows the categories on seven shelves, e.g. Maalinteko, Pelit).
 - **080** (iteration 1 PR 3): `drills.points_heading`, the heading of the goals list

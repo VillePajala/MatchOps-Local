@@ -13,12 +13,12 @@
  */
 
 import type { TFunction } from 'i18next';
-import { pointsHeadingLabel } from './DrillEditor';
+import { pointListLabel } from './pointLists';
 import { blockName, groupLabel, partDrillName } from './SessionBlocks';
 import { minutesToClock, sessionTimeline } from './practiceCard';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { equipmentNoun, kindName, kindOfNoun, type EquipmentKind } from './equipment';
-import type { Drill, DrillCopy, DrillDiagram, DrillEquipment, GroupsBlock, TrainingSession } from './types';
+import { pointListsOf, type Drill, type DrillCopy, type DrillDiagram, type DrillEquipment, type GroupsBlock, type TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /** One harjoite as shared. */
@@ -33,8 +33,11 @@ export interface ShareItem {
   context: string | null;
   diagram: DrillDiagram | null;
   paragraphs: string[];
+  /** "Painopisteet" and its points. */
   pointsHeading: string;
   points: string[];
+  /** Tekninen / Taktinen sisältö (O10): each filled list with its heading, in that order. */
+  moreLists: { heading: string; points: string[] }[];
   /** "Helpota" / "Vaikeuta" (#31), each when present: the label and the text. */
   adaptations: { label: string; text: string }[];
   /** The library drill it was copied from (its type, player count and equipment come from there). */
@@ -162,8 +165,11 @@ function itemOf(
     context,
     diagram: copy.diagram ?? null,
     paragraphs: paragraphsOf(copy.description),
-    pointsHeading: pointsHeadingLabel(t, copy.pointsHeading),
+    pointsHeading: pointListLabel(t, 'goals'),
     points: [...(copy.coachingPoints ?? [])],
+    moreLists: pointListsOf(copy)
+      .filter((l) => l.kind !== 'goals')
+      .map((l) => ({ heading: pointListLabel(t, l.kind), points: l.points })),
     adaptations: [
       { label: t('training.drills.easier', 'Easier'), text: copy.easier?.trim() ?? '' },
       { label: t('training.drills.harder', 'Harder'), text: copy.harder?.trim() ?? '' },
@@ -175,11 +181,11 @@ function itemOf(
 
 /**
  * Whether a harjoite gets its own phone image: it has something to read or
- * look at (a picture, instructions, points, Helpota / Vaikeuta). A bare block
+ * look at (a picture, instructions, any list of points, Helpota / Vaikeuta). A bare block
  * ("Juomatauko", a warm-up with only its name) is in the overview's timeline only.
  */
 export const hasDrillContent = (item: ShareItem): boolean =>
-  !!item.diagram || item.paragraphs.length > 0 || item.points.length > 0 || item.adaptations.length > 0;
+  !!item.diagram || item.paragraphs.length > 0 || item.points.length > 0 || item.moreLists.length > 0 || item.adaptations.length > 0;
 
 /** Every harjoite in the practice's order (single ones and those inside parts). */
 export const shareItems = (model: ShareModel): ShareItem[] =>

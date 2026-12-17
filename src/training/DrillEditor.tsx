@@ -30,6 +30,7 @@ import {
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import SportChoice from './SportChoice';
+import { pointListLabel } from './pointLists';
 import type { GameType } from '@/types/game';
 import EquipmentEditor from './EquipmentEditor';
 import { equipmentForSave, resolveEquipment, syncEquipment } from './equipment';
@@ -39,7 +40,6 @@ import { AGE_PRESETS, FOCUS_TAGS_SHOWN, ageKey, ageRangeText, drillAgeRange, foc
 import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
   DRILL_FOCUS_TAGS,
-  POINTS_HEADINGS,
   TRAINING_LIMITS,
   isFixedFocusTag,
   normalizeAgeRange,
@@ -50,7 +50,6 @@ import {
   type DrillDiagramArea,
   type DrillDiagramDrawing,
   type DrillEquipment,
-  type PointsHeading,
   withCourt,
 } from './types';
 import NumericInput from '@/components/NumericInput';
@@ -59,8 +58,8 @@ import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
 /**
  * Create or edit one own drill (full screen, over the library): name,
  * category, minutes, the diagram, the instructions (several paragraphs), the
- * goals list under a heading the coach picks (#9: Painopisteet / Tekninen
- * sisältö / Taktinen sisältö; one per line), the age range and Helpota /
+ * Painopisteet and, behind a quiet button each, the separate Tekninen sisältö /
+ * Taktinen sisältö lists (O10; one per line), the age range and Helpota /
  * Vaikeuta (#31), equipment and favourite. Save
  * needs a name. Leaving with unsaved changes asks first. Back / Escape = cancel.
  */
@@ -170,15 +169,6 @@ export const shelfLabel = (t: ReturnType<typeof useTranslation>['t'], shelf: Dri
 export const focusTagLabel = (t: ReturnType<typeof useTranslation>['t'], tag: string): string =>
   isFixedFocusTag(tag) ? t(`training.focus.${tag}`, FOCUS_FALLBACK[tag]) : tag;
 
-export const POINTS_HEADING_FALLBACK: Record<PointsHeading, string> = {
-  goals: 'Key points',
-  technical: 'Technical content',
-  tactical: 'Tactical content',
-};
-
-/** The heading of a harjoite's points list (#9); absent = "Key points" (Painopisteet). */
-export const pointsHeadingLabel = (t: ReturnType<typeof useTranslation>['t'], heading: PointsHeading | undefined): string =>
-  t(`training.pointsHeading.${heading ?? 'goals'}`, POINTS_HEADING_FALLBACK[heading ?? 'goals']);
 
 /**
  * A harjoite's instructions as paragraphs: a blank line starts a new
@@ -292,7 +282,9 @@ interface Draft {
   playersMin: string;
   playersMax: string;
   focusTags: string[];
-  pointsHeading: PointsHeading;
+  /** "Tekninen sisältö" / "Taktinen sisältö" (O10), one point per line. */
+  technicalText: string;
+  tacticalText: string;
   /** The age range's select values ('' = open end) (#31). */
   ageMin: string;
   ageMax: string;
@@ -314,7 +306,8 @@ const toDraft = (d: Drill): Draft => ({
   playersMin: d.playersMin === undefined ? '' : String(d.playersMin),
   playersMax: d.playersMax === undefined ? '' : String(d.playersMax),
   focusTags: d.focusTags ?? [],
-  pointsHeading: d.pointsHeading ?? 'goals',
+  technicalText: (d.technicalPoints ?? []).join('\n'),
+  tacticalText: (d.tacticalPoints ?? []).join('\n'),
   ageMin: d.ageMin === undefined ? '' : String(d.ageMin),
   ageMax: d.ageMax === undefined ? '' : String(d.ageMax),
   easier: d.easier ?? '',
@@ -345,6 +338,11 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
   const [ageCustom, setAgeCustom] = useState(() => (initial.ageMin !== '' || initial.ageMax !== '') && !presetOf(initial.ageMin, initial.ageMax));
   // Helpota / Vaikeuta stay a button each until used: the form stays short (#31).
   const [adaptOpen, setAdaptOpen] = useState({ easier: !!initial.easier, harder: !!initial.harder });
+  // Tekninen / Taktinen sisältö (O10): open when the drill has one, else a quiet button each.
+  const [listsOpen, setListsOpen] = useState<Record<'technical' | 'tactical', boolean>>({
+    technical: !!initial.technicalText.trim(),
+    tactical: !!initial.tacticalText.trim(),
+  });
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   // The equipment follows the drawing (P): its things as rows, the coach's own rows untouched.
@@ -390,7 +388,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
       playersMin: _min,
       playersMax: _max,
       focusTags: _tags,
-      pointsHeading: _heading,
+      technicalPoints: _technical,
+      tacticalPoints: _tactical,
       ageMin: _ageMin,
       ageMax: _ageMax,
       easier: _easier,
@@ -402,6 +401,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
     const easier = draft.easier.trim().slice(0, TRAINING_LIMITS.ADAPT_MAX);
     const harder = draft.harder.trim().slice(0, TRAINING_LIMITS.ADAPT_MAX);
     const focusTags = normalizeFocusTags(draft.focusTags);
+    const technicalPoints = parseCoachingPoints(draft.technicalText);
+    const tacticalPoints = parseCoachingPoints(draft.tacticalText);
     const ok = await onSave({
       ...rest,
       ...range,
@@ -409,7 +410,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
       ...(easier ? { easier } : {}),
       ...(harder ? { harder } : {}),
       ...(focusTags.length > 0 ? { focusTags } : {}),
-      ...(draft.pointsHeading !== 'goals' ? { pointsHeading: draft.pointsHeading } : {}),
+      ...(technicalPoints.length > 0 ? { technicalPoints } : {}),
+      ...(tacticalPoints.length > 0 ? { tacticalPoints } : {}),
       name: name.slice(0, TRAINING_LIMITS.NAME_MAX),
       category: draft.category,
       durationMinutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(draft.durationMinutes))),
@@ -457,6 +459,12 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
   const pointsRef = useAutoGrow(draft.coachingPointsText);
   const easierRef = useAutoGrow(draft.easier);
   const harderRef = useAutoGrow(draft.harder);
+  const technicalRef = useAutoGrow(draft.technicalText);
+  const tacticalRef = useAutoGrow(draft.tacticalText);
+  const extraLists = [
+    { kind: 'technical' as const, field: 'technicalText' as const, ref: technicalRef },
+    { kind: 'tactical' as const, field: 'tacticalText' as const, ref: tacticalRef },
+  ];
 
   const agePreset = presetOf(draft.ageMin, draft.ageMax);
   const noAge = draft.ageMin === '' && draft.ageMax === '';
@@ -804,29 +812,12 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
           </p>
         </div>
 
-        {/* The key points (Painopisteet); the heading they show under is a small choice beside the label (#9, D2) */}
-        <div className={`${cardStyle} flex flex-col`}>
-          <div className="mb-1.5 flex items-center justify-between gap-3">
-            <label htmlFor="drill-points" className={`${labelStyle} mb-0!`}>
-              {t('training.drills.coachingPoints', 'Key points')}
-            </label>
-            <label className="flex min-h-11 items-center gap-1 text-[13px] text-ink-3">
-              <span>{t('training.drills.pointsHeadingShort', 'Heading:')}</span>
-              <select
-                value={draft.pointsHeading}
-                onChange={(e) => set('pointsHeading', e.target.value as PointsHeading)}
-                aria-label={t('training.drills.pointsHeading', 'List heading')}
-                className="s1-select min-h-9 appearance-none rounded-full bg-transparent pr-7 pl-1 text-[13px] font-semibold text-ink [color-scheme:dark] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                data-testid="drill-points-heading"
-              >
-                {POINTS_HEADINGS.map((heading) => (
-                  <option key={heading} value={heading}>
-                    {pointsHeadingLabel(t, heading)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+        {/* Painopisteet always; Tekninen / Taktinen sisältö (O10) are lists of their own, each
+            behind a quiet button until used (an empty list is shown nowhere). */}
+        <div className={`${cardStyle} flex flex-col`} data-testid="drill-point-lists">
+          <label htmlFor="drill-points" className={labelStyle}>
+            {t('training.drills.coachingPoints', 'Key points')}
+          </label>
           <textarea
             ref={pointsRef}
             id="drill-points"
@@ -841,6 +832,46 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
           <p id="drill-points-hint" className={fieldHintStyle}>
             {t('training.drills.coachingPointsHint', 'One point per line.')}
           </p>
+          {extraLists.map((l) =>
+            listsOpen[l.kind] ? (
+              <div key={l.kind} className="mt-4 flex flex-col">
+                <label htmlFor={`drill-${l.kind}-points`} className={labelStyle}>
+                  {pointListLabel(t, l.kind)}
+                </label>
+                <textarea
+                  ref={l.ref}
+                  id={`drill-${l.kind}-points`}
+                  rows={3}
+                  value={draft[l.field]}
+                  onChange={(e) => set(l.field, e.target.value)}
+                  placeholder={t('training.drills.coachingPointsPlaceholder', 'One per line')}
+                  className={`${textareaStyle} overflow-hidden leading-relaxed`}
+                  data-testid={`drill-${l.kind}-points`}
+                />
+              </div>
+            ) : null,
+          )}
+          {extraLists.some((l) => !listsOpen[l.kind]) && (
+            <div className="mt-2 flex flex-wrap gap-x-2">
+              {extraLists
+                .filter((l) => !listsOpen[l.kind])
+                .map((l) => (
+                  <button
+                    key={l.kind}
+                    type="button"
+                    onClick={() => {
+                      setListsOpen((o) => ({ ...o, [l.kind]: true }));
+                      requestAnimationFrame(() => document.getElementById(`drill-${l.kind}-points`)?.focus());
+                    }}
+                    className={`${linkStyle} inline-flex min-h-11 items-center gap-1.5 px-1 text-[14px]`}
+                    data-testid={`drill-${l.kind}-add`}
+                  >
+                    <HiPlus className="h-4 w-4" aria-hidden="true" />
+                    {pointListLabel(t, l.kind)}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
 
         {/* Themes (Teemat, the focus tags): the fixed list + the coach's own */}

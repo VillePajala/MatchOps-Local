@@ -132,7 +132,6 @@ const answer = {
   category: 'rondo',
   durationMinutes: 12,
   description: 'Kolme reunalla, yksi keskellä.',
-  pointsHeading: 'goals',
   coachingPoints: ['Avaa syöttölinja'],
   playersMin: 4,
   playersMax: 8,

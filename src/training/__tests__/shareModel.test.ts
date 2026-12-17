@@ -89,7 +89,7 @@ const practice = (): TrainingSession => {
         coachIds: [],
         description: 'Square of 8 x 8 m.\n\nThe outside players keep the ball.',
         coachingPoints: ['Open body shape'],
-        pointsHeading: 'technical',
+        technicalPoints: ['Inside of the foot'],
         diagram: drill().diagram,
         levelVariants: [
           { levelId: 'lv1', text: 'Kilpa: two touches' },
@@ -224,8 +224,9 @@ describe('buildShareModel (#8)', () => {
       clock: '17:15',
       title: 'Rondo 4v1',
       paragraphs: ['Square of 8 x 8 m.', 'The outside players keep the ball.'],
-      pointsHeading: 'Technical content',
+      pointsHeading: 'Key points',
       points: ['Open body shape'],
+      moreLists: [{ heading: 'Technical content', points: ['Inside of the foot'] }],
     });
     expect(partA.items[0].diagram).not.toBeNull();
     // Model A: the second harjoite starts after the first.
@@ -433,6 +434,15 @@ describe('detailColumns: a column starts with its heading, never a divider', () 
     // The points' heading under the instructions keeps its rule.
     expect(left.map((p) => p.kind)).toEqual(['paragraph', 'paragraph', 'head', 'point']);
     expect(left[2]).toEqual({ kind: 'head', label: 'Painopisteet', rule: true });
+  });
+
+  /** O10: Tekninen / Taktinen sisältö follow Painopisteet in the left column, each under its heading. */
+  it('the other lists follow Painopisteet, each with its heading and a rule', () => {
+    const { left } = detailColumns(item({ moreLists: [{ heading: 'Tekninen sisältö', points: ['T1'] }, { heading: 'Taktinen sisältö', points: ['K1'] }] }), 'Välineet');
+    expect(left.map((p) => (p.kind === 'head' ? p.label : p.kind))).toEqual(['paragraph', 'paragraph', 'Painopisteet', 'point', 'Tekninen sisältö', 'point', 'Taktinen sisältö', 'point']);
+    // With no Painopisteet the first list heads the column after the instructions.
+    const only = detailColumns(item({ paragraphs: [], points: [], moreLists: [{ heading: 'Taktinen sisältö', points: ['K1'] }] }), 'Välineet').left;
+    expect(only[0]).toEqual({ kind: 'head', label: 'Taktinen sisältö', rule: false });
   });
 
   it('without instructions the left column starts with Painopisteet, not a divider; any mix starts clean', () => {

@@ -192,6 +192,15 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(within(none).queryByTestId('drill-thumb-none-label')).not.toBeInTheDocument();
   });
 
+  /** r29 O13 (owner: variant C): the harjoite list is a drill card (5 px), its pictures sharp. */
+  it('the harjoite list is a drill card and its row pictures are sharp', () => {
+    renderEditor(blank({ blocks: [{ id: 'r', type: 'activity', phase: 'main', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' }] }));
+    expect(screen.getByTestId('session-list')).toHaveClass('drill-card');
+    const tile = within(screen.getByTestId('session-block')).getByTestId('drill-thumb-none').closest('.drill-pic');
+    expect(tile).not.toBeNull();
+    expect(tile!.className).not.toMatch(/\brounded-/);
+  });
+
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
   it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());

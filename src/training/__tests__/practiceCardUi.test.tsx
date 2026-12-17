@@ -215,19 +215,23 @@ describe('PracticeCard: the session at a glance', () => {
     expect(screen.getByTestId('card-meta').textContent).toContain('49\u00a0min');
   });
 
-  /** C2: the timer's main button has a short label (its full name for assistive tech) and takes the rest of its own row. */
-  /** Owner r24: "Seuraava" overflowed beside "+1 min"; it now has a full-width row of its own under the other controls. */
-  it('the running timer keeps its controls on their own row; Next has a full-width row of its own', () => {
+  /** C2: the timer's main button has a short label (its full name for assistive tech). */
+  /**
+   * r29 O9 V3: "+1 min" sits on the clock row; stop, previous and a big Seuraava (the rest of the
+   * width, its text never cut by "+1 min") share the bottom row.
+   */
+  it('the running timer: "+1 min" by the clock; stop, previous and a wide Next on one row', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(cardSession());
     fireEvent.click(screen.getByTestId('timer-start'));
     const next = screen.getByTestId('timer-next');
     expect(next).toHaveTextContent(/^Next$/);
     expect(next).toHaveAccessibleName('Next drill');
-    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['w-full', 'min-h-14']));
-    // Stop, previous and "+1 min" share the row above it; Next is not in that row.
+    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'min-h-14']));
+    expect(next.parentElement?.contains(screen.getByTestId('timer-stop'))).toBe(true);
+    // "+1 min" is on the clock row, not beside Next.
     const add = screen.getByTestId('timer-add-minute');
-    expect(add.parentElement?.contains(screen.getByTestId('timer-stop'))).toBe(true);
+    expect(screen.getByTestId('run-clock').contains(add)).toBe(true);
     expect(add.parentElement?.contains(next)).toBe(false);
     // The time and the controls are not on one line: the remaining time is in a row above the buttons.
     const remaining = screen.getByTestId('timer-remaining');
@@ -259,15 +263,19 @@ describe('PracticeCard: the session at a glance', () => {
       ...base,
       blocks: base.blocks.map((b) =>
         b.type === 'activity' && b.drillId === 'drill_1'
-          ? { ...b, diagram: v2, pointsHeading: 'tactical' as const, description: 'First paragraph.\n\nSecond paragraph.' }
+          ? { ...b, diagram: v2, tacticalPoints: ['Find the third man'], description: 'First paragraph.\n\nSecond paragraph.' }
           : b,
       ),
     });
+    // O10: the card shows Painopisteet; Taktinen sisältö is a list of its own in the open details and the drill view.
     const points = screen.getAllByTestId('card-points-heading').map((h) => h.textContent);
-    expect(points).toContain('Tactical content');
+    expect(points).toContain('Key points');
+    expect(points).not.toContain('Tactical content');
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     const viewer = screen.getByTestId('card-drill-view');
+    expect(within(viewer).getByRole('heading', { name: 'Key points' })).toBeInTheDocument();
     expect(within(viewer).getByRole('heading', { name: 'Tactical content' })).toBeInTheDocument();
+    expect(within(viewer).getByTestId('card-drill-points-tactical')).toHaveTextContent('Find the third man');
     expect(within(within(viewer).getByTestId('card-drill-description')).getAllByTestId('text-paragraph').map((p) => p.textContent)).toEqual([
       'First paragraph.',
       'Second paragraph.',
@@ -361,8 +369,10 @@ describe('PracticeCard: run mode (r5)', () => {
     // 10:00 start + 49 min of blocks.
     expect(screen.getByTestId('run-ends')).toHaveTextContent('Practice ends 10:49');
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('10:00');
-    expect(screen.getByTestId('run-caption')).toHaveTextContent('left · drill ends 10:10');
-    expect(screen.getByTestId('run-next-text')).toHaveTextContent('Rondo 4v1 · 15 min');
+    // r29 O9 (owner: option A): the end time beside the clock, no words; read out in full.
+    expect(screen.getByTestId('run-caption')).toHaveTextContent(/^→ 10:10$/);
+    expect(screen.getByTestId('run-caption')).toHaveAttribute('aria-label', 'Drill ends 10:10');
+    expect(screen.getByTestId('run-next-text')).toHaveTextContent(/^Rondo 4v1$/);
     expect(screen.getAllByTestId('run-segment').map((x) => x.getAttribute('data-state'))).toEqual(['on', 'todo', 'todo']);
     act(() => {
       jest.advanceTimersByTime(65_000);
@@ -379,6 +389,8 @@ describe('PracticeCard: run mode (r5)', () => {
     fireEvent.click(screen.getByTestId('timer-next'));
     expect(runIndex()).toBe(2);
     expect(screen.getByTestId('timer-rotation')).toHaveTextContent('Next change 8:00');
+    // Its fixed place: in the clock row, by the clock.
+    expect(within(screen.getByTestId('run-clock')).getByTestId('timer-rotation')).toBeInTheDocument();
     expect(screen.getByTestId('timer-next')).toHaveTextContent('Finish');
 
     fireEvent.click(screen.getByTestId('timer-next'));
@@ -434,14 +446,92 @@ describe('PracticeCard: run mode (r5)', () => {
     const drink = { id: 'b_break', type: 'activity' as const, phase: 'break' as const, minutes: 5, drillId: null };
     renderCard({ ...base, blocks: [base.blocks[0], drink, base.blocks[1]] });
     fireEvent.click(screen.getByTestId('timer-start'));
-    expect(screen.getByTestId('run-next-text')).toHaveTextContent('Break · 5 min');
+    expect(screen.getByTestId('run-next-text')).toHaveTextContent(/^Break$/);
     expect(screen.getAllByTestId('run-segment')[1]).toHaveAttribute('data-break', 'true');
     fireEvent.click(screen.getByTestId('timer-next'));
     expect(screen.getByTestId('run-now')).toHaveAttribute('data-break', 'true');
     expect(screen.getByTestId('run-ordinal')).toHaveTextContent('Break');
-    expect(screen.getByTestId('run-break-next')).toBeInTheDocument();
+    // r29 O9: the break is one slim row; the next drill's picture fills the room, its name and points under it.
+    expect(screen.getByTestId('run-break')).toHaveTextContent('Break');
+    expect(within(screen.getByTestId('run-break-next')).getByTestId('run-hero')).toBeInTheDocument();
+    expect(screen.getByTestId('run-break-next-name')).toHaveTextContent('Rondo 4v1');
+    expect(screen.getByTestId('run-points')).toHaveTextContent('Open body shape');
     fireEvent.click(screen.getByTestId('timer-next'));
     expect(screen.getByTestId('run-ordinal')).toHaveTextContent('Drill 2 / 2');
+  });
+
+  /**
+   * r29 O9 (owner BLOCKER, V3): the run view is ONE screen that never scrolls - the body is
+   * exactly the screen's height and hides overflow; the controls are one row.
+   * @critical
+   */
+  it('is one fixed screen: no scrolling body, the clock row and one row of controls', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.getByTestId('practice-card')).toHaveClass('run-one-screen');
+    const body = screen.getByTestId('practice-run');
+    expect(body).toHaveClass('overflow-hidden');
+    expect(body.className).not.toMatch(/overflow-y-auto/);
+    expect(body.querySelector('.overflow-y-auto')).toBeNull();
+    const controls = screen.getByTestId('card-timer');
+    for (const id of ['timer-remaining', 'run-caption', 'timer-add-minute', 'timer-stop', 'timer-previous', 'timer-next']) {
+      expect(within(controls).getByTestId(id)).toBeInTheDocument();
+    }
+    // Stop, previous and Seuraava share one row.
+    expect(screen.getByTestId('timer-stop').parentElement).toBe(screen.getByTestId('timer-next').parentElement);
+    expect(screen.getByTestId('timer-previous').parentElement).toBe(screen.getByTestId('timer-next').parentElement);
+  });
+
+  /**
+   * r29 O9 + O10: up to three Painopisteet (two lines each); "+N more" counts the rest and the
+   * Tekninen / Taktinen sisältö, and opens the full screen with every list.
+   */
+  it('shows three points at most; "+N more" opens all the lists on the full screen', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const base = cardSession();
+    renderCard({
+      ...base,
+      blocks: base.blocks.map((b, i) =>
+        i === 0 && b.type === 'activity'
+          ? { ...b, diagram: base.blocks[1].type === 'activity' ? base.blocks[1].diagram : null, coachingPoints: ['P1', 'P2', 'P3', 'P4'], technicalPoints: ['T1'], tacticalPoints: ['K1', 'K2'] }
+          : b,
+      ),
+    });
+    fireEvent.click(screen.getByTestId('timer-start'));
+    const points = screen.getByTestId('run-points');
+    expect(within(points).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1P1', '2P2', '3P3']);
+    for (const li of within(points).getAllByRole('listitem')) expect(li.querySelector('.line-clamp-2')).not.toBeNull();
+    // 1 more Painopiste + 1 technical + 2 tactical.
+    expect(screen.getByTestId('run-points-more')).toHaveTextContent('+4 more');
+    fireEvent.click(screen.getByTestId('run-points-more'));
+    const viewer = screen.getByTestId('diagram-fullscreen-view');
+    expect(within(viewer).getByTestId('diagram-fullscreen-list-goals')).toHaveTextContent('P4');
+    expect(within(viewer).getByTestId('diagram-fullscreen-list-technical')).toHaveTextContent('Technical content');
+    expect(within(viewer).getByTestId('diagram-fullscreen-list-tactical')).toHaveTextContent('K2');
+  });
+
+  it('a harjoite with no picture: "+N more" opens its lists on their own', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const base = cardSession();
+    renderCard({
+      ...base,
+      blocks: base.blocks.map((b, i) => (i === 0 && b.type === 'activity' ? { ...b, diagram: null, coachingPoints: ['P1'], tacticalPoints: ['K1'] } : b)),
+    });
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.queryByTestId('run-hero')).not.toBeInTheDocument();
+    expect(screen.getByTestId('run-points-more')).toHaveTextContent('+1 more');
+    fireEvent.click(screen.getByTestId('run-points-more'));
+    expect(within(screen.getByTestId('diagram-fullscreen-view')).getByTestId('diagram-fullscreen-list-tactical')).toHaveTextContent('K1');
+  });
+
+  it('no "+N more" when the three points are all there is', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    expect(screen.getByTestId('run-points')).toHaveTextContent('Open body shape');
+    expect(screen.queryByTestId('run-points-more')).not.toBeInTheDocument();
   });
 
   /** @critical owner 2026-12-04: a short vibration at each station change and block end; can be turned off. */
@@ -1038,7 +1128,8 @@ describe('PracticeCard: the picture on the full screen', () => {
    * Owner 2026-12-11: the drill view's picture had round corners on the left, square ones on the right
    * and the expand mark half outside it (a full-width button round a narrower picture).
    */
-  it('the drill view picture: as wide as the picture and centred, all corners clipped round, the expand mark inside, a run-off frame', () => {
+  /** r29 O13: a drill picture is sharp (the shared .drill-pic), no rounded corner. */
+  it('the drill view picture: as wide as the picture and centred, sharp corners, the expand mark inside, a run-off frame', () => {
     setOrientation(false);
     renderCard(cardSession());
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
@@ -1046,7 +1137,8 @@ describe('PracticeCard: the picture on the full screen', () => {
     expect(pic.className).toMatch(/\bw-fit\b/);
     expect(pic.className).toMatch(/\bmx-auto\b/);
     expect(pic.className).toMatch(/\boverflow-hidden\b/);
-    expect(pic.className).toMatch(/\brounded-\[14px\]/);
+    expect(pic).toHaveClass('drill-pic');
+    expect(pic.className).not.toMatch(/\brounded-/);
     expect(pic).toContainElement(screen.getByTestId('card-drill-diagram-expand'));
     expect(Number(pic.querySelector('[data-bleed]')?.getAttribute('data-bleed'))).toBeGreaterThan(0);
   });

@@ -8,8 +8,9 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import TrainingModal from './TrainingModal';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, fitBoard } from './DiagramFullscreen';
-import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
-import type { DrillCopy, DrillDiagram } from './types';
+import { DrillAdaptations, TextParagraphs } from './DrillEditor';
+import { pointListLabel } from './pointLists';
+import { pointListsOf, type DrillCopy, type DrillDiagram } from './types';
 
 /**
  * A harjoite opened full size from the Practice Card and from a held
@@ -47,7 +48,7 @@ function DrillViewPicture({
         aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
         // As wide as the picture and centred (owner 2026-12-11: a full-width button left the picture's right
         // corners square and the expand mark beside the picture); the rounded corners clip the picture itself.
-        className="relative mx-auto block w-fit max-w-full overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        className="drill-pic relative mx-auto block w-fit max-w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         data-testid="card-drill-diagram"
         data-frame={playback.count > 1 ? playback.frame + 1 : undefined}
       >
@@ -87,7 +88,8 @@ export function DrillView({
   onBig: (big: boolean) => void;
   onClose: () => void;
 }) {
-  const { diagram, coachingPoints: points, description, pointsHeading, easier, harder } = item;
+  const { diagram, description, easier, harder } = item;
+  const lists = pointListsOf(item);
   // Its own layer over the card (Treenit back fix): back closes only this view.
   useModalHardwareBack(true, onClose);
   const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 616) : 340));
@@ -119,16 +121,16 @@ export function DrillView({
         <DiagramFullscreenViewer
           diagram={diagram}
           title={title}
-          points={points}
-          pointsHeading={pointsHeadingLabel(t, pointsHeading)}
+          lists={lists}
           onClose={() => onBig(false)}
         />
       )}
-      {/* The points first, the instructions under them: the same order as on the card (C5). */}
-      {points && points.length > 0 && (
-        <section aria-labelledby="card-drill-points" className="flex flex-col gap-1.5">
-          <h3 id="card-drill-points" className={sectionLabelStyle}>
-            {pointsHeadingLabel(t, pointsHeading)}
+      {/* The lists first (Painopisteet, then Tekninen / Taktinen sisältö, O10), the instructions
+          under them: the same order as on the card (C5). */}
+      {lists.map(({ kind, points }) => (
+        <section key={kind} aria-labelledby={`card-drill-points-${kind}`} className="flex flex-col gap-1.5" data-testid={`card-drill-points-${kind}`}>
+          <h3 id={`card-drill-points-${kind}`} className={sectionLabelStyle}>
+            {pointListLabel(t, kind)}
           </h3>
           <ul className="flex flex-col gap-1.5">
             {points.map((p, i) => (
@@ -141,7 +143,7 @@ export function DrillView({
             ))}
           </ul>
         </section>
-      )}
+      ))}
       <TextParagraphs text={description} className="text-[17px] leading-relaxed text-ink" testId="card-drill-description" />
       <DrillAdaptations t={t} easier={easier} harder={harder} testId="card-drill-adaptations" />
     </TrainingModal>

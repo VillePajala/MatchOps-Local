@@ -11,6 +11,7 @@ import {
   normalizeDrillDiagram,
   normalizeTrainingSession,
   normalizeTrainingSettings,
+  pointListsOf,
   sessionDurationMinutes,
   groupsBlockMinutes,
   sessionWithoutCoach,
@@ -486,21 +487,31 @@ describe('normalizeDrillDiagram: ids and colours (T14, T15)', () => {
   });
 });
 
-describe('points heading (#9)', () => {
-  it('keeps technical / tactical; the default (goals) and anything else are stored as nothing', () => {
-    expect(normalizeDrill({ ...drill(), pointsHeading: 'tactical' })?.pointsHeading).toBe('tactical');
-    expect(normalizeDrill({ ...drill(), pointsHeading: 'technical' })?.pointsHeading).toBe('technical');
-    expect(normalizeDrill({ ...drill(), pointsHeading: 'goals' })).not.toHaveProperty('pointsHeading');
-    expect(normalizeDrill({ ...drill(), pointsHeading: 'shopping' })).not.toHaveProperty('pointsHeading');
+describe('technical and tactical lists (O10)', () => {
+  it('keeps filled lists, drops empty ones and blank items; an old pointsHeading is ignored', () => {
+    const d = normalizeDrill({ ...drill(), technicalPoints: ['Inside of the foot', '  ', 3], tacticalPoints: [], pointsHeading: 'tactical' });
+    expect(d?.technicalPoints).toEqual(['Inside of the foot']);
+    expect(d).not.toHaveProperty('tacticalPoints');
+    expect(d).not.toHaveProperty('pointsHeading');
+    expect(normalizeDrill({ ...drill(), tacticalPoints: 'not a list' })).not.toHaveProperty('tacticalPoints');
+  });
+
+  it('pointListsOf: the filled lists in their fixed order, blank lines dropped', () => {
+    expect(pointListsOf({ coachingPoints: ['A', ' '], technicalPoints: [], tacticalPoints: ['K'] })).toEqual([
+      { kind: 'goals', points: ['A'] },
+      { kind: 'tactical', points: ['K'] },
+    ]);
+    expect(pointListsOf(null)).toEqual([]);
   });
 
   it('a session copy keeps its heading and its multi-paragraph instructions', () => {
     const text = 'First paragraph.\nA line in it.\n\nSecond paragraph.';
     const s = normalizeTrainingSession({
       ...session(),
-      blocks: [{ id: 'b', type: 'activity', phase: 'main', minutes: 10, drillId: null, coachingPoints: ['a'], pointsHeading: 'technical', description: text }],
+      blocks: [{ id: 'b', type: 'activity', phase: 'main', minutes: 10, drillId: null, coachingPoints: ['a'], technicalPoints: ['t'], tacticalPoints: ['k'], pointsHeading: 'technical', description: text }],
     });
-    expect(s?.blocks[0]).toMatchObject({ pointsHeading: 'technical', description: text });
+    expect(s?.blocks[0]).toMatchObject({ technicalPoints: ['t'], tacticalPoints: ['k'], description: text });
+    expect(s?.blocks[0]).not.toHaveProperty('pointsHeading');
   });
 });
 

@@ -7,24 +7,24 @@ import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyles';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useTrainingSentryArea } from './TrainingModal';
-import { DisplayBoard, DrillDiagramThumb, NoDiagramThumb, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
-import { isDiagramEmpty } from './diagram';
-import { DiagramFullscreenViewer, fitBoard, useElementSize } from './DiagramFullscreen';
+import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
+import { DiagramFullscreenViewer, PointListsViewer, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
-import { pointsHeadingLabel } from './DrillEditor';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
-import { blockMinutes, courtOf, type DrillCopy, type DrillDiagram, type TrainingBlock, type TrainingSession } from './types';
+import { blockMinutes, courtOf, pointListsOf, type DrillCopy, type DrillDiagram, type PointList, type TrainingBlock, type TrainingSession } from './types';
 
 /**
- * Run mode of the Practice Card (r5, owner-approved design 2026-12-11): what
- * is on now, big enough to read from across the pitch. On top the progress (a
- * segment per block, a break blue), "HARJOITE 2 / 5" and when the practice
- * ends; the drill's picture as the hero (a phased drill plays, "Vaihe 2/3"),
- * its name and up to three Painopisteet; a giant countdown (amber in the last
- * 30 s); what comes next; and the controls: stop (asks first), previous,
- * "+1 min" and Seuraava. No pause (owner): the practice runs on the clock and
- * moves on by itself (PracticeCard owns the timer; this view only shows it).
+ * Run mode of the Practice Card (r5, owner-approved design 2026-12-11; one screen r29 O9 = V3):
+ * what is on now, big enough to read from across the pitch, on ONE screen that never scrolls.
+ * On top the progress (a segment per block, a break blue), "HARJOITE 2 / 5" and when the
+ * practice ends; the drill's picture fills the free room (never cut); the name (two lines at
+ * most) with its minutes; up to three Painopisteet (two lines each) and "+N lisää" for the
+ * rest and the Tekninen / Taktinen sisältö (the full-screen picture shows them all); one slim
+ * "Seuraavaksi 19:02 · <name>" line; the big countdown (amber in the last 30 s) with
+ * "→ 19:02" and "+1 min"; and one row of controls: stop (asks first), previous and Seuraava.
+ * No pause (owner): the practice runs on the clock and moves on by itself (PracticeCard owns
+ * the timer; this view only shows it).
  */
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -56,6 +56,7 @@ export function RunShell({
   covered,
   footer,
   children,
+  fixed = false,
 }: {
   label: string;
   testId: string;
@@ -63,6 +64,12 @@ export function RunShell({
   covered?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
+  /**
+   * One screen, nothing scrolls (r29 O9, the run view): the body is exactly the screen's
+   * height (100dvh, 100vh where dvh is not known) and its children share it; the summary
+   * keeps the scrolling body.
+   */
+  fixed?: boolean;
 }) {
   useTrainingSentryArea();
   const ref = useRef<HTMLDivElement>(null);
@@ -76,7 +83,7 @@ export function RunShell({
   return (
     <div
       ref={ref}
-      className={`${MODAL_BACKDROP} ${Z_LAYER.modal} font-ui text-ink antialiased`}
+      className={`${MODAL_BACKDROP} ${Z_LAYER.modal} font-ui text-ink antialiased ${fixed ? 'run-one-screen' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -84,9 +91,15 @@ export function RunShell({
       data-testid={testId}
     >
       <div className={`${modalContainerStyle} relative h-full w-full`}>
-        <div className="min-h-0 flex-1 overflow-y-auto" data-testid={bodyTestId}>
-          <div className="mx-auto flex w-full max-w-[640px] flex-col">{children}</div>
-        </div>
+        {fixed ? (
+          <div className="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col overflow-hidden" data-testid={bodyTestId}>
+            {children}
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto" data-testid={bodyTestId}>
+            <div className="mx-auto flex w-full max-w-[640px] flex-col">{children}</div>
+          </div>
+        )}
         {footer && <div className="mx-auto w-full max-w-[640px] px-4 pt-2 pb-3">{footer}</div>}
       </div>
     </div>
@@ -112,42 +125,59 @@ export function runBlockName(t: T, block: TrainingBlock): string {
 /** The width (px) the phase chip needs beside the picture before it sits over the grass there. */
 const RUN_PHASE_CHIP_ROOM = 104;
 
-/** The drill picture edge to edge: a phased drill plays by itself on a loop, ⛶ opens it on the full screen. */
+/** The picture's least height on a very short screen (the rest of the run view keeps its room). */
+export const RUN_HERO_MIN_H = 96;
+
+/**
+ * The drill picture filling the room the run view leaves it (r29 O9): measured width AND
+ * height, fitted whole (fitBoard: never cropped), the grass edge to edge behind it. A phased
+ * drill plays by itself on a loop; ⛶ opens it on the full screen with all its lists.
+ */
 export function RunHero({
   t,
   title,
   diagram,
-  points,
-  pointsHeading,
+  lists,
+  big,
+  onBig,
 }: {
   t: T;
   title: string;
   diagram: DrillDiagram;
-  /** Painopisteet shown under the enlarged picture (polish #4). */
-  points?: string[];
-  pointsHeading?: string;
+  /** The harjoite's lists, shown under the picture on the full screen. */
+  lists: PointList[];
+  /** The full screen is open (the run view's "+N lisää" opens it too). */
+  big: boolean;
+  onBig: (big: boolean) => void;
 }) {
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
   const playback = usePhasePlayback(diagram);
   const [paused, setPaused] = useState(false);
-  const [big, setBig] = useState(false);
   const { count, playing, reduced, toggle, frame } = playback;
   useEffect(() => {
     if (count < 2 || reduced || playing || paused || big) return;
     const id = window.setTimeout(toggle, 1400);
     return () => window.clearTimeout(id);
   }, [count, reduced, playing, paused, big, toggle]);
-  const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram, 340);
-  /** No room beside the picture for the phase chip (about 100 px): it goes under the picture instead. */
-  const chipBelow = count > 1 && (Math.max(200, slot.w || 412) - fit.boxW) / 2 < RUN_PHASE_CHIP_ROOM;
+  const fit = fitBoard({ w: slot.w, h: slot.h }, diagram, 200);
+  /** No room beside the picture for the phase chip: it sits over the grass in the corner. */
+  const chipOver = count > 1 && (slot.w - fit.boxW) / 2 < RUN_PHASE_CHIP_ROOM;
   return (
     // The grass runs on edge to edge behind the picture (match view style); the picture draws its lines on it.
-    <div ref={slotRef} className={`relative flex w-full justify-center overflow-hidden bg-carbon ${chipBelow ? 'pb-10' : ''}`} data-testid="run-hero">
+    <div
+      ref={slotRef}
+      className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-carbon"
+      style={{ minHeight: RUN_HERO_MIN_H }}
+      data-testid="run-hero"
+      data-fit={`${fit.boxW}x${fit.boxH}`}
+    >
       {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} court={courtOf(diagram)} />}
-      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass={slot.w > 0 ? 'lines' : true} ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+      {/* Drawn once the slot is measured: a first frame at a guessed size would jump. */}
+      {slot.h > 0 && (
+        <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+      )}
       {count > 1 && (
         // Owner r24: a small chip in the bottom-left corner (it was a big pill over the moving items).
-        // Where the picture leaves no room beside it, the hero grows a strip under it for the chip.
         <button
           type="button"
           onClick={() => {
@@ -155,10 +185,10 @@ export function RunHero({
             toggle();
           }}
           aria-label={playing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play')}
-          className="absolute bottom-1 left-2 flex min-h-11 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
+          className="absolute bottom-1 left-2 flex min-h-11 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
           data-testid="run-phase-pill"
           data-frame={frame + 1}
-          data-below={chipBelow ? 'true' : undefined}
+          data-over={chipOver ? 'true' : undefined}
         >
           <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-carbon/80 px-2.5 py-1 text-[12px] font-bold leading-none text-white">
             {playing ? <HiPause className="h-3 w-3 text-action" aria-hidden="true" /> : <HiPlay className="h-3 w-3 text-action" aria-hidden="true" />}
@@ -168,55 +198,75 @@ export function RunHero({
       )}
       <button
         type="button"
-        onClick={() => setBig(true)}
+        onClick={() => onBig(true)}
         aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
-        className="absolute right-3 top-3 flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-carbon/85 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-carbon/85 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         data-testid="run-expand"
       >
         <HiOutlineArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
       </button>
-      {big && (
-        <DiagramFullscreenViewer
-          diagram={diagram}
-          title={title}
-          points={points}
-          pointsHeading={pointsHeading}
-          onClose={() => setBig(false)}
-        />
+      {big && <DiagramFullscreenViewer diagram={diagram} title={title} lists={lists} onClose={() => onBig(false)} />}
+    </div>
+  );
+}
+
+/** Painopisteet shown on the run view at most; the rest (and the other lists) behind "+N lisää". */
+export const RUN_POINTS_MAX = 3;
+
+/** What the run view shows of a harjoite's lists: up to three Painopisteet, and how many more there are. */
+export function runPoints(lists: readonly PointList[]): { shown: string[]; more: number } {
+  const goals = lists.find((l) => l.kind === 'goals')?.points ?? [];
+  const shown = goals.slice(0, RUN_POINTS_MAX);
+  const more = lists.reduce((n, l) => n + l.points.length, 0) - shown.length;
+  return { shown, more };
+}
+
+/** Up to three Painopisteet with orange number discs, two lines each; "+N lisää" opens them all. */
+function RunPoints({ t, lists, onMore }: { t: T; lists: PointList[]; onMore: () => void }) {
+  const { shown, more } = runPoints(lists);
+  if (shown.length === 0 && more === 0) return null;
+  return (
+    <div className="flex flex-shrink-0 flex-col gap-1" data-testid="run-points">
+      {shown.length > 0 && (
+        <ol className="flex flex-col gap-1">
+          {shown.map((p, i) => (
+            <li key={i} className="flex items-start gap-2 text-[15px] font-medium leading-[1.3] text-ink">
+              <span
+                aria-hidden="true"
+                className="mt-px flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[12px] font-extrabold text-on-action"
+              >
+                {i + 1}
+              </span>
+              <span className="line-clamp-2 min-w-0 flex-1 break-words">{p}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {more > 0 && (
+        <button
+          type="button"
+          onClick={onMore}
+          className="-my-1.5 flex min-h-9 items-center self-start rounded-full pl-7 pr-2 text-[14px] font-bold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="run-points-more"
+        >
+          {t('training.run.morePoints', '+{{count}} more', { count: more })}
+        </button>
       )}
     </div>
   );
 }
 
-/** Up to three Painopisteet with orange number discs. */
-function RunPoints({ points }: { points?: string[] }) {
-  const shown = (points ?? []).filter((p) => p.trim()).slice(0, 3);
-  if (shown.length === 0) return null;
-  return (
-    <ol className="flex flex-col gap-1.5" data-testid="run-points">
-      {shown.map((p, i) => (
-        <li key={i} className="flex items-start gap-3 text-[16px] font-medium leading-snug text-ink">
-          <span
-            aria-hidden="true"
-            className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[15px] font-extrabold text-on-action"
-          >
-            {i + 1}
-          </span>
-          <span className="min-w-0 flex-1">{p}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 const minutesChip = (t: T, minutes: number) => (
-  <span className="mt-1 flex-shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[15px] font-semibold tabular-nums text-ink-2" data-testid="run-minutes">
-    {t('training.drills.minutesShort', '{{n}} min', { n: minutes }).replace(/ /g, ' ')}
+  <span
+    className="mt-0.5 flex-shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-[14px] font-semibold tabular-nums text-ink-2"
+    data-testid="run-minutes"
+  >
+    {t('training.drills.minutesShort', '{{n}} min', { n: minutes }).replace(/ /g, ' ')}
   </span>
 );
 
 const ROUND_BTN =
-  'flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  'flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 export interface PracticeRunProps {
   session: TrainingSession;
@@ -249,197 +299,209 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   const minutes =
     block.type === 'groups' && block.model === 'same' ? (block.drills[status.round ?? 0]?.minutes ?? blockMinutes(block)) : blockMinutes(block);
 
-  // Owner r24: two rows - stop, previous and "+1 min" over a full-width "Seuraava" - so the next
-  // button's text never runs out of room (it overflowed next to "+1 min" at 320-360 px and with a
-  // large font).
-  //
-  // r25: the clock sits in the fixed footer, over the controls, so it is always on screen
-  // (it scrolled out under the two-row controls on a short phone, 320-360 px). Its size
-  // follows the screen's width AND height: large, but never more than ~14 % of the height.
-  const controls = (
-    <div className="flex flex-col gap-2" aria-hidden={covered ? true : undefined} data-testid="card-timer">
-      <div className="flex flex-col items-center" aria-live="off" data-testid="run-clock">
-        <p
-          className={`font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
-          style={{ fontSize: 'min(120px, 30vw, 14dvh)' }}
-          data-testid="timer-remaining"
-          data-warning={warning ? 'true' : undefined}
-        >
-          {formatSeconds(remaining)}
-        </p>
-        <p className="text-[16px] font-medium text-ink-3" data-testid="run-caption">
-          {t('training.run.remainingLeft', 'left')} · {t('training.run.drillEnds', 'drill ends')}{' '}
-          <span className="font-display text-[18px] font-extrabold text-ink">{blockEnd}</span>
-        </p>
-        {status.secondsToRotation !== null && (
-          <p className="mt-1 whitespace-nowrap text-[15px] font-bold text-action" data-testid="timer-rotation">
-            {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
-          </p>
-        )}
+  // What the middle shows: the harjoite on now, or on a break the next one (set it up meanwhile).
+  const shownName = isBreak ? (nextRun?.name ?? name) : name;
+  const shownItem: DrillCopy | null = isBreak ? (nextRun?.item ?? null) : item;
+  const lists = pointListsOf(shownItem);
+  const shownKey = isBreak ? `next-${nextIndex}` : `${index}-${status.round ?? 0}`;
+  // The full screen (the picture's ⛶ and "+N lisää"): closed when the harjoite changes.
+  const [bigKey, setBigKey] = useState<string | null>(null);
+  const big = bigKey === shownKey;
+  const setBig = (open: boolean) => setBigKey(open ? shownKey : null);
+
+  const progress = (
+    <div className="flex flex-shrink-0 flex-col gap-1.5 px-4 pt-2 pb-2" data-testid="run-top">
+      <div className="flex gap-1.5" role="presentation" data-testid="run-progress">
+        {blocks.map((b, i) => {
+          const brk = isBreakBlock(b);
+          const state = i < index ? 'done' : i === index ? 'on' : 'todo';
+          const bg = state === 'todo' ? 'rgb(255 255 255 / 0.12)' : brk ? BREAK_BLUE : 'var(--color-action)';
+          return (
+            <span
+              key={b.id}
+              className="relative h-1.5 overflow-hidden rounded-full"
+              style={{ flexGrow: Math.max(1, blockMinutes(b)), flexBasis: 0, background: state === 'on' ? 'rgb(255 255 255 / 0.12)' : bg, opacity: state === 'done' ? 0.55 : brk && state === 'todo' ? 0.6 : 1 }}
+              data-testid="run-segment"
+              data-state={state}
+              data-break={brk ? 'true' : undefined}
+            >
+              {state === 'on' && (
+                <span
+                  className="absolute inset-y-0 left-0 rounded-full"
+                  style={{ width: `${Math.min(100, Math.max(8, (status.elapsedSeconds / Math.max(1, status.elapsedSeconds + remaining)) * 100))}%`, background: brk ? BREAK_BLUE : 'var(--color-action)' }}
+                />
+              )}
+              {brk && state === 'todo' && <span className="absolute inset-0 rounded-full" style={{ background: BREAK_BLUE, opacity: 0.35 }} />}
+            </span>
+          );
+        })}
       </div>
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onStop}
-          aria-label={t('training.card.stop', 'Stop the timer')}
-          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          data-testid="timer-stop"
-        >
-          <span className="block h-3.5 w-3.5 rounded-[3px] bg-loss" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onPrevious}
-          disabled={index === 0}
-          aria-label={t('training.run.previous', 'Previous drill')}
-          className={`${ROUND_BTN} h-12! w-12!`}
-          data-testid="timer-previous"
-        >
-          <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onAddMinute}
-          aria-label={t('training.run.addMinuteLabel', 'One more minute for this drill')}
-          className="ml-auto flex h-12 min-w-0 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-surface-2 px-4 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          data-testid="timer-add-minute"
-        >
-          <span className="font-display text-[20px] font-extrabold">+1</span>
-          <span className="text-[15px] font-semibold text-ink-2">min</span>
-        </button>
+      <div className="flex items-baseline justify-between gap-3 text-[12px] font-bold uppercase tracking-[0.14em]">
+        <span className={isBreak ? 'text-sky-400' : 'text-ink'} data-testid="run-ordinal">
+          {ordinal ? (
+            <>
+              {t('training.run.drillWord', 'Drill')} {ordinal.n} <span className="text-ink-3">/ {ordinal.total}</span>
+            </>
+          ) : (
+            t('training.run.break', 'Break')
+          )}
+        </span>
+        <span className="text-ink-3" data-testid="run-ends">
+          {t('training.run.practiceEnds', 'Practice ends {{time}}', { time: clockOf(sessionEndsAt(timer, blocks)) })}
+        </span>
       </div>
-      <button
-        type="button"
-        onClick={onNext}
-        aria-label={last ? undefined : t('training.card.next', 'Next drill')}
-        className="s1-primary flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 py-2 font-display text-[22px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        data-testid="timer-next"
-      >
-        <span className="min-w-0 text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
-        <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
-      </button>
+    </div>
+  );
+
+  const hero = shownItem?.diagram ? (
+    <RunHero key={shownKey} t={t} title={shownName} diagram={shownItem.diagram} lists={lists} big={big} onBig={setBig} />
+  ) : (
+    // No picture: the free room stays empty (a break shows its drop there), the rest keeps its place.
+    <div className="flex min-h-0 flex-1 items-center justify-center" data-testid="run-hero-empty">
+      {isBreak && (
+        <span className="flex h-20 w-20 items-center justify-center rounded-[22px] border border-sky-400/40 bg-sky-400/15 text-sky-400">
+          <BreakDropIcon className="h-10 w-10" />
+        </span>
+      )}
+      {big && <PointListsViewer title={shownName} lists={lists} onClose={() => setBig(false)} />}
+    </div>
+  );
+
+  const nextLine = (
+    <div className="flex flex-shrink-0 items-center gap-2 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
+      <span className={`flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.06em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
+        {next ? t('training.run.nextAt', 'Next {{time}}', { time: blockEnd }) : t('training.run.endsAt', 'Practice ends {{time}}', { time: blockEnd })}
+      </span>
+      <span className="text-ink-3" aria-hidden="true">
+        ·
+      </span>
+      <span className="min-w-0 flex-1 truncate font-bold text-ink" data-testid="run-next-text">
+        {next && nextRun ? nextRun.name : t('training.run.lastDrill', 'Last drill')}
+      </span>
     </div>
   );
 
   return (
-    <RunShell label={session.theme || t('training.sessions.untitled', 'Practice session')} testId="practice-card" bodyTestId="practice-run" covered={covered} footer={controls}>
-      <div className="flex flex-col gap-2.5 px-4 pt-3 pb-3" data-testid="run-top">
-        <div className="flex gap-1.5" role="presentation" data-testid="run-progress">
-          {blocks.map((b, i) => {
-            const brk = isBreakBlock(b);
-            const state = i < index ? 'done' : i === index ? 'on' : 'todo';
-            const bg = state === 'todo' ? 'rgb(255 255 255 / 0.12)' : brk ? BREAK_BLUE : 'var(--color-action)';
-            return (
-              <span
-                key={b.id}
-                className="relative h-2 overflow-hidden rounded-full"
-                style={{ flexGrow: Math.max(1, blockMinutes(b)), flexBasis: 0, background: state === 'on' ? 'rgb(255 255 255 / 0.12)' : bg, opacity: state === 'done' ? 0.55 : brk && state === 'todo' ? 0.6 : 1 }}
-                data-testid="run-segment"
-                data-state={state}
-                data-break={brk ? 'true' : undefined}
-              >
-                {state === 'on' && (
-                  <span
-                    className="absolute inset-y-0 left-0 rounded-full"
-                    style={{ width: `${Math.min(100, Math.max(8, (status.elapsedSeconds / Math.max(1, status.elapsedSeconds + remaining)) * 100))}%`, background: brk ? BREAK_BLUE : 'var(--color-action)' }}
-                  />
-                )}
-                {brk && state === 'todo' && <span className="absolute inset-0 rounded-full" style={{ background: BREAK_BLUE, opacity: 0.35 }} />}
-              </span>
-            );
-          })}
-        </div>
-        <div className="flex items-baseline justify-between gap-3 text-[13px] font-bold uppercase tracking-[0.16em]">
-          <span className={isBreak ? 'text-sky-400' : 'text-ink'} data-testid="run-ordinal">
-            {ordinal ? (
-              <>
-                {t('training.run.drillWord', 'Drill')} {ordinal.n} <span className="text-ink-3">/ {ordinal.total}</span>
-              </>
-            ) : (
-              t('training.run.break', 'Break')
-            )}
-          </span>
-          <span className="text-ink-3" data-testid="run-ends">
-            {t('training.run.practiceEnds', 'Practice ends {{time}}', { time: clockOf(sessionEndsAt(timer, blocks)) })}
-          </span>
-        </div>
-      </div>
+    <RunShell label={session.theme || t('training.sessions.untitled', 'Practice session')} testId="practice-card" bodyTestId="practice-run" covered={covered} fixed>
+      {progress}
 
-      <div data-testid="run-now" data-break={isBreak ? 'true' : undefined} data-index={index}>
-        {isBreak ? (
-          <div className="mx-4 flex flex-col items-center gap-3 rounded-[20px] border border-sky-400/30 bg-sky-400/10 px-4 py-6 text-center" data-testid="run-break">
-            <span className="flex h-16 w-16 items-center justify-center rounded-[18px] border border-sky-400/40 bg-sky-400/15 text-sky-400">
-              <BreakDropIcon className="h-8 w-8" />
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="run-now" data-break={isBreak ? 'true' : undefined} data-index={index}>
+        {isBreak && (
+          // The break itself: one slim row (its name and minutes); the room below shows what comes next.
+          <div className="mx-4 mb-2 flex flex-shrink-0 items-center gap-2.5 rounded-[14px] border border-sky-400/30 bg-sky-400/10 px-3 py-2" data-testid="run-break">
+            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px] border border-sky-400/40 bg-sky-400/15 text-sky-400">
+              <BreakDropIcon className="h-5 w-5" />
             </span>
-            <h3 className="font-display text-[34px] font-extrabold leading-tight text-ink" data-testid="run-name">
+            <h3 className="line-clamp-2 min-w-0 flex-1 break-words font-display text-[22px] font-extrabold leading-[1.08] text-ink" data-testid="run-name">
               {name}
             </h3>
             {minutesChip(t, blockMinutes(block))}
           </div>
+        )}
+        {isBreak && shownItem?.diagram ? (
+          <div className="flex min-h-0 flex-1 flex-col" data-testid="run-break-next">
+            {hero}
+          </div>
         ) : (
-          item?.diagram && (
-            <RunHero
-              key={`${index}-${status.round ?? 0}`}
-              t={t}
-              title={name}
-              diagram={item.diagram}
-              points={item.coachingPoints}
-              pointsHeading={pointsHeadingLabel(t, item.pointsHeading)}
-            />
-          )
+          hero
         )}
 
-        <div className="flex flex-col gap-3 px-4 pt-4">
-          {!isBreak && (
-            <>
-              <div className="flex items-start gap-3">
-                <h3 className="min-w-0 flex-1 break-words font-display text-[34px] font-extrabold leading-[1.02] text-ink" data-testid="run-name">
-                  {name}
-                </h3>
-                {minutesChip(t, minutes)}
+        <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-2.5">
+          {isBreak ? (
+            nextRun && (
+              <div className="flex items-start gap-2.5">
+                <h4 className="line-clamp-2 min-w-0 flex-1 break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink" data-testid="run-break-next-name">
+                  {nextRun.name}
+                </h4>
+                {next && minutesChip(t, blockMinutes(next))}
               </div>
-              <RunPoints points={item?.coachingPoints} />
-            </>
-          )}
-
-          <div className="flex items-center gap-3.5 rounded-[18px] border border-white/10 bg-surface/80 p-3" data-testid="run-next">
-            <span
-              className={`relative flex h-14 w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[12px] ${nextBreak ? 'border border-sky-400/40 bg-sky-400/15 text-sky-400' : 'bg-white/[0.05] text-ink-3'}`}
-            >
-              {nextBreak ? (
-                <BreakDropIcon className="h-7 w-7" />
-              ) : next && !isDiagramEmpty(nextRun?.item?.diagram) ? (
-                <DrillDiagramThumb diagram={nextRun?.item?.diagram} fallbackWidth={72} />
-              ) : next ? (
-                <NoDiagramThumb kind={next.phase} width={72} />
-              ) : null}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className={`block text-[13px] font-bold uppercase tracking-[0.16em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
-                {next ? t('training.run.nextAt', 'Next {{time}}', { time: blockEnd }) : t('training.run.endsAt', 'Practice ends {{time}}', { time: blockEnd })}
-              </span>
-              <span className="block truncate text-[20px] font-bold text-ink" data-testid="run-next-text">
-                {next && nextRun ? `${nextRun.name} · ${t('training.drills.minutesShort', '{{n}} min', { n: blockMinutes(next) })}` : t('training.run.lastDrill', 'Last drill')}
-              </span>
-            </span>
-          </div>
-
-          {/* A break shows what comes next: its picture and points, so the coach can set it up. */}
-          {isBreak && nextRun?.item?.diagram && (
-            <div className="-mx-4 flex flex-col gap-3" data-testid="run-break-next">
-              <RunHero
-                key={`next-${nextIndex}`}
-                t={t}
-                title={nextRun.name}
-                diagram={nextRun.item.diagram}
-                points={nextRun.item.coachingPoints}
-                pointsHeading={pointsHeadingLabel(t, nextRun.item.pointsHeading)}
-              />
-              <div className="px-4">
-                <RunPoints points={nextRun.item.coachingPoints} />
-              </div>
+            )
+          ) : (
+            <div className="flex items-start gap-2.5">
+              <h3 className="line-clamp-2 min-w-0 flex-1 break-words font-display text-[24px] font-extrabold leading-[1.08] text-ink" data-testid="run-name">
+                {name}
+              </h3>
+              {minutesChip(t, minutes)}
             </div>
           )}
+          <RunPoints t={t} lists={lists} onMore={() => setBig(true)} />
+          {nextLine}
+        </div>
+      </div>
+
+      <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-1.5 pb-3" aria-hidden={covered ? true : undefined} data-testid="card-timer">
+        {/* The clock row (r29 O9 V3 + A): the big countdown left, "→ 19:02" (the drill's end) and
+            "+1 min" right; a groups part's "Vaihtoon 2:10" has its fixed place under the clock. */}
+        <div className="flex items-center gap-3" aria-live="off" data-testid="run-clock">
+          <div className="flex min-w-0 flex-col">
+            <p
+              className={`font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
+              style={{ fontSize: 'min(84px, 22vw, 9.5dvh)' }}
+              data-testid="timer-remaining"
+              data-warning={warning ? 'true' : undefined}
+            >
+              {formatSeconds(remaining)}
+            </p>
+            {status.secondsToRotation !== null && (
+              <p className="mt-0.5 whitespace-nowrap text-[14px] font-bold leading-tight text-action" data-testid="timer-rotation">
+                {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
+              </p>
+            )}
+          </div>
+          <div className="ml-auto flex flex-shrink-0 items-center gap-2.5">
+            <p
+              className="whitespace-nowrap text-right text-[16px] font-medium leading-tight text-ink-3"
+              aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: blockEnd })}
+              data-testid="run-caption"
+            >
+              <span aria-hidden="true">→ </span>
+              <span className="font-display text-[20px] font-extrabold text-ink" aria-hidden="true">
+                {blockEnd}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={onAddMinute}
+              aria-label={t('training.run.addMinuteLabel', 'One more minute for this drill')}
+              className="flex h-12 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-surface-2 px-3.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="timer-add-minute"
+            >
+              <span className="font-display text-[20px] font-extrabold">+1</span>
+              <span className="text-[15px] font-semibold text-ink-2">min</span>
+            </button>
+          </div>
+        </div>
+        {/* One row: stop, previous and a big Seuraava. */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label={t('training.card.stop', 'Stop the timer')}
+            className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="timer-stop"
+          >
+            <span className="block h-3.5 w-3.5 rounded-[3px] bg-loss" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onPrevious}
+            disabled={index === 0}
+            aria-label={t('training.run.previous', 'Previous drill')}
+            className={ROUND_BTN}
+            data-testid="timer-previous"
+          >
+            <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onNext}
+            aria-label={last ? undefined : t('training.card.next', 'Next drill')}
+            className="s1-primary flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2.5 rounded-full px-5 py-2 font-display text-[22px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            data-testid="timer-next"
+          >
+            <span className="min-w-0 truncate text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
+            <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </RunShell>

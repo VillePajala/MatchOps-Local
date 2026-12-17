@@ -287,19 +287,22 @@ describe('edit inside a practice', () => {
     expect(free.id).not.toBe('drill_1');
   });
 
-  /** #9: the goals-list heading travels with the list it names. */
-  it('the points heading: copied with the drill, taken from the copy when the copy has its own points', () => {
-    const tactical = { ...own, pointsHeading: 'tactical' as const };
-    expect(activityFromDrill(tactical)).toMatchObject({ pointsHeading: 'tactical' });
-    expect(activityFromDrill(own)).not.toHaveProperty('pointsHeading');
-    // The copy has no points of its own: the library list and its heading.
-    expect(drillForEditing({ drillId: 'drill_1', minutes: 10 }, [tactical]).pointsHeading).toBe('tactical');
-    // The copy has its own points (heading default): the default, not the library's.
-    expect(drillForEditing({ drillId: 'drill_1', minutes: 10, coachingPoints: ['x'] }, [tactical])).not.toHaveProperty('pointsHeading');
-    expect(drillForEditing({ drillId: 'drill_1', minutes: 10, coachingPoints: ['x'], pointsHeading: 'technical' }, [tactical]).pointsHeading).toBe('technical');
-    // "Only this practice" with the default heading drops the old one from the copy.
-    const { item } = applyPracticeSave({ ...activityFromDrill(tactical) }, { ...tactical, pointsHeading: undefined }, 'only');
-    expect(item).not.toHaveProperty('pointsHeading');
+  /** O10: Tekninen / Taktinen sisältö travel with the drill into the practice and back into the editor. */
+  it('the technical and tactical lists: copied with the drill, the copy\'s own when it carries its lists', () => {
+    const rich = { ...own, technicalPoints: ['Inside of the foot'], tacticalPoints: ['Find the third man'] };
+    expect(activityFromDrill(rich)).toMatchObject({ technicalPoints: ['Inside of the foot'], tacticalPoints: ['Find the third man'] });
+    expect(activityFromDrill(own)).not.toHaveProperty('technicalPoints');
+    expect(activityFromDrill(own)).not.toHaveProperty('tacticalPoints');
+    // A copy that carries none of the lists: the library's.
+    expect(drillForEditing({ drillId: 'drill_1', minutes: 10 }, [rich])).toMatchObject({ technicalPoints: ['Inside of the foot'] });
+    // A copy with lists of its own keeps exactly those (here no Taktinen): never the library's.
+    const edited = drillForEditing({ drillId: 'drill_1', minutes: 10, coachingPoints: ['x'], technicalPoints: ['Laces'] }, [rich]);
+    expect(edited.technicalPoints).toEqual(['Laces']);
+    expect(edited).not.toHaveProperty('tacticalPoints');
+    // "Only this practice" with an emptied list drops it from the copy.
+    const { item } = applyPracticeSave({ ...activityFromDrill(rich) }, { ...rich, tacticalPoints: undefined }, 'only');
+    expect(item).toMatchObject({ technicalPoints: ['Inside of the foot'] });
+    expect(item).not.toHaveProperty('tacticalPoints');
   });
 
   /** #31: Helpota / Vaikeuta travel with the drill into the practice and back into the editor. */

@@ -148,7 +148,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
     range ? t('training.drills.playersShort', '{{range}} pl.', { range }) : null,
   ].filter(Boolean);
   return (
-    <li className="s1-raised min-w-0 overflow-hidden rounded-[18px]" data-testid={starter ? 'starter-card' : 'drill-card'}>
+    <li className="drill-card s1-raised min-w-0 overflow-hidden" data-testid={starter ? 'starter-card' : 'drill-card'}>
       <button
         type="button"
         onClick={onOpen}

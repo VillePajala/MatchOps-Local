@@ -2,7 +2,7 @@
  * "Jaa" on a drill's read view (r5 design 5): the drill as the phone's share
  * sheet takes it - the picture as a PNG (drawn on the device the way the share
  * PDF draws it) with the name, the minutes / players / ages, the numbered
- * Painopisteet and the instructions as the text. Where files cannot be
+ * Painopisteet (and Tekninen / Taktinen sisältö) and the instructions as the text. Where files cannot be
  * shared the text goes alone; with no share sheet at all the picture is saved
  * (or, with no picture, the text copied). The heavy drawing code loads only
  * when the coach taps "Jaa".
@@ -10,16 +10,16 @@
 
 import { downloadBlob } from '@/utils/downloadBlob';
 import logger from '@/utils/logger';
-import type { Drill } from './types';
+import { pointListsOf, type Drill, type PointListKind } from './types';
 
 export type DrillShareResult = 'shared' | 'cancelled' | 'downloaded' | 'copied';
 
-/** The share text: name, facts, the numbered points, the instructions. */
-export function drillShareText(drill: Drill, facts: readonly string[], pointsHeading: string): string {
+/** The share text: name, facts, each filled list numbered under its heading (O10), the instructions. */
+export function drillShareText(drill: Drill, facts: readonly string[], listLabel: (kind: PointListKind) => string): string {
   const parts: string[] = [drill.name.trim()];
   if (facts.length > 0) parts.push(facts.join(' · '));
-  if (drill.coachingPoints.length > 0) {
-    parts.push([pointsHeading, ...drill.coachingPoints.map((p, i) => `${i + 1}. ${p}`)].join('\n'));
+  for (const { kind, points } of pointListsOf(drill)) {
+    parts.push([listLabel(kind), ...points.map((p, i) => `${i + 1}. ${p}`)].join('\n'));
   }
   if (drill.description.trim()) parts.push(drill.description.trim());
   return parts.join('\n\n');
