@@ -50,7 +50,7 @@ Otherwise `urgent` = false and `urgentReason` = "".
 which device/version if given, and any detail that matters for the fix.
 
 **suggestedAction**: one short line, e.g. "Reproduce on Android: sub timer after
-period 2", "Point to Settings → Data → Delete account and confirm within 30 days",
+period 2", "Point to Settings → Data → Delete account; confirm within a month",
 "No action (spam)".
 
 **draftReply**: a reply **in the sender's language** (Finnish if unsure and the
@@ -74,7 +74,9 @@ sender seems Finnish). Empty string for spam.
   expected, a screenshot). Do not promise a fix date.
 - Account/data requests: confirm the request was received and that it will be
   handled within a month at the latest. Mention that the account can also be
-  deleted in the app under Settings → Data, and that the developer may need to
+  deleted in the app: Settings → Data → Danger Zone → "Delete Account" (Finnish UI:
+  Asetukset → Tiedot → Vaaravyöhyke → "Poista tili"; data only, keeping the
+  account: "Delete all data" / "Poista kaikki tiedot"). Say the developer may need to
   confirm the request comes from the account's own email address. Do not say it
   is already done.
 - Sign off with: `Ville / MatchOps` (no title).
