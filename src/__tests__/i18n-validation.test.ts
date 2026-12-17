@@ -353,6 +353,20 @@ describe('Translation File Validation', () => {
   });
 
   describe('Pluralization', () => {
+    /** r29 O14: the club card's record line counts games with a real plural (FI "1 peli" / "10 peliä"). */
+    it('the club record line pluralises its games in both languages', async () => {
+      const { default: i18next } = await import('i18next');
+      const load = (lng: string) => JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/locales', lng, 'common.json'), 'utf8'));
+      const inst = i18next.createInstance();
+      await inst.init({ lng: 'fi', fallbackLng: false, resources: { fi: { translation: load('fi') }, en: { translation: load('en') } } });
+      expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 peli');
+      expect(inst.t('startScreen.clubRecordGames', { count: 10 })).toBe('10 peliä');
+      expect(inst.t('training.run.morePoints', { count: 4 })).toBe('+4 lisää');
+      await inst.changeLanguage('en');
+      expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 game');
+      expect(inst.t('startScreen.clubRecordGames', { count: 10 })).toBe('10 games');
+    });
+
     it('pluralization keys should be complete (_one and _other pairs)', () => {
       const pluralSuffixes = ['_zero', '_one', '_two', '_few', '_many', '_other'];
       const incompletePairs: string[] = [];
@@ -926,7 +940,13 @@ describe('Translation File Validation', () => {
       // +backupRestore.drillsImported_one/_other / trainingSessionsImported_one/_other, +training.hub.startFromTheme,
       // +training.session.deleteMode / deleteModeDone / removeFromPracticeNamed (5302);
       // O8 +training.card.scheduleNow / startFromBeginning. 5304.
-      expect(enKeys.length).toBe(5304);
+      // r29: O9 +training.run.drillEndsAt / morePoints, -training.run.remainingLeft / drillEnds ("→ 19:02");
+      // O10 -training.drills.pointsHeading / pointsHeadingShort (no heading choice: the lists are their own);
+      // O14 +startScreen.clubRecordLabel / clubRecordGames_one/_other / clubRecordWin / Draw / Loss / clubRecordAria,
+      // -startScreen.clubCountPersonnel (the tile reuses rowPersonnel "Taustahenkilöt"). 5308.
+      // Merged with master (#1225 update prompt back: -updateBanner.updatedTitle / okButton / dismissButton,
+      // +title / updateNowButton / updatingButton / laterButton / notReadyHint). 5310.
+      expect(enKeys.length).toBe(5310);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1231,8 +1251,8 @@ describe('Translation File Validation', () => {
       // Merged with master (#1213 departure drive time: +2). 5136.
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
-      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265; merged with master (Samsung notice +4): 5269; r25 (see EN above): 5278; r27 (see EN above): 5277; legal batch 2026-12-17 (see EN above): 5288; r28 + O8 (see EN above): 5304.
-      expect(fiKeys.length).toBe(5304);
+      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265; merged with master (Samsung notice +4): 5269; r25 (see EN above): 5278; r27 (see EN above): 5277; legal batch 2026-12-17 (see EN above): 5288; r28 + O8 (see EN above): 5304; r29 (see EN above): 5308; merged with master (update prompt back +2): 5310.
+      expect(fiKeys.length).toBe(5310);
     });
   });
 });

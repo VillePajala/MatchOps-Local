@@ -10,7 +10,8 @@ import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoa
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
 import type { AreaSpec } from './types';
-import type { DrillDiagram } from './types';
+import type { DrillDiagram, PointList } from './types';
+import { pointListLabel } from './pointLists';
 
 /**
  * The drill picture over the whole screen (plan section 13.7 #21): the editor
@@ -303,19 +304,23 @@ export function FullscreenShell({ label, onClose, escape = true, testId, childre
 
 /** The room kept under the picture for the Painopisteet when the screen is taller than the picture needs. */
 export const VIEWER_POINTS_MIN_H = 120;
-/** Painopisteet shown under the enlarged picture at most (the run screen shows three too). */
-export const VIEWER_POINTS_MAX = 3;
 /** The phase controls' row under the picture. */
 const PHASE_CONTROLS_H = 60;
 
+/** More points than this (all lists together) and the picture gives the lists more of the screen. */
+const VIEWER_FEW_POINTS = 3;
+
 /**
- * The slot the picture may take: with Painopisteet to show, the picture keeps
+ * The slot the picture may take: with points to show, the picture keeps
  * the full width and leaves at least VIEWER_POINTS_MIN_H under it, so a square
  * or a turned half pitch on a tall phone no longer floats in empty space
- * (polish #4). Without points: the whole slot.
+ * (polish #4). With more than three points (the run view's "+N lisää" opens
+ * this to show them all, O9/O10) the picture takes half the height, so the
+ * lists start on screen. Without points: the whole slot.
  */
-export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: boolean): { w: number; h: number } {
+export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: boolean, pointCount = 0): { w: number; h: number } {
   if (!withPoints || slot.h <= 0) return slot;
+  if (pointCount > VIEWER_FEW_POINTS) return { w: slot.w, h: slot.h * 0.5 };
   return { w: slot.w, h: Math.max(slot.h * 0.55, slot.h - VIEWER_POINTS_MIN_H) };
 }
 
@@ -323,52 +328,35 @@ export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: bo
  * A drill picture large and read-only (the Practice Card: tap the picture).
  * The board takes the largest size the screen allows, shown as everywhere
  * else (fitBoard). The X is top right; Escape, back and a tap beside the
- * picture close it too. Given its Painopisteet, the picture sits at the top
- * and they fill the room under it (polish #4: no ~40 % empty screen).
+ * picture close it too. Given its lists (Painopisteet, Tekninen / Taktinen
+ * sisältö, O10), the picture sits at the top and they fill the room under it,
+ * all of them, scrolling there when long (polish #4: no ~40 % empty screen).
+ * The run view's "+N lisää" opens this to show what it had no room for.
  */
 export function DiagramFullscreenViewer({
   diagram,
   title,
-  points,
-  pointsHeading,
+  lists,
   onClose,
 }: {
   diagram: DrillDiagram;
   title: string;
-  /** The drill's Painopisteet: shown numbered under the picture (the first VIEWER_POINTS_MAX). */
-  points?: string[];
-  /** Their heading ("Painopisteet", "Tekninen sisältö"...). */
-  pointsHeading?: string;
+  /** The drill's filled lists (pointListsOf): each numbered under its heading. */
+  lists?: PointList[];
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const shownPoints = (points ?? []).map((p) => p.trim()).filter(Boolean).slice(0, VIEWER_POINTS_MAX);
-  const withPoints = shownPoints.length > 0;
+  const shownLists = lists ?? [];
+  const withPoints = shownLists.length > 0;
   // A phased drill (#33) plays here too: the controls under the picture (inside the measured slot).
   const playback = usePhasePlayback(diagram);
   const phased = playback.count > 1;
-  const pictureSlot = viewerPictureSlot({ w: slot.w, h: phased && slot.h > 0 ? Math.max(0, slot.h - PHASE_CONTROLS_H) : slot.h }, withPoints);
+  const pointCount = shownLists.reduce((n, l) => n + l.points.length, 0);
+  const pictureSlot = viewerPictureSlot({ w: slot.w, h: phased && slot.h > 0 ? Math.max(0, slot.h - PHASE_CONTROLS_H) : slot.h }, withPoints, pointCount);
   const fit = fitBoard(pictureSlot, diagram, 320);
   return (
     <FullscreenShell label={title} onClose={onClose} testId="diagram-fullscreen-view">
-      <div className="flex flex-shrink-0 items-center gap-2 px-1 pb-1.5">
-        <h2
-          className="min-w-0 flex-1 truncate font-display text-[19px] font-extrabold leading-tight text-white"
-          data-testid="diagram-fullscreen-title"
-        >
-          {title}
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('common.close', 'Close')}
-          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          data-testid="diagram-fullscreen-close"
-        >
-          <HiXMark className="h-6 w-6" aria-hidden="true" />
-        </button>
-      </div>
+      <ViewerHeader title={title} onClose={onClose} />
       {/* A tap beside the picture closes it (the picture itself does nothing). The slot is measured
           (flex-1); with points the picture sits at its top and the points fill the room under it. */}
       <div
@@ -380,33 +368,73 @@ export function DiagramFullscreenViewer({
         data-testid="diagram-fullscreen-backdrop"
       >
         {/* A run-off frame round the board (DisplayBoard `runoff`): the net and the items on the lines stay whole. */}
-        <div className="relative flex-shrink-0 overflow-hidden rounded-[14px]" data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
+        <div className="drill-pic relative flex-shrink-0 overflow-hidden" data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
           <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
         </div>
         {phased && <PhaseControls playback={playback} className="w-full flex-shrink-0 pt-1.5" testId="fullscreen-phase-controls" />}
-        {withPoints && (
-          <section
-            aria-label={pointsHeading || t('training.pointsHeading.goals', 'Key points')}
-            className="w-full min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-2"
-            data-testid="diagram-fullscreen-points"
-          >
-            {pointsHeading && <p className="mb-2.5 text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">{pointsHeading}</p>}
-            <ol className="flex flex-col gap-3">
-              {shownPoints.map((point, i) => (
-                <li key={i} className="flex items-start gap-3 text-[18px] font-medium leading-snug text-ink">
-                  <span
-                    className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[16px] font-bold text-carbon"
-                    aria-hidden="true"
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 pt-0.5">{point}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
+        {withPoints && <ViewerLists lists={shownLists} />}
       </div>
+    </FullscreenShell>
+  );
+}
+
+/** The viewer's title row: the drill's name and the X. */
+function ViewerHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-shrink-0 items-center gap-2 px-1 pb-1.5">
+      <h2 className="min-w-0 flex-1 truncate font-display text-[19px] font-extrabold leading-tight text-white" data-testid="diagram-fullscreen-title">
+        {title}
+      </h2>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t('common.close', 'Close')}
+        className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        data-testid="diagram-fullscreen-close"
+      >
+        <HiXMark className="h-6 w-6" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/** The drill's lists under the picture (or alone): each numbered under its heading, scrolling when long. */
+function ViewerLists({ lists }: { lists: PointList[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex w-full min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-4 pb-2" data-testid="diagram-fullscreen-points">
+      {lists.map(({ kind, points }) => (
+        <section key={kind} aria-label={pointListLabel(t, kind)} data-testid={`diagram-fullscreen-list-${kind}`}>
+          <p className="mb-2.5 text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">{pointListLabel(t, kind)}</p>
+          <ol className="flex flex-col gap-3">
+            {points.map((point, i) => (
+              <li key={i} className="flex items-start gap-3 text-[18px] font-medium leading-snug text-ink">
+                <span
+                  className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[16px] font-bold text-carbon"
+                  aria-hidden="true"
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0 pt-0.5">{point}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A harjoite's lists on the full screen without a picture (the run view's "+N lisää" for a
+ * harjoite that has no drawing): the same header and lists as the picture viewer.
+ */
+export function PointListsViewer({ title, lists, onClose }: { title: string; lists: PointList[]; onClose: () => void }) {
+  return (
+    <FullscreenShell label={title} onClose={onClose} testId="diagram-fullscreen-view">
+      <ViewerHeader title={title} onClose={onClose} />
+      <ViewerLists lists={lists} />
     </FullscreenShell>
   );
 }

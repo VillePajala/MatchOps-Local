@@ -206,7 +206,8 @@ export function rowLibraryDrill(block: ActivityBlock, generated: Drill): Drill {
     description: block.description ?? '',
     coachingPoints: block.coachingPoints ? [...block.coachingPoints] : [],
     diagram: block.diagram ?? null,
-    ...(block.pointsHeading ? { pointsHeading: block.pointsHeading } : {}),
+    technicalPoints: block.technicalPoints ? [...block.technicalPoints] : undefined,
+    tacticalPoints: block.tacticalPoints ? [...block.tacticalPoints] : undefined,
     easier: block.easier,
     harder: block.harder,
   };

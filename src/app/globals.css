@@ -746,3 +746,30 @@ body {
     mask-image: var(--scroll-fade-x);
   }
 }
+
+/*
+ * r29 O13 (owner 2026-12-17, variant C, "a little more ryhti"): a drill / harjoite card has a
+ * small 5 px corner and a drill PICTURE is sharp, everywhere in Treenit (library cards, the
+ * practice's harjoite list, layout buttons, the form's picture card). Other cards (the
+ * next-practice card, sheets, buttons, chips) keep their own rounding; their small pictures
+ * are sharp too. Unlayered on purpose: it wins over a rounded-* utility on the same element.
+ */
+:root {
+  --drill-card-radius: 5px;
+}
+.drill-card {
+  border-radius: var(--drill-card-radius);
+}
+.drill-pic {
+  border-radius: 0;
+}
+
+/*
+ * r29 O9: the practice run view is one screen that never scrolls: exactly the visible height
+ * (100dvh; 100vh on a browser that does not know dvh).
+ */
+.run-one-screen {
+  height: 100vh;
+  height: 100dvh;
+  bottom: auto;
+}

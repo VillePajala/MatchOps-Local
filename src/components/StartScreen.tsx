@@ -784,14 +784,16 @@ const StartScreen: React.FC<StartScreenProps> = ({
               {homeSummary?.countsReady && homeSummary.counts.players === 0 && (
                 <p className="px-1 text-center text-sm text-ink-3">{t('startScreen.emptyTeam', 'Start by adding your players.')}</p>
               )}
+              {/* The record is the WHOLE club's (r29 O14): homeSummary is built for all teams,
+                  never the Pelit / Tilastot team choice (that one is homeStatsSummary). */}
               <HomeClubCard
                 title={clubName ?? t('startScreen.tabTeam', 'Club')}
-                showClubEyebrow={!!clubName}
                 counts={counts}
                 vuosi={homeSummary?.vuosi ?? null}
                 onPlayers={onManageRoster}
                 onTeams={onManageTeams}
                 onPersonnel={onManagePersonnel}
+                onRecord={openOverall}
                 t={t}
               />
 

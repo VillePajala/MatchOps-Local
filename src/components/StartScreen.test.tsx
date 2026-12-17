@@ -744,7 +744,8 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(props.onManageRoster).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Teams' }));
     expect(props.onManageTeams).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Staff' }));
+    // r29 O14: the tile says "Personnel" (FI "Taustahenkilöt"), not the unclear "Staff" / "Taustat".
+    fireEvent.click(screen.getByRole('button', { name: 'Personnel' }));
     expect(props.onManagePersonnel).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /^Warmup Plan/ }));
     expect(props.onOpenTraining).toHaveBeenCalledTimes(1);
@@ -1281,20 +1282,46 @@ describe('Home dashboard view (opt-in)', () => {
     expect(props.onManageRoster).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /3\s*Teams/ }));
     expect(props.onManageTeams).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /2\s*Staff/ }));
+    fireEvent.click(screen.getByRole('button', { name: /2\s*Personnel/ }));
     expect(props.onManagePersonnel).toHaveBeenCalledTimes(1);
     expect(props.onManageRoster).toHaveBeenCalledTimes(1);
     expect(props.onManageTeams).toHaveBeenCalledTimes(1);
   });
 
-  /** Owner, 2026-11-21: Home is about teams - no top scorer on the club card. */
-  it('Club card shows the season record and no top scorer', () => {
+  /**
+   * Owner, 2026-11-21: Home is about teams - no top scorer on the club card.
+   * r29 O14 (V2): the record reads "8 games · 5 W · 2 D · 1 L", labelled, read out in words.
+   */
+  it('Club card shows the season record in words and no top scorer', () => {
     render(<StartScreen {...dashProps()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     const season = screen.getByTestId('club-card-season');
-    expect(season).toHaveTextContent('5-2-1');
+    expect(season).toHaveTextContent('Season record · all teams');
+    expect(season).toHaveTextContent('8 games');
+    expect(screen.getByTestId('club-record-wins')).toHaveTextContent('5W');
+    expect(screen.getByTestId('club-record-draws')).toHaveTextContent('2D');
+    expect(screen.getByTestId('club-record-losses')).toHaveTextContent('1L');
+    // Read out in words (the test's i18n mock skips plural forms; the locale test checks them).
+    expect(season).toHaveAccessibleName(/^Season record · all teams: 8 games, 5 wins, 2 draws, 1 loss/);
     expect(season).not.toHaveTextContent(/scorer/i);
     expect(within(screen.getByTestId('club-card')).getByText('Season 24/25')).toBeInTheDocument();
+  });
+
+  /**
+   * r29 O14 (owner: scope A): the club card's record is the WHOLE club's - every team - never the
+   * Pelit / Tilastot team choice; tapping it opens Tilastot.
+   * @critical
+   */
+  it('Club card record is the whole club (not the chosen team) and opens Tilastot', () => {
+    const scoped = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 3, wins: 3, ties: 0, losses: 0 } };
+    const onViewStatsTab = jest.fn();
+    render(<StartScreen {...dashProps({ homeStatsSummary: scoped, teamScope: 'a', onViewStatsTab })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    const season = screen.getByTestId('club-card-season');
+    expect(season).toHaveTextContent('8 games');
+    expect(season).not.toHaveTextContent('3 games');
+    fireEvent.click(season);
+    expect(onViewStatsTab).toHaveBeenCalledWith('overall');
   });
 
   it('Club card hides the record line before a game is played', () => {

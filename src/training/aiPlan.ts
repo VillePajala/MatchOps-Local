@@ -348,7 +348,7 @@ export function mapPlanAnswer(
     } else if (isObject(b.newDrill)) {
       const nd = b.newDrill;
       const draft = mapSketchAnswer(
-        { ...nd, durationMinutes: minutes ?? DEFAULT_BLOCK_MINUTES, pointsHeading: 'goals', equipment: [] },
+        { ...nd, durationMinutes: minutes ?? DEFAULT_BLOCK_MINUTES, equipment: [] },
         { area: 'half', gameType: options.gameType, now: options.now },
       );
       if (draft) {

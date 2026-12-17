@@ -561,12 +561,30 @@ export const linesOf = (d: Pick<DrillDiagram, 'lines'> | null | undefined): Pitc
   d?.lines && (PITCH_LINES_STYLES as readonly string[]).includes(d.lines) ? d.lines : 'all';
 
 /**
- * The heading of a harjoite's goals list (plan section 13 #9): "Painopisteet"
- * (the default), "Tekninen sisältö" or "Taktinen sisältö". The list itself is
- * `coachingPoints`.
+ * A harjoite's three text lists (r29 O10): "Painopisteet" (`coachingPoints`, the one shown
+ * first everywhere) and the optional "Tekninen sisältö" / "Taktinen sisältö". Different
+ * content, each under its own heading; an empty list is shown nowhere.
  */
-export const POINTS_HEADINGS = ['goals', 'technical', 'tactical'] as const;
-export type PointsHeading = (typeof POINTS_HEADINGS)[number];
+export const POINT_LISTS = ['goals', 'technical', 'tactical'] as const;
+export type PointListKind = (typeof POINT_LISTS)[number];
+export interface PointList {
+  kind: PointListKind;
+  points: string[];
+}
+
+type WithPointLists = { coachingPoints?: string[]; technicalPoints?: string[]; tacticalPoints?: string[] };
+
+/** A harjoite's filled lists in their fixed order (blank lines dropped; empty lists left out). */
+export function pointListsOf(item: WithPointLists | null | undefined): PointList[] {
+  if (!item) return [];
+  const clean = (list?: string[]) => (list ?? []).map((p) => p.trim()).filter(Boolean);
+  const lists: PointList[] = [
+    { kind: 'goals', points: clean(item.coachingPoints) },
+    { kind: 'technical', points: clean(item.technicalPoints) },
+    { kind: 'tactical', points: clean(item.tacticalPoints) },
+  ];
+  return lists.filter((l) => l.points.length > 0);
+}
 
 export interface Drill {
   id: string;
@@ -595,8 +613,13 @@ export interface Drill {
   playersMax?: number;
   /** Fixed focus tag ids (DRILL_FOCUS_TAGS) and own tags; absent when none. Migration 073. */
   focusTags?: string[];
-  /** The heading of `coachingPoints` (#9); absent = "goals" (Painopisteet). Migration 080. */
-  pointsHeading?: PointsHeading;
+  /**
+   * "Tekninen sisältö" / "Taktinen sisältö" (r29 O10, migration 085): two optional lists of
+   * their own beside `coachingPoints` (always "Painopisteet"). Absent = none; an empty list
+   * is shown nowhere. (They replaced the 080 heading choice, whose old values are ignored.)
+   */
+  technicalPoints?: string[];
+  tacticalPoints?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -646,8 +669,9 @@ export interface DrillCopy {
   title?: string;
   diagram?: DrillDiagram | null;
   coachingPoints?: string[];
-  /** The heading of the points list (#9); absent = "goals". */
-  pointsHeading?: PointsHeading;
+  /** "Tekninen sisältö" / "Taktinen sisältö" (O10), copied with the drill. */
+  technicalPoints?: string[];
+  tacticalPoints?: string[];
   /** The instructions (several paragraphs). A converted warm-up block's sections land here. */
   description?: string;
   /** "Helpota" / "Vaikeuta" (#31), copied with the drill. */
@@ -1458,10 +1482,10 @@ const EPOCH = '1970-01-01T00:00:00.000Z';
 const timestamp = (value: unknown): string =>
   typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : EPOCH;
 
-/** A points heading other than the default ("goals" is stored as nothing). */
-const pointsHeadingOf = (value: unknown): PointsHeading | undefined => {
-  const heading = oneOf(POINTS_HEADINGS, value);
-  return heading === 'goals' ? undefined : heading;
+/** An optional list (O10 technical / tactical): its texts, or nothing when it has none. */
+const optionalList = <K extends string>(key: K, value: unknown): Partial<Record<K, string[]>> => {
+  const list = stringList(value);
+  return list.length > 0 ? ({ [key]: list } as Record<K, string[]>) : {};
 };
 
 /** A drill's drawing on its sport's court (null stays null). */
@@ -1494,7 +1518,8 @@ export function normalizeDrill(raw: unknown): Drill | null {
     ...ages,
     ...normalizePlayerRange(raw.playersMin, raw.playersMax),
     ...(focusTags.length > 0 ? { focusTags } : {}),
-    ...optional('pointsHeading', pointsHeadingOf(raw.pointsHeading)),
+    ...optionalList('technicalPoints', raw.technicalPoints),
+    ...optionalList('tacticalPoints', raw.tacticalPoints),
     ...optional('easier', adaptText(raw.easier)),
     ...optional('harder', adaptText(raw.harder)),
     createdAt: timestamp(raw.createdAt),
@@ -1525,7 +1550,8 @@ function normalizeDrillCopy(raw: Raw): DrillCopy {
     ...optional('title', str(raw.title, TRAINING_LIMITS.NAME_MAX)),
     ...(raw.diagram !== undefined ? { diagram: normalizeDrillDiagram(raw.diagram) } : {}),
     ...(coachingPoints.length > 0 ? { coachingPoints } : {}),
-    ...optional('pointsHeading', pointsHeadingOf(raw.pointsHeading)),
+    ...optionalList('technicalPoints', raw.technicalPoints),
+    ...optionalList('tacticalPoints', raw.tacticalPoints),
     ...optional('description', str(raw.description, TRAINING_LIMITS.LONG_TEXT_MAX)),
     ...optional('easier', adaptText(raw.easier)),
     ...optional('harder', adaptText(raw.harder)),

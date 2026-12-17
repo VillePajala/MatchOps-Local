@@ -175,7 +175,7 @@ export function Stepper({
 function Thumb({ diagram, size = 'w-[84px]', kind }: { diagram: DrillDiagram | null | undefined; size?: string; kind?: ThumbKind }) {
   return (
     // A picture only: its text labels are not read out with the row (U18).
-    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
+    <div className={`drill-pic ${size} flex-shrink-0 overflow-hidden`} aria-hidden="true">
       <DrillDiagramThumb diagram={diagram} fallbackWidth={84} square kind={kind} />
     </div>
   );

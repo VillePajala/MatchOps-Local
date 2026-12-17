@@ -359,7 +359,7 @@ describe('the drill preview sheet (P)', () => {
     ageMax: 12,
     description: 'Keep the ball.\n\nSwitch after a minute.',
     coachingPoints: ['Open body', 'Pass to the far foot'],
-    pointsHeading: 'technical',
+    technicalPoints: ['Inside of the foot'],
     easier: 'A bigger square',
     harder: 'Two touches',
     diagram: { ...drill().diagram!, phases: [{ at: { a1: { x: 30, y: 30 } }, arrows: [] }] },
@@ -374,8 +374,12 @@ describe('the drill preview sheet (P)', () => {
     expect(within(sheet).getByTestId('drill-preview-meta')).toHaveTextContent('Rondo · 15 min · 5–10 pl. · 9');
     expect(within(sheet).getByTestId('phased-diagram')).toBeInTheDocument();
     expect(within(sheet).getByTestId('drill-preview-description').querySelectorAll('p')).toHaveLength(2);
-    expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Technical content');
+    // O10: Painopisteet under its own heading, Tekninen sisältö as a list of its own; no empty Taktinen.
+    expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Key points');
     expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Pass to the far foot');
+    expect(within(sheet).getByTestId('drill-preview-points-technical')).toHaveTextContent('Technical content');
+    expect(within(sheet).getByTestId('drill-preview-points-technical')).toHaveTextContent('Inside of the foot');
+    expect(within(sheet).queryByTestId('drill-preview-points-tactical')).not.toBeInTheDocument();
     expect(within(sheet).getByTestId('drill-preview-adaptations')).toHaveTextContent('A bigger square');
     expect(within(sheet).getByTestId('drill-preview-adaptations')).toHaveTextContent('Two touches');
     // Focus goes into the sheet.

@@ -2,25 +2,36 @@
 
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { HiOutlineXMark } from "react-icons/hi2";
-import { primaryButtonStyle } from "@/styles/modalStyles";
+import { primaryButtonStyle, secondaryButtonStyle } from "@/styles/modalStyles";
+
+/** `available`: asking. `updating`: "Päivitä nyt" was tapped; the reload follows. */
+export type UpdatePromptPhase = 'available' | 'updating';
 
 interface UpdateBannerProps {
-  /** Acknowledge (the button or the close X): the banner is not shown again for this update. */
-  onAcknowledge: () => void;
-  /** What changed since the coach's previous version (already merged and capped). */
+  phase: UpdatePromptPhase;
+  /** What changed since the running version (already merged and capped). */
   notes?: string[];
+  /** "Päivitä nyt": activate the newest version and reload once. */
+  onUpdate: () => void;
+  /** "Myöhemmin": hide for the rest of this session. */
+  onLater: () => void;
+  /** The last "Päivitä nyt" did not get the new version in control: a short note to try again. */
+  notReady?: boolean;
 }
 
 /**
- * Shown once AFTER the app has updated itself (see ServiceWorkerRegistration):
- * information only, nothing to install. Height is capped to the screen and the
- * list scrolls inside the card, so a long translation can never push the button
- * off a small phone.
+ * The "update available" prompt (see ServiceWorkerRegistration): what changed,
+ * then "Päivitä nyt" or "Myöhemmin". Nothing reloads unless the coach taps
+ * "Päivitä nyt". Height is capped to the screen and the list scrolls inside the
+ * card, so a long translation can never push the buttons off a small phone.
+ *
+ * role="status", not a dialog: the card is not modal, and a dialog role would
+ * count as "a dialog is open" for the calm-moment check (dialogOpen()).
  */
-const UpdateBanner: React.FC<UpdateBannerProps> = ({ onAcknowledge, notes }) => {
+const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onLater, notReady }) => {
   const { t } = useTranslation();
   const hasNotes = !!notes && notes.length > 0;
+  const updating = phase === 'updating';
 
   return (
     <div
@@ -39,18 +50,10 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ onAcknowledge, notes }) => 
       }}
     >
       <div className="relative flex min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)]">
-        <button
-          onClick={onAcknowledge}
-          className="absolute top-1.5 right-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          aria-label={t("updateBanner.dismissButton", "Sulje")}
-        >
-          <HiOutlineXMark className="h-5 w-5" />
-        </button>
-
-        <div className="flex min-h-0 flex-col items-center gap-3 px-12 py-4 text-center">
+        <div className="flex min-h-0 flex-col items-center gap-3 px-5 py-4 text-center">
           <div className="flex min-h-0 min-w-0 flex-col gap-1">
             <p className="text-base font-semibold tracking-tight text-ink">
-              {t("updateBanner.updatedTitle", "Päivitetty")}
+              {t("updateBanner.title", "Päivitys saatavilla")}
             </p>
             {hasNotes ? (
               <ul className="mt-1 min-h-0 overflow-y-auto space-y-0.5 self-center text-left text-[13px] font-medium text-ink-2">
@@ -68,9 +71,20 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ onAcknowledge, notes }) => 
             )}
           </div>
 
-          <div className="mt-1 flex shrink-0 items-center justify-center">
-            <button onClick={onAcknowledge} className={primaryButtonStyle}>
-              {t("updateBanner.okButton", "Selvä")}
+          {notReady && !updating ? (
+            <p className="shrink-0 text-[13px] font-medium text-ink-2">
+              {t("updateBanner.notReadyHint", "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen.")}
+            </p>
+          ) : null}
+
+          <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-2">
+            <button onClick={onLater} disabled={updating} className={secondaryButtonStyle}>
+              {t("updateBanner.laterButton", "Myöhemmin")}
+            </button>
+            <button onClick={onUpdate} disabled={updating} className={primaryButtonStyle}>
+              {updating
+                ? t("updateBanner.updatingButton", "Päivitetään…")
+                : t("updateBanner.updateNowButton", "Päivitä nyt")}
             </button>
           </div>
         </div>

@@ -189,15 +189,27 @@ describe('drill transforms', () => {
     expect(back).not.toHaveProperty('focusTags');
   });
 
-  /** Migration 080 (#9): the heading of the goals list; the default "goals" is stored as NULL. */
-  it('round-trips the points heading; goals / none = NULL and absent on read', () => {
-    const tactical = drill({ pointsHeading: 'tactical' });
-    const row = drillToDb(tactical, USER);
-    expect(row.points_heading).toBe('tactical');
-    expect(drillFromDb(asDrillRow(row))).toEqual(tactical);
-    expect(drillToDb(drill(), USER).points_heading).toBeNull();
-    expect(drillToDb({ ...drill(), pointsHeading: 'goals' }, USER).points_heading).toBeNull();
-    expect(drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), points_heading: null }))).not.toHaveProperty('pointsHeading');
+  /** Migration 085 (O10): the technical / tactical lists; none = NULL, absent on read. */
+  it('round-trips the technical and tactical lists; none = NULL and absent on read', () => {
+    const rich = drill({ technicalPoints: ['Inside of the foot'], tacticalPoints: ['Third man', 'Switch play'] });
+    const row = drillToDb(rich, USER);
+    expect(row).toMatchObject({ technical_points: ['Inside of the foot'], tactical_points: ['Third man', 'Switch play'] });
+    expect(drillFromDb(asDrillRow(row))).toEqual(rich);
+    const plain = drillToDb(drill(), USER);
+    expect(plain.technical_points).toBeNull();
+    expect(plain.tactical_points).toBeNull();
+    expect(drillToDb(drill({ technicalPoints: [] }), USER).technical_points).toBeNull();
+    const back = drillFromDb(asDrillRow(plain));
+    expect(back).not.toHaveProperty('technicalPoints');
+    expect(back).not.toHaveProperty('tacticalPoints');
+  });
+
+  /** O10: 080's points_heading is no longer written, and an old value on a row is ignored. */
+  it('never writes points_heading and ignores an old value', () => {
+    expect(drillToDb(drill(), USER)).not.toHaveProperty('points_heading');
+    const old = drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), points_heading: 'tactical' }));
+    expect(old).toEqual(drill());
+    expect(old).not.toHaveProperty('pointsHeading');
   });
 
   it('writes the user id, an empty description as NULL and keeps false / 0', () => {

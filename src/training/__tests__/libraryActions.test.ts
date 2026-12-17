@@ -103,9 +103,17 @@ describe('libraryActions: "Lisää harjoitustapahtumaan"', () => {
 });
 
 describe('the drill share text and the player stepper', () => {
+  const label = (kind: string) => ({ goals: 'Painopisteet', technical: 'Tekninen sisältö', tactical: 'Taktinen sisältö' })[kind] ?? kind;
+
   it('name, facts, numbered points, instructions', () => {
-    const text = drillShareText(drill({ coachingPoints: ['A', 'B'], description: 'Ohje.' }), ['12 min', '4–8 pel.'], 'Painopisteet');
+    const text = drillShareText(drill({ coachingPoints: ['A', 'B'], description: 'Ohje.' }), ['12 min', '4–8 pel.'], label);
     expect(text).toBe('Rondo 4v1\n\n12 min · 4–8 pel.\n\nPainopisteet\n1. A\n2. B\n\nOhje.');
+  });
+
+  /** O10: Tekninen / Taktinen sisältö are lists of their own, each under its heading; an empty one is left out. */
+  it('each filled list under its own heading, in order; empty lists left out', () => {
+    const text = drillShareText(drill({ coachingPoints: [], technicalPoints: ['T1'], tacticalPoints: ['K1', 'K2'], description: '' }), [], label);
+    expect(text).toBe('Rondo 4v1\n\nTekninen sisältö\n1. T1\n\nTaktinen sisältö\n1. K1\n2. K2');
   });
 
   it('stepCount: an open end starts at the other end or 4; below 1 opens it; capped', () => {

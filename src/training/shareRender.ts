@@ -141,6 +141,24 @@ export function clampTexts(ctx: Ctx, texts: readonly string[], width: number, ma
   return out;
 }
 
+/**
+ * Lists of points (O10's Tekninen / Taktinen sisältö) in at most `maxLines` lines in all:
+ * clampTexts over them in order, the earlier list keeping its lines first; a list with no
+ * room left is dropped.
+ */
+export function clampLists<L extends { points: string[] }>(ctx: Ctx, lists: readonly L[], width: number, maxLines: number): L[] {
+  const out: L[] = [];
+  let left = Math.max(1, maxLines);
+  for (const list of lists) {
+    if (left <= 0) break;
+    const points = clampTexts(ctx, list.points, width, left);
+    if (points.length === 0) break;
+    out.push({ ...list, points });
+    left -= points.reduce((n, p) => n + wrapText(ctx, p, width).length, 0);
+  }
+  return out;
+}
+
 /** The frame that shows a phased drill best on its own: the one with the most arrows (the first on a tie). */
 export function keyFrameIndex(diagram: DrillDiagram): number {
   const n = frameCount(diagram);
@@ -531,11 +549,13 @@ function createPainter(opts: RenderOptions) {
     const bodyF = F.b(400, BODY_PX * k);
     const lh = BODY_PX * k * 1.45;
     item.paragraphs.forEach((para, i) => parts.push(space((i === 0 ? 30 : 16) * k), lines(wrap(para, bodyF, W), bodyF, INK, lh)));
-    if (item.points.length > 0) {
-      parts.push(sectionHead(item.pointsHeading, W, k));
+    // Painopisteet, then Tekninen / Taktinen sisältö (O10): each filled list under its own heading.
+    for (const list of [{ heading: item.pointsHeading, points: item.points }, ...item.moreLists]) {
+      if (list.points.length === 0) continue;
+      parts.push(sectionHead(list.heading, W, k));
       const liF = F.b(500, 33 * k);
       const liLh = 33 * k * 1.4;
-      for (const point of item.points) {
+      for (const point of list.points) {
         const ls = wrap(point, liF, W - 34 * k);
         parts.push({
           h: ls.length * liLh + 10 * k,
@@ -595,11 +615,13 @@ function createPainter(opts: RenderOptions) {
       const need = Math.ceil((block.h - maxH) / lh) + 1;
       const pl = count(it.paragraphs, opt.W);
       const ptl = count(it.points, opt.W - 34 * opt.k);
+      const xl = count(it.moreLists.flatMap((l) => l.points), opt.W - 34 * opt.k);
       const al = count(
         it.adaptations.map((a) => a.text),
         opt.W,
       );
       if (pl > 2) it = { ...it, paragraphs: clampTexts(measure, it.paragraphs, opt.W, Math.max(2, pl - need)) };
+      else if (xl > 1) it = { ...it, moreLists: clampLists(measure, it.moreLists, opt.W - 34 * opt.k, Math.max(1, xl - need)) };
       else if (ptl > 2) it = { ...it, points: clampTexts(measure, it.points, opt.W - 34 * opt.k, Math.max(2, ptl - need)) };
       else if (al > 1) {
         const texts = clampTexts(
@@ -756,13 +778,14 @@ export type DetailPart =
  * unit-tested.
  */
 export function detailColumns(
-  item: Pick<ShareItem, 'paragraphs' | 'points' | 'pointsHeading' | 'adaptations' | 'equipment'>,
+  item: Pick<ShareItem, 'paragraphs' | 'points' | 'pointsHeading' | 'adaptations' | 'equipment'> & Partial<Pick<ShareItem, 'moreLists'>>,
   equipmentLabel: string,
 ): { left: DetailPart[]; right: DetailPart[] } {
   const left: DetailPart[] = item.paragraphs.map((text) => ({ kind: 'paragraph' as const, text }));
-  if (item.points.length > 0) {
-    left.push({ kind: 'head', label: item.pointsHeading, rule: left.length > 0 });
-    left.push(...item.points.map((text) => ({ kind: 'point' as const, text })));
+  for (const list of [{ heading: item.pointsHeading, points: item.points }, ...(item.moreLists ?? [])]) {
+    if (list.points.length === 0) continue;
+    left.push({ kind: 'head', label: list.heading, rule: left.length > 0 });
+    left.push(...list.points.map((text) => ({ kind: 'point' as const, text })));
   }
   const right: DetailPart[] = [];
   const adds = [...item.adaptations, ...(item.equipment.length > 0 ? [{ label: equipmentLabel, text: item.equipment.join(', ') }] : [])];
@@ -1257,11 +1280,13 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
       const need = Math.ceil((block.h - room) / u(14.5 * 1.5 * k)) + 1;
       const pl = count(it.paragraphs, lw);
       const ptl = count(it.points, lw - u(18));
+      const xl = count(it.moreLists.flatMap((l) => l.points), lw - u(18));
       const al = count(
         it.adaptations.map((a) => a.text),
         W - u(26) - lw,
       );
       if (pl > 2) it = { ...it, paragraphs: clampTexts(measure, it.paragraphs, lw, Math.max(2, pl - need)) };
+      else if (xl > 1) it = { ...it, moreLists: clampLists(measure, it.moreLists, lw - u(18), Math.max(1, xl - need)) };
       else if (ptl > 2) it = { ...it, points: clampTexts(measure, it.points, lw - u(18), Math.max(2, ptl - need)) };
       else if (al > 1) {
         const texts = clampTexts(

@@ -54,7 +54,7 @@ export function TileThumb({
 }) {
   return (
     // The backing: the match view's navy frame (trainingPitch.ts TRAINING_FRAME_NAVY).
-    <span className={`relative flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-carbon ring-1 ring-inset ring-white/10 ${className}`}>
+    <span className={`drill-pic relative flex flex-shrink-0 items-center justify-center overflow-hidden bg-carbon ring-1 ring-inset ring-white/10 ${className}`}>
       {diagram && !isDiagramEmpty(diagram) ? (
         // The phase badge does not fit a tile this small: the picture says enough.
         <span className="block w-full [&_[data-testid=diagram-phases-badge]]:hidden">
@@ -152,7 +152,7 @@ export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) 
       {tiles.map((tile) => (
         <li key={tile.id} className="flex flex-shrink-0 flex-col items-center gap-1" data-testid={`hero-tile-${tile.kind}`}>
           {tile.kind === 'break' ? (
-            <span className="flex h-[54px] w-[36px] items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
+            <span className="drill-pic flex h-[54px] w-[36px] items-center justify-center bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
               <BreakDrop />
               <span className="sr-only">{t('training.hub.break', 'Break')}</span>
             </span>

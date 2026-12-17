@@ -38,7 +38,8 @@ import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import { fitBoard, useLandscape } from './DiagramFullscreen';
-import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
+import { DrillAdaptations, TextParagraphs } from './DrillEditor';
+import { pointListLabel } from './pointLists';
 import { DrillView } from './CardDrillView';
 import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './PracticeRun';
 import PracticeSummary from './PracticeSummary';
@@ -85,7 +86,7 @@ import {
   type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { DrillCopy, GroupsBlock, LevelVariant, PointsHeading, TrainingRunRating, TrainingSession } from './types';
+import type { DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
@@ -761,7 +762,7 @@ function Thumb({
       onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
       style={full ? undefined : { width: size }}
-      className={`relative block min-h-[44px] flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${full ? 'w-full rounded-[14px] bg-[#2d5833]' : 'rounded-[10px]'}`}
+      className={`drill-pic relative block min-h-[44px] flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${full ? 'w-full bg-[#2d5833]' : ''}`}
       data-testid="card-drill-thumb"
     >
       {full ? (
@@ -784,13 +785,13 @@ function Thumb({
   );
 }
 
-/** The goals list under its heading (#9: Painopisteet / Tekninen sisältö / Taktinen sisältö). */
-function Points({ t, points, heading }: { t: T; points?: string[]; heading?: PointsHeading }) {
+/** A list under its heading: Painopisteet on the card; Tekninen / Taktinen sisältö (O10) in the open details. */
+function Points({ t, points, kind = 'goals' }: { t: T; points?: string[]; kind?: PointListKind }) {
   if (!points || points.length === 0) return null;
   return (
-    <div className="mt-1 flex flex-col gap-0.5" data-testid="card-points">
+    <div className="mt-1 flex flex-col gap-0.5" data-testid={kind === 'goals' ? 'card-points' : `card-points-${kind}`}>
       <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" data-testid="card-points-heading">
-        {pointsHeadingLabel(t, heading)}
+        {pointListLabel(t, kind)}
       </span>
       <ol className="flex flex-col gap-1.5">
         {points.map((p, i) => (
@@ -866,7 +867,7 @@ function CardBlock(props: CardBlockProps) {
   // r5: the instructions, Helpota / Vaikeuta and the level variants fold away (the plan was a wall
   // of text); the picture and the points stay. A groups part is always open.
   const hasDetails =
-    block.type === 'activity' && !!(block.description || block.easier || block.harder || (block.levelVariants ?? []).some((v) => levelName(v.levelId)) || block.focus);
+    block.type === 'activity' && !!(block.description || block.easier || block.harder || block.technicalPoints?.length || block.tacticalPoints?.length || (block.levelVariants ?? []).some((v) => levelName(v.levelId)) || block.focus);
   const [open, setOpen] = useState(false);
   const detailsId = `card-block-details-${block.id}`;
   const head = (
@@ -941,11 +942,13 @@ function CardBlock(props: CardBlockProps) {
               )}
             </div>
           )}
-          <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
+          <Points t={t} points={block.coachingPoints} />
           {open && (
             <div id={detailsId} className="flex flex-col gap-1.5" data-testid="card-block-details">
               {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
               <Description text={block.description} />
+              <Points t={t} points={block.technicalPoints} kind="technical" />
+              <Points t={t} points={block.tacticalPoints} kind="tactical" />
               <DrillAdaptations t={t} easier={block.easier} harder={block.harder} compact testId="card-adaptations" />
               <Variants variants={block.levelVariants} levelName={levelName} />
             </div>
@@ -1078,7 +1081,7 @@ function GroupsPartCard({
               <div className="flex gap-3 empty:hidden">
                 <Thumb t={t} title={dName(i)} item={d} onOpen={onOpenDrill} size={64} />
                 <div className="min-w-0 flex-1 empty:hidden">
-                  <Points t={t} points={d.coachingPoints} heading={d.pointsHeading} />
+                  <Points t={t} points={d.coachingPoints} />
                 </div>
               </div>
               <Description text={d.description} clamp />

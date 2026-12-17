@@ -3,11 +3,11 @@ import ServiceWorkerRegistration, {
   SEEN_RELEASE_KEY,
   PENDING_CHECK_MS,
   CONTROLLER_CHANGE_TIMEOUT_MS,
-  MAX_POLL_ATTEMPTS,
-  SLOW_RETRY_MS,
   UPDATE_CHECK_TIMEOUT_MS,
   CHECK_RETRY_DELAYS_MS,
+  LATER_REARM_MS,
   dialogOpen,
+  isSafeToApplyUpdate,
   updateBlockers,
 } from '../ServiceWorkerRegistration';
 import { setHomeShowing } from '../setupWizardActive';
@@ -35,16 +35,24 @@ jest.mock('@/i18n', () => ({
 }));
 
 // The banner's own rendering is covered by UpdateBanner.test.tsx.
-jest.mock('../UpdateBanner', () => {
-  return function MockUpdateBanner(props: { notes?: string[]; onAcknowledge: () => void }) {
+jest.mock('../UpdateBanner', () => ({
+  __esModule: true,
+  default: function MockUpdateBanner(props: {
+    phase: string;
+    notes?: string[];
+    notReady?: boolean;
+    onUpdate: () => void;
+    onLater: () => void;
+  }) {
     return (
-      <div data-testid="update-banner">
+      <div data-testid="update-banner" data-phase={props.phase} data-not-ready={String(!!props.notReady)}>
         {(props.notes ?? ['GENERIC']).join(' | ')}
-        <button onClick={props.onAcknowledge}>Selvä</button>
+        <button onClick={props.onUpdate}>Päivitä nyt</button>
+        <button onClick={props.onLater}>Myöhemmin</button>
       </div>
     );
-  };
-});
+  },
+}));
 
 type FakeWorker = ServiceWorker & { name: string; setState: (s: ServiceWorkerState) => void };
 
@@ -70,6 +78,42 @@ const flush = async () => {
   await act(async () => {
     for (let i = 0; i < 50; i++) await Promise.resolve();
   });
+};
+
+/** Promises settle, then the prompt's deferred calm-moment check runs. */
+const settle = async () => {
+  await flush();
+  await act(async () => {
+    jest.advanceTimersByTime(0);
+  });
+  await flush();
+};
+
+const advance = async (ms: number) => {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+  await flush();
+};
+
+const prompt = () => screen.queryByTestId('update-banner');
+
+/** The app goes to the background for `ms`, then comes back. */
+const backgroundFor = async (ms: number) => {
+  const setVisibility = (state: DocumentVisibilityState) =>
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  setVisibility('hidden');
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+  setVisibility('visible');
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await settle();
 };
 
 describe('ServiceWorkerRegistration', () => {
@@ -124,14 +168,21 @@ describe('ServiceWorkerRegistration', () => {
       configurable: true,
     });
 
+    // The newest deploy's changelog: one visible release after the running 10.
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ releases: [] }),
+      json: async () => ({
+        releases: [
+          { seq: 11, notes: { fi: ['Uusi asia.'], en: ['New thing.'] } },
+          { seq: 10, notes: { fi: ['Jo käytössä.'], en: ['Running.'] } },
+        ],
+      }),
     });
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     // Still mounted here (cleanup runs after): the store update re-renders it.
     act(() => setHomeShowing(false));
     setMatchLive(false);
@@ -158,21 +209,118 @@ describe('ServiceWorkerRegistration', () => {
     expect(controller!.postMessage).toHaveBeenCalledWith({ type: 'APP_READY' });
   });
 
-  describe('applying an update', () => {
+  describe('the prompt', () => {
+    /** @critical */
+    it('asks on Home when a new version waits, with what changed since the running release', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveTextContent('Uusi asia.');
+      expect(prompt()).not.toHaveTextContent('Jo käytössä.');
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+    });
+
     /**
-     * The reported bug: a worker that has waited since an earlier session was
-     * offered as-is, and every newer deploy then came as its own prompt. Now
-     * the app checks again first and activates only the newest.
+     * Owner 2026-12-17: the app reloaded by itself while a list was being browsed.
+     * Nothing reloads or activates a worker without "Päivitä nyt".
      * @critical
      */
-    it('after several deploys: ONE reload, straight to the newest version', async () => {
+    it('never reloads by itself, whatever happens', async () => {
+      const worker = makeWorker('new');
+      activateOnSkipWaiting(worker);
+      registration.waiting = worker;
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      await advance(PENDING_CHECK_MS * 10);
+      act(() => setHomeShowing(false));
+      act(() => setHomeShowing(true));
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('online'));
+      });
+      await advance(60 * 60_000);
+
+      expect(prompt()).toBeInTheDocument();
+      expect(worker.postMessage).not.toHaveBeenCalled();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+
+    /** @edge-case */
+    it('appears when a version finishes downloading while the app is on Home', async () => {
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+
+      const worker = makeWorker('new', 'installing');
+      registration.installing = worker;
+      act(() => registration.onupdatefound?.());
+      registration.installing = null;
+      registration.waiting = worker;
+      act(() => worker.setState('installed'));
+      await settle();
+      expect(prompt()).toHaveTextContent('Uusi asia.');
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+
+    /** @critical - internal releases ask nothing; the next cold launch applies them */
+    it('internal-only update: no prompt, nothing activated', async () => {
+      const worker = makeWorker('new');
+      registration.waiting = worker;
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          releases: [
+            { seq: 12, internal: true, notes: { fi: ['a'], en: ['a'] } },
+            { seq: 11, internal: true, notes: { fi: ['b'], en: ['b'] } },
+          ],
+        }),
+      });
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      await advance(PENDING_CHECK_MS * 3);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(worker.postMessage).not.toHaveBeenCalled();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+
+    /** @edge-case - a broken changelog never hides an update */
+    it('changelog unreadable: still one prompt, with the generic message', async () => {
+      registration.waiting = makeWorker('new');
+      (global.fetch as jest.Mock).mockRejectedValue(new Error('offline'));
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveTextContent('GENERIC');
+    });
+  });
+
+  describe('"Päivitä nyt"', () => {
+    /**
+     * The 2026-12-02 bug, kept fixed: a worker that has waited since an earlier
+     * session was offered as-is, and every newer deploy then came as its own
+     * prompt. "Päivitä nyt" checks again first and activates only the newest.
+     * @critical
+     */
+    it('two deploys: ONE prompt, and it activates the NEWEST version with one reload', async () => {
       const stale = makeWorker('deploy-1');
-      const newest = makeWorker('deploy-3', 'installing');
+      const newest = makeWorker('deploy-2', 'installing');
       activateOnSkipWaiting(newest);
       registration.waiting = stale;
+      let calls = 0;
       registration.update.mockImplementation(async () => {
-        // The browser finds deploy 3 and starts installing it over deploy 1.
-        if (registration.installing || registration.waiting === newest) return;
+        calls += 1;
+        // The launch check does not see deploy 2 yet; the re-check on the tap does.
+        if (calls < 2 || registration.installing || registration.waiting === newest) return;
         registration.installing = newest;
         void Promise.resolve().then(() => {
           registration.installing = null;
@@ -180,167 +328,487 @@ describe('ServiceWorkerRegistration', () => {
           newest.setState('installed');
         });
       });
-
       setHomeShowing(true);
+
       render(<ServiceWorkerRegistration />);
-      await flush();
+      await settle();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await settle();
 
       expect(stale.postMessage).not.toHaveBeenCalled();
       expect(newest.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-
-      // Every later trigger finds nothing to do: still exactly one reload.
-      await act(async () => {
-        jest.advanceTimersByTime(PENDING_CHECK_MS * 5);
-      });
-      await flush();
-      act(() => setHomeShowing(false));
-      act(() => setHomeShowing(true));
-      await flush();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
       expect(newest.postMessage).toHaveBeenCalledTimes(1);
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
     });
 
     /** @critical */
-    it('never reloads while a match is open; applies once back on Home', async () => {
+    it('a newer deploy arriving while the prompt is up refreshes it, never a second prompt', async () => {
+      registration.waiting = makeWorker('deploy-1');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toHaveTextContent('Uusi asia.');
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          releases: [
+            { seq: 12, notes: { fi: ['Vielä uudempi.'], en: ['Newer.'] } },
+            { seq: 11, notes: { fi: ['Uusi asia.'], en: ['New thing.'] } },
+          ],
+        }),
+      });
+      const newest = makeWorker('deploy-2', 'installing');
+      activateOnSkipWaiting(newest);
+      registration.installing = newest;
+      act(() => registration.onupdatefound?.());
+      registration.installing = null;
+      registration.waiting = newest;
+      act(() => newest.setState('installed'));
+      await settle();
+
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveTextContent('Vielä uudempi. | Uusi asia.');
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await settle();
+      expect(newest.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    /** @edge-case */
+    it('waits for a newer version that is still installing, then activates that one', async () => {
+      const stale = makeWorker('deploy-1');
+      registration.waiting = stale;
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      const newest = makeWorker('deploy-2', 'installing');
+      activateOnSkipWaiting(newest);
+      registration.update.mockImplementation(async () => {
+        if (registration.installing || registration.waiting === newest) return;
+        registration.installing = newest;
+        // Still downloading for a few seconds.
+        setTimeout(() => {
+          registration.installing = null;
+          registration.waiting = newest;
+          newest.setState('installed');
+        }, 5_000);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await flush();
+      expect(prompt()).toHaveAttribute('data-phase', 'updating');
+      expect(stale.postMessage).not.toHaveBeenCalled();
+      expect(newest.postMessage).not.toHaveBeenCalled();
+
+      await advance(5_000);
+      await settle();
+      expect(stale.postMessage).not.toHaveBeenCalled();
+      expect(newest.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+    });
+
+    it('a stalled server check does not stop it: the waiting version is activated', async () => {
       const worker = makeWorker('new');
       activateOnSkipWaiting(worker);
       registration.waiting = worker;
-
-      // Match view in front (Home not showing).
+      setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
-      await flush();
+      await settle();
+
+      registration.update.mockReturnValue(new Promise(() => {}));
       await act(async () => {
-        jest.advanceTimersByTime(PENDING_CHECK_MS * 6);
+        fireEvent.click(screen.getByText('Päivitä nyt'));
       });
       await flush();
+      expect(prompt()).toHaveAttribute('data-phase', 'updating');
       expect(worker.postMessage).not.toHaveBeenCalled();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
 
-      act(() => setHomeShowing(true));
-      await flush();
+      await advance(UPDATE_CHECK_TIMEOUT_MS);
       expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
-    /** @critical */
-    it('never reloads while a match is live, even with Home flagged', async () => {
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
+    /** @edge-case - a failed apply breaks nothing */
+    it('when the new version does not take over: no reload, the prompt can be used again', async () => {
+      const worker = makeWorker('stuck'); // never fires controllerchange
       registration.waiting = worker;
-      setMatchLive(true);
       setHomeShowing(true);
-
       render(<ServiceWorkerRegistration />);
-      await flush();
+      await settle();
+
       await act(async () => {
-        jest.advanceTimersByTime(PENDING_CHECK_MS * 3);
+        fireEvent.click(screen.getByText('Päivitä nyt'));
       });
       await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      expect(worker.postMessage).toHaveBeenCalledTimes(1);
 
-      setMatchLive(false);
+      expect(prompt()).toHaveAttribute('data-phase', 'updating');
+      expect(prompt()).toHaveAttribute('data-not-ready', 'false');
+
+      await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      // Back to "Päivitä nyt", with the "not ready yet" note.
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+      expect(prompt()).toHaveAttribute('data-not-ready', 'true');
+
+      activateOnSkipWaiting(worker);
       await act(async () => {
-        jest.advanceTimersByTime(PENDING_CHECK_MS);
+        fireEvent.click(screen.getByText('Päivitä nyt'));
       });
       await flush();
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
-    it('waits while a dialog is open on Home, applies after it closes', async () => {
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
+    /** @edge-case - the coach's own request, not another tab */
+    it('a takeover that comes only after the timeout still reloads, once', async () => {
+      const worker = makeWorker('late');
       registration.waiting = worker;
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await flush();
+      await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
+      expect(prompt()).toHaveAttribute('data-not-ready', 'true');
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+
+      // It takes over a moment later.
+      registration.waiting = null;
+      setController(worker);
+      act(() => controllerChange?.());
+      await settle();
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    it('took over without a controllerchange event: still reloads', async () => {
+      const worker = makeWorker('new');
+      (worker.postMessage as jest.Mock).mockImplementation((msg: { type: string }) => {
+        if (msg.type !== 'SKIP_WAITING') return;
+        registration.waiting = null;
+        setController(worker); // no event
+      });
+      registration.waiting = worker;
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await flush();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('"Myöhemmin"', () => {
+    /** @critical */
+    it('hides the prompt for the rest of the session, even when a newer version arrives', async () => {
+      registration.waiting = makeWorker('deploy-1');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      expect(prompt()).not.toBeInTheDocument();
+
+      await advance(PENDING_CHECK_MS * 6);
+      act(() => setHomeShowing(false));
+      act(() => setHomeShowing(true));
+      const newest = makeWorker('deploy-2', 'installing');
+      registration.installing = newest;
+      act(() => registration.onupdatefound?.());
+      registration.installing = null;
+      registration.waiting = newest;
+      act(() => newest.setState('installed'));
+      await settle();
+      await advance(PENDING_CHECK_MS);
+
+      expect(prompt()).not.toBeInTheDocument();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+
+    it('a quick app switch keeps it hidden', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      fireEvent.click(screen.getByText('Myöhemmin'));
+
+      await backgroundFor(60_000);
+      expect(prompt()).not.toBeInTheDocument();
+      // Just under the threshold still counts as the same session.
+      await backgroundFor(LATER_REARM_MS - 1);
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    it('asks again when the app returns after a long time in the background', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      expect(prompt()).not.toBeInTheDocument();
+
+      await backgroundFor(LATER_REARM_MS);
+      expect(prompt()).toBeInTheDocument();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+
+    it('asks again at the next launch', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      const { unmount } = render(<ServiceWorkerRegistration />);
+      await settle();
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      unmount();
+
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+    });
+  });
+
+  describe('when the prompt waits', () => {
+    /** @critical */
+    it('never over the match view: shows once back on Home', async () => {
+      registration.waiting = makeWorker('new');
+      // Match view in front (Home not showing).
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      await advance(PENDING_CHECK_MS * 3);
+      expect(prompt()).not.toBeInTheDocument();
+
+      act(() => setHomeShowing(true));
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('never while a match or its timer is live, even with Home flagged', async () => {
+      registration.waiting = makeWorker('new');
+      setMatchLive(true);
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      await advance(PENDING_CHECK_MS * 3);
+      expect(prompt()).not.toBeInTheDocument();
+
+      setMatchLive(false);
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).toBeInTheDocument();
+    });
+
+    it('never during a recording', async () => {
+      registration.waiting = makeWorker('new');
+      setRecordingSessionActive(true);
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      await advance(PENDING_CHECK_MS * 2);
+      expect(prompt()).not.toBeInTheDocument();
+
+      setRecordingSessionActive(false);
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).toBeInTheDocument();
+    });
+
+    it('waits while a dialog is open on Home, shows after it closes', async () => {
+      registration.waiting = makeWorker('new');
       const dialog = document.createElement('div');
       dialog.setAttribute('role', 'dialog');
       document.body.appendChild(dialog);
       setHomeShowing(true);
-
       render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('dialog-open'));
 
       dialog.remove();
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).toBeInTheDocument();
+    });
+
+    it('a closed sheet left mounted does not hold it back', async () => {
+      registration.waiting = makeWorker('new');
+      const sheet = document.createElement('div');
+      sheet.setAttribute('role', 'dialog');
+      sheet.style.display = 'none';
+      document.body.appendChild(sheet);
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+    });
+
+    it('once up, it hides when the coach leaves Home or a match goes live', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+
+      act(() => setHomeShowing(false));
+      expect(prompt()).not.toBeInTheDocument();
+      act(() => setHomeShowing(true));
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+
+      setMatchLive(true);
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /** @edge-case - back on Home the full calm-moment check applies again */
+    it('after leaving Home, it comes back only when no dialog is open', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+
+      act(() => setHomeShowing(false));
+      await settle();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      document.body.appendChild(dialog);
+      act(() => setHomeShowing(true));
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+
+      dialog.remove();
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).toBeInTheDocument();
+    });
+  });
+
+  describe('another tab, first install, failed checks', () => {
+    it('another tab activated the new version: no reload by itself; the prompt reloads', async () => {
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      act(() => controllerChange?.());
+      await settle();
+      await advance(PENDING_CHECK_MS * 6);
+      act(() => setHomeShowing(false));
+      act(() => setHomeShowing(true));
+      await settle();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      expect(prompt()).toBeInTheDocument();
+
       await act(async () => {
-        jest.advanceTimersByTime(PENDING_CHECK_MS);
+        fireEvent.click(screen.getByText('Päivitä nyt'));
       });
       await flush();
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
-    it('applies at launch on Home', async () => {
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
-      registration.waiting = worker;
-      setHomeShowing(true);
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(registration.update).toHaveBeenCalled();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it('applies a version downloaded while the app is on Home', async () => {
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
-
-      const worker = makeWorker('new', 'installing');
-      activateOnSkipWaiting(worker);
-      registration.installing = worker;
-      act(() => registration.onupdatefound?.());
-      registration.installing = null;
-      registration.waiting = worker;
-      act(() => worker.setState('installed'));
-      await flush();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it('another tab activated the new version during a match: reloads only once on Home', async () => {
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      act(() => controllerChange?.());
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
-
-      act(() => setHomeShowing(true));
-      await flush();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not reload when a first install takes control of the page', async () => {
+    it('a first install taking control of the page is not an update', async () => {
       setController(null);
       setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
-      await flush();
+      await settle();
       act(() => controllerChange?.());
-      await flush();
+      await settle();
       expect(navigateToAppRoot).not.toHaveBeenCalled();
+      expect(prompt()).not.toBeInTheDocument();
     });
 
-    /** @edge-case - a failed apply breaks nothing; it is retried later */
-    it('when the new version does not take over: no reload, retried later', async () => {
-      const worker = makeWorker('stuck'); // never fires controllerchange
-      registration.waiting = worker;
+    /** @edge-case - back from the background before the network is up */
+    it('a failed check on resume is retried and the new version offered', async () => {
       setHomeShowing(true);
-
       render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(worker.postMessage).toHaveBeenCalledTimes(1);
+      await settle();
 
+      registration.update
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockImplementation(async () => {
+          registration.waiting = makeWorker('new');
+        });
       await act(async () => {
-        jest.advanceTimersByTime(CONTROLLER_CHANGE_TIMEOUT_MS);
+        document.dispatchEvent(new Event('visibilitychange'));
       });
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
 
-      await act(async () => {
-        jest.advanceTimersByTime(PENDING_CHECK_MS);
-      });
-      await flush();
-      expect(worker.postMessage).toHaveBeenCalledTimes(2);
+      await advance(CHECK_RETRY_DELAYS_MS[0]);
+      await settle();
+      expect(prompt()).toBeInTheDocument();
       expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('release bookkeeping (no "Updated" note after the reload)', () => {
+    it('fresh install: starts counting from this release', async () => {
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /** @critical - the notes were in the prompt; they are not repeated */
+    it('after an update: advances to the running release and shows nothing', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
+      expect(prompt()).not.toBeInTheDocument();
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('never moves backwards', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '12');
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('12');
+    });
+  });
+
+  describe('"Uutta: Treenit" decided at launch (r25)', () => {
+    beforeEach(() => resetTreenitIntroForTests());
+
+    /** @critical an existing coach's first launch of a new release: the intro becomes due */
+    it('an existing device updating: the intro becomes due, the release marker still advances', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /** @critical new sign-ups never see it */
+    it('a fresh install: never due, not even after a later update', async () => {
+      setHomeShowing(true);
+      const { unmount } = render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
+      unmount();
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
     });
   });
 
@@ -353,9 +821,12 @@ describe('ServiceWorkerRegistration', () => {
       return el;
     };
 
-    it('nothing on Home: no blockers', () => {
+    it('nothing on Home: no blockers, a calm moment', () => {
       setHomeShowing(true);
       expect(updateBlockers()).toEqual([]);
+      expect(isSafeToApplyUpdate()).toBe(true);
+      setMatchLive(true);
+      expect(isSafeToApplyUpdate()).toBe(false);
     });
 
     it('names each blocking term', () => {
@@ -439,272 +910,6 @@ describe('ServiceWorkerRegistration', () => {
       input.focus();
       input.style.display = 'none';
       expect(updateBlockers()).toEqual([]);
-    });
-
-    /** @critical */
-    it('applies on Home with a closed sheet still mounted', async () => {
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
-      registration.waiting = worker;
-      addDialog((el) => { el.style.display = 'none'; });
-      setHomeShowing(true);
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it('logs at debug level what holds the update back', async () => {
-      const worker = makeWorker('new');
-      registration.waiting = worker;
-      addDialog();
-      setHomeShowing(true);
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('dialog-open'));
-      expect(worker.postMessage).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('an update is never stranded', () => {
-    /** @critical */
-    it('a version waiting at launch applies even when the update check never answers', async () => {
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
-      registration.waiting = worker;
-      registration.update.mockReturnValue(new Promise(() => {}));
-      setHomeShowing(true);
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(worker.postMessage).not.toHaveBeenCalled();
-
-      await act(async () => {
-        jest.advanceTimersByTime(UPDATE_CHECK_TIMEOUT_MS);
-      });
-      await flush();
-      expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it('a version waiting at launch applies once Home shows', async () => {
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
-      registration.waiting = worker;
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
-
-      act(() => setHomeShowing(true));
-      await flush();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    /** @edge-case - the old cap stopped the poll for good */
-    it('after repeated failed attempts the poll slows down but still applies later', async () => {
-      const worker = makeWorker('slow'); // does not take over at first
-      registration.waiting = worker;
-      setHomeShowing(true);
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      for (let i = 0; i < MAX_POLL_ATTEMPTS + 2; i++) {
-        await act(async () => {
-          jest.advanceTimersByTime(CONTROLLER_CHANGE_TIMEOUT_MS + PENDING_CHECK_MS);
-        });
-        await flush();
-      }
-      const attempts = (worker.postMessage as jest.Mock).mock.calls.length;
-      expect(attempts).toBeGreaterThanOrEqual(MAX_POLL_ATTEMPTS);
-
-      // Now it would take over.
-      activateOnSkipWaiting(worker);
-      await act(async () => {
-        jest.advanceTimersByTime(SLOW_RETRY_MS + PENDING_CHECK_MS);
-      });
-      await flush();
-      expect((worker.postMessage as jest.Mock).mock.calls.length).toBeGreaterThan(attempts);
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    it('took over without a controllerchange event: still reloads', async () => {
-      const worker = makeWorker('new');
-      (worker.postMessage as jest.Mock).mockImplementation((msg: { type: string }) => {
-        if (msg.type !== 'SKIP_WAITING') return;
-        registration.waiting = null;
-        setController(worker); // no event
-      });
-      registration.waiting = worker;
-      setHomeShowing(true);
-
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
-      await act(async () => {
-        jest.advanceTimersByTime(CONTROLLER_CHANGE_TIMEOUT_MS);
-      });
-      await flush();
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-
-    /** @edge-case - back from the background before the network is up */
-    it('a failed check on resume is retried and the new version applied', async () => {
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-
-      const worker = makeWorker('new');
-      activateOnSkipWaiting(worker);
-      registration.update
-        .mockRejectedValueOnce(new Error('network down'))
-        .mockImplementation(async () => {
-          registration.waiting = worker;
-        });
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await flush();
-      expect(navigateToAppRoot).not.toHaveBeenCalled();
-
-      await act(async () => {
-        jest.advanceTimersByTime(CHECK_RETRY_DELAYS_MS[0]);
-      });
-      await flush();
-      expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
-      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('"Updated" banner', () => {
-    const changelog = (releases: unknown[]) => {
-      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases }) });
-    };
-    // The "Uutta: Treenit" intro has been answered on this device: the banner works as before.
-    beforeEach(() => {
-      resetTreenitIntroForTests();
-      localStorage.setItem(TREENIT_INTRO_KEY, 'seen');
-    });
-
-    it('fresh install: no banner, starts counting from this release', async () => {
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
-    });
-
-    /** @critical */
-    it('shows once, with the merged notes of every release since the last one seen', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '7');
-      changelog([
-        { seq: 10, notes: { fi: ['Uusin muutos.'], en: ['Newest.'] } },
-        { seq: 9, notes: { fi: ['Pieniä korjauksia ja parannuksia.'], en: ['Small fixes and improvements.'] } },
-        { seq: 8, notes: { fi: ['Pieniä korjauksia ja parannuksia.', 'Toinen muutos.'], en: ['x'] } },
-        { seq: 7, notes: { fi: ['Jo nähty.'], en: ['Seen.'] } },
-      ]);
-      setHomeShowing(true);
-      const { unmount } = render(<ServiceWorkerRegistration />);
-      await flush();
-
-      expect(screen.getByTestId('update-banner')).toHaveTextContent(
-        'Uusin muutos. | Toinen muutos. | Pieniä korjauksia ja parannuksia.',
-      );
-      fireEvent.click(screen.getByText('Selvä'));
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
-
-      unmount();
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-    });
-
-    it('waits for Home: never over a match', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '9');
-      changelog([{ seq: 10, notes: { fi: ['Uusi.'], en: ['New.'] } }]);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-
-      act(() => setHomeShowing(true));
-      expect(screen.getByTestId('update-banner')).toHaveTextContent('Uusi.');
-    });
-
-    /** @critical */
-    it('internal-only updates are silent', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '8');
-      changelog([
-        { seq: 10, internal: true, notes: { fi: ['a'], en: ['a'] } },
-        { seq: 9, internal: true, notes: { fi: ['b'], en: ['b'] } },
-      ]);
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
-    });
-
-    /** @edge-case - a broken changelog never hides an update */
-    it('changelog unreadable: still one banner, with the generic message', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '9');
-      (global.fetch as jest.Mock).mockRejectedValue(new Error('offline'));
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
-      expect(screen.getByTestId('update-banner')).toHaveTextContent('GENERIC');
-    });
-
-    it('no banner when nothing changed since the last one seen', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '10');
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(global.fetch).not.toHaveBeenCalled();
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-    });
-  });
-  describe('"Uutta: Treenit" replaces the "Updated" note (r25)', () => {
-    beforeEach(() => {
-      resetTreenitIntroForTests();
-      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases: [{ seq: 10, notes: { fi: ['Uusi.'], en: ['New.'] } }] }) });
-    });
-
-    /** @critical an existing coach's update: the intro is due and the note does not show (they never stack) */
-    it('an existing device updating: the intro becomes due and no banner shows', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '9');
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
-    });
-
-    /** @critical new sign-ups never see it */
-    it('a fresh install: never due, not even after a later update', async () => {
-      setHomeShowing(true);
-      const { unmount } = render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
-      unmount();
-      localStorage.setItem(SEEN_RELEASE_KEY, '9');
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
-      expect(screen.getByTestId('update-banner')).toHaveTextContent('Uusi.');
-    });
-
-    it('while the intro is still due, a further update shows no note either', async () => {
-      localStorage.setItem(SEEN_RELEASE_KEY, '9');
-      localStorage.setItem(TREENIT_INTRO_KEY, 'due');
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await flush();
-      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
-      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
     });
   });
 });
