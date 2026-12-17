@@ -38,8 +38,8 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      AUDIT_OUT: ${{ runner.temp }}/audit
-      AUDIT_CONFIG_JSON: ${{ runner.temp }}/audit/config.json
+      AUDIT_OUT: /tmp/nightly-audit
+      AUDIT_CONFIG_JSON: /tmp/nightly-audit/config.json
       AUDIT_ANGLE: ${{ inputs.angle }}
       AUDIT_TEST: ${{ inputs.test && 'true' || 'false' }}
     steps:
