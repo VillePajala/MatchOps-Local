@@ -198,7 +198,10 @@ export function claudeArgs({ model = 'opus', maxTurns = 30, workDir = null } = {
   // Read/Glob stay, but not on the runner's process info, system files or the
   // raw mail (the agent needs only messages/*.json and the style guide).
   const denyPaths = ['//proc/**', '//sys/**', '//etc/**', '//root/**'];
-  if (workDir) denyPaths.push(`/${path.resolve(workDir)}/raw/**`);
+  if (workDir) {
+    const w = `/${path.resolve(workDir)}`;
+    denyPaths.push(`${w}/raw/**`, `${w}/batch.json`, `${w}/records.json`, `${w}/issue-*`);
+  }
   const deny = [
     'Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task', 'Grep',
     ...denyPaths.flatMap((p) => [`Read(${p})`, `Glob(${p})`]),
@@ -246,9 +249,13 @@ export function mergeVerdicts(records, output) {
   });
 }
 
-/** One line; no @mentions, HTML comments/tags, or table/code breakers. */
-export function inline(s, max = 400) {
-  const t = String(s ?? '')
+/**
+ * One line; no @mentions, #refs, HTML comments/tags, table/code breakers, or
+ * markdown links/images (a sender must not plant a disguised link or a
+ * tracking image in the owner's issue; bare URLs stay visible as text).
+ */
+export function inline(s, max = 400, { markdown = true } = {}) {
+  let t = String(s ?? '')
     .replace(/<!--|-->/g, '')
     .replace(/[\r\n]+/g, ' ')
     .replace(/@/g, '@\u200b')
@@ -257,7 +264,9 @@ export function inline(s, max = 400) {
     .replace(/>/g, '›')
     .replace(/[`|]/g, "'")
     .trim();
-  return t.length > max ? `${t.slice(0, max)}…` : t;
+  if (t.length > max) t = `${t.slice(0, max)}…`;
+  // Issue titles are plain text: escaping there would show the backslashes.
+  return markdown ? t.replace(/[[\]!]/g, (c) => `\\${c}`) : t;
 }
 
 /** A fenced block that the content cannot break out of. */
@@ -313,7 +322,7 @@ export function dailyIssue(merged, { date, skipped = 0, dropped = 0 }) {
 
 export function urgentIssue(m, { date, dailyTitle }) {
   return {
-    title: `URGENT support (${date}): ${CATEGORY_LABEL[m.category]}: ${inline(m.record.subject, 80) || '(no subject)'}`,
+    title: `URGENT support (${date}): ${CATEGORY_LABEL[m.category]}: ${inline(m.record.subject, 80, { markdown: false }) || '(no subject)'}`,
     body: [`From the daily triage "${inline(dailyTitle, 120)}".`, '', itemMarkdown(m, 0)].join('\n'),
   };
 }

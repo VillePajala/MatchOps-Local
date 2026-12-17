@@ -192,10 +192,19 @@ test('agent args deny reads of process info, system files and the raw mail', () 
   assert.match(args, /Read\(\/\/proc\/\*\*\)/);
   assert.match(args, /Read\(\/\/w\/\.triage-work\/raw\/\*\*\)/);
   assert.match(args, /Glob\(\/\/etc\/\*\*\)/);
+  assert.match(args, /Read\(\/\/w\/\.triage-work\/records\.json\)/);
 });
 
 test('inline defuses issue cross-references', () => {
   assert.ok(!/#\d/.test(inline('see #12 and owner/repo#3')));
+});
+
+test('inline neutralises markdown links and images', () => {
+  const s = inline('click [here](https://evil.example) ![x](https://t.example/p.png)');
+  assert.ok(!/(^|[^\\])\[/.test(s), 'every [ is escaped');
+  assert.ok(!/(^|[^\\])!/.test(s), 'every ! is escaped');
+  assert.match(s, /https:\/\/evil\.example/, 'the URL itself stays visible');
+  assert.equal(inline('Hei! [x]', 100, { markdown: false }), 'Hei! [x]', 'titles are plain text');
 });
 
 // ---- command paths with fake I/O ----
