@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -2194,6 +2194,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** "Mihin harjoite piirretään?": once, when an empty board opens. */
   const [startCard, setStartCard] = useState(false);
   const closeStartCard = () => setStartCard(false);
+  /** The form's area buttons (owner r26): their question and their hint. */
+  const entryId = useId();
   useEscapeToClose(fullscreen && startCard && sheet === null && menu === null, closeStartCard);
   // The sheet follows a finger dragged on it and snaps open / to its row (a tap on the grip toggles it).
   const reducedMotion = usePrefersReducedMotion();
@@ -2623,7 +2625,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                   }`}
                   data-testid={`diagram-area-${a}`}
                 >
-                  <AreaPictogram area={a} className="h-10 w-10 flex-shrink-0" />
+                  <AreaPictogram area={a} court={court} className="h-10 w-10 flex-shrink-0" />
                   <AreaLabel text={areaShort(a)} />
                 </button>
               );
@@ -2855,6 +2857,46 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   // ---- the form: the picture as a preview only; a tap opens the full screen (owner 2026-12-10) ----
   if (!fullscreen) {
     const phased = frames > 1;
+    // Owner r26 (option a): nothing drawn yet - the areas as buttons, one tap opens the editor on that
+    // area (no "Mihin harjoite piirretään?" card). With the AI sketch over it the picture stays (below).
+    if (empty && !overlay?.length) {
+      const titleId = `${entryId}-title`;
+      const hintId = `${entryId}-hint`;
+      return (
+        <div className="flex flex-col gap-2 px-4 pt-3 sm:px-0 sm:pt-0" data-testid="drill-diagram-editor">
+          <div ref={wrapRef} className="w-full" />
+          <h3 id={titleId} className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+            {t('training.diagram.entryTitle', 'Where will you draw it?')}
+          </h3>
+          {/* Five in a row at 360 px (as the start card, r17): "Neljännes" stays whole, "Kahdeksannes" breaks at its seam. */}
+          <div role="group" aria-labelledby={titleId} aria-describedby={hintId} className="flex gap-1" data-testid="diagram-entry-areas">
+            {areaChoices.map((a) => (
+              <button
+                key={a}
+                type="button"
+                aria-label={areaName(a)}
+                onClick={() => {
+                  dispatch({ type: 'area', area: a, start: true });
+                  setStartCard(false);
+                  setSheetOpen(false);
+                  setView(ZOOM_FIT);
+                  setFullscreen(true);
+                }}
+                className={`s1-raised flex min-h-[84px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[16px] py-2 text-[11.5px] font-bold text-ink ${BTN_FOCUS}`}
+                data-testid={`diagram-entry-area-${a}`}
+              >
+                <AreaPictogram area={a} court={court} className="h-11 w-11 flex-shrink-0" />
+                <AreaLabel text={areaShort(a)} className="tracking-[-0.02em]" />
+              </button>
+            ))}
+          </div>
+          <p id={hintId} className="flex items-center gap-1.5 text-[13px] text-ink-3">
+            <HiOutlinePencil className="h-4 w-4 flex-shrink-0 text-action" aria-hidden="true" />
+            {t('training.diagram.previewHint', 'Opens on the full screen')}
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col gap-2" data-testid="drill-diagram-editor">
         <div ref={wrapRef} className="flex w-full justify-center">
@@ -3318,7 +3360,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               }`}
               data-testid={`diagram-start-area-${a}`}
             >
-              <AreaPictogram area={a} className="h-[30px] w-[30px] flex-shrink-0" />
+              <AreaPictogram area={a} court={court} className="h-[30px] w-[30px] flex-shrink-0" />
               <AreaLabel text={areaName(a)} className="tracking-[-0.02em]" />
             </button>
           ))}
@@ -4096,10 +4138,30 @@ function AreaLabel({ text, className = '' }: { text: string; className?: string 
  * A small picture of an area for the area chip and its menu (the pitch's
  * lines in miniature, in the board's proportions).
  */
-export function AreaPictogram({ area, className }: { area: DrillDiagramArea; className?: string }) {
+export function AreaPictogram({ area, court = 'soccer', className }: { area: DrillDiagramArea; court?: GameType; className?: string }) {
   const grass = '#2f7d3b';
   const line = { fill: 'none', stroke: '#fff', strokeWidth: 1.2, strokeOpacity: 0.9 } as const;
   const edge = { stroke: '#fff', strokeWidth: 1.2, strokeOpacity: 0.9 } as const;
+  // Futsal (owner r26): the court's rounded penalty areas, no goal boxes; the grid is the same.
+  if (court === 'futsal' && area === 'full') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="full" data-court="futsal">
+        <rect x={9.2} y={2} width={13.6} height={28} rx={1.5} fill={grass} {...edge} />
+        <path d="M9.2 16 H22.8" {...line} />
+        <circle cx={16} cy={16} r={2.6} {...line} />
+        <path d="M11.8 2 A4.2 4.2 0 0 0 20.2 2 M11.8 30 A4.2 4.2 0 0 1 20.2 30" {...line} />
+      </svg>
+    );
+  }
+  if (court === 'futsal' && area === 'half') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="half" data-court="futsal">
+        <rect x={2} y={6} width={28} height={21.6} rx={1.5} fill={grass} {...edge} />
+        <path d="M9.5 6 A6.5 6.5 0 0 0 22.5 6" {...line} />
+        <path d="M12 27.6 A4 4 0 0 1 20 27.6" {...line} />
+      </svg>
+    );
+  }
   switch (area) {
     case 'full':
       return (
