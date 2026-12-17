@@ -2194,7 +2194,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** "Mihin harjoite piirretään?": once, when an empty board opens. */
   const [startCard, setStartCard] = useState(false);
   const closeStartCard = () => setStartCard(false);
-  /** The form's area buttons (owner r26): their question and their hint. */
+  /** The form's empty card (owner r27): its "Avautuu koko näytölle" line describes the button. */
   const entryId = useId();
   useEscapeToClose(fullscreen && startCard && sheet === null && menu === null, closeStartCard);
   // The sheet follows a finger dragged on it and snaps open / to its row (a tap on the grip toggles it).
@@ -2857,92 +2857,80 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   // ---- the form: the picture as a preview only; a tap opens the full screen (owner 2026-12-10) ----
   if (!fullscreen) {
     const phased = frames > 1;
-    // Owner r26 (option a): nothing drawn yet - the areas as buttons, one tap opens the editor on that
-    // area (no "Mihin harjoite piirretään?" card). With the AI sketch over it the picture stays (below).
-    // A drill with phases keeps its picture even when its first frame is bare.
-    if (empty && !phased && !overlay?.length) {
-      const titleId = `${entryId}-title`;
+    // Nothing to see: no items and no phases (a phased drill keeps its picture and pencil).
+    const blank = empty && !phased;
+    if (blank) {
+      // Owner r27 (mock V3, no area chip): the empty pitch, bright, in a dashed orange frame; the big pencil
+      // and "Piirrä harjoite" in the middle. The whole card is one button; the editor asks the area first
+      // ("Mihin harjoite piirretään?"). The frame takes 8 px a side (2 px border + 6 px padding).
       const hintId = `${entryId}-hint`;
+      const cardFit = fitBoard(
+        { w: (containerW > 0 ? containerW : 340) - 16, h: Math.max(200, viewportH * 0.45) - 16 },
+        diagram,
+        324,
+      );
       return (
-        <div className="flex flex-col gap-2 px-4 pt-3 sm:px-0 sm:pt-0" data-testid="drill-diagram-editor">
-          {/* Keeps the form's width measured (the picture's size once something is drawn). */}
-          <div ref={wrapRef} className="w-full" />
-          <h3 id={titleId} className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
-            {t('training.diagram.entryTitle', 'Where will you draw it?')}
-          </h3>
-          {/* Five in a row at 360 px (as the start card, r17): "Neljännes" stays whole, "Kahdeksannes" breaks at its seam. */}
-          <div role="group" aria-labelledby={titleId} aria-describedby={hintId} className="flex gap-1" data-testid="diagram-entry-areas">
-            {areaChoices.map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-label={areaName(a)}
-                onClick={() => {
-                  dispatch({ type: 'area', area: a, start: true });
-                  setStartCard(false);
-                  setSheetOpen(false);
-                  setView(ZOOM_FIT);
-                  setFullscreen(true);
-                }}
-                className={`s1-raised flex min-h-[84px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[16px] py-2 text-[11.5px] font-bold text-ink ${BTN_FOCUS}`}
-                data-testid={`diagram-entry-area-${a}`}
-              >
-                <AreaPictogram area={a} court={court} className="h-11 w-11 flex-shrink-0" />
-                <AreaLabel text={areaShort(a)} className="tracking-[-0.02em]" />
-              </button>
-            ))}
+        <div className="flex flex-col gap-2" data-testid="drill-diagram-editor">
+          <div ref={wrapRef} className="flex w-full justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setStartCard(true);
+                setSheetOpen(false);
+                setView(ZOOM_FIT);
+                setFullscreen(true);
+              }}
+              aria-label={t('training.diagram.previewDrawShort', 'Draw the drill')}
+              aria-describedby={hintId}
+              className={`block flex-shrink-0 rounded-[18px] border-2 border-dashed border-action/90 bg-action/[0.06] p-1.5 ${BTN_FOCUS}`}
+              data-testid="diagram-fullscreen-open"
+            >
+              <span className="relative block overflow-hidden rounded-[12px]" style={{ width: cardFit.boxW, height: cardFit.boxH }}>
+                <DisplayBoard diagram={firstFrame} boxWidth={cardFit.boxW} still runoff overlay={overlay} />
+                <span className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center" data-testid="diagram-preview-empty">
+                  <span className="grid h-[84px] w-[84px] place-items-center rounded-full border-2 border-action bg-[rgba(11,18,32,0.78)] shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+                    <HiOutlinePencil className="h-10 w-10 text-action" aria-hidden="true" />
+                  </span>
+                  <span className="mt-3.5 font-display text-[32px] font-extrabold leading-none tracking-[0.01em] text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.55)]">
+                    {t('training.diagram.previewDrawShort', 'Draw the drill')}
+                  </span>
+                  <span id={hintId} className="mt-1.5 text-[13px] font-semibold text-slate-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.6)]">
+                    {t('training.diagram.previewHint', 'Opens on the full screen')}
+                  </span>
+                </span>
+              </span>
+            </button>
           </div>
-          <p id={hintId} className="flex items-center gap-1.5 text-[13px] text-ink-3">
-            <HiOutlinePencil className="h-4 w-4 flex-shrink-0 text-action" aria-hidden="true" />
-            {t('training.diagram.previewHint', 'Opens on the full screen')}
-          </p>
         </div>
       );
     }
-    // Nothing to see: no items and no phases (a phased drill keeps its picture and pencil).
-    const blank = empty && !phased;
     return (
       <div className="flex flex-col gap-2" data-testid="drill-diagram-editor">
         <div ref={wrapRef} className="flex w-full justify-center">
           <button
             type="button"
             onClick={() => {
-              // Drawing mode: the sheet opens down to its row (the pitch is large); an empty board opens with
-              // the start card (the field type and the layouts) over it.
-              setStartCard(blank);
+              // Drawing mode: the sheet opens down to its row (the pitch is large); a picture opens without the start card.
+              setStartCard(false);
               setSheetOpen(false);
               setView(ZOOM_FIT);
               setFullscreen(true);
             }}
-            aria-label={
-              blank
-                ? t('training.diagram.previewDraw', 'Draw the drill picture (opens on the full screen)')
-                : t('training.diagram.previewEdit', 'Edit the picture on the full screen: {{summary}}', { summary })
-            }
+            aria-label={t('training.diagram.previewEdit', 'Edit the picture on the full screen: {{summary}}', { summary })}
             className={`relative block flex-shrink-0 overflow-hidden ${BTN_FOCUS}`}
             style={{ width: inlineFit.boxW, height: inlineFit.boxH }}
             data-testid="diagram-fullscreen-open"
           >
             <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} still runoff overlay={overlay} />
-            {blank ? (
-              <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/35 px-4 text-center" data-testid="diagram-preview-empty">
-                <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
-                  <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
-                  {t('training.diagram.previewDrawShort', 'Draw the picture')}
-                </span>
-                <span className="text-[13px] font-semibold text-white/85">{t('training.diagram.previewHint', 'Opens on the full screen')}</span>
-              </span>
-            ) : (
-              // Owner r24: one small pencil (was "⤢ Muokkaa"); the whole picture is the button, its label says what it does.
-              <span
-                className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/70 text-white shadow-lg"
-                aria-hidden="true"
-                title={t('training.diagram.previewEditShort', 'Edit')}
-                data-testid="diagram-preview-edit"
-              >
-                <HiOutlinePencil className="h-[18px] w-[18px]" />
-              </span>
-            )}
+            {/* Owner r24: one small pencil (was "⤢ Muokkaa"); the whole picture is the button, its label says what it does. */}
+            <span
+              className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/70 text-white shadow-lg"
+              aria-hidden="true"
+              title={t('training.diagram.previewEditShort', 'Edit')}
+              data-testid="diagram-preview-edit"
+            >
+              <HiOutlinePencil className="h-[18px] w-[18px]" />
+            </span>
             {phased && (
               <span
                 className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[12px] font-bold leading-none text-white"

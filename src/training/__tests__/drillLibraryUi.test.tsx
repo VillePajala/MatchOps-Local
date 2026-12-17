@@ -33,7 +33,7 @@ import { drawDiagram } from '../sharePractice';
 import { COLOR_HEX } from '../diagramShapes';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
-import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram, type DrillDiagramDrawing, type TrainingSession } from '../types';
+import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram, type TrainingSession } from '../types';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -169,19 +169,12 @@ const dragBoard = (from: [number, number], ...path: [number, number][]) => {
   const [lx, ly] = path[path.length - 1];
   fireEvent.pointerUp(el, { ...onScreen(el, lx, ly), pointerId: 1 });
 };
-/**
- * The editor opens on the full screen (owner 2026-12-10: the form shows the picture as a preview only).
- * Nothing drawn yet (owner r26): the form's area button opens it, on the drawing's own area (a new one: the half pitch).
- */
-const openPicture = (area = 'half') =>
-  fireEvent.click(screen.queryByTestId('diagram-fullscreen-open') ?? screen.getByTestId(`diagram-entry-area-${area}`));
-const renderEditor = (ui: React.ReactElement<{ value?: DrillDiagram | null }>, area = ui.props.value?.area ?? 'half') => {
+/** The editor opens on the full screen (owner 2026-12-10: the form shows the picture as a preview only). */
+const renderEditor = (ui: React.ReactElement) => {
   const result = render(ui);
-  openPicture(area);
+  fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
   return result;
 };
-/** A faint AI sketch over an empty board (the one way left to the start card, owner r26). */
-const SKETCH: DrillDiagramDrawing[] = [{ points: [[10, 10], [40, 40]], color: 'white' }];
 const lastDiagram = (onChange: jest.Mock) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram;
 /**
  * Round 4: a tool as a coach picks it - on the magnet sheet (opened first if it is down to its row; owner r5:
@@ -228,7 +221,8 @@ describe('DrillDiagramEditor', () => {
   it('places items with taps, draws an arrow with two taps, undoes and clears', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
-    // Owner r26: the form's area button opens the editor straight on its pitch (no start card), Team A on.
+    // An empty board opens with the start card; "Start with an empty pitch" puts it away, Team A on.
+    fireEvent.click(screen.getByTestId('diagram-start-blank'));
     expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-tool-playerA')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('diagram-undo')).toBeDisabled();
@@ -549,6 +543,7 @@ describe('DrillDiagramEditor', () => {
   it('every tool is on the sheet: the magnet row in its order, the area shapes with the tiles, no "Lisää…"', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-start-blank'));
     fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
     const row = screen.getByTestId('diagram-magnet-row');
     const tiles = screen.getByTestId('diagram-tile-row');
@@ -694,13 +689,10 @@ describe('DrillDiagramEditor', () => {
     expect(peekItemWidth(300, 3, 60, 6)).toBeCloseTo(96);
   });
 
-  /**
-   * #11 / round 4: an empty board opened from its picture shows a one-time card - the field type, four layouts,
-   * "Empty field". Owner r26: only the AI sketch's picture still opens that way (the form's area buttons skip it).
-   */
+  /** #11 / round 4: an empty board opens with a one-time card - the field type, four layouts, "Empty field". */
   it('an empty board opens with "Where is the drill drawn?": the field types, layouts, "Start with an empty pitch"; gone after a choice', () => {
     const onChange = jest.fn();
-    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} overlay={SKETCH} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     let card = screen.getByTestId('diagram-start');
     expect(within(card).getByRole('heading', { name: 'Where is the drill drawn?' })).toBeInTheDocument();
     expect(screen.getByTestId('drill-diagram-box')).not.toContainElement(card);
@@ -731,7 +723,7 @@ describe('DrillDiagramEditor', () => {
 
     // Owner r19: the quarter or the eighth asks which piece on the card; the tapped piece closes it.
     cleanup();
-    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} overlay={SKETCH} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.click(within(screen.getByTestId('diagram-start')).getByTestId('diagram-start-area-eighth'));
     card = screen.getByTestId('diagram-start');
     expect(within(card).getAllByRole('button', { pressed: true }).map((b) => b.getAttribute('data-testid'))).toEqual(['diagram-start-area-eighth', 'diagram-start-piece-2']);
@@ -744,7 +736,7 @@ describe('DrillDiagramEditor', () => {
 
     // A layout: down in the middle, selected (the sheet is the selection editor); undo does not bring the card back.
     cleanup();
-    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} overlay={SKETCH} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-template-rondo4v1'));
     expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
     expect(lastDiagram(onChange).players.map((p) => p.side).join('')).toBe('AAAAB');
@@ -755,7 +747,7 @@ describe('DrillDiagramEditor', () => {
 
     // "All" opens every layout; with something drawn, "..." opens them too.
     cleanup();
-    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} overlay={SKETCH} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-templates-all'));
     fireEvent.click(within(screen.getByTestId('diagram-formations')).getByTestId('diagram-formation-slalom'));
     expect(screen.queryByTestId('diagram-formations')).not.toBeInTheDocument();
@@ -770,11 +762,11 @@ describe('DrillDiagramEditor', () => {
 
     // The scrim, Escape and a touch on the pitch put it away too (the editor stays open).
     cleanup();
-    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} overlay={SKETCH} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-start-scrim'));
     expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
     cleanup();
-    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} overlay={SKETCH} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
@@ -838,6 +830,7 @@ describe('DrillDiagramEditor', () => {
   it('area switch redraws the board; the grid toggle shows the snap grid', () => {
     renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'half');
+    fireEvent.click(screen.getByTestId('diagram-start-blank'));
     // Round 4: the field type is in "..." (the start card offers it first).
     fromActions('diagram-area-full');
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'full');
@@ -956,6 +949,7 @@ describe('DrillDiagramEditor', () => {
    */
   it('the tool panel names the tool in its title row, no hint line, never a pill over the pitch; the live region keeps the words', () => {
     renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-start-blank'));
     expect(screen.queryByTestId('diagram-tip')).not.toBeInTheDocument();
     const sheet = screen.getByTestId('diagram-sheet');
     const head = screen.getByTestId('diagram-edge-hint');
@@ -1461,7 +1455,7 @@ describe('DrillDiagramEditor: route arrows and the pen', () => {
 
   it('the pen is in the Draw group of the dock', () => {
     render(<DrillDiagramEditor value={routeDiagram()} onChange={jest.fn()} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     pickTool('pen');
     expect(screen.getByTestId('diagram-pen')).toBeInTheDocument();
   });
@@ -1604,7 +1598,7 @@ describe('DrillLibrary', () => {
     expect(quantityField.className.split(' ')).toEqual(expect.arrayContaining(['w-7']));
     expect(quantityField.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['flex-none']));
     // The picture is drawn on the full screen (the form shows a preview).
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     tapBoard(100, 100);
     fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
     await act(async () => {
@@ -2446,7 +2440,8 @@ describe('DrillDiagramEditor: full screen', () => {
       );
     }
     render(<HomeTabContent />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    if (screen.queryByTestId('diagram-start-blank')) fireEvent.click(screen.getByTestId('diagram-start-blank'));
     tapBoard(120, 120);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     const backdrop = screen.getByTestId('diagram-actions-menu-backdrop');
@@ -2467,7 +2462,7 @@ describe('DrillDiagramEditor: full screen', () => {
     const onClose = jest.fn();
     render(<DrillEditor drill={drill()} isNew={false} onSave={onSave} onClose={onClose} />);
     const before = players();
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const full = screen.getByTestId('diagram-fullscreen');
     // Round 2: one orientation (portrait) - the phone's turn changes nothing.
     expect(full).not.toHaveAttribute('data-orientation');
@@ -2526,14 +2521,14 @@ describe('DrillDiagramEditor: full screen', () => {
   it('"Done" and Escape close the full screen and keep the drill editor open', () => {
     const onClose = jest.fn();
     render(<DrillEditor drill={drill()} isNew={false} onSave={jest.fn()} onClose={onClose} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     tapBoard(170, 125);
     const count = players();
     fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
     expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
     expect(players()).toBe(count);
 
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' });
     });
@@ -2547,7 +2542,7 @@ describe('DrillDiagramEditor: full screen', () => {
   it('a landscape phone shows the portrait layout: the bar with the phases, the pitch, the magnet sheet', () => {
     landscape = true;
     render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const full = screen.getByTestId('diagram-fullscreen');
     expect(full).not.toHaveAttribute('data-orientation');
     expect(full.className).toContain('flex-col');
@@ -2564,7 +2559,7 @@ describe('DrillDiagramEditor: full screen', () => {
   it('full screen top: undo, the phases, play, "...", done; the field type in "..."; Escape closes only the menu', () => {
     const onChange = jest.fn();
     render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'half' }} onChange={onChange} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const full = screen.getByTestId('diagram-fullscreen');
     const bar = within(full).getByTestId('diagram-bar');
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
@@ -2646,7 +2641,7 @@ describe('DrillDiagramEditor: full screen', () => {
       const onChange = jest.fn();
       const value: DrillDiagram = { ...drill().diagram!, area: 'half', players: [], arrows: [], objects: [], zones: [], texts: [] };
       render(<DrillDiagramEditor value={value} onChange={onChange} />);
-      openPicture();
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
       const box = screen.getByTestId('drill-diagram-box');
       expect(box).toHaveAttribute('data-turned', 'true');
       const at = planEditorLayout(sizes, 'half', 60, 340);
@@ -2696,7 +2691,7 @@ describe('DrillDiagramEditor: full screen', () => {
       const onChange = jest.fn();
       const value: DrillDiagram = { ...drill().diagram!, area: 'half', players: [], arrows: [], objects: [], zones: [], texts: [] };
       render(<DrillDiagramEditor value={value} onChange={onChange} />);
-      openPicture();
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
       expect(screen.getByTestId('drill-diagram-box')).toHaveAttribute('data-turned', 'true');
       const place = (tool: string, x: number, y: number) => {
         pickTool(tool);
@@ -2743,7 +2738,7 @@ describe('DrillDiagramEditor: full screen', () => {
         players: [{ id: 'top', x: 10, y: 50, side: 'A' }],
       };
       render(<DrillDiagramEditor value={value} onChange={jest.fn()} />);
-      openPicture();
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
       const box = screen.getByTestId('drill-diagram-box');
       const size = { width: box.style.width, height: box.style.height };
       const el = turnedBox();
@@ -2760,7 +2755,7 @@ describe('DrillDiagramEditor: full screen', () => {
     it('a full pitch stays upright, also with the phone held sideways; the drawing never changes', () => {
       const onChange = jest.fn();
       render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'full' }} onChange={onChange} />);
-      openPicture();
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
       expect(screen.getByTestId('drill-diagram-box')).not.toHaveAttribute('data-turned');
       sizes.w = 524;
       sizes.h = 348;
@@ -2795,7 +2790,7 @@ describe('DrillDiagramEditor: full screen', () => {
       arrows: [{ kind: 'pass', from: [10, 50], to: [60, 50] }],
     };
     render(<DrillDiagramEditor value={value} onChange={onChange} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const full = screen.getByTestId('diagram-fullscreen');
     const tools = within(full).getByTestId('diagram-sheet');
     expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
@@ -2870,31 +2865,27 @@ describe('DrillDiagramEditor: full screen', () => {
   it('the form shows a preview only: a tap opens the full screen, "Done" returns to it', () => {
     const onChange = jest.fn();
     const { unmount } = render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    const open = screen.getByTestId('diagram-fullscreen-open');
+    expect(open.tagName).toBe('BUTTON');
+    // Owner r27: nothing drawn - one button, "Draw the drill", described by "Opens on the full screen".
+    expect(open).toHaveAccessibleName('Draw the drill');
+    expect(open).toHaveAccessibleDescription('Opens on the full screen');
+    expect(screen.getByTestId('diagram-preview-empty')).toHaveTextContent('Draw the drillOpens on the full screen');
     // Nothing to edit in the form.
     for (const id of ['drill-diagram-surface', 'diagram-tool-select', 'diagram-undo', 'diagram-bar']) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
-    // Nothing drawn: an area button opens the editor (owner r26), it never places anything.
-    fireEvent.click(screen.getByTestId('diagram-entry-area-half'));
+    // The preview is a still picture: a tap on it opens the editor, it never places anything.
+    expect(within(open).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    fireEvent.click(open);
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
     tapBoard(100, 100);
     fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
     expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
     expect(lastDiagram(onChange).players).toHaveLength(1);
-    // Drawn: the picture is the button (a still picture), its label says what a tap does.
-    const open = screen.getByTestId('diagram-fullscreen-open');
-    expect(open.tagName).toBe('BUTTON');
-    expect(open).toHaveAccessibleName(/^Edit the picture on the full screen: 1 players/);
-    expect(within(open).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen-open')).toHaveAccessibleName(/^Edit the picture on the full screen: 1 players/);
     expect(screen.queryByTestId('diagram-preview-empty')).not.toBeInTheDocument();
     unmount();
-
-    // The AI sketch over an empty board keeps its picture (the sketch shows), "Draw the picture" on it.
-    render(<DrillDiagramEditor value={null} onChange={jest.fn()} overlay={SKETCH} />);
-    expect(screen.queryByTestId('diagram-entry-areas')).not.toBeInTheDocument();
-    expect(screen.getByTestId('diagram-fullscreen-open')).toHaveAccessibleName('Draw the drill picture (opens on the full screen)');
-    expect(screen.getByTestId('diagram-preview-empty')).toHaveTextContent('Draw the picture');
-    cleanup();
 
     // A phased drill says so on its preview.
     render(<DrillDiagramEditor value={{ ...drill().diagram!, objects: [{ id: 'o1', type: 'ball', x: 12, y: 12 }], phases: [{ at: { a1: { x: 34, y: 50 } }, arrows: [] }] }} onChange={jest.fn()} />);
@@ -2902,61 +2893,54 @@ describe('DrillDiagramEditor: full screen', () => {
   });
 
   /**
-   * Owner r26 (option a): nothing drawn yet - the form shows the areas as buttons with a small pitch each;
-   * one tap opens the editor straight on that area, without "Where is the drill drawn?".
+   * Owner r27 (mock V3, no area chip): nothing drawn yet - the empty pitch (the real board, no darkening) in a
+   * dashed orange frame, the big pencil and "Draw the drill"; a tap opens the editor with "Where is the drill drawn?".
    * @critical
    */
-  it('r26: an area button opens the editor on that area, no start card and no undo step', () => {
+  it('r27: the empty card is the real pitch in a dashed frame; a tap opens the editor with the area question', () => {
     const onChange = jest.fn();
     render(<DrillDiagramEditor value={null} onChange={onChange} />);
-    const group = screen.getByRole('group', { name: 'Where will you draw it?' });
-    expect(group).toHaveAccessibleDescription('Opens on the full screen');
-    const buttons = within(group).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual(
-      ['full', 'half', 'quarter', 'eighth', 'grid'].map((a) => `diagram-entry-area-${a}`),
-    );
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Full pitch', 'Half', 'Quarter', 'Eighth', 'Grid']);
-    // Each one a small picture of its area.
-    for (const b of buttons) expect(b.querySelector('svg[data-pictogram]')).toHaveAttribute('data-pictogram', b.getAttribute('data-testid')!.replace('diagram-entry-area-', ''));
-    expect(screen.queryByTestId('diagram-fullscreen-open')).not.toBeInTheDocument();
+    const open = screen.getByRole('button', { name: 'Draw the drill' });
+    expect(open).toBe(screen.getByTestId('diagram-fullscreen-open'));
+    expect(open.className.split(' ')).toEqual(expect.arrayContaining(['border-dashed', 'border-action/90']));
+    // The real board, the drawing's own (default) area, bright: no dark layer over it, no area chip.
+    const thumb = within(open).getByTestId('drill-diagram-thumb');
+    expect(thumb).toBeInTheDocument();
+    expect(open.querySelector('[class*="bg-black/"]')).toBeNull();
+    expect(within(open).queryByText(/Area|Alue/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-preview-edit')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quarter' }));
+    fireEvent.click(open);
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
-    expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'quarter');
-    expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
-    // Picked before drawing: not a step Kumoa takes back; the area is still changed in "...".
-    expect(screen.getByTestId('diagram-undo')).toBeDisabled();
-    fireEvent.click(screen.getByTestId('diagram-actions-open'));
-    expect(screen.getByTestId('diagram-area-quarter')).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByTestId('diagram-area-grid'));
-    expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'grid');
-  });
-
-  /** Owner r26: a futsal drill offers the futsal areas only, each with the court's own picture. */
-  it('r26: a futsal drill shows the futsal areas only', () => {
-    render(<DrillDiagramEditor value={null} gameType="futsal" onChange={jest.fn()} />);
-    const buttons = within(screen.getByTestId('diagram-entry-areas')).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual(['full', 'half', 'grid'].map((a) => `diagram-entry-area-${a}`));
-    expect(buttons[0].querySelector('svg')).toHaveAttribute('data-court', 'futsal');
-    fireEvent.click(buttons[1]);
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'half');
-    expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('diagram-start')).getByRole('heading', { name: 'Where is the drill drawn?' })).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
-  /** Owner r26: a drill with a picture shows the picture with the pencil (r24), never the area buttons. */
-  it('r26: an existing picture hides the area buttons', () => {
+  /** Owner r27: a futsal drill's empty card shows the futsal court; the question offers the futsal areas. */
+  it('r27: a futsal drill shows the empty futsal court and asks the futsal areas', () => {
+    render(<DrillDiagramEditor value={null} gameType="futsal" onChange={jest.fn()} />);
+    const open = screen.getByRole('button', { name: 'Draw the drill' });
+    expect(within(open).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    fireEvent.click(open);
+    const card = screen.getByTestId('diagram-start');
+    expect(within(card).getAllByTestId(/^diagram-start-area-/).map((b) => b.getAttribute('data-testid'))).toEqual(
+      ['full', 'half', 'grid'].map((a) => `diagram-start-area-${a}`),
+    );
+    expect(within(card).getByTestId('diagram-start-area-full').querySelector('svg')).toHaveAttribute('data-court', 'futsal');
+  });
+
+  /** Owner r24/r27: a drill with a picture shows the picture with the small pencil, never the empty card. */
+  it('r27: an existing picture shows the picture with its pencil; a phased drill too, even with a bare first frame', () => {
     render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
-    expect(screen.queryByTestId('diagram-entry-areas')).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Where will you draw it?' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-preview-empty')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-preview-edit')).toBeInTheDocument();
-    expect(within(screen.getByTestId('diagram-fullscreen-open')).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen-open')).toHaveAccessibleName(/^Edit the picture on the full screen:/);
     cleanup();
-    // A drill with phases keeps its picture even when its first frame is bare.
     const bare = { ...drill().diagram!, players: [], objects: [], arrows: [], zones: [], texts: [], phases: [{ at: {}, arrows: [] }] };
     render(<DrillDiagramEditor value={bare} onChange={jest.fn()} />);
-    expect(screen.queryByTestId('diagram-entry-areas')).not.toBeInTheDocument();
-    expect(screen.getByTestId('diagram-preview-edit')).toBeInTheDocument();
     expect(screen.queryByTestId('diagram-preview-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-preview-edit')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
     expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
@@ -2967,7 +2951,7 @@ describe('DrillDiagramEditor: full screen', () => {
     render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     expect(screen.getByTestId('drill-diagram-thumb').style.borderRadius).toBe('');
     expect(screen.getByTestId('diagram-fullscreen-open').className).not.toMatch(/rounded/);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     expect(screen.getByTestId('drill-diagram-board').style.borderRadius).toBe('');
     expect(screen.getByTestId('drill-diagram-surface').className).not.toMatch(/rounded/);
   });
@@ -2984,7 +2968,7 @@ describe('DrillDiagramEditor: full screen', () => {
     Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exit });
     try {
       render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
-      openPicture();
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
       expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
       expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
@@ -3301,7 +3285,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       for (const area of ['quarter', 'half', 'full', 'grid'] as const) {
         const board = (objects: typeof goals) => {
           const view = render(<DrillDiagramEditor value={{ ...drill().diagram!, area, players: [], arrows: [], zones: [], texts: [], objects }} onChange={jest.fn()} />);
-          openPicture(area);
+          fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
           const f = screen.getByTestId('diagram-field');
           const b = screen.getByTestId('drill-diagram-box');
           const out = [f.style.left, f.style.top, b.style.width, b.style.height, screen.getByTestId('diagram-sheet').getAttribute('data-rows')].join(' ');
@@ -3322,7 +3306,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       return this.getAttribute('data-testid') === 'diagram-sheet' ? 300 : 798;
     });
     render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'half' }} onChange={jest.fn()} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const at = planEditorLayout({ w: 412, h: 798 }, 'half', 60, 340);
     expect(at.rows).toBe(2);
     const field = () => screen.getByTestId('diagram-field');
@@ -3361,7 +3345,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       return this.getAttribute('data-testid') === 'diagram-sheet' ? 300 : 780;
     });
     render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'half' }} onChange={jest.fn()} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const sheet = () => screen.getByTestId('diagram-sheet');
     expect(sheet()).toHaveAttribute('data-rows', '3');
     expect(sheet()).toHaveAttribute('data-can-open', 'false');
@@ -3515,7 +3499,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       ],
     };
     render(<DrillDiagramEditor value={value} onChange={jest.fn()} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const boxEl = screen.getByTestId('drill-diagram-box');
     const w = parseFloat(boxEl.style.width);
     const h = parseFloat(boxEl.style.height);
@@ -3563,7 +3547,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       players: [{ id: 'low', x: 64, y: 50, side: 'A' }],
     };
     render(<DrillDiagramEditor value={value} onChange={jest.fn()} />);
-    openPicture();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const boxEl = screen.getByTestId('drill-diagram-box');
     const w = parseFloat(boxEl.style.width);
     const h = parseFloat(boxEl.style.height);
