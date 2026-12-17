@@ -94,11 +94,14 @@ export function scrubUrl(url: string): string {
  * A URL reported by the browser (CSP reports: document-uri, blocked-uri,
  * source-file). Those fields can also hold keywords such as `inline`, `eval`
  * or a bare scheme (`data`, `blob:`), which must pass through unchanged -
- * `scrubUrl` would resolve them against its placeholder base.
+ * `scrubUrl` would resolve them against its placeholder base. A
+ * protocol-relative `//host/...` keeps its form and only loses its ids.
  */
 export function scrubReportedUrl(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith('/')) return scrubUrl(value);
+  const isAbsolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+  const isSameOriginPath = value.startsWith('/') && !value.startsWith('//');
+  if (isAbsolute || isSameOriginPath) return scrubUrl(value);
   return value.replace(UUID_PATTERN, '[REDACTED]');
 }
 

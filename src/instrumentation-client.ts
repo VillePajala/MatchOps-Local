@@ -326,14 +326,14 @@ if (dsn && (isProduction || isForceEnabled)) {
     // Off: drop the buffered error replay, then disable the client. The
     // beforeSend/beforeSendTransaction gates above already return null for
     // anything raised in between.
-    void Sentry.getReplay()?.stop().catch(() => undefined);
+    void Sentry.getReplay()?.stop({ flush: false }).catch(() => undefined);
     void Sentry.close().catch(() => undefined);
   });
 
   // Settings -> Data "Allow session replays on errors" (this device only).
   onSessionReplayPreferenceChange((allowed) => {
     if (!allowed) {
-      void Sentry.getReplay()?.stop().catch(() => undefined);
+      void Sentry.getReplay()?.stop({ flush: false }).catch(() => undefined);
       return;
     }
     // Error reporting off: initSentry() picks the replay up when it is

@@ -63,7 +63,15 @@ describe('sentryScrub', () => {
       expect(scrubReportedUrl('inline')).toBe('inline');
       expect(scrubReportedUrl('eval')).toBe('eval');
       expect(scrubReportedUrl('data')).toBe('data');
+      expect(scrubReportedUrl('blob:')).toBe('blob:');
       expect(scrubReportedUrl(undefined)).toBeUndefined();
+    });
+
+    /** @edge-case - protocol-relative values keep their form, without ids. */
+    it('keeps a protocol-relative value as is, minus ids', () => {
+      expect(scrubReportedUrl('//cdn.example/x/3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b.js')).toBe(
+        '//cdn.example/x/[REDACTED].js',
+      );
     });
   });
 
