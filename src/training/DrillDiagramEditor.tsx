@@ -2899,6 +2899,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         </div>
       );
     }
+    // Nothing to see: no items and no phases (a phased drill keeps its picture and pencil).
+    const blank = empty && !phased;
     return (
       <div className="flex flex-col gap-2" data-testid="drill-diagram-editor">
         <div ref={wrapRef} className="flex w-full justify-center">
@@ -2907,13 +2909,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             onClick={() => {
               // Drawing mode: the sheet opens down to its row (the pitch is large); an empty board opens with
               // the start card (the field type and the layouts) over it.
-              setStartCard(empty);
+              setStartCard(blank);
               setSheetOpen(false);
               setView(ZOOM_FIT);
               setFullscreen(true);
             }}
             aria-label={
-              empty
+              blank
                 ? t('training.diagram.previewDraw', 'Draw the drill picture (opens on the full screen)')
                 : t('training.diagram.previewEdit', 'Edit the picture on the full screen: {{summary}}', { summary })
             }
@@ -2922,7 +2924,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             data-testid="diagram-fullscreen-open"
           >
             <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} still runoff overlay={overlay} />
-            {empty ? (
+            {blank ? (
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/35 px-4 text-center" data-testid="diagram-preview-empty">
                 <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
                   <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />

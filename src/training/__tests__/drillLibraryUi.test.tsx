@@ -2955,7 +2955,11 @@ describe('DrillDiagramEditor: full screen', () => {
     const bare = { ...drill().diagram!, players: [], objects: [], arrows: [], zones: [], texts: [], phases: [{ at: {}, arrows: [] }] };
     render(<DrillDiagramEditor value={bare} onChange={jest.fn()} />);
     expect(screen.queryByTestId('diagram-entry-areas')).not.toBeInTheDocument();
-    expect(screen.getByTestId('diagram-fullscreen-open')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-preview-edit')).toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-preview-empty')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
   });
 
   /** Owner 2026-12-10: the pitch has straight corners (the editor, the preview and the still pictures). */
