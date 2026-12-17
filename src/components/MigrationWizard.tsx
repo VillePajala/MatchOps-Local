@@ -290,6 +290,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
       warmupplan: t('migration.summary.warmupPlan', 'Warmup Plan'),
       settings: t('migration.summary.settings', 'Settings'),
       playtimeplans: t('migration.summary.playtimePlans', 'Playing-time plans'),
+      // count: 2 picks the plural label ("Harjoitteet"): the step names a kind, not a number.
       drills: t('migration.summary.drills', { count: 2, defaultValue: 'Drills' }),
       trainingsessions: t('migration.summary.trainingSessions', { count: 2, defaultValue: 'Practice sessions' }),
     };

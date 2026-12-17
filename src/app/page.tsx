@@ -634,7 +634,12 @@ export default function Home() {
       );
       const signals = Promise.all([
         getSeasons(userId), getTournaments(userId), getTeams(userId), getAllPersonnel(userId),
-        readPlanSignals(), readHasTrainingData(userId),
+        // A failed drill read must not drop the other signals with it: it counts
+        // as "has training data" - unknown is not empty, so no setup wizard.
+        readPlanSignals(), readHasTrainingData(userId).catch((err) => {
+          logger.warn('Failed to read training data for setup signals', { error: err });
+          return true;
+        }),
       ])
         .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals, trainingData]) => {
           setHasTrainingData(trainingData);
