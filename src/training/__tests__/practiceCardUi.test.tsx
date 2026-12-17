@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
+import { RUN_CLOCK_MAX_PX, RUN_CLOCK_MIN_PX, RUN_FIT_STEPS, runClockFit, runPoints } from '../PracticeRun';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
@@ -227,7 +228,11 @@ describe('PracticeCard: the session at a glance', () => {
     const next = screen.getByTestId('timer-next');
     expect(next).toHaveTextContent(/^Next$/);
     expect(next).toHaveAccessibleName('Next drill');
-    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'min-h-14']));
+    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-h-14']));
+    // r30: the label is never cut ("Seura..." with a larger text size): no min-w-0, no truncate.
+    expect(next.className.split(' ')).not.toContain('min-w-0');
+    expect(next.querySelector('span')?.className).toContain('whitespace-nowrap');
+    expect(next.querySelector('span')?.className).not.toContain('truncate');
     expect(next.parentElement?.contains(screen.getByTestId('timer-stop'))).toBe(true);
     // "+1 min" is on the clock row, not beside Next.
     const add = screen.getByTestId('timer-add-minute');
@@ -1404,5 +1409,47 @@ describe('PracticeCard: the picture says it opens big', () => {
     render(<PracticeCard session={session({ attendance: [] })} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
     expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
     expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBeNull();
+  });
+});
+
+/** r30 (verifier FAIL 1): the run view with a larger text size or on a short screen. */
+describe('PracticeRun: the clock row and the text give way, never overlap', () => {
+  const row = { rowW: 340, gap: 12, sideGap: 10, arrowW: 75, plusW: 78, rotationW: 0, perPx: 2.2, viewW: 360, viewH: 740 };
+
+  it('the clock is as big as the room beside "→ 19:02" and "+1 min" allows, capped by the screen', () => {
+    // 360 x 740: the screen's cap (22 % of the width) is the limit.
+    expect(runClockFit(row)).toEqual({ px: 70, stacked: false });
+    // A larger text size (wider arrow and +1): the clock shrinks so it never reaches the arrow.
+    const fit = runClockFit({ ...row, arrowW: 92, plusW: 96 });
+    expect(fit.stacked).toBe(false);
+    expect(fit.px * row.perPx).toBeLessThanOrEqual(row.rowW - row.gap - 92 - row.sideGap - 96);
+  });
+
+  it('too small beside them: the arrow line drops under the clock, which takes the room', () => {
+    // 360 x 740 at 130 % page zoom = a 277 px wide screen.
+    const fit = runClockFit({ ...row, rowW: 245, arrowW: 60, viewW: 277, viewH: 569 });
+    expect(fit.stacked).toBe(true);
+    expect(fit.px).toBe(54); // the screen's cap (9.5 % of the height), not the room
+    expect(fit.px).toBeGreaterThanOrEqual(RUN_CLOCK_MIN_PX - 2);
+  });
+
+  it('a "Vaihtoon" line wider than the room beside the arrow also puts the arrow under the clock', () => {
+    expect(runClockFit({ ...row, rotationW: 200 }).stacked).toBe(true);
+  });
+
+  it('never over the max', () => {
+    expect(runClockFit({ ...row, rowW: 600, viewW: 640, viewH: 1400 }).px).toBe(RUN_CLOCK_MAX_PX);
+  });
+
+  it('the text steps: lines first, then fewer Painopisteet ("+N lisää" counts the rest), then the name', () => {
+    expect(RUN_FIT_STEPS[0]).toEqual({ points: 3, lines: 2, nameLines: 2 });
+    expect(RUN_FIT_STEPS[RUN_FIT_STEPS.length - 1]).toEqual({ points: 0, lines: 1, nameLines: 1 });
+    const lists = [
+      { kind: 'goals' as const, points: ['a', 'b', 'c', 'd'] },
+      { kind: 'technical' as const, points: ['e'] },
+    ];
+    expect(runPoints(lists)).toEqual({ shown: ['a', 'b', 'c'], more: 2 });
+    expect(runPoints(lists, 1)).toEqual({ shown: ['a'], more: 4 });
+    expect(runPoints(lists, 0)).toEqual({ shown: [], more: 5 });
   });
 });
