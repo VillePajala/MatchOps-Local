@@ -206,7 +206,6 @@ function waitForInstall(worker: ServiceWorker, timeoutMs: number): Promise<void>
   });
 }
 
-
 /**
  * The prompt's notes: what changed after the running release, up to the newest
  * deploy (changelog.json is always the newest deploy's, never cached).
@@ -282,6 +281,9 @@ export default function ServiceWorkerRegistration() {
     // "Päivitä nyt" only has to reload.
     let takenOver = false;
     let applying = false;
+    // The worker "Päivitä nyt" asked to take over. If it does so only after the
+    // timeout gave up, it is still the coach's request: reload, do not ask again.
+    let requestedWorker: ServiceWorker | null = null;
     let reloading = false;
     let offerToken = 0;
     let applyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -356,6 +358,7 @@ export default function ServiceWorkerRegistration() {
           return;
         }
         logger.log('[PWA] Activating the newest version');
+        requestedWorker = worker;
         worker.postMessage({ type: 'SKIP_WAITING' });
         applyTimer = setTimeout(() => {
           applyTimer = null;
@@ -417,8 +420,8 @@ export default function ServiceWorkerRegistration() {
         hadController = true;
         return;
       }
-      if (applying) {
-        // Ours: the coach tapped "Päivitä nyt".
+      if (applying || (requestedWorker && navigator.serviceWorker.controller === requestedWorker)) {
+        // Ours: the coach tapped "Päivitä nyt" (also when it took over late).
         if (applyTimer) clearTimeout(applyTimer);
         applyTimer = null;
         reload();

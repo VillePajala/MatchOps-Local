@@ -471,6 +471,30 @@ describe('ServiceWorkerRegistration', () => {
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
+    /** @edge-case - the coach's own request, not another tab */
+    it('a takeover that comes only after the timeout still reloads, once', async () => {
+      const worker = makeWorker('late');
+      registration.waiting = worker;
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await flush();
+      await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
+      expect(prompt()).toHaveAttribute('data-not-ready', 'true');
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+
+      // It takes over a moment later.
+      registration.waiting = null;
+      setController(worker);
+      act(() => controllerChange?.());
+      await settle();
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
     it('took over without a controllerchange event: still reloads', async () => {
       const worker = makeWorker('new');
       (worker.postMessage as jest.Mock).mockImplementation((msg: { type: string }) => {
@@ -650,6 +674,28 @@ describe('ServiceWorkerRegistration', () => {
       setMatchLive(true);
       await advance(PENDING_CHECK_MS);
       expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /** @edge-case - back on Home the full calm-moment check applies again */
+    it('after leaving Home, it comes back only when no dialog is open', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+
+      act(() => setHomeShowing(false));
+      await settle();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      document.body.appendChild(dialog);
+      act(() => setHomeShowing(true));
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+
+      dialog.remove();
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).toBeInTheDocument();
     });
   });
 
