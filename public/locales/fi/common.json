@@ -2067,7 +2067,7 @@
     "updateAvailableConfirm": "Päivitys on saatavilla. Valitse OK ladataksesi sen nyt. Jos valitset Peruuta, päivitys tehdään myöhemmin.",
     "updateInstalling": "Päivitys asennetaan... Odota hetki ja tarkista uudelleen.",
     "upToDate": "Sovellus on ajan tasalla!",
-    "updateDownloaded": "Päivitys ladattu. Se otetaan käyttöön, kun palaat etusivulle.",
+    "updateDownloaded": "Päivitys on ladattu. Voit päivittää sovelluksen etusivulla.",
     "noServiceWorker": "Service workeria ei ole rekisteröity",
     "updateCheckFailed": "Päivitysten tarkistus epäonnistui",
     "backupDescription": "Vie tietosi varmuuskopiotiedostoon tai palauta aiemmasta varmuuskopiosta. Kaikki tiedot korvataan palautettaessa.",
@@ -2352,10 +2352,12 @@
     "december": "Joulukuu"
   },
   "updateBanner": {
-    "updatedTitle": "Päivitetty",
+    "title": "Päivitys saatavilla",
     "message": "Uusia ominaisuuksia ja parannuksia.",
-    "okButton": "Selvä",
-    "dismissButton": "Sulje"
+    "updateNowButton": "Päivitä nyt",
+    "updatingButton": "Päivitetään…",
+    "laterButton": "Myöhemmin",
+    "notReadyHint": "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen."
   },
   "installPrompt": {
     "message": "Asenna MatchOps, niin se aukeaa nopeammin ja toimii ilman verkkoyhteyttä.",

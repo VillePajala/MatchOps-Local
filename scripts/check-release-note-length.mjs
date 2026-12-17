@@ -1,6 +1,6 @@
 /**
  * Release Notes Guard, length half: a coach-visible note line must fit the
- * "Updated" banner, which cuts anything longer than MAX_NOTE_CHARS
+ * update prompt, which cuts anything longer than MAX_NOTE_CHARS
  * (src/utils/updateNotes.ts) with "…" - a cut note reads as broken.
  *
  *   node scripts/check-release-note-length.mjs [newCount]

@@ -506,11 +506,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           await registration.update();
 
           // After update(), a new SW may be waiting (installed) or installing.
-          // Either way ServiceWorkerRegistration applies it by itself at the next
-          // safe moment (Home in front, no match, no dialog) - say so.
+          // Either way ServiceWorkerRegistration asks about it at the next calm
+          // moment (Home in front, no match, no dialog) - say so.
           if (registration.waiting || registration.installing) {
-            logger.log('[PWA] Update found - it is applied on Home');
-            showToast(t('settingsModal.updateDownloaded', 'Update downloaded. It is applied when you are back on Home.'), 'info');
+            logger.log('[PWA] Update found - the prompt asks on Home');
+            showToast(t('settingsModal.updateDownloaded', 'Update downloaded. You can update the app on Home.'), 'info');
           } else {
             logger.log('[PWA] No update available - app is up to date');
             showToast(t('settingsModal.upToDate', 'App is up to date!'), 'success');

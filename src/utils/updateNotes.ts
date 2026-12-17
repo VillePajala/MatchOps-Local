@@ -1,8 +1,8 @@
 /**
- * The notes the "Updated" banner shows after the app has updated itself.
+ * The notes the "Päivitys saatavilla" prompt shows before the app updates.
  *
- * A coach who was away for several deploys gets ONE banner listing what changed
- * since the release they had, not only the newest release. The list stays short
+ * A coach who was away for several deploys gets ONE prompt listing what changed
+ * since the release they are running, not only the newest release. The list stays short
  * enough for a phone held at the pitch (owner, 2026-12-02):
  * - at most MAX_UPDATE_NOTES lines, each at most MAX_NOTE_CHARS characters
  *   (cut at a word boundary, ending in "…");
@@ -11,7 +11,7 @@
  * - the plain "small fixes" lines go last, so the specific changes are what fits;
  * - more distinct lines than fit: the newest two plus "…ja muita parannuksia".
  * Internal releases (`internal: true` in release-notes.json) contribute nothing;
- * when every newer release is internal there is no banner at all.
+ * when every newer release is internal there is no prompt at all.
  */
 
 export interface ChangelogRelease {
@@ -70,9 +70,9 @@ export function currentReleaseSeq(): number {
 }
 
 /**
- * The banner lines for the releases after `sinceSeq` up to and including
+ * The prompt lines for the releases after `sinceSeq` up to and including
  * `currentSeq`, newest first; `null` when none of them is visible to a coach
- * (all internal), meaning no banner.
+ * (all internal), meaning no prompt.
  */
 export function buildUpdateNotes(
   releases: ChangelogRelease[],
