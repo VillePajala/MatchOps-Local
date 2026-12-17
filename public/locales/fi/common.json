@@ -5125,7 +5125,9 @@
       "attendanceHintUnmarked": "Napauta poissa olevat pelaajat tai merkitse kaikki paikalle.",
       "notMarked": "ei merkitty",
       "notMarkedShort": "Ei merkitty",
-      "notMarkedTitle": "Ei vielä merkitty"
+      "notMarkedTitle": "Ei vielä merkitty",
+      "scheduleNow": "Aikataulun mukaan nyt: {{name}}",
+      "startFromBeginning": "Aloita alusta"
     },
     "warmupRow": "Lämmittely",
     "warmupRowSub": "Ennen otteluita ja harjoitteena harjoitustapahtumissa",

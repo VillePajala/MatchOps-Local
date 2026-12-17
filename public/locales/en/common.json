@@ -5125,7 +5125,9 @@
       "attendanceHintUnmarked": "Tap the players who are away, or mark everyone here.",
       "notMarked": "not marked",
       "notMarkedShort": "Not marked",
-      "notMarkedTitle": "Not marked yet"
+      "notMarkedTitle": "Not marked yet",
+      "scheduleNow": "On schedule now: {{name}}",
+      "startFromBeginning": "Start from the beginning"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your practice sessions",
