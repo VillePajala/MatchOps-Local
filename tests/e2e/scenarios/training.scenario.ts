@@ -1569,7 +1569,7 @@ test('T21 back guard: the device back on an unsaved drill never leaves the app',
   }
 
   // The picture's full screen and its menu: back closes the menu, the full screen, then asks.
-  await editor.getByTestId('diagram-fullscreen-open').click();
+  await editor.getByTestId('diagram-entry-area-half').click(); // nothing drawn yet: the area button (r26)
   await page.getByTestId('diagram-actions-open').click();
   await expect(page.getByTestId('diagram-actions-menu')).toBeVisible();
   await back();

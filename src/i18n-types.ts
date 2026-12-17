@@ -4315,6 +4315,7 @@ export type TranslationKey =
   | 'training.diagram.deleteItem'
   | 'training.diagram.deselect'
   | 'training.diagram.duplicate'
+  | 'training.diagram.entryTitle'
   | 'training.diagram.formation.freeDribble'
   | 'training.diagram.formation.ladder'
   | 'training.diagram.formation.line3'
