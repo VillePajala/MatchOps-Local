@@ -29,6 +29,7 @@
 //   GITHUB_REPOSITORY, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, GITHUB_EVENT_PATH  (Actions)
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,11 @@ const CATEGORY_LABEL = {
   other: 'Other',
 };
 const TEXT_MAX = 12000;
+// The Worker names an entry by the time it STARTED handling the mail but writes
+// the index last; only entries older than this are taken, so a slow handler can
+// never land behind an already-advanced cursor.
+export const SETTLE_MS = 15 * 60 * 1000;
+const SEEN_MAX = 2000;
 
 // ---------- pure helpers (unit-tested) ----------
 
@@ -58,6 +64,43 @@ export function parseRecipients(s) {
 
 export function isEnabledRecipient(entry, recipients) {
   return recipients.includes(String(entry?.envelopeTo || '').toLowerCase());
+}
+
+/** Receive time encoded in an index key (…/20261217T214624853Z-abcd1234.json), or null. */
+export function keyTime(key) {
+  const m = /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-[0-9a-f]+\.json$/.exec(String(key));
+  if (!m) return null;
+  const [, y, mo, d, h, mi, se, ms] = m.map(Number);
+  return Date.UTC(y, mo - 1, d, h, mi, se, ms);
+}
+
+/**
+ * Pick this run's keys: sorted, after the cursor, at most `max`, and stopping at
+ * the first key that is not settled yet (newer than now - settleMs, or
+ * unparseable), so the cursor never passes an entry that may still be written.
+ */
+export function selectBatch(keys, { cursor = '', nowMs, settleMs = SETTLE_MS, max = 25 }) {
+  const take = [];
+  for (const k of [...keys].sort()) {
+    if (cursor && k <= cursor) continue;
+    const t = keyTime(k);
+    if (t == null || t > nowMs - settleMs) break;
+    if (take.length >= max) break;
+    take.push(k);
+  }
+  return { take, lastKey: take.length ? take[take.length - 1] : cursor };
+}
+
+/** Short hash of a Message-ID: the cross-run "seen" memory stores no raw ids. */
+export function idHash(messageId) {
+  if (!messageId) return null;
+  return createHash('sha256').update(String(messageId).trim().toLowerCase()).digest('hex').slice(0, 20);
+}
+
+/** Next "seen" list: old + new, newest last, capped. */
+export function nextSeen(seen, added, max = SEEN_MAX) {
+  const out = [...seen.filter((h) => !added.includes(h)), ...added];
+  return out.slice(Math.max(0, out.length - max));
 }
 
 /** Strip HTML to readable text (fallback when a mail has no text part). */
@@ -150,13 +193,21 @@ export function outputSchema() {
   };
 }
 
-export function claudeArgs({ model = 'opus', maxTurns = 30 } = {}) {
+export function claudeArgs({ model = 'opus', maxTurns = 30, workDir = null } = {}) {
   const json = JSON.stringify(outputSchema()).replace(/'/g, "'\\''");
+  // Read/Glob stay, but not on the runner's process info, system files or the
+  // raw mail (the agent needs only messages/*.json and the style guide).
+  const denyPaths = ['//proc/**', '//sys/**', '//etc/**', '//root/**'];
+  if (workDir) denyPaths.push(`/${path.resolve(workDir)}/raw/**`);
+  const deny = [
+    'Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task', 'Grep',
+    ...denyPaths.flatMap((p) => [`Read(${p})`, `Glob(${p})`]),
+  ];
   return [
     `--model ${model}`,
     `--max-turns ${maxTurns}`,
     '--allowedTools "Read,Glob"',
-    '--disallowedTools "Bash,Write,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Grep"',
+    `--disallowedTools "${deny.join(',')}"`,
     `--json-schema '${json}'`,
   ].join(' ');
 }
@@ -201,6 +252,7 @@ export function inline(s, max = 400) {
     .replace(/<!--|-->/g, '')
     .replace(/[\r\n]+/g, ' ')
     .replace(/@/g, '@\u200b')
+    .replace(/#(?=\d)/g, '#\u200b')
     .replace(/</g, '‹')
     .replace(/>/g, '›')
     .replace(/[`|]/g, "'")
@@ -281,23 +333,24 @@ export function buildPrompt({ base, files, styleGuide }) {
   ].join('\n');
 }
 
-/** Refuse a public repository (the event payload says whether it is private). */
-export function isPublicRepoEvent(event) {
-  return Boolean(event?.repository) && event.repository.private !== true;
+/** Only an event that says the repository is private passes (fails closed). */
+export function isPrivateRepoEvent(event) {
+  return event?.repository?.private === true;
 }
 
 // ---------- I/O (Actions runner) ----------
 
 function assertPrivateRepo() {
+  if (env('GITHUB_ACTIONS') !== 'true') return; // local run
   const p = env('GITHUB_EVENT_PATH');
-  if (!p || !fs.existsSync(p)) return; // local run
-  if (isPublicRepoEvent(JSON.parse(fs.readFileSync(p, 'utf8')))) {
-    console.error('Refusing to run: this repository is public. Support mail must stay private.');
+  const event = p && fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
+  if (!isPrivateRepoEvent(event)) {
+    console.error('Refusing to run: the repository is not known to be private. Support mail must stay private.');
     process.exit(2);
   }
 }
 
-function aws(args, { input, binary } = {}) {
+function awsExec(args, { input, binary } = {}) {
   return execFileSync('aws', [...args, '--endpoint-url', env('R2_ENDPOINT')], {
     input,
     encoding: binary ? 'buffer' : 'utf8',
@@ -307,13 +360,21 @@ function aws(args, { input, binary } = {}) {
   });
 }
 
+function ghExec(args) {
+  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+}
+
+/** External calls, replaceable in tests. */
+export const io = { aws: awsExec, gh: ghExec, now: () => new Date() };
+
 const bucket = () => env('MAIL_BUCKET', 'matchops-mail');
 const work = () => path.resolve(env('TRIAGE_WORK', '.triage-work'));
 const CURSOR_KEY = 'state/triage-cursor.json';
+const SEEN_KEY = 'state/seen-message-ids.json';
 
 function getObject(key, binary = false) {
   try {
-    return aws(['s3', 'cp', `s3://${bucket()}/${key}`, '-'], { binary });
+    return io.aws(['s3', 'cp', `s3://${bucket()}/${key}`, '-'], { binary });
   } catch (err) {
     const msg = String(err.stderr || '');
     if (msg.includes('404') || msg.includes('NoSuchKey') || msg.includes('Not Found')) return null;
@@ -322,7 +383,7 @@ function getObject(key, binary = false) {
 }
 
 function putObject(key, text) {
-  aws(['s3', 'cp', '-', `s3://${bucket()}/${key}`, '--content-type', 'application/json'], { input: text });
+  io.aws(['s3', 'cp', '-', `s3://${bucket()}/${key}`, '--content-type', 'application/json'], { input: text });
 }
 
 function setOutput(name, value) {
@@ -342,26 +403,36 @@ function today() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki' }).format(new Date());
 }
 
-function cmdFetch() {
+export function cmdFetch() {
   assertPrivateRepo();
   const dir = work();
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'raw'), { recursive: true, mode: 0o700 });
   const cursorRaw = getObject(CURSOR_KEY);
   const cursor = cursorRaw ? JSON.parse(cursorRaw).lastKey || '' : '';
+  const seenRaw = getObject(SEEN_KEY);
+  const seen = new Set(seenRaw ? JSON.parse(seenRaw).ids || [] : []);
   const max = Number(env('TRIAGE_MAX', '25')) || 25;
-  const listArgs = ['s3api', 'list-objects-v2', '--bucket', bucket(), '--prefix', 'index/', '--max-keys', String(max), '--output', 'json'];
+  // --max-items caps the TOTAL the CLI returns across its automatic paging;
+  // selectBatch then applies the real per-run cap and the settle margin.
+  const listArgs = ['s3api', 'list-objects-v2', '--bucket', bucket(), '--prefix', 'index/', '--max-items', '1000', '--output', 'json'];
   if (cursor) listArgs.push('--start-after', cursor);
-  const listed = JSON.parse(aws(listArgs) || '{}');
-  const keys = (listed.Contents || []).map((o) => o.Key).sort();
+  const listed = JSON.parse(io.aws(listArgs) || '{}');
+  const { take, lastKey } = selectBatch((listed.Contents || []).map((o) => o.Key), { cursor, nowMs: io.now().getTime(), max });
   const recipients = parseRecipients(env('TRIAGE_RECIPIENTS'));
   const items = [];
   let skipped = 0;
-  for (const key of keys) {
+  let duplicates = 0;
+  for (const key of take) {
     const indexText = getObject(key);
     const entry = indexText ? JSON.parse(indexText) : null;
     if (!entry || !isEnabledRecipient(entry, recipients)) {
       skipped++;
+      continue;
+    }
+    const hash = idHash(entry.messageId);
+    if (hash && seen.has(hash)) {
+      duplicates++;
       continue;
     }
     const raw = getObject(entry.raw, true);
@@ -369,17 +440,17 @@ function cmdFetch() {
       skipped++;
       continue;
     }
+    if (hash) seen.add(hash);
     const n = items.length + 1;
     fs.writeFileSync(path.join(dir, 'raw', `${n}.eml`), raw, { mode: 0o600 });
-    items.push({ n, key, entry });
+    items.push({ n, key, entry, hash });
   }
-  const lastKey = keys.length ? keys[keys.length - 1] : cursor;
-  fs.writeFileSync(path.join(dir, 'batch.json'), JSON.stringify({ cursor, lastKey, items, skipped }), { mode: 0o600 });
+  fs.writeFileSync(path.join(dir, 'batch.json'), JSON.stringify({ cursor, lastKey, items, skipped, duplicates }), { mode: 0o600 });
   setOutput('count', items.length);
-  summary(`Fetched ${keys.length} new index entr(ies): ${items.length} for triage, ${skipped} skipped (recipient not enabled).${listed.IsTruncated ? ' More remain for the next run.' : ''}`);
+  summary(`Took ${take.length} new index entr(ies): ${items.length} for triage, ${skipped} skipped (recipient not enabled), ${duplicates} already triaged earlier.`);
 }
 
-async function cmdPrepare() {
+export async function cmdPrepare() {
   assertPrivateRepo();
   const dir = work();
   const batch = JSON.parse(fs.readFileSync(path.join(dir, 'batch.json'), 'utf8'));
@@ -402,7 +473,7 @@ async function cmdPrepare() {
   const base = fs.readFileSync(path.join(HERE, 'prompt.md'), 'utf8');
   setOutput('count', unique.length);
   setOutput('prompt', buildPrompt({ base, files, styleGuide: fs.existsSync(guide) ? guide : null }));
-  setOutput('args', claudeArgs({ model: env('TRIAGE_MODEL', 'opus'), maxTurns: Number(env('TRIAGE_MAX_TURNS', '30')) }));
+  setOutput('args', claudeArgs({ model: env('TRIAGE_MODEL', 'opus'), maxTurns: Number(env('TRIAGE_MAX_TURNS', '30')), workDir: dir }));
   summary(`Prepared ${unique.length} message(s) for the agent (${dropped} repeat deliveries dropped).`);
 }
 
@@ -411,27 +482,45 @@ function createIssue({ title, body, labels }) {
   fs.writeFileSync(bodyFile, body, { mode: 0o600 });
   const args = ['issue', 'create', '--repo', env('GITHUB_REPOSITORY'), '--title', title, '--body-file', bodyFile];
   for (const l of labels) args.push('--label', l);
-  if (env('TRIAGE_OWNER')) args.push('--assignee', env('TRIAGE_OWNER'));
-  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-}
-
-function advanceCursor(batch) {
-  if (batch.lastKey && batch.lastKey !== batch.cursor) {
-    putObject(CURSOR_KEY, JSON.stringify({ lastKey: batch.lastKey, updatedAt: new Date().toISOString() }));
+  const owner = env('TRIAGE_OWNER');
+  if (!owner) return io.gh(args);
+  try {
+    return io.gh([...args, '--assignee', owner]);
+  } catch {
+    // e.g. an org-owned repo where the login is not assignable: file unassigned.
+    return io.gh(args);
   }
 }
 
-function cmdFile() {
+/** Remember what this batch filed: cursor + Message-ID hashes. */
+function saveProgress(batch) {
+  const added = batch.items.map((it) => it.hash).filter(Boolean);
+  if (added.length) {
+    const seenRaw = getObject(SEEN_KEY);
+    const seen = seenRaw ? JSON.parse(seenRaw).ids || [] : [];
+    putObject(SEEN_KEY, JSON.stringify({ ids: nextSeen(seen, added) }));
+  }
+  if (batch.lastKey && batch.lastKey !== batch.cursor) {
+    putObject(CURSOR_KEY, JSON.stringify({ lastKey: batch.lastKey, updatedAt: io.now().toISOString() }));
+  }
+}
+
+export function cmdFile() {
   assertPrivateRepo();
   const dir = work();
   const batch = JSON.parse(fs.readFileSync(path.join(dir, 'batch.json'), 'utf8'));
   const date = today();
   if (!batch.items.length) {
-    advanceCursor(batch);
+    saveProgress(batch);
     summary('No new messages for triage.');
     return;
   }
-  const { records, dropped } = JSON.parse(fs.readFileSync(path.join(dir, 'records.json'), 'utf8'));
+  const recordsPath = path.join(dir, 'records.json');
+  if (!fs.existsSync(recordsPath)) {
+    console.error('The prepare step produced no records (it failed); cursor kept, the next run retries.');
+    process.exit(1);
+  }
+  const { records, dropped } = JSON.parse(fs.readFileSync(recordsPath, 'utf8'));
   const rawOut = env('TRIAGE_OUTPUT');
   if (!rawOut) {
     // The agent failed: keep the cursor, so the next run retries the same mail.
@@ -439,19 +528,35 @@ function cmdFile() {
     process.exit(1);
   }
   const merged = mergeVerdicts(records, JSON.parse(rawOut));
-  const daily = dailyIssue(merged, { date, skipped: batch.skipped, dropped });
+  const daily = dailyIssue(merged, { date, skipped: batch.skipped, dropped: dropped + (batch.duplicates || 0) });
   const dailyUrl = createIssue({ title: daily.title, body: daily.body, labels: ['support-triage'] });
+  // The daily issue holds everything: record progress now, so a later failure
+  // can never file the same batch twice.
+  saveProgress(batch);
   let urgentFiled = 0;
+  let urgentFailed = 0;
   for (const m of merged.filter((x) => x.urgent)) {
     const u = urgentIssue(m, { date, dailyTitle: daily.title });
-    createIssue({ title: u.title, body: `${u.body}\n\nDaily triage: ${dailyUrl}`, labels: ['support-triage', 'support-urgent'] });
-    urgentFiled++;
+    try {
+      createIssue({ title: u.title, body: `${u.body}\n\nDaily triage: ${dailyUrl}`, labels: ['support-triage', 'support-urgent'] });
+      urgentFiled++;
+    } catch {
+      urgentFailed++;
+    }
   }
-  advanceCursor(batch);
   const counts = countsByCategory(merged);
-  // Anonymised counts only (no content), for the monthly metrics.
-  putObject(`metrics/${date}-${env('GITHUB_RUN_ID', 'local')}.json`, JSON.stringify({ date, total: merged.length, urgent: urgentFiled, skipped: batch.skipped, dropped, counts }));
+  try {
+    // Anonymised counts only (no content), for the monthly metrics.
+    putObject(`metrics/${date}-${env('GITHUB_RUN_ID', 'local')}.json`, JSON.stringify({ date, total: merged.length, urgent: merged.filter((x) => x.urgent).length, skipped: batch.skipped, dropped, counts }));
+  } catch {
+    console.error('Could not write the metrics counts (non-fatal).');
+  }
   summary(`Filed the daily triage issue (${merged.length} message(s)) and ${urgentFiled} urgent issue(s). Counts: ${JSON.stringify(counts)}`);
+  if (urgentFailed) {
+    // Everything is in the daily issue (marked 🔴); fail the run so GitHub emails the owner.
+    console.error(`${urgentFailed} urgent issue(s) could not be created; they are in the daily issue.`);
+    process.exit(1);
+  }
 }
 
 const cmd = process.argv[2];

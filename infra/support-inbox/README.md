@@ -35,7 +35,8 @@ sender ──► Cloudflare Email Routing ──► Worker matchops-mail-intake
 - The agent sees only mail sent to the addresses in `TRIAGE_RECIPIENTS` (default:
   `inbox-test@match-ops.com`). **Real addresses go there only after the
   privacy-policy text naming Anthropic is approved and live.** Mail to other
-  addresses is stored, but skipped by the triage (the cursor moves past it).
+  addresses is stored but skipped by the triage, and the cursor moves past it, so
+  it is not triaged later either (it is in the inbox as usual).
 - The public repo may receive anonymised counts at most: `triage.mjs file` writes
   `metrics/<date>-<run>.json` (counts per category, no content) to the bucket.
 - The forward address is a Worker secret (`FORWARD_TO`), not in the repo.
@@ -48,11 +49,17 @@ index/YYYY/MM/DD/<same id>.json                     {v, id, raw, receivedAt, env
                                                      from, replyTo, subject, date, messageId, size,
                                                      forwarded, forwardError}
 state/triage-cursor.json                            last index key the triage handled
+state/seen-message-ids.json                         hashes (not the ids) of triaged Message-IDs, last 2000
 metrics/<YYYY-MM-DD>-<run id>.json                  anonymised counts per triage run
 ```
 
 Keys sort by time, so the triage lists `index/` with `start-after = cursor`. The
 index entry is written after its raw copy, so an index entry always has its raw.
+The key carries the time the Worker *started* on the mail, but the entry appears
+only when it is written. So the triage takes only entries older than 15 minutes
+and stops at the first newer one: the cursor never passes an entry that may still
+be on its way. Repeat deliveries of one message (a sender retrying after a 4xx)
+are skipped across runs by their Message-ID hash.
 
 **Retention.** Everything in the bucket is deleted 12 months after upload. The
 privacy policy must say so before hello@/support@ are switched (draft text: see the
@@ -118,15 +125,30 @@ urgent whatever the agent says), legal, payment, security, child safety, and any
 message the agent failed to classify.
 
 **The agent** (claude-code-action, the subscription token as in the nightly audit)
-gets only `Read` and `Glob`, with no shell, web or write tools. Email text is untrusted
-input; the worst a crafted mail can do is skew its own classification or draft,
-which the owner reads before sending anything. All text written to issues is
-flattened, with `@mentions` and HTML comments defused, and drafts and originals
-sit in fenced blocks.
+gets only `Read` and `Glob`, with no shell, web or write tools.
+- Reads of `/proc`, `/sys`, `/etc`, `/root` and the raw mail are denied
+  (deny-rules in `claudeArgs`, verified with the CLI).
+- The R2 keys and the issue-writing token are set only on the steps that need
+  them, so the agent step does not have them.
+- Email text is untrusted input. A crafted mail can skew its own classification
+  or draft, or try to pull other runner files (e.g. the checkout) into its draft.
+  Either way the output only reaches a private issue that the owner reads before
+  sending anything.
+- All text written to issues is flattened, with `@mentions`, `#123` references
+  and HTML comments defused; drafts and originals sit in fenced blocks.
 
-**Failure behaviour.** If the agent returns nothing, `file` exits 1 without moving
-the cursor, so the next run retries the same mail and GitHub emails the owner
-about the failed run. If one message keeps failing (e.g. it cannot be parsed),
+**Failure behaviour.**
+- If the agent (or the parsing) fails, `file` exits 1 without moving the cursor.
+  The next run retries the same mail, and GitHub emails the owner about the failed run.
+- The cursor and the seen-list are saved right after the daily issue is created,
+  so a later failure (an urgent issue, the counts) never files the batch twice. A
+  failed urgent issue still fails the run, and the item is in the daily issue,
+  marked 🔴.
+- If the owner's login cannot be assigned (e.g. an org-owned repo), the issues
+  are filed unassigned.
+- The agent's output reaches `file` as an environment variable, which is fine
+  at `TRIAGE_MAX=25`. A far larger batch could hit the OS limit on one variable;
+  the run then fails and keeps the cursor. If one message keeps failing (e.g. it cannot be parsed),
 every run fails on it: read it in Gmail, then move `state/triage-cursor.json` past
 its index key. With 0 new messages there is no issue, only the run summary.
 

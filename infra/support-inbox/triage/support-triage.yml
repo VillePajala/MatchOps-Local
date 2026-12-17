@@ -91,8 +91,10 @@ jobs:
           prompt: ${{ steps.prep.outputs.prompt }}
           claude_args: ${{ steps.prep.outputs.args }}
 
+      # Runs when the agent failed too (then it exits 1 and keeps the cursor);
+      # not after a failed prepare, which has nothing to file.
       - name: File issues, advance the cursor
-        if: always() && steps.fetch.outcome == 'success'
+        if: always() && steps.fetch.outcome == 'success' && steps.prep.outcome != 'failure'
         env:
           TRIAGE_OUTPUT: ${{ steps.agent.outputs.structured_output }}
           GH_TOKEN: ${{ github.token }}
