@@ -214,6 +214,19 @@ describe('migrateLocalToCloud - a Treenit-only coach (r31)', () => {
     },
   );
 
+  it('names drills and practices in the progress, within the progress bar (r32)', async () => {
+    const seen: Array<{ stage: string; progress: number; currentEntity?: string }> = [];
+    await migrateLocalToCloud((p) => seen.push(p), 'merge');
+    const entities = seen.map((p) => p.currentEntity);
+    for (const name of ['drills', 'training sessions', 'playtime plans']) {
+      expect(entities.filter((e) => e === name).length).toBe(2); // exporting + uploading
+    }
+    expect(Math.max(...seen.map((p) => p.progress))).toBeLessThanOrEqual(100);
+    // Monotonic: no step jumps past the next stage's start.
+    const progress = seen.map((p) => p.progress);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+  });
+
   it('lists the drills and practices in the cloud summary (download / delete-cloud wizard)', async () => {
     await migrateLocalToCloud(() => {}, 'merge');
     const summary = await getCloudDataSummary();

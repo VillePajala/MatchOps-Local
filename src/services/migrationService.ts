@@ -779,7 +779,7 @@ async function exportAllLocalData(
   // Calculate progress steps within the exporting range
   const { start, end } = PROGRESS_RANGES.EXPORTING;
   const range = end - start;
-  const stepCount = 10; // 10 entities to export
+  const stepCount = 13; // 13 progress steps while exporting
   const stepSize = range / stepCount;
 
   const exportProgress = (step: number, entity: string) => {
@@ -842,8 +842,10 @@ async function exportAllLocalData(
   // Whole collection - subs can outlive their link (plan deleted, game kept).
   const playtimeGameSubs = await localStore.getAllPlaytimeGameSubs();
   const gameThemes = await localStore.getAllGameThemes();
-  // Training planner. Only accounts that had the training flag have any.
+  // Training planner.
+  exportProgress(12, 'drills');
   const drills = await localStore.getDrills();
+  exportProgress(13, 'training sessions');
   const trainingSessions = await localStore.getTrainingSessions();
 
   return {
@@ -1336,7 +1338,7 @@ async function uploadToCloud(
   // Calculate progress within the uploading range
   const { start, end } = PROGRESS_RANGES.UPLOADING;
   const range = end - start;
-  const totalSteps = 10;
+  const totalSteps = 13;
   let currentStep = 0;
 
   const updateProgress = (entity: string) => {
@@ -1690,6 +1692,7 @@ async function uploadToCloud(
   // - nobody without the training flag has any. Merge mode keeps a newer cloud copy.
   const drills = data.drills ?? [];
   const trainingSessions = data.trainingSessions ?? [];
+  updateProgress('drills');
   if (drills.length > 0 || trainingSessions.length > 0) {
     let cloudDrills = new Map<string, string>();
     let cloudSessions = new Map<string, string>();
@@ -1716,6 +1719,7 @@ async function uploadToCloud(
         logger.error(`[MigrationService] Failed to upload drill ${drill.id}:`, err);
       }
     }
+    updateProgress('training sessions');
     for (const session of trainingSessions) {
       if (cloudCopyWins(cloudSessions.has(session.id), cloudSessions.get(session.id), session.updatedAt)) {
         keptCloudCopies++;

@@ -59,6 +59,12 @@ import logger from '@/utils/logger';
 function sanitizeErrorString(message: string, t: (key: string, fallback: string) => string): string {
   const lowerMessage = message.toLowerCase();
 
+  // The service answered with an error (5xx) - not the connection (r32). Checked
+  // before "network": an exhausted retry of a 5xx still reads "network error".
+  if (lowerMessage.includes('server error')) {
+    return t('migration.errors.server', "The service didn't respond correctly. Please try again shortly.");
+  }
+
   if (lowerMessage.includes('network') || lowerMessage.includes('fetch') || lowerMessage.includes('offline')) {
     return t('migration.errors.network', 'Network error. Please check your connection and try again.');
   }
@@ -108,6 +114,12 @@ export interface MigrationWizardProps {
   onComplete: () => void;
   /** Called when user skips migration permanently (clicks "Not Now") */
   onSkip: () => void;
+  /**
+   * Called when the user closes the wizard after a failure (r32): the counts could
+   * not be read or the move failed. Not an answer - the offer comes back later.
+   * Without it, those exits fall back to onSkip.
+   */
+  onPostpone?: () => void;
   /** Called when user discards local data */
   onDiscard: () => void;
   /** @deprecated Use onSkip instead */
@@ -123,6 +135,7 @@ export interface MigrationWizardProps {
 const MigrationWizard: React.FC<MigrationWizardProps> = ({
   onComplete,
   onSkip,
+  onPostpone,
   onDiscard,
 }) => {
   const { t } = useTranslation();
@@ -261,26 +274,33 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
 
   // Translate entity names for display
   // Handles both plain names ("games") and names with counts ("games (3/78)")
+  // Progress names come from migrationService in English ("team rosters",
+  // "games (3/78)"); every one has a translation here - an unmapped name used to
+  // show through ("Siirretään playtime plans...", r32).
   const translateEntity = (entity: string): string => {
     const translationMap: Record<string, string> = {
-      'players': t('migration.summary.players', 'Players'),
-      'teams': t('migration.summary.teams', 'Teams'),
-      'teamRosters': t('migration.summary.teamRosters', 'Team Roster Assignments'),
-      'seasons': t('migration.summary.seasons', 'Leagues'),
-      'tournaments': t('migration.summary.tournaments', 'Tournaments'),
-      'games': t('migration.summary.games', 'Games'),
-      'personnel': t('migration.summary.personnel', 'Personnel'),
-      'warmupPlan': t('migration.summary.warmupPlan', 'Warmup Plan'),
-      'settings': t('migration.summary.settings', 'Settings'),
+      players: t('migration.summary.players', 'Players'),
+      teams: t('migration.summary.teams', 'Teams'),
+      teamrosters: t('migration.summary.teamRosters', 'Team Roster Assignments'),
+      seasons: t('migration.summary.seasons', 'Leagues'),
+      tournaments: t('migration.summary.tournaments', 'Tournaments'),
+      games: t('migration.summary.games', 'Games'),
+      personnel: t('migration.summary.personnel', 'Personnel'),
+      playeradjustments: t('migration.summary.playerAdjustments', 'Player Adjustments'),
+      warmupplan: t('migration.summary.warmupPlan', 'Warmup Plan'),
+      settings: t('migration.summary.settings', 'Settings'),
+      playtimeplans: t('migration.summary.playtimePlans', 'Playing-time plans'),
+      // count: 2 picks the plural label ("Harjoitteet"): the step names a kind, not a number.
+      drills: t('migration.summary.drills', { count: 2, defaultValue: 'Drills' }),
+      trainingsessions: t('migration.summary.trainingSessions', { count: 2, defaultValue: 'Practice sessions' }),
     };
+    const translate = (name: string) => translationMap[name.replace(/\s+/g, '').toLowerCase()] || name;
     // Handle "games (3/78)" format — extract base name and preserve count suffix
-    const match = entity.match(/^(\w+)\s*(\(.+\))$/);
+    const match = entity.match(/^([a-z ]+?)\s*(\(.+\))$/i);
     if (match) {
-      const baseName = match[1];
-      const suffix = match[2];
-      return `${translationMap[baseName] || baseName} ${suffix}`;
+      return `${translate(match[1])} ${match[2]}`;
     }
-    return translationMap[entity] || entity;
+    return translate(entity);
   };
 
   // Translate progress messages from migrationService (which uses hardcoded English strings)
@@ -486,6 +506,10 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
     }
   };
 
+  // Leaving after a failure is no answer to the offer (r32): it comes back later.
+  const leaveAfterFailure = onPostpone ?? onSkip;
+  const failed = step === 'error' || (step === 'preview' && loadError !== null);
+
   // Render footer actions
   const renderActions = () => {
     switch (step) {
@@ -495,7 +519,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
           return (
             <>
               <button
-                onClick={onSkip}
+                onClick={leaveAfterFailure}
                 className={secondaryButtonStyle}
               >
                 {t('common.cancel', 'Cancel')}
@@ -573,7 +597,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
         return (
           <>
             <button
-              onClick={onSkip}
+              onClick={leaveAfterFailure}
               className={secondaryButtonStyle}
             >
               {t('common.cancel', 'Cancel')}
@@ -608,7 +632,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
           </h2>
           {step !== 'syncing' && (
             <button
-              onClick={step === 'complete' ? onComplete : onSkip}
+              onClick={step === 'complete' ? onComplete : failed ? leaveAfterFailure : onSkip}
               className={wizardCloseButtonStyle}
               aria-label={t('common.close', 'Close')}
             >

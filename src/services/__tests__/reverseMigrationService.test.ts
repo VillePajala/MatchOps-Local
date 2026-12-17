@@ -638,6 +638,28 @@ describe('reverseMigrationService', () => {
         expect(result.cloudDeleted).toBe(true);
       });
 
+      /** r32: "Vaihto valmis!" showed 0 drills / 0 practices for a device that held them. @critical */
+      it('counts the drills and practices the device holds, even when none needed writing', async () => {
+        (mockLocalDataStore.restoreDrills as jest.Mock).mockResolvedValue(0);
+        (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockResolvedValue(0);
+        const extraLocal = TestFixtures.training.drill({ id: 'local-only' });
+        (mockLocalDataStore.getDrills as jest.Mock).mockResolvedValue([drill, extraLocal]);
+        const result = await migrateCloudToLocal(mockOnProgress, 'keep-cloud', 'test-user-id');
+        expect(result.success).toBe(true);
+        // The cloud's records now on the device - not the device-only one.
+        expect(result.downloaded.drills).toBe(1);
+        expect(result.downloaded.trainingSessions).toBe(1);
+      });
+
+      it('names drills and practices in the progress (r32)', async () => {
+        const seen: ReverseMigrationProgress[] = [];
+        await migrateCloudToLocal((p) => seen.push(p), 'keep-cloud', 'test-user-id');
+        const entities = seen.map((p) => p.currentEntity);
+        expect(entities).toEqual(expect.arrayContaining(['drills', 'training sessions']));
+        const percents = seen.map((p) => p.progress);
+        expect(Math.max(...percents)).toBeLessThanOrEqual(100);
+      });
+
       it('keeps the cloud when a cloud session is not on the device', async () => {
         (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([]);
         const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');

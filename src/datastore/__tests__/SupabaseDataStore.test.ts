@@ -16,6 +16,7 @@ import type { PersonnelRole } from '@/types/personnel';
 import type { AppSettings } from '@/types/settings';
 import type { Database } from '@/types/supabase';
 import { SupabaseDataStore } from '../SupabaseDataStore';
+import { TransientSupabaseError } from '../supabase/retry';
 import {
   AlreadyExistsError,
   AuthError,
@@ -228,6 +229,38 @@ describe('SupabaseDataStore', () => {
   // ==========================================================================
   // OFFLINE CHECK TESTS
   // ==========================================================================
+
+  /**
+   * r32: a 5xx that survives the retries says "server error" (the screens then say
+   * "the service didn't respond correctly" instead of "check your connection"). It
+   * stays a NetworkError, so retry and sync treat it as before.
+   */
+  describe('Exhausted retries', () => {
+    const exhaust = async (originalError: { message: string; status?: number }) => {
+      jest.useFakeTimers();
+      try {
+        const internal = dataStore as unknown as { withRetry: (op: () => Promise<unknown>) => Promise<unknown> };
+        const run = internal.withRetry(() => Promise.reject(new TransientSupabaseError(originalError)));
+        const settled = run.then(() => null, (e: unknown) => e);
+        await jest.advanceTimersByTimeAsync(60_000);
+        return (await settled) as Error;
+      } finally {
+        jest.useRealTimers();
+      }
+    };
+
+    it('marks a 5xx as a server error', async () => {
+      const error = await exhaust({ status: 500, message: 'internal' });
+      expect(error).toBeInstanceOf(NetworkError);
+      expect(error.message).toMatch(/server error 500/);
+    });
+
+    it('keeps a connection failure a plain network error', async () => {
+      const error = await exhaust({ message: 'TypeError: Failed to fetch' });
+      expect(error).toBeInstanceOf(NetworkError);
+      expect(error.message).not.toMatch(/server error/);
+    });
+  });
 
   describe('Offline Check', () => {
     it('should throw NetworkError when offline', async () => {

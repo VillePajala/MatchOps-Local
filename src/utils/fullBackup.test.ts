@@ -1199,6 +1199,58 @@ describe("importFullBackup", () => {
     });
   });
 
+  /**
+   * r32: the "before restore" point is taken only once the file has passed every
+   * check - a rejected file used to leave one behind (and it blocked the day's
+   * automatic point).
+   * @critical
+   */
+  describe("beforeWrite (the before-restore point)", () => {
+    it("is not called for a file rejected before anything is written", async () => {
+      const alertMock = jest.spyOn(window, "alert").mockImplementation(() => {});
+      const beforeWrite = jest.fn().mockResolvedValue(undefined);
+
+      for (const content of ["{ not json", JSON.stringify({ localStorage: {} }), JSON.stringify({
+        meta: { schema: 2, exportedAt: new Date().toISOString() },
+        localStorage: { [TRAINING_DRILLS_KEY]: { d1: {} } },
+      })]) {
+        const result = await importFullBackup(content, undefined, undefined, true, true, undefined, { beforeWrite });
+        expect(result).toBeNull();
+      }
+
+      expect(beforeWrite).not.toHaveBeenCalled();
+      expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
+      alertMock.mockRestore();
+    });
+
+    it("is called once for a good file, before the data is cleared", async () => {
+      const order: string[] = [];
+      const beforeWrite = jest.fn(async () => { order.push('beforeWrite'); });
+      (mockDataStore.clearAllUserData as jest.Mock).mockImplementationOnce(async () => { order.push('clear'); });
+      const backupData = {
+        meta: { schema: 1, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {} },
+      };
+
+      const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true, true, undefined, { beforeWrite });
+
+      expect(result?.success).toBe(true);
+      expect(beforeWrite).toHaveBeenCalledTimes(1);
+      expect(order).toEqual(['beforeWrite', 'clear']);
+    });
+
+    it("a failing beforeWrite does not stop the restore", async () => {
+      const backupData = {
+        meta: { schema: 1, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {} },
+      };
+      const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true, true, undefined, {
+        beforeWrite: () => Promise.reject(new Error('idb gone')),
+      });
+      expect(result?.success).toBe(true);
+    });
+  });
+
   describe("Validation Errors", () => {
     it("should return false and not modify localStorage for invalid JSON input", async () => {
       // Arrange

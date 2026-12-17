@@ -422,6 +422,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  // One line of what a restore point holds (r32): matches and players, plus drills
+  // and practices when there are any - a Treenit-only point read "0 matches, 0 players".
+  const restorePointSummary = (summary: SnapshotMeta['summary']): string => {
+    const drills = summary.drills ?? 0;
+    const practices = summary.trainingSessions ?? 0;
+    const hasTraining = drills > 0 || practices > 0;
+    const parts: string[] = [];
+    if (!hasTraining || summary.games > 0 || summary.players > 0) {
+      parts.push(
+        t('settingsModal.restorePoints.summaryGames', { count: summary.games, defaultValue: '{{count}} games' }),
+        t('settingsModal.restorePoints.summaryPlayers', { count: summary.players, defaultValue: '{{count}} players' }),
+      );
+    }
+    if (drills > 0) parts.push(t('settingsModal.restorePoints.summaryDrills', { count: drills, defaultValue: '{{count}} drills' }));
+    if (practices > 0) parts.push(t('settingsModal.restorePoints.summaryPractices', { count: practices, defaultValue: '{{count}} practices' }));
+    return parts.join(', ');
+  };
+
   const handleRestoreFileSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -452,17 +470,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         // Data Safety - Layer 1: snapshot the current data BEFORE the restore
         // overwrites it, so the user can roll back to their pre-restore state.
         // (importFullBackup also has its own in-flight rollback; this is a durable,
-        // user-visible restore point on top of that.)
-        try {
-          const { createSnapshot } = await import('@/utils/backupSnapshots');
-          await createSnapshot(userId, 'pre-restore');
-        } catch (snapshotError) {
-          logger.warn('[SettingsModal] Pre-restore snapshot failed (non-fatal):', snapshotError);
-        }
-
-        // Pass delayReload=true to prevent automatic reload - we'll reload after showing results modal
-        // Pass userId for user-scoped storage
-        const result = await importFullBackup(pendingRestoreContent, undefined, showToast, true, true, userId);
+        // user-visible restore point on top of that.) Only once the file has passed
+        // its checks (r32): a broken file changes nothing and leaves no point behind.
+        const result = await importFullBackup(pendingRestoreContent, undefined, showToast, true, true, userId, {
+          beforeWrite: async () => {
+            const { createSnapshot } = await import('@/utils/backupSnapshots');
+            await createSnapshot(userId, 'pre-restore');
+          },
+        });
         if (result) {
           // Show results modal
           setBackupRestoreResult(result);
@@ -1016,7 +1031,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     {restorePoints === null
                       ? t('settingsModal.restorePoints.loading', 'Loading restore points...')
                       : restorePoints.length > 0
-                        ? t('settingsModal.restorePoints.lastBackup', 'Last automatic backup: {{when}}', { when: formatAppDateTime(restorePoints[0].createdAt) })
+                        // The newest AUTOMATIC point, as the line says (r32).
+                        ? t('settingsModal.restorePoints.lastBackup', 'Last automatic backup: {{when}}', { when: formatAppDateTime((restorePoints.find((p) => p.reason === 'auto') ?? restorePoints[0]).createdAt) })
                         : t('settingsModal.restorePoints.empty', 'No restore points yet - one is created automatically.')}
                   </p>
                 </div>
@@ -1030,7 +1046,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             <span className="ml-2 text-xs text-ink-3">({restorePointReasonLabel(snap.reason)})</span>
                           </p>
                           <p className={`${subtextStyle} mt-1`}>
-                            {t('settingsModal.restorePoints.summary', '{{games}} games, {{players}} players', { games: snap.summary.games, players: snap.summary.players })}
+                            {restorePointSummary(snap.summary)}
                           </p>
                         </div>
                         <button
