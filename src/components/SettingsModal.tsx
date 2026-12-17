@@ -8,6 +8,7 @@ import { DEFAULT_ARRIVAL_BUFFER_MINUTES } from '@/utils/travelPlan';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/contexts/ToastProvider';
 import { useTranslation } from 'react-i18next';
+import { InAppPageLink } from '@/components/InAppPageBar';
 import { translateAuthError } from '@/utils/authHelpers';
 import { formatBytes } from '@/utils/bytes';
 import { APP_VERSION } from '@/config/constants';
@@ -1371,22 +1372,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Legal Links */}
               <div className={`${listRowStyle} py-3`}>
                 <div className="flex gap-5 font-ui text-sm">
-                  <a
-                    href="/privacy-policy"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={linkStyle}
-                  >
+                  {/* Same view, with a way back (r28 O1: a new window in the installed app had none). */}
+                  <InAppPageLink href="/privacy-policy" className={linkStyle} testId="settings-privacy-link">
                     {t('settingsModal.privacyPolicy', 'Privacy Policy')}
-                  </a>
-                  <a
-                    href="/terms"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={linkStyle}
-                  >
+                  </InAppPageLink>
+                  <InAppPageLink href="/terms" className={linkStyle} testId="settings-terms-link">
                     {t('settingsModal.termsOfService', 'Terms of Service')}
-                  </a>
+                  </InAppPageLink>
                 </div>
               </div>
             </div>

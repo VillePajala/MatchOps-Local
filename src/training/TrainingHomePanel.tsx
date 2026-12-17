@@ -33,6 +33,7 @@ import PracticeHero, { BreakDrop, RunningPracticeChip, TileThumb, useLiveRun } f
 import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
+import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import type { DrillSection } from './DrillLibrary';
@@ -202,6 +203,8 @@ export default function TrainingHomePanel({
 
   // "Näin aloitat" (U2): until the coach dismisses it, while there is no practice yet.
   const showIntro = !introDismissed && !isLoading && !isError && sessions.length === 0;
+  /** Nothing coming up: the empty card (under the error and the hero in the chain below). */
+  const showEmpty = !isError && !hero && !isLoading && !showIntro;
   const dismissIntro = () => {
     setIntroDismissed(true);
     try {
@@ -330,7 +333,7 @@ export default function TrainingHomePanel({
           onEdit={hero.kind === 'session' ? () => setEditing({ session: hero.session, isNew: false }) : undefined}
           onPlan={hero.kind === 'slot' ? () => setPlanning(hero.occurrence) : undefined}
         />
-      ) : !isLoading && !showIntro ? (
+      ) : showEmpty ? (
         <section className={`${HOME_CARD} flex flex-col items-center gap-3 px-5 py-6 text-center`} data-testid="sessions-empty">
           <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
           <p className="font-display text-[22px] font-bold leading-tight text-ink">{t('training.hub.emptyTitle', 'No practice sessions coming up')}</p>
@@ -343,6 +346,13 @@ export default function TrainingHomePanel({
             <HiPlus className="h-5 w-5" aria-hidden="true" />
             {t('training.week.planTraining', 'Plan a practice session')}
           </button>
+          {/* r28 O2 (owner option A): the Treenit video, quiet, under the button. */}
+          <FeatureVideoLink
+            id="treenit"
+            text={(length) => t('training.video.watchShort', 'Watch the video ({{length}})', { length })}
+            testId="sessions-empty-video"
+            className="-mb-2"
+          />
         </section>
       ) : null}
 
@@ -490,6 +500,17 @@ export default function TrainingHomePanel({
           </button>
         )}
       </div>
+      {/* r28 O2 (owner option A): the Treenit video, a quiet link at the end of the list. The empty
+          card carries its own, so the list's end has none then. */}
+      {!showEmpty && (
+        <div className="flex justify-center">
+          <FeatureVideoLink
+            id="treenit"
+            text={(length) => t('training.video.watchTreenit', 'Watch the Training video ({{length}})', { length })}
+            testId="training-video"
+          />
+        </div>
+      )}
       </div>
       )}
 
@@ -768,7 +789,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
       </ol>
       <button type="button" onClick={onTheme} className={`${primaryButtonStyle} w-full`} data-testid="training-intro-theme">
         <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-        {t('training.suggest.title', 'New practice session from a theme')}
+        {t('training.hub.startFromTheme', 'Start from a theme')}
       </button>
     </section>
   );

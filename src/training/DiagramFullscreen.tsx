@@ -133,6 +133,29 @@ export function fitBoard(slot: { w: number; h: number }, area: AreaSpec, fallbac
 }
 
 /**
+ * The drill form's "Piirrä harjoite" card (owner r27): the board inside a dashed frame of
+ * FORM_CARD_FRAME px a side, the card about half the screen tall at most.
+ */
+export const FORM_CARD_FRAME = 8;
+export const FORM_CARD_VH = 0.52;
+/**
+ * The drawn picture in the same place (r28 O3): never smaller than the empty card was. The slot
+ * is the whole card width and a little taller than the card's, so a portrait picture (a half
+ * pitch, goal on the right) reaches the full width instead of shrinking under the card's size.
+ */
+export const FORM_PICTURE_VH = 0.62;
+
+export function formCardFit(containerW: number, viewportH: number, area: AreaSpec): BoardFit {
+  const w = containerW > 0 ? containerW : 340;
+  const f = 2 * FORM_CARD_FRAME;
+  return fitBoard({ w: w - f, h: Math.max(200, viewportH * FORM_CARD_VH) - f }, area, 324);
+}
+
+export function formPictureFit(containerW: number, viewportH: number, area: AreaSpec): BoardFit {
+  return fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * FORM_PICTURE_VH) }, area, 340);
+}
+
+/**
  * A point on the screen box (pixels from its top-left) to the board's own
  * pixels. Turned 90 degrees clockwise, the board's top edge runs down the
  * box's right side: box (x, y) = (H - by, bx), so bx = y and by = H - x, where

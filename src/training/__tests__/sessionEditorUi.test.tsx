@@ -4,6 +4,7 @@ import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
+import { FEATURE_VIDEOS } from '@/config/featureVideos';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
@@ -539,6 +540,63 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Break removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
   });
 
+  /**
+   * r28 O7 (owner option A): "Poista" by "Jaa aika tasan" starts a delete mode - a red minus on every row's
+   * picture removes it at once (Undo in the toast); the minutes and the handle keep their room but are hidden;
+   * a row tap opens nothing; "Valmis" ends it, and so does the last removal.
+   * @critical
+   */
+  it('the delete mode: a minus on each row removes it with Undo; no steppers or opening; Done and the last row end it', () => {
+    const blocks = [
+      { id: 'd1', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Rondo' },
+      { id: 'b', type: 'activity' as const, phase: 'break' as const, minutes: 5, drillId: null, title: 'Tauko' },
+      { id: 'd2', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Peli' },
+    ];
+    renderEditor(blank({ blocks }), false);
+    const actions = screen.getByTestId('session-list-actions');
+    expect(actions).toHaveTextContent('Split the time evenly·Remove');
+    expect(actions.className).toContain('justify-center');
+    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId('session-delete-mode'));
+    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Done');
+    expect(screen.getByTestId('session-delete-mode')).toHaveAttribute('aria-pressed', 'true');
+    const minus = screen.getAllByTestId('block-delete');
+    expect(minus).toHaveLength(3);
+    expect(minus[0]).toHaveAccessibleName('Remove Rondo from the practice');
+    expect(minus[1]).toHaveAccessibleName('Remove Tauko from the practice');
+    // The steppers and handles keep their room (the row's width) but are out of sight and reach.
+    for (const c of screen.getAllByTestId('block-controls')) {
+      expect(c.className).toContain('invisible');
+      expect(c).toHaveAttribute('aria-hidden', 'true');
+    }
+    // A row tap opens nothing in the mode.
+    expect(screen.queryByTestId('block-edit')).not.toBeInTheDocument();
+
+    fireEvent.click(minus[0]);
+    expect(screen.getAllByTestId('session-block')).toHaveLength(2);
+    expect(mockShowToast).toHaveBeenCalledWith('Drill removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+    const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
+    act(() => action.onClick());
+    expect(screen.getAllByTestId('session-block')).toHaveLength(3);
+    expect(screen.getAllByTestId('block-name')[0]).toHaveTextContent('Rondo');
+
+    fireEvent.click(screen.getByTestId('session-delete-mode'));
+    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Remove');
+    expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
+
+    // The last removal ends the mode (and the link goes with the rows).
+    fireEvent.click(screen.getByTestId('session-delete-mode'));
+    for (let n = 3; n > 0; n--) fireEvent.click(screen.getAllByTestId('block-delete')[0]);
+    expect(screen.queryByTestId('session-block')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-delete-mode')).not.toBeInTheDocument();
+    act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
+    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Remove');
+  });
+
   /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title. r25: the ⋯ menu keeps only the rare "delete". */
   it('has a back arrow before the title, and a ⋯ menu with only the delete, which explains itself', () => {
     const blocks = [10, 15].map((m, i) => ({ id: `a${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
@@ -997,6 +1055,8 @@ describe('TrainingHomePanel', () => {
 
     it('its primary is "New session from a theme" (the theme sheet)', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
+      // r28 O5: its own short label (one line on a phone), not the theme sheet's long title.
+      expect(screen.getByTestId('training-intro-theme')).toHaveTextContent(/^Start from a theme$/);
       fireEvent.click(screen.getByTestId('training-intro-theme'));
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
@@ -1249,6 +1309,32 @@ describe('TrainingHomePanel', () => {
     expect(chips).toHaveLength(1);
     expect(chips[0]).toHaveTextContent('2/4');
     expect(chips[0]).toHaveAccessibleName('2 of 4 here');
+  });
+
+  /** r28 O2 (owner option A): the Treenit video as a quiet link; the empty card carries it, else the list's end. */
+  describe('the Treenit video link', () => {
+    it('empty: under the plan button, not again at the end of the list', () => {
+      window.localStorage.setItem('matchops.training.introDismissed', '1');
+      render(<TrainingHomePanel t={t} />);
+      const link = within(screen.getByTestId('sessions-empty')).getByTestId('sessions-empty-video');
+      // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
+      expect(link).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveTextContent(`Watch the video (${FEATURE_VIDEOS.treenit.fi.length})`);
+      expect(screen.queryByTestId('training-video')).not.toBeInTheDocument();
+    });
+
+    it('with practices: one link at the end of the list, after the settings card', () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 2);
+      mockSessions = [session({ id: 'up', date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })];
+      render(<TrainingHomePanel t={t} />);
+      const link = screen.getByTestId('training-video');
+      expect(link).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
+      expect(link).toHaveTextContent(`Watch the Training video (${FEATURE_VIDEOS.treenit.fi.length})`);
+      expect(screen.getByTestId('training-settings-row').compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId('sessions-empty-video')).not.toBeInTheDocument();
+    });
   });
 
   it('empty: explains sessions; New session opens the editor, for the whole age group', async () => {
@@ -1692,14 +1778,29 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
   });
 
-  /** r25: "Jaa aika tasan" sits by the total, and only while the total differs from the length. */
-  it('the even split shows by the total only when the total differs from the length', () => {
+  /**
+   * r25: "Jaa aika tasan" sits by the total. r28 O6 (owner): always while a split is possible, centred -
+   * also when the total already matches the length (25/20/20/25 = 90/90).
+   */
+  it('the even split stays by the total, centred, also when the total matches the length; Undo still works', () => {
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
     const split = screen.getByTestId('session-split');
     expect(split).toHaveTextContent('Split the time evenly');
+    expect(split.className).toContain('self-center');
     fireEvent.click(split);
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
-    expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-split')).toBeInTheDocument();
+    cleanup();
+    const four = [25, 20, 20, 25].map((m, i) => ({ id: `b${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
+    renderEditor(blank({ durationMinutes: 90, blocks: four }), false);
+    expect(heading()).toHaveTextContent('90 / 90 min');
+    expect(heading()).toHaveAttribute('data-balanced', 'true');
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(heading()).toHaveTextContent('90 / 90 min');
+    expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+    const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
+    act(() => action.onClick());
+    expect(heading()).toHaveTextContent('90 / 90 min');
   });
 
   /** r25: two practices at the same date and time are allowed; the date row says so, quietly, and saving works. */
@@ -2173,6 +2274,19 @@ describe('Treenit: the device back, one step at a time', () => {
     });
   };
   const drillBlock = { id: 'b1', type: 'activity' as const, phase: 'main' as const, minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' };
+
+  /** r28 O7 @critical: in the delete mode the first back ends the mode, the editor stays. */
+  it('session editor: back in the delete mode ends the mode first', async () => {
+    const { onClose } = renderEditor(blank({ blocks: [drillBlock, { ...drillBlock, id: 'b2', title: 'Peli' }] }), false);
+    fireEvent.click(screen.getByTestId('session-delete-mode'));
+    expect(screen.getAllByTestId('block-delete')).toHaveLength(2);
+    await deviceBack();
+    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(onClose).toHaveBeenCalled();
+  });
 
   /** @critical back with unsaved changes asks; back on the question keeps editing. */
   it('session editor: back with changes asks first; back on the question keeps editing; a clean editor closes', async () => {

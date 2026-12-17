@@ -922,7 +922,7 @@ describe('Translation File Validation', () => {
       // +termsOfService.agreement.age / description.finland / intellectualProperty.userContent /
       // entireAgreement.language / dataProcessing.items.transfers;
       // -privacyPolicy.dataWeCollect.errorReportingItems.performance (no performance traces). 5288.
-      expect(enKeys.length).toBe(5288);
+      expect(enKeys.length).toBe(5302);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1228,7 +1228,7 @@ describe('Translation File Validation', () => {
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
       // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265; merged with master (Samsung notice +4): 5269; r25 (see EN above): 5278; r27 (see EN above): 5277; legal batch 2026-12-17 (see EN above): 5288.
-      expect(fiKeys.length).toBe(5288);
+      expect(fiKeys.length).toBe(5302);
     });
   });
 });

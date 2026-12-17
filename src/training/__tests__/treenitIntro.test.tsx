@@ -5,7 +5,8 @@
  */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import TreenitIntroSheet, { TREENIT_INTRO_CHECK_MS, TREENIT_VIDEO, useTreenitIntro } from '../TreenitIntroSheet';
+import TreenitIntroSheet, { TREENIT_INTRO_CHECK_MS, useTreenitIntro } from '../TreenitIntroSheet';
+import { FEATURE_VIDEOS } from '@/config/featureVideos';
 import {
   TREENIT_INTRO_KEY,
   markTreenitIntroSeen,
@@ -139,8 +140,8 @@ describe('the sheet', () => {
     expect(screen.getByTestId('treenit-intro-shots').querySelectorAll('img')).toHaveLength(3);
     const video = screen.getByTestId('treenit-intro-video');
     // The test i18n is English.
-    expect(video).toHaveAttribute('href', TREENIT_VIDEO.en.url);
+    expect(video).toHaveAttribute('href', FEATURE_VIDEOS.treenit.en.url);
     expect(video).toHaveAttribute('target', '_blank');
-    expect(video).toHaveTextContent(TREENIT_VIDEO.en.length);
+    expect(video).toHaveTextContent(FEATURE_VIDEOS.treenit.en.length);
   });
 });

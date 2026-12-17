@@ -229,6 +229,12 @@ export interface BlockCardProps {
    * harjoite is removed from its editor's "Poista treenistä"). Undo is in the practice's toast.
    */
   removing?: boolean;
+  /**
+   * The practice's delete mode (r28 O7, owner option A): a red minus on the row's picture removes the
+   * row at once (Undo in the toast); the minutes, the handle and the bin keep their room but are not
+   * shown, and a tap on the row opens nothing.
+   */
+  deleteMode?: boolean;
 }
 
 /** The title a unit shows in headings and button labels. */
@@ -337,6 +343,26 @@ function RemoveButton({ block, onRemove }: { block: TrainingBlock; onRemove: () 
   );
 }
 
+/** The delete mode's red minus, on the row's picture (r28 O7): 44 px to press, a 26 px disc to see. */
+function DeleteModeButton({ block, onRemove }: { block: TrainingBlock; onRemove: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={t('training.session.removeFromPracticeNamed', 'Remove {{name}} from the practice', { name: blockName(t, block) })}
+      className="absolute -left-2.5 -top-2.5 z-[1] grid h-11 w-11 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+      data-testid="block-delete"
+    >
+      <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-loss text-white shadow-[0_0_0_2px_var(--color-carbon,#0b1220),0_2px_6px_rgb(0_0_0/0.5)]" aria-hidden="true">
+        <svg viewBox="0 0 12 12" className="h-3 w-3">
+          <path d="M2.5 6h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
 /** A drop: the mark of a break (r5: blue = break). */
 export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
   return (
@@ -356,7 +382,11 @@ export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
  */
 function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const { t } = useTranslation();
-  const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint } = props;
+  const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint, deleteMode } = props;
+  const deleteButton = deleteMode ? <DeleteModeButton block={block} onRemove={onRemove} /> : null;
+  // In the delete mode the minutes, the handle and the bin keep their room (the row does not change
+  // width) but are hidden from sight, touch and assistive tech.
+  const hiddenInDelete = deleteMode ? 'invisible' : '';
   const name = blockName(t, block);
   const isBreak = block.phase === 'break';
   const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
@@ -374,12 +404,18 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const body = (
     <>
       {isBreak ? (
-        <span className="flex h-12 w-16 flex-shrink-0 items-center justify-center text-sky-300" aria-hidden="true">
+        <span className="relative flex h-12 w-16 flex-shrink-0 items-center justify-center text-sky-300">
           <DropIcon />
+          {deleteButton}
         </span>
-      ) : noDrill ? null : (
+      ) : noDrill ? (
+        deleteButton && <span className="relative h-6 w-6 flex-shrink-0">{deleteButton}</span>
+      ) : (
         // No picture: the navy no-picture tile with the part's glyph (the name is beside it).
-        <Thumb diagram={block.diagram} size="w-16" kind={block.phase} />
+        <span className="relative flex-shrink-0">
+          <Thumb diagram={block.diagram} size="w-16" kind={block.phase} />
+          {deleteButton}
+        </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {caption && (
@@ -416,7 +452,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
     >
       {isBreak && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-sky-400" />}
       <div className="flex items-center gap-2">
-        {onOpen ? (
+        {onOpen && !deleteMode ? (
           <button
             type="button"
             onClick={onOpen}
@@ -429,17 +465,19 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         ) : (
           <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">{body}</div>
         )}
-        {removing && <RemoveButton block={block} onRemove={onRemove} />}
-        <Stepper
-          value={block.minutes}
-          onChange={(n) => onChange({ ...block, minutes: n })}
-          label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
-          testId="block-minutes"
-          compact
-        />
-        {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
-            full height (the gap before it and the row's edge), so it is easy to hit. */}
-        <ReorderControls {...props} size="h-12 w-8" hitArea />
+        <div className={`contents ${hiddenInDelete}`} aria-hidden={deleteMode || undefined} inert={deleteMode || undefined} data-testid="block-controls">
+          {removing && <RemoveButton block={block} onRemove={onRemove} />}
+          <Stepper
+            value={block.minutes}
+            onChange={(n) => onChange({ ...block, minutes: n })}
+            label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
+            testId="block-minutes"
+            compact
+          />
+          {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
+              full height (the gap before it and the row's edge), so it is easy to hit. */}
+          <ReorderControls {...props} size="h-12 w-8" hitArea />
+        </div>
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}

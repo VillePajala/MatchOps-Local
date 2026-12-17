@@ -7,6 +7,7 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { isSafeToApplyUpdate } from '@/components/ServiceWorkerRegistration';
+import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import { markTreenitIntroSeen, readTreenitIntro, subscribeTreenitIntro } from './treenitIntro';
 
@@ -40,12 +41,6 @@ export function useTreenitIntro(enabled: boolean): { open: boolean; answer: () =
   return { open: open && state === 'due', answer };
 }
 
-/** The Treenit video on the MatchOps channel, per language (length checked 2026-12-17: FI 1:45, EN 1:46). */
-export const TREENIT_VIDEO: Record<'fi' | 'en', { url: string; length: string }> = {
-  fi: { url: 'https://www.youtube.com/watch?v=K02E4n9qhdU', length: '1:45' },
-  en: { url: 'https://www.youtube.com/watch?v=lx3NWjKW8g4', length: '1:46' },
-};
-
 /** The picture strip: real app screenshots (optimised, public/images/treenit-intro). */
 const SHOTS = ['library', 'draw', 'run'] as const;
 
@@ -57,17 +52,17 @@ const NUM =
  * a bottom sheet on Home for existing coaches, once per device (treenitIntro.ts
  * decides who and when). "Avaa Treenit" goes to the Treenit tab, where "Näin
  * aloitat" continues; "Myöhemmin", X, a tap outside, Escape and the phone's back
- * put it away for good. "Katso video" opens the Treenit video in a new tab.
+ * put it away for good. "Katso video" opens the Treenit video in a new tab
+ * (the link is in src/config/featureVideos.ts).
  */
 export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => void; onLater: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const titleId = useId();
   useEscapeToClose(true, onLater);
   useModalHardwareBack(true, () => {
     onLater();
     return false;
   });
-  const video = TREENIT_VIDEO[i18n?.language?.startsWith('en') ? 'en' : 'fi'];
   const points = [
     { title: t('treenitIntro.point1Title', 'Ready-made drills'), body: t('treenitIntro.point1Body', 'Pick from 45 drills, copy and edit.') },
     { title: t('treenitIntro.point2Title', 'Your own drills'), body: t('treenitIntro.point2Body', 'Draw players, equipment and passes step by step.') },
@@ -155,20 +150,11 @@ export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => v
             </button>
           </div>
           <div className="mt-3.5 flex justify-center">
-            <a
-              href={video.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-[14px] font-medium text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="treenit-intro-video"
-            >
-              <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)]">
-                <svg width="10" height="10" viewBox="0 0 10 10">
-                  <path d="M2 1l7 4-7 4z" fill="currentColor" />
-                </svg>
-              </span>
-              {t('treenitIntro.video', 'Watch the video ({{length}})', { length: video.length })}
-            </a>
+            <FeatureVideoLink
+              id="treenit"
+              text={(length) => t('treenitIntro.video', 'Watch the video ({{length}})', { length })}
+              testId="treenit-intro-video"
+            />
           </div>
         </div>
       </div>
