@@ -11,9 +11,11 @@ import { defineConfig, devices } from '@playwright/test';
  * - Data: the fictional fixture tests/visual/fixtures/visual-backup.json,
  *   restored through the app's own restore path by the `setup` project.
  * - Reference images are rendered in the official Playwright Docker image (the
- *   same one the CI job runs in), so fonts and anti-aliasing match. Keep the
- *   image tag in package.json (test:visual:docker) and ci.yml equal to the
- *   installed @playwright/test version.
+ *   same one the CI job runs in, via scripts/visual-docker.sh), so fonts and
+ *   anti-aliasing match. The image tag follows the installed @playwright/test
+ *   version automatically.
+ * - No retries (CLAUDE.md: fix flaky tests at the source): a screenshot that
+ *   only passes on a second try is a real problem to fix, not to hide.
  */
 const port = Number(process.env.VISUAL_PORT || 3100);
 
@@ -32,7 +34,7 @@ export default defineConfig({
   outputDir: './test-results/visual',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,
   workers: process.env.CI ? 2 : undefined,
   timeout: 60_000,
   reporter: process.env.CI

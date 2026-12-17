@@ -35,17 +35,21 @@ import {
 } from './support/layout';
 
 /**
- * KNOWN issues this suite found on master when it was added (2026-12-17). Each
- * is exempt from the text check until fixed; delete the entry with the fix.
- * - Asetukset -> Näkymä: "Kevennetty näkymä" wraps to 2 lines at 360 px.
- * - Home tab bar, EN at 360 px: "Competitions" is cut to "Competit...".
+ * KNOWN issues this suite found on master when it was added (2026-12-17), each
+ * exempt from the text check ONLY on the screen size where it happens (exact
+ * label match). Delete the entry in the PR that fixes it.
  */
-const KNOWN_TEXT_OVERFLOW = ['Kevennetty näkymä', 'Competitions'] as const;
+const KNOWN_TEXT_OVERFLOW: ReadonlyArray<{ text: string; project: string; what: string }> = [
+  { text: 'Kevennetty näkymä', project: 'phone-360', what: 'Asetukset -> Näkymä: wraps to 2 lines' },
+  { text: 'Competitions', project: 'phone-360', what: 'Home tab bar (EN): cut to "Competit..."' },
+];
 
 /** The checks every screen gets. */
 async function expectCleanLayout(page: Page): Promise<void> {
+  const project = test.info().project.name;
+  const allow = KNOWN_TEXT_OVERFLOW.filter((k) => k.project === project).map((k) => k.text);
   await expectNoHorizontalOverflow(page);
-  await expectNoTextOverflow(labelledControls(page), { allow: KNOWN_TEXT_OVERFLOW });
+  await expectNoTextOverflow(labelledControls(page), { allow });
 }
 
 test.describe('first launch', () => {

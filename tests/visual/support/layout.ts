@@ -131,8 +131,9 @@ export interface TextOverflowOptions {
   /** Most lines one text run may take (default 1: a button label never wraps). */
   maxLines?: number;
   /**
-   * Texts exempt from the check. Only for KNOWN issues with a note where they
-   * are passed (what, when found, remove when fixed): an exemption is a debt.
+   * Exact texts (a whole label) exempt from the check. Only for KNOWN issues,
+   * with a note where they are passed (what, when found, remove when fixed):
+   * an exemption is a debt. Exact match, so it never excuses other labels.
    */
   allow?: readonly string[];
 }
@@ -162,7 +163,7 @@ export async function expectNoTextOverflow(elements: Locator, options: TextOverf
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const text = (node.textContent ?? '').trim();
-        if (!text || allow.some((a) => text.includes(a))) continue;
+        if (!text || allow.includes(text)) continue;
         // Screen-reader-only text (a 1 px clipped box) is not on screen.
         const host = node.parentElement;
         if (host && (host.clientWidth < 2 || host.clientHeight < 2) && getComputedStyle(host).overflow !== 'visible') continue;
@@ -178,7 +179,7 @@ export async function expectNoTextOverflow(elements: Locator, options: TextOverf
       for (const n of [el, ...Array.from(el.querySelectorAll('*'))]) {
         if (!(n.textContent ?? '').trim()) continue;
         if (n.clientWidth < 2 || n.clientHeight < 2) continue; // screen-reader-only
-        if (allow.some((a) => (n.textContent ?? '').includes(a))) continue;
+        if (allow.includes((n.textContent ?? '').trim())) continue;
         const style = getComputedStyle(n);
         if (style.overflowX === 'visible' && style.textOverflow !== 'ellipsis') continue;
         if (n.scrollWidth > n.clientWidth + 1) {
@@ -203,38 +204,38 @@ export async function colorFraction(target: Page | Locator, range: ColorRange): 
   const scratch = await page.context().newPage();
   try {
     return await scratch.evaluate(
-    async ({ b64, range }) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await img.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('no 2d context');
-      ctx.drawImage(img, 0, 0);
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let hits = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i] / 255;
-        const g = data[i + 1] / 255;
-        const b = data[i + 2] / 255;
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        const l = (max + min) / 2;
-        const d = max - min;
-        if (d === 0) continue; // grey: no hue
-        const sat = d / (1 - Math.abs(2 * l - 1));
-        let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-        h = (h * 60 + 360) % 360;
-        if (
-          h >= range.hue[0] && h <= range.hue[1] &&
-          sat >= range.saturation[0] && sat <= range.saturation[1] &&
-          l >= range.lightness[0] && l <= range.lightness[1]
-        ) hits++;
-      }
-      return hits / (data.length / 4);
-    },
+      async ({ b64, range }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('no 2d context');
+        ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let hits = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i] / 255;
+          const g = data[i + 1] / 255;
+          const b = data[i + 2] / 255;
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const l = (max + min) / 2;
+          const d = max - min;
+          if (d === 0) continue; // grey: no hue
+          const sat = d / (1 - Math.abs(2 * l - 1));
+          let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+          h = (h * 60 + 360) % 360;
+          if (
+            h >= range.hue[0] && h <= range.hue[1] &&
+            sat >= range.saturation[0] && sat <= range.saturation[1] &&
+            l >= range.lightness[0] && l <= range.lightness[1]
+          ) hits++;
+        }
+        return hits / (data.length / 4);
+      },
       { b64: png.toString('base64'), range },
     );
   } finally {

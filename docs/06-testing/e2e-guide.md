@@ -75,7 +75,9 @@ Look at every changed image before committing it (the PR diff shows them side by
 
 **Add a screen.** In `tests/visual/screens.visual.ts`: navigate there (helpers in `support/app.ts`), call `expectCleanLayout(page)` plus `expectNoVerticalScroll` for one-screen views (and `expectNoColor(…, GRASS_GREEN)` for futsal), then `await expect(page).toHaveScreenshot('<name>.png')`, and run `npm run test:visual:update` to create its reference images. If the screen needs data the fixture lacks, add it to `tests/visual/fixtures/build-fixture.mjs` and regenerate (`node tests/visual/fixtures/build-fixture.mjs`). Names in the fixture are invented; never use real players. The TODO list at the top of `screens.visual.ts` names the Treenit screens to add when they land on master.
 
-**Known issues.** Real findings the suite made on master are exempted in `KNOWN_TEXT_OVERFLOW` (`screens.visual.ts`) until fixed. Remove the entry in the PR that fixes the layout.
+**Known issues.** Real findings the suite made on master are exempted in `KNOWN_TEXT_OVERFLOW` (`screens.visual.ts`) until fixed, each for one exact label on one screen size. Remove the entry in the PR that fixes the layout.
+
+**Limits.** Screens render at 1x pixel density (small images); layout is in CSS pixels, so this catches layout bugs, not 2x/3x rendering detail. No retries: a screenshot that differs between runs is fixed at the source. On a Linux host the script mounts the host's `node_modules`; on macOS/Windows it installs a Linux copy in a Docker volume (the first run is slower).
 
 **Status.** Report-only: the job is not in `all-checks`' needs, so it shows red but does not block a merge. Making it binding = adding `visual` to that list.
 

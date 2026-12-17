@@ -15,16 +15,32 @@ cd "$(dirname "$0")/.."
 PW_VERSION=$(node -p "require('@playwright/test/package.json').version")
 IMAGE="mcr.microsoft.com/playwright:v${PW_VERSION}-noble"
 
+# node_modules: on a Linux host (CI, WSL) the host's own install is mounted
+# as-is (same platform, no reinstall) and the container runs as the host user,
+# so files it writes (.next, reports) stay the user's. On macOS/Windows the
+# host's native binaries (Next's SWC, sharp) would not run in the Linux
+# container: a Docker volume holds a Linux install made inside the container
+# (as root; Docker Desktop maps bind-mount ownership back to the user).
+if [ "$(uname -s)" = "Linux" ]; then
+  RUN_ARGS=(-u "$(id -u):$(id -g)")
+  INSTALL='true'
+else
+  RUN_ARGS=(-v matchops-visual-node-modules:/work/node_modules)
+  INSTALL='npm ci --no-audit --no-fund'
+fi
+
 # Local mode only, nothing reported anywhere: an .env.local on a dev machine
 # must not turn this into a cloud build, a Sentry-reporting build or a source-map
 # upload. Variables set (even empty) in the process win over .env files.
 docker run --rm --ipc=host \
   -v "$PWD":/work -w /work \
-  -u "$(id -u):$(id -g)" -e HOME=/tmp \
+  "${RUN_ARGS[@]}" -e HOME=/tmp \
   -e CI="${CI:-}" \
   -e NEXT_PUBLIC_SUPABASE_URL= -e NEXT_PUBLIC_SUPABASE_ANON_KEY= \
   -e NEXT_PUBLIC_SENTRY_DSN= -e SENTRY_AUTH_TOKEN= \
+  -e INSTALL="$INSTALL" \
   "$IMAGE" \
   bash -c 'set -e
+    $INSTALL
     npm run build
     npx playwright test -c playwright.visual.config.ts "$@"' visual "$@"
