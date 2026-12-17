@@ -493,6 +493,7 @@ Business activities, tracked so the strategy is visible alongside the product wo
 The steps, in order:
 
 1. **Visual regression + layout checks in CI.** *IN PROGRESS (2026-12-17): PR `ci/visual-checks` adds the `visual` CI job, report-only at first; how it works: `docs/06-testing/e2e-guide.md`, "Visual regression and layout checks". The Treenit screens (run view, break view, drill form, Harjoitteet, futsal editor) are added when the stack lands on master (TODO list in `tests/visual/screens.visual.ts`).*
+   - [ ] **Fix the 2 layout issues the suite found on master** (exempted in `KNOWN_TEXT_OVERFLOW`, `tests/visual/screens.visual.ts`; delete each entry in the fixing PR): Asetukset → Näkymä "Kevennetty näkymä" wraps to 2 lines at 360 px; the Home tab bar in EN cuts "Competitions" to "Competit…" at 360 px.
    - Playwright shoots the key screens at 360×740 and 412×915 (FI, plus one EN pass) and diffs them against approved reference images.
    - Hard checks run too: no vertical scroll on one-screen views (the run view, the break view), no horizontal overflow, no text overflowing buttons, futsal screens show no grass colour.
    - Reference images are updated deliberately in the PR when a change is intended.
