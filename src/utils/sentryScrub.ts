@@ -23,8 +23,21 @@ export const AUTH_URL_PATTERNS = [
   'type=magiclink',
 ];
 
-/** Query params redacted from any URL. */
-export const SENSITIVE_QUERY_PARAMS = ['access_token', 'refresh_token', 'token', 'email', 'code', 'api_key', 'key'];
+/**
+ * Query params redacted from any URL. `user_id` (legal review P6, 2026-12):
+ * PostgREST reads carry the account id as `?user_id=eq.<uuid>`, which would
+ * link an error report to the account.
+ */
+export const SENSITIVE_QUERY_PARAMS = [
+  'access_token', 'refresh_token', 'token', 'email', 'code', 'api_key', 'key', 'user_id',
+];
+
+/**
+ * UUID-shaped ids anywhere in a string: the account id (auth.users) and other
+ * row ids in REST paths, filters (`or=(user_id.eq.<uuid>)`) and messages.
+ * A report must not carry the account's id (privacy policy, legal review P6).
+ */
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 
 /** Hosts of user-connected AI providers (Kirjuri). Grows with the provider field. */
 export const AI_PROVIDER_HOSTS = ['api.openai.com'];
@@ -41,6 +54,8 @@ const SECRET_PATTERNS: RegExp[] = [
   // Email addresses (privacy 2026-11): an account or staff email must never
   // ride along in a message, an error or a breadcrumb.
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+  // Account and row ids (legal review P6).
+  UUID_PATTERN,
 ];
 
 /**
@@ -53,7 +68,10 @@ const QUOTED_TEXT_PATTERN = /"[^"\n]{1,200}"|“[^”\n]{1,200}”|„[^”“\n
 
 const MAX_DEPTH = 6;
 
-/** Redact sensitive query params and token-bearing hash fragments. */
+/**
+ * Redact sensitive query params, token-bearing hash fragments and every
+ * UUID-shaped id (in the path, the query or the hash).
+ */
 export function scrubUrl(url: string): string {
   try {
     const parsed = new URL(url, 'https://placeholder.local');
@@ -65,11 +83,23 @@ export function scrubUrl(url: string): string {
     if (parsed.hash && AUTH_URL_PATTERNS.some((p) => parsed.hash.includes(p))) {
       parsed.hash = '#[REDACTED]';
     }
-    return parsed.toString().replace('https://placeholder.local', '');
+    return parsed.toString().replace('https://placeholder.local', '').replace(UUID_PATTERN, '[REDACTED]');
   } catch {
-    // Not a URL - return as-is.
-    return url;
+    // Not a URL: still never let an id through.
+    return url.replace(UUID_PATTERN, '[REDACTED]');
   }
+}
+
+/**
+ * A URL reported by the browser (CSP reports: document-uri, blocked-uri,
+ * source-file). Those fields can also hold keywords such as `inline`, `eval`
+ * or a bare scheme (`data`, `blob:`), which must pass through unchanged -
+ * `scrubUrl` would resolve them against its placeholder base.
+ */
+export function scrubReportedUrl(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith('/')) return scrubUrl(value);
+  return value.replace(UUID_PATTERN, '[REDACTED]');
 }
 
 /** Hostname match, not substring - `api.openai.com.evil.example` must not count. */

@@ -482,11 +482,11 @@
   },
   "privacyPolicy": {
     "title": "MatchOpsin tietosuojakäytäntö",
-    "version": "Käytännön versio: 2026-11",
+    "version": "Käytännön versio: 2026-12",
     "lastUpdated": "Päivitetty: 17.12.2026",
     "dataController": {
       "title": "Rekisterinpitäjä",
-      "content": "MatchOpsin kehittää ja ylläpitää Ville Pajala, Suomi. Olemme rekisterinpitäjä tilisi tiedoille (sähköpostiosoite, asetukset, suostumustiedot) sekä alla kuvatuille virheraporteille ja käyttötilastoille. Muista henkilöistä (pelaajat, henkilöstö) syötettyjen henkilötietojen rekisterinpitäjä on sovellusta käyttävä valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja me olemme henkilötietojen käsittelijä (ks. käyttöehtojen kohta Henkilötietojen käsittely)."
+      "content": "MatchOpsin tarjoaa {{provider}}. Olemme rekisterinpitäjä tilisi tiedoille (sähköpostiosoite, asetukset, suostumustiedot) sekä alla kuvatuille virheraporteille ja käyttötilastoille. Muista henkilöistä (pelaajat, henkilöstö) syötettyjen henkilötietojen rekisterinpitäjä on sovellusta käyttävä valmentaja – tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa – ja me olemme henkilötietojen käsittelijä (ks. käyttöehtojen kohta Henkilötietojen käsittely)."
     },
     "overview": {
       "title": "Yleiskatsaus",
@@ -502,11 +502,13 @@
         "settings": "Asetukset ja mieltymykset",
         "seasonData": "Sarja- ja turnaustiedot",
         "personnelInfo": "Henkilöstötiedot (nimet, roolit, yhteystiedot jos valitset syöttää ne)",
-        "training": "Harjoitustapahtumat ja harjoitteet (aikataulu, kuvat, painopisteet) sekä, jos otat sen käyttöön, harjoitustapahtumien läsnäolo (paikalla / poissa)"
+        "training": "Harjoitustapahtumat ja harjoitteet (aikataulu, kuvat, painopisteet) sekä, jos otat sen käyttöön, harjoitustapahtumien läsnäolo (paikalla / poissa)",
+        "assessments": "Pelaajien arviot otteluiden jälkeen (arvosanat ja lyhyt muistiinpano). Ominaisuus ei ole tällä hetkellä käytössä; aiemmin tallennetut arviot säilyvät, kunnes poistat ottelun tai tilisi."
       },
       "localDataNote": "Tämä laitteella oleva kopio on laitteesi suojaama, eikä se ole suoraan meidän käytettävissämme. Synkronoitu kopio tallennetaan yksityiselle pilvitilillesi (katso Pilvisynkronointi alla).",
       "noAccountTitle": "Tilit",
       "noAccountContent": "Sovelluksen käyttö edellyttää tilin luomista ja kirjautumista. Sähköpostiosoitteen antaminen tilin luomiseksi on välttämätöntä sovelluksen ja sen pilvisynkronoinnin tarjoamiseksi, eikä palvelua voida tarjota ilman sitä. Kaikki muut syöttämäsi henkilötiedot (pelaajat, henkilöstö, ottelutiedot) annat oman harkintasi mukaan.",
+      "localModeContent": "Jos aloitit sovelluksen käytön ennen kuin tili tuli pakolliseksi ja käytät sitä yhä ilman tiliä, tietosi ovat vain tällä laitteella. Emme näe niitä, eikä niitä varmuuskopioida pilveen. Virheraportit (Sentry) ja paikkahaku (Photon) toimivat silti tässä kuvatulla tavalla.",
       "cloudDataTitle": "Pilvisynkronointi",
       "cloudDataIntro": "Tietosi tallennetaan turvallisille pilvipalvelimillemme:",
       "cloudDataItems": {
@@ -514,33 +516,32 @@
         "encryption": "Salataan siirron aikana (HTTPS/TLS) ja tallennettuna palvelimella",
         "rowLevelSecurity": "Suojattu rivitason suojauksella: sovelluksen kautta jokainen tili pääsee vain omiin tietoihinsa",
         "multiDevice": "Synkronoitu laitteidesi välillä",
-        "dataOwnership": "Säilytetään täydessä omistuksessasi"
+        "dataOwnership": "Sinä päätät tiedoistasi: voit tallentaa ne itsellesi ja poistaa ne milloin tahansa"
       },
       "cloudDataNote": "Pilvitiedot tallennetaan EU:ssa sijaitseviin datakeskuksiin (Tukholma, Ruotsi). Voit poistaa pilvitietosi tai koko tilisi milloin tahansa kohdassa Asetukset → Tiedot.",
       "dataRetentionTitle": "Tietojen säilytys",
-      "dataRetentionContent": "Pilvitietosi säilytetään niin kauan kuin tilisi on olemassa. Kun poistat pilvitietosi tai tilisi (Asetukset → Tiedot), ne poistetaan käytössä olevasta tietokannasta heti; mahdollinen kopio salatuissa yöllisissä tietokantavarmuuskopioissamme (säilytetään EU:ssa Cloudflare R2:ssa) poistuu, kun varmuuskopio vanhenee (enintään 30 päivää). Tilin poistaminen poistaa myös suostumustietosi. Jos tiliä ei käytetä pitkään aikaan, voimme poistaa sen pilvitiedot ilmoitettuamme siitä ensin. Laitteellasi olevat tiedot säilyvät siellä, kunnes poistat ne tai tyhjennät sovelluksen tallennustilan. Sentry poistaa virheraportit automaattisesti viimeistään 90 päivän kuluttua. Pelkkien pilvitietojen poistaminen säilyttää tilisi ominaisuuksien ja sisältöjen käyttöoikeustiedot (ks. Lisäominaisuuksien ja -sisältöjen käyttöoikeus); ne poistetaan tilisi mukana.",
+      "dataRetentionContent": "Pilvitietosi säilytetään niin kauan kuin tilisi on olemassa. Kun poistat pilvitietosi tai tilisi (Asetukset → Tiedot), ne poistetaan käytössä olevasta tietokannasta heti; mahdollinen kopio salatuissa yöllisissä tietokantavarmuuskopioissamme (säilytetään EU:ssa Cloudflare R2:ssa) poistuu, kun varmuuskopio vanhenee (enintään 30 päivää). Tilin poistaminen poistaa myös suostumustietosi. Jos tiliin ei ole kirjauduttu 24 kuukauteen, voimme poistaa sen. Lähetämme ensin viestin tilin sähköpostiosoitteeseen ja poistamme tilin aikaisintaan 30 päivän kuluttua. Laitteellasi olevat tiedot säilyvät siellä, kunnes poistat ne tai tyhjennät sovelluksen tallennustilan. Sentry poistaa virheraportit automaattisesti viimeistään 90 päivän kuluttua. Pelkkien pilvitietojen poistaminen säilyttää tilisi, suostumustietosi ja ominaisuuksien käyttöoikeudet (ks. Lisäominaisuuksien ja -sisältöjen käyttöoikeus); ne poistetaan tilisi mukana.",
       "operatorAccess": "Kuka näkee tietosi: sinä. Ylläpitäjänä meillä on teknisesti pääkäyttäjän pääsy tietokantaan, mutta emme katso sisältöäsi. Käsittelemme sitä vain, kun pyydät (esimerkiksi ilmoittamasi ongelman selvittämiseksi) tai kun laki sitä edellyttää."
     },
     "legalBasis": {
       "title": "Tietojenkäsittelyn oikeusperuste (GDPR 6 art.)",
       "intro": "Käsittelemme henkilötietoja seuraavilla oikeusperusteilla:",
-      "contract": "Sopimus (6(1)(b) art.): tilaamasi palvelun tarjoaminen - tilisi ja sähköpostiosoitteesi, tietojesi tallennus ja synkronointi sekä palvelun tarvitsemat tilisähköpostit (rekisteröitymisen vahvistus, salasanan palautus).",
+      "contract": "Sopimus (6(1)(b) art.): tilaamasi palvelun tarjoaminen – tilisi ja sähköpostiosoitteesi, tietojesi tallennus ja synkronointi sekä palvelun tarvitsemat tilisähköpostit (rekisteröitymisen vahvistus, salasanan palautus).",
       "consent": "Suostumus (6(1)(a) art.): vain markkinointiviesteihin (ks. Markkinointiviestit) ja oman tekoälypalvelusi yhdistämiseen (ks. Äänimuistiinpanot ja valinnainen tekoäly). Voit peruuttaa suostumuksen milloin tahansa; peruutus ei vaikuta aiempaan käsittelyyn.",
-      "legitimateInterest": "Oikeutettu etu (6(1)(f) art.): Sentryn virheraportit virheiden löytämiseksi ja korjaamiseksi sekä käyttöönoton aikaleimat uusien valmentajien käyttöönoton parantamiseksi - molemmat voi kytkeä pois kohdassa Asetukset → Tiedot → Virheraportit ja käyttötilastot. Myös tieto siitä, että olet hyväksynyt käyttöehdot ja tämän tietosuojakäytännön, säilytetään oikeutetun etumme perusteella, jotta voimme osoittaa sen (osoitusvelvollisuus, 5(2) art.). Mikään tästä ei sisällä profilointia tai seurantaa, emmekä tee sinusta automaattisia päätöksiä."
+      "legitimateInterest": "Oikeutettu etu (6(1)(f) art.): Sentryn virheraportit virheiden löytämiseksi ja korjaamiseksi sekä käyttöönoton aikaleimat uusien valmentajien käyttöönoton parantamiseksi – molemmat voi kytkeä pois kohdassa Asetukset → Tiedot → Virheraportit ja käyttötilastot. Myös tieto siitä, että olet hyväksynyt käyttöehdot ja tämän tietosuojakäytännön, säilytetään oikeutetun etumme perusteella, jotta voimme osoittaa sen (osoitusvelvollisuus, 5(2) art.). Mikään tästä ei sisällä profilointia tai seurantaa, emmekä tee sinusta automaattisia päätöksiä."
     },
     "dataWeCollect": {
       "title": "Tiedot, joita saatamme kerätä",
       "errorReportingTitle": "Virheraportit ja käyttötilastot",
-      "errorReportingIntro": "Ellet kytke sitä pois, Sentry vastaanottaa sovelluksesta seuraavat tiedot:",
+      "errorReportingIntro": "Ellet kytke virheraportteja pois, Sentry vastaanottaa sovelluksesta seuraavat tiedot:",
       "errorReportingItems": {
         "errorType": "Virheen sattuessa: virhetyyppi ja pinojälki",
         "deviceType": "Laitetyyppi, selain ja käyttöjärjestelmän versio",
         "appVersion": "Sovelluksen versio",
         "sessionInfo": "Pseudonyymi istuntotunniste, jota ei yhdistetä tiliisi tai sähköpostiosoitteeseesi",
-        "replay": "Virheen sattuessa: tallenne näytöstä virhettä edeltäviltä hetkiltä, jossa kaikki teksti ja kuvat on peitetty",
-        "performance": "Suorituskykymittaukset otoksesta sivulatauksia ja näkymävaihtoja (noin joka kymmenes): ajoitukset ja avattu sovelluksen osoite"
+        "replay": "Vain jos sallit sen erikseen tällä laitteella (Asetukset → Tiedot → Salli istuntotallenteet virhetilanteissa, oletuksena pois päältä): virheen sattuessa tallenne näytöstä virhettä edeltäviltä hetkiltä, jossa kaikki teksti ja kuvat on peitetty"
       },
-      "errorReportingNote": "Tiedot ovat pseudonyymejä, eivät anonyymejä. Käytämme niitä vain virheiden löytämiseen ja korjaamiseen sekä sovelluksen nopeuden ylläpitoon. Raportit on rakennettu jättämään pois pelitietosi ja pelaajatiedot: teksti ja kuvat peitetään tallenteissa, ja avaimet, kirjautumistiedot ja sähköpostiosoitteet poistetaan ennen lähetystä. Virheraportit käsittelee ja tallentaa Sentry EU:ssa (Saksa). Voit kytkeä tämän pois milloin tahansa kohdassa Asetukset → Tiedot → Virheraportit ja käyttötilastot; sen jälkeen laitteesi sovellus ei lähetä Sentrylle virheraportteja eikä käyttötilastoja. Palvelimemme raportoivat omat virheensä Sentrylle erikseen; nämä raportit eivät sisällä tilitietoja.",
+      "errorReportingNote": "Tiedot ovat pseudonyymejä, eivät anonyymejä. Käytämme niitä vain virheiden löytämiseen ja korjaamiseen. Raporteissa ei ole sähköpostiosoitettasi, tilisi tunnistetta eikä kirjoittamaasi tekstiä: avaimet, kirjautumistiedot, sähköpostiosoitteet ja tunnisteet poistetaan osoitteista ja viesteistä ennen lähetystä, ja istuntotallenteissa kaikki teksti ja kuvat peitetään. Sovellus ei lähetä suorituskykymittauksia. Virheraportit käsittelee ja tallentaa Sentry EU:ssa (Saksa). Virheraportit ovat oletuksena päällä. Voit kytkeä ne pois milloin tahansa kohdassa Asetukset → Tiedot → Virheraportit ja käyttötilastot; sen jälkeen laitteesi sovellus ei lähetä Sentrylle virheraportteja, istuntotallenteita eikä käyttötilastoja. Istuntotallenteet ovat oletuksena pois päältä, ja sallit ne laitekohtaisesti erillisellä valinnalla. Palvelimemme raportoivat omat virheensä Sentrylle erikseen; nämä raportit eivät sisällä tilitietoja.",
       "licenseValidationTitle": "Maksut",
       "licenseValidationContent": "Sovellus on maksuton. Emme käsittele maksuja emmekä maksu- tai lisenssitietoja.",
       "consentTrackingTitle": "Suostumustiedot",
@@ -560,7 +561,7 @@
         "phone": "Puhelinnumero (valinnainen)",
         "certifications": "Pätevyydet (valinnainen)"
       },
-      "personnelDataNote": "Nämä tiedot tallennetaan laitteellesi ja synkronoidaan pilvitilillesi EU:ssa (Tukholma, Ruotsi). Henkilöstön yhteystiedot (sähköposti, puhelin) ovat GDPR:n mukaisia henkilötietoja. Muista henkilöistä (kuten pelaajista ja henkilöstöstä) syöttämiesi henkilötietojen rekisterinpitäjä olet sinä - tai seura, jonka puolesta toimit - ja vastaat siitä, että tallentamiselle on oikeusperuste ja että asianomaisia informoidaan; me käsittelemme niitä vain puolestasi (ks. käyttöehtojen kohta Henkilötietojen käsittely).",
+      "personnelDataNote": "Nämä tiedot tallennetaan laitteellesi ja synkronoidaan pilvitilillesi EU:ssa (Tukholma, Ruotsi). Henkilöstön yhteystiedot (sähköposti, puhelin) ovat GDPR:n mukaisia henkilötietoja. Muista henkilöistä (kuten pelaajista ja henkilöstöstä) syöttämiesi henkilötietojen rekisterinpitäjä olet sinä – tai seura, jonka puolesta toimit – ja vastaat siitä, että tallentamiselle on oikeusperuste ja että asianomaisia informoidaan; me käsittelemme niitä vain puolestasi (ks. käyttöehtojen kohta Henkilötietojen käsittely).",
       "onboardingTitle": "Käyttöönoton eteneminen ja näkymä",
       "onboardingContent": "Ellet kytke sitä pois, tallennamme tilisi asetuksiin muutaman aikaleiman käyttöönoton etenemisestä (tili luotu, aloitusohjattu asetus valmis tai ohitettu, ensimmäinen suunnitelma nähty, ensimmäinen ja toinen ottelu viimeistelty, vaihto koko näkymään) sekä valitsemasi näkymän (Kevennetty näkymä tai Koko näkymä). Käytämme aikaleimoja vain uusien valmentajien käyttöönoton parantamiseen. Ne eivät sisällä pelitietojasi, niitä ei jaeta eikä myydä kenellekään, ja ne poistetaan tilisi mukana. Voit vastustaa käsittelyä kytkemällä pois kohdan Asetukset → Tiedot → Virheraportit ja käyttötilastot: sen jälkeen uusia aikaleimoja ei tallenneta. Näkymä on sovelluksen asetus ja säilyy aina. Samoin säilyvät aina näkymäilmoituksen merkinnät (näkymäilmoitus näytetty ja milloin sekä valintasi Älä näytä enää), koska ilman niitä ilmoitus toistuisi.",
       "featureAccessTitle": "Lisäominaisuuksien ja -sisältöjen käyttöoikeus",
@@ -570,22 +571,22 @@
       "title": "Mitä emme tee tiedoillasi",
       "items": {
         "gameContent": "Ottelusi, tulokset ja tilastot: tallennamme ne vain sovelluksen ja sen synkronoinnin tarjoamiseksi. Emme koskaan käytä, analysoi, jaa tai myy niitä.",
-        "location": "Laitteesi sijainti: sovellus ei koskaan lue sitä (ei GPS:ää). Tallentamasi paikat - ottelupaikat ja joukkueen lähtöpaikka osoitteineen ja karttamerkintöineen - tallennetaan osana tietojasi matka- ja lähtöaikojen näyttämiseksi. Paikkahaku lähettää kirjoittamasi tekstin Photonille, ja puuttuvan ottelupaikan osoitteen täydentäminen lähettää tallennetun karttamerkinnän koordinaatit (ks. Kolmannen osapuolen palvelut ja vastaanottajat).",
+        "location": "Laitteesi sijainti: sovellus ei koskaan lue sitä (ei GPS:ää). Tallentamasi paikat – ottelupaikat ja joukkueen lähtöpaikka osoitteineen ja karttamerkintöineen – tallennetaan osana tietojasi matka- ja lähtöaikojen näyttämiseksi. Paikkahaku lähettää kirjoittamasi tekstin Photonille, ja puuttuvan ottelupaikan osoitteen täydentäminen lähettää tallennetun karttamerkinnän koordinaatit (ks. Kolmannen osapuolen palvelut ja vastaanottajat).",
         "photos": "Valokuvat tai media: sovellus ei kerää niitä.",
         "deviceIds": "Seuranta tai mainonta: sovelluksessa ei ole mainoksia eikä mainonta- tai analytiikkaseurantaa, eikä se käytä laitetunnisteita niihin.",
-        "playerNames": "Pelaajien nimet, muistiinpanot ja muut henkilöitä koskevat tiedot: sama - tallennetaan vain synkronoinnin tarjoamiseksi, eikä niitä koskaan käytetä, analysoida, jaeta tai myydä."
+        "playerNames": "Pelaajien nimet, muistiinpanot ja muut henkilöitä koskevat tiedot: sama – tallennetaan vain synkronoinnin tarjoamiseksi, eikä niitä koskaan käytetä, analysoida, jaeta tai myydä."
       },
-      "personnelNote": "Huomautus: syöttämäsi henkilöstön yhteystiedot (sähköposti, puhelin) tallennetaan valintasi mukaan ja sinun hallinnassasi - ks. Henkilöstötiedot yllä."
+      "personnelNote": "Huomautus: syöttämäsi henkilöstön yhteystiedot (sähköposti, puhelin) tallennetaan valintasi mukaan ja sinun hallinnassasi – ks. Henkilöstötiedot yllä."
     },
     "thirdPartyServices": {
       "title": "Kolmannen osapuolen palvelut ja vastaanottajat",
-      "intro": "Supabase, Sentry, Resend, Vercel ja Cloudflare (salatut tietokantavarmuuskopiot, EU) ovat alikäsittelijöitämme, ja jokaisen kanssa on voimassa tietojenkäsittelysopimus. Tukisähköpostiin lähettämäsi viestit kulkevat Cloudflaren ja Googlen kautta (ks. Tukisähköposti alla). Google Play, Photon, palloliitto.fi ja yhdistämäsi tekoälypalvelu eivät ole alikäsittelijöitämme: ne vastaanottavat tietoja suoraan laitteeltasi vain käyttäessäsi niitä (Photon myös alla kuvatussa ottelupaikan osoitteen automaattisessa täydentämisessä), omien ehtojensa mukaisesti.",
+      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (salatut tietokantavarmuuskopiot, EU) ja GitHub (yöllinen varmuuskopioajo: tietokanta puretaan ja salataan GitHubin palvelimella ennen tallennusta) ovat alikäsittelijöitämme, ja jokaisen kanssa on voimassa tietojenkäsittelysopimus. Tukisähköpostiin lähettämäsi viestit kulkevat Cloudflaren ja Googlen kautta (ks. Tukisähköposti alla). Google Play, Photon, palloliitto.fi ja yhdistämäsi tekoälypalvelu eivät ole alikäsittelijöitämme: ne vastaanottavat tietoja suoraan laitteeltasi vain käyttäessäsi niitä (Photon myös alla kuvatussa ottelupaikan osoitteen automaattisessa täydentämisessä), omien ehtojensa mukaisesti.",
       "googlePlay": "Google Play -kauppa",
       "googlePlayDesc": "Sovelluksen jakelu (Googlen infrastruktuuri).",
       "sentry": "Sentry",
-      "sentryDesc": "Virheraportit, virhetallenteet ja suorituskykymittaukset laitteesi sovelluksesta, ellet kytke niitä pois, sekä palvelimiemme virheraportit, jotka eivät sisällä tilitietoja (EU, Saksa).",
+      "sentryDesc": "Virheraportit laitteesi sovelluksesta, ellet kytke niitä pois, virhetilanteiden istuntotallenteet vain, jos sallit ne erikseen, sekä palvelimiemme virheraportit, jotka eivät sisällä tilitietoja (EU, Saksa).",
       "supabase": "Supabase",
-      "supabaseDesc": "Pilvitietokanta ja todennus, EU (Tukholma, Ruotsi).",
+      "supabaseDesc": "Pilvitietokanta ja todennus, EU (Tukholma, Ruotsi). Palvelimemme käsittelevät IP-osoitettasi lyhyesti väärinkäytösten estämiseksi (esimerkiksi tilin poistopyyntöjen rajoittamiseksi), ja palvelinlokeissa näkyy tilisi tekninen tunniste. Supabase poistaa lokit automaattisesti.",
       "vercel": "Vercel",
       "vercelDesc": "Sovelluksen ja verkkosivuston isännöinti. Kuten mikä tahansa verkkopalvelin, se käsittelee IP-osoitettasi pyyntölokeissaan (globaali reunaverkko, vakiosopimuslausekkeet). Sovelluksen palvelinfunktiot ajetaan EU:ssa (Tukholma, Ruotsi).",
       "googlePlayLink": "Googlen tietosuojakäytäntö",
@@ -612,12 +613,12 @@
     "yourRights": {
       "title": "Oikeutesi (GDPR)",
       "intro": "GDPR:n ja sovellettavan tietosuojalainsäädännön mukaan sinulla on oikeus:",
-      "access": "Pääsy (15 art.): vie kaikki tietosi milloin tahansa kohdassa Asetukset → Tiedot → Varmuuskopiointi ja vienti - ottelut, pelaajat, harjoitustapahtumat ja harjoitteet, henkilöstö, asetukset, tilisi sähköpostiosoite ja suostumustietosi",
+      "access": "Pääsy (15 art.): vie kaikki syöttämäsi tiedot milloin tahansa kohdassa Asetukset → Tiedot → Varmuuskopiointi ja vienti – ottelut, pelaajat, harjoitustapahtumat ja harjoitteet, henkilöstö, asetukset, tilisi sähköpostiosoite ja suostumustietosi",
       "rectification": "Oikaisu (16 art.): korjaa tietosi suoraan sovelluksessa",
       "erasure": "Poistaminen (17 art.): poista laitteesi tiedot, pilvitietosi tai koko tilisi milloin tahansa kohdassa Asetukset → Tiedot",
       "portability": "Siirrettävyys (20 art.): vienti on standardi JSON-tiedosto, jonka voit viedä muualle",
       "restriction": "Rajoittaminen (18 art.): pyydä meitä rajoittamaan tietojesi käsittelyä sähköpostilla osoitteeseen support@match-ops.com",
-      "objection": "Vastustaminen (21 art.): kytke pois Asetukset → Tiedot → Virheraportit ja käyttötilastot - virheraportit ja käyttöönoton aikaleimat loppuvat silloin tilisi osalta. Muissa vastustamisasioissa lähetä sähköpostia osoitteeseen support@match-ops.com",
+      "objection": "Vastustaminen (21 art.): kytke pois Asetukset → Tiedot → Virheraportit ja käyttötilastot – virheraportit ja käyttöönoton aikaleimat loppuvat silloin tilisi osalta. Muissa vastustamisasioissa lähetä sähköpostia osoitteeseen support@match-ops.com",
       "withdrawConsent": "Suostumuksen peruuttaminen (7(3) art.): peruuta markkinointisuostumus kohdassa Asetukset → Tili → Sähköpostiasetukset ja irrota tekoälypalvelu asetuksista milloin tahansa",
       "deleteLocal": "Tämän laitteen tiedot: Asetukset → Tiedot",
       "deleteCloud": "Pilvitiedot ja tilisi: Asetukset → Tiedot",
@@ -627,7 +628,7 @@
     },
     "childrensPrivacy": {
       "title": "Lasten yksityisyys",
-      "content": "MatchOps on aikuisille valmentajille tarkoitettu työkalu, ei lasten käyttöön. Pelaajat eivät käytä sovellusta: valmentaja syöttää pelaajien nimet, tilastot ja muistiinpanot. Nämä tiedot tallennetaan valmentajan laitteelle ja valmentajan pilvitilille EU:ssa vain palvelun tarjoamiseksi, emmekä koskaan lähetä niitä kolmansille osapuolille yllä lueteltuja alikäsittelijöitämme lukuun ottamatta - paitsi kun valmentaja yhdistää oman tekoälypalvelunsa ja päättää lähettää sinne muistiinpanoja tai tallenteita (ks. Äänimuistiinpanot ja valinnainen tekoäly). Paikkahaun teksti ja tallennettujen ottelupaikkojen karttamerkintöjen koordinaatit voivat mennä Photonille paikkahakua ja osoitteen täydentämistä varten; pelaajatietoja sinne ei mene. Pelaajatietojen rekisterinpitäjä on valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja hän vastaa pelaajien perheiden informoinnista; kohdassa Asetukset → Tiedot on siihen valmis tiedote. Perheet voivat pyytää tietojen poistamista valmentajalta ja tehdä valituksen Tietosuojavaltuutetun toimistolle (tietosuoja.fi). Jos valmentaja ottaa käyttöön läsnäolon pelaajittain (oletuksena pois päältä), harjoitustapahtumaan tallennetaan pelaajasta vain tieto paikalla tai poissa - ei poissaolon syytä eikä muuta tekstiä. Läsnäolo näkyy vain valmentajalle, ja se poistetaan harjoitustapahtuman, pelaajan tai tilin mukana."
+      "content": "MatchOps on valmentajille tarkoitettu työkalu, ei lasten käyttöön. Pelaajat eivät käytä sovellusta: valmentaja syöttää pelaajien nimet, tilastot ja muistiinpanot. Nämä tiedot tallennetaan valmentajan laitteelle ja valmentajan pilvitilille EU:ssa vain palvelun tarjoamiseksi, emmekä koskaan lähetä niitä kolmansille osapuolille yllä lueteltuja alikäsittelijöitämme lukuun ottamatta – paitsi kun valmentaja yhdistää oman tekoälypalvelunsa ja päättää lähettää sinne muistiinpanoja tai tallenteita (ks. Äänimuistiinpanot ja valinnainen tekoäly). Paikkahaun teksti ja tallennettujen ottelupaikkojen karttamerkintöjen koordinaatit voivat mennä Photonille paikkahakua ja osoitteen täydentämistä varten; pelaajatietoja sinne ei mene. Pelaajatietojen rekisterinpitäjä on valmentaja – tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa – ja hän vastaa pelaajien perheiden informoinnista; kohdassa Asetukset → Tiedot on siihen valmis tiedote. Perheet voivat pyytää tietojen poistamista valmentajalta ja tehdä valituksen Tietosuojavaltuutetun toimistolle (tietosuoja.fi). Jos valmentaja ottaa käyttöön läsnäolon pelaajittain (oletuksena pois päältä), harjoitustapahtumaan tallennetaan pelaajasta vain tieto paikalla tai poissa – ei poissaolon syytä eikä muuta tekstiä. Läsnäolo näkyy vain valmentajalle, ja se poistetaan harjoitustapahtuman, pelaajan tai tilin mukana."
     },
     "dataSecurity": {
       "title": "Tietoturva",
@@ -650,20 +651,21 @@
     },
     "changes": {
       "title": "Muutokset tähän käytäntöön",
-      "content": "Saatamme päivittää tätä käytäntöä tarvittaessa. Olennaiset muutokset päivittävät \"Päivitetty\"-päivämäärän ja käytännön version, käynnistävät uudelleensuostumuskyselyn pilvitilan käyttäjille seuraavalla kirjautumiskerralla ja ovat tarkastettavissa ennen hyväksymistä."
+      "content": "Päivitämme tätä käytäntöä, kun sovellus tai sen palveluntarjoajat muuttuvat. Päivitetty-päivämäärä kertoo viimeisimmän muutoksen. Jos muutos laajentaa tietojesi käsittelyä tai heikentää oikeuksiasi, kerromme siitä sovelluksessa ennen kuin muutos tulee voimaan ja pyydämme uuden hyväksynnän.",
+      "language": "Tämä käytäntö on suomeksi ja englanniksi. Jos kieliversiot eroavat, suomenkielinen versio ratkaisee."
     },
     "contact": {
       "title": "Yhteystiedot",
       "intro": "Useimmat tietopyynnöt voit hoitaa suoraan sovelluksessa (Asetukset → Tiedot). Muissa asioissa lähetä meille sähköpostia:",
       "email": "Sähköposti"
     },
-    "footer": "Tämä tietosuojakäytäntö koskee Google Play Kaupassa saatavilla olevaa MatchOps-sovellusta.",
+    "footer": "Tämä tietosuojakäytäntö koskee MatchOps-sovellusta kaikissa jakelukanavissa (Google Play, selaimessa osoitteessa app.match-ops.com ja kotivalikkoon lisättynä) sekä verkkosivua match-ops.com.",
     "voiceNotesAndAi": {
       "title": "Äänimuistiinpanot ja valinnainen tekoäly",
       "intro": "MatchOps voi tallentaa lyhyitä äänimuistiinpanoja ottelun aikana. Kuuntelet tallenteen ja kirjoitat muistiinpanon itse. Näin niitä käsitellään:",
       "items": {
         "onDevice": "Tallenteet säilytetään vain laitteellasi. Niitä ei koskaan lähetetä MatchOpsin palvelimille, synkronoida laitteiden välillä eikä sisällytetä varmuuskopioihin tai vienteihin.",
-        "deleted": "Tallenne poistetaan laitteeltasi heti, kun muutat sen muistiinpanoksi tai hylkäät sen, ja joka tapauksessa 30 päivän kuluttua.",
+        "deleted": "Tallenne poistetaan laitteeltasi heti, kun muutat sen muistiinpanoksi tai hylkäät sen. Vanhemmat kuin 30 päivän tallenteet poistetaan, kun avaat sovelluksen seuraavan kerran.",
         "notes": "Tallentamasi kirjalliset muistiinpanot ovat osa ottelutietoja, ja niitä käsitellään kuten muitakin yllä kuvattuja ottelutietoja (laitteellasi ja pilvitilassa tiliisi synkronoituna).",
         "neverReceived": "MatchOps ei koskaan vastaanota tallenteitasi. Muistiinpanot ja raporttiteksti, jotka päätät tallentaa, ovat pelitietoa ja niitä käsitellään yllä kuvatulla tavalla."
       },
@@ -674,7 +676,7 @@
         "onlyOnAction": "Mitään ei lähetetä automaattisesti. Tiedot lähtevät laitteeltasi vain, kun painat sen sanovaa painiketta (Litteroi, Luonnostele, Siisti, Käännä, Kokoa muistiinpanot, Luo harjoite), ja sovellus kertoo ensin, mitä se on lähettämässä. Sanelu lähetetään, kun lopetat sen.",
         "providerTerms": "Palvelu käsittelee ja säilyttää tietoja omien ehtojensa mukaan, jotka hyväksyit tiliä luodessasi. MatchOps ei voi vaikuttaa tähän säilytykseen.",
         "pseudonymized": "Ennen luonnostelupyyntöjä pelaajien nimet korvataan laitteellasi koodeilla (oletuksena päällä). Litterointipyynnöt sisältävät väistämättä puhumasi sanat, ja niiden mukana lähetetään kyseisen ottelun pelaajien etunimet, jotta palvelu kirjoittaa ne oikein.",
-        "drillSketch": "Harjoiteluonnos lähettää palvelulle vain piirroksesi kuvana, kirjoittamasi tai sanelemasi idean ja valitsemasi pelaajamäärän, keston ja iän - ei pelaajien nimiä eikä muita joukkueen tietoja. Saneltu ääni pidetään vain puhelimen muistissa lähetyksen ajan: sitä ei tallenneta laitteelle, synkronoida eikä varmuuskopioida. Palvelun palauttama luonnos tallennetaan vasta, kun tarkistat sen ja painat Tallenna harjoite.",
+        "drillSketch": "Harjoiteluonnos lähettää palvelulle vain piirroksesi kuvana, kirjoittamasi tai sanelemasi idean ja valitsemasi pelaajamäärän, keston ja iän – ei pelaajien nimiä eikä muita joukkueen tietoja. Saneltu ääni pidetään vain puhelimen muistissa lähetyksen ajan: sitä ei tallenneta laitteelle, synkronoida eikä varmuuskopioida. Palvelun palauttama luonnos tallennetaan vasta, kun tarkistat sen ja painat Tallenna harjoite.",
         "disconnect": "Voit irrottaa palvelun ja poistaa kaikki tallenteet milloin tahansa asetuksista. Avain säilytetään vain laitteellasi."
       }
     },
@@ -685,31 +687,33 @@
   },
   "termsOfService": {
     "title": "MatchOpsin käyttöehdot",
-    "version": "Ehtojen versio: 2026-11",
+    "version": "Ehtojen versio: 2026-12",
     "lastUpdated": "Päivitetty: 17.12.2026",
     "agreement": {
       "title": "Ehtojen hyväksyminen",
-      "content": "Lataamalla, asentamalla tai käyttämällä MatchOpsia (\"sovellus\") hyväksyt nämä käyttöehdot. Jos et hyväksy ehtoja, älä käytä sovellusta."
+      "content": "Lataamalla, asentamalla tai käyttämällä MatchOpsia (\"sovellus\") hyväksyt nämä käyttöehdot. Jos et hyväksy ehtoja, älä käytä sovellusta.",
+      "age": "Sovellusta saa käyttää 15 vuotta täyttänyt. Jos olet alle 18-vuotias, tarvitset huoltajasi tai seurasi luvan."
     },
     "description": {
       "title": "Palvelun kuvaus",
       "intro": "MatchOps on jalkapallovalmennussovellus, jossa on pilvisynkronointi ja joka auttaa valmentajia:",
       "items": {
-        "trackTime": "Seuraamaan peliaikaa ja tuloksia",
+        "trackTime": "Pitämään ottelukelloa ja tulosta sekä suunnittelemaan peliajat",
         "manageRosters": "Hallitsemaan pelaajalistoja",
         "recordStats": "Tallentamaan pelaajatilastoja",
         "organizeSeasons": "Järjestämään sarjoja ja turnauksia",
         "planTraining": "Suunnittelemaan harjoitustapahtumia ja ylläpitämään harjoitekirjastoa"
       },
-      "note": "Tietosi tallennetaan yksityiselle pilvitilillesi ja välimuistiin laitteellesi offline-käyttöä varten."
+      "note": "Tietosi tallennetaan yksityiselle pilvitilillesi ja välimuistiin laitteellesi offline-käyttöä varten.",
+      "finland": "MatchOps on tarkoitettu Suomessa toimiville valmentajille ja joukkueille."
     },
     "license": {
       "title": "Käyttöoikeuden myöntäminen",
-      "intro": "Myönnämme sinulle rajoitetun, ei-yksinomaisen, ei-siirrettävän, peruutettavissa olevan oikeuden käyttää MatchOpsia henkilökohtaisiin, ei-kaupallisiin tarkoituksiin näiden ehtojen mukaisesti.",
+      "intro": "Myönnämme sinulle rajoitetun, ei-yksinomaisen, ei-siirrettävän ja peruutettavan oikeuden käyttää MatchOpsia joukkueiden valmentamiseen ja hoitamiseen, myös seuran tai muun yhteisön joukkueessa, näiden ehtojen mukaisesti.",
       "restrictionsIntro": "ET saa:",
       "restrictions": {
         "reverseEngineer": "Purkaa, dekompilata tai hajottaa sovellusta",
-        "modify": "Muokata, mukauttaa tai luoda muunnelmia",
+        "modify": "Muokata sovellusta (ohjelmistoa) tai tehdä siitä muunnelmia",
         "distribute": "Jakaa, alilisensoida tai siirtää sovellusta muille",
         "illegal": "Käyttää sovellusta laittomiin tarkoituksiin",
         "removeNotices": "Poistaa tekijänoikeus- tai omistusoikeusilmoituksia"
@@ -737,11 +741,12 @@
         "personnelData": "Henkilöstötiedot: Jos tallennat henkilöstön yhteystietoja (sähköposti, puhelin), ne noudattavat samaa turvamallia kuin muut sovellustiedot",
         "yourResponsibility": "Sinun vastuullasi: Olet vastuussa laitteesi ja varmuuskopiotiedostojesi pääsyn suojaamisesta"
       },
-      "securityAcknowledgmentNote": "Tietosi suojataan palvelinpuolen salauksella, levossa tapahtuvalla salauksella ja rivitason suojauksella."
+      "securityAcknowledgmentNote": "Pilvessä tiedot salataan siirron aikana ja tallennettuina, ja rivitason suojaus erottaa jokaisen tilin tiedot."
     },
     "intellectualProperty": {
       "title": "Immateriaalioikeudet",
-      "content": "MatchOps ja kaikki siihen liittyvät tavaramerkit, logot ja sisältö ovat kehittäjän (Ville Pajala) omaisuutta. Et saa omistusoikeuksia käyttämällä sovellusta. MatchOpsin perusharjoitteita saat käyttää, muokata ja jakaa osana omaa valmennustasi."
+      "content": "MatchOps ja kaikki siihen liittyvät tavaramerkit, logot ja sisältö kuuluvat MatchOpsin tarjoajalle ({{provider}}). Et saa omistusoikeuksia käyttämällä sovellusta. MatchOpsin perusharjoitteita saat käyttää, muokata ja jakaa osana omaa valmennustasi.",
+      "userContent": "Syöttämäsi tiedot ja tekemäsi harjoitteet ovat sinun. Annat meille oikeuden tallentaa, kopioida, synkronoida ja näyttää niitä vain, jotta voimme tarjota palvelun sinulle. Oikeus päättyy, kun poistat tiedot. Tekoälyn tekemä luonnos on sinun, kun tallennat sen, ja vastaat siitä kuten muistakin tiedoistasi."
     },
     "disclaimer": {
       "title": "Takuuvapauslauseke",
@@ -752,19 +757,19 @@
         "nonInfringement": "Oikeuksien loukkaamattomuus",
         "accuracy": "Tietojen tarkkuus tai luotettavuus"
       },
-      "note": "Emme takaa, että sovellus täyttää erityisvaatimuksesi, toimii keskeytyksettä, ajallaan, turvallisesti tai virheettömästi, tai että virheet korjataan."
+      "note": "Emme takaa, että sovellus täyttää erityisvaatimuksesi, toimii keskeytyksettä, ajallaan, turvallisesti tai virheettömästi tai että virheet korjataan."
     },
     "liability": {
       "title": "Vastuunrajoitus",
-      "intro": "Lain sallimissa rajoissa kehittäjä ei missään tapauksessa ole vastuussa mistään epäsuorista, satunnaisista, erityisistä, seuraamuksellisista tai rangaistusluonteisista vahingoista, tietojen menetyksestä, voitoista tai liiketoimintamahdollisuuksista.",
-      "note": "Kokonaisvastuumme ei ylitä sovelluksesta maksamaasi summaa (jos sellainen on)."
+      "intro": "MatchOps on ilmainen. Vastaamme vahingosta vain, jos olemme aiheuttaneet sen tahallisesti tai törkeällä huolimattomuudella. Emme vastaa välillisistä vahingoista, kuten menetetystä ajasta, tulosta tai harrastustoiminnan keskeytymisestä.",
+      "note": "Rajoitus ei koske vastuuta, jota ei lain mukaan voi rajoittaa, kuten kuluttajansuojalain pakottavia säännöksiä tai tietosuoja-asetuksen mukaista vastuuta."
     },
     "dataLoss": {
       "title": "Tietojen menetys",
       "intro": "Hyväksyt seuraavat:",
       "items": {
         "localStorage": "Tietosi tallennetaan pilvitilillesi, ja niistä pidetään välimuistikopio laitteellasi offline-käyttöä varten",
-        "notResponsible": "Emme ole vastuussa tietojen menetyksestä laitevian, sovelluksen poistamisen tai muun syyn vuoksi",
+        "notResponsible": "Varmuuskopioimme pilvitietokannan joka yö, mutta emme voi luvata, ettei tietoja koskaan katoa. Emme vastaa tietojen katoamisesta, ellei se johdu tahallisuudestamme tai törkeästä huolimattomuudestamme. Laitteen rikkoutuminen tai sovelluksen poistaminen voi hävittää laitteella olevat, vielä synkronoimattomat tiedot.",
         "backupAdvice": "Sinun tulisi säännöllisesti viedä ja varmuuskopioida tärkeät tiedot"
       }
     },
@@ -806,7 +811,7 @@
     },
     "changes": {
       "title": "Muutokset sovellukseen",
-      "content": "Pidätämme oikeuden muokata tai lopettaa sovelluksen milloin tahansa ja lisätä tai poistaa ominaisuuksia."
+      "content": "Kehitämme sovellusta jatkuvasti ja voimme lisätä, muuttaa ja poistaa ominaisuuksia. Jos lopetamme palvelun, kerromme siitä vähintään 60 päivää etukäteen sovelluksessa tai sähköpostilla, jotta ehdit tallentaa tietosi varmuuskopiona omalle laitteellesi. Palvelu on ilmainen, eikä sille luvata tiettyä käytettävyyttä tai vasteaikaa."
     },
     "changesToTerms": {
       "title": "Ehtojen muutokset",
@@ -814,31 +819,32 @@
     },
     "termination": {
       "title": "Päättäminen",
-      "content": "Voimme lopettaa tai keskeyttää pääsysi sovellukseen välittömästi ilman ennakkoilmoitusta, jos rikot näitä ehtoja. Päättämisen jälkeen oikeutesi käyttää sovellusta päättyy.",
+      "content": "Jos rikot näitä ehtoja, voimme lopettaa tai keskeyttää pääsysi sovellukseen. Vakavissa tai toistuvissa rikkomuksissa voimme sulkea tilin heti. Muulloin kerromme ensin syyn ja annamme mahdollisuuden korjata asia. Päättämisen jälkeen oikeutesi käyttää sovellusta päättyy.",
       "cloudTermination": "Jos tilisi päätetään, menetät pääsyn pilvisynkronointiominaisuuksiin. Paikalliset tietosi säilyvät laitteellasi. Pilvitiedot poistetaan kohtuullisen ajan kuluessa päättämisestä.",
       "voluntaryDeletion": "Voit vapaaehtoisesti poistaa pilvitilisi ja -tietosi milloin tahansa Asetukset-valikosta."
     },
     "governingLaw": {
       "title": "Sovellettava laki ja riitojen ratkaisu",
-      "content": "Näitä ehtoja sääntelee Suomen laki, ottamatta huomioon lainvalintasääntöjä. Näistä ehdoista tai sovelluksen käytöstä johtuvat riidat ratkaistaan Helsingin käräjäoikeudessa."
+      "content": "Näihin ehtoihin sovelletaan Suomen lakia. Jos olet kuluttaja, saat lisäksi asuinmaasi pakottavan kuluttajansuojalain suojan. Ota erimielisyydessä ensin yhteyttä meihin: support@match-ops.com. Kuluttajana voit pyytää apua kuluttajaneuvonnasta (kkv.fi) ja viedä asian kuluttajariitalautakuntaan (kuluttajariita.fi) tai kotipaikkasi käräjäoikeuteen. Muut riidat ratkaistaan Helsingin käräjäoikeudessa."
     },
     "severability": {
       "title": "Erotettavuus",
-      "content": "Jos jokin näiden ehtojen määräys todetaan täytäntöönpanokelvottomaksi, muut määräykset pysyvät voimassa."
+      "content": "Jos jokin näiden ehtojen kohta on pätemätön, muut kohdat ovat silti voimassa, ja pätemättömän kohdan tilalle tulee lain mukainen sääntö."
     },
     "entireAgreement": {
       "title": "Koko sopimus",
-      "content": "Nämä ehdot yhdessä tietosuojakäytäntömme kanssa muodostavat koko sopimuksen sinun ja meidän välillämme sovelluksen osalta."
+      "content": "Nämä ehdot yhdessä tietosuojakäytäntömme kanssa muodostavat koko sopimuksen sinun ja meidän välillämme sovelluksen osalta.",
+      "language": "Ehdot ovat suomeksi ja englanniksi. Jos kieliversiot eroavat, suomenkielinen versio ratkaisee."
     },
     "contact": {
       "title": "Yhteystiedot",
-      "intro": "Useimmat toiminnot (tietojen vienti, poistaminen, tilin hallinta) voit tehdä suoraan sovelluksen Asetuksissa. Kysymyksiä näistä ehdoista:",
+      "intro": "MatchOpsin tarjoaa {{provider}}. Useimmat toiminnot (tietojen vienti, poistaminen, tilin hallinta) voit tehdä suoraan sovelluksen Asetuksissa. Kysymyksiä näistä ehdoista:",
       "email": "Sähköposti"
     },
-    "footer": "Nämä käyttöehdot koskevat Google Play Kaupassa saatavilla olevaa MatchOps-sovellusta.",
+    "footer": "Nämä käyttöehdot koskevat MatchOps-sovellusta kaikissa jakelukanavissa (Google Play, selaimessa osoitteessa app.match-ops.com ja kotivalikkoon lisättynä) sekä verkkosivua match-ops.com.",
     "indemnification": {
       "title": "Vahingonkorvausvastuu (indemniteetti)",
-      "content": "Sovellettavan lain sallimissa rajoissa (mukaan lukien pakottava kuluttajansuojalainsäädäntö) sitoudut puolustamaan kehittäjää (Ville Pajala) ja korvaamaan tälle kaikki vaatimukset, vastuut, vahingot, tappiot ja kulut (mukaan lukien kohtuulliset oikeudenkäyntikulut), jotka aiheutuvat tai liittyvät: (a) sovellukseen syöttämääsi dataan ja sisältöön; (b) näiden ehtojen tai sovellettavan lain rikkomiseen; tai (c) muiden henkilöiden, kuten pelaajien ja henkilöstön, henkilötietojen tallentamiseen tai käsittelyyn. Kaikista kolmansista osapuolista syöttämistäsi henkilötiedoista toimit rekisterinpitäjänä ja olet yksin vastuussa laillisesta perusteesta ja tarvittavista suostumuksista."
+      "content": "Vastaat siitä, että sinulla on oikeus tallentaa sovellukseen syöttämäsi tiedot, myös pelaajien ja henkilöstön tiedot. Jos käytät sovellusta lain tai näiden ehtojen vastaisesti ja meille aiheutuu siitä vahinkoa, vastaat vahingosta lain mukaan."
     },
     "noAdvice": {
       "title": "Ei ammatillista neuvontaa; käyttö omalla vastuulla",
@@ -846,20 +852,21 @@
     },
     "aiServices": {
       "title": "Valinnaiset tekoälypalvelut",
-      "content1": "Tämä on kokeellinen ominaisuus, joka ei ole tällä hetkellä käyttäjien saatavilla. Kun se on käytössä, MatchOpsissa voit yhdistää oman tilisi kolmannen osapuolen tekoälypalveluun äänimuistiinpanojen litterointia, raporttien luonnostelua ja harjoitteiden luonnostelua varten. Tällaiseen käyttöön sovelletaan sopimustasi kyseisen palvelun kanssa. MatchOps ei ole sen osapuoli, ei vastaanota tietoja eikä vastaa palvelun käsittelystä, saatavuudesta, tuloksista tai maksuista.",
+      "content1": "Tämä on kokeellinen ominaisuus, joka on tällä hetkellä piilotettu eikä tavallisessa käytössä. Kun se on käytössä, MatchOpsissa voit yhdistää oman tilisi kolmannen osapuolen tekoälypalveluun äänimuistiinpanojen litterointia, raporttien luonnostelua ja harjoitteiden luonnostelua varten. Tällaiseen käyttöön sovelletaan sopimustasi kyseisen palvelun kanssa. MatchOps ei ole sen osapuoli, ei vastaanota tietoja eikä vastaa palvelun käsittelystä, saatavuudesta, tuloksista tai maksuista.",
       "content2": "Vastaat itse tallentamastasi tai sanelemastasi sisällöstä ja oikeudestasi käsitellä sitä. Älä tallenna terveystietoja tai muita erityisiin henkilötietoryhmiin kuuluvia tietoja (ks. Pelaajatiedot: sinun vastuusi).",
       "content3": "Tekoälyn tuottama sisältö on luonnos. Tarkistat ja hyväksyt jokaisen kohdan ennen tallennusta ja vastaat siitä, mitä säilytät."
     },
     "dataProcessing": {
       "title": "Henkilötietojen käsittely (GDPR 28 art.)",
-      "intro": "Tämä kohta on GDPR:n 28(3) artiklan mukainen henkilötietojen käsittelysopimus välillämme. Se perustuu Euroopan komission täytäntöönpanopäätöksellä (EU) 2021/915 hyväksymiin rekisterinpitäjien ja henkilötietojen käsittelijöiden välisiin vakiosopimuslausekkeisiin, ja sitä sovelletaan aina, kun syötät muita henkilöitä (pelaajia ja henkilöstöä) koskevia henkilötietoja.",
+      "intro": "Tämä kohta on GDPR:n 28 artiklan mukainen henkilötietojen käsittelysopimus välillämme. Sitä sovelletaan aina, kun syötät muita henkilöitä (pelaajia ja henkilöstöä) koskevia henkilötietoja.",
       "items": {
-        "roles": "Roolit: näiden tietojen rekisterinpitäjä olet sinä - tai seura, jonka puolesta toimit. MatchOps (Ville Pajala) on henkilötietojen käsittelijäsi.",
-        "scope": "Kohde, luonne ja kesto: syöttämiesi tietojen (kuten nimet, pelinumerot, pelipaikat, ottelutapahtumat, tilastot, muistiinpanot, harjoitustapahtumien läsnäolomerkinnät ja henkilöstön yhteystiedot) tallentaminen, synkronointi ja näyttäminen joukkueidesi pelaajista ja henkilöstöstä niin kauan kuin tilisi on olemassa.",
-        "instructions": "Ohjeet: käsittelemme tietoja vain palvelun tarjoamiseksi dokumentoitujen ohjeidesi mukaisesti - nämä ehdot ja sovelluksessa tekemäsi toimet - ellei EU:n tai Suomen laki edellytä muuta; siinä tapauksessa kerromme siitä ensin, ellei laki sitä kiellä.",
+        "roles": "Roolit: näiden tietojen rekisterinpitäjä olet sinä – tai seura, jonka puolesta toimit. MatchOps ({{provider}}) on henkilötietojen käsittelijäsi.",
+        "scope": "Kohde, luonne ja kesto: syöttämiesi tietojen (kuten nimet, pelinumerot, pelipaikat, ottelutapahtumat, tilastot, arviot, muistiinpanot, harjoitustapahtumien läsnäolomerkinnät ja henkilöstön yhteystiedot) tallentaminen, synkronointi ja näyttäminen joukkueidesi pelaajista ja henkilöstöstä niin kauan kuin tilisi on olemassa.",
+        "instructions": "Ohjeet: käsittelemme tietoja vain palvelun tarjoamiseksi dokumentoitujen ohjeidesi mukaisesti – nämä ehdot ja sovelluksessa tekemäsi toimet – ellei EU:n tai Suomen laki edellytä muuta; siinä tapauksessa kerromme siitä ensin, ellei laki sitä kiellä. Jos jokin ohjeesi on mielestämme tietosuojalain vastainen, kerromme siitä sinulle heti.",
         "confidentiality": "Luottamuksellisuus: jokainen, jolla on lupa käsitellä tietoja puolestamme, on sitoutunut salassapitoon. Emme katso sisältöäsi muulloin kuin pyynnöstäsi tai lain edellyttäessä.",
         "security": "Turvallisuus (32 art.): tiedot säilytetään EU:ssa (Tukholma, Ruotsi), ne salataan siirron aikana (HTTPS/TLS) ja tallennettuina, ja rivitason suojaus erottaa jokaisen tilin tiedot. Jos henkilötietojen tietoturvaloukkaus koskee tietojasi, ilmoitamme siitä sinulle ilman aiheetonta viivytystä.",
-        "subprocessors": "Alikäsittelijät: annat yleisen luvan seuraaville: Supabase (tietokanta ja todennus, EU), Sentry (virheraportit, EU), Resend (tilisähköpostit, EU) ja Vercel (isännöinti). Sidomme ne sopimuksella samoihin tietosuojavelvoitteisiin. Ilmoitamme suunnitellusta lisäyksestä tai vaihdosta etukäteen päivittämällä tämän luettelon ja tietosuojakäytännön, jotta voit vastustaa sitä; jos vastustat, voit lopettaa palvelun käytön ja poistaa tilisi.",
+        "subprocessors": "Alikäsittelijät: annat yleisen luvan seuraaville: Supabase (tietokanta ja todennus, EU), Sentry (virheraportit, EU), Resend (tilisähköpostit, EU), Vercel (isännöinti), Cloudflare (salatut varmuuskopiot, EU) ja GitHub (yöllinen varmuuskopioajo: tietokanta puretaan ja salataan GitHubin palvelimella ennen tallennusta). Sidomme ne sopimuksella samoihin tietosuojavelvoitteisiin. Kerromme lisäyksestä tai vaihdosta etukäteen päivittämällä tämän luettelon ja tietosuojakäytännön, jotta voit vastustaa sitä. Jos vastustat, voit lopettaa palvelun käytön ja poistaa tilisi.",
+        "transfers": "Siirrot: siirrämme tietoja EU:n ja ETA:n ulkopuolelle vain, jos siihen on GDPR:n V luvun mukainen peruste, kuten komission vakiosopimuslausekkeet tai EU:n ja Yhdysvaltojen tietosuojakehys.",
         "assistance": "Avustaminen: sovelluksessa voit itse tarkastella, korjata, viedä ja poistaa tiedot, ja näin autamme sinua vastaamaan rekisteröityjen pyyntöihin. Käsittelyn luonteen sallimissa rajoissa autamme myös turvallisuudessa, tietoturvaloukkauksista ilmoittamisessa ja vaikutustenarvioinneissa.",
         "deletion": "Palvelun päättyminen: kun poistat tilisi, poistamme tiedot (varmuuskopioista ks. tietosuojakäytäntö). Voit viedä ne milloin tahansa sitä ennen.",
         "compliance": "Vaatimustenmukaisuuden osoittaminen: pyynnöstä osoitteeseen support@match-ops.com annamme käyttöösi tiedot, joita tarvitaan näiden velvoitteiden täyttymisen osoittamiseen, ja sallimme kohtuulliset tarkastukset ja osallistumme niihin."
@@ -867,8 +874,8 @@
     },
     "playerData": {
       "title": "Pelaajatiedot: sinun vastuusi",
-      "informFamilies": "Pelaajien ja heidän perheidensä informointi tallentamistasi tiedoista (GDPR 13-14 art.) on sinun tai seurasi velvollisuus. Kohdassa Asetukset → Tiedot on valmis tiedote, jonka voit kopioida ja lähettää.",
-      "noSpecialCategories": "Älä kirjaa terveystietoja tai muita erityisiin henkilötietoryhmiin kuuluvia tietoja (GDPR 9 art.) - esimerkiksi loukkaantumisia, sairauksia, diagnooseja, uskontoa tai etnistä alkuperää - muistiinpanoihin, otteluraportteihin tai mihinkään muuhun kenttään. Pelaajan tunnistamiseen riittää etunimi tai lempinimi."
+      "informFamilies": "Pelaajien ja heidän perheidensä informointi tallentamistasi tiedoista (GDPR 13–14 art.) on sinun tai seurasi velvollisuus. Kohdassa Asetukset → Tiedot on valmis tiedote, jonka voit kopioida ja lähettää. Kun jaat treenin tai harjoitteen, katso ennen lähettämistä, ettei siinä ole pelaajien nimiä, joita et halua jakaa.",
+      "noSpecialCategories": "Älä kirjaa terveystietoja tai muita erityisiin henkilötietoryhmiin kuuluvia tietoja (GDPR 9 art.) – esimerkiksi loukkaantumisia, sairauksia, diagnooseja, uskontoa tai etnistä alkuperää – muistiinpanoihin, otteluraportteihin tai mihinkään muuhun kenttään. Pelaajan tunnistamiseen riittää etunimi tai lempinimi."
     }
   },
   "deleteAccount": {
@@ -1283,5 +1290,9 @@
       "excel": "Excel",
       "summaryMobile": "Lisää työkaluja ja kaikki ominaisuudet"
     }
+  },
+  "legal": {
+    "provider": "Ville Pajala, Suomi, support@match-ops.com",
+    "errorReportsNotice": "Sovellus lähettää virheraportteja (Sentry, EU) vikojen korjaamiseksi. Raporteissa ei ole sähköpostiosoitettasi eikä kirjoittamaasi tekstiä. Voit kytkeä ne pois: Asetukset → Tiedot."
   }
 }

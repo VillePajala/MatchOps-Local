@@ -840,6 +840,11 @@ export default function AuthForm({
               </span>
             </label>
 
+            {/* Error reports are on by default: say so where the coach accepts
+                the terms (legal review P7, owner 2026-12-17). */}
+            <p className={fieldHintStyle} data-testid="error-reports-notice">
+              {t('legal.errorReportsNotice', 'The app sends error reports (Sentry, EU) so that we can fix bugs. The reports contain neither your email address nor any text you type. You can turn them off: Settings → Data.')}
+            </p>
           </>
         )}
 

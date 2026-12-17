@@ -135,6 +135,12 @@ export function ReConsentModal() {
             </label>
           </div>
 
+          {/* Error reports are on by default: say so where the coach accepts
+              the updated terms (legal review P7, owner 2026-12-17). */}
+          <p className="text-ink-3 text-sm" data-testid="error-reports-notice">
+            {t('legal.errorReportsNotice', 'The app sends error reports (Sentry, EU) so that we can fix bugs. The reports contain neither your email address nor any text you type. You can turn them off: Settings → Data.')}
+          </p>
+
           {/* Error message */}
           {error && (
             <p className={fieldErrorStyle}>{translateAuthError(error, t)}</p>

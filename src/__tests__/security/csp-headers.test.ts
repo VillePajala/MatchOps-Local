@@ -82,6 +82,26 @@ describe('Security Headers Configuration', () => {
       expect(configContent).toContain('report-uri /api/csp-report');
     });
 
+    /**
+     * Legal review P6: a device with error reporting off (cookie set by
+     * diagnosticsPreference.ts) gets the CSP without reporting directives.
+     * @critical
+     */
+    it('serves a CSP without reporting to a device with error reporting off', () => {
+      const { DIAGNOSTICS_OFF_COOKIE } = require('@/utils/diagnosticsPreference');
+      expect(configContent).toContain(`const DIAGNOSTICS_OFF_COOKIE = '${DIAGNOSTICS_OFF_COOKIE}';`);
+      expect(configContent).toMatch(
+        /has: \[\{ type: 'cookie', key: DIAGNOSTICS_OFF_COOKIE, value: '1' \}\],\s*headers: \[\{ key: 'Content-Security-Policy', value: cspDirectives\.join\('; '\) \}\]/,
+      );
+      // The reporting directives live only in their own list.
+      const directivesBlock = configContent.slice(
+        configContent.indexOf('const cspDirectives = ['),
+        configContent.indexOf('const cspReportingDirectives = ['),
+      );
+      expect(directivesBlock).not.toContain('report-to');
+      expect(directivesBlock).not.toContain('report-uri');
+    });
+
     it('should have Report-To header defining the CSP endpoint', () => {
       expect(configContent).toContain("key: 'Report-To'");
       expect(configContent).toContain('csp-endpoint');
