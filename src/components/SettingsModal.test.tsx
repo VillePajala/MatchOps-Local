@@ -120,6 +120,9 @@ jest.mock('react-i18next', () => ({
       }
       // Fall back to string fallback or key
       if (typeof fallbackOrOpts === 'string') return fallbackOrOpts;
+      // { count, defaultValue } (plural keys): the fallback with its count.
+      const plural = fallbackOrOpts as { count?: number; defaultValue?: string } | undefined;
+      if (plural?.defaultValue) return plural.defaultValue.replace('{{count}}', String(plural.count));
       return key;
     },
   }),
@@ -601,6 +604,34 @@ describe('<SettingsModal />', () => {
     // Clicking routes the chosen snapshot through the restore pipeline.
     await waitFor(() => expect(backup.getSnapshotJson).toHaveBeenCalled());
     expect(backup.getSnapshotJson.mock.calls[0][1]).toBe('snap-1');
+  });
+
+  /** r32: a Treenit-only point read "0 games, 0 players". */
+  test('names drills and practices in a restore point summary', async () => {
+    const backup = jest.requireMock('@/utils/backupSnapshots') as { listSnapshots: jest.Mock };
+    backup.listSnapshots.mockResolvedValueOnce([
+      {
+        id: 'snap-t', createdAt: '2026-12-18T10:00:00.000Z', reason: 'auto',
+        summary: { games: 0, players: 0, seasons: 0, tournaments: 0, drills: 3, trainingSessions: 1 }, sizeBytes: 10,
+      },
+      {
+        id: 'snap-m', createdAt: '2026-12-17T10:00:00.000Z', reason: 'auto',
+        summary: { games: 3, players: 11, seasons: 1, tournaments: 0, drills: 2, trainingSessions: 0 }, sizeBytes: 10,
+      },
+      {
+        id: 'snap-old', createdAt: '2026-06-25T10:00:00.000Z', reason: 'auto',
+        summary: { games: 0, players: 0, seasons: 0, tournaments: 0 }, sizeBytes: 10,
+      },
+    ]);
+    render(
+      <TestWrapper>
+        <SettingsModal {...defaultProps} />
+      </TestWrapper>
+    );
+    navigateToTab('Data');
+    expect(await screen.findByText('3 drills, 1 practices')).toBeInTheDocument();
+    expect(screen.getByText('3 games, 11 players, 2 drills')).toBeInTheDocument();
+    expect(screen.getByText('0 games, 0 players')).toBeInTheDocument();
   });
 
   test('does not auto focus team name input on open', () => {

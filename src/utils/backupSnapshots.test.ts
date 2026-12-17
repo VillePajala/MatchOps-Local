@@ -201,6 +201,37 @@ describe('backupSnapshots (Layer 1 restore points)', () => {
       expect(await listSnapshots('user1')).toHaveLength(1);
     });
 
+    /** r32: a manual / before-restore / before-reset point is not the day's copy. @critical */
+    it.each(['manual', 'pre-restore', 'pre-clear'] as const)(
+      'is not blocked by a fresh %s point',
+      async (reason) => {
+        await createSnapshot('user1', reason);
+        nowMs += 1000;
+        const meta = await maybeCreateAutoSnapshot('user1');
+        expect(meta).not.toBeNull();
+        expect(meta!.reason).toBe('auto');
+      },
+    );
+
+    it('takes one snapshot when called twice at once', async () => {
+      const [a, b] = await Promise.all([maybeCreateAutoSnapshot('user1'), maybeCreateAutoSnapshot('user1')]);
+      expect(a).not.toBeNull();
+      expect(b).toBe(a);
+      expect(await listSnapshots('user1')).toHaveLength(1);
+      // Settled: a later call checks again (and finds today's point).
+      expect(await maybeCreateAutoSnapshot('user1')).toBeNull();
+    });
+
+    it('takes one for a Treenit-only device', async () => {
+      mockGenerate.mockResolvedValue(JSON.stringify({
+        meta: { schema: 2, exportedAt: '2026-12-18T00:00:00.000Z' },
+        localStorage: { trainingDrills: [{ id: 'd1' }, { id: 'd2' }], trainingSessions: [{ id: 't1' }] },
+      }));
+      const meta = await maybeCreateAutoSnapshot('user1');
+      expect(meta).not.toBeNull();
+      expect(meta!.summary).toMatchObject({ games: 0, players: 0, drills: 2, trainingSessions: 1 });
+    });
+
     it('creates one when the newest snapshot is older than the interval', async () => {
       await createSnapshot('user1', 'auto');
       nowMs += AUTO_SNAPSHOT_INTERVAL_MS + 1000; // past the window

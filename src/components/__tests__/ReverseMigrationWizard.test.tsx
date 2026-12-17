@@ -130,6 +130,15 @@ describe('ReverseMigrationWizard', () => {
       expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
     });
 
+    it('tells a server error (5xx) apart from a network error, without internals (r32)', async () => {
+      mockGetCloudDataSummary.mockRejectedValue(new Error('Network error after retries (server error 500): secret xyz'));
+      renderWizard();
+      await waitFor(() => {
+        expect(screen.getByText("The service didn't respond correctly. Please try again shortly.")).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
+    });
+
     it('should retry loading summary when retry button clicked', async () => {
       mockGetCloudDataSummary.mockRejectedValueOnce(new Error('Network error'));
 
