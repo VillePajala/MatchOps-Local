@@ -36,6 +36,8 @@ import {
   segmentTrackStyle,
   segmentStyle,
   segmentSelectedStyle,
+  segmentFitStyle,
+  segmentFitSelectedStyle,
   linkStyle,
   neutralBadgeStyle,
 } from '@/styles/modalStyles';
@@ -405,7 +407,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       setShowRestoreConfirm(true);
     } catch (error) {
       logger.error('[SettingsModal] Failed to load restore point:', error);
-      showToast(t('fullBackup.restoreError', 'Error importing backup: {{error}}'), 'error');
+      showToast(t('fullBackup.restoreError', 'The backup could not be restored. Please try again.'), 'error');
     }
   };
 
@@ -474,7 +476,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         }
       } catch (error) {
         logger.error('[SettingsModal] Restore backup failed:', error);
-        showToast(t('fullBackup.restoreError', 'Error importing backup: {{error}}'), 'error');
+        showToast(t('fullBackup.restoreError', 'The backup could not be restored. Please try again.'), 'error');
       } finally {
         // End loading state
         setIsRestoring(false);
@@ -727,7 +729,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => void handleAppLayoutChange(value)}
                       aria-pressed={appLayout === value}
                       disabled={!appLayout}
-                      className={appLayout === value ? segmentSelectedStyle : segmentStyle}
+                      // Sized to the label, one line (r30): "Kevennetty näkymä" wrapped at 360 px.
+                      className={appLayout === value ? segmentFitSelectedStyle : segmentFitStyle}
                     >
                       {label}
                     </button>

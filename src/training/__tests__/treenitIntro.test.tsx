@@ -1,6 +1,6 @@
 /**
  * "Uutta: Treenit" (r25): who gets the intro, and when it shows on Home.
- * The update note's side (it never shows while the intro is due) is in
+ * The update prompt's side (the intro waits for it to be answered, r30) is in
  * ServiceWorkerRegistration.test.tsx.
  */
 import React from 'react';
@@ -16,14 +16,17 @@ import {
 } from '../treenitIntro';
 
 const mockSafe = jest.fn(() => true);
+const mockUpdatePrompt = jest.fn(() => false);
 jest.mock('@/components/ServiceWorkerRegistration', () => ({
   isSafeToApplyUpdate: () => mockSafe(),
+  isUpdatePromptActive: () => mockUpdatePrompt(),
 }));
 
 beforeEach(() => {
   localStorage.clear();
   resetTreenitIntroForTests();
   mockSafe.mockReturnValue(true);
+  mockUpdatePrompt.mockReturnValue(false);
 });
 
 describe('who gets the intro (noteLaunchForTreenitIntro)', () => {
@@ -95,6 +98,19 @@ describe('when it shows on Home (useTreenitIntro)', () => {
     tick();
     expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
     mockSafe.mockReturnValue(true);
+    tick();
+    expect(screen.getByTestId('treenit-intro')).toBeInTheDocument();
+  });
+
+  /** @critical r30: the update prompt is role="status", not a dialog - the intro opened on top of it */
+  it('waits while the update prompt waits for an answer', () => {
+    localStorage.setItem(TREENIT_INTRO_KEY, 'due');
+    mockUpdatePrompt.mockReturnValue(true);
+    render(<Host />);
+    tick();
+    tick();
+    expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+    mockUpdatePrompt.mockReturnValue(false);
     tick();
     expect(screen.getByTestId('treenit-intro')).toBeInTheDocument();
   });

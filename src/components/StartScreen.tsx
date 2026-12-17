@@ -1213,11 +1213,11 @@ const StartScreen: React.FC<StartScreenProps> = ({
           only - the basic layout has no tabs. === */}
       {layoutKnown && (!isBasic || basicClubTabs) && (
       <div className={`s1-tabbar relative z-10 flex-shrink-0 ${fiveTabs ? 'px-1 min-[360px]:px-2' : 'px-2'} pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]`}>
-        {/* Five tabs: equal columns, but never narrower than a label (r23). The FI labels
-            fit five equal columns; the EN "Competitions" does not at 360px, so its
+        {/* Equal columns, but never narrower than a label (r23 five tabs; r30 four too). The FI
+            labels fit equal columns; the EN "Competitions" does not at 360px, so its
             column takes the label's width and the others share the rest - no "Comp..." */}
         <div
-          className={`mx-auto grid max-w-md ${isBasic ? 'grid-cols-2' : fiveTabs ? 'grid-cols-[repeat(5,minmax(min-content,1fr))]' : 'grid-cols-4'}`}
+          className={`mx-auto grid max-w-md ${isBasic ? 'grid-cols-2' : fiveTabs ? 'grid-cols-[repeat(5,minmax(min-content,1fr))]' : 'grid-cols-[repeat(4,minmax(min-content,1fr))]'}`}
           role="tablist"
           aria-label={t('startScreen.homeTabs', 'Home sections')}
         >
