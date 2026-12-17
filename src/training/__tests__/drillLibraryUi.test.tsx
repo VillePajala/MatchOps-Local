@@ -28,13 +28,14 @@ import TrainingModal from '../TrainingModal';
 import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
 import { diagramAtFrame, diagramAspect, displayAspect, displayTurned } from '../diagram';
+import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import { FORM_CARD_FRAME, ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, formCardFit, formPictureFit, pinchView, viewWindow } from '../DiagramFullscreen';
 import { FEATURE_VIDEOS } from '@/config/featureVideos';
 import { drawDiagram } from '../sharePractice';
 import { COLOR_HEX } from '../diagramShapes';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
-import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram, type TrainingSession } from '../types';
+import { DRILL_OBJECT_TYPES, courtOf, normalizeDrillDiagram, type Drill, type DrillDiagram, type TrainingSession } from '../types';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -688,6 +689,43 @@ describe('DrillDiagramEditor', () => {
     expect(4 * (w360 + 2) + w360 / 2).toBeCloseTo(344);
     // Three items that fit share the width.
     expect(peekItemWidth(300, 3, 60, 6)).toBeCloseTo(96);
+  });
+
+  /**
+   * r28 O11 (owner): a futsal drawing's start card - the area icons and the ready layouts - is on the
+   * futsal court's floor, not grass; so are the layouts in "All", and a layout lands on the court.
+   * @critical
+   */
+  it('a futsal drawing: area icons, ready layouts and "All" are on the futsal court; a layout stays on it', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={null} gameType="futsal" onChange={onChange} />);
+    const card = screen.getByTestId('diagram-start');
+    // Futsal's areas (owner r18): full, half, grid - each icon on the court's floor colour.
+    for (const a of ['full', 'half', 'grid']) {
+      const rect = within(card).getByTestId(`diagram-start-area-${a}`).querySelector('svg rect');
+      expect(rect).toHaveAttribute('fill', FUTSAL_FIELD_CONFIG.style.fieldColor);
+    }
+    const thumbs = within(screen.getByTestId('diagram-templates')).getAllByRole('button').map((b) => b.querySelector('[data-court]'));
+    expect(thumbs).toHaveLength(4);
+    for (const th of thumbs) expect(th).toHaveAttribute('data-court', 'futsal');
+    fireEvent.click(within(card).getByTestId('diagram-templates-all'));
+    const all = screen.getByTestId('diagram-formations').querySelectorAll('[data-court]');
+    expect(all.length).toBeGreaterThan(4);
+    all.forEach((el) => expect(el).toHaveAttribute('data-court', 'futsal'));
+    // A layout picked: the players on the futsal court (no corner flag or goal comes with a layout).
+    fireEvent.click(screen.getByTestId('diagram-formation-rondo4v1'));
+    expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'half');
+    const saved = onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram;
+    expect(courtOf(saved)).toBe('futsal');
+    expect(saved.players.length).toBeGreaterThan(0);
+    expect(saved.objects.filter((o) => o.type === 'corner_flag' || o.type === 'goal')).toEqual([]);
+  });
+
+  it('a football drawing keeps the grass icons and layouts', () => {
+    renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    const rect = screen.getByTestId('diagram-start-area-half').querySelector('svg rect');
+    expect(rect).toHaveAttribute('fill', '#2f7d3b');
+    expect(screen.getByTestId('diagram-template-rondo4v1').querySelector('[data-court]')).toHaveAttribute('data-court', 'soccer');
   });
 
   /** #11 / round 4: an empty board opens with a one-time card - the field type, four layouts, "Empty field". */
