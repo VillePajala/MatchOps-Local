@@ -66,13 +66,13 @@ jobs:
           # dump_encrypted NAME PATTERN [db dump flags...]
           # Streams one dump into out/NAME.sql.gz.age. On the way, awk passes every
           # line through unchanged and records only the line count and, for lines
-          # matching PATTERN, the matched text (a table name), for the checks below.
+          # matching PATTERN (anchored at the line start, so row text never
+          # matches), the matched statement head with its table name.
           dump_encrypted() {
-            local name="$1"
-            export CHECK_PATTERN="$2"
+            local name="$1" pattern="$2"
             shift 2
             npx -y "$SUPABASE_CLI" db dump --db-url "$DB_URL" "$@" \
-              | awk -v hits="checks/$name.hits" -v count="checks/$name.lines" '
+              | CHECK_PATTERN="$pattern" awk -v hits="checks/$name.hits" -v count="checks/$name.lines" '
                   { print }
                   ENVIRON["CHECK_PATTERN"] != "" && match($0, ENVIRON["CHECK_PATTERN"]) { print substr($0, RSTART, RLENGTH) > hits }
                   END { print NR > count }
@@ -82,8 +82,8 @@ jobs:
           }
 
           dump_encrypted roles '' --role-only
-          dump_encrypted schema 'CREATE TABLE IF NOT EXISTS "public"[.]"[a-z0-9_]+"'
-          dump_encrypted data 'COPY "public"[.]"[a-z0-9_]+"' --use-copy --data-only
+          dump_encrypted schema '^CREATE TABLE IF NOT EXISTS "public"[.]"[a-z0-9_]+"'
+          dump_encrypted data '^COPY "public"[.]"[a-z0-9_]+"' --use-copy --data-only
 
           # A dump that is empty or misses the core tables must fail loudly, not upload quietly.
           for f in roles schema data; do
@@ -91,7 +91,7 @@ jobs:
             [ "$lines" -gt 0 ] || { echo "$f dump is empty"; exit 1; }
             test -s "out/$f.sql.gz.age" || { echo "out/$f.sql.gz.age is empty"; exit 1; }
             head -c 21 "out/$f.sql.gz.age" | grep -q 'age-encryption.org/v1' || { echo "$f is not an age file"; exit 1; }
-            echo "$f: $lines lines"
+            echo "$f: $lines lines, $(stat -c %s "out/$f.sql.gz.age") bytes encrypted"
           done
           touch checks/schema.hits checks/data.hits
           for t in games players seasons; do
