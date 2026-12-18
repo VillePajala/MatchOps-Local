@@ -5879,7 +5879,8 @@
       "cueSetN": "STATIONS {{k}} / {{total}}",
       "cueGroups": "{{n}} groups",
       "cueNewGroups": "New groups: {{n}} groups",
-      "cueLine": "{{n}} stations · {{min}} min a round · groups rotate"
+      "cueLine": "{{n}} stations · {{min}} min a round · groups rotate",
+      "markedEnded": "Stations marked. The earlier stations were taken apart."
     }
   },
   "clubAdmin": {

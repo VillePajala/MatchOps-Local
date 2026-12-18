@@ -602,6 +602,23 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  /** Verifier: a marking that takes an earlier set apart says so; Kumoa brings both back. */
+  it('marking that takes an earlier set apart says so in the toast; Kumoa restores it', () => {
+    const set = { rasti: { section: 'old', groups: 3 } };
+    const blocks = [row('A', 8, set), row('B', 8, set), row('C', 8, set), row('D', 8), row('E', 8)];
+    renderEditor(blank({ blocks }), false);
+    fireEvent.click(screen.getByTestId('session-rasti-mode'));
+    // Pick B, C (from the old set) and D: the old set would keep only A, so it ends.
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[2]);
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[3]);
+    fireEvent.click(screen.getByTestId('rasti-select-mark'));
+    expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked. The earlier stations were taken apart.', 'info', expect.anything());
+    act(() => lastToastAction().onClick());
+    expect(screen.getAllByTestId('rasti-section')).toHaveLength(1);
+    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 3 × 8 min');
+  });
+
   it('the selection caps at 6 with a hint; Peruuta and device back end it with no change', () => {
     const blocks = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => row(id, 5));
     renderEditor(blank({ blocks }), false);

@@ -755,19 +755,23 @@ export function stripWidths(minutes: readonly number[], width: number, gap: numb
 export function gridPages(
   drills: number,
   kit: boolean,
-  fits: (page: number, count: number, withKit: boolean) => boolean,
+  fits: (page: number, count: number, withKit: boolean, start: number) => boolean,
+  // r35 T21: a page with rasti set headings holds fewer tiles; without this, the caps alone decide.
+  fitsDrills?: (page: number, start: number, count: number) => boolean,
 ): { counts: number[]; kitPage: number | null } {
   const counts: number[] = [];
   let left = drills;
   while (left > 0 || counts.length === 0) {
     const cap = counts.length === 0 ? PDF_FIRST_PAGE_DRILLS : PDF_GRID_PAGE_DRILLS;
-    const take = Math.min(cap, left);
+    let take = Math.min(cap, left);
+    const start = drills - left;
+    while (fitsDrills && take > 1 && !fitsDrills(counts.length, start, take)) take--;
     counts.push(take);
     left -= take;
   }
   if (!kit) return { counts, kitPage: null };
   const last = counts.length - 1;
-  if (fits(last, counts[last], true)) return { counts, kitPage: last };
+  if (fits(last, counts[last], true, drills - counts[last])) return { counts, kitPage: last };
   counts.push(0);
   return { counts, kitPage: counts.length - 1 };
 }
@@ -1045,21 +1049,75 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
     };
   };
 
-  /** Tiles two to a row (the kit box in the next free cell), at picture height `picH`. */
+  /** A rasti set's heading row in the grid (r35 T21): "Rastit 1 · 18:10–18:34" over "3 kierrosta × 8 min · ryhmät kiertävät". */
+  const setHead = (heading: string, how: string): Block => {
+    const hf = F.d(700, u(19));
+    const bf = F.b(500, u(12.5));
+    const howLines = wrap(how, bf, W - u(18));
+    const h = u(4) + u(19) + u(6) + howLines.length * u(16) + u(2);
+    return {
+      h,
+      draw: (ctx, x, y) => {
+        text(ctx, heading, x + u(14), y + u(4) + u(17), hf, NAVY);
+        howLines.forEach((l, i) => text(ctx, l, x + u(14), y + u(4) + u(19) + u(6) + u(16) * i + u(11), bf, INK_2));
+      },
+    };
+  };
+
+  /**
+   * Tiles two to a row (the kit box in the next free cell), at picture height `picH`. A rasti set
+   * (r35 T21) is ONE group in its place: a full-width row with its heading, then its rastit two to a
+   * row, all on an amber edge - the same as the practice card. A set starts and ends a row.
+   */
   const grid = (drills: { item: ShareItem; number: number }[], withKit: boolean, picH: number): Block => {
     const timeCol = timeColOf(drills.map((d) => d.item));
-    const cells: Block[] = drills.map((d) => tile(d.item, d.number, picH, timeCol));
-    if (withKit) cells.push(kit());
-    const rows: Block[][] = [];
-    for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
+    type Row = { cells: Block[]; set: string | null; head?: Block };
+    const rows: Row[] = [];
+    let open: Row | null = null;
+    for (const d of drills) {
+      const setId = d.item.set?.id ?? null;
+      // A new set opens with its heading row (a later page repeats it when the set goes on there).
+      const last = rows[rows.length - 1];
+      if (setId && (!last || last.set !== setId)) {
+        rows.push({ cells: [], set: setId, head: setHead(d.item.set!.heading, d.item.set!.how) });
+        open = null;
+      }
+      if (!open || open.set !== setId || open.cells.length === 2) {
+        open = { cells: [], set: setId };
+        rows.push(open);
+      }
+      open.cells.push(tile(d.item, d.number, picH, timeCol));
+    }
+    if (withKit) {
+      if (!open || open.set !== null || open.cells.length === 2) {
+        open = { cells: [], set: null };
+        rows.push(open);
+      }
+      open.cells.push(kit());
+    }
     const rowGap = u(14);
-    const heights = rows.map((r) => Math.max(...r.map((c) => c.h)));
+    const inset = u(14);
+    const heights = rows.map((r) => (r.head ? r.head.h : Math.max(...r.cells.map((c) => c.h))));
     return {
       h: heights.reduce((sum, h) => sum + h, 0) + Math.max(0, rows.length - 1) * rowGap,
       draw: (ctx, x, y) => {
         let yy = y;
         rows.forEach((r, ri) => {
-          r.forEach((c, ci) => c.draw(ctx, x + ci * (cellW + u(22)), yy, cellW));
+          const inSet = r.set !== null;
+          if (inSet) {
+            // The set's amber edge runs down its heading and its rows (and the gap between them).
+            const next = rows[ri + 1];
+            const edgeH = heights[ri] + (next && next.set === r.set && !next.head ? rowGap : 0);
+            ctx.fillStyle = AMBER;
+            ctx.fillRect(x, yy, u(4), edgeH);
+          }
+          if (r.head) r.head.draw(ctx, x, yy, W);
+          else {
+            // Inside a set the tiles sit right of the edge, at the same width as elsewhere (the gap narrows).
+            const left = inSet ? x + inset : x;
+            const gap = inSet ? W - inset - 2 * cellW : u(22);
+            r.cells.forEach((c, ci) => c.draw(ctx, left + ci * (cellW + gap), yy, cellW));
+          }
           yy += heights[ri] + rowGap;
         });
       },
@@ -1365,10 +1423,12 @@ export function* sharePageCanvases(model: ShareModel, opts: RenderOptions): Gene
     const start = counts.slice(0, page).reduce((s, n) => s + n, 0);
     return drills.slice(start, start + counts[page]);
   };
-  const plan = gridPages(drills.length, withKit, (page, count, kit) => {
-    const start = page === 0 ? 0 : PDF_FIRST_PAGE_DRILLS + (page - 1) * PDF_GRID_PAGE_DRILLS;
-    return D.fitGrid(drills.slice(start, start + count), kit, room(page)) !== null;
-  });
+  const plan = gridPages(
+    drills.length,
+    withKit,
+    (page, count, kit, start) => D.fitGrid(drills.slice(start, start + count), kit, room(page)) !== null,
+    (page, start, count) => D.fitGrid(drills.slice(start, start + count), false, room(page)) !== null,
+  );
   const counts = plan.counts;
 
   type Page = (ctx: CanvasRenderingContext2D) => void;
@@ -1389,7 +1449,8 @@ export function* sharePageCanvases(model: ShareModel, opts: RenderOptions): Gene
 
   // Ryhmissä (hidden for now, #20): who leads where and the groups, flowed whole onto pages.
   const extra: Block[] = [];
-  for (const s of model.sections) if (s.kind === 'part') extra.push(P.partBlock(s, W));
+  // A rasti set is drawn in the grid, in its place (r35 T21); only a Ryhmissä part has a block of its own here.
+  for (const s of model.sections) if (s.kind === 'part' && s.rastiGroups === undefined) extra.push(P.partBlock(s, W));
   extra.push(...P.groupsBlocks(model, W));
   if (extra.length) {
     const flow = paginateBlocks(extra, { top: () => dhead.h + u(18), bottom: D.FOOT_TOP, gap: u(14) });
@@ -1457,7 +1518,8 @@ export function overviewImageCanvas(model: ShareModel, opts: RenderOptions, P: R
   const grid = D.grid(drills, withKit, picH);
   // Ryhmissä (hidden for now, #20): who leads where and the groups, under the grid.
   const extra: Block[] = [];
-  for (const sct of model.sections) if (sct.kind === 'part') extra.push(P.partBlock(sct, W));
+  // A rasti set is drawn in the grid, in its place (r35 T21); only a Ryhmissä part has a block of its own here.
+  for (const sct of model.sections) if (sct.kind === 'part' && sct.rastiGroups === undefined) extra.push(P.partBlock(sct, W));
   extra.push(...P.groupsBlocks(model, W));
   const gap = u(14);
   const contentBottom = top + grid.h + extra.reduce((sum, b) => sum + gap + b.h, 0);

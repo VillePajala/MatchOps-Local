@@ -329,7 +329,8 @@ export function enteredBlocks(prev: PracticeTimer | null, next: PracticeTimer, b
  * - a break block pauses the clock (the break's end resumes it, by itself);
  * - in rasti mode, the next round of the same set pauses it for the change,
  *   and so does round 1 of a set (RASTI_SET_START_PAUSES). Such a pause NEVER
- *   ends by itself (Q5): only "Aloita kierros N" (or Jatka) ends it;
+ *   ends by itself in place (Q5): only "Aloita kierros N" (or Jatka) ends it -
+ *   or the run leaving that change (⏮, a break, the next part), which ends it;
  * - the block is noted for the summary's rows (a rasti with its set's id).
  * A pause the coach made never ends by itself.
  * `fromIndex` is the block the run left (the timer's own record); without it the last noted block stands in.
@@ -348,16 +349,22 @@ export function liveEnteredBlock(
   const prevMark = fromIndex !== undefined ? { blockIndex: fromIndex } : lastMark;
   const kind = activeKindOf(blocks, index, rastiMode);
   const section = kind === 'rasti' ? rastiSectionAt(blocks, index) : null;
+  let changePause = false;
+  if (section && kind !== 'break') {
+    const fromSameSet = !!prevMark && prevMark.blockIndex >= section.first && prevMark.blockIndex <= section.last;
+    const forwardInSet = fromSameSet && index > prevMark!.blockIndex;
+    const setStart = index === section.first && !fromSameSet && RASTI_SET_START_PAUSES;
+    changePause = forwardInSet || setStart;
+  }
+  // Rule 13 (verifier): an unanswered change pause belongs to its own change only. It ends when the run
+  // goes anywhere else - back (⏮), into a break, out of the set - unless this block pauses for a change
+  // again (then the pause runs on, unbroken). A pause the coach made (no autoPause) is never ended here.
+  if (next.autoPause === 'rastiChange' && !changePause) next = resumeActive(next, at);
   if (kind === 'break') {
     next = pauseActive(next, at, 'break');
   } else {
     if (next.autoPause === 'break') next = resumeActive(next, at);
-    if (section) {
-      const fromSameSet = !!prevMark && prevMark.blockIndex >= section.first && prevMark.blockIndex <= section.last;
-      const forwardInSet = fromSameSet && index > prevMark!.blockIndex;
-      const setStart = index === section.first && !fromSameSet && RASTI_SET_START_PAUSES;
-      if (forwardInSet || setStart) next = pauseActive(next, at, 'rastiChange');
-    }
+    if (changePause) next = pauseActive(next, at, 'rastiChange');
   }
   return markActiveBlock(next, { blockIndex: index, at, name, kind, ...(section ? { section: section.id } : {}) });
 }

@@ -32,6 +32,8 @@ export interface ShareItem {
   title: string;
   /** "Piste 2 · Matti" / "Ryhmissä" ... */
   context: string | null;
+  /** A rasti's set (r35 T21): the overview grid draws the set's rastit as ONE group under this heading. */
+  set?: { id: string; heading: string; how: string };
   diagram: DrillDiagram | null;
   paragraphs: string[];
   /** "Painopisteet" and its points. */
@@ -449,10 +451,12 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
       const last = timeline[set.last];
       const span = slotAt(first.startClock, 0, last.endMinute - first.startMinute, first.startMinute);
       const name = setName(t, session.blocks, set.id);
+      const heading = first.startClock ? `${name} · ${span}` : `${name} · ${t('training.drills.minutesShort', '{{n}} min', { n: setMinutes(session.blocks, set) })}`;
+      const how = setRoundsLine(t, session.blocks, set);
       sections.push({
         kind: 'part',
-        heading: first.startClock ? `${name} · ${span}` : `${name} · ${t('training.drills.minutesShort', '{{n}} min', { n: setMinutes(session.blocks, set) })}`,
-        how: setRoundsLine(t, session.blocks, set),
+        heading,
+        how,
         leads: null,
         rastiGroups: set.last - set.first + 1,
         items: timeline.slice(set.first, set.last + 1).map((e, k) =>
@@ -465,7 +469,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
             e.block.minutes,
             t('training.rasti.rastiN', 'Station {{n}}', { n: k + 1 }),
           ),
-        ),
+        ).map((item) => ({ ...item, set: { id: set.id, heading, how } })),
       });
       return;
     }

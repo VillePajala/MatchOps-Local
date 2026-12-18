@@ -466,7 +466,8 @@ export default function RastiRun({
             data-set={setK ?? 1}
           >
             <span className="text-[14px] font-bold uppercase tracking-[0.18em] opacity-80">
-              {setK === null
+              {/* The first set (or the only one) announces the start; a later one says which of them it is. */}
+              {setK === null || setK === 1
                 ? t('training.rasti.cueStart', 'STATIONS START')
                 : t('training.rasti.cueSetN', 'STATIONS {{k}} / {{total}}', { k: setK, total: setCount })}
             </span>

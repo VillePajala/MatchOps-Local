@@ -5879,7 +5879,8 @@
       "cueSetN": "RASTIT {{k}} / {{total}}",
       "cueGroups": "{{n}} ryhmää",
       "cueNewGroups": "Uudet ryhmät: {{n}} ryhmää",
-      "cueLine": "{{n}} rastia · {{min}} min kierros · ryhmät kiertävät"
+      "cueLine": "{{n}} rastia · {{min}} min kierros · ryhmät kiertävät",
+      "markedEnded": "Rastit merkitty. Aiemmat rastit purettiin."
     }
   },
   "clubAdmin": {

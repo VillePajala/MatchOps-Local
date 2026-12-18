@@ -838,6 +838,52 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(screen.getByTestId('practice-run')).toBeInTheDocument();
   });
 
+  /** Rule 15: the first set's cue announces the start; a later set says which it is and asks for new groups. */
+  it('two sets: "STATIONS START" for set 1, "STATIONS 2 / 2" and new groups for set 2', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const two = rastiSession(true);
+    const set2 = ['A', 'B'].map((title, i) => ({ id: `q${i}`, type: 'activity' as const, phase: 'main' as const, minutes: 5, drillId: null, title, rasti: { section: 'sec2', groups: 2 } }));
+    renderCard({ ...two, blocks: [...two.blocks.slice(0, 4), ...set2, two.blocks[4]] });
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('STATIONS START');
+    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    fireEvent.click(screen.getByTestId('rasti-start-round'));
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByTestId('timer-next'));
+      const cue = screen.queryByTestId('rasti-flash') ?? screen.queryByTestId('rasti-set-cue');
+      if (cue && cue.getAttribute('data-testid') === 'rasti-flash') fireEvent.click(cue);
+    }
+    expect(screen.getByTestId('rasti-set-cue')).toHaveAttribute('data-set', '2');
+    expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('STATIONS 2 / 2');
+    expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('New groups: 2 groups');
+  });
+
+  /** Rule 13 (verifier): ⏭ then ⏮ without "Aloita kierros 2" - the change pause ends with the ⏮. */
+  it('⏮ closes an open change pause', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(rastiSession(true));
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    fireEvent.click(screen.getByTestId('rasti-start-round'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByTestId('rasti-flash'));
+    expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 2');
+    fireEvent.click(screen.getByTestId('timer-previous'));
+    expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '1');
+    expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rasti-paused-note')).not.toBeInTheDocument();
+    // Back again into the warm-up: nothing of the set's pause comes along.
+    fireEvent.click(screen.getByTestId('timer-previous'));
+    expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('run-active-paused')).not.toBeInTheDocument();
+  });
+
   /** r35 rule 14: a phone that slept past a change catches up silently (no cue for a change 60 s ago or more). */
   it('no cue on a catch-up older than a minute', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });

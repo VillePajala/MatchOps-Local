@@ -418,9 +418,8 @@ describe('"Jaa aika tasan" (#29b)', () => {
 
   const row = (id: string, minutes: number, extra: Partial<ActivityBlock> = {}): ActivityBlock => ({ id, type: 'activity', phase: 'main', minutes, drillId: null, title: id, ...extra });
 
-  /** @critical r35 rule 7: a set stays equal and the total still matches. */
-  it('with a set: every rasti takes the set\'s smallest share; the freed minutes go to the longest drill', () => {
-    // 80 min over 5 rows = 15/15/15/15/20 by `current`; the set (c, d, e) would get 15/15/20.
+  /** @critical r35 rule 7 (verifier): a set is ONE unit of its rounds; every rasti alike; the total still matches. */
+  it('with a set: every row and every round the same share; the set stays equal', () => {
     const blocks: TrainingBlock[] = [
       row('a', 10),
       row('b', 10),
@@ -429,22 +428,35 @@ describe('"Jaa aika tasan" (#29b)', () => {
       row('e', 30, { rasti: { section: 's', groups: 3 } }),
     ];
     const out = splitBlocksEvenly(blocks, 80);
-    expect(blocksTotalMinutes(out)).toBe(80);
-    expect(out.slice(2).map((b) => b.minutes)).toEqual([15, 15, 15]);
-    // a and b tie at 15: the later one (b) gets the freed 5.
-    expect(out.slice(0, 2).map((b) => b.minutes)).toEqual([15, 20]);
+    expect(out.map((b) => b.minutes)).toEqual([16, 16, 16, 16, 16]);
   });
 
-  it('Q2: breaks keep their own minutes; with no ordinary drill the freed minutes stay unused', () => {
+  /** @critical The verifier's plan: 60 min "10 | 3×8 | 3 | 2×6 | 11" came out "10 | 3×5 | 3 | 2×5 | 22". */
+  it('60 min "10 | 3×8 | 3 | 2×6 | 11": balanced, the sets equal, the leftover on the ordinary drills', () => {
+    const brk: ActivityBlock = { id: 'br', type: 'activity', phase: 'break', minutes: 3, drillId: null };
+    const a = { rasti: { section: 'A', groups: 3 } };
+    const b = { rasti: { section: 'B', groups: 2 } };
+    const blocks: TrainingBlock[] = [row('warm', 10), row('a1', 8, a), row('a2', 8, a), row('a3', 8, a), brk, row('b1', 6, b), row('b2', 6, b), row('game', 11)];
+    const out = splitBlocksEvenly(blocks, 60);
+    expect(blocksTotalMinutes(out)).toBe(60);
+    // 57 min over 7 shares (2 drills + 3 + 2 rounds): 8 each, the 1 left over to the longer drill (the game).
+    expect(out.map((x) => x.minutes)).toEqual([8, 8, 8, 8, 3, 8, 8, 9]);
+    // A leftover of several minutes spreads over the ordinary drills, one each, not all on one.
+    const out2 = splitBlocksEvenly(blocks, 62);
+    expect(out2.map((x) => x.minutes)).toEqual([9, 8, 8, 8, 3, 8, 8, 10]);
+  });
+
+  it('Q2: breaks keep their own minutes; with only a set the leftover goes to it only when every round can take one', () => {
     const brk: ActivityBlock = { id: 'br', type: 'activity', phase: 'break', minutes: 5, drillId: null };
     const out = splitBlocksEvenly([row('a', 10), brk, row('b', 10)], 65);
     expect(out.map((b) => b.minutes)).toEqual([30, 5, 30]);
-    const onlySet = splitBlocksEvenly(
-      [row('c', 1, { rasti: { section: 's', groups: 3 } }), row('d', 1, { rasti: { section: 's', groups: 3 } }), row('e', 30, { rasti: { section: 's', groups: 3 } })],
-      40,
-    );
-    expect(onlySet.map((b) => b.minutes)).toEqual([10, 10, 10]);
-    expect(blocksTotalMinutes(onlySet)).toBe(30);
+    const set = { rasti: { section: 's', groups: 3 } };
+    const onlySet = splitBlocksEvenly([row('c', 1, set), row('d', 1, set), row('e', 30, set)], 40);
+    expect(onlySet.map((b) => b.minutes)).toEqual([13, 13, 13]);
+    expect(blocksTotalMinutes(onlySet)).toBe(39);
+    const twoSets = splitBlocksEvenly([row('c', 5, set), row('d', 5, set), row('f', 5, { rasti: { section: 't', groups: 2 } }), row('g', 5, { rasti: { section: 't', groups: 2 } })], 22);
+    // 22 over 4 rounds: 5 each, 2 left: the set of two takes one more a round; the set of three cannot.
+    expect(twoSets.map((b) => b.minutes)).toEqual([5, 5, 6, 6]);
   });
 
   it('rule 10: offered only with 2+ rows and at least 1 minute each (breaks off the total first)', () => {

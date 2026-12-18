@@ -959,7 +959,8 @@ describe('Translation File Validation', () => {
       // r35 batch: +36 (T19 update outcomes 5, T20 rasti selection + set names + the new-set cue + the rasti
       // pause notes + the set views 23, T23/Q3/Q4 measurement copy 7, Valitse poistettavat 1) and -17 (the start
       // question 5, the suggestion 7, rowTitle, autoStart, updateDownloaded, deleteMode, starter.browse). 5448.
-      expect(enKeys.length).toBe(5448);
+      // r35 verifier: +1 (training.rasti.markedEnded, a marking that took an earlier set apart). 5449.
+      expect(enKeys.length).toBe(5449);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1266,8 +1267,8 @@ describe('Translation File Validation', () => {
       // Player names in statistics (master, +4, see EN above). 5149.
       // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265; merged with master (Samsung notice +4): 5269; r25 (see EN above): 5278; r27 (see EN above): 5277; legal batch 2026-12-17 (see EN above): 5288; r28 + O8 (see EN above): 5304; r29 (see EN above): 5308; merged with master (update prompt back +2): 5310; r30 (see EN above): 5312; r31 (see EN above): 5317.
       // Rastit + Aktiivinen aika (see EN above). 5420. r33 (see EN above): 5429.
-      // r35 batch (see EN above): 5448.
-      expect(fiKeys.length).toBe(5448);
+      // r35 batch (see EN above): 5448; the verifier's toast: 5449.
+      expect(fiKeys.length).toBe(5449);
     });
   });
 });

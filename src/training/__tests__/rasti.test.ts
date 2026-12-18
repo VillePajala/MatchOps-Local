@@ -22,7 +22,7 @@ import {
   withRastiMinutes,
   withSetMinutes,
 } from '../rasti';
-import { ACTIVE_TIME_LIMITS, activeBlockRows, finishActiveTime, isPaused, resumeActive, startActiveTime } from '../activeTime';
+import { ACTIVE_TIME_LIMITS, activeBlockRows, finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime } from '../activeTime';
 import { normalizeTrainingSession, type ActivityBlock, type TrainingBlock } from '../types';
 import { session } from '../../../tests/fixtures/training';
 import type { TFunction } from 'i18next';
@@ -128,6 +128,43 @@ describe('the run: Aktiivinen aika follows the plan', () => {
     expect(isPaused(live)).toBe(false);
     const timer = (blockIndex: number, startedAt: number) => ({ sessionId: 's', blockIndex, startedAt, extraSeconds: 0 });
     expect(rastiCue(timer(2, min(18)), timer(1, min(19)), blocks, min(19))).toBeNull();
+  });
+
+  /** Rule 13 (verifier): a change pause the coach did not answer ends when the run leaves that change. */
+  it('an open change pause ends on ⏮, at a break and on leaving the set; a coach Tauko stays', () => {
+    // ⏭ into round 2 (VAIHTO + pause), then ⏮ without "Aloita kierros 2": the pause ends at the ⏮.
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit');
+    live = resumeActive(live, min(11));
+    live = liveEnteredBlock(live, blocks, 2, min(12), true, 'Rastit');
+    expect(live.autoPause).toBe('rastiChange');
+    live = liveEnteredBlock(live, blocks, 1, min(13), true, 'Rastit', 2);
+    expect(isPaused(live)).toBe(false);
+    expect(live.pauses).toEqual([{ from: min(10), to: min(11) }, { from: min(12), to: min(13) }]);
+    // From round 1 back into the warm-up: the set-start pause does not follow it.
+    live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
+    live = liveEnteredBlock(live, blocks, 0, min(11), true, 'Lämmittely', 1);
+    expect(isPaused(live)).toBe(false);
+    // An unanswered change into the break: the break's own pause takes over, so the break's end resumes.
+    live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 3, min(26), true, 'Rastit', 2);
+    live = liveEnteredBlock(live, blocks, 4, min(34), true, 'Tauko', 3);
+    expect(live.autoPause).toBe('break');
+    live = liveEnteredBlock(live, blocks, 5, min(39), true, 'Peli', 4);
+    expect(isPaused(live)).toBe(false);
+    // A round after an unanswered change: one pause, unbroken (no new "from", no early reminder).
+    live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
+    live = liveEnteredBlock(live, blocks, 3, min(26), true, 'Rastit', 2);
+    expect(live.pauses).toEqual([{ from: min(18) }]);
+    // A pause the coach made (Tauko) is the coach's: going back keeps it.
+    live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
+    live = resumeActive(live, min(11));
+    live = pauseActive(live, min(12));
+    live = liveEnteredBlock(live, blocks, 0, min(13), true, 'Lämmittely', 1);
+    expect(isPaused(live)).toBe(true);
   });
 
   it('the 3-minute reminder only for a rasti pause that has lasted 3 min', () => {

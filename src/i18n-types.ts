@@ -4912,6 +4912,7 @@ export type TranslationKey =
   | 'training.rasti.leading'
   | 'training.rasti.mark'
   | 'training.rasti.marked'
+  | 'training.rasti.markedEnded'
   | 'training.rasti.mine'
   | 'training.rasti.mineLabel'
   | 'training.rasti.nextRound'

@@ -391,7 +391,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const first = after.find((b) => picked.includes(b.id));
     const newId = first?.type === 'activity' ? first.rasti?.section : undefined;
     setDraft((d) => ({ ...d, blocks: after }));
-    showToast(t('training.rasti.marked', 'Stations marked.'), 'info', {
+    // A set the marking took apart (some of its rastit picked, the rest left alone) is named in the toast.
+    const pickedSet = new Set(picked);
+    const dissolved = endedSets(before, after).some((id) =>
+      before.some((b) => b.type === 'activity' && b.rasti?.section === id && !pickedSet.has(b.id)),
+    );
+    const message = dissolved
+      ? t('training.rasti.markedEnded', 'Stations marked. The earlier stations were taken apart.')
+      : t('training.rasti.marked', 'Stations marked.');
+    showToast(message, 'info', {
       action: {
         label: t('training.session.undoRemove', 'Undo'),
         onClick: () => restoreIfUnchanged(before, after, newId ? (bs) => unmarkRastit(bs, newId) : undefined),
