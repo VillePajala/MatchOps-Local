@@ -18,7 +18,7 @@ import {
   subtextStyle,
   useCollapsingHeader,
 } from '@/styles/modalStyles';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import TrainingModal from './TrainingModal';
 import DrillPreviewSheet, { useLongPress } from './DrillPreviewSheet';
 import { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
@@ -249,9 +249,7 @@ export default function DrillPicker({
           data-drill-id={d.id}
         >
           {/* Polish #2: one square shape for every row; a drill without a drawing shows the no-picture tile. */}
-          <div className="drill-pic w-[76px] flex-shrink-0 overflow-hidden" data-testid="drill-picker-thumb">
-            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={76} square kind={d.category} />
-          </div>
+          <DrillPicture diagram={d.diagram} shape="square" fallbackWidth={76} kind={d.category} className="w-[76px]" testId="drill-picker-thumb" />
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-1.5">
               {d.isFavorite && <HiStar className="mt-0.5 h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}

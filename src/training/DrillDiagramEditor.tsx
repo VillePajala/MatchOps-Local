@@ -1247,7 +1247,7 @@ const LinesPreview = React.memo(function LinesPreview({ area, lines, court }: { 
     [area, lines, court],
   );
   return (
-    <span className="block overflow-hidden rounded-[6px]" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
+    <span className="drill-pic block overflow-hidden" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
       <DisplayBoard diagram={diagram} boxWidth={78} still />
     </span>
   );
@@ -3336,7 +3336,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     zoomBits = (
       <>
         <div
-          className="pointer-events-none absolute z-[5] overflow-hidden rounded-[6px] shadow-[0_0_0_1px_rgb(255_255_255/0.35),0_6px_14px_-4px_rgb(0_0_0/0.7)]"
+          className="drill-pic pointer-events-none absolute z-[5] overflow-hidden shadow-[0_0_0_1px_rgb(255_255_255/0.35),0_6px_14px_-4px_rgb(0_0_0/0.7)]"
           style={{ width: mmW, height: mmH, left: EDGE_PX, top: barBottom + 10 }}
           aria-hidden="true"
           data-testid="diagram-minimap"

@@ -1610,12 +1610,21 @@ describe('DrillLibrary', () => {
     window.localStorage.removeItem('matchops.training.drillLayout');
   });
 
-  it('no own drills yet: the way to make one, the starter drills under it; Save needs a name', async () => {
+  /**
+   * T26 (owner 2026-12-18): no own drills yet = a compact card that speaks of OWN drills (the
+   * starter drills are right below), no big icon, one button.
+   */
+  it('no own drills yet: the compact own-drills card, the starter drills under it; Save needs a name', async () => {
     render(<DrillLibrary />);
     const empty = screen.getByTestId('drill-empty');
-    expect(within(empty).getByRole('heading', { name: 'No drills yet' })).toBeInTheDocument();
+    expect(within(empty).getByRole('heading', { name: 'No drills of your own yet' })).toBeInTheDocument();
+    expect(empty).toHaveTextContent('Make your own or start from a ready drill below.');
+    expect(within(empty).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add your own drill']);
+    // No big icon: the card holds no picture of its own.
+    expect(empty.querySelectorAll('svg')).toHaveLength(0);
     expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
     expect(screen.queryByTestId('drill-browse-starters')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-no-results')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('drill-new-first'));
     expect(screen.getByRole('heading', { name: 'New drill' })).toBeInTheDocument();
@@ -1624,6 +1633,50 @@ describe('DrillLibrary', () => {
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Give the drill a name.');
     expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  /** T26: the card shows only with 0 own drills in total, in "Kaikki" with no search and no filter. @edge-case */
+  it('T26: a search, a filter or the Omat chip shows the usual no-results line, not the own-drills card', () => {
+    render(<DrillLibrary />);
+    expect(screen.getByTestId('drill-empty')).toBeInTheDocument();
+    // A search that finds nothing: the usual line.
+    openSearch();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
+    // A search that finds starter drills: no card either.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'afraid' } });
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-search-close'));
+    expect(screen.getByTestId('drill-empty')).toBeInTheDocument();
+    // A filter: no card.
+    openFilters();
+    fireEvent.click(screen.getByTestId('filter-age-6-9'));
+    closeFilters();
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+  });
+
+  it('T26: the Omat chip with no own drills shows the no-results line; one own drill hides the card', () => {
+    const { unmount } = render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-view-own'));
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
+    unmount();
+    mockInitial = [drill()];
+    render(<DrillLibrary />);
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+  });
+
+  /** T25 (owner 2026-12-18): two lines reserved for the details on every card; "…" only past two lines. */
+  it('T25: every card reserves two lines for its details', () => {
+    render(<DrillLibrary />);
+    const metas = screen.getAllByTestId('drill-card-meta');
+    expect(metas.length).toBeGreaterThan(1);
+    for (const m of metas) {
+      expect(m.className).toContain('line-clamp-2');
+      expect(m.className).toContain('min-h-[2.6em]');
+      expect(m.className).not.toMatch(/\btruncate\b/);
+    }
   });
 
   /** @critical create a drill with a picture and see it in the library */

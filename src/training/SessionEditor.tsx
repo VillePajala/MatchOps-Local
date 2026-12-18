@@ -48,7 +48,7 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
-import { BlockCard, DropIcon, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { BlockCard, DropIcon, Stepper, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
@@ -64,8 +64,6 @@ import {
   freeBlock,
   effectiveGroups,
   groupPool,
-  moveBlock,
-  moveBlockTo,
   newGroupsBlock,
   saveChoicesFor,
   sessionDrawings,
@@ -73,6 +71,7 @@ import {
   sessionThemeOptions,
   setPartDrillCopy,
   splitBlocksEvenly,
+  canSplitEvenly,
   updatePartDrill,
   type PracticeItem,
   type PracticeSaveChoice,
@@ -83,7 +82,21 @@ import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamN
 import { useCoachSports, useDrills } from './useDrills';
 import type { GameType } from '@/types/game';
 import { useDragReorder } from './useDragReorder';
-import { markRastit, rastiSections, rastiSuggestion, suggestionKey, tidyRastit, unmarkRastit, withRastiMinutes } from './rasti';
+import {
+  endedSets,
+  isRastiEligible,
+  markSelection,
+  movePlan,
+  rastiSections,
+  replaceKeepingPlace,
+  setsChanged,
+  setTitle,
+  tidyRastit,
+  unmarkRastit,
+  withRastiMinutes,
+  withSetMinutes,
+  type PlanMove,
+} from './rasti';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
@@ -162,6 +175,9 @@ const THEME_CHIPS_COMPACT = 8;
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
 /** "+ Tauko" (r5): a drinks break's minutes. */
 const BREAK_MINUTES = 5;
+/** r35 rule 1: the list actions as small wrapping pills (like "+ Helpota" in the drill editor). */
+const PILL = `${secondaryButtonStyle} min-h-11! px-4! text-sm!`;
+const PILL_ON = `${secondaryButtonStyle} min-h-11! px-4! text-sm! text-action! ring-1 ring-action`;
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 
 /** Where a library drill picked in the picker goes. */
@@ -200,6 +216,12 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const [menuOpen, setMenuOpen] = useState(false);
   /** r28 O7 (owner option A): the delete mode - a red minus on every row removes it (Undo in the toast). */
   const [deleting, setDeleting] = useState(false);
+  /**
+   * r35 T20: "Valitse rasteiksi" - a tick circle per eligible row, 2-6 picks, then "Merkitse
+   * rasteiksi (N)". One mode at a time (rule 2): starting one ends the other.
+   */
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
@@ -282,7 +304,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // P: the rows reorder by their drag handle (⋮⋮).
   const { listRef: reorderListRef, handle: reorderHandle } = useDragReorder<HTMLOListElement>({
     count: draft.blocks.length,
-    onMove: (from, to) => setBlocks((bs) => moveBlockTo(bs, from, to)),
+    onMove: (from, to) => movePlanRows({ kind: 'drag', from, to }),
   });
   // Round 2: "Raahaa tästä järjestystä" once on this device, by the first row's handle; the first
   // drag (or a tap on a handle or on the hint) puts it away for good.
@@ -324,40 +346,78 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       return old && old.type === 'activity' && old.rasti && old.minutes !== block.minutes ? withRastiMinutes(replaced, index, block.minutes) : replaced;
     });
 
-  // Rastit (owner 2026-12-18, Q1): the editor suggests "Merkitse rasteiksi" for equal-length harjoitteet in a row.
+  // Rastit (r35 T20): the coach picks them ("Valitse rasteiksi"); there is no automatic suggestion.
   const sections = useMemo(() => rastiSections(draft.blocks), [draft.blocks]);
-  const suggestion = useMemo(() => rastiSuggestion(draft.blocks), [draft.blocks]);
-  const suggestOffKey = `matchops.training.rastiSuggestOff.${draft.id}`;
-  const [suggestOff, setSuggestOff] = useState<string | null>(() => {
-    try {
-      return typeof window === 'undefined' ? null : window.localStorage.getItem(`matchops.training.rastiSuggestOff.${session.id}`);
-    } catch {
-      return null;
-    }
-  });
-  const shownSuggestion = suggestion && suggestionKey(draft.blocks, suggestion) !== suggestOff ? suggestion : null;
-  const dismissSuggestion = () => {
-    if (!suggestion) return;
-    const key = suggestionKey(draft.blocks, suggestion);
-    setSuggestOff(key);
-    try {
-      window.localStorage.setItem(suggestOffKey, key);
-    } catch {
-      // Storage unavailable: hidden for this visit.
-    }
+  const eligibleCount = useMemo(() => draft.blocks.filter(isRastiEligible).length, [draft.blocks]);
+  /**
+   * Kumoa after an edit that changed a set (rules 6, 9e, 9f): the whole plan from before the edit
+   * comes back when nothing has changed since; otherwise `fallback` (or nothing).
+   */
+  const restoreIfUnchanged = (before: TrainingBlock[], after: TrainingBlock[], fallback?: (bs: TrainingBlock[]) => TrainingBlock[]) =>
+    setDraft((d) =>
+      JSON.stringify(d.blocks) === JSON.stringify(after) ? { ...d, blocks: before } : fallback ? { ...d, blocks: tidyRastit(fallback(d.blocks)) } : d,
+    );
+  const showSetEnded = (before: TrainingBlock[], after: TrainingBlock[]) =>
+    showToast(t('training.rasti.ended', 'Stations removed: only one was left.'), 'info', {
+      action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => restoreIfUnchanged(before, after) },
+    });
+  /** A drag or ↑ / ↓ (rule 9 a-c): no row lands inside a set; a set left with one rasti ends, with Kumoa. */
+  const movePlanRows = (move: PlanMove) => {
+    const before = draft.blocks;
+    const after = movePlan(before, move);
+    if (after === before) return;
+    setDraft((d) => ({ ...d, blocks: after }));
+    if (endedSets(before, after).length > 0) showSetEnded(before, after);
   };
-  const countWord = (n: number) =>
-    t(`training.rasti.word${n}`, { defaultValue: String(n) });
+  // Rule 3: a drill, a title or a picture (an "Ei harjoitetta" row read from a photo keeps its title).
+  const pickable = (b: TrainingBlock) => isRastiEligible(b);
+  const startSelecting = () => {
+    setDeleting(false);
+    setPicked([]);
+    setSelecting(true);
+  };
+  const endSelecting = useCallback(() => {
+    setSelecting(false);
+    setPicked([]);
+  }, []);
+  const togglePick = (id: string) =>
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= TRAINING_LIMITS.STATIONS_MAX ? p : [...p, id]));
+  /** "Merkitse rasteiksi (N)" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
+  const markPicked = () => {
+    const before = draft.blocks;
+    const after = markSelection(before, picked);
+    endSelecting();
+    if (after === before) return;
+    const first = after.find((b) => picked.includes(b.id));
+    const newId = first?.type === 'activity' ? first.rasti?.section : undefined;
+    setDraft((d) => ({ ...d, blocks: after }));
+    // A set the marking took apart (some of its rastit picked, the rest left alone) is named in the toast.
+    const pickedSet = new Set(picked);
+    const dissolved = endedSets(before, after).some((id) =>
+      before.some((b) => b.type === 'activity' && b.rasti?.section === id && !pickedSet.has(b.id)),
+    );
+    const message = dissolved
+      ? t('training.rasti.markedEnded', 'Stations marked. The earlier stations were taken apart.')
+      : t('training.rasti.marked', 'Stations marked.');
+    showToast(message, 'info', {
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => restoreIfUnchanged(before, after, newId ? (bs) => unmarkRastit(bs, newId) : undefined),
+      },
+    });
+  };
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
   /** X / Escape: closes the menu or a question first, asks before dropping changes. */
   const requestClose = useCallback(() => {
     if (menuOpen) setMenuOpen(false);
+    else if (selecting) endSelecting();
+    else if (deleting) setDeleting(false);
     else if (confirm) setConfirm(null);
     else if (dirty) setConfirm('discard');
     else onClose();
-  }, [confirm, dirty, menuOpen, onClose]);
+  }, [confirm, dirty, menuOpen, onClose, selecting, deleting, endSelecting]);
   useEscapeToClose(!covered, requestClose);
   // Device back (Treenit back fix): every internal step owns a history entry
   // pushed when it opens, so a back never has to re-push one (some Android
@@ -378,6 +438,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
   // The delete mode (r28 O7, above the unsaved-changes step): back ends the mode first.
   useHardwareBackSubLevel(deleting && !covered, () => setDeleting(false));
+  // The rasti selection mode (r35 rule 2): back ends it with no change.
+  useHardwareBackSubLevel(selecting && !covered, endSelecting);
 
   const total = blocksTotalMinutes(draft.blocks);
   const planned = draft.durationMinutes;
@@ -392,9 +454,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       return;
     }
     if (target.kind === 'replace') {
-      setBlocks((bs) =>
-        bs.map((b) => (b.id === target.blockId && b.type === 'activity' ? { ...activityFromDrill(drill), id: b.id, minutes: b.minutes } : b)),
-      );
+      // r35 rule 9d: the new drill keeps the row's id, minutes and rasti mark.
+      setBlocks((bs) => bs.map((b) => (b.id === target.blockId && b.type === 'activity' ? replaceKeepingPlace(b, activityFromDrill(drill)) : b)));
       return;
     }
     changePart(target.blockId, (b) =>
@@ -506,17 +567,23 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const index = draft.blocks.findIndex((b) => b.id === id);
     const removed = draft.blocks[index];
     if (!removed) return;
-    setBlocks((bs) => bs.filter((b) => b.id !== id));
+    const before = draft.blocks;
+    const after = tidyRastit(before.filter((b) => b.id !== id));
+    setDraft((d) => ({ ...d, blocks: after }));
     // The delete mode ends with the last row (r28 O7).
     if (draft.blocks.length <= 1) setDeleting(false);
     const text =
       removed.type === 'activity' && removed.phase === 'break'
         ? t('training.session.removedBreak', 'Break removed')
         : t('training.session.removedDrill', 'Drill removed');
-    showToast(text, 'info', {
+    const reinsert = (bs: TrainingBlock[]) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)]);
+    // r35 rule 9f: a removal that changed a set comes back whole (the snapshot) while nothing changed since.
+    const changedSet = setsChanged(before, after);
+    const ended = endedSets(before, after).length > 0;
+    showToast(ended ? t('training.rasti.ended', 'Stations removed: only one was left.') : text, 'info', {
       action: {
         label: t('training.session.undoRemove', 'Undo'),
-        onClick: () => setBlocks((bs) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)])),
+        onClick: () => (changedSet ? restoreIfUnchanged(before, after, reinsert) : setBlocks(reinsert)),
       },
     });
   };
@@ -529,7 +596,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   /** The library drills already in the practice: the theme list shows them as "jo harjoitustapahtumassa". */
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
-  const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
+  // r35 rule 10: only when every split row gets at least a minute.
+  const canSplit = canSplitEvenly(draft.blocks, planned);
   /**
    * "Jaa aika tasan" by the total (r25: not in ⋯). r28 O6 (owner 2026-12-17): ALWAYS while a split is
    * possible - also when the total already matches the length, to even out 25/20/20/25 = 90/90.
@@ -567,6 +635,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const save = async () => {
     setConfirm(null);
     setDeleting(false);
+    endSelecting();
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
     const { location: _l, theme: _t, ...rest } = draft;
@@ -720,6 +789,23 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           </div>
         }
         footer={
+          selecting ? (
+            // r35 rule 3: the rasti selection's own bar replaces Save while the mode is on.
+            <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="rasti-select-bar">
+              <button type="button" onClick={endSelecting} className={`${secondaryButtonStyle} min-h-14 px-5`} data-testid="rasti-select-cancel">
+                {t('common.cancel', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={markPicked}
+                disabled={picked.length < TRAINING_LIMITS.STATIONS_MIN}
+                className={`${primaryButtonStyle} min-h-14 flex-1 px-4 font-display text-[18px]! font-bold`}
+                data-testid="rasti-select-mark"
+              >
+                {`${t('training.rasti.mark', 'Mark as stations')} (${picked.length})`}
+              </button>
+            </div>
+          ) : (
           // r5: the drills' total against the length, and the one orange action.
           <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="session-total">
             <div className="min-w-0 flex-1">
@@ -750,6 +836,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               {t('training.session.saveShort', 'Save')}
             </button>
           </div>
+          )
         }
       >
         {aiDraft && (
@@ -887,38 +974,56 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </span>
             )}
           </div>
-          {/* r25 (owner): "Jaa aika tasan" in sight by the total (it hid in ⋯); r28 O6: always while a split is
-              possible. r28 O7: "Poista" beside it starts the delete mode ("Valmis" ends it). Centred, one line. */}
+          {/* r35 rule 1 (T20): small wrapping pills under the total - "Jaa aika tasan", "Valitse poistettavat",
+              "Valitse rasteiksi". While a mode is on, only its exit shows (rule 2). */}
           {(offerSplit || draft.blocks.length > 0) && (
-            <div className="-my-1 flex items-center justify-center gap-1 self-center whitespace-nowrap" data-testid="session-list-actions">
-              {offerSplit && (
-                <button
-                  type="button"
-                  onClick={splitTime}
-                  className="inline-flex min-h-11 items-center gap-1.5 self-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                  data-testid="session-split"
-                >
+            <div className="-my-1 flex flex-wrap items-center justify-center gap-2" data-testid="session-list-actions">
+              {offerSplit && !deleting && !selecting && (
+                <button type="button" onClick={splitTime} className={PILL} data-testid="session-split">
                   <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
                   {t('training.session.splitEven', 'Split the time evenly')}
                 </button>
               )}
-              {offerSplit && draft.blocks.length > 0 && (
-                <span className="text-ink-3" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              {draft.blocks.length > 0 && (
+              {draft.blocks.length > 0 && !selecting && (
                 <button
                   type="button"
-                  onClick={() => setDeleting((v) => !v)}
+                  onClick={() => {
+                    endSelecting();
+                    setDeleting((v) => !v);
+                  }}
                   aria-pressed={deleting}
-                  className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${deleting ? 'text-action' : 'text-ink-2'}`}
+                  className={deleting ? PILL_ON : PILL}
                   data-testid="session-delete-mode"
                 >
-                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove sections')}
+                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteModeSelect', 'Select to remove')}
+                </button>
+              )}
+              {!deleting && (selecting || eligibleCount >= TRAINING_LIMITS.STATIONS_MIN) && (
+                <button
+                  type="button"
+                  onClick={selecting ? endSelecting : startSelecting}
+                  aria-pressed={selecting}
+                  className={selecting ? PILL_ON : PILL}
+                  data-testid="session-rasti-mode"
+                >
+                  {selecting ? (
+                    t('common.cancel', 'Cancel')
+                  ) : (
+                    <>
+                      <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
+                      {t('training.rasti.select', 'Select as stations')}
+                    </>
+                  )}
                 </button>
               )}
             </div>
+          )}
+          {selecting && (
+            <p className="text-center text-[14px] font-semibold leading-snug text-ink-2" role="status" data-testid="rasti-select-hint">
+              {picked.length >= TRAINING_LIMITS.STATIONS_MAX
+                ? t('training.rasti.selectMax', '6 stations at most.')
+                : t('training.rasti.selectHint', 'Pick 2–6 drills to make stations.')}
+            </p>
           )}
         </div>
 
@@ -953,70 +1058,56 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   section && section.first === i ? (
                     <li
                       key={`rasti-${section.id}`}
-                      className="relative flex items-center gap-2 bg-action/[0.10] py-2 pl-3 pr-2 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+                      className="relative flex flex-col gap-1 bg-action/[0.10] py-2 pl-4 pr-2 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
                       data-testid="rasti-section"
                     >
                       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />
-                      <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-[13px] font-semibold tabular-nums text-ink-3">
-                          {[
-                            timeline[section.first]?.startClock && timeline[section.last]?.endClock
-                              ? `${timeline[section.first].startClock}–${timeline[section.last].endClock}`
-                              : null,
-                            t('training.rasti.rotate', 'groups rotate'),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                      <span className="flex items-center gap-2">
+                        <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="text-[16px] font-bold text-ink" data-testid="rasti-section-title">
+                            {setTitle(t, draft.blocks, section)}
+                          </span>
+                          <span className="text-[13px] font-semibold tabular-nums text-ink-3">
+                            {[
+                              timeline[section.first]?.startClock && timeline[section.last]?.endClock
+                                ? `${timeline[section.first].startClock}–${timeline[section.last].endClock}`
+                                : null,
+                              t('training.rasti.rotate', 'groups rotate'),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
                         </span>
-                        <span className="text-[16px] font-bold text-ink">
-                          {t('training.rasti.rowTitle', 'Stations · {{n}} × {{min}} min', { n: section.last - section.first + 1, min: b.minutes })}
+                      </span>
+                      {!deleting && !selecting && (
+                        <span className="flex flex-wrap items-center justify-between gap-2 pl-7">
+                          <span className="flex items-center gap-2">
+                            <Stepper
+                              value={b.minutes}
+                              onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
+                              label={t('training.rasti.perRound', 'min / round')}
+                              min={1}
+                              testId="rasti-minutes"
+                              compact
+                            />
+                            <span className="text-[14px] font-semibold text-ink-2">{t('training.rasti.perRound', 'min / round')}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setBlocks((bs) => unmarkRastit(bs, section.id))}
+                            className="inline-flex min-h-11 flex-shrink-0 items-center rounded-full px-3 text-[14px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                            data-testid="rasti-unmark"
+                          >
+                            {t('training.rasti.unmark', 'Unmark stations')}
+                          </button>
                         </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setBlocks((bs) => unmarkRastit(bs, section.id))}
-                        className="inline-flex min-h-11 flex-shrink-0 items-center rounded-full px-3 text-[14px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                        data-testid="rasti-unmark"
-                      >
-                        {t('training.rasti.unmark', 'Unmark stations')}
-                      </button>
-                    </li>
-                  ) : null;
-                const suggestHead =
-                  shownSuggestion && shownSuggestion.first === i && !deleting ? (
-                    <li key="rasti-suggest" className="relative mx-3 my-2 flex flex-col gap-2 rounded-[12px] border border-dashed border-action/60 bg-action/[0.06] px-3 py-2.5" data-testid="rasti-suggest">
-                      <span className="text-[14px] font-semibold leading-snug text-ink">
-                        {t('training.rasti.suggest', '{{word}} {{min}}-minute drills in a row. Run them as stations that the groups rotate through?', {
-                          word: countWord(shownSuggestion.last - shownSuggestion.first + 1),
-                          min: shownSuggestion.minutes,
-                        })}
-                      </span>
-                      <span className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setBlocks((bs) => markRastit(bs, shownSuggestion.first, shownSuggestion.last))}
-                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-action px-4 text-[15px] font-bold text-on-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                          data-testid="rasti-mark"
-                        >
-                          <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                          {t('training.rasti.mark', 'Mark as stations')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={dismissSuggestion}
-                          className="inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                          data-testid="rasti-not-now"
-                        >
-                          {t('training.rasti.notNow', 'Not now')}
-                        </button>
-                      </span>
+                      )}
                     </li>
                   ) : null;
                 return (
                   <React.Fragment key={b.id}>
                   {sectionHead}
-                  {suggestHead}
                   <BlockCard
                     rastiNumber={section ? i - section.first + 1 : undefined}
                     block={b}
@@ -1030,13 +1121,24 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     playerName={playerName}
                     startClock={timeline[i]?.startClock}
                     onChange={replaceBlock}
-                    onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
+                    onMove={(dir) => movePlanRows({ kind: 'step', index: i, direction: dir })}
                     dragHandle={draft.blocks.length > 1 ? dragHandle : undefined}
                     dragHint={dragHintOpen && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
                     onRemove={() => removeBlock(b.id)}
                     onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
                     removing={b.type === 'activity' && b.phase === 'break'}
                     deleteMode={deleting}
+                    select={
+                      selecting
+                        ? pickable(b)
+                          ? {
+                              picked: picked.includes(b.id),
+                              disabled: !picked.includes(b.id) && picked.length >= TRAINING_LIMITS.STATIONS_MAX,
+                              onToggle: () => togglePick(b.id),
+                            }
+                          : 'none'
+                        : undefined
+                    }
                     onPickDrill={noDrill ? pickHere : undefined}
                     onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
                     onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}

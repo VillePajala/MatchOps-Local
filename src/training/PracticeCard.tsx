@@ -10,9 +10,7 @@ import {
   HiOutlineBellSlash,
   HiOutlineCheck,
   HiOutlinePencilSquare,
-  HiOutlineQueueList,
   HiOutlineShare,
-  HiOutlineSquares2X2,
   HiOutlineUserGroup,
   HiPlay,
 } from 'react-icons/hi2';
@@ -35,10 +33,11 @@ import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useToast } from '@/contexts/ToastProvider';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import { fitBoard, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs } from './DrillEditor';
 import { pointListLabel } from './pointLists';
@@ -47,15 +46,15 @@ import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './Practice
 import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
 import RastiRun from './RastiRun';
-import ChoiceSheet from './ChoiceSheet';
-import { activeKindOf, enteredBlocks, hasRastit, liveEnteredBlock, rastiSectionAt, rastiSections, settleRastiChange } from './rasti';
+import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiPauseOverdue, rastiSectionAt, rastiSections, setName, setTitle, type RastiCue } from './rasti';
+import RastiSetGroup from './RastiSetGroup';
 import { finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
 import { useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
+import { detachOthers, stopClockForRun } from './measurementLinks';
 import {
   addMinute,
   advanceTimer,
   backToPrevious,
-  drillOrdinal,
   isBreakBlock,
   isHeldSession,
   readRunFinish,
@@ -259,7 +258,7 @@ function useVibrationSetting(): [boolean, (on: boolean) => void] {
   return [on, set];
 }
 
-const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250], rastiChange: [700, 200, 700] } as const;
+const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250], rastiChange: [700, 200, 700], reminder: [200] } as const;
 
 function vibrate(pattern: readonly number[]): void {
   try {
@@ -290,12 +289,21 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   const [finished, setFinished] = useFinishedRun(session.id);
   // Stop asks first (release review U3): one mis-tap on the field must not end the running practice.
   const [stopAsk, setStopAsk] = useState(false);
-  // The rasti start question (owner Q1: only when the plan has a rasti section).
-  const [askMode, setAskMode] = useState(false);
   // Aktiivinen aika of this run (localStorage like the timer) and "VAIHTO!" on a round change.
   const [live, setLive] = useLiveActiveTime(session.id);
-  const [flash, setFlash] = useState(false);
+  // r35 rules 14-15: "VAIHTO!" or the new-set cue over the rasti view (null: none).
+  const [cue, setCue] = useState<RastiCue>(null);
   const { records: activeRecords, save: saveActive } = useActiveTimeRecords();
+  const { showToast } = useToast();
+  /** r35 rule 28: a run's measurement replaces the practice's older one(s) with no question (they stay in Aiemmat mittaukset). */
+  const saveRunRecord = useCallback(
+    async (record: ActiveTimeRecord) => {
+      const saved = await saveActive(record);
+      if (saved) await detachOthers(activeRecords, saveActive, session.id, saved.id);
+      return saved;
+    },
+    [saveActive, activeRecords, session.id],
+  );
   const now = useNow(!!timer || !!live);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -349,6 +357,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), requestClose);
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
+  const cardSections = useMemo(() => rastiSections(session.blocks), [session.blocks]);
   // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
   const hintIndex = timeline.findIndex((e) => e.block.type === 'activity' && !!e.block.diagram);
   const tapHint = useThumbHint(hintIndex >= 0);
@@ -362,7 +371,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // --- Aktiivinen aika follows the run (owner 2026-12-18): each block entered is noted; a break
   // block pauses the clock and its end resumes it; in rasti mode the next round pauses it for the
   // change ("Vaihto", RASTI_CHANGE_MS). The countdown itself never waits (Q2).
-  const rastiMode = timer?.mode === 'rasti';
+  // r35 rule 12: no start question. A plan with rastit always runs them as rastit; only a timer
+  // started as "Järjestyksessä" in an older build ('flow') finishes in order.
+  const rastiMode = !!timer && timer.mode !== 'flow';
   const liveRef = useRef<LiveActiveTime | null>(live);
   useEffect(() => {
     liveRef.current = live;
@@ -371,10 +382,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
     (index: number, mode: boolean): string => {
       const b = session.blocks[index];
       if (!b) return '';
-      if (activeKindOf(session.blocks, index, mode) === 'rasti') {
-        const sec = rastiSectionAt(session.blocks, index)!;
-        return t('training.rasti.rowTitle', 'Stations · {{n}} × {{min}} min', { n: sec.last - sec.first + 1, min: b.minutes });
-      }
+      if (activeKindOf(session.blocks, index, mode) === 'rasti') return setTitle(t, session.blocks, rastiSectionAt(session.blocks, index)!);
       return isBreakBlock(b) ? runBlockName(t, b) : blockName(t, b);
     },
     [session.blocks, t],
@@ -397,21 +405,27 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
       let current = liveRef.current;
       const next = result.finished ? null : result.timer;
       if (current && prev && next && (prev.blockIndex !== next.blockIndex || prev.startedAt !== next.startedAt)) {
-        const mode = next.mode === 'rasti';
-        for (const e of enteredBlocks(prev, next, session.blocks)) current = liveEnteredBlock(current, session.blocks, e.index, e.at, mode, blockLabel(e.index, mode));
-        setLive(current);
-        // A new round of the same rasti section: "VAIHTO!" on the whole screen, and a long buzz.
-        const section = mode ? rastiSectionAt(session.blocks, next.blockIndex) : null;
-        if (section && next.blockIndex > prev.blockIndex && prev.blockIndex >= section.first && prev.blockIndex <= section.last) {
-          setFlash(true);
-          if (vibrateOn) vibrate(VIBRATION.rastiChange);
+        const mode = next.mode !== 'flow';
+        // Each entered block knows the one the run left (the timer, not the measurement's notes, is the record).
+        let from = prev.blockIndex;
+        for (const e of enteredBlocks(prev, next, session.blocks)) {
+          current = liveEnteredBlock(current, session.blocks, e.index, e.at, mode, blockLabel(e.index, mode), from);
+          from = e.index;
         }
+        setLive(current);
+        // A new round ("VAIHTO!") or round 1 of a set (the new-set cue) on the whole screen, with a
+        // long buzz - only for a change under a minute old (a phone that slept catches up silently).
+        const nextCue = mode ? rastiCue(prev, next, session.blocks, Date.now()) : null;
+        setCue(nextCue);
+        if (nextCue && vibrateOn) vibrate(VIBRATION.rastiChange);
+      } else if (!next) {
+        setCue(null);
       }
       if (result.finished) {
         if (current) {
           const record = finishActiveTime(current, result.finished.endedAt);
           setRunRecord(record);
-          void saveActive(record).then((saved) => {
+          void saveRunRecord(record).then((saved) => {
             if (saved) setLive(null);
           });
         }
@@ -420,15 +434,19 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
       } else if (next) setTimer(next);
       else setTimer(null);
     },
-    [session.blocks, blockLabel, setLive, vibrateOn, saveActive, setFinished, setTimer],
+    [session.blocks, blockLabel, setLive, vibrateOn, saveRunRecord, setFinished, setTimer],
   );
 
-  // The rasti change pause ends by itself after its time.
+  // Q5 (owner 2026-12-18): a rasti pause never ends by itself. After RASTI_REMIND_MS a short buzz
+  // (once per pause) and "Mittaus on yhä tauolla" in the rasti view remind the coach.
+  const overdue = rastiPauseOverdue(live, now);
+  const remindedFor = useRef<number | null>(null);
+  const openPauseFrom = live && overdue ? live.pauses[live.pauses.length - 1].from : null;
   useEffect(() => {
-    if (!live || live.autoPause !== 'rastiChange') return;
-    const settled = settleRastiChange(live, now);
-    if (settled !== live) setLive(settled);
-  }, [live, now, setLive]);
+    if (openPauseFrom === null || remindedFor.current === openPauseFrom) return;
+    remindedFor.current = openPauseFrom;
+    if (vibrateOn) vibrate(VIBRATION.reminder);
+  }, [openPauseFrom, vibrateOn]);
 
   // A run that ended while its measurement could not be saved (offline store error, app closed
   // mid-save): try again when the card opens on its summary. Once, on open: a run ending while
@@ -442,20 +460,29 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
       return;
     }
     const record = finishActiveTime(live, finished.endedAt);
-    void saveActive(record).then((saved) => {
+    void saveRunRecord(record).then((saved) => {
       if (saved) setLive(null);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on open only (see above)
   }, []);
 
   /** Start: the timer and the measurement (the clock runs from the first block). */
-  const beginRun = (mode: 'flow' | 'rasti') => {
+  const beginRun = () => {
     const at = Date.now();
+    // Owner Q3 (r35): a running stand-alone clock stops here, its measurement kept unattached: never two clocks.
+    void stopClockForRun(saveActive, at).then((stopped) => {
+      if (stopped === 'saved')
+        showToast(t('training.activeTime.clockStopped', 'The separate clock was stopped. The measurement was saved in earlier measurements.'), 'info');
+      else if (stopped === 'failed') showToast(t('training.activeTime.saveFailed', 'Could not save the measurement. Try again.'), 'error');
+    });
+    // r35 rule 12: new timers store no mode (a set always runs as rastit).
     const first = startTimer(at);
-    const isRasti = mode === 'rasti';
-    setTimer(isRasti ? { ...first, mode } : first);
+    setTimer(first);
     const fresh = startActiveTime(at, { source: 'run', sessionId: session.id, ...(session.teamId ? { teamId: session.teamId } : {}), ...(ageGroup ? { ageGroup } : {}) });
-    setLive(liveEnteredBlock(fresh, session.blocks, 0, at, isRasti, blockLabel(0, isRasti)));
+    setLive(liveEnteredBlock(fresh, session.blocks, 0, at, true, blockLabel(0, true)));
+    const firstCue = rastiCue({ ...first, blockIndex: -1 }, first, session.blocks, at);
+    setCue(firstCue);
+    if (firstCue && vibrateOn) vibrate(VIBRATION.rastiChange);
   };
   const toggleActive = () => {
     if (!live) return;
@@ -565,7 +592,19 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // r28 O8 (owner): before the timer, the clock may highlight a later drill (the practice opened late),
   // but Start always begins from the first one - the button and a quiet line say so.
   const scheduleBlock = !timer && clockIndex !== null && clockIndex > 0 ? timeline[clockIndex]?.block : undefined;
-  const scheduleName = scheduleBlock ? (isBreakBlock(scheduleBlock) ? runBlockName(t, scheduleBlock) : blockName(t, scheduleBlock)) : null;
+  // r35 B4: inside a set the line names the set and the round, not one rasti's drill.
+  const scheduleSection = scheduleBlock && clockIndex !== null ? rastiSectionAt(session.blocks, clockIndex) : null;
+  const scheduleName = scheduleSection
+    ? t('training.rasti.scheduleRound', '{{name}} (round {{k}}/{{n}})', {
+        name: setName(t, session.blocks, scheduleSection.id),
+        k: clockIndex! - scheduleSection.first + 1,
+        n: scheduleSection.last - scheduleSection.first + 1,
+      })
+    : scheduleBlock
+      ? isBreakBlock(scheduleBlock)
+        ? runBlockName(t, scheduleBlock)
+        : blockName(t, scheduleBlock)
+      : null;
   const timerBar =
     timeline.length > 0 ? (
       <div className={modalStickyBarStyle} aria-hidden={covered ? true : undefined} data-testid="card-timer">
@@ -587,7 +626,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           </button>
           <button
             type="button"
-            onClick={() => (hasRastit(session.blocks) ? setAskMode(true) : beginRun('flow'))}
+            onClick={beginRun}
             className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
             data-testid="timer-start"
           >
@@ -611,55 +650,10 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
     });
     return attached.slice(0, 6).reverse();
   }, [activeRecords, latestRunRecord]);
-  const closeFlash = useCallback(() => setFlash(false), []);
-
-  // The start question's "Rasteina" line: which harjoitteet run at the same time, and how long.
-  const firstSection = rastiSections(session.blocks)[0];
-  const rastiHint = firstSection
-    ? (() => {
-        const from = drillOrdinal(session.blocks, firstSection.first)?.n ?? firstSection.first + 1;
-        const to = drillOrdinal(session.blocks, firstSection.last)?.n ?? firstSection.last + 1;
-        return t('training.rasti.asRastitHint', 'Drills {{from}}–{{to}} at the same time, {{n}} × {{min}} min. One timer signals the changes. The other drills with the whole team.', {
-          from,
-          to,
-          n: firstSection.last - firstSection.first + 1,
-          min: session.blocks[firstSection.first].minutes,
-        });
-      })()
-    : undefined;
+  const closeCue = useCallback(() => setCue(null), []);
 
   const overlays = (
     <>
-      {askMode && (
-        <ChoiceSheet
-          t={t}
-          title={t('training.rasti.startTitle', 'How are the drills run?')}
-          testId="rasti-mode-sheet"
-          onClose={() => setAskMode(false)}
-          options={[
-            {
-              id: 'rasti-mode-flow',
-              icon: HiOutlineQueueList,
-              label: t('training.rasti.inOrder', 'Drills in order'),
-              hint: t('training.rasti.inOrderHint', 'The whole team does the drills one at a time'),
-              onSelect: () => {
-                setAskMode(false);
-                beginRun('flow');
-              },
-            },
-            {
-              id: 'rasti-mode-rastit',
-              icon: HiOutlineSquares2X2,
-              label: t('training.rasti.asRastit', 'As stations – the groups rotate'),
-              hint: rastiHint,
-              onSelect: () => {
-                setAskMode(false);
-                beginRun('rasti');
-              },
-            },
-          ]}
-        />
-      )}
       {view?.kind === 'drill' && (
         <DrillView
           t={t}
@@ -741,10 +735,16 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           now={now}
           ageGroup={live?.ageGroup ?? ageGroup}
           covered={covered || stopAsk}
-          flash={flash}
-          onFlashClose={closeFlash}
+          cue={cue && cue.section.id === runSection.id ? cue.kind : null}
+          onCueClose={closeCue}
+          pauseOverdue={overdue}
           onToggleActive={toggleActive}
           onStartRound={() => live && setLive(resumeActive(live, Date.now()))}
+          onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
+          onPrevious={() => {
+            const back = backToPrevious(timer, Date.now());
+            if (back) applyAdvance({ timer: back, finished: null, advanced: 1 });
+          }}
           onStop={() => setStopAsk(true)}
         />
         {overlays}
@@ -788,7 +788,13 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           activeHistory={activeHistory}
           here={hereSummary}
           onShare={() => setView({ kind: 'share' })}
-          onReopen={() => save({ ...session, status: 'planned' })}
+          onReopen={async () => {
+            const ok = await save({ ...session, status: 'planned' });
+            // Owner Q4 (r35): a practice that did not happen carries no measurement; it stays in Aiemmat mittaukset.
+            if (ok && !(await detachOthers(activeRecords, saveActive, session.id)))
+              showToast(t('training.activeTime.saveFailed', 'Could not save the measurement. Try again.'), 'error');
+            return ok;
+          }}
           onDelete={onDelete ? () => onDelete(session.id) : undefined}
           onClose={() => void requestClose()}
           covered={covered}
@@ -899,27 +905,52 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           </p>
         ) : (
           <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
-            {timeline.map((entry, i) => (
-              <CardBlock
-                key={entry.block.id}
-                t={t}
-                entry={entry}
-                index={i}
-                current={i === currentIndex}
-                done={currentIndex !== null && i < currentIndex}
-                round={i === currentIndex ? clockRound(entry, start, nowDate) : null}
-                sessionStart={start}
-                groups={entry.block.type === 'groups' ? effectiveGroups(entry.block, here) : undefined}
-                hasRoster={rosterIds.length > 0}
-                playerName={playerName}
-                coachName={coachName}
-                levelName={levelName}
-                viewer={viewer}
-                onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
-                tapHint={tapHint && i === hintIndex}
-                onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
-              />
-            ))}
+            {timeline.map((entry, i) => {
+              // r35 rule 19 (T21): a rasti set is ONE group; its rastit have no times of their own.
+              const sec = cardSections.find((x) => i >= x.first && i <= x.last);
+              if (sec && i !== sec.first) return null;
+              const row = (j: number) => {
+                const e = timeline[j];
+                return (
+                  <CardBlock
+                    key={e.block.id}
+                    t={t}
+                    entry={e}
+                    index={j}
+                    rastiNo={sec ? j - sec.first + 1 : undefined}
+                    current={!sec && j === currentIndex}
+                    done={!sec && currentIndex !== null && j < currentIndex}
+                    round={j === currentIndex ? clockRound(e, start, nowDate) : null}
+                    sessionStart={start}
+                    groups={e.block.type === 'groups' ? effectiveGroups(e.block, here) : undefined}
+                    hasRoster={rosterIds.length > 0}
+                    playerName={playerName}
+                    coachName={coachName}
+                    levelName={levelName}
+                    viewer={viewer}
+                    onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
+                    tapHint={tapHint && j === hintIndex}
+                    onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
+                  />
+                );
+              };
+              if (!sec) return row(i);
+              const inside = currentIndex !== null && currentIndex >= sec.first && currentIndex <= sec.last;
+              return (
+                <RastiSetGroup
+                  key={`rasti-${sec.id}`}
+                  t={t}
+                  blocks={session.blocks}
+                  section={sec}
+                  startClock={timeline[sec.first].startClock}
+                  endClock={timeline[sec.last].endClock}
+                  currentRound={inside ? currentIndex! - sec.first + 1 : null}
+                  className={currentIndex !== null && currentIndex > sec.last ? 'opacity-60' : ''}
+                >
+                  {Array.from({ length: sec.last - sec.first + 1 }, (_, k) => row(sec.first + k))}
+                </RastiSetGroup>
+              );
+            })}
           </ol>
         )}
       </TrainingModal>
@@ -968,10 +999,10 @@ function Thumb({
       {full ? (
         // r5: the plan's hero never taller than about 220 px (a square or turned picture would fill the screen).
         <span className="mx-auto block" style={{ width: `min(100%, ${fitBoard({ w: 2000, h: 220 }, item.diagram, 340).boxW}px)` }}>
-          <DrillDiagramThumb diagram={item.diagram} fallbackWidth={340} />
+          <DrillPicture shape="pitch" className="w-full" diagram={item.diagram} fallbackWidth={340} />
         </span>
       ) : (
-        <DrillDiagramThumb diagram={item.diagram} fallbackWidth={size} />
+        <DrillPicture shape="pitch" className="w-full" diagram={item.diagram} fallbackWidth={size} />
       )}
       {/* P: the picture opens big (⤢ in its corner). */}
       <span
@@ -1055,10 +1086,12 @@ interface CardBlockProps {
   tapHint?: boolean;
   /** Only with name-by-name attendance on: without it the groups already hold everyone (#3). */
   onRegroup?: (block: GroupsBlock) => void;
+  /** A rasti of a set (r35 rule 19): "Rasti N" instead of its own time and minutes. */
+  rastiNo?: number;
 }
 
 function CardBlock(props: CardBlockProps) {
-  const { t, entry, index, current, done, levelName, onOpenDrill } = props;
+  const { t, entry, index, current, done, levelName, onOpenDrill, rastiNo } = props;
   const { block } = entry;
   const brk = isBreakBlock(block);
   const name = brk ? runBlockName(t, block) : blockName(t, block);
@@ -1072,25 +1105,36 @@ function CardBlock(props: CardBlockProps) {
   const detailsId = `card-block-details-${block.id}`;
   const head = (
     <>
-      <span
-        aria-hidden="true"
-        className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full font-display text-[16px] font-extrabold ${
-          brk ? 'bg-sky-400/15 text-sky-400' : current ? 'bg-action text-on-action' : 'border border-white/10 bg-surface-2 text-ink'
-        }`}
-      >
-        {brk ? <BreakDropIcon className="h-4 w-4" /> : index + 1}
-      </span>
+      {!rastiNo && (
+        <span
+          aria-hidden="true"
+          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full font-display text-[16px] font-extrabold ${
+            brk ? 'bg-sky-400/15 text-sky-400' : current ? 'bg-action text-on-action' : 'border border-white/10 bg-surface-2 text-ink'
+          }`}
+        >
+          {brk ? <BreakDropIcon className="h-4 w-4" /> : index + 1}
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
-          <span className="font-display text-[15px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
-            {time}
-          </span>
+          {rastiNo ? (
+            <span className="text-[13px] font-bold uppercase tracking-[0.12em] text-action" data-testid="card-block-rasti">
+              {t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo })}
+            </span>
+          ) : (
+            <span className="font-display text-[15px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
+              {time}
+            </span>
+          )}
           {current && (
             <span className="rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">{t('training.card.now', 'Now')}</span>
           )}
-          <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
-            {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
-          </span>
+          {/* r35 rule 10: a stored 0-minute row shows no minutes; a rasti shows none of its own. */}
+          {!rastiNo && minutes > 0 && (
+            <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
+              {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
+            </span>
+          )}
         </span>
         <span className="block break-words font-display text-[21px] font-extrabold leading-tight text-ink" data-testid="card-block-name">
           <span className="sr-only">{index + 1}. </span>
