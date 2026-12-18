@@ -2,6 +2,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
+import PastSessionView from '../PastSessionView';
+import type { ActiveTimeRecord } from '../activeTime';
 import { RUN_CLOCK_MAX_PX, RUN_CLOCK_MIN_PX, RUN_FIT_STEPS, runClockFit, runPoints } from '../PracticeRun';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -53,6 +55,12 @@ jest.mock('@/hooks/usePersonnel', () => ({
 }));
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
+/** Aktiivinen aika's saved measurements (the live one stays real, in localStorage). */
+const mockActiveRecords: { records: unknown[]; save: jest.Mock } = { records: [], save: jest.fn(async (r: unknown) => r) };
+jest.mock('../useActiveTime', () => ({
+  ...jest.requireActual('../liveActiveTime'),
+  useActiveTimeRecords: () => ({ records: mockActiveRecords.records, isLoading: false, save: mockActiveRecords.save }),
+}));
 /** The share sheet reads the drill library (a harjoite's equipment); none here. */
 jest.mock('../useDrills', () => ({ useCoachSports: () => ({ main: 'soccer' }), useDrills: () => ({ drills: [], isLoading: false, isError: false }) }));
 
@@ -116,7 +124,8 @@ function separateSessionStorage(): () => void {
 const clearRuns = () => {
   const keys = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? '');
   for (const key of keys) {
-    if (key.startsWith('matchops.training.timer.') || key.startsWith('matchops.training.finished.')) window.localStorage.removeItem(key);
+    if (key.startsWith('matchops.training.timer.') || key.startsWith('matchops.training.finished.') || key.startsWith('matchops.training.activeTime.'))
+      window.localStorage.removeItem(key);
   }
 };
 
@@ -679,6 +688,97 @@ describe('PracticeCard: run mode (r5)', () => {
   });
 });
 
+describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
+  /** Warm-up 10, three 8-minute harjoitteet, a 20-minute game: 10:00 start. */
+  const rastiSession = (marked: boolean) =>
+    cardSession({
+      blocks: [
+        { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämmittely' },
+        ...['Syöttö', 'Kuljetus', 'Maalinteko'].map((title, i) => ({
+          id: `r${i}`,
+          type: 'activity' as const,
+          phase: 'main' as const,
+          minutes: 8,
+          drillId: null,
+          title,
+          ...(marked ? { rasti: { section: 'sec1', groups: 3 } } : {}),
+        })),
+        { id: 'g', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
+      ],
+    });
+
+  /**
+   * @critical decision 2: Tauko stops only the active-time clock; the drill countdown runs on.
+   * Decision 3: the summary shows the %, and the measurement is saved with the practice.
+   */
+  it('a plan without rastit starts as before; Tauko pauses only the measurement; the summary shows it', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(rastiSession(false));
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.queryByTestId('rasti-mode-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    fireEvent.click(screen.getByTestId('active-toggle'));
+    expect(screen.getByTestId('run-active-paused')).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    // The drill countdown kept running through the pause.
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('8:00');
+    fireEvent.click(screen.getByTestId('active-toggle'));
+    expect(screen.queryByTestId('run-active-paused')).not.toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(2 * 60_000);
+    });
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
+    // 4 minutes measured, 1 paused: 75 %.
+    expect(screen.getByTestId('active-card-pct')).toHaveTextContent('75');
+    expect(mockActiveRecords.save).toHaveBeenCalledTimes(1);
+    expect(mockActiveRecords.save.mock.calls[0][0]).toMatchObject({ source: 'run', sessionId: 'ts_1', pauses: [{ from: expect.any(Number), to: expect.any(Number) }] });
+  });
+
+  /** @critical decision 1: the light start question only when the plan has a rasti section; rasti view; change signal. */
+  it('a plan with rastit asks how to run it; "Rasteina" shows the rasti view and pauses for each change', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(rastiSession(true));
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.getByTestId('rasti-mode-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('rasti-mode-rastit')).toHaveTextContent('Drills 2–4 at the same time, 3 × 8 min');
+    fireEvent.click(screen.getByTestId('rasti-mode-rastit'));
+    // The warm-up runs together, in the ordinary run view.
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    expect(screen.getByTestId('rasti-run')).toBeInTheDocument();
+    expect(screen.getAllByTestId('rasti-row')).toHaveLength(3);
+    act(() => {
+      jest.advanceTimersByTime(8 * 60_000);
+    });
+    // Round 2: VAIHTO! on the whole screen, the measurement waits for the groups.
+    expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
+    expect(screen.getByTestId('rasti-start-round')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('rasti-start-round'));
+    expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
+  });
+
+  it('"Järjestyksessä" runs the same plan in the ordinary view', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(rastiSession(true));
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('rasti-mode-flow'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+  });
+});
+
 describe('PracticeCard: end of practice (r5)', () => {
   const finishRun = () => {
     fireEvent.click(screen.getByTestId('timer-start'));
@@ -792,13 +892,62 @@ describe('PracticeCard: a held practice (r5)', () => {
       fireEvent.click(screen.getAllByTestId('past-block-open')[1]);
       expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('card-drill-close'));
+      // Owner 2026-12-18: Sulje at the bottom; "Mark as not held" in the ⋯ menu, asked first.
+      expect(screen.getByTestId('past-close')).toHaveTextContent('Close');
+      expect(screen.queryByTestId('past-reopen')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('past-menu'));
       fireEvent.click(screen.getByTestId('past-reopen'));
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mark as not held' })));
+      expect(latest().status).toBe('done');
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mark' })));
       expect(latest().status).toBe('planned');
       expect(latest().nextNote).toBe('Heikompi jalka');
     } finally {
       delete mockRuns.ts_1;
     }
+  });
+});
+
+/**
+ * r33 T4: the held practice's ⋯ menu also deletes it, asked first. The question says what goes
+ * (the practice and its note) and, when it was measured, that the measurement stays.
+ * @critical
+ */
+describe('PracticeCard: deleting a held practice (r33)', () => {
+  it('asks first; Cancel keeps it, Delete removes it', async () => {
+    const onDelete = jest.fn(async () => true);
+    render(<PracticeCard session={cardSession({ status: 'done' })} onChange={jest.fn(async () => true)} onEdit={jest.fn()} onClose={jest.fn()} onDelete={onDelete} />);
+    fireEvent.click(screen.getByTestId('past-menu'));
+    expect(screen.getByTestId('past-reopen')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('past-delete'));
+    const dialog = screen.getByRole('dialog', { name: 'Delete practice session?' });
+    expect(dialog).toHaveTextContent('The practice session and its note are removed.');
+    expect(dialog).not.toHaveTextContent('measurement');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('past-menu'));
+    fireEvent.click(screen.getByTestId('past-delete'));
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete practice session?' })).getByRole('button', { name: 'Delete' })));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('a measured practice: the question says the measurement stays', () => {
+    const at = new Date(2026, 11, 17, 18).getTime();
+    const record: ActiveTimeRecord = {
+      id: 'a1', source: 'run', sessionId: 'ts_1', startedAt: at, endedAt: at + 58 * 60_000, pauses: [{ from: at + 20 * 60_000, to: at + 27 * 60_000 }],
+      createdAt: '2026-12-17T16:58:00.000Z', updatedAt: '2026-12-17T16:58:00.000Z',
+    };
+    render(<PastSessionView session={cardSession({ status: 'done' })} here={null} onShare={jest.fn()} onClose={jest.fn()} onDelete={jest.fn(async () => true)} activeRecord={record} />);
+    fireEvent.click(screen.getByTestId('past-menu'));
+    fireEvent.click(screen.getByTestId('past-delete'));
+    expect(screen.getByRole('dialog', { name: 'Delete practice session?' })).toHaveTextContent(
+      'The practice session and its note are removed. Its active-time measurement stays in the measurements.',
+    );
+  });
+
+  it('without a delete handler the menu has no delete row', () => {
+    renderCard(cardSession({ status: 'done' }));
+    fireEvent.click(screen.getByTestId('past-menu'));
+    expect(screen.queryByTestId('past-delete')).not.toBeInTheDocument();
   });
 });
 

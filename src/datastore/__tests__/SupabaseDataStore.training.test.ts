@@ -226,6 +226,61 @@ describe('SupabaseDataStore - training planner', () => {
     mockQueryBuilder.select.mockResolvedValueOnce({ data: [], error: null });
     await expect(dataStore.deleteDrill('missing')).resolves.toBe(false);
   });
+
+  describe('Aktiivinen aika measurements (active_time_records, 086)', () => {
+    const record = {
+      id: 'active_1', source: 'run' as const,
+      startedAt: Date.parse('2026-12-17T16:00:00.000Z'), endedAt: Date.parse('2026-12-17T17:00:00.000Z'),
+      pauses: [{ from: Date.parse('2026-12-17T16:10:00.000Z'), to: Date.parse('2026-12-17T16:12:00.000Z') }],
+      sessionId: 'ts_1', ageGroup: 'U10',
+      blocks: [{ blockIndex: 0, at: Date.parse('2026-12-17T16:00:00.000Z'), name: 'Rondo', kind: 'drill' as const }],
+      createdAt: '2026-12-17T17:00:00.000Z', updatedAt: '2026-12-17T17:00:00.000Z',
+    };
+
+    it('saveActiveTimeRecord upserts one row on (user_id, id) with ISO times and the sync edit time', async () => {
+      await dataStore.saveActiveTimeRecord(record, { editedAt: '2027-01-15T08:00:00.000Z' });
+      expect(mockSupabaseClient.from).toHaveBeenCalledWith('active_time_records');
+      const [row, opts] = mockQueryBuilder.upsert.mock.calls[0];
+      expect(opts).toEqual({ onConflict: 'user_id,id' });
+      expect(row).toEqual(expect.objectContaining({
+        user_id: mockUser.id, id: 'active_1', source: 'run',
+        started_at: '2026-12-17T16:00:00.000Z', ended_at: '2026-12-17T17:00:00.000Z',
+        session_id: 'ts_1', age_group: 'U10', team_id: null, planned_minutes: null,
+        edited_at: '2027-01-15T08:00:00.000Z',
+      }));
+      expect(row.pauses).toEqual(record.pauses);
+    });
+
+    it('refuses an end before the start before any request', async () => {
+      await expect(dataStore.saveActiveTimeRecord({ ...record, endedAt: record.startedAt - 1 })).rejects.toThrow();
+      expect(mockQueryBuilder.upsert).not.toHaveBeenCalled();
+    });
+
+    it('getActiveTimeRecords reads own rows, newest first, and skips an unusable row', async () => {
+      const row = (id: string, start: string) => ({
+        user_id: mockUser.id, id, source: 'clock', started_at: start, ended_at: '2026-12-18T20:00:00.000Z',
+        pauses: [], blocks: [], planned_minutes: 60, session_id: null, team_id: null, age_group: null,
+        created_at: start, updated_at: start, edited_at: null,
+      });
+      mockQueryBuilder.range.mockResolvedValueOnce({
+        data: [row('older', '2026-12-17T16:00:00.000Z'), row('newer', '2026-12-18T16:00:00.000Z'), { ...row('bad', 'nonsense') }],
+        error: null,
+        count: 3,
+      });
+      const list = await dataStore.getActiveTimeRecords();
+      expect(mockQueryBuilder.eq).toHaveBeenCalledWith('user_id', mockUser.id);
+      expect(list.map((r) => r.id)).toEqual(['newer', 'older']);
+      expect(list[0]).toEqual(expect.objectContaining({ plannedMinutes: 60, source: 'clock' }));
+      expect(list[0].sessionId).toBeUndefined();
+    });
+
+    it('deleteActiveTimeRecord deletes by user AND id', async () => {
+      mockQueryBuilder.select.mockResolvedValueOnce({ data: [{ id: 'active_1' }], error: null });
+      await expect(dataStore.deleteActiveTimeRecord('active_1')).resolves.toBe(true);
+      expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(1, 'user_id', mockUser.id);
+      expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(2, 'id', 'active_1');
+    });
+  });
 });
 
 function drillRow() {

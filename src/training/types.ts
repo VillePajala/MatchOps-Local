@@ -680,9 +680,24 @@ export interface DrillCopy {
   levelVariants?: LevelVariant[];
 }
 
+/**
+ * A harjoite marked as one rasti (station) of a rasti section (owner
+ * 2026-12-18, Q1): consecutive equal-length harjoitteet that the groups do at
+ * the same time, rotating at a signal. Every block of a section carries the
+ * same `section` id and `groups` (how many groups rotate; the number of rastit
+ * by default). A section is a run of adjacent blocks with the same id; a run
+ * shorter than two blocks is no section (normalizeRastiMarks).
+ */
+export interface RastiMark {
+  section: string;
+  groups: number;
+}
+
 /** One harjoite in the practice's order (the warm-up is an ordinary harjoite, #7). */
 export interface ActivityBlock extends TrainingBlockBase, DrillCopy {
   type: 'activity';
+  /** Set when the harjoite is a rasti of a rasti section. */
+  rasti?: RastiMark;
 }
 
 /**
@@ -1696,8 +1711,10 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
     ...optional('focus', str(raw.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
   };
   switch (raw.type) {
-    case 'activity':
-      return { ...base, type: 'activity', ...normalizeDrillCopy(raw) };
+    case 'activity': {
+      const rasti = normalizeRastiMark(raw.rasti);
+      return { ...base, type: 'activity', ...normalizeDrillCopy(raw), ...(rasti && base.phase !== 'break' ? { rasti } : {}) };
+    }
     case 'groups':
       return normalizeGroupsBlock(raw, base);
     case 'stations':
@@ -1709,6 +1726,55 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
     default:
       return null;
   }
+}
+
+function normalizeRastiMark(raw: unknown): RastiMark | undefined {
+  if (!isObject(raw)) return undefined;
+  const section = str(raw.section, 64);
+  const groups = clampInt(raw.groups, TRAINING_LIMITS.GROUPS_MIN, TRAINING_LIMITS.GROUPS_MAX);
+  return section && groups !== undefined ? { section, groups } : undefined;
+}
+
+/**
+ * The rasti marks made consistent (owner 2026-12-18): a section is a run of
+ * adjacent blocks with the same section id, two to STATIONS_MAX of them; a
+ * shorter run loses its mark, a longer one keeps its first STATIONS_MAX. Every
+ * block of a run takes the first block's group count. Returns the same array
+ * when nothing changed.
+ */
+export function normalizeRastiMarks<B extends TrainingBlock>(blocks: B[]): B[] {
+  let changed = false;
+  const out = blocks.slice();
+  let i = 0;
+  while (i < out.length) {
+    const first = out[i];
+    const mark = first.type === 'activity' ? first.rasti : undefined;
+    if (!mark) {
+      i += 1;
+      continue;
+    }
+    let end = i + 1;
+    while (end < out.length) {
+      const b = out[end];
+      if (b.type !== 'activity' || b.rasti?.section !== mark.section) break;
+      end += 1;
+    }
+    const length = end - i;
+    for (let k = i; k < end; k++) {
+      const b = out[k] as ActivityBlock;
+      const keep = length >= TRAINING_LIMITS.STATIONS_MIN && k - i < TRAINING_LIMITS.STATIONS_MAX;
+      if (!keep) {
+        const { rasti: _drop, ...rest } = b;
+        out[k] = rest as B;
+        changed = true;
+      } else if (b.rasti!.groups !== mark.groups) {
+        out[k] = { ...b, rasti: { ...mark } } as B;
+        changed = true;
+      }
+    }
+    i = end;
+  }
+  return changed ? out : blocks;
 }
 
 function normalizeAttendance(raw: unknown): AttendanceEntry[] {
@@ -1731,9 +1797,11 @@ export function normalizeTrainingSession(raw: unknown): TrainingSession | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);
   if (!id || !isTrainingDate(raw.date)) return null;
-  const blocks = (Array.isArray(raw.blocks) ? raw.blocks.slice(0, TRAINING_LIMITS.BLOCKS_MAX) : [])
-    .map(normalizeBlock)
-    .filter((block): block is TrainingBlock => block !== null);
+  const blocks = normalizeRastiMarks(
+    (Array.isArray(raw.blocks) ? raw.blocks.slice(0, TRAINING_LIMITS.BLOCKS_MAX) : [])
+      .map(normalizeBlock)
+      .filter((block): block is TrainingBlock => block !== null),
+  );
   return {
     id,
     ...optional('teamId', str(raw.teamId, 200)),

@@ -235,6 +235,8 @@ export interface BlockCardProps {
    * shown, and a tap on the row opens nothing.
    */
   deleteMode?: boolean;
+  /** The row's number in its rasti section ("Rasti 2"), when it is a rasti (owner 2026-12-18). */
+  rastiNumber?: number;
 }
 
 /** The title a unit shows in headings and button labels. */
@@ -391,7 +393,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const isBreak = block.phase === 'break';
   const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
   // A row with no drill: "18:50 · 5 min jäljellä" over "Ei harjoitetta" (or the name read from a photo).
-  const caption = [startClock, noDrill ? t('training.session.noDrillMinutes', '{{n}} min to fill', { n: block.minutes }) : isBreak ? undefined : kind]
+  const caption = [props.rastiNumber ? t('training.rasti.rastiN', 'Station {{n}}', { n: props.rastiNumber }) : startClock, noDrill ? t('training.session.noDrillMinutes', '{{n}} min to fill', { n: block.minutes }) : isBreak ? undefined : kind]
     .filter(Boolean)
     .join(' · ');
   const shownName = noDrill && !block.title?.trim() ? t('training.aiFunnel.noDrill', 'No drill') : name;
@@ -442,7 +444,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
       className={`relative flex flex-col gap-2 font-ui ${
         noDrill
           ? 'mx-3 my-3 rounded-[16px] border border-dashed border-action/60 py-2.5 pl-3.5 pr-1.5'
-          : `py-2.5 pl-3 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden ${isBreak ? 'bg-sky-400/[0.07]' : ''}`
+          : `py-2.5 pl-3 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden ${isBreak ? 'bg-sky-400/[0.07]' : props.rastiNumber ? 'bg-action/[0.06]' : ''}`
       }`}
       data-testid="session-block"
       data-block-type={block.type}
@@ -451,6 +453,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
       data-reorder-item=""
     >
       {isBreak && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-sky-400" />}
+      {!!props.rastiNumber && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />}
       <div className="flex items-center gap-2">
         {onOpen && !deleteMode ? (
           <button

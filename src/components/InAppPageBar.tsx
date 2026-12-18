@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowLeft } from 'react-icons/hi2';
 import { leaveInAppPage, noteInAppPageOpen } from '@/utils/inAppPages';
+import LegalSheet, { type LegalDoc } from '@/components/legal/LegalSheet';
 
 /**
  * The slim bar on top of the app's own text pages (r28 O1): "← Takaisin" back
@@ -30,7 +31,15 @@ export default function InAppPageBar() {
   );
 }
 
-/** A link to one of the app's own pages, opened in the same view (inAppPages.ts). */
+const LEGAL_DOC: Partial<Record<InAppPageHref, LegalDoc>> = { '/privacy-policy': 'privacy', '/terms': 'terms' };
+
+type InAppPageHref = '/privacy-policy' | '/terms' | '/voice-notes';
+
+/**
+ * A link to one of the app's own pages. The privacy policy and the terms (owner r33 T9) open in
+ * LegalSheet over the app - no navigation, so Settings or the half-filled sign-up form are there
+ * on return, offline too. The families' voice notes page opens in the same view (inAppPages.ts).
+ */
 export function InAppPageLink({
   href,
   className,
@@ -38,26 +47,36 @@ export function InAppPageLink({
   testId,
   onFollow,
 }: {
-  href: '/privacy-policy' | '/terms' | '/voice-notes';
+  href: InAppPageHref;
   className?: string;
   children: React.ReactNode;
   testId?: string;
-  /** Runs as the link is followed: keep what the coach had typed (the sign-up form's draft). */
+  /** Runs as a page link is followed (not for the legal sheet, which leaves nothing). */
   onFollow?: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const doc = LEGAL_DOC[href];
   return (
-    <a
-      href={href}
-      className={className}
-      data-testid={testId}
-      onClick={(e) => {
-        // A link inside a <label> (the sign-up consent) must not tick the box.
-        e.stopPropagation();
-        noteInAppPageOpen();
-        onFollow?.();
-      }}
-    >
-      {children}
-    </a>
+    <>
+      <a
+        href={href}
+        className={className}
+        data-testid={testId}
+        onClick={(e) => {
+          // A link inside a <label> (the sign-up consent) must not tick the box.
+          e.stopPropagation();
+          if (doc) {
+            e.preventDefault();
+            setOpen(true);
+            return;
+          }
+          noteInAppPageOpen();
+          onFollow?.();
+        }}
+      >
+        {children}
+      </a>
+      {doc && open && <LegalSheet doc={doc} onClose={() => setOpen(false)} />}
+    </>
   );
 }

@@ -16,7 +16,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
-import AuthForm, { hasPendingSignUp, hasSignUpDraft } from './AuthForm';
+import AuthForm, { hasPendingSignUp } from './AuthForm';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 
 /** The welcome step's four points (Onboarding v3, agreed word for word in fi). */
@@ -63,9 +63,8 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   // screen (review 7.2), never through the welcome step. Read in the initial
   // state: this screen is never server-rendered (page.tsx shows the loading
   // screen until auth has resolved), and the read is storage-safe on a server.
-  // Back from the terms / privacy page with a sign-up half filled (r28 O1): straight to that form.
-  const [showIntro, setShowIntro] = useState(() => offerIntro && !hasPendingSignUp() && !hasSignUpDraft());
-  const [formMode, setFormMode] = useState<'signIn' | 'signUp'>(() => (allowRegistration && hasSignUpDraft() ? 'signUp' : initialMode));
+  const [showIntro, setShowIntro] = useState(() => offerIntro && !hasPendingSignUp());
+  const [formMode, setFormMode] = useState<'signIn' | 'signUp'>(initialMode);
   const openForm = (mode: 'signIn' | 'signUp') => {
     setFormMode(mode);
     setShowIntro(false);

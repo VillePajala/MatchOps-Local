@@ -29,7 +29,8 @@
 #      coaches' emails to the club's club user only (also while suspended).
 #  11. training planner (071): drills / training_sessions own rows only, another user
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
-#      clear_all_user_data deletes both; 073: player count min-max and focus tags
+#      clear_all_user_data deletes both; 086: active_time_records own rows only, no FK on
+#      session_id, end >= start, sync_write_check + clear_all_user_data cover it; 073: player count min-max and focus tags
 #      stored, a reversed count refused; 080: the points heading stored, an unknown one refused;
 #      083: the age range and Helpota / Vaikeuta stored, a reversed / too young range and an
 #      over-long note refused.
@@ -410,6 +411,26 @@ rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d2\",\"name\":
 rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_s2\",\"team_id\":\"t1\",\"session_date\":\"2026-12-02\"}" >/dev/null
 code=$(rest POST rpc/clear_all_user_data "$JWT_A" '{}' | cut -d' ' -f1)
 expect "clear_all_user_data deletes A's drills and sessions ($code)" "$(sql "select (select count(*) from public.drills where user_id='$UID_A') || '/' || (select count(*) from public.training_sessions where user_id='$UID_A') as r" | jq -r '.[0].r')" "0/0"
+
+echo "11b. active time measurements (086)"
+if [ "$(sql "select to_regclass('public.active_time_records') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 086 is not applied to staging"
+else
+  AT="{\"user_id\":\"$UID_A\",\"id\":\"smoke_at\",\"source\":\"clock\",\"started_at\":\"2026-12-17T16:00:00Z\",\"ended_at\":\"2026-12-17T17:14:00Z\",\"pauses\":[{\"from\":1,\"to\":2}],\"planned_minutes\":75,\"session_id\":\"no_such_session\",\"age_group\":\"U11\"}"
+  expect "086: user A inserts a measurement (session_id is not a FK)" "$(rest POST active_time_records "$JWT_A" "$AT" | cut -d' ' -f1)" "201"
+  expect "086: user A reads it back" "$(rest GET "active_time_records?id=eq.smoke_at&select=source,planned_minutes,age_group" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"source":"clock","planned_minutes":75,"age_group":"U11"}]'
+  code=$(rest POST active_time_records "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_atx\",\"started_at\":\"2026-12-17T17:00:00Z\",\"ended_at\":\"2026-12-17T16:00:00Z\"}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "086: an end before the start is refused ($code)";; *) bad "086: an end before the start is refused" "$code";; esac
+  code=$(rest POST active_time_records "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_aty\",\"source\":\"gps\",\"started_at\":\"2026-12-17T16:00:00Z\",\"ended_at\":\"2026-12-17T17:00:00Z\"}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "086: an unknown source is refused ($code)";; *) bad "086: an unknown source is refused" "$code";; esac
+  expect "086: user B cannot read A's measurement" "$(rest GET "active_time_records?id=eq.smoke_at&select=id" "$JWT_B" | cut -d' ' -f2-)" "[]"
+  code=$(rest POST active_time_records "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_atb\",\"started_at\":\"2026-12-17T16:00:00Z\",\"ended_at\":\"2026-12-17T17:00:00Z\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "086: user B cannot write a measurement as A ($code)";; *) bad "086: user B cannot write a measurement as A" "$code";; esac
+  expect "086: anon cannot read active_time_records" "$(rest GET "active_time_records?select=id" "$ANON" | cut -d' ' -f2- | jq -r 'if type == "array" then "rows" else "denied" end')" "denied"
+  expect "086: sync_write_check covers the table (fresh edit -> apply)" "$(check "$JWT_A" active_time_records smoke_at 0)" "apply"
+  code=$(rest POST rpc/clear_all_user_data "$JWT_A" '{}' | cut -d' ' -f1)
+  expect "086: clear_all_user_data deletes A's measurements ($code)" "$(sql "select count(*) as n from public.active_time_records where user_id='$UID_A'" | jq -r '.[0].n')" "0"
+fi
 
 echo "12. club invitations, requests, removal (074)"
 if [ "$(sql "select to_regclass('public.club_invitations') is not null as t" | jq -r '.[0].t')" != "true" ]; then

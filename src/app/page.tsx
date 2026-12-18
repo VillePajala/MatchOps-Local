@@ -223,6 +223,8 @@ export default function Home() {
   }, [publishHomeSummaries]);
   const [lastGameType, setLastGameType] = useState<GameType | undefined>(undefined);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  /** A local -> cloud move finished and its data is still being pulled and read (r33 T13). */
+  const [moveSettling, setMoveSettling] = useState(false);
   /**
    * Which (account, refresh) the Home flags were last read for. A cloud pull
    * on a new device bumps refreshTrigger and ends the loading screen in the
@@ -1639,61 +1641,71 @@ export default function Home() {
 
   // Handle migration wizard completion
   const handleMigrationComplete = useCallback(async () => {
-    if (userId) {
-      setMigrationCompleted(userId);
-      clearMigrationOfferPostponed(userId);
-      // Never offer this anonymous data again, even after sign-out (review 3.2).
-      const { markAnonymousDataMoved } = await import('@/services/migrationService');
-      await markAnonymousDataMoved(userId);
-    }
-    setShowMigrationWizard(false);
-
-    // CRITICAL: Reset factory to ensure fresh DataStore instance
-    // Without this, the factory may return a stale cached DataStore
-    // that was initialized before migration completed
+    // r33 T13: from here until the refresh below, the start state read before the move is stale
+    // (an empty cloud account): the setup wizard must not open on it. Set before the move wizard
+    // closes, cleared in the same batch as the refresh that re-reads the moved data.
+    setMoveSettling(true);
     try {
-      await resetFactory();
-      logger.info('[page.tsx] Factory reset after migration complete');
-    } catch (error) {
-      logger.warn('[page.tsx] Factory reset failed, continuing with cache invalidation', { error });
-    }
-
-    // After migration completes (local → cloud sync), we need to pull any
-    // cloud data that wasn't in local. This handles the scenario where:
-    // - User had local data (e.g., 5 games from testing)
-    // - User also had cloud data (e.g., 81 games from another device)
-    // - Migration pushed local → cloud (now cloud has 86 games)
-    // - But local still only has 5 games!
-    // Hydration pulls cloud → local so local has all 86 games
-    if (userId) {
-      logger.info('[page.tsx] POST-MIGRATION HYDRATION: Starting cloud→local pull', { userId });
-      const { hydrateLocalFromCloudWithRetry } = await import('@/services/reverseMigrationService');
-      const hydrationResult = await hydrateLocalFromCloudWithRetry(userId);
-      if (hydrationResult.success) {
-        logger.info('[page.tsx] POST-MIGRATION HYDRATION: Success', {
-          imported: hydrationResult.counts,
-          skipped: hydrationResult.skipped,
-        });
-      } else {
-        logger.warn('[page.tsx] POST-MIGRATION HYDRATION: Failed', {
-          errors: hydrationResult.errors,
-          imported: hydrationResult.counts,
-          skipped: hydrationResult.skipped,
-        });
-        // Non-fatal: user can refresh to retry
-        showToast(
-          t('page.partialSyncComplete', 'Sync complete. Some cloud data may not have loaded - refresh to retry.'),
-          'info'
-        );
+      if (userId) {
+        setMigrationCompleted(userId);
+        clearMigrationOfferPostponed(userId);
+        // Never offer this anonymous data again, even after sign-out (review 3.2).
+        const { markAnonymousDataMoved } = await import('@/services/migrationService');
+        await markAnonymousDataMoved(userId);
       }
-    }
+      setShowMigrationWizard(false);
 
-    // CRITICAL: Refetch ALL React Query queries to load fresh data
-    // invalidateQueries() only marks as stale; refetchQueries() forces immediate refetch
-    // Without this, the app shows stale/empty data until user manually reloads
-    await queryClient.refetchQueries();
-    // Also trigger state refresh
-    setRefreshTrigger(prev => prev + 1);
+      // CRITICAL: Reset factory to ensure fresh DataStore instance
+      // Without this, the factory may return a stale cached DataStore
+      // that was initialized before migration completed
+      try {
+        await resetFactory();
+        logger.info('[page.tsx] Factory reset after migration complete');
+      } catch (error) {
+        logger.warn('[page.tsx] Factory reset failed, continuing with cache invalidation', { error });
+      }
+
+      // After migration completes (local → cloud sync), we need to pull any
+      // cloud data that wasn't in local. This handles the scenario where:
+      // - User had local data (e.g., 5 games from testing)
+      // - User also had cloud data (e.g., 81 games from another device)
+      // - Migration pushed local → cloud (now cloud has 86 games)
+      // - But local still only has 5 games!
+      // Hydration pulls cloud → local so local has all 86 games
+      if (userId) {
+        logger.info('[page.tsx] POST-MIGRATION HYDRATION: Starting cloud→local pull', { userId });
+        const { hydrateLocalFromCloudWithRetry } = await import('@/services/reverseMigrationService');
+        const hydrationResult = await hydrateLocalFromCloudWithRetry(userId);
+        if (hydrationResult.success) {
+          logger.info('[page.tsx] POST-MIGRATION HYDRATION: Success', {
+            imported: hydrationResult.counts,
+            skipped: hydrationResult.skipped,
+          });
+        } else {
+          logger.warn('[page.tsx] POST-MIGRATION HYDRATION: Failed', {
+            errors: hydrationResult.errors,
+            imported: hydrationResult.counts,
+            skipped: hydrationResult.skipped,
+          });
+          // Non-fatal: user can refresh to retry
+          showToast(
+            t('page.partialSyncComplete', 'Sync complete. Some cloud data may not have loaded - refresh to retry.'),
+            'info'
+          );
+        }
+      }
+
+      // CRITICAL: Refetch ALL React Query queries to load fresh data
+      // invalidateQueries() only marks as stale; refetchQueries() forces immediate refetch
+      // Without this, the app shows stale/empty data until user manually reloads
+      await queryClient.refetchQueries();
+    } finally {
+      // Also trigger state refresh - always, so the start state is read again even when a
+      // step above failed; the settling flag goes in the same render (a new check key, so
+      // the setup wizard waits for the fresh read).
+      setRefreshTrigger(prev => prev + 1);
+      setMoveSettling(false);
+    }
   }, [userId, queryClient, showToast, t]);
 
   // Handle migration wizard skip - set flag so wizard doesn't reappear, continue in cloud mode
@@ -2127,6 +2139,7 @@ export default function Home() {
       hasTrainingData,
       accountWizardSeen,
       deviceWizardSeen: setupWizardDismissedFor === setupWizardKey || isSetupWizardDone(userId),
+      moveSettling,
     });
   // Onboarding v3: once open, the wizard stays until IT says it is done. Its
   // later steps (next game, plan) run after "Valmis" created the team and

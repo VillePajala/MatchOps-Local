@@ -4,7 +4,7 @@ import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
@@ -94,6 +94,12 @@ jest.mock('../photoImage', () => ({
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
+/** Aktiivinen aika's saved measurements: none (the live one stays real, in localStorage). */
+jest.mock('../useActiveTime', () => ({
+  ...jest.requireActual('../liveActiveTime'),
+  useActiveTimeRecords: () => ({ records: [], isLoading: false, save: jest.fn(async (r: unknown) => r) }),
+  detachActiveTimeFrom: jest.fn(async () => 0),
+}));
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: mockRemove }),
 }));
@@ -547,6 +553,50 @@ describe('SessionEditor: the harjoitteet', () => {
     fireEvent.click(within(rows[1]).getByTestId('block-remove'));
     expect(screen.getAllByTestId('session-block')).toHaveLength(1);
     expect(mockShowToast).toHaveBeenCalledWith('Break removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+  });
+
+  /**
+   * Rastit (owner 2026-12-18, Q1): equal-length harjoitteet in a row get "Merkitse rasteiksi"; the
+   * section shows its rotation and "Pura rastit"; a rasti's minutes change them all; "Ei nyt" hides it.
+   * @critical
+   */
+  it('suggests rastit for equal-length harjoitteet in a row; marks, keeps the minutes equal and unmarks', () => {
+    const blocks = ['Syöttö', 'Kuljetus', 'Maalinteko'].map((title, i) => ({
+      id: `r${i}`,
+      type: 'activity' as const,
+      phase: 'main' as const,
+      minutes: 8,
+      drillId: null,
+      title,
+    }));
+    const { onSave } = renderEditor(blank({ blocks }), false);
+    expect(screen.getByTestId('rasti-suggest')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('rasti-mark'));
+    expect(screen.queryByTestId('rasti-suggest')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rasti-section')).toHaveTextContent('Stations · 3 × 8 min');
+    const rows = screen.getAllByTestId('session-block');
+    expect(rows[1]).toHaveTextContent('Station 2');
+    fireEvent.click(within(rows[0]).getByTestId('block-minutes-more'));
+    // One stepper changes every rasti of the section (they rotate on one signal).
+    expect(screen.getByTestId('rasti-section')).toHaveTextContent('Stations · 3 × 13 min');
+    for (const row of screen.getAllByTestId('session-block')) expect(row).toHaveTextContent('13');
+    fireEvent.click(screen.getByTestId('rasti-unmark'));
+    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+    // Unmarked, the suggestion is back; "Ei nyt" hides it.
+    fireEvent.click(screen.getByTestId('rasti-not-now'));
+    expect(screen.queryByTestId('rasti-suggest')).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('a saved plan keeps its rasti marks', async () => {
+    const blocks = ['A', 'B'].map((title, i) => ({ id: `r${i}`, type: 'activity' as const, phase: 'main' as const, minutes: 8, drillId: null, title }));
+    const { onSave } = renderEditor(blank({ blocks }), false);
+    fireEvent.click(screen.getByTestId('rasti-mark'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks.map((b) => (b.type === 'activity' ? b.rasti?.groups : null))).toEqual([2, 2]);
   });
 
   /**
@@ -1007,7 +1057,7 @@ describe('TrainingHomePanel', () => {
     it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       const card = screen.getByTestId('training-intro');
-      expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { name: 'Build a practice session in minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
       expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
       fireEvent.click(within(card).getByTestId('training-intro-close'));
@@ -1328,8 +1378,11 @@ describe('TrainingHomePanel', () => {
       const link = within(screen.getByTestId('sessions-empty')).getByTestId('sessions-empty-video');
       // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
       expect(link).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
-      expect(link).toHaveAttribute('target', '_blank');
+      // r33 T10: it plays in the app's own player, not in YouTube.
+      expect(link).not.toHaveAttribute('target');
       expect(link).toHaveTextContent(`Watch the video (${FEATURE_VIDEOS.treenit.fi.length})`);
+      fireEvent.click(link);
+      expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.treenit.fi));
       expect(screen.queryByTestId('training-video')).not.toBeInTheDocument();
     });
 

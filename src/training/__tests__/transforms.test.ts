@@ -12,6 +12,9 @@ import {
   trainingSessionToDb,
   type DrillRow,
   type TrainingSessionRow,
+  activeTimeRecordFromDb,
+  activeTimeRecordToDb,
+  type ActiveTimeRecordRow,
 } from '../transforms';
 
 const { drill, session } = TestFixtures.training;
@@ -283,5 +286,41 @@ describe('training session transforms', () => {
   it('returns null for a row without a usable date', () => {
     const row = asSessionRow({ ...trainingSessionToDb(session(), USER), session_date: 'not-a-date' });
     expect(trainingSessionFromDb(row)).toBeNull();
+  });
+});
+
+describe('active_time_records transforms (086)', () => {
+  const record = {
+    id: 'active_1', source: 'run' as const,
+    startedAt: Date.parse('2026-12-17T16:00:00.000Z'), endedAt: Date.parse('2026-12-17T17:14:00.000Z'),
+    pauses: [{ from: Date.parse('2026-12-17T16:00:00.000Z'), to: Date.parse('2026-12-17T16:03:00.000Z') }],
+    sessionId: 'ts_1', teamId: 'team_1', ageGroup: 'U11', plannedMinutes: 75,
+    blocks: [{ blockIndex: 1, at: Date.parse('2026-12-17T16:10:00.000Z'), name: 'Rastit', kind: 'rasti' as const }],
+    createdAt: '2026-12-17T17:14:00.000Z', updatedAt: '2026-12-17T17:14:00.000Z',
+  };
+  const asRow = (insert: ReturnType<typeof activeTimeRecordToDb>): ActiveTimeRecordRow => ({
+    created_at: '', updated_at: '', edited_at: null, source: 'clock', pauses: [], blocks: [],
+    planned_minutes: null, session_id: null, team_id: null, age_group: null, ...insert,
+  } as ActiveTimeRecordRow);
+
+  it('round-trips every field (epoch ms <-> ISO timestamptz)', () => {
+    const row = activeTimeRecordToDb(record, USER);
+    expect(row).toMatchObject({ user_id: USER, started_at: '2026-12-17T16:00:00.000Z', ended_at: '2026-12-17T17:14:00.000Z', session_id: 'ts_1' });
+    expect(activeTimeRecordFromDb(asRow(row))).toEqual(record);
+  });
+
+  it('writes absent optional text as NULL and reads NULL back as absent (Rule 1)', () => {
+    const { sessionId: _s, teamId: _t, ageGroup: _a, plannedMinutes: _p, blocks: _b, ...bare } = record;
+    const row = activeTimeRecordToDb({ ...bare, ageGroup: '' } as never, USER);
+    expect(row).toMatchObject({ session_id: null, team_id: null, age_group: null, planned_minutes: null, blocks: [] });
+    const back = activeTimeRecordFromDb(asRow(row))!;
+    expect(back).not.toHaveProperty('sessionId');
+    expect(back).not.toHaveProperty('ageGroup');
+    expect(back).not.toHaveProperty('blocks');
+  });
+
+  /** @edge-case */
+  it('returns null for a row with an unreadable time', () => {
+    expect(activeTimeRecordFromDb(asRow({ ...activeTimeRecordToDb(record, USER), started_at: 'nonsense' }))).toBeNull();
   });
 });

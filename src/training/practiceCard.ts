@@ -99,6 +99,11 @@ export interface PracticeTimer {
   extraSeconds?: number;
   /** Blocks finished so far (r5: the summary's "5/5 done" and its checks). */
   done?: number[];
+  /**
+   * How a plan with a rasti section is run (owner 2026-12-18, the start question):
+   * 'rasti' = the rasti view with the rotation; absent / 'flow' = every harjoite in order.
+   */
+  mode?: 'flow' | 'rasti';
 }
 
 export const startTimer = (now: number): PracticeTimer => ({ blockIndex: 0, startedAt: now, runStartedAt: now, done: [] });

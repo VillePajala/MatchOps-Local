@@ -31,6 +31,7 @@ import {
   TRAINING_DRILLS_KEY,
   TRAINING_SESSIONS_KEY,
   WARMUP_PLAN_KEY,
+  ACTIVE_TIME_RECORDS_KEY,
 } from '@/config/storageKeys';
 
 /** Object store holding the snapshot records. */
@@ -65,6 +66,8 @@ export interface SnapshotSummary {
   /** The training planner (r31; absent in restore points stored before it). */
   drills?: number;
   trainingSessions?: number;
+  /** Aktiivinen aika measurements (086; absent in older restore points). */
+  activeTimeRecords?: number;
 }
 
 /**
@@ -81,6 +84,7 @@ const CONTENT_BACKUP_KEYS: Record<ContentEntityType, string> = {
   personnel: PERSONNEL_KEY,
   drills: TRAINING_DRILLS_KEY,
   trainingSessions: TRAINING_SESSIONS_KEY,
+  activeTimeRecords: ACTIVE_TIME_RECORDS_KEY,
   playtimePlans: PLAYTIME_PLANS_KEY,
   warmupPlan: WARMUP_PLAN_KEY,
 };
@@ -189,6 +193,7 @@ function summarize(json: string): SnapshotSummary {
   const tournaments = ls['soccerTournaments'];
   const drills = ls[TRAINING_DRILLS_KEY];
   const trainingSessions = ls[TRAINING_SESSIONS_KEY];
+  const activeTimeRecords = ls[ACTIVE_TIME_RECORDS_KEY];
   return {
     games: games && typeof games === 'object' ? Object.keys(games).length : 0,
     players: Array.isArray(players) ? players.length : 0,
@@ -196,6 +201,7 @@ function summarize(json: string): SnapshotSummary {
     tournaments: Array.isArray(tournaments) ? tournaments.length : 0,
     drills: Array.isArray(drills) ? drills.length : 0,
     trainingSessions: Array.isArray(trainingSessions) ? trainingSessions.length : 0,
+    activeTimeRecords: Array.isArray(activeTimeRecords) ? activeTimeRecords.length : 0,
   };
 }
 

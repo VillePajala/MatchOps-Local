@@ -30,7 +30,7 @@ import DrillEditor from '../DrillEditor';
 import { diagramAtFrame, diagramAspect, displayAspect, displayTurned } from '../diagram';
 import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import { FORM_CARD_FRAME, ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, formCardFit, formPictureFit, pinchView, viewWindow } from '../DiagramFullscreen';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import { drawDiagram } from '../sharePractice';
 import { COLOR_HEX } from '../diagramShapes';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -1356,25 +1356,35 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(screen.getByTestId('diagram-phase-menu-title')).toHaveTextContent('Phase 4 / 4');
   });
 
-  /** r28 O2: the drawing video - a quiet link under the form's picture (option A) and a row in "..." (option C). */
-  it('the drawing video: under the empty card and the drawn picture, and in "..." under the guide; it opens outside', () => {
+  /**
+   * r28 O2: the drawing video - a quiet link under the form's picture (option A) and a row in "..." (option C).
+   * r33 T10: both play in the app's own full-screen player (youtube-nocookie), not in YouTube.
+   */
+  it('the drawing video: under the empty card and the drawn picture, and in "..." under the guide; it plays in the app', () => {
     // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
     const video = FEATURE_VIDEOS.drawDrill.fi;
+    const embed = featureVideoEmbedUrl(video);
     const { unmount } = render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     const empty = screen.getByTestId('drill-form-video');
     expect(empty).toHaveAttribute('href', video.url);
-    expect(empty).toHaveAttribute('target', '_blank');
+    expect(empty).not.toHaveAttribute('target');
     expect(empty).toHaveTextContent(`Watch the video (${video.length})`);
+    fireEvent.click(empty);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', embed);
+    fireEvent.click(screen.getByTestId('video-player-close'));
+    expect(screen.queryByTestId('video-player-frame')).not.toBeInTheDocument();
     unmount();
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     const row = screen.getByTestId('diagram-video-open');
     expect(row).toHaveAttribute('href', video.url);
-    expect(row).toHaveAttribute('target', '_blank');
-    expect(row).toHaveTextContent(`Watch the videoDraw a drill · ${video.length} · YouTube`);
-    // A tap closes the menu (the video opens outside the app).
+    expect(row).not.toHaveAttribute('target');
+    expect(row).toHaveTextContent(`Watch the videoDraw a drill · ${video.length}`);
+    // A tap closes the menu and plays the video over the editor.
     fireEvent.click(row);
     expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', embed);
+    fireEvent.click(screen.getByTestId('video-player-close'));
     fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
     expect(screen.getByTestId('drill-form-video')).toHaveAttribute('href', video.url);
   });
@@ -1569,6 +1579,37 @@ const summary = () => screen.getByTestId('drill-filter-summary');
 const closeFilters = () => fireEvent.click(screen.getByTestId('filter-done'));
 
 describe('DrillLibrary', () => {
+  /**
+   * r33 T5: a grid/list toggle next to the filter button, remembered on this device. A list row:
+   * a small 2:3 picture, the name, the details and the themes. T1: cards keep the 2:3 frame.
+   */
+  it('switches between cards and a list, and remembers the choice', () => {
+    mockInitial = [drill({ id: 'own1', name: 'Kolmiot', durationMinutes: 12, playersMin: 4, playersMax: 8, focusTags: ['passing'] })];
+    window.localStorage.removeItem('matchops.training.drillLayout');
+    const { unmount } = render(<DrillLibrary />);
+    const toggle = screen.getByTestId('drill-layout-toggle');
+    expect(toggle).toHaveAttribute('data-layout', 'grid');
+    expect(toggle).toHaveAccessibleName('Show as a list');
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    expect(within(screen.getAllByTestId('drill-card')[0]).getByTestId('drill-frame')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('drill-card')).not.toBeInTheDocument();
+    const row = screen.getByTestId('drill-row');
+    expect(within(row).getByTestId('drill-row-name')).toHaveTextContent('Kolmiot');
+    expect(within(row).getByTestId('drill-row-themes')).toHaveTextContent('Passing');
+    expect(within(row).getByTestId('drill-frame')).toBeInTheDocument();
+    expect(screen.getAllByTestId('starter-row').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('drill-layout-toggle')).toHaveAccessibleName('Show as cards');
+    expect(window.localStorage.getItem('matchops.training.drillLayout')).toBe('list');
+    unmount();
+    render(<DrillLibrary />);
+    expect(screen.getByTestId('drill-layout-toggle')).toHaveAttribute('data-layout', 'list');
+    expect(screen.getByTestId('drill-row')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-layout-toggle'));
+    expect(window.localStorage.getItem('matchops.training.drillLayout')).toBe('grid');
+    window.localStorage.removeItem('matchops.training.drillLayout');
+  });
+
   it('no own drills yet: the way to make one, the starter drills under it; Save needs a name', async () => {
     render(<DrillLibrary />);
     const empty = screen.getByTestId('drill-empty');

@@ -51,7 +51,38 @@ import {
   type MigrationCounts,
   type MigrationProgress,
 } from '@/services/migrationService';
+import { MIGRATION_MESSAGES } from '@/services/migrationMessages';
 import logger from '@/utils/logger';
+import { formatAppPercent } from '@/utils/localeFormat';
+
+type TranslateFn = (key: string, fallback: string) => string;
+
+/**
+ * migrationService's progress and result messages (fixed English) in the app's language (r33 T12:
+ * "Migration complete! ..." showed in English at 100 %). Keyed by MIGRATION_MESSAGES itself, so a
+ * message added there without a line here fails the test that walks them all. A message this does
+ * not know shows as nothing, never as English.
+ */
+export function translateMigrationMessage(message: string, t: TranslateFn): string {
+  const messageMap: Record<string, string> = {
+    [MIGRATION_MESSAGES.PREPARING]: t('migration.preparing', 'Preparing migration...'),
+    [MIGRATION_MESSAGES.EXPORTING]: t('migration.exporting', 'Exporting local data...'),
+    [MIGRATION_MESSAGES.VALIDATING]: t('migration.validating', 'Validating data integrity...'),
+    [MIGRATION_MESSAGES.UPLOADING]: t('migration.uploading', 'Uploading to cloud...'),
+    [MIGRATION_MESSAGES.VERIFYING]: t('migration.verifying', 'Verifying migration...'),
+    [MIGRATION_MESSAGES.SUCCESS]: `${t('migration.success', 'Migration complete!')} ${t('migration.successDescription', 'Your data is now synced to the cloud.')}`,
+    [MIGRATION_MESSAGES.PARTIAL_FAILURE]: t('migration.partialFailure', 'Migration was interrupted. Your local data is safe. Please try again.'),
+    [MIGRATION_MESSAGES.VERIFICATION_FAILED]: t('migration.verificationFailed', 'Migration completed but verification failed. Please retry.'),
+    [MIGRATION_MESSAGES.NETWORK_ERROR]: t('migration.networkError', 'Network error during migration. Your local data is unchanged.'),
+    [MIGRATION_MESSAGES.CLEAR_LOCAL_PROMPT]: t('migration.clearLocalPrompt', 'Would you like to clear local data? (Your cloud data is safe)'),
+    [MIGRATION_MESSAGES.SESSION_EXPIRED]: t('migration.errors.sessionExpired', 'Session expired. Please sign in again.'),
+    // The stage messages migrationService writes inline.
+    'Checking cloud status...': t('migration.uploading', 'Uploading to cloud...'),
+    'Clearing existing cloud data...': t('migration.clearing', 'Clearing existing cloud data...'),
+    'No data to migrate.': t('migration.noData', 'No data found to migrate.'),
+  };
+  return messageMap[message] ?? '';
+}
 
 /**
  * Sanitize error string to prevent information leakage.
@@ -293,6 +324,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
       // count: 2 picks the plural label ("Harjoitteet"): the step names a kind, not a number.
       drills: t('migration.summary.drills', { count: 2, defaultValue: 'Drills' }),
       trainingsessions: t('migration.summary.trainingSessions', { count: 2, defaultValue: 'Practice sessions' }),
+      activetimerecords: t('migration.summary.activeTimeRecords', { count: 2, defaultValue: 'Active-time measurements' }),
     };
     const translate = (name: string) => translationMap[name.replace(/\s+/g, '').toLowerCase()] || name;
     // Handle "games (3/78)" format — extract base name and preserve count suffix
@@ -301,20 +333,6 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
       return `${translate(match[1])} ${match[2]}`;
     }
     return translate(entity);
-  };
-
-  // Translate progress messages from migrationService (which uses hardcoded English strings)
-  const translateMessage = (message: string): string => {
-    const messageMap: Record<string, string> = {
-      'Preparing migration...': t('migration.preparing', 'Preparing migration...'),
-      'Exporting local data...': t('migration.exporting', 'Exporting local data...'),
-      'Validating data integrity...': t('migration.validating', 'Validating data integrity...'),
-      'Uploading to cloud...': t('migration.uploading', 'Uploading to cloud...'),
-      'Checking cloud status...': t('migration.uploading', 'Uploading to cloud...'),
-      'Clearing existing cloud data...': t('migration.clearing', 'Clearing existing cloud data...'),
-      'Verifying migration...': t('migration.verifying', 'Verifying migration...'),
-    };
-    return messageMap[message] || message;
   };
 
   // Render data summary grid
@@ -340,8 +358,9 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
       },
       { key: 'warmupPlan', label: translateEntity('warmupPlan'), count: counts.warmupPlan ? 1 : 0 },
     ].filter(item => item.count > 0);
+    const measurements = counts.activeTimeRecords ?? 0;
 
-    if (items.length === 0) {
+    if (items.length === 0 && measurements === 0) {
       return (
         <p className="text-ink-3 text-sm text-center">
           {t('migration.noData', 'No data found to migrate.')}
@@ -357,6 +376,12 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
             <span className="text-ink-3">{count}</span>
           </div>
         ))}
+        {/* Aktiivinen aika (r33 T17): one phrase across the row, "Aktiivinen aika: 3 mittausta". */}
+        {measurements > 0 && (
+          <div className="col-span-2 text-ink-2" data-testid="migration-summary-active-time">
+            {t('common.activeTimeCount', { count: measurements, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}
+          </div>
+        )}
       </div>
     );
   };
@@ -377,15 +402,15 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
               style={{ width: `${Math.max(percent, 5)}%` }}
             />
           </div>
-          <div className="absolute right-0 top-4 text-xs text-ink-3">
-            {percent}%
+          <div className="absolute right-0 top-4 text-xs text-ink-3" data-testid="migration-percent">
+            {formatAppPercent(percent, 0)}
           </div>
         </div>
 
         {/* Status message */}
         <div className="text-center">
           <HiOutlineArrowPath className="h-8 w-8 text-ink-2 mx-auto animate-spin mb-2" />
-          <p className="text-ink-2">{message ? translateMessage(message) : ''}</p>
+          <p className="text-ink-2">{message ? translateMigrationMessage(message, t) : ''}</p>
           {currentEntity && (
             <p className="text-sm text-ink-3 mt-1">
               {t('migration.progress.entity', 'Migrating {{entity}}...', { entity: translateEntity(currentEntity) })}
