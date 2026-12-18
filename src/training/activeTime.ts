@@ -24,10 +24,38 @@
  * Pure helpers here; the hooks live in useActiveTime.ts.
  */
 
+/**
+ * Why a pause happened (the measurement editor's row names and locks, owner 2026-12-18):
+ * the coach's own Tauko (or the stand-alone clock's wait before the first harjoite), a rasti
+ * set's start or a round change (Q5: they stay paused until "Aloita kierros N"), a plan's break
+ * block (locked in the editor: it ends by the plan), or a pause the coach added afterwards.
+ * Records from before the kinds were stored have none; the editor derives one (pauseKindOf).
+ */
+export const ACTIVE_PAUSE_KINDS = ['coach', 'rastiStart', 'rastiChange', 'break', 'added'] as const;
+export type ActivePauseKind = (typeof ACTIVE_PAUSE_KINDS)[number];
+
 /** One pause (epoch ms). A live measurement's last pause may still be open (`to` absent). */
 export interface ActiveTimePause {
   from: number;
   to?: number;
+  kind?: ActivePauseKind;
+}
+
+/** A closed pause of a finished measurement. */
+export interface ActiveTimeClosedPause {
+  from: number;
+  to: number;
+  kind?: ActivePauseKind;
+}
+
+/**
+ * The measurement as it was recorded, kept when the coach first edits it ("Muokkaa mittausta",
+ * migration 087): the card's "Alkuperäinen mittaus N %" and "Palauta alkuperäinen mittaus".
+ */
+export interface ActiveTimeOriginal {
+  startedAt: number;
+  endedAt: number;
+  pauses: ActiveTimeClosedPause[];
 }
 
 /** A plan run's block timeline: block `blockIndex` started at `at` (epoch ms). */
@@ -56,8 +84,8 @@ export interface ActiveTimeRecord {
   startedAt: number;
   /** Epoch ms: Lopeta (or the practice's run ended). */
   endedAt: number;
-  /** Every pause, closed, in order, inside [startedAt, endedAt]. */
-  pauses: { from: number; to: number }[];
+  /** Every pause, closed, in order, inside [startedAt, endedAt]. After an edit: the edited times. */
+  pauses: ActiveTimeClosedPause[];
   /** The stand-alone clock: the practice length the coach set (minutes). */
   plannedMinutes?: number;
   /** The practice (training session) it is attached to. A deleted practice detaches it. */
@@ -67,6 +95,14 @@ export interface ActiveTimeRecord {
   ageGroup?: string;
   /** Plan runs: when each block started (the per-drill rows). */
   blocks?: ActiveTimeBlockMark[];
+  /**
+   * Set once, on the coach's first edit: the raw measurement (pauses / endedAt then hold the
+   * edited times, so every reader shows the edited figures). Absent = not edited. Never
+   * rewritten by later edits; "Palauta alkuperäinen mittaus" puts it back and clears it.
+   */
+  original?: ActiveTimeOriginal;
+  /** When the coach last saved an edit (ISO). Absent when not edited. */
+  measureEditedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -273,16 +309,21 @@ export function startActiveTime(
   return {
     id: newActiveId(now),
     startedAt: now,
-    pauses: waiting ? [{ from: now }] : [],
+    pauses: waiting ? [{ from: now, kind: 'coach' }] : [],
     ...init,
   };
 }
 
-/** Tauko: the clock stops (no-op when already paused). */
-export function pauseActive(live: LiveActiveTime, now: number, auto?: LiveActiveTime['autoPause']): LiveActiveTime {
+/**
+ * Tauko: the clock stops (no-op when already paused). `kind` names the pause for the editor;
+ * by default the app's own pauses take their reason (a break block, a rasti change) and the
+ * coach's Tauko is 'coach'.
+ */
+export function pauseActive(live: LiveActiveTime, now: number, auto?: LiveActiveTime['autoPause'], kind?: ActivePauseKind): LiveActiveTime {
   if (isPaused(live)) return live;
   const { autoPause: _old, ...rest } = live;
-  return { ...rest, pauses: [...live.pauses, { from: Math.max(now, live.startedAt) }], ...(auto ? { autoPause: auto } : {}) };
+  const k: ActivePauseKind = kind ?? (auto === 'break' ? 'break' : auto === 'rastiChange' ? 'rastiChange' : 'coach');
+  return { ...rest, pauses: [...live.pauses, { from: Math.max(now, live.startedAt), kind: k }], ...(auto ? { autoPause: auto } : {}) };
 }
 
 /** Jatka: the clock runs again (no-op when running). */
@@ -290,7 +331,7 @@ export function resumeActive(live: LiveActiveTime, now: number): LiveActiveTime 
   if (!isPaused(live)) return live;
   const pauses = live.pauses.slice();
   const last = pauses[pauses.length - 1];
-  pauses[pauses.length - 1] = { from: last.from, to: Math.max(last.from, now) };
+  pauses[pauses.length - 1] = { ...last, to: Math.max(last.from, now) };
   const { autoPause: _old, ...rest } = live;
   return { ...rest, pauses };
 }
@@ -308,7 +349,7 @@ export function markActiveBlock(live: LiveActiveTime, mark: ActiveTimeBlockMark)
 export function finishActiveTime(live: LiveActiveTime, end: number, nowIso: string = new Date(end).toISOString()): ActiveTimeRecord {
   const endedAt = Math.max(end, live.startedAt);
   const pauses = live.pauses
-    .map((p) => ({ from: Math.max(p.from, live.startedAt), to: Math.min(p.to ?? endedAt, endedAt) }))
+    .map((p) => ({ from: Math.max(p.from, live.startedAt), to: Math.min(p.to ?? endedAt, endedAt), ...(p.kind ? { kind: p.kind } : {}) }))
     .filter((p) => p.from < endedAt && p.to > p.from)
     .slice(0, ACTIVE_TIME_LIMITS.PAUSES_MAX);
   return normalizeActiveTimeRecord({
@@ -343,9 +384,12 @@ const text = (v: unknown, max: number): string | undefined => {
 };
 const iso = (v: unknown): string => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : new Date(0).toISOString());
 
-function normalizePauses(raw: unknown, startedAt: number, endedAt: number): { from: number; to: number }[] {
+const pauseKind = (v: unknown): ActivePauseKind | undefined =>
+  (ACTIVE_PAUSE_KINDS as readonly string[]).includes(v as string) ? (v as ActivePauseKind) : undefined;
+
+function normalizePauses(raw: unknown, startedAt: number, endedAt: number): ActiveTimeClosedPause[] {
   if (!Array.isArray(raw)) return [];
-  const out: { from: number; to: number }[] = [];
+  const out: ActiveTimeClosedPause[] = [];
   for (const p of raw.slice(0, ACTIVE_TIME_LIMITS.PAUSES_MAX)) {
     if (!isObject(p)) continue;
     const from = epochMs(p.from);
@@ -353,11 +397,12 @@ function normalizePauses(raw: unknown, startedAt: number, endedAt: number): { fr
     if (from === undefined || to === undefined) continue;
     const a = Math.max(from, startedAt);
     const b = Math.min(to, endedAt);
-    if (b > a) out.push({ from: a, to: b });
+    const kind = pauseKind(p.kind);
+    if (b > a) out.push({ from: a, to: b, ...(kind ? { kind } : {}) });
   }
   out.sort((x, y) => x.from - y.from);
-  // Overlaps merged: a pause never counts twice.
-  const merged: { from: number; to: number }[] = [];
+  // Overlaps merged: a pause never counts twice (the earlier pause's kind stays).
+  const merged: ActiveTimeClosedPause[] = [];
   for (const p of out) {
     const last = merged[merged.length - 1];
     if (last && p.from <= last.to) last.to = Math.max(last.to, p.to);
@@ -381,6 +426,15 @@ function normalizeBlockMarks(raw: unknown, startedAt: number, endedAt: number): 
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** The raw measurement kept by an edit, or undefined when absent / unusable. */
+function normalizeOriginal(raw: unknown): ActiveTimeOriginal | undefined {
+  if (!isObject(raw)) return undefined;
+  const startedAt = epochMs(raw.startedAt);
+  const endedAt = epochMs(raw.endedAt);
+  if (startedAt === undefined || endedAt === undefined || endedAt < startedAt) return undefined;
+  return { startedAt, endedAt, pauses: normalizePauses(raw.pauses, startedAt, endedAt) };
+}
+
 /** A stored measurement, or null when it has no id or no sane start / end. */
 export function normalizeActiveTimeRecord(raw: unknown): ActiveTimeRecord | null {
   if (!isObject(raw)) return null;
@@ -397,6 +451,8 @@ export function normalizeActiveTimeRecord(raw: unknown): ActiveTimeRecord | null
   const teamId = text(raw.teamId, 200);
   const ageGroup = text(raw.ageGroup, ACTIVE_TIME_LIMITS.AGE_GROUP_MAX);
   const blocks = normalizeBlockMarks(raw.blocks, startedAt, endedAt);
+  const original = normalizeOriginal(raw.original);
+  const measureEditedAt = original && typeof raw.measureEditedAt === 'string' && !Number.isNaN(Date.parse(raw.measureEditedAt)) ? raw.measureEditedAt : undefined;
   return {
     id,
     source,
@@ -408,6 +464,8 @@ export function normalizeActiveTimeRecord(raw: unknown): ActiveTimeRecord | null
     ...(teamId ? { teamId } : {}),
     ...(ageGroup ? { ageGroup } : {}),
     ...(blocks.length > 0 ? { blocks } : {}),
+    ...(original ? { original } : {}),
+    ...(measureEditedAt ? { measureEditedAt } : {}),
     createdAt: iso(raw.createdAt),
     updatedAt: iso(raw.updatedAt),
   };
@@ -434,7 +492,8 @@ export function parseLiveActiveTime(raw: unknown): LiveActiveTime | null {
     const from = epochMs(p.from);
     const to = p.to === undefined ? undefined : epochMs(p.to);
     if (from === undefined || (p.to !== undefined && to === undefined)) continue;
-    pauses.push(to === undefined ? { from } : { from, to });
+    const kind = pauseKind(p.kind);
+    pauses.push({ from, ...(to === undefined ? {} : { to }), ...(kind ? { kind } : {}) });
   }
   // Only the last pause may be open.
   const fixed = pauses.filter((p, i) => p.to !== undefined || i === pauses.length - 1);

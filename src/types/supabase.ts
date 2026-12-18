@@ -36,6 +36,8 @@ export type Database = {
           edited_at: string | null
           ended_at: string
           id: string
+          measure_edited_at: string | null
+          original: Json | null
           pauses: Json
           planned_minutes: number | null
           session_id: string | null
@@ -52,6 +54,8 @@ export type Database = {
           edited_at?: string | null
           ended_at: string
           id: string
+          measure_edited_at?: string | null
+          original?: Json | null
           pauses?: Json
           planned_minutes?: number | null
           session_id?: string | null
@@ -68,6 +72,8 @@ export type Database = {
           edited_at?: string | null
           ended_at?: string
           id?: string
+          measure_edited_at?: string | null
+          original?: Json | null
           pauses?: Json
           planned_minutes?: number | null
           session_id?: string | null

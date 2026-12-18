@@ -350,10 +350,11 @@ export function liveEnteredBlock(
   const kind = activeKindOf(blocks, index, rastiMode);
   const section = kind === 'rasti' ? rastiSectionAt(blocks, index) : null;
   let changePause = false;
+  let setStart = false;
   if (section && kind !== 'break') {
     const fromSameSet = !!prevMark && prevMark.blockIndex >= section.first && prevMark.blockIndex <= section.last;
     const forwardInSet = fromSameSet && index > prevMark!.blockIndex;
-    const setStart = index === section.first && !fromSameSet && RASTI_SET_START_PAUSES;
+    setStart = index === section.first && !fromSameSet && RASTI_SET_START_PAUSES;
     changePause = forwardInSet || setStart;
   }
   // Rule 13 (verifier): an unanswered change pause belongs to its own change only. It ends when the run
@@ -364,7 +365,8 @@ export function liveEnteredBlock(
     next = pauseActive(next, at, 'break');
   } else {
     if (next.autoPause === 'break') next = resumeActive(next, at);
-    if (changePause) next = pauseActive(next, at, 'rastiChange');
+    // The editor names it: the set's start (groups formed) or a round change.
+    if (changePause) next = pauseActive(next, at, 'rastiChange', setStart ? 'rastiStart' : 'rastiChange');
   }
   return markActiveBlock(next, { blockIndex: index, at, name, kind, ...(section ? { section: section.id } : {}) });
 }
