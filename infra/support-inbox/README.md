@@ -23,6 +23,13 @@ sender ──► Cloudflare Email Routing ──► Worker matchops-mail-intake
 | `hello@` / `support@` | Email Routing rules | **unchanged**: still forward straight to the inbox (Phase 2 switches them) |
 | Triage workflow | `triage/` (template) | built and tested here, runs only in a private ops repo once one exists |
 
+> **Status 2026-12-18: PARKED by the owner.** There is no support mail traffic yet,
+> so triage would only add complexity. The pieces above stay live (they cost
+> nothing and handle only the test address). No private ops repo exists and no
+> triage secrets are set. When it is picked up again, follow
+> [Resuming triage](#resuming-triage-checklist). The owner has already decided to
+> run triage on an **Anthropic API key**, not the Claude subscription.
+
 ## Privacy rules (do not relax)
 
 - **No email content in this public repo**: not in code, tests, issues, PR text or
@@ -125,8 +132,10 @@ bindings and settings as `wrangler.jsonc`, because wrangler was not logged in.
 urgent whatever the agent says), legal, payment, security, child safety, and any
 message the agent failed to classify.
 
-**The agent** (claude-code-action, the subscription token as in the nightly audit)
-gets only `Read` and `Glob`, with no shell, web or write tools.
+**The agent** (claude-code-action) gets only `Read` and `Glob`, with no shell, web
+or write tools. The template still uses the subscription token, as the nightly
+audit does. For real mail it must run on an Anthropic API key (see
+[Resuming triage](#resuming-triage-checklist)).
 - Reads of `/proc`, `/sys`, `/etc`, `/root` and the raw mail are denied
   (deny-rules in `claudeArgs`, verified with the CLI).
 - The R2 keys and the issue-writing token are set only on the steps that need
@@ -163,7 +172,12 @@ its index key. With 0 new messages there is no issue, only the run summary.
    Add these secrets:
    - `MAIL_R2_ACCESS_KEY_ID` and `MAIL_R2_SECRET_ACCESS_KEY`;
    - `MAIL_R2_ENDPOINT` = `https://<account id>.eu.r2.cloudflarestorage.com`;
-   - `CLAUDE_CODE_OAUTH_TOKEN` (same as the nightly audit).
+   - `ANTHROPIC_API_KEY`: an API key from console.anthropic.com, with a monthly
+     spend limit (e.g. $5). This is the owner's decision. Do not use the
+     subscription's `CLAUDE_CODE_OAUTH_TOKEN` for real mail: the consumer
+     subscription carries no GDPR data processing agreement, while API use falls
+     under Anthropic's Commercial Terms. The workflow must be switched to the API
+     key first (step 1 of the checklist).
 4. Run it once by hand (Actions → Support triage → Run workflow). The test mail on
    `inbox-test@` should become a "Support triage" issue. Also check the first
    **scheduled** run: the private-repo guard reads `repository.private` from the
@@ -205,3 +219,76 @@ objects by hand if they must go sooner.
 **Kill switch for the Worker itself:** if the Worker ever misbehaves, rolling the
 rules back as above takes it out of the mail path completely; the test route can
 be deleted.
+
+## Resuming triage (checklist)
+
+Parked on 2026-12-18. Do these in order when support mail starts arriving.
+
+1. **Switch the workflow to an API key.** In `support-triage.yml`, pass
+   `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}` to claude-code-action
+   instead of the OAuth token. The owner creates the key in console.anthropic.com
+   with a monthly limit (e.g. $5). At a few messages a day the cost is cents.
+2. **Hardening from the PR #1241 review.** Do it in this folder first, then copy it:
+   - The private-repo guard must also hold on `schedule` events: fall back to
+     `github.repository_visibility == 'private'` when the event lacks
+     `repository.private`, and confirm with the first scheduled run.
+   - A staleness alert: if no successful run (or `metrics/` object) has appeared
+     for 2+ days, open or refresh one issue for the owner.
+   - The agent's file access becomes an allow-list (the batch's message files
+     and the style guide) instead of a deny-list. If the action can't express
+     that, also deny `~/.claude`, `~/.aws`, `$RUNNER_TEMP` and the action's own
+     directories.
+   - A missing `raw/` object is counted and shown as a WARNING, not skipped silently.
+   - A `command -v aws` guard with a clear error.
+3. **Create the private repo** and set it up as in
+   [Setting up the private repo](#setting-up-the-private-repo-needs-the-owners-ok).
+   Keep the schedule off until a manual run has worked. It uses about 150 of the
+   2,000 free private Actions minutes a month.
+4. **Privacy policy.** Before real mail reaches the agent, replace
+   `privacyPolicy.thirdPartyServices.supportEmail` and `supportEmailDesc` (app
+   `public/` + site privacy page). Have a lawyer check the text.
+
+   **FI** title: "Tukisähköposti (Cloudflare, Google, Anthropic ja GitHub)"
+
+   > Osoitteisiin hello@match-ops.com ja support@match-ops.com lähettämäsi viestit
+   > vastaanottaa Cloudflare Email Routing. Cloudflare välittää ne
+   > Gmail-postilaatikkoon (Google), jossa luemme ne ja vastaamme, ja tallentaa
+   > kopion yksityiseen tallennustilaamme EU:ssa (Cloudflare R2). Kopio poistetaan
+   > 12 kuukauden kuluttua. Jotta ehdimme vastata nopeammin, lajittelemme viestit
+   > (esimerkiksi vikailmoitus, kysymys tai tietopyyntö) ja teemme
+   > vastausluonnokset tekoälypalvelulla (Anthropicin Claude). Käsittely tapahtuu
+   > GitHubin palvelimilla, ja tulokset säilytetään yksityisessä
+   > GitHub-projektissa, johon vain meillä on pääsy. Ihminen lukee jokaisen
+   > viestin ja jokaisen vastauksen ennen lähettämistä: mitään ei päätetä eikä
+   > lähetetä automaattisesti. Google, Anthropic ja GitHub voivat käsitellä
+   > viestejä myös EU:n ulkopuolella, esimerkiksi Yhdysvalloissa, EU:n
+   > vakiosopimuslausekkeiden tai EU:n ja Yhdysvaltojen tietosuojakehyksen
+   > nojalla. Älä lähetä viesteissä pelaajien tietoja, ellei se ole tarpeen.
+
+   **EN** title: "Support email (Cloudflare, Google, Anthropic and GitHub)"
+
+   > Messages you send to hello@match-ops.com or support@match-ops.com are
+   > received by Cloudflare Email Routing. Cloudflare forwards them to a Gmail
+   > inbox (Google), where we read them and reply, and keeps a copy in our private
+   > storage in the EU (Cloudflare R2); the copy is deleted after 12 months. To
+   > answer faster, we use an AI service, Claude by Anthropic, to sort the
+   > messages (for example bug report, question or data request) and to draft
+   > replies. This runs on GitHub's servers, and the results are kept in a private
+   > GitHub repository that only we can access. A person reads every message and
+   > every reply before it is sent; nothing is decided or sent automatically.
+   > Google, Anthropic and GitHub may process the messages outside the EU, for
+   > example in the US, under the EU standard contractual clauses or the EU–US
+   > Data Privacy Framework. Please don't include players' details unless needed.
+
+   Also update the intro line `privacyPolicy.thirdPartyServices.intro`
+   ("…kulkevat Cloudflaren, Googlen, Anthropicin ja GitHubin kautta…", and the
+   same in EN). Add to the retention text: FI "Tukisähköpostien kopiot
+   säilytetään enintään 12 kuukautta." / EN "Copies of support emails are kept for
+   at most 12 months." With the API key in use, check Anthropic's current
+   Commercial Terms on training and retention before adding any sentence about
+   them.
+5. **Phase 2:** switch hello@, then support@, as in [Phase 2](#phase-2-route-hello-and-support-through-the-worker-owners-ok-first).
+6. **Turn on triage for real mail.** Only now set `TRIAGE_RECIPIENTS` to include
+   hello@ and support@, and switch on the daily schedule.
+7. **Update** `docs/07-business/infrastructure-map.md` (processor table: Anthropic,
+   GitHub; R2 bucket `matchops-mail`).
