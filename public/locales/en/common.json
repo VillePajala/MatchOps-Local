@@ -527,7 +527,9 @@
     "errorOccurred": "Something went wrong. Please try again.",
     "no": "No",
     "yes": "Yes",
-    "resetting": "Resetting..."
+    "resetting": "Resetting...",
+    "activeTimeCount_one": "Active time: {{count}} measurement",
+    "activeTimeCount_other": "Active time: {{count}} measurements"
   },
   "backupRestore": {
     "resultsTitle": "Backup Restore Complete",
@@ -559,9 +561,7 @@
     "drillsImported_one": "Drill",
     "drillsImported_other": "Drills",
     "trainingSessionsImported_one": "Practice",
-    "trainingSessionsImported_other": "Practices",
-    "activeTimeRecordsImported_one": "Active-time measurement",
-    "activeTimeRecordsImported_other": "Active-time measurements"
+    "trainingSessionsImported_other": "Practices"
   },
   "gameStatsModal": {
     "headToHeadPlayed": "P",
@@ -1398,11 +1398,9 @@
     "rowTeams": "Teams",
     "rowPersonnel": "Personnel",
     "clubRecordLabel": "Season record · all teams",
+    "clubRecordNone": "No games this season",
     "clubRecordGames_one": "{{count}} game",
     "clubRecordGames_other": "{{count}} games",
-    "clubRecordWin": "W",
-    "clubRecordDraw": "D",
-    "clubRecordLoss": "L",
     "clubRecordAria": "{{label}}: {{games}}, {{wins}}, {{draws}}, {{losses}}",
     "rowTraining": "Warmup Plan",
     "rowRules": "Rules",
@@ -2042,9 +2040,7 @@
       "reasonAuto": "Automatic",
       "reasonPreClear": "Before reset",
       "reasonPreRestore": "Before restore",
-      "reasonManual": "Manual",
-      "summaryActiveTime_one": "{{count}} active-time measurement",
-      "summaryActiveTime_other": "{{count}} active-time measurements"
+      "reasonManual": "Manual"
     },
     "checkForUpdates": "Check for Updates",
     "checkForUpdatesDesc": "Check if a new version is available.",
@@ -2680,7 +2676,7 @@
     },
     "thirdPartyServices": {
       "title": "Third-Party Services and Recipients",
-      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (encrypted database backups, EU) and GitHub (the nightly backup job: the database is dumped and encrypted on a GitHub server before it is stored) are our sub-processors; data processing agreements are in place with each of them. Messages you send to our support email pass through Cloudflare and Google (see Support email below). Google Play, Photon, palloliitto.fi and an AI provider you connect are not our sub-processors: they receive data directly from your device, only when you use them (for Photon, also the automatic venue address lookup described below), under their own terms.",
+      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (encrypted database backups, EU) and GitHub (the nightly backup job: the database is dumped and encrypted on a GitHub server before it is stored) are our sub-processors; data processing agreements are in place with each of them. Messages you send to our support email pass through Cloudflare and Google (see Support email below). Google Play, Photon, palloliitto.fi, YouTube and an AI provider you connect are not our sub-processors: they receive data directly from your device, only when you use them (for Photon, also the automatic venue address lookup described below), under their own terms.",
       "googlePlay": "Google Play Store",
       "googlePlayDesc": "App distribution (Google infrastructure).",
       "sentry": "Sentry",
@@ -2702,6 +2698,9 @@
       "palloliitto": "palloliitto.fi (Football Association of Finland)",
       "palloliittoDesc": "The rulebook PDF is fetched from their site when you open a law; they see the request as they would any website visit (IP address), nothing else.",
       "palloliittoLink": "Palloliitto Privacy Notice",
+      "youtube": "YouTube (Google)",
+      "youtubeDesc": "The how-to videos play in the app in YouTube's privacy-enhanced player (youtube-nocookie.com) when you open one. YouTube sees the request as it would any website visit (IP address) and handles the viewing under its own terms. It receives no player data or account details.",
+      "youtubeLink": "Google Privacy Policy",
       "resend": "Resend",
       "resendDesc": "Sends the account emails (sign-up confirmation, password reset) from noreply@auth.match-ops.com and, if you opt in, marketing emails. It receives your email address and the message (sent and processed in the EU, Ireland).",
       "resendLink": "Resend's Privacy Policy",
@@ -4051,7 +4050,7 @@
     },
     "trainingSport": "Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.",
     "videosTitle": "Videos",
-    "videoSub": "{{length}} · opens in YouTube"
+    "videoSub": "Video · {{length}}"
   },
   "aiSettings": {
     "title": "Voice notes and AI",
@@ -5293,7 +5292,11 @@
       "tickedCount_other": "{{count}} drills",
       "apply": "Add to the practice session",
       "countQuestion": "How many drills?",
-      "countHint": "Ticks that many from the top of the list and splits the time evenly."
+      "countHint": "Ticks that many from the top of the list and splits the time evenly.",
+      "chosenTheme": "Chosen theme:",
+      "clearTheme": "Clear the theme",
+      "ownTheme": "Or write your own theme",
+      "ownThemePlaceholder": "e.g. 1v1"
     },
     "share": {
       "open": "Share",
@@ -5497,7 +5500,7 @@
       "dictateCostShort": "Up to {{minutes}} min · {{cost}}"
     },
     "intro": {
-      "title": "Training: plan a practice session in a few minutes",
+      "title": "Build a practice session in minutes",
       "dismissLabel": "Hide the introduction",
       "eyebrow": "How to start",
       "step1": "Pick a theme",
@@ -5703,7 +5706,9 @@
       "playersFits": "suits this many",
       "summary": "Filters:",
       "clearFilters": "Clear the filters",
-      "closeSearch": "Close search"
+      "closeSearch": "Close search",
+      "showList": "Show as a list",
+      "showGrid": "Show as cards"
     },
     "lastNote": "Last time:",
     "past": {
@@ -5713,7 +5718,9 @@
       "reopen": "Mark as not held",
       "reopenTitle": "Mark the practice as not held?",
       "reopenBody": "It shows as planned again. Its note and active-time measurement stay.",
-      "reopenConfirm": "Mark"
+      "reopenConfirm": "Mark",
+      "deleteBody": "The practice session and its note are removed.",
+      "deleteBodyMeasured": "The practice session and its note are removed. Its active-time measurement stays in the measurements."
     },
     "run": {
       "addMinuteLabel": "One more minute for this drill",
@@ -5760,7 +5767,7 @@
       "watch": "Watch the video",
       "watchShort": "Watch the video ({{length}})",
       "watchTreenit": "Watch the Training video ({{length}})",
-      "drawMenuSub": "Draw a drill · {{length}} · YouTube"
+      "drawMenuSub": "Draw a drill · {{length}}"
     },
     "activeTime": {
       "title": "Active time",
@@ -5821,7 +5828,7 @@
       "inOrder": "Drills in order",
       "inOrderHint": "The whole team does the drills one at a time",
       "asRastit": "As stations – the groups rotate",
-      "asRastitHint": "Drills {{from}}–{{to}} at the same time, {{n}} × {{min}} min. One timer signals the changes. The other drills with the whole group.",
+      "asRastitHint": "Drills {{from}}–{{to}} at the same time, {{n}} × {{min}} min. One timer signals the changes. The other drills with the whole team.",
       "suggest": "{{word}} {{min}}-minute drills in a row. Run them as stations that the groups rotate through?",
       "word2": "Two",
       "word3": "Three",
@@ -6172,5 +6179,9 @@
   "legal": {
     "provider": "Ville Pajala, Finland, support@match-ops.com",
     "errorReportsNotice": "The app sends error reports (Sentry, EU) so that we can fix bugs. The reports contain neither your email address nor any text you type. You can turn them off: Settings → Data."
+  },
+  "videoPlayer": {
+    "title": "Video",
+    "offline": "The video needs an internet connection."
   }
 }

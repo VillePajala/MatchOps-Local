@@ -2,6 +2,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
+import PastSessionView from '../PastSessionView';
+import type { ActiveTimeRecord } from '../activeTime';
 import { RUN_CLOCK_MAX_PX, RUN_CLOCK_MIN_PX, RUN_FIT_STEPS, runClockFit, runPoints } from '../PracticeRun';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -902,6 +904,50 @@ describe('PracticeCard: a held practice (r5)', () => {
     } finally {
       delete mockRuns.ts_1;
     }
+  });
+});
+
+/**
+ * r33 T4: the held practice's ⋯ menu also deletes it, asked first. The question says what goes
+ * (the practice and its note) and, when it was measured, that the measurement stays.
+ * @critical
+ */
+describe('PracticeCard: deleting a held practice (r33)', () => {
+  it('asks first; Cancel keeps it, Delete removes it', async () => {
+    const onDelete = jest.fn(async () => true);
+    render(<PracticeCard session={cardSession({ status: 'done' })} onChange={jest.fn(async () => true)} onEdit={jest.fn()} onClose={jest.fn()} onDelete={onDelete} />);
+    fireEvent.click(screen.getByTestId('past-menu'));
+    expect(screen.getByTestId('past-reopen')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('past-delete'));
+    const dialog = screen.getByRole('dialog', { name: 'Delete practice session?' });
+    expect(dialog).toHaveTextContent('The practice session and its note are removed.');
+    expect(dialog).not.toHaveTextContent('measurement');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('past-menu'));
+    fireEvent.click(screen.getByTestId('past-delete'));
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete practice session?' })).getByRole('button', { name: 'Delete' })));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('a measured practice: the question says the measurement stays', () => {
+    const at = new Date(2026, 11, 17, 18).getTime();
+    const record: ActiveTimeRecord = {
+      id: 'a1', source: 'run', sessionId: 'ts_1', startedAt: at, endedAt: at + 58 * 60_000, pauses: [{ from: at + 20 * 60_000, to: at + 27 * 60_000 }],
+      createdAt: '2026-12-17T16:58:00.000Z', updatedAt: '2026-12-17T16:58:00.000Z',
+    };
+    render(<PastSessionView session={cardSession({ status: 'done' })} here={null} onShare={jest.fn()} onClose={jest.fn()} onDelete={jest.fn(async () => true)} activeRecord={record} />);
+    fireEvent.click(screen.getByTestId('past-menu'));
+    fireEvent.click(screen.getByTestId('past-delete'));
+    expect(screen.getByRole('dialog', { name: 'Delete practice session?' })).toHaveTextContent(
+      'The practice session and its note are removed. Its active-time measurement stays in the measurements.',
+    );
+  });
+
+  it('without a delete handler the menu has no delete row', () => {
+    renderCard(cardSession({ status: 'done' }));
+    fireEvent.click(screen.getByTestId('past-menu'));
+    expect(screen.queryByTestId('past-delete')).not.toBeInTheDocument();
   });
 });
 

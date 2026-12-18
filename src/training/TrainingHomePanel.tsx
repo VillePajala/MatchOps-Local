@@ -645,6 +645,7 @@ export default function TrainingHomePanel({
             onChange={saveFromCard}
             onEdit={() => setEditing({ session: cardSession, isNew: false })}
             onClose={() => setCardId(null)}
+            onDelete={deleteSession}
             active={!editing}
           />
         )}
@@ -768,7 +769,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
       <div className="pr-10">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
         <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
-          {t('training.intro.title', 'Training: plan a practice session in a few minutes')}
+          {t('training.intro.title', 'Build a practice session in minutes')}
         </h2>
       </div>
       <ol className="relative flex flex-col gap-3.5" data-testid="training-intro-steps">

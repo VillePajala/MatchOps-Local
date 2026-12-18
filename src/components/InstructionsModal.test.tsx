@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '@/i18n';
 import InstructionsModal from './InstructionsModal';
 import { resetLabsForTests, setLabsEnabled } from '@/utils/labs';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 
 let mockLayout: 'basic' | 'full' | undefined = 'full';
 jest.mock('@/hooks/useAppLayout', () => ({ useAppLayout: () => mockLayout }));
@@ -154,7 +154,8 @@ describe('InstructionsModal: the Videos section', () => {
     await i18n.changeLanguage('en');
   });
 
-  it('is the first section, closed; open, it lists both videos opening in YouTube', () => {
+  /** r33 T10: the videos play in the app's own full-screen player. */
+  it('is the first section, closed; open, it lists both videos, which play in the app', () => {
     renderModal();
     const section = screen.getByTestId('guide-videos');
     expect(screen.getByTestId('instructions-modal').querySelector('section')).toBe(section);
@@ -163,10 +164,15 @@ describe('InstructionsModal: the Videos section', () => {
     const treenit = screen.getByTestId('guide-video-treenit');
     const draw = screen.getByTestId('guide-video-drawDrill');
     expect(treenit).toHaveAttribute('href', FEATURE_VIDEOS.treenit.en.url);
-    expect(treenit).toHaveAttribute('target', '_blank');
-    expect(treenit).toHaveTextContent(`Training${FEATURE_VIDEOS.treenit.en.length} · opens in YouTube`);
+    expect(treenit).not.toHaveAttribute('target');
+    expect(treenit).toHaveTextContent(`TrainingVideo · ${FEATURE_VIDEOS.treenit.en.length}`);
     expect(draw).toHaveAttribute('href', FEATURE_VIDEOS.drawDrill.en.url);
-    expect(draw).toHaveTextContent(`Draw a drill${FEATURE_VIDEOS.drawDrill.en.length} · opens in YouTube`);
+    expect(draw).toHaveTextContent(`Draw a drillVideo · ${FEATURE_VIDEOS.drawDrill.en.length}`);
+    fireEvent.click(draw);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.drawDrill.en));
+    fireEvent.click(screen.getByTestId('video-player-close'));
+    expect(screen.queryByTestId('video-player-frame')).not.toBeInTheDocument();
+    expect(screen.getByTestId('instructions-modal')).toBeInTheDocument();
   });
 
   it('in Finnish: the Finnish uploads', async () => {
@@ -174,7 +180,7 @@ describe('InstructionsModal: the Videos section', () => {
     renderModal();
     expand('Videot');
     expect(screen.getByTestId('guide-video-treenit')).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
-    expect(screen.getByTestId('guide-video-treenit')).toHaveTextContent(`Treenit${FEATURE_VIDEOS.treenit.fi.length} · avautuu YouTubessa`);
+    expect(screen.getByTestId('guide-video-treenit')).toHaveTextContent(`TreenitVideo · ${FEATURE_VIDEOS.treenit.fi.length}`);
     expect(screen.getByTestId('guide-video-drawDrill')).toHaveAttribute('href', FEATURE_VIDEOS.drawDrill.fi.url);
   });
 });

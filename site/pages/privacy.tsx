@@ -189,6 +189,13 @@ export default function PrivacyPolicyPage() {
                     {t('privacyPolicy.thirdPartyServices.palloliittoLink')}
                   </a>
                 </p>
+                {/* r33 T10: the how-to videos play in the app in YouTube's privacy-enhanced player. */}
+                <p>
+                  <strong>{t('privacyPolicy.thirdPartyServices.youtube')}</strong> - {t('privacyPolicy.thirdPartyServices.youtubeDesc')}{' '}
+                  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">
+                    {t('privacyPolicy.thirdPartyServices.youtubeLink')}
+                  </a>
+                </p>
               </div>
             </section>
 

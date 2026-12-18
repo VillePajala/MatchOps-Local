@@ -527,7 +527,9 @@
     "errorOccurred": "Jokin meni vikaan. Yritä uudelleen.",
     "no": "Ei",
     "yes": "Kyllä",
-    "resetting": "Palautetaan..."
+    "resetting": "Palautetaan...",
+    "activeTimeCount_one": "Aktiivinen aika: {{count}} mittaus",
+    "activeTimeCount_other": "Aktiivinen aika: {{count}} mittausta"
   },
   "backupRestore": {
     "resultsTitle": "Varmuuskopion palautus valmis",
@@ -559,9 +561,7 @@
     "drillsImported_one": "Harjoite",
     "drillsImported_other": "Harjoitetta",
     "trainingSessionsImported_one": "Treeni",
-    "trainingSessionsImported_other": "Treeniä",
-    "activeTimeRecordsImported_one": "Aktiivisen ajan mittaus",
-    "activeTimeRecordsImported_other": "Aktiivisen ajan mittausta"
+    "trainingSessionsImported_other": "Treeniä"
   },
   "importResults": {
     "title": "Tuontitulokset",
@@ -1251,11 +1251,9 @@
     "rowTeams": "Jouk\u00adku\u00adeet",
     "rowPersonnel": "Tausta\u00adhenkilöt",
     "clubRecordLabel": "Kauden tulos · kaikki joukkueet",
+    "clubRecordNone": "Ei pelejä tällä kaudella",
     "clubRecordGames_one": "{{count}} peli",
     "clubRecordGames_other": "{{count}} peliä",
-    "clubRecordWin": "V",
-    "clubRecordDraw": "T",
-    "clubRecordLoss": "H",
     "clubRecordAria": "{{label}}: {{games}}, {{wins}}, {{draws}}, {{losses}}",
     "rowTraining": "Lämmittely",
     "rowRules": "Säännöt",
@@ -2042,9 +2040,7 @@
       "reasonAuto": "Automaattinen",
       "reasonPreClear": "Ennen nollausta",
       "reasonPreRestore": "Ennen palautusta",
-      "reasonManual": "Manuaalinen",
-      "summaryActiveTime_one": "{{count}} aktiivisen ajan mittaus",
-      "summaryActiveTime_other": "{{count}} aktiivisen ajan mittausta"
+      "reasonManual": "Manuaalinen"
     },
     "checkForUpdates": "Tarkista päivitykset",
     "checkForUpdatesDesc": "Tarkista, onko uusi versio saatavilla.",
@@ -2680,7 +2676,7 @@
     },
     "thirdPartyServices": {
       "title": "Kolmannen osapuolen palvelut ja vastaanottajat",
-      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (salatut tietokantavarmuuskopiot, EU) ja GitHub (yöllinen varmuuskopioajo: tietokanta puretaan ja salataan GitHubin palvelimella ennen tallennusta) ovat alikäsittelijöitämme, ja jokaisen kanssa on voimassa tietojenkäsittelysopimus. Tukisähköpostiin lähettämäsi viestit kulkevat Cloudflaren ja Googlen kautta (ks. Tukisähköposti alla). Google Play, Photon, palloliitto.fi ja yhdistämäsi tekoälypalvelu eivät ole alikäsittelijöitämme: ne vastaanottavat tietoja suoraan laitteeltasi vain käyttäessäsi niitä (Photon myös alla kuvatussa ottelupaikan osoitteen automaattisessa täydentämisessä), omien ehtojensa mukaisesti.",
+      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (salatut tietokantavarmuuskopiot, EU) ja GitHub (yöllinen varmuuskopioajo: tietokanta puretaan ja salataan GitHubin palvelimella ennen tallennusta) ovat alikäsittelijöitämme, ja jokaisen kanssa on voimassa tietojenkäsittelysopimus. Tukisähköpostiin lähettämäsi viestit kulkevat Cloudflaren ja Googlen kautta (ks. Tukisähköposti alla). Google Play, Photon, palloliitto.fi, YouTube ja yhdistämäsi tekoälypalvelu eivät ole alikäsittelijöitämme: ne vastaanottavat tietoja suoraan laitteeltasi vain käyttäessäsi niitä (Photon myös alla kuvatussa ottelupaikan osoitteen automaattisessa täydentämisessä), omien ehtojensa mukaisesti.",
       "googlePlay": "Google Play -kauppa",
       "googlePlayDesc": "Sovelluksen jakelu (Googlen infrastruktuuri).",
       "sentry": "Sentry",
@@ -2702,6 +2698,9 @@
       "palloliitto": "palloliitto.fi (Suomen Palloliitto)",
       "palloliittoDesc": "Sääntökirjan PDF haetaan heidän sivustoltaan, kun avaat säännön; he näkevät pyynnön kuten minkä tahansa sivustokäynnin (IP-osoite), eivät muuta.",
       "palloliittoLink": "Palloliiton tietosuojaseloste",
+      "youtube": "YouTube (Google)",
+      "youtubeDesc": "Ohjevideot toistetaan sovelluksessa YouTuben tietosuojaa parantavassa soittimessa (youtube-nocookie.com), kun avaat videon. YouTube näkee pyynnön kuten minkä tahansa sivustokäynnin (IP-osoite) ja käsittelee katselun omien ehtojensa mukaan. Se ei saa pelaajatietoja eikä tilitietoja.",
+      "youtubeLink": "Googlen tietosuojakäytäntö",
       "resend": "Resend",
       "resendDesc": "Lähettää tilisähköpostit (rekisteröitymisen vahvistus, salasanan palautus) osoitteesta noreply@auth.match-ops.com sekä, jos annat suostumuksen, markkinointiviestit. Se vastaanottaa sähköpostiosoitteesi ja viestin (lähetys ja käsittely EU:ssa, Irlanti).",
       "resendLink": "Resendin tietosuojakäytäntö",
@@ -4051,7 +4050,7 @@
     },
     "trainingSport": "Laji: valitse harjoitteelle tai treeneille jalkapallo tai futsal. Harjoitteissa ja harjoitetta lisätessä Laji-napeilla näet yhden lajin harjoitteet.",
     "videosTitle": "Videot",
-    "videoSub": "{{length}} · avautuu YouTubessa"
+    "videoSub": "Video · {{length}}"
   },
   "aiSettings": {
     "title": "Äänimuistiinpanot ja tekoäly",
@@ -5293,7 +5292,11 @@
       "tickedCount_other": "{{count}} harjoitetta",
       "apply": "Lisää harjoitustapahtumaan",
       "countQuestion": "Montako harjoitetta?",
-      "countHint": "Rastittaa listan kärjestä niin monta ja jakaa ajan tasan."
+      "countHint": "Rastittaa listan kärjestä niin monta ja jakaa ajan tasan.",
+      "chosenTheme": "Valittu teema:",
+      "clearTheme": "Poista valittu teema",
+      "ownTheme": "Tai kirjoita oma teema",
+      "ownThemePlaceholder": "esim. 1v1"
     },
     "share": {
       "open": "Jaa",
@@ -5497,7 +5500,7 @@
       "dictateCostShort": "Enintään {{minutes}} min · {{cost}}"
     },
     "intro": {
-      "title": "Harjoitustapahtuma kasassa muutamassa minuutissa",
+      "title": "Kokoa harjoitustapahtuma minuuteissa",
       "dismissLabel": "Piilota esittely",
       "eyebrow": "Näin aloitat",
       "step1": "Valitse teema",
@@ -5703,7 +5706,9 @@
       "playersFits": "sopii tälle määrälle",
       "summary": "Suodattimet:",
       "clearFilters": "Tyhjennä suodattimet",
-      "closeSearch": "Sulje haku"
+      "closeSearch": "Sulje haku",
+      "showList": "Näytä listana",
+      "showGrid": "Näytä kortteina"
     },
     "lastNote": "Viimeksi:",
     "past": {
@@ -5713,7 +5718,9 @@
       "reopen": "Merkitse pitämättömäksi",
       "reopenTitle": "Merkitäänkö treeni pitämättömäksi?",
       "reopenBody": "Treeni näkyy taas suunniteltuna. Muistiinpano ja aktiivisen ajan mittaus säilyvät.",
-      "reopenConfirm": "Merkitse"
+      "reopenConfirm": "Merkitse",
+      "deleteBody": "Harjoitustapahtuma ja sen muistiinpano poistuvat.",
+      "deleteBodyMeasured": "Harjoitustapahtuma ja sen muistiinpano poistuvat. Aktiivisen ajan mittaus säilyy mittauksissa."
     },
     "run": {
       "addMinuteLabel": "Minuutti lisää tähän harjoitteeseen",
@@ -5760,7 +5767,7 @@
       "watch": "Katso video",
       "watchShort": "Katso video ({{length}})",
       "watchTreenit": "Katso video treeniominaisuudesta ({{length}})",
-      "drawMenuSub": "Piirrä harjoite · {{length}} · YouTube"
+      "drawMenuSub": "Piirrä harjoite · {{length}}"
     },
     "activeTime": {
       "title": "Aktiivinen aika",
@@ -5821,7 +5828,7 @@
       "inOrder": "Harjoitteet järjestyksessä",
       "inOrderHint": "Koko joukkue tekee harjoitteet yksi kerrallaan",
       "asRastit": "Rasteina – ryhmät kiertävät",
-      "asRastitHint": "Harjoitteet {{from}}–{{to}} yhtä aikaa, {{n}} × {{min}} min. Yksi ajastin ilmoittaa vaihdot. Muut harjoitteet koko porukalla.",
+      "asRastitHint": "Harjoitteet {{from}}–{{to}} yhtä aikaa, {{n}} × {{min}} min. Yksi ajastin ilmoittaa vaihdot. Muut harjoitteet koko joukkueella.",
       "suggest": "{{word}} {{min}} minuutin harjoitetta peräkkäin. Vedetäänkö ne rasteina, joita ryhmät kiertävät?",
       "word2": "Kaksi",
       "word3": "Kolme",
@@ -6172,5 +6179,9 @@
   "legal": {
     "provider": "Ville Pajala, Suomi, support@match-ops.com",
     "errorReportsNotice": "Sovellus lähettää virheraportteja (Sentry, EU) vikojen korjaamiseksi. Raporteissa ei ole sähköpostiosoitettasi eikä kirjoittamaasi tekstiä. Voit kytkeä ne pois: Asetukset → Tiedot."
+  },
+  "videoPlayer": {
+    "title": "Video",
+    "offline": "Video vaatii verkkoyhteyden."
   }
 }

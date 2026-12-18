@@ -197,7 +197,10 @@ describe('<SettingsModal />', () => {
     expect(valueGroup).toHaveClass('ml-auto', 'min-w-0', 'flex-wrap', 'justify-end');
   });
 
-  /** r28 O1 @critical: the legal pages open in the same view - in the installed app a new window had no way back. */
+  /**
+   * r28 O1 @critical: the legal pages open in the same view - in the installed app a new window had no way back.
+   * r33 T9: as a full-screen sheet over the settings (no navigation); back returns to the settings.
+   */
   test('the About tab opens the privacy policy and the terms in the same view', async () => {
     render(
       <TestWrapper>
@@ -214,11 +217,14 @@ describe('<SettingsModal />', () => {
       expect(link).not.toHaveAttribute('target');
       expect(link).not.toHaveAttribute('rel');
     }
-    // Following one marks the way back for the page's back bar.
-    privacy.addEventListener('click', (e) => e.preventDefault());
     fireEvent.click(privacy);
-    expect(Number(sessionStorage.getItem('matchops.inAppPage'))).toBeGreaterThan(0);
-    sessionStorage.clear();
+    expect(await screen.findByTestId('legal-sheet')).toHaveAttribute('data-doc', 'privacy');
+    fireEvent.click(screen.getByTestId('legal-sheet-back'));
+    expect(screen.queryByTestId('legal-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('settings-terms-link')).toBeInTheDocument();
+    fireEvent.click(terms);
+    expect(await screen.findByTestId('legal-sheet')).toHaveAttribute('data-doc', 'terms');
+    fireEvent.click(screen.getByTestId('legal-sheet-back'));
   });
 
   /**

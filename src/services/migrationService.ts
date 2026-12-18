@@ -288,30 +288,9 @@ interface CloudCounts {
 // CONSTANTS
 // =============================================================================
 
-/**
- * User-facing messages for migration states.
- *
- * NOTE: These are hardcoded English strings intentionally. The migration service
- * runs at the data layer before React context is available, so i18n hooks cannot
- * be used here. UI components that display MigrationProgress should use i18n keys
- * from common.json (migration.*) to translate these messages for display.
- */
-export const MIGRATION_MESSAGES = {
-  PREPARING: 'Preparing migration...',
-  EXPORTING: 'Exporting local data...',
-  VALIDATING: 'Validating data integrity...',
-  UPLOADING: 'Uploading to cloud...',
-  VERIFYING: 'Verifying migration...',
-  SUCCESS: 'Migration complete! Your data is now synced to the cloud.',
-  PARTIAL_FAILURE: 'Migration was interrupted. Your local data is safe. Please try again.',
-  VERIFICATION_FAILED: 'Migration completed but verification failed. Your local data is unchanged. ' +
-    'You can safely retry - the migration uses upserts so duplicate data is handled correctly. ' +
-    'If the issue persists, try using "Replace" mode which clears cloud data first.',
-  NETWORK_ERROR: 'Network error during migration. Your local data is unchanged. ' +
-    'Please check your connection and try again.',
-  CLEAR_LOCAL_PROMPT: 'Would you like to clear local data? (Your cloud data is safe)',
-  SESSION_EXPIRED: 'Your session expired during migration. Please sign in again and retry.',
-} as const;
+// The fixed messages live in their own module (the wizard translates them without loading this service).
+export { MIGRATION_MESSAGES } from './migrationMessages';
+import { MIGRATION_MESSAGES } from './migrationMessages';
 
 /**
  * Progress percentage ranges for each stage.

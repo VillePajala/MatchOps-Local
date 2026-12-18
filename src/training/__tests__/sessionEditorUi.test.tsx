@@ -4,7 +4,7 @@ import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
@@ -1057,7 +1057,7 @@ describe('TrainingHomePanel', () => {
     it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       const card = screen.getByTestId('training-intro');
-      expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { name: 'Build a practice session in minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
       expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
       fireEvent.click(within(card).getByTestId('training-intro-close'));
@@ -1378,8 +1378,11 @@ describe('TrainingHomePanel', () => {
       const link = within(screen.getByTestId('sessions-empty')).getByTestId('sessions-empty-video');
       // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
       expect(link).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
-      expect(link).toHaveAttribute('target', '_blank');
+      // r33 T10: it plays in the app's own player, not in YouTube.
+      expect(link).not.toHaveAttribute('target');
       expect(link).toHaveTextContent(`Watch the video (${FEATURE_VIDEOS.treenit.fi.length})`);
+      fireEvent.click(link);
+      expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.treenit.fi));
       expect(screen.queryByTestId('training-video')).not.toBeInTheDocument();
     });
 

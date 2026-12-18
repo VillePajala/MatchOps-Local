@@ -438,7 +438,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     if (drills > 0) parts.push(t('settingsModal.restorePoints.summaryDrills', { count: drills, defaultValue: '{{count}} drills' }));
     if (practices > 0) parts.push(t('settingsModal.restorePoints.summaryPractices', { count: practices, defaultValue: '{{count}} practices' }));
-    if (measurements > 0) parts.push(t('settingsModal.restorePoints.summaryActiveTime', { count: measurements, defaultValue: '{{count}} active-time measurements' }));
+    if (measurements > 0) parts.push(t('common.activeTimeCount', { count: measurements, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' }));
     return parts.join(', ');
   };
 

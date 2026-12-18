@@ -151,8 +151,8 @@ const BackupRestoreResultsModal: React.FC<BackupRestoreResultsModalProps> = ({
               {/* Aktiivinen aika (086): only when the file had measurements; a full row keeps the grid even. */}
               {(statistics.activeTimeRecordsImported ?? 0) > 0 && (
                 <div className="col-span-2 rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" data-testid="restore-stat-active-time">
-                  <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.activeTimeRecordsImported}</div>
-                  <div className="text-sm text-ink-3">{t('backupRestore.activeTimeRecordsImported', { count: statistics.activeTimeRecordsImported, defaultValue_one: 'Active-time measurement', defaultValue_other: 'Active-time measurements' })}</div>
+                  {/* r33 T17: one phrase, "Aktiivinen aika: 3 mittausta". */}
+                  <div className="text-[15px] font-semibold text-ink-2">{t('common.activeTimeCount', { count: statistics.activeTimeRecordsImported, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}</div>
                 </div>
               )}
             </div>

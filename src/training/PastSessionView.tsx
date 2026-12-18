@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowUturnLeft, HiEllipsisHorizontal, HiOutlineShare } from 'react-icons/hi2';
+import { HiArrowUturnLeft, HiEllipsisHorizontal, HiOutlineShare, HiOutlineTrash } from 'react-icons/hi2';
 import {
   Z_LAYER,
   chipSelectedStyle,
@@ -32,8 +32,9 @@ import type { DrillCopy, TrainingRunRecord, TrainingSession } from './types';
  * A held practice, read-only (r5): green "Pidetty", the day and the real
  * times, the run's figures and drills (when it was run on the card), the
  * "Mitä seuraavaksi?" note and how it went, then the plan as it was. A drill
- * opens full size. Share stays; "Merkitse pitämättömäksi" (asks first, r25 wording) undoes
- * a practice marked held by mistake. Kept separate from the Tapahtumat page:
+ * opens full size. Share stays; the ⋯ menu has "Merkitse pitämättömäksi" (asks first, r25 wording),
+ * which undoes a practice marked held by mistake, and "Poista harjoitustapahtuma" (r33 T4, asks
+ * first; the practice and its note go, its Aktiivinen aika measurement stays in the measurements). Kept separate from the Tapahtumat page:
  * opened by the Practice Card for a session with status 'done'.
  */
 
@@ -46,6 +47,8 @@ export interface PastSessionViewProps {
   onShare: () => void;
   /** Mark as not held (back to planned). Resolves false when the save failed. */
   onReopen?: () => Promise<boolean>;
+  /** Delete the practice (r33 T4). Resolves false when it failed (the caller says so). */
+  onDelete?: () => Promise<boolean>;
   onClose: () => void;
   covered?: boolean;
   /** The practice's Aktiivinen aika measurement (owner 2026-12-18). */
@@ -54,10 +57,11 @@ export interface PastSessionViewProps {
   activeHistory?: ActiveTimeRecord[];
 }
 
-export default function PastSessionView({ session, run, here, onShare, onReopen, onClose, covered, activeRecord, activeHistory }: PastSessionViewProps) {
+export default function PastSessionView({ session, run, here, onShare, onReopen, onDelete, onClose, covered, activeRecord, activeHistory }: PastSessionViewProps) {
   const { t, i18n } = useTranslation();
   const [drill, setDrill] = useState<{ title: string; item: DrillCopy; big?: boolean } | null>(null);
   const [reopenAsk, setReopenAsk] = useState(false);
+  const [deleteAsk, setDeleteAsk] = useState(false);
   // "Merkitse pitämättömäksi" lives in the ⋯ menu (owner 2026-12-18, p13-05); Sulje is the bottom button.
   const [menuOpen, setMenuOpen] = useState(false);
   useEscapeToClose(menuOpen, () => setMenuOpen(false));
@@ -81,9 +85,9 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
         zClass={Z_LAYER.modal}
         testId="practice-card"
         bodyTestId="past-session"
-        covered={covered || !!drill || reopenAsk}
+        covered={covered || !!drill || reopenAsk || deleteAsk}
         actions={
-          onReopen ? (
+          onReopen || onDelete ? (
             <div className="relative flex items-center">
               <button
                 type="button"
@@ -99,23 +103,43 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
               {menuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
-                  <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={`${popoverItemStyle} min-h-14! py-2`}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setReopenAsk(true);
-                      }}
-                      data-testid="past-reopen"
-                    >
-                      <HiArrowUturnLeft className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                      <span className="min-w-0">
-                        <span className="block">{t('training.past.reopen', 'Mark as not held')}</span>
-                        <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
-                      </span>
-                    </button>
+                  <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`} data-testid="past-menu-list">
+                    {onReopen && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`${popoverItemStyle} min-h-14! py-2`}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setReopenAsk(true);
+                        }}
+                        data-testid="past-reopen"
+                      >
+                        <HiArrowUturnLeft className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block">{t('training.past.reopen', 'Mark as not held')}</span>
+                          <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
+                        </span>
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`${popoverItemStyle} min-h-14! py-2 text-red-400!`}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setDeleteAsk(true);
+                        }}
+                        data-testid="past-delete"
+                      >
+                        <HiOutlineTrash className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block">{t('training.session.delete', 'Delete practice session')}</span>
+                          <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </>
               )}
@@ -258,6 +282,26 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
             void onReopen();
           }}
           onCancel={() => setReopenAsk(false)}
+          hardwareBack
+        />
+      )}
+      {onDelete && (
+        <ConfirmationModal
+          isOpen={deleteAsk}
+          title={t('training.session.deleteTitle', 'Delete practice session?')}
+          message={
+            activeRecord
+              ? t('training.past.deleteBodyMeasured', 'The practice session and its note are removed. Its active-time measurement stays in the measurements.')
+              : t('training.past.deleteBody', 'The practice session and its note are removed.')
+          }
+          confirmLabel={t('training.drills.delete', 'Delete')}
+          cancelLabel={t('common.cancel', 'Cancel')}
+          variant="danger"
+          onConfirm={() => {
+            setDeleteAsk(false);
+            void onDelete();
+          }}
+          onCancel={() => setDeleteAsk(false)}
           hardwareBack
         />
       )}
