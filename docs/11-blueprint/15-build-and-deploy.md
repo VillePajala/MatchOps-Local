@@ -264,18 +264,7 @@ GitHub Actions (parallel checks)           Vercel (automatic)
 │   └── Security Scan           │
 │       └── all-checks gate ────┤
 │                               │
-├── test-guards.yml ────────────┤
-│   ├── Critical integration    │
-│   ├── Component smoke tests   │
-│   ├── Performance tests       │
-│   ├── Accessibility tests     │
-│   └── Build + lint verify     │
-│                               │
-├── claude-code-review.yml ─────┤     (AI code review on PRs)
-│                               │
-├── full-test-suite.yml ────────┤     (master push only: integration + perf + a11y)
-│                               │
-└── update-test-badge.yml ──────┘     (master push only: auto-update README badge)
+└── claude-code-review.yml ─────┘     (AI code review on PRs)
 
 ALL checks must pass before merge.
 Vercel auto-deploys on merge to master (production) and on PR push (preview). A push that changes nothing in the app (docs, CI, tests, tooling) is skipped by the ignore step in `vercel.json` (`scripts/vercel-ignore-build.mjs`), so it produces no new service worker and no update prompt; see `docs/04-features/pwa-updates.md`.
@@ -395,138 +384,13 @@ jobs:
 - **`--testTimeout=30000`**: IndexedDB operations can be slow in CI
 - **Security scan is `continue-on-error: true`**: Informational — don't block PRs on advisory warnings
 
-### Workflow 2: Critical Path Guards (`test-guards.yml`)
+### No extra test workflows
 
-Runs targeted test suites that are faster than the full suite. Comments on PR failures.
+Don't add workflows that re-run tests ci.yml already runs. MatchOps once had three: Critical Path Guards (`test-guards.yml`: type-check, build, lint plus the critical, smoke, performance and a11y suites), Full Test Suite (`full-test-suite.yml`: integration, performance and a11y on master) and a test-count badge workflow that ran the whole suite again on every master push. Every test they ran was already in ci.yml's jest run, because `testMatch` covers `src/**` and `tests/**`. Together they cost about 5,800 Actions minutes a month for no extra coverage, so they were removed on 2026-12-18. The named `test:*` scripts stay for running one area locally.
 
-```yaml
-name: Critical Path Guards
-on:
-  push:
-    branches: [master, main, develop, feature/*]
-  pull_request:
-    branches: ['**']
+Also in ci.yml: a `concurrency` group per PR with `cancel-in-progress` (never on master pushes), and a `changes` job that skips the app jobs for docs-only and site-only PRs while `all-checks` still reports, so the required check never stays pending. Don't use a workflow-level `paths` filter for that: it leaves a required check pending forever.
 
-jobs:
-  critical-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20', cache: 'npm' }
-      - run: npm ci
-      - run: npm run type-check
-      - run: npm run test:critical       # Core user workflow tests
-      - run: npm run test:smoke          # Component smoke tests
-      - run: npm run test:performance    # Performance regression tests
-      - run: npm run test:a11y           # Accessibility tests
-
-      # Full coverage only on [full-test] commit tag or manual trigger
-      - name: Full coverage (optional)
-        if: contains(github.event.head_commit.message, '[full-test]') || github.event_name == 'workflow_dispatch'
-        run: npm run test:ci
-
-      # Comment on PR if tests fail
-      - name: Comment on failure
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            if (context.eventName === 'pull_request') {
-              github.rest.issues.createComment({
-                issue_number: context.issue.number,
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: `CRITICAL TESTS FAILED — Core functionality may be broken!\n\nPlease review and fix before merging.`
-              });
-            }
-
-  build-verification:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: critical-tests
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20', cache: 'npm' }
-      - run: npm ci
-      - run: npm run build
-      - run: npm run lint
-
-  # E2E tests — only when [e2e] tag in commit message
-  e2e-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: critical-tests
-    if: github.event_name == 'pull_request' && contains(github.event.head_commit.message, '[e2e]')
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20', cache: 'npm' }
-      - run: npm ci
-      - run: npx playwright install --with-deps
-      - run: npm run e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-report
-          path: playwright-report/
-          retention-days: 7
-```
-
-**Key patterns**:
-- **Tiered test strategy**: Critical tests run fast on every PR; full suite is opt-in via `[full-test]` commit tag
-- **E2E is opt-in**: Playwright tests only run when `[e2e]` appears in the commit message (expensive, not needed for every PR)
-- **Staging scenario suite (not in CI)**: `npm run e2e:scenarios:staging` runs the multi-user club / training scenarios (`tests/e2e/scenarios/`, config `playwright.staging.config.ts`) against STAGING only - it refuses any other Supabase project or a production URL. It needs the Supabase CLI token (`~/.supabase/access-token` or `SUPABASE_ACCESS_TOKEN`), starts `next dev` on port 3007 (inside the Edge Functions' CORS allowlist) (or uses `E2E_BASE_URL`, a Vercel preview), creates throwaway `e2e-` accounts and clubs and removes them at the end (`npm run e2e:scenarios:cleanup` after an interrupted run). Run it on demand before merging a PR that touches club / training migrations, RPCs, RLS or sync, after `scripts/supabase-staging-smoke.sh` is green. Scenario list and what stays manual: club-layer-plan.md section 13, training-planner-plan.md section 12.
-- **PR failure comments**: Automatically notifies PR author when critical tests fail
-- **Test scripts mapping**: Define `test:critical`, `test:smoke`, `test:performance`, `test:a11y` in `package.json` using Jest path patterns
-
-### Workflow 3: Full Test Suite (`full-test-suite.yml`)
-
-Runs comprehensive tests only on master pushes (not PRs). Covers tests too slow for PR feedback loops.
-
-```yaml
-name: Full Test Suite
-on:
-  push:
-    branches: [master]
-    paths: ['src/**', 'tests/**', 'package.json', 'package-lock.json']
-  workflow_dispatch:
-
-jobs:
-  integration-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: 'npm' }
-      - run: npm ci
-      - run: npm run test:integration
-        timeout-minutes: 10
-
-  performance-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: 'npm' }
-      - run: npm ci
-      - run: npm run test:performance
-        timeout-minutes: 5
-
-  accessibility-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: 'npm' }
-      - run: npm ci
-      - run: npm run test:a11y
-        timeout-minutes: 5
-```
-
-### Workflow 4: AI Code Review (`claude-code-review.yml`)
+### Workflow 2: AI Code Review (`claude-code-review.yml`)
 
 Automatic AI code review on every PR using Claude Code Action.
 
@@ -560,47 +424,6 @@ jobs:
 ```
 
 **Setup**: Requires `CLAUDE_CODE_OAUTH_TOKEN` secret. See [Claude Code Action docs](https://github.com/anthropics/claude-code-action) for authentication setup.
-
-### Workflow 5: Test Badge Auto-Update (`update-test-badge.yml`)
-
-Keeps the README test count badge current. Runs after master pushes that touch source/test files.
-
-```yaml
-name: Update Test Badge
-on:
-  push:
-    branches: [master]
-    paths: ['src/**', 'tests/**', '*.config.*', 'package.json']
-
-jobs:
-  update-badge:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: 'npm' }
-      - run: npm ci
-      - name: Run tests and extract count
-        id: test-count
-        run: |
-          TEST_OUTPUT=$(CI=true npx jest --ci --maxWorkers=2 --testTimeout=10000 2>&1) || true
-          PASSING=$(echo "$TEST_OUTPUT" | grep -oP 'Tests:\s+(\d+ failed, )?\K\d+(?= passed)' | tail -1)
-          echo "passing=$PASSING" >> $GITHUB_OUTPUT
-      - name: Update README badge
-        run: |
-          PASSING=${{ steps.test-count.outputs.passing }}
-          BADGE_COUNT=$(( (PASSING / 5) * 5 ))
-          sed -i "s/tests-[0-9]*+-/tests-${BADGE_COUNT}+-/" README.md
-      - name: Commit changes
-        run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git diff --quiet README.md || (git add README.md && git commit -m "chore: update test count badge [skip ci]" && git push || true)
-```
-
-**Key**: Uses `[skip ci]` in the commit message to prevent infinite CI loops when the badge commit triggers another push.
 
 ### Vercel Automatic Deployment
 
