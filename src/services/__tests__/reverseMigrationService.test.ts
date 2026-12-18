@@ -20,6 +20,9 @@ import {
   type ReverseMigrationProgress,
 } from '../reverseMigrationService';
 import { LocalDataStore } from '@/datastore/LocalDataStore';
+import { TransientStorageError } from '@/utils/storageFactory';
+import { StorageError, StorageErrorType } from '@/utils/storageAdapter';
+import logger from '@/utils/logger';
 import { SupabaseDataStore } from '@/datastore/SupabaseDataStore';
 import type { Player, Team, Season, Tournament, Personnel } from '@/types';
 import type { AppState } from '@/types';
@@ -88,6 +91,7 @@ import { getGameBaseVersion, setGameBaseVersion } from '@/datastore/gameBaseVers
 // The account's own storage, where hydration records the cloud ids it has seen.
 const mockUserStore: Record<string, string> = {};
 jest.mock('@/utils/storage', () => ({
+  collectStorageDiagnostics: jest.fn(async () => ({ indexedDBExists: true, quotaBytes: 1000 })),
   getUserStorageAdapter: jest.fn(async () => ({
     getItem: jest.fn(async (k: string) => mockUserStore[k] ?? null),
     setItem: jest.fn(async (k: string, v: string) => { mockUserStore[k] = v; }),
@@ -1497,6 +1501,59 @@ describe('reverseMigrationService', () => {
       expect(result.success).toBe(false);
       expect(isAuthNotReadyError(result.errors)).toBe(true);
       expect(mockSupabaseClient.auth.getSession).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Sentry triage 2026-12: local storage that does not open in time (Android
+     * cold start / resume) is retried; each attempt only warns, and one error
+     * with storage diagnostics goes out if every attempt fails.
+     * @critical
+     */
+    describe('when local storage does not open in time', () => {
+      const transient = () => new StorageError(
+        StorageErrorType.ACCESS_DENIED,
+        'Failed to create user-scoped storage: IndexedDB temporarily unavailable (probe failed with AbortError)',
+        new TransientStorageError('probe failed with AbortError'),
+      );
+
+      it('only warns when a retry recovers', async () => {
+        const errorSpy = jest.spyOn(logger, 'error');
+        mockLocalDataStore.initialize.mockRejectedValueOnce(transient());
+
+        const result = await hydrateLocalFromCloudWithRetry('test-user-id');
+
+        expect(result.success).toBe(true);
+        expect(errorSpy).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
+      });
+
+      it('sends one error with diagnostics after the last attempt fails', async () => {
+        const errorSpy = jest.spyOn(logger, 'error');
+        mockLocalDataStore.initialize.mockRejectedValue(transient());
+
+        const result = await hydrateLocalFromCloudWithRetry('test-user-id');
+
+        expect(result.success).toBe(false);
+        expect(mockLocalDataStore.initialize).toHaveBeenCalledTimes(3);
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining('after retries'),
+          expect.any(Error),
+          expect.objectContaining({ attempts: 3, storageDiagnostics: expect.objectContaining({ quotaBytes: 1000 }) }),
+        );
+        errorSpy.mockRestore();
+      });
+
+      it('still reports a non-transient local failure at once', async () => {
+        const errorSpy = jest.spyOn(logger, 'error');
+        mockLocalDataStore.initialize.mockRejectedValue(new Error('IndexedDB not supported (SecurityError).'));
+
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+
+        expect(errorSpy).toHaveBeenCalledWith('[ReverseMigrationService] Hydration failed:', expect.any(Error));
+        expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('after retries'), expect.anything(), expect.anything());
+        errorSpy.mockRestore();
+      });
     });
   });
 
