@@ -217,7 +217,7 @@ Test fixtures in `tests/fixtures/` provide deterministic mock data for players, 
 
 GitHub Actions workflows (`.github/workflows/`):
 
-- **ci.yml** — the one workflow that tests the app: lint, type-check, the whole jest suite (4 shards), build, security scan and the report-only visual job, gated by the required check `All CI Checks Passed`. Runs on every PR and once on each push to master. A PR that changes only `docs/**`, `site/**` or `*.md` files skips the app jobs, and `All CI Checks Passed` still reports success. A newer push to the same PR cancels the older run
+- **ci.yml** — the one workflow that tests the app: lint, type-check, the whole jest suite (4 shards), build, security scan and the report-only visual job, gated by the required check `All CI Checks Passed`. Runs on every PR and once on each push to master. A PR or master push that changes only `docs/**` (except `.ts`/`.tsx`), `site/**` or `*.md` files skips the app jobs, and `All CI Checks Passed` still reports success. A newer push to the same PR cancels the older run
 - **claude-code-review.yml** — automated review on every PR (a newer push cancels the older review)
 - **release-notes-guard.yml** — **blocks any PR to master that changes the app but does not add a new top entry to `release-notes.json`**. A PR whose files are all outside the app (docs, CI, tests, tooling) does not deploy and is exempt; the same list drives Vercel's ignore step (`scripts/vercel-ignore-build.mjs`). An app change a coach cannot see takes an entry with `"internal": true`, which installs without the update banner. No skip label
 - **check-rule-links.yml** — verifies the external rule links still resolve

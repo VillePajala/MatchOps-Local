@@ -179,6 +179,7 @@ jobs:
       # Moved here from Critical Path Guards, which rebuilt the app just to
       # print it; this reads the build above.
       - name: Bundle size
+        continue-on-error: true
         run: |
           {
             echo "## Bundle size"
