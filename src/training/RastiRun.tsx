@@ -343,8 +343,9 @@ export default function RastiRun({
           style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
           data-testid="rasti-start-round"
         >
-          <HiPlay className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
-          <span className="text-center">{t('training.rasti.startRound', 'Start round {{n}}', { n: round })}</span>
+          {/* A narrow phone with large text: no icon, two lines at most, the round's number never alone on a line. */}
+          <HiPlay className="hidden h-7 w-7 flex-shrink-0 min-[400px]:block" aria-hidden="true" />
+          <span className="text-center leading-[1.05]">{t('training.rasti.startRound', 'Start round {{n}}', { n: round }).replace(/ (\S+)$/, '\u00a0$1')}</span>
         </button>
       ) : (
         <RunToggle t={t} size="big" paused={paused} pausedSeconds={since ? Math.floor((now - since) / 1000) : 0} pct={stats?.pct ?? null} onToggle={onToggleActive} disabled={!live} />
