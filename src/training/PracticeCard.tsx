@@ -406,7 +406,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
       const next = result.finished ? null : result.timer;
       if (current && prev && next && (prev.blockIndex !== next.blockIndex || prev.startedAt !== next.startedAt)) {
         const mode = next.mode !== 'flow';
-        for (const e of enteredBlocks(prev, next, session.blocks)) current = liveEnteredBlock(current, session.blocks, e.index, e.at, mode, blockLabel(e.index, mode));
+        // Each entered block knows the one the run left (the timer, not the measurement's notes, is the record).
+        let from = prev.blockIndex;
+        for (const e of enteredBlocks(prev, next, session.blocks)) {
+          current = liveEnteredBlock(current, session.blocks, e.index, e.at, mode, blockLabel(e.index, mode), from);
+          from = e.index;
+        }
         setLive(current);
         // A new round ("VAIHTO!") or round 1 of a set (the new-set cue) on the whole screen, with a
         // long buzz - only for a change under a minute old (a phone that slept catches up silently).

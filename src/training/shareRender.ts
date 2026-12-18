@@ -689,7 +689,8 @@ function orderRows(model: ShareModel): { row: ShareModel['timeline'][number]; nu
       if (row.muted) return { row };
       // Single harjoitteet are numbered in order; a part's row carries its first drill's number.
       const number = drills[next]?.number;
-      const partCount = model.sections.find((s) => s.kind === 'part' && row.label.startsWith(s.heading.split(' · ').pop() ?? '\u0000'));
+      const partCount =
+        row.part !== undefined ? model.sections[row.part] : model.sections.find((s) => s.kind === 'part' && row.label.startsWith(s.heading.split(' · ').pop() ?? '\u0000'));
       next += partCount && partCount.kind === 'part' ? partCount.items.filter(hasDrillContent).length : 1;
       return { row, number };
     });
@@ -957,11 +958,13 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
   /** A grid tile at picture height `picH`: the key picture on navy, the number tab, the phase badge, the name and time. */
   const tmF = F.d(700, u(18));
   /** The caption's time column: as wide as the widest "18:40 15 min" on the page, so every name wraps in the same width. */
-  const timeColOf = (items: ShareItem[]) => Math.max(0, ...items.map((it) => widthOf(`${it.clock} ${it.minutes} min`, tmF))) + u(14);
+  const timeColOf = (items: ShareItem[]) => Math.max(0, ...items.map((it) => widthOf(`${it.context ?? it.clock} ${it.minutes} min`, tmF))) + u(14);
 
   const tile = (item: ShareItem, number: number, picH: number, timeCol = timeColOf([item])): Block => {
     // r35 rule 10: a stored 0-minute row shows no minutes.
     const tmMin = item.minutes > 0 ? ` ${item.minutes} min` : '';
+    // r35 rule 20: a rasti says which rasti it is ("Rasti 2  8 min"); its set's span is in the running order.
+    const clockText = item.context ?? item.clock;
     // The name wraps within its own column (never under the time), smaller when it would not fit two lines.
     const name = fitText(item.title, (px) => F.d(700, px), cellW - timeCol, 2, 25, 17);
     const nameLines = name.lines;
@@ -990,7 +993,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
         const base = y + picH + u(7) + u(21);
         nameLines.forEach((l, i) => text(ctx, l, x, base + nameLh * i, nameF, INK));
         text(ctx, tmMin, x + cellW, base, tmF, INK_2, 'right');
-        text(ctx, item.clock, x + cellW - widthOf(tmMin, tmF), base, tmF, AMBER_DARK, 'right');
+        text(ctx, clockText, x + cellW - widthOf(tmMin, tmF), base, tmF, AMBER_DARK, 'right');
       },
     };
   };

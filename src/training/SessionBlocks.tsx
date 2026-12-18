@@ -415,8 +415,8 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint, deleteMode } = props;
   const deleteButton = deleteMode ? <DeleteModeButton block={block} onRemove={onRemove} /> : null;
   const select = props.select;
-  // In the delete mode (and the rasti selection mode) the minutes, the handle and the bin keep their
-  // room (the row does not change width) but are hidden from sight, touch and assistive tech.
+  // In the delete mode the minutes, the handle and the bin keep their room (the row does not change
+  // width) but are hidden from sight, touch and assistive tech; the rasti selection removes them.
   const controlsHidden = !!deleteMode || !!select;
   const hiddenInDelete = controlsHidden ? 'invisible' : '';
   const name = blockName(t, block);
@@ -510,25 +510,28 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         ) : (
           <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">{body}</div>
         )}
-        <div className={`contents ${hiddenInDelete}`} aria-hidden={controlsHidden || undefined} inert={controlsHidden || undefined} data-testid="block-controls">
-          {removing && <RemoveButton block={block} onRemove={onRemove} />}
-          {/* r35 rule 8: a rasti has no stepper of its own (the set header's "min / kierros" sets them all).
-              Rule 10: the floor is 1 minute; a stored 0 shows in amber until it is changed. */}
-          {!props.rastiNumber && (
-            <Stepper
-              value={block.minutes}
-              onChange={(n) => onChange({ ...block, minutes: n })}
-              label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
-              testId="block-minutes"
-              min={1}
-              warn={block.minutes < 1}
-              compact
-            />
-          )}
-          {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
-              full height (the gap before it and the row's edge), so it is easy to hit. */}
-          <ReorderControls {...props} size="h-12 w-8" hitArea />
-        </div>
+        {/* The rasti selection adds the tick circle on the left, so its controls leave altogether and the name keeps its room. */}
+        {!select && (
+          <div className={`contents ${hiddenInDelete}`} aria-hidden={controlsHidden || undefined} inert={controlsHidden || undefined} data-testid="block-controls">
+            {removing && <RemoveButton block={block} onRemove={onRemove} />}
+            {/* r35 rule 8: a rasti has no stepper of its own (the set header's "min / kierros" sets them all).
+                Rule 10: the floor is 1 minute; a stored 0 shows in amber until it is changed. */}
+            {!props.rastiNumber && (
+              <Stepper
+                value={block.minutes}
+                onChange={(n) => onChange({ ...block, minutes: n })}
+                label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
+                testId="block-minutes"
+                min={1}
+                warn={block.minutes < 1}
+                compact
+              />
+            )}
+            {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
+                full height (the gap before it and the row's edge), so it is easy to hit. */}
+            <ReorderControls {...props} size="h-12 w-8" hitArea />
+          </div>
+        )}
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}

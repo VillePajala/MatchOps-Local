@@ -851,6 +851,21 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
   });
 
+  /** Q5: a change the card catches up on when it opens (under a minute ago) pauses the measurement too. */
+  it('a change caught up on opening shows VAIHTO and pauses the measurement; back closes the cue only', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 18, 20) });
+    window.localStorage.setItem('matchops.training.timer.ts_1', JSON.stringify({ blockIndex: 1, startedAt: Date.now() - 8 * 60_000 - 20_000, runStartedAt: Date.now() - 18 * 60_000 - 20_000 }));
+    window.localStorage.setItem(
+      'matchops.training.activeTime.ts_1',
+      JSON.stringify({ id: 'active_live', source: 'run', startedAt: Date.now() - 18 * 60_000, sessionId: 'ts_1', pauses: [], blocks: [] }),
+    );
+    renderCard(rastiSession(true));
+    expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
+    deviceBack();
+    expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 2');
+  });
+
   /** r35 rule 12: a timer started as "Järjestyksessä" in an older build finishes in order. */
   it('a stored flow timer finishes in order', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });

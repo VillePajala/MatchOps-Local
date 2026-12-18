@@ -103,7 +103,8 @@ export interface ShareModel {
   /** Coaches and the expected count, one line each (empty lines left out). */
   meta: string[];
   /** `minutes` for a block (not the end); `muted`: a bare block (no picture or text) or the end; `end`: the last row. */
-  timeline: { clock: string; label: string; minutes?: number; muted?: boolean; end?: boolean }[];
+  /** `part`: a rasti set's row names its part section (by index), so the running order numbers its rastit. */
+  timeline: { clock: string; label: string; minutes?: number; muted?: boolean; end?: boolean; part?: number }[];
   sections: ShareSection[];
   /** The practice's groups, each set once (parts that reuse the same groups share one table). */
   groupSets: { title: string | null; groups: ShareGroup[] }[];
@@ -580,9 +581,14 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
   if (groupSets.length === 1) groupSets[0].title = null;
 
   // The overview: ONE row per rasti set ("13:30 Rastit", its total minutes).
-  const tl: ShareModel['timeline'] = timeline.flatMap((e, index) => {
+  const tl: ShareModel['timeline'] = timeline.flatMap((e, index): ShareModel['timeline'] => {
     const set = sets.find((x) => index >= x.first && index <= x.last);
-    if (set) return index === set.first ? [{ clock: clockAt(e.startClock, 0, e.startMinute), label: setName(t, session.blocks, set.id), minutes: setMinutes(session.blocks, set) }] : [];
+    if (set) {
+      if (index !== set.first) return [];
+      const label = setName(t, session.blocks, set.id);
+      const part = sections.findIndex((x) => x.kind === 'part' && x.rastiGroups !== undefined && x.heading.startsWith(`${label} · `));
+      return [{ clock: clockAt(e.startClock, 0, e.startMinute), label, minutes: setMinutes(session.blocks, set), ...(part >= 0 ? { part } : {}) }];
+    }
     const b = e.block;
     const label =
       b.type === 'activity'

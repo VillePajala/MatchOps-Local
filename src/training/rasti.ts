@@ -332,6 +332,7 @@ export function enteredBlocks(prev: PracticeTimer | null, next: PracticeTimer, b
  *   ends by itself (Q5): only "Aloita kierros N" (or Jatka) ends it;
  * - the block is noted for the summary's rows (a rasti with its set's id).
  * A pause the coach made never ends by itself.
+ * `fromIndex` is the block the run left (the timer's own record); without it the last noted block stands in.
  */
 export function liveEnteredBlock(
   live: LiveActiveTime,
@@ -340,9 +341,11 @@ export function liveEnteredBlock(
   at: number,
   rastiMode: boolean,
   name: string,
+  fromIndex?: number,
 ): LiveActiveTime {
   let next = live;
-  const prevMark = next.blocks?.[next.blocks.length - 1];
+  const lastMark = next.blocks?.[next.blocks.length - 1];
+  const prevMark = fromIndex !== undefined ? { blockIndex: fromIndex } : lastMark;
   const kind = activeKindOf(blocks, index, rastiMode);
   const section = kind === 'rasti' ? rastiSectionAt(blocks, index) : null;
   if (kind === 'break') {
