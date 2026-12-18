@@ -6,10 +6,11 @@
  * pause ran on; its end moves a few minutes earlier.
  *
  * The decisions this follows:
- * - Minute precision only (owner): times read hh.mm, −/+ moves 1 min, a typed
- *   time is hh.mm, a drag snaps to whole minutes. A seam the coach has not
- *   touched keeps its recorded value (seconds and all); a moved seam lands on
- *   a whole minute (or on its neighbour, when the limit stops it).
+ * - Seconds, nothing finer (owner, corrected 2026-12-18): times read
+ *   hh.mm.ss, durations m:ss; −/+ moves 30 s from the current value, a typed
+ *   time is hh.mm or hh.mm.ss, a drag snaps to 30 s. A seam the coach has not
+ *   touched keeps its recorded value (milliseconds and all); a moved seam is
+ *   stored in whole seconds (or lands on its neighbour, when the limit stops it).
  * - A seam never passes its neighbours: a pause's start stays between the
  *   previous pause's end and its own end; its end between its own start and
  *   the next pause's start (or the measurement's end).
@@ -37,6 +38,8 @@ import {
 } from './activeTime';
 
 export const MINUTE_MS = 60_000;
+/** −/+ and the drag's snap. */
+export const STEP_MS = 30_000;
 
 /** One pause in the editor. */
 export interface EditPause {
@@ -69,6 +72,10 @@ export interface MeasureDraft {
 export type Seam = { key: string; edge: 'from' | 'to' } | { edge: 'end' };
 
 export const floorMinute = (ms: number): number => Math.floor(ms / MINUTE_MS) * MINUTE_MS;
+/** A moved seam is stored in whole seconds. */
+export const roundSecond = (ms: number): number => Math.round(ms / 1000) * 1000;
+/** The drag's snap (wall clock :00 / :30). */
+export const snapStep = (ms: number): number => Math.round(ms / STEP_MS) * STEP_MS;
 
 /** The plan's break block (Juomatauko): not editable. */
 export const isLockedPause = (p: Pick<EditPause, 'kind'>): boolean => p.kind === 'break';
@@ -198,11 +205,11 @@ export function seamBounds(d: MeasureDraft, seam: Seam): { min: number; max: num
 
 const clampTo = (v: number, b: { min: number; max: number }) => Math.min(b.max, Math.max(b.min, v));
 
-/** The seam set to `ms` (clamped to its limits). A pause shrunk to 0 is removed. */
+/** The seam set to `ms` (whole seconds, clamped to its limits). A pause shrunk to 0 is removed. */
 export function moveSeam(d: MeasureDraft, seam: Seam, ms: number): MeasureDraft {
   const bounds = seamBounds(d, seam);
   if (!bounds) return d;
-  const v = clampTo(ms, bounds);
+  const v = clampTo(roundSecond(ms), bounds);
   if (seam.edge === 'end') return v === d.endedAt ? d : { ...d, endedAt: v };
   return {
     ...d,
@@ -225,18 +232,34 @@ export interface SetResult {
 export function setSeam(d: MeasureDraft, seam: Seam, ms: number): SetResult {
   const bounds = seamBounds(d, seam);
   if (!bounds) return { draft: d, clamped: false };
-  const clamped = ms < bounds.min || ms > bounds.max;
+  const v = roundSecond(ms);
+  const clamped = v < bounds.min || v > bounds.max;
   return { draft: moveSeam(d, seam, ms), clamped };
 }
 
 /**
- * −/+ (1 min): the shown minute (hh.mm, the seconds dropped) one minute down
- * or up - 18.33.40 shows 18.33, so − lands on 18.32.00 and + on 18.34.00.
+ * The selected seam's length: a pause's length (its start or end moves, as
+ * selected) or the measurement's (its end moves). Null for a locked seam.
  */
+export function seamLength(d: MeasureDraft, seam: Seam): { now: number; base: number } | null {
+  if (seam.edge === 'end') return { now: d.endedAt - d.startedAt, base: d.endBase - d.startedAt };
+  const p = d.pauses.find((x) => x.key === seam.key);
+  return p && !p.removed ? { now: p.to - p.from, base: p.base.to - p.base.from } : null;
+}
+
+/** A typed length: the selected seam moves to give it (clamped like any move; 0 removes a pause). */
+export function setSeamLength(d: MeasureDraft, seam: Seam, lengthMs: number): SetResult {
+  if (seam.edge === 'end') return setSeam(d, seam, d.startedAt + lengthMs);
+  const p = d.pauses.find((x) => x.key === seam.key);
+  if (!p || p.removed) return { draft: d, clamped: false };
+  return setSeam(d, seam, seam.edge === 'to' ? p.from + lengthMs : p.to - lengthMs);
+}
+
+/** −/+: 30 s from the current value (18.33.40 -> 18.33.10 / 18.34.10). */
 export function stepSeam(d: MeasureDraft, seam: Seam, dir: -1 | 1): MeasureDraft {
   const v = seamValue(d, seam);
   if (v === null) return d;
-  return moveSeam(d, seam, floorMinute(v) + dir * MINUTE_MS);
+  return moveSeam(d, seam, v + dir * STEP_MS);
 }
 
 /** Whether −/+ can move the seam (the limit not reached). */
@@ -247,40 +270,82 @@ export function canStep(d: MeasureDraft, seam: Seam, dir: -1 | 1): boolean {
   return dir < 0 ? v > b.min : v < b.max;
 }
 
-/** A typed clock time "18.31" / "18:31" / "1831" -> hours and minutes, or null. */
-export function parseClock(text: string): { h: number; m: number } | null {
-  const m = /^\s*(\d{1,2})\s*[.:,]?\s*(\d{2})\s*$/.exec(text);
+/**
+ * A typed clock time -> hours, minutes, seconds, or null: "18.31" (= 18.31.00),
+ * "18.31.40", "18:31:40", "1831", "183140". Nothing finer than a second.
+ */
+export function parseClock(text: string): { h: number; m: number; s: number } | null {
+  const m = /^\s*(\d{1,2})\s*[.:,]?\s*(\d{2})(?:\s*[.:,]?\s*(\d{2}))?\s*$/.exec(text);
   if (!m) return null;
   const h = Number(m[1]);
   const min = Number(m[2]);
-  return h <= 23 && min <= 59 ? { h, m: min } : null;
+  const sec = m[3] === undefined ? 0 : Number(m[3]);
+  return h <= 23 && min <= 59 && sec <= 59 ? { h, m: min, s: sec } : null;
 }
 
-/** hh.mm on the day nearest to `near` (a practice may cross midnight). */
-export function clockToMs(h: number, m: number, near: number): number {
+/** hh.mm.ss on the day nearest to `near` (a practice may cross midnight). */
+export function clockToMs(h: number, m: number, near: number, s = 0): number {
   const day = new Date(near);
-  day.setHours(h, m, 0, 0);
+  day.setHours(h, m, s, 0);
   const at = day.getTime();
   const DAY = 24 * 60 * MINUTE_MS;
   return [at - DAY, at, at + DAY].reduce((best, x) => (Math.abs(x - near) < Math.abs(best - near) ? x : best));
 }
 
-/** hh.mm (local time, the seconds dropped). */
-export function clockText(ms: number, sep = '.'): string {
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** hh.mm.ss (local time; nothing finer than a second). `seconds: false`: hh.mm (the timeline's ticks). */
+export function clockText(ms: number, seconds = true): string {
   const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}${sep}${String(d.getMinutes()).padStart(2, '0')}`;
+  const hm = `${pad2(d.getHours())}.${pad2(d.getMinutes())}`;
+  return seconds ? `${hm}.${pad2(d.getSeconds())}` : hm;
+}
+
+/** The parts of hh.mm.ss, for showing the seconds apart (so ".40" never reads as hundredths). */
+export function clockParts(ms: number): { hm: string; ss: string } {
+  const d = new Date(ms);
+  return { hm: `${pad2(d.getHours())}.${pad2(d.getMinutes())}`, ss: pad2(d.getSeconds()) };
+}
+
+/** A duration as m:ss (4:10); an hour or more as h:mm:ss (1:12:00). Nothing finer than a second. */
+export function durationText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s >= 3600) return `${Math.floor(s / 3600)}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`;
+  return `${Math.floor(s / 60)}:${pad2(s % 60)}`;
+}
+
+/** A signed change as −2:30 / +1:00 (the bar's "Muutos"). */
+export function changeText(ms: number): string {
+  const r = Math.round(ms / 1000) * 1000;
+  return `${r < 0 ? '−' : '+'}${durationText(Math.abs(r))}`;
 }
 
 /**
- * "Lisää tauko tähän": a 1 min pause at the tapped minute of a running
- * stretch (shorter when the next pause or the end comes first). Null when
- * `at` is not on a running stretch.
+ * A typed length (owner 2026-12-19: coaches remember amounts of time, "it ran
+ * about 2.5 min before I pressed"): "1:40" (m:ss), "2" or "2,5" / "2.5"
+ * (minutes), "1:00:00" (h:mm:ss). Whole seconds; null when unreadable.
+ */
+export function parseDuration(text: string): number | null {
+  const t = text.trim();
+  let m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(t);
+  if (m) return Number(m[2]) <= 59 && Number(m[3]) <= 59 ? (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000 : null;
+  m = /^(\d{1,3})[:.](\d{2})$/.exec(t);
+  if (m && t.includes(':')) return Number(m[2]) <= 59 ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : null;
+  m = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(t);
+  if (m) return Math.round(Number(`${m[1]}.${m[2] ?? '0'}`) * 60) * 1000;
+  return null;
+}
+
+/**
+ * "Lisää tauko tähän": a 1 min pause from the tapped point (snapped down to
+ * :00 / :30) of a running stretch - shorter when the next pause or the end
+ * comes first. Null when `at` is not on a running stretch.
  */
 export function addPauseAt(d: MeasureDraft, at: number): MeasureDraft | null {
   const live = livePauses(d);
   if (at < d.startedAt || at >= d.endedAt || live.some((p) => at >= p.from && at < p.to)) return null;
   const prevTo = live.filter((p) => p.to <= at).reduce((a, p) => Math.max(a, p.to), d.startedAt);
-  const from = Math.max(floorMinute(at), prevTo);
+  const from = Math.max(Math.floor(at / STEP_MS) * STEP_MS, prevTo);
   const nextFrom = live.filter((p) => p.from > at).reduce((a, p) => Math.min(a, p.from), d.endedAt);
   const to = Math.min(from + MINUTE_MS, nextFrom, d.endedAt);
   if (to <= from) return null;

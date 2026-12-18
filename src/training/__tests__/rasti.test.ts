@@ -98,7 +98,8 @@ describe('the run: Aktiivinen aika follows the plan', () => {
     expect(live.autoPause).toBe('break');
     live = liveEnteredBlock(live, blocks, 5, min(39), false, 'Peli');
     expect(isPaused(live)).toBe(false);
-    expect(live.pauses).toEqual([{ from: min(34), to: min(39) }]);
+    // Each pause names why it happened (the measurement editor locks a break block's).
+    expect(live.pauses).toEqual([{ from: min(34), to: min(39), kind: 'break' }]);
   });
 
   it('rasti mode (Q5): the set start and every change pause the clock; it never resumes by itself', () => {
@@ -112,7 +113,10 @@ describe('the run: Aktiivinen aika follows the plan', () => {
     // No auto-resume: the next round still finds the clock paused from the change before.
     live = liveEnteredBlock(live, blocks, 3, min(26), true, 'Rastit');
     expect(isPaused(live)).toBe(true);
-    expect(live.pauses).toEqual([{ from: min(10), to: min(11) }, { from: min(18) }]);
+    expect(live.pauses).toEqual([
+      { from: min(10), to: min(11), kind: 'rastiStart' },
+      { from: min(18), kind: 'rastiChange' },
+    ]);
     expect(live.blocks?.map((b) => [b.kind, b.section])).toEqual([
       ['rasti', 'r1'],
       ['rasti', 'r1'],
@@ -140,7 +144,10 @@ describe('the run: Aktiivinen aika follows the plan', () => {
     expect(live.autoPause).toBe('rastiChange');
     live = liveEnteredBlock(live, blocks, 1, min(13), true, 'Rastit', 2);
     expect(isPaused(live)).toBe(false);
-    expect(live.pauses).toEqual([{ from: min(10), to: min(11) }, { from: min(12), to: min(13) }]);
+    expect(live.pauses).toEqual([
+      { from: min(10), to: min(11), kind: 'rastiStart' },
+      { from: min(12), to: min(13), kind: 'rastiChange' },
+    ]);
     // From round 1 back into the warm-up: the set-start pause does not follow it.
     live = startActiveTime(min(0), { source: 'run' });
     live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
@@ -157,7 +164,7 @@ describe('the run: Aktiivinen aika follows the plan', () => {
     live = startActiveTime(min(0), { source: 'run' });
     live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
     live = liveEnteredBlock(live, blocks, 3, min(26), true, 'Rastit', 2);
-    expect(live.pauses).toEqual([{ from: min(18) }]);
+    expect(live.pauses).toEqual([{ from: min(18), kind: 'rastiChange' }]);
     // A pause the coach made (Tauko) is the coach's: going back keeps it.
     live = startActiveTime(min(0), { source: 'run' });
     live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);

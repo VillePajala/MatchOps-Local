@@ -440,7 +440,8 @@ else
   else
     ORIG='{"startedAt":1797609600000,"endedAt":1797614040000,"pauses":[{"from":1797610170000,"to":1797610420000,"kind":"rastiChange"}]}'
     BASE="\"user_id\":\"$UID_A\",\"id\":\"smoke_at\",\"source\":\"run\",\"started_at\":\"2026-12-17T16:00:00Z\",\"ended_at\":\"2026-12-17T17:14:00Z\""
-    expect "087: an edit stores the raw measurement" "$(upsert "active_time_records?on_conflict=user_id,id" "$JWT_A" "{$BASE,\"pauses\":[{\"from\":1797610170000,\"to\":1797610260000}],\"original\":$ORIG,\"measure_edited_at\":\"2026-12-17T18:00:00Z\"}" | cut -d' ' -f1)" "201"
+    code=$(upsert "active_time_records?on_conflict=user_id,id" "$JWT_A" "{$BASE,\"pauses\":[{\"from\":1797610170000,\"to\":1797610260000}],\"original\":$ORIG,\"measure_edited_at\":\"2026-12-17T18:00:00Z\"}" | cut -d' ' -f1)
+    case "$code" in 200|201) ok "087: an edit stores the raw measurement ($code)";; *) bad "087: an edit stores the raw measurement" "$code";; esac
     # An app version from before 087 re-saves the record (a detach): its payload has no original key.
     upsert "active_time_records?on_conflict=user_id,id" "$JWT_A" "{$BASE,\"pauses\":[{\"from\":1797610170000,\"to\":1797610260000}],\"session_id\":null}" >/dev/null
     expect "087: an older app's re-save keeps original + measure_edited_at" "$(rest GET "active_time_records?id=eq.smoke_at&select=original->pauses->0->>kind,measure_edited_at,session_id" "$JWT_A" | cut -d' ' -f2- | jq -c '.[0] | [.kind, (.measure_edited_at != null), .session_id]')" '["rastiChange",true,null]'

@@ -2,8 +2,8 @@
 
 import React from 'react';
 import type { TFunction } from 'i18next';
-import { HiPause, HiPlay } from 'react-icons/hi2';
-import { primaryButtonStyle } from '@/styles/modalStyles';
+import { HiOutlinePencilSquare, HiPause, HiPlay } from 'react-icons/hi2';
+import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { formatSeconds } from './practiceCard';
 import {
   ACTIVE_TARGET_PCT,
@@ -12,6 +12,7 @@ import {
   showsActiveTarget,
   type ActiveTimeRecord,
 } from './activeTime';
+import { originalPct } from './measureEdit';
 
 /**
  * The shared pieces of Aktiivinen aika (owner-approved mock 2026-12-17/18,
@@ -144,6 +145,37 @@ export function StatTile({ value, label, dot, big }: { value: string; label: str
   );
 }
 
+/** "muokattu": the measurement was edited afterwards (owner 2026-12-18, always shown: honesty). */
+export function EditedMark({ t }: { t: T }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[12px] font-bold text-amber-300" data-testid="active-edited">
+      <HiOutlinePencilSquare className="h-3.5 w-3.5" aria-hidden="true" />
+      {t('training.measureEdit.edited', 'edited')}
+    </span>
+  );
+}
+
+/** "Alkuperäinen mittaus 77 %" under an edited measurement's percentage. */
+export function OriginalLine({ t, record }: { t: T; record: ActiveTimeRecord }) {
+  const pct = originalPct(record);
+  if (pct === null) return null;
+  return (
+    <p className="-mt-1 text-[13px] text-ink-3" data-testid="active-original">
+      {t('training.measureEdit.originalPct', 'Original measurement {{pct}} %', { pct })}
+    </p>
+  );
+}
+
+/** "Muokkaa mittausta": opens the seam editor (MeasureEditor). */
+export function EditMeasureButton({ t, onClick }: { t: T; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={`${secondaryButtonStyle} min-h-11 w-full`} data-testid="active-edit">
+      <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+      {t('training.measureEdit.edit', 'Edit the measurement')}
+    </button>
+  );
+}
+
 /**
  * The practice's Aktiivinen aika card: the end-of-run summary (per-block rows)
  * and the held practice (`history`: the trend of the last practices instead).
@@ -153,9 +185,12 @@ export function ActiveTimeCard({
   record,
   history,
   locale,
+  onEdit,
 }: {
   t: T;
   record: ActiveTimeRecord;
+  /** "Muokkaa mittausta" (absent: no button). */
+  onEdit?: () => void;
   /** The held practice: the newest measured practices up to this one (oldest first), for the trend. */
   history?: ActiveTimeRecord[];
   locale?: string;
@@ -171,7 +206,10 @@ export function ActiveTimeCard({
         <h3 id="active-card-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
           {t('training.activeTime.title', 'Active time')}
         </h3>
-        {target && <span className="text-[13px] font-semibold text-ink-3">{t('training.activeTime.targetLevel', 'target level {{pct}} %', { pct: ACTIVE_TARGET_PCT })}</span>}
+        <span className="flex flex-wrap items-center gap-2">
+          {record.original && <EditedMark t={t} />}
+          {target && <span className="text-[13px] font-semibold text-ink-3">{t('training.activeTime.targetLevel', 'target level {{pct}} %', { pct: ACTIVE_TARGET_PCT })}</span>}
+        </span>
       </div>
       <div className="flex items-end gap-3">
         <span className={`font-display text-[52px] font-extrabold leading-none tabular-nums ${pctColor(stats.pct, target)}`} data-testid="active-card-pct">
@@ -183,6 +221,7 @@ export function ActiveTimeCard({
           {t('training.activeTime.minutesOf', '{{active}} / {{total}} min', { active: wholeMinutes(stats.activeMs), total: wholeMinutes(stats.totalMs) })}
         </span>
       </div>
+      <OriginalLine t={t} record={record} />
       <TargetBar pct={stats.pct} target={target} />
       {target && <p className="text-[12px] leading-snug text-ink-3">{palloliittoLine(t)}</p>}
       <div className="grid grid-cols-2 gap-2">
@@ -219,6 +258,7 @@ export function ActiveTimeCard({
         </ol>
       )}
       {history && history.length > 1 && <ActiveTrend t={t} records={history} currentId={record.id} target={target} locale={locale} />}
+      {onEdit && <EditMeasureButton t={t} onClick={onEdit} />}
       <p className="text-[12px] leading-snug text-ink-3">
         {t('training.activeTime.disclaimerRun', "An estimate from the breaks you recorded and the drill changes. Players' movement is not measured.")}
       </p>
@@ -232,7 +272,8 @@ function ActiveTrend({ t, records, currentId, target, locale }: { t: T; records:
   const LOW = 50; // the bars start at 50 %: the differences that matter stay visible
   const h = (v: number) => Math.max(4, ((Math.max(LOW, v) - LOW) / (100 - LOW)) * BAR_H);
   const fmt = new Intl.DateTimeFormat(locale || undefined, { day: 'numeric', month: 'numeric' });
-  const items = records.map((r) => ({ id: r.id, pct: activeStats(r, r.endedAt).pct ?? 0, date: fmt.format(new Date(r.startedAt)) }));
+  // An edited measurement shows its edited value with a star (the 80 % line never moves).
+  const items = records.map((r) => ({ id: r.id, pct: activeStats(r, r.endedAt).pct ?? 0, edited: !!r.original, date: fmt.format(new Date(r.startedAt)) }));
   return (
     <div className="flex flex-col gap-2 border-t border-hairline pt-3" data-testid="active-trend">
       <span className="flex justify-between gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">
@@ -243,7 +284,10 @@ function ActiveTrend({ t, records, currentId, target, locale }: { t: T; records:
         {target && <span className="absolute inset-x-0 border-t border-dashed border-ink/60" style={{ bottom: `${h(ACTIVE_TARGET_PCT)}px` }} aria-hidden="true" />}
         {items.map((v) => (
           <span key={v.id} className="flex flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-[11px] font-bold tabular-nums text-ink-2">{v.pct}</span>
+            <span className={`text-[11px] font-bold tabular-nums ${v.edited ? 'text-amber-300' : 'text-ink-2'}`} data-testid={v.edited ? 'active-trend-edited' : undefined}>
+              {v.pct}
+              {v.edited ? '*' : ''}
+            </span>
             <span
               className={`w-full rounded-t-[4px] ${!target ? 'bg-ink-2/60' : v.pct >= ACTIVE_TARGET_PCT ? 'bg-win/80' : 'bg-action/80'} ${v.id === currentId ? 'ring-2 ring-ink' : ''}`}
               style={{ height: `${h(v.pct)}px` }}
@@ -258,6 +302,11 @@ function ActiveTrend({ t, records, currentId, target, locale }: { t: T; records:
           </span>
         ))}
       </div>
+      {items.some((v) => v.edited) && (
+        <span className="text-[12px] text-amber-300" data-testid="active-trend-legend">
+          {t('training.measureEdit.trendLegend', '* edited measurement')}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,7 +1,12 @@
 import {
   addPauseAt,
   canStep,
+  changeText,
   clockText,
+  durationText,
+  parseDuration,
+  seamLength,
+  setSeamLength,
   clockToMs,
   draftChanged,
   draftFromOriginal,
@@ -76,20 +81,21 @@ const CLOCK: ActiveTimeRecord = normalizeActiveTimeRecord({
 const key = (d: MeasureDraft, i: number) => livePauses(d)[i].key;
 const pct = (d: MeasureDraft) => draftStats(d).pct;
 
-describe('measureEdit - the seam editor (owner 2026-12-18, mock D, minute precision)', () => {
+describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds precision)', () => {
   /**
-   * The owner's use case: the change pause 18.29-18.33 ends at 18.31 - by −, by typing, by a drag.
+   * The owner's use case: the change pause 18.29.30-18.33.40 ends at 18.31 - by −, by typing, by a drag.
    * @critical
    */
   it('moves the forgotten change pause end to 18.31 with −, typing and a drag; the % recomputes', () => {
     const d = draftFromRecord(RUN);
     expect(pct(d)).toBe(77);
     const seam = { key: key(d, 3), edge: 'to' as const };
-    // − twice: 18.33(.40) shows 18.33 -> 18.32 -> 18.31, whole minutes.
-    const minus = stepSeam(stepSeam(d, seam, -1), seam, -1);
-    expect(clockText(livePauses(minus)[3].to)).toBe('18.31');
-    expect(livePauses(minus)[3].to).toBe(at(18, 31));
-    expect(pct(minus)).toBe(82);
+    // − four times, 30 s each from the current value: 18.33.40 -> 18.31.40 (mock D3: 80 %).
+    let minus = d;
+    for (let i = 0; i < 4; i += 1) minus = stepSeam(minus, seam, -1);
+    expect(clockText(livePauses(minus)[3].to)).toBe('18.31.40');
+    expect(pct(minus)).toBe(80);
+    expect(pct(stepSeam(stepSeam(minus, seam, -1), seam, -1))).toBe(82);
     // Typed 18.31.
     const typed = parseClock('18.31')!;
     const set = setSeam(d, seam, clockToMs(typed.h, typed.m, at(18, 33, 40)));
@@ -102,10 +108,60 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, minute precis
     expect(livePauses(minus)[2].to).toBe(at(18, 21, 30));
   });
 
-  it('+ moves to the next whole minute from the shown one', () => {
+  it('+ moves 30 s from the current value; a moved seam is stored in whole seconds', () => {
     const d = draftFromRecord(RUN);
     const seam = { key: key(d, 3), edge: 'to' as const };
-    expect(livePauses(stepSeam(d, seam, 1))[3].to).toBe(at(18, 34));
+    expect(livePauses(stepSeam(d, seam, 1))[3].to).toBe(at(18, 34, 10));
+    expect(livePauses(moveSeam(d, seam, at(18, 31, 12) + 437))[3].to).toBe(at(18, 31, 12));
+    // An untouched seam keeps its raw value, milliseconds and all.
+    const raw = draftFromRecord(normalizeActiveTimeRecord({ ...RUN, pauses: [{ from: at(18, 4, 10) + 123, to: at(18, 5, 50) + 456, kind: 'coach' }] })!);
+    const moved = moveSeam(raw, { key: key(raw, 0), edge: 'to' }, at(18, 6));
+    expect(livePauses(moved)[0]).toMatchObject({ from: at(18, 4, 10) + 123, to: at(18, 6) });
+    expect(clockText(at(18, 4, 10) + 999)).toBe('18.04.10');
+    expect(durationText(at(18, 33, 40) - at(18, 29, 30))).toBe('4:10');
+  });
+
+  /**
+   * The bar works in amounts of time (owner 2026-12-19): − five times on the selected end = "Muutos: −2:30",
+   * "Tauko 4:10 → 1:40"; a typed length moves the selected seam.
+   * @critical
+   */
+  it('shows and sets the selected seam as a length', () => {
+    const d = draftFromRecord(RUN);
+    const seam = { key: key(d, 3), edge: 'to' as const };
+    let x = d;
+    for (let i = 0; i < 5; i += 1) x = stepSeam(x, seam, -1);
+    const len = seamLength(x, seam)!;
+    expect(`${durationText(len.base)} → ${durationText(len.now)}`).toBe('4:10 → 1:40');
+    expect(changeText(len.now - len.base)).toBe('−2:30');
+    expect(clockText(livePauses(x)[3].to)).toBe('18.31.10');
+    // Typing the length: the end moves (Loppu selected) ...
+    const typed = setSeamLength(d, seam, parseDuration('1:40')!);
+    expect(livePauses(typed.draft)[3]).toMatchObject({ from: at(18, 29, 30), to: at(18, 31, 10) });
+    // ... or the start (Alku selected).
+    const fromStart = setSeamLength(d, { key: key(d, 3), edge: 'from' }, parseDuration('2')!);
+    expect(livePauses(fromStart.draft)[3]).toMatchObject({ from: at(18, 31, 40), to: at(18, 33, 40) });
+    // Too long: clamped at the next pause; 0 removes it.
+    expect(setSeamLength(d, seam, parseDuration('20')!).clamped).toBe(true);
+    expect(setSeamLength(d, seam, 0).draft.pauses.find((p) => p.key === seam.key)!.removed).toBe(true);
+    // The clock's measurement length: 1:12:00 -> 1:00:00, "Muutos: −12:00".
+    const c = draftFromRecord(CLOCK);
+    const shorter = setSeamLength(c, { edge: 'end' }, parseDuration('1:00:00')!).draft;
+    const cl = seamLength(shorter, { edge: 'end' })!;
+    expect(`${durationText(cl.base)} → ${durationText(cl.now)}`).toBe('1:12:00 → 1:00:00');
+    expect(changeText(cl.now - cl.base)).toBe('−12:00');
+  });
+
+  it('reads typed lengths: m:ss, minutes, decimal minutes, h:mm:ss', () => {
+    expect(parseDuration('1:40')).toBe(100_000);
+    expect(parseDuration('2')).toBe(120_000);
+    expect(parseDuration('2,5')).toBe(150_000);
+    expect(parseDuration('2.5')).toBe(150_000);
+    expect(parseDuration('0:30')).toBe(30_000);
+    expect(parseDuration('1:00:00')).toBe(3_600_000);
+    expect(parseDuration('1:75')).toBeNull();
+    expect(parseDuration('abc')).toBeNull();
+    expect(parseDuration('')).toBeNull();
   });
 
   /** @edge-case a seam never passes its neighbours, nor the start / end */
@@ -177,8 +233,8 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, minute precis
     // Not on a pause, not past the end.
     expect(addPauseAt(d, at(18, 30))).toBeNull();
     expect(addPauseAt(d, at(18, 58))).toBeNull();
-    // Shortened when the next pause starts within the minute.
-    expect(addPauseAt(d, at(18, 51, 40))!.pauses.find((x) => x.kind === 'added')).toMatchObject({ from: at(18, 51), to: at(18, 52) });
+    // From the tap snapped down to :00 / :30, shortened when the next pause starts within the minute.
+    expect(addPauseAt(d, at(18, 51, 40))!.pauses.find((x) => x.kind === 'added')).toMatchObject({ from: at(18, 51, 30), to: at(18, 52) });
     // Its seams edit like any other.
     const longer = moveSeam(added, { key: p.key, edge: 'to' }, at(18, 50));
     expect(longer.pauses.find((x) => x.key === p.key)!.to).toBe(at(18, 50));
@@ -222,14 +278,14 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, minute precis
   it('keeps the raw measurement once and resets to it', () => {
     const d = draftFromRecord(RUN);
     const seam = { key: key(d, 3), edge: 'to' as const };
-    const first = recordFromDraft(RUN, stepSeam(d, seam, -1), '2026-12-18T10:00:00.000Z');
+    const first = recordFromDraft(RUN, moveSeam(d, seam, at(18, 31, 40)), '2026-12-18T10:00:00.000Z');
     expect(first.original).toEqual({ startedAt: RUN.startedAt, endedAt: RUN.endedAt, pauses: RUN.pauses });
     expect(first.measureEditedAt).toBe('2026-12-18T10:00:00.000Z');
     expect(originalPct(first)).toBe(77);
     expect(activeStats(first, first.endedAt).pct).toBe(80);
     // A second edit keeps the FIRST raw measurement.
     const d2 = draftFromRecord(first);
-    const second = recordFromDraft(first, stepSeam(d2, { key: key(d2, 3), edge: 'to' }, -1), '2026-12-18T11:00:00.000Z');
+    const second = recordFromDraft(first, moveSeam(d2, { key: key(d2, 3), edge: 'to' }, at(18, 31)), '2026-12-18T11:00:00.000Z');
     expect(second.original).toEqual(first.original);
     expect(second.measureEditedAt).toBe('2026-12-18T11:00:00.000Z');
     expect(activeStats(second, second.endedAt).pct).toBe(82);
@@ -268,11 +324,16 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, minute precis
     expect(pauseLabel(legacy, livePauses(d)[4])).toMatchObject({ kind: 'break', blockName: 'Juomatauko' });
   });
 
-  it('parses hh.mm in its usual forms and finds the nearest day', () => {
-    expect(parseClock('18.31')).toEqual({ h: 18, m: 31 });
-    expect(parseClock('18:31')).toEqual({ h: 18, m: 31 });
-    expect(parseClock('1831')).toEqual({ h: 18, m: 31 });
-    expect(parseClock(' 8.05 ')).toEqual({ h: 8, m: 5 });
+  it('parses hh.mm and hh.mm.ss in their usual forms and finds the nearest day', () => {
+    expect(parseClock('18.31')).toEqual({ h: 18, m: 31, s: 0 });
+    expect(parseClock('18:31')).toEqual({ h: 18, m: 31, s: 0 });
+    expect(parseClock('1831')).toEqual({ h: 18, m: 31, s: 0 });
+    expect(parseClock(' 8.05 ')).toEqual({ h: 8, m: 5, s: 0 });
+    expect(parseClock('18.31.40')).toEqual({ h: 18, m: 31, s: 40 });
+    expect(parseClock('18:31:40')).toEqual({ h: 18, m: 31, s: 40 });
+    expect(parseClock('18.31.60')).toBeNull();
+    expect(parseClock('18.31.4')).toBeNull();
+    expect(clockToMs(18, 31, at(18, 33), 40)).toBe(at(18, 31, 40));
     expect(parseClock('18.3')).toBeNull();
     expect(parseClock('24.00')).toBeNull();
     expect(parseClock('18.60')).toBeNull();

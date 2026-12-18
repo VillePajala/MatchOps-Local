@@ -380,6 +380,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     setSelecting(false);
     setPicked([]);
   }, []);
+  /** T27: the count = the ticked rows still in the plan (an id that left the plan never counts). */
+  const pickedCount = picked.filter((id) => draft.blocks.some((b) => b.id === id && pickable(b))).length;
   const togglePick = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= TRAINING_LIMITS.STATIONS_MAX ? p : [...p, id]));
   /** "Merkitse rasteiksi (N)" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
@@ -791,18 +793,23 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         footer={
           selecting ? (
             // r35 rule 3: the rasti selection's own bar replaces Save while the mode is on.
-            <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="rasti-select-bar">
-              <button type="button" onClick={endSelecting} className={`${secondaryButtonStyle} min-h-14 px-5`} data-testid="rasti-select-cancel">
+            // T27 (owner, 360 px): one line always - a narrower Peruuta, and the label truncates before the count wraps.
+            <div className={`${modalStickyBarStyle} flex items-center gap-2`} data-testid="rasti-select-bar">
+              <button type="button" onClick={endSelecting} className={`${secondaryButtonStyle} min-h-14 flex-shrink-0 px-4`} data-testid="rasti-select-cancel">
                 {t('common.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
                 onClick={markPicked}
-                disabled={picked.length < TRAINING_LIMITS.STATIONS_MIN}
-                className={`${primaryButtonStyle} min-h-14 flex-1 px-4 font-display text-[18px]! font-bold`}
+                disabled={pickedCount < TRAINING_LIMITS.STATIONS_MIN}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 flex-nowrap gap-1 px-3 font-display text-[18px]! font-bold whitespace-nowrap`}
+                aria-label={`${t('training.rasti.mark', 'Mark as stations')} (${pickedCount})`}
                 data-testid="rasti-select-mark"
               >
-                {`${t('training.rasti.mark', 'Mark as stations')} (${picked.length})`}
+                <span className="min-w-0 truncate">{t('training.rasti.mark', 'Mark as stations')}</span>{' '}
+                <span className="flex-shrink-0 tabular-nums" data-testid="rasti-select-count">
+                  ({pickedCount})
+                </span>
               </button>
             </div>
           ) : (
