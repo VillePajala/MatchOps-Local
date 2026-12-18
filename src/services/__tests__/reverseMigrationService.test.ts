@@ -194,6 +194,12 @@ const mockGame: AppState = {
 // TEST SETUP
 // =============================================================================
 
+const measurement = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, source: 'clock' as const, startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000,
+  pauses: [{ from: 1_766_000_600_000, to: 1_766_000_900_000 }], createdAt: '2026-12-17T16:00:00.000Z',
+  updatedAt: '2026-12-17T17:00:00.000Z', ...extra,
+});
+
 describe('reverseMigrationService', () => {
   let mockSupabaseDataStore: jest.Mocked<SupabaseDataStore>;
   let mockLocalDataStore: jest.Mocked<LocalDataStore>;
@@ -239,7 +245,8 @@ describe('reverseMigrationService', () => {
       getAllGameThemes: jest.fn().mockResolvedValue({}),
       getDrills: jest.fn().mockResolvedValue([]),
       getTrainingSessions: jest.fn().mockResolvedValue([]),
-      getTrainingEntityIds: jest.fn().mockResolvedValue({ drills: new Set(), trainingSessions: new Set() }),
+      getTrainingEntityIds: jest.fn().mockResolvedValue({ drills: new Set(), trainingSessions: new Set(), activeTimeRecords: new Set() }),
+      getActiveTimeRecords: jest.fn().mockResolvedValue([]),
       getSettings: jest.fn().mockResolvedValue(null),
       getCachedGameVersion: jest.fn().mockReturnValue(undefined),
       clearAllUserData: jest.fn().mockResolvedValue(undefined),
@@ -285,6 +292,9 @@ describe('reverseMigrationService', () => {
       deleteGameThemes: jest.fn().mockResolvedValue(true),
       restoreDrills: jest.fn().mockResolvedValue(0),
       restoreTrainingSessions: jest.fn().mockResolvedValue(0),
+      restoreActiveTimeRecords: jest.fn().mockResolvedValue(0),
+      getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+      deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
       getDrills: jest.fn().mockResolvedValue([]),
       getTrainingSessions: jest.fn().mockResolvedValue([]),
       deleteDrill: jest.fn().mockResolvedValue(true),
@@ -325,6 +335,7 @@ describe('reverseMigrationService', () => {
         settings: false,
         drills: 0,
         trainingSessions: 0,
+        activeTimeRecords: 0,
       });
     });
 
@@ -335,6 +346,13 @@ describe('reverseMigrationService', () => {
       const summary = await getCloudDataSummary();
       expect(summary.drills).toBe(2);
       expect(summary.trainingSessions).toBe(1);
+    });
+
+    /** @critical 086: an account with only Aktiivinen aika measurements is not "empty" */
+    it('counts the active-time measurements', async () => {
+      (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValueOnce([measurement('a1'), measurement('a2')]);
+      const summary = await getCloudDataSummary();
+      expect(summary.activeTimeRecords).toBe(2);
     });
 
     it('should initialize SupabaseDataStore', async () => {
@@ -622,7 +640,7 @@ describe('reverseMigrationService', () => {
         (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue([drill]);
         (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-          drills: new Set([drill.id]), trainingSessions: new Set([session.id]),
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(),
         });
         (mockLocalDataStore.restoreDrills as jest.Mock).mockResolvedValue(1);
         (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockResolvedValue(1);
@@ -649,6 +667,31 @@ describe('reverseMigrationService', () => {
         // The cloud's records now on the device - not the device-only one.
         expect(result.downloaded.drills).toBe(1);
         expect(result.downloaded.trainingSessions).toBe(1);
+      });
+
+      /** 086: the measurements come along, and the cloud is deleted only after they arrived. @critical */
+      it('saves the active-time measurements locally and counts what the device holds', async () => {
+        const m = measurement('a1');
+        (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([m]);
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(['a1']),
+        });
+        (mockLocalDataStore.restoreActiveTimeRecords as jest.Mock).mockResolvedValue(1);
+        (mockLocalDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([m]);
+        const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+        expect(mockLocalDataStore.restoreActiveTimeRecords).toHaveBeenCalledWith([m]);
+        expect(result.downloaded.activeTimeRecords).toBe(1);
+        expect(result.cloudDeleted).toBe(true);
+      });
+
+      it('does not delete the cloud when a measurement did not arrive on the device', async () => {
+        (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([measurement('a1')]);
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(['a1']),
+        });
+        (mockLocalDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([]);
+        const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+        expect(result.cloudDeleted).not.toBe(true);
       });
 
       it('names drills and practices in the progress (r32)', async () => {
@@ -692,7 +735,7 @@ describe('reverseMigrationService', () => {
       const session = TestFixtures.training.session();
       (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
       (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-        drills: new Set(), trainingSessions: new Set([session.id]),
+        drills: new Set(), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(),
       });
       (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([]);
       const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
@@ -1225,7 +1268,7 @@ describe('reverseMigrationService', () => {
         (mockLocalDataStore.getDrills as jest.Mock).mockResolvedValue([oldDrill('d1'), oldDrill('d2')]);
         (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([oldSession('ts_1'), oldSession('ts_2')]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']),
+          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']), activeTimeRecords: new Set(),
         });
       });
 
@@ -1236,6 +1279,21 @@ describe('reverseMigrationService', () => {
         expect(mockLocalDataStore.deleteTrainingSession).toHaveBeenCalledTimes(1);
         expect(result.removed).toBe(3); // game-2 + d2 + ts_2
         expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).trainingSessions).toEqual(['ts_1']);
+      });
+
+      /** 086: a measurement deleted on another device goes here too. @critical */
+      it('removes an active-time measurement deleted on another device', async () => {
+        seenBefore({ drills: ['d1', 'd2'], trainingSessions: ['ts_1', 'ts_2'], activeTimeRecords: ['a1', 'a2'] });
+        (mockLocalDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([
+          measurement('a1', { updatedAt: OLD }), measurement('a2', { updatedAt: OLD }),
+        ]);
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']), activeTimeRecords: new Set(['a1']),
+        });
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockLocalDataStore.deleteActiveTimeRecord).toHaveBeenCalledWith('a2');
+        expect(mockLocalDataStore.deleteActiveTimeRecord).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).activeTimeRecords).toEqual(['a1']);
       });
 
       it('keeps a session with a change still waiting to be sent', async () => {
@@ -1487,6 +1545,18 @@ describe('reverseMigrationService', () => {
         expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith([sessions[0]]);
         expect(result.counts.drills).toBe(1);
         expect(result.counts.trainingSessions).toBe(1);
+      });
+
+      /** 086 */
+      it('pulls the active-time measurements; one with a queued local change is left to the queue', async () => {
+        mockQueuedOps.push({ entityType: 'activeTimeRecord', entityId: 'a_queued' });
+        const list = [measurement('a1'), measurement('a_queued')];
+        (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue(list);
+        (mockLocalDataStore.restoreActiveTimeRecords as jest.Mock).mockResolvedValue(1);
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(mockLocalDataStore.restoreActiveTimeRecords).toHaveBeenCalledWith([list[0]]);
+        expect(result.counts.activeTimeRecords).toBe(1);
       });
 
       it('a failed training read does not fail the pull', async () => {

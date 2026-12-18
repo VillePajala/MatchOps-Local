@@ -1,6 +1,6 @@
 /**
- * Training planner: app <-> Supabase row transforms (drills, training_sessions;
- * migrations 071, 073, 079, 083, 085).
+ * Training planner: app <-> Supabase row transforms (drills, training_sessions,
+ * active_time_records; migrations 071, 073, 079, 083, 085, 086).
  *
  * The CLAUDE.md transform rules that apply here:
  * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
@@ -18,11 +18,14 @@ import {
   type Drill,
   type TrainingSession,
 } from './types';
+import { normalizeActiveTimeRecord, type ActiveTimeRecord } from './activeTime';
 
 export type DrillRow = Database['public']['Tables']['drills']['Row'];
 export type DrillInsert = Database['public']['Tables']['drills']['Insert'];
 export type TrainingSessionRow = Database['public']['Tables']['training_sessions']['Row'];
 export type TrainingSessionInsert = Database['public']['Tables']['training_sessions']['Insert'];
+export type ActiveTimeRecordRow = Database['public']['Tables']['active_time_records']['Row'];
+export type ActiveTimeRecordInsert = Database['public']['Tables']['active_time_records']['Insert'];
 
 /** '' and undefined -> null (Rule 1). */
 const toNull = (value: string | undefined | null): string | null =>
@@ -134,6 +137,43 @@ export function trainingSessionFromDb(row: TrainingSessionRow): TrainingSession 
     attendance: row.attendance ?? [],
     nextNote: row.next_note ?? undefined,
     linkedGameId: row.linked_game_id ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+
+/** An Aktiivinen aika measurement as its row (086): epoch ms -> timestamptz ISO. */
+export function activeTimeRecordToDb(record: ActiveTimeRecord, userId: string): ActiveTimeRecordInsert {
+  return {
+    id: record.id,
+    user_id: userId,
+    source: record.source ?? 'clock',
+    started_at: new Date(record.startedAt).toISOString(),
+    ended_at: new Date(record.endedAt).toISOString(),
+    pauses: asJson(record.pauses ?? []),
+    blocks: asJson(record.blocks ?? []),
+    planned_minutes: record.plannedMinutes ?? null,
+    session_id: toNull(record.sessionId),
+    team_id: toNull(record.teamId),
+    age_group: toNull(record.ageGroup),
+    created_at: record.createdAt,
+    updated_at: record.updatedAt,
+  };
+}
+
+/** A row as a measurement, or null when the row is unusable (normalised like a local record). */
+export function activeTimeRecordFromDb(row: ActiveTimeRecordRow): ActiveTimeRecord | null {
+  return normalizeActiveTimeRecord({
+    id: row.id,
+    source: row.source,
+    startedAt: Date.parse(row.started_at),
+    endedAt: Date.parse(row.ended_at),
+    pauses: row.pauses ?? [],
+    blocks: row.blocks ?? [],
+    plannedMinutes: row.planned_minutes ?? undefined,
+    sessionId: row.session_id ?? undefined,
+    teamId: row.team_id ?? undefined,
+    ageGroup: row.age_group ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

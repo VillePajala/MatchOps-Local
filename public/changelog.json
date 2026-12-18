@@ -1,12 +1,424 @@
 {
-  "version": "9c3cafae",
-  "date": "2026-09-19",
+  "version": "ce0a9f0bc",
+  "date": "2026-12-17",
   "notes": {
     "en": [
-      "The privacy policy on match-ops.com now names Photon, the map search behind the location field, matching what the app already said."
+      "Training: plan your practices in the same app as your games, on their own tab. Practices and games share one calendar.",
+      "Drills: draw your own drill with pictures, or start from a ready-made drill and make it yours.",
+      "On the pitch: the practice's schedule, pictures and clock on your phone, also offline. Share a practice as a PDF or images.",
+      "Futsal: the match view's centre circle is now the right size, and the substitution zones are only on the benches' side."
     ],
     "fi": [
-      "match-ops.com-sivuston tietosuojakäytäntö nimeää nyt Photonin, sijaintikentän takana olevan karttahaun, samoin kuin sovellus jo kertoi."
+      "Treenit: suunnittele treenit samassa sovelluksessa kuin pelit, omalla välilehdellään. Treenit ja pelit näkyvät samassa kalenterissa.",
+      "Harjoitteet: piirrä oma harjoite kuvineen tai ota valmis harjoite pohjaksi ja muokkaa sitä.",
+      "Kentällä: treenin aikataulu, kuvat ja kello puhelimessa myös ilman nettiä. Treenin voi jakaa PDF:nä tai kuvina.",
+      "Futsal: ottelunäkymän keskiympyrä on nyt oikean kokoinen, ja vaihtoalueet ovat vain vaihtopenkkien puolella."
     ]
-  }
+  },
+  "internal": false,
+  "seq": 607,
+  "releases": [
+    {
+      "seq": 607,
+      "date": "2026-12-17",
+      "internal": false,
+      "notes": {
+        "en": [
+          "Training: plan your practices in the same app as your games, on their own tab. Practices and games share one calendar.",
+          "Drills: draw your own drill with pictures, or start from a ready-made drill and make it yours.",
+          "On the pitch: the practice's schedule, pictures and clock on your phone, also offline. Share a practice as a PDF or images.",
+          "Futsal: the match view's centre circle is now the right size, and the substitution zones are only on the benches' side."
+        ],
+        "fi": [
+          "Treenit: suunnittele treenit samassa sovelluksessa kuin pelit, omalla välilehdellään. Treenit ja pelit näkyvät samassa kalenterissa.",
+          "Harjoitteet: piirrä oma harjoite kuvineen tai ota valmis harjoite pohjaksi ja muokkaa sitä.",
+          "Kentällä: treenin aikataulu, kuvat ja kello puhelimessa myös ilman nettiä. Treenin voi jakaa PDF:nä tai kuvina.",
+          "Futsal: ottelunäkymän keskiympyrä on nyt oikean kokoinen, ja vaihtoalueet ovat vain vaihtopenkkien puolella."
+        ]
+      }
+    },
+    {
+      "seq": 606,
+      "date": "2026-12-12",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: a full-screen editor with clearer panels, guides and even gaps, area sizes, locking, arrow lengths, new equipment, new colours, any quarter or eighth of the pitch (the eighth in portrait), goal sizes, futsal drills and courts in your hall's size for every coach, a bench and a futsal goal, redrawn starter drills; a one-time \"New: Training\" introduction on Home, a clock always on screen while running a practice, two practices at the same time allowed."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: koko näytön editori, selkeät paneelit, apuviivat, tasavälit, alueen koko, lukitus, nuolen pituus, uudet välineet ja värit, mikä tahansa neljännes tai kahdeksannes kentästä (kahdeksannes pystykuvana), maalien koot, futsalharjoitteet ja -kentät kaikille, futsalkentän koko oman salin mukaan, penkki ja futsalmaali, uudistetut valmisharjoitteet; kertaesittely \"Uutta: Treenit\" kotinäkymässä, kello aina näkyvissä treeniä vetäessä, kaksi treeniä samaan aikaan sallittu."
+        ]
+      }
+    },
+    {
+      "seq": 605,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: drill pictures and the editor look like the match view - its grass, lines, nets, player discs and bar."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: harjoitekuvat ja editori näyttävät otteluvalta - sen nurmi, viivat, maaliverkot, kiekot ja yläpalkki."
+        ]
+      }
+    },
+    {
+      "seq": 604,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: a bigger pitch to draw on, the tools fold away after a pick, darker grass round the pitch, pictures never cut."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: isompi kenttä piirtämiseen, työkalut painuvat alas valinnan jälkeen, tummempi reunanurmi, kuvat eivät leikkaudu."
+        ]
+      }
+    },
+    {
+      "seq": 603,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: the picture editor has grass up to the top, glass buttons and the hint by the sheet's grip; striped pitch everywhere."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: kuvaeditorissa nurmi ylös asti, lasipainikkeet ja vihje paneelin reunassa; raidallinen kenttä kaikkialla."
+        ]
+      }
+    },
+    {
+      "seq": 602,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: every drawing item in one scrolling row with full names, the area shapes with the tools, no More menu."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: kaikki piirrettävät yhdessä vieritettävässä rivissä koko nimin, aluemuodot työkaluissa, ei Lisää-valikkoa."
+        ]
+      }
+    },
+    {
+      "seq": 601,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: the drawing's tool sheet follows the finger, chips fit, the same + on both tabs, a tile for drills with no picture."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: työkalupaneeli seuraa sormea, painikkeet mahtuvat, sama + kummallakin välilehdellä, kuvaton harjoite saa ruudun."
+        ]
+      }
+    },
+    {
+      "seq": 600,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Back button: one press closes one step, never the app; a running practice keeps going with a chip on Home and Treenit."
+        ],
+        "fi": [
+          "Takaisin-painike: yksi painallus sulkee yhden vaiheen, ei sovellusta; käynnissä oleva treeni jatkuu ja näkyy Kotona ja Treeneissä."
+        ]
+      }
+    },
+    {
+      "seq": 599,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: tidier screens, the price of AI in plain words, sharing saves in one tap, a star on starter drills."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: siistimmät näkymät, tekoälyn hinta selkokielellä, jako tallentuu yhdellä napautuksella, tähti perusharjoitteille."
+        ]
+      }
+    },
+    {
+      "seq": 598,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: a new Drills library with one filter sheet, a read-first drill view and adding a drill to a practice session."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: uusi Harjoitteet-kirjasto yhdellä suodattimella, harjoitteen lukunäkymä ja lisäys harjoitustapahtumaan."
+        ]
+      }
+    },
+    {
+      "seq": 597,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: run mode with a big self-advancing countdown, an end summary with a note for next time, held practices read-only."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: treenikortin iso, itse etenevä ajastin, yhteenveto lopuksi muistiinpanolla ja pidetyt treenit lukutilassa."
+        ]
+      }
+    },
+    {
+      "seq": 596,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: Sessions starts with the next practice as a big card, a small calendar and what is coming; the same card on Home on the day."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: Tapahtumissa seuraava harjoitus isona korttina, pieni kalenteri ja tulevat; sama kortti Kotona treenipäivinä."
+        ]
+      }
+    },
+    {
+      "seq": 595,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: the practice editor as a timeline - clock times, breaks, empty slots to fill and a sticky total."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: harjoitustapahtuman muokkaus aikajanana - kellonajat, tauot, täytettävät kohdat ja kokonaisaika."
+        ]
+      }
+    },
+    {
+      "seq": 594,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: in the drawing editor a tap on an item selects it and a drag moves it, whatever tool is on."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: piirtotyökalussa napautus valitsee kohteen ja veto siirtää sen, oli työkaluna mikä tahansa."
+        ]
+      }
+    },
+    {
+      "seq": 593,
+      "date": "2026-12-11",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: drawing with round magnets on a sheet that folds down to one row, a bigger field, a start card for an empty picture and two-finger zoom; the equipment list in the same style."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: piirtäminen pyöreillä magneeteilla yhdeksi riviksi taittuvalta paneelilta, isompi kenttä, aloituskortti tyhjälle kuvalle ja kahden sormen zoom; välinelista samassa tyylissä."
+        ]
+      }
+    },
+    {
+      "seq": 592,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: a redesigned drawing editor (tools in a bottom dock, the field never covered, a selection panel) and a compact equipment list."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: uudistettu piirtotyökalu (työkalut alapalkissa, kenttä aina näkyvissä, valinnan paneeli) ja tiiviimpi välinelista."
+        ]
+      }
+    },
+    {
+      "seq": 591,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: pictures always upright with the goal on the right, clearer AI progress, closing and reordering, and a new equipment list."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: kuvat aina pystyssä maali oikealla, selkeämpi tekoälyn eteneminen, sulkeminen ja järjestys sekä uusi välinelista."
+        ]
+      }
+    },
+    {
+      "seq": 590,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: preview a drill before adding it, drag to reorder, equipment counted from the drawing, a 16+ age."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: harjoitteen esikatselu, järjestys vetämällä, välineet piirroksesta laskettuna, ikä 16+."
+        ]
+      }
+    },
+    {
+      "seq": 589,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: drill pictures are drawn on the full screen, turn with the phone and keep the coach upright; up to six phases."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: harjoitekuva piirretään koko näytöllä, kääntyy puhelimen mukana ja valmentaja pysyy pystyssä; jopa kuusi vaihetta."
+        ]
+      }
+    },
+    {
+      "seq": 588,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training: Sessions and Drills at the top; one New practice session and one New drill button, each with its ways to start."
+        ],
+        "fi": [
+          "Treenit: ylhäällä Tapahtumat ja Harjoitteet; yksi Uusi harjoitustapahtuma- ja yksi Uusi harjoite -painike, kummassakin aloitustavat."
+        ]
+      }
+    },
+    {
+      "seq": 587,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training: rows without a drill offer Create drill (AI), or Create all with the cost shown first; save a drill to the library."
+        ],
+        "fi": [
+          "Treenit: rivi ilman harjoitetta tarjoaa Luo harjoite (AI) tai Luo kaikki, hinta näkyy ensin; harjoitteen voi tallentaa kirjastoon."
+        ]
+      }
+    },
+    {
+      "seq": 586,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training: clearer words - a whole practice is a practice session, a drill's list is Key points and its tags are Themes."
+        ],
+        "fi": [
+          "Treenit: selkeämmät sanat - koko treeni on harjoitustapahtuma, harjoitteen lista on Painopisteet ja sen tunnisteet ovat Teemat."
+        ]
+      }
+    },
+    {
+      "seq": 585,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: a whole practice from a photo of your written plan; your own AI fills it in with your drills to check."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: koko harjoitus kuvasta kirjoitetusta suunnitelmasta; oma tekoälysi täyttää sen harjoitteillasi tarkistettavaksi."
+        ]
+      }
+    },
+    {
+      "seq": 584,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: make a drill from a photo of a whiteboard, paper or page; crop it and your own AI drafts the drill."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: tee harjoite kuvasta (taulu, paperi tai sivu); rajaa kuva, ja oma tekoälysi luonnostelee harjoitteen."
+        ]
+      }
+    },
+    {
+      "seq": 583,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Dictation: a quiet or unclear take is no longer turned into stray words; the app version no longer overlaps in Settings."
+        ],
+        "fi": [
+          "Sanelu: hiljaisesta tai epäselvästä tallenteesta ei enää tule ylimääräistä tekstiä; versiorivi ei mene päällekkäin asetuksissa."
+        ]
+      }
+    },
+    {
+      "seq": 582,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: shared practices get a new look, the whole practice on the PDF's first page and one merged kit list."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: jaetuille harjoituksille uusi ilme, koko harjoitus PDF:n ensimmäisellä sivulla ja yhdistetty välinelista."
+        ]
+      }
+    },
+    {
+      "seq": 581,
+      "date": "2026-12-10",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: make the marks on a drill picture smaller or bigger, all at once or one player or thing at a time."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: harjoitekuvan merkit pienemmiksi tai isommiksi, kaikki kerralla tai yksi pelaaja tai väline kerrallaan."
+        ]
+      }
+    },
+    {
+      "seq": 580,
+      "date": "2026-12-09",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training planning: one Month / Week / List switch, drill rows show their type and take less room, and shared images keep paragraphs whole."
+        ],
+        "fi": [
+          "Harjoitusten suunnittelu: yksi Kuukausi / Viikko / Lista -valinta, tiiviit harjoiterivit tyypin kanssa, ehjät kappaleet jaetuissa kuvissa."
+        ]
+      }
+    },
+    {
+      "seq": 579,
+      "date": "2026-12-09",
+      "internal": true,
+      "notes": {
+        "en": [
+          "Training: plan your practice sessions in the same app as your games - on its own tab, or the Training row on a Basic Home.",
+          "Drills with pictures: draw your own drill, or copy a ready-made starter drill and make it yours.",
+          "On the pitch: the practice session's schedule, pictures and a timer on your phone, also without a connection.",
+          "Calendar and sharing: practice sessions and games in one calendar; share a practice session as a PDF or images."
+        ],
+        "fi": [
+          "Treenit: suunnittele harjoitustapahtumat samassa sovelluksessa kuin ottelut - omalla välilehdellään tai Kevennetyn etusivun Treenit-riviltä.",
+          "Harjoitteet kuvineen: piirrä oma harjoite tai kopioi valmis perusharjoite omaksesi ja muokkaa sitä.",
+          "Kentällä: harjoitustapahtuman aikataulu, kuvat ja ajastin puhelimessa, myös ilman verkkoyhteyttä.",
+          "Kalenteri ja jakaminen: harjoitustapahtumat ja ottelut samassa kalenterissa; jaa harjoitustapahtuma PDF:nä tai kuvina."
+        ]
+      }
+    },
+    {
+      "seq": 578,
+      "date": "2026-12-17",
+      "internal": false,
+      "notes": {
+        "en": [
+          "Updates: the app asks first, and you update when it suits you."
+        ],
+        "fi": [
+          "Päivitykset: sovellus kysyy ensin, ja päivität, kun sinulle sopii."
+        ]
+      }
+    }
+  ]
 }

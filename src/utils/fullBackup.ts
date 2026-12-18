@@ -18,7 +18,9 @@ import {
   GAME_THEMES_KEY,
   TRAINING_DRILLS_KEY,
   TRAINING_SESSIONS_KEY,
+  ACTIVE_TIME_RECORDS_KEY,
 } from "@/config/storageKeys";
+import { normalizeActiveTimeRecord, type ActiveTimeRecord } from '@/training/activeTime';
 import {
   normalizeDrill,
   normalizeTrainingSession,
@@ -67,9 +69,15 @@ interface BackupAccountRecord {
  *   TRAINING_SESSIONS_KEY). Nothing else changed: a schema 1 file still restores
  *   (it simply has no training data), and an older app refuses a schema 2 file
  *   instead of restoring it without the coach's sessions.
+ * - 3: adds the Aktiivinen aika measurements (ACTIVE_TIME_RECORDS_KEY, 086). A
+ *   file is written as schema 3 ONLY when it holds measurements: a file without
+ *   them stays schema 2, so an older app still restores it; an older app refuses
+ *   a file with measurements instead of silently dropping them.
  */
-export const BACKUP_SCHEMA_VERSION = 2;
-const SUPPORTED_BACKUP_SCHEMAS: readonly number[] = [1, 2];
+export const BACKUP_SCHEMA_VERSION = 3;
+/** The schema of a file without Aktiivinen aika measurements (see above). */
+const BACKUP_SCHEMA_WITHOUT_ACTIVE_TIME = 2;
+const SUPPORTED_BACKUP_SCHEMAS: readonly number[] = [1, 2, 3];
 
 // Define the structure of the backup file
 interface FullBackupData {
@@ -102,6 +110,8 @@ interface FullBackupData {
     // sessions with their blocks and attendance.
     [TRAINING_DRILLS_KEY]?: Drill[] | null;
     [TRAINING_SESSIONS_KEY]?: TrainingSession[] | null;
+    // Aktiivinen aika measurements (schema 3).
+    [ACTIVE_TIME_RECORDS_KEY]?: ActiveTimeRecord[] | null;
   };
 }
 
@@ -250,6 +260,10 @@ function validateBackupData(backupData: FullBackupData): BackupValidationResult 
   if (sessions !== null && sessions !== undefined && !Array.isArray(sessions)) {
     errors.push('Training sessions (trainingSessions) must be an array');
   }
+  const measurements = localStorage[ACTIVE_TIME_RECORDS_KEY];
+  if (measurements !== null && measurements !== undefined && !Array.isArray(measurements)) {
+    errors.push('Active time records (activeTimeRecords) must be an array');
+  }
 
   return {
     valid: errors.length === 0,
@@ -300,6 +314,7 @@ export const generateFullBackupJson = async (
 ): Promise<string> => {
   const backupData: FullBackupData = {
     meta: {
+      // Lowered to 2 below when there are no measurements (schema note above).
       schema: BACKUP_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
     },
@@ -453,6 +468,8 @@ export const generateFullBackupJson = async (
       if (drills.length > 0 || sessions.length > 0) {
         logger.log(`Backed up ${drills.length} drills and ${sessions.length} training sessions`);
       }
+      const measurements = await dataStore.getActiveTimeRecords();
+      backupData.localStorage[ACTIVE_TIME_RECORDS_KEY] = measurements.length > 0 ? measurements : null;
     } catch (error) {
       if (!options.trainingBestEffort) throw error;
       logger.warn('[generateFullBackupJson] Training data not included (cloud read failed)', {
@@ -468,6 +485,11 @@ export const generateFullBackupJson = async (
   } catch (error) {
     logger.error('Error generating backup:', error);
     throw error;
+  }
+
+  // Schema 3 only with measurements: an older app keeps restoring every other file.
+  if (!backupData.localStorage[ACTIVE_TIME_RECORDS_KEY]) {
+    backupData.meta.schema = BACKUP_SCHEMA_WITHOUT_ACTIVE_TIME;
   }
 
   return JSON.stringify(backupData, null, 2);
@@ -919,6 +941,8 @@ async function restorePlannerStores(
 interface TrainingRestoreCounts {
   drills: number;
   sessions: number;
+  /** Aktiivinen aika measurements (schema 3). */
+  activeTimeRecords: number;
 }
 
 /**
@@ -933,7 +957,7 @@ async function restoreTraining(
   dataStore: DataStore,
 ): Promise<TrainingRestoreCounts> {
   let dropped = 0;
-  const counts: TrainingRestoreCounts = { drills: 0, sessions: 0 };
+  const counts: TrainingRestoreCounts = { drills: 0, sessions: 0, activeTimeRecords: 0 };
   const drills = ls[TRAINING_DRILLS_KEY];
   if (Array.isArray(drills)) {
     for (const raw of drills) {
@@ -956,6 +980,18 @@ async function restoreTraining(
       }
       await dataStore.saveTrainingSession(session);
       counts.sessions++;
+    }
+  }
+  const measurements = ls[ACTIVE_TIME_RECORDS_KEY];
+  if (Array.isArray(measurements)) {
+    for (const raw of measurements) {
+      const record = normalizeActiveTimeRecord(raw);
+      if (!record) {
+        dropped++;
+        continue;
+      }
+      await dataStore.saveActiveTimeRecord(record);
+      counts.activeTimeRecords++;
     }
   }
   if (dropped > 0) logger.warn(`[Restore] Skipped ${dropped} invalid training entries`);
@@ -1013,6 +1049,7 @@ export const importFullBackup = async (
     personnelImported: 0,
     drillsImported: 0,
     trainingSessionsImported: 0,
+    activeTimeRecordsImported: 0,
   };
   const warnings: string[] = [];
 
@@ -1329,6 +1366,7 @@ export const importFullBackup = async (
       const training = await restorePlannerStores(backupData.localStorage, dataStore);
       statistics.drillsImported = training.drills;
       statistics.trainingSessionsImported = training.sessions;
+      statistics.activeTimeRecordsImported = training.activeTimeRecords;
 
     } catch (innerError) {
       logger.error('Error restoring data:', innerError);
@@ -1439,6 +1477,7 @@ export const importFullBackup = async (
             if ((f.playtimeGameSubs?.length ?? 0) > 0) failureDetails.push(`${f.playtimeGameSubs!.length} planned subs`);
             if ((f.drills?.length ?? 0) > 0) failureDetails.push(`${f.drills!.length} drills`);
             if ((f.trainingSessions?.length ?? 0) > 0) failureDetails.push(`${f.trainingSessions!.length} training sessions`);
+            if ((f.activeTimeRecords?.length ?? 0) > 0) failureDetails.push(`${f.activeTimeRecords!.length} active time records`);
 
             const detailStr = failureDetails.length > 0
               ? ` (${failureDetails.join(', ')})`

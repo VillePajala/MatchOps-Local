@@ -307,6 +307,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       // The training planner (r31)
       { label: t('migration.summary.drills', 'Drills', { count: counts.drills ?? 0 }), count: counts.drills ?? 0 },
       { label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }), count: counts.trainingSessions ?? 0 },
+      { label: t('migration.summary.activeTimeRecords', 'Active-time measurements', { count: counts.activeTimeRecords ?? 0 }), count: counts.activeTimeRecords ?? 0 },
     ];
 
     const booleanItems = [
@@ -363,6 +364,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       // The training planner's own progress steps (r32); plural keys.
       'drills': 'drills',
       'trainingsessions': 'trainingSessions',
+      'activetimerecords': 'activeTimeRecords',
     };
 
     const translationKey = entityKeyMap[key.toLowerCase()];
@@ -598,6 +600,9 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                   )}
                   {(dataSummary.trainingSessions ?? 0) > 0 && (
                     <li>&bull; {dataSummary.trainingSessions} {t('migration.summary.trainingSessions', 'Practice sessions', { count: dataSummary.trainingSessions })}</li>
+                  )}
+                  {(dataSummary.activeTimeRecords ?? 0) > 0 && (
+                    <li>&bull; {dataSummary.activeTimeRecords} {t('migration.summary.activeTimeRecords', 'Active-time measurements', { count: dataSummary.activeTimeRecords })}</li>
                   )}
                   <li>&bull; {t('reverseMigration.confirm.allData', 'All associated data')}</li>
                 </ul>

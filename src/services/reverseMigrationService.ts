@@ -21,6 +21,7 @@ import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import type { Drill, TrainingSession } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
@@ -195,6 +196,8 @@ export interface ReverseMigrationCounts {
   /** Training planner records written locally (optional, like the planner counts). */
   drills?: number;
   trainingSessions?: number;
+  /** Aktiivinen aika measurements written locally (086). */
+  activeTimeRecords?: number;
   players: number;
   teams: number;
   /** Count of player-team assignments (roster entries), not number of teams with rosters */
@@ -249,7 +252,7 @@ export interface CloudDataCheckResult {
  */
 export interface EntitySaveFailure {
   /** Type of entity that failed */
-  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession';
+  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession' | 'activeTimeRecord';
   /** ID of the entity (if available) */
   entityId?: string;
   /** Display name for the entity (for user-friendly error messages) */
@@ -292,6 +295,8 @@ interface CloudDataSnapshot {
    */
   drills: Drill[];
   trainingSessions: TrainingSession[];
+  /** Aktiivinen aika measurements (086): read like the training planner, required. */
+  activeTimeRecords: ActiveTimeRecord[];
 }
 
 // =============================================================================
@@ -346,6 +351,7 @@ const REVERSE_MIGRATION_ENTITY_NAMES = {
   SETTINGS: 'settings',
   DRILLS: 'drills',
   TRAINING_SESSIONS: 'training sessions',
+  ACTIVE_TIME_RECORDS: 'active time records',
 } as const;
 
 const REVERSE_MIGRATION_ENTITY_ORDER = [
@@ -361,6 +367,7 @@ const REVERSE_MIGRATION_ENTITY_ORDER = [
   REVERSE_MIGRATION_ENTITY_NAMES.SETTINGS,
   REVERSE_MIGRATION_ENTITY_NAMES.DRILLS,
   REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS,
+  REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS,
 ] as const;
 
 // =============================================================================
@@ -782,15 +789,18 @@ async function cloudItemsMissingLocally(
     for (const id of cloud[type]) if (!local[type].has(id)) missing.push(`${type}:${id}`);
   }
   // Training planner (always: never gated by the Treenit UI switch).
-  const [cloudTraining, drills, sessions] = await Promise.all([
+  const [cloudTraining, drills, sessions, measurements] = await Promise.all([
     cloudStore.getTrainingEntityIds(),
     localStore.getDrills(),
     localStore.getTrainingSessions(),
+    localStore.getActiveTimeRecords(),
   ]);
   const localDrills = new Set(drills.map((x) => x.id));
   const localSessions = new Set(sessions.map((x) => x.id));
+  const localMeasurements = new Set(measurements.map((x) => x.id));
   for (const id of cloudTraining.drills) if (!localDrills.has(id)) missing.push(`drills:${id}`);
   for (const id of cloudTraining.trainingSessions) if (!localSessions.has(id)) missing.push(`trainingSessions:${id}`);
+  for (const id of cloudTraining.activeTimeRecords) if (!localMeasurements.has(id)) missing.push(`activeTimeRecords:${id}`);
   return missing;
 }
 
@@ -899,6 +909,9 @@ async function downloadFromCloud(
   reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
   const trainingSessions = await cloudStore.getTrainingSessions();
   completeStep(REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
+  reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
+  const activeTimeRecords = await cloudStore.getActiveTimeRecords();
+  completeStep(REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
 
   return {
     players,
@@ -917,6 +930,7 @@ async function downloadFromCloud(
     gameThemes,
     drills,
     trainingSessions,
+    activeTimeRecords,
   };
 }
 
@@ -1172,6 +1186,20 @@ async function saveToLocal(
         error: err instanceof Error ? err.message : 'Unknown error',
       });
       logger.error('[ReverseMigration] Failed to save training sessions:', err);
+    }
+  }
+  progressStep(REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
+  if (data.activeTimeRecords.length > 0) {
+    try {
+      await localStore.restoreActiveTimeRecords(data.activeTimeRecords);
+      counts.activeTimeRecords = countHeld(data.activeTimeRecords, await localStore.getActiveTimeRecords());
+    } catch (err) {
+      failures.push({
+        entityType: 'activeTimeRecord',
+        entityName: 'Active time records',
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      logger.error('[ReverseMigration] Failed to save active time records:', err);
     }
   }
 
@@ -1607,7 +1635,11 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
     const settings = await cloudStore.getSettings();
     // The training planner (r31): for a coach who uses only Treenit, all there is.
     logger.info('[ReverseMigrationService] getCloudDataSummary: fetching training planner');
-    const [drills, trainingSessions] = await Promise.all([cloudStore.getDrills(), cloudStore.getTrainingSessions()]);
+    const [drills, trainingSessions, activeTimeRecords] = await Promise.all([
+      cloudStore.getDrills(),
+      cloudStore.getTrainingSessions(),
+      cloudStore.getActiveTimeRecords(),
+    ]);
     logger.info('[ReverseMigrationService] getCloudDataSummary: all core data fetched');
 
     // Count team rosters
@@ -1645,6 +1677,7 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
       settings: settings !== null,
       drills: drills.length,
       trainingSessions: trainingSessions.length,
+      activeTimeRecords: activeTimeRecords.length,
     };
   } catch (error) {
     // Wrap errors with user-friendly messages
@@ -1941,21 +1974,25 @@ async function removeItemsDeletedElsewhere(
   // listing, so a failure there skips only the training types: their earlier "seen"
   // record is kept for the next launch.
   try {
-    const [training, drills, sessions] = await Promise.all([
+    const [training, drills, sessions, measurements] = await Promise.all([
       cloudStore.getTrainingEntityIds(),
       localStore.getDrills(),
       localStore.getTrainingSessions(),
+      localStore.getActiveTimeRecords(),
     ]);
     await pass('drills', 'drill', drills, (d) => d.id, (d) => d.updatedAt,
       (d) => localStore.deleteDrill(d.id), training.drills);
     await pass('trainingSessions', 'trainingSession', sessions, (t) => t.id, (t) => t.updatedAt,
       (t) => localStore.deleteTrainingSession(t.id), training.trainingSessions);
+    await pass('activeTimeRecords', 'activeTimeRecord', measurements, (r) => r.id, (r) => r.updatedAt,
+      (r) => localStore.deleteActiveTimeRecord(r.id), training.activeTimeRecords);
   } catch (error) {
     logger.warn('[ReverseMigrationService] Training deletion pass skipped', {
       error: error instanceof Error ? error.message : 'Unknown error',
     });
     if (seen.drills) nextSeen.drills = seen.drills;
     if (seen.trainingSessions) nextSeen.trainingSessions = seen.trainingSessions;
+    if (seen.activeTimeRecords) nextSeen.activeTimeRecords = seen.activeTimeRecords;
   }
   await writeSeenCloudIds(userId, nextSeen);
   return removed;
@@ -2472,15 +2509,19 @@ export async function hydrateLocalFromCloud(
     // on this device is left alone - the queue pushes it. Best effort like the
     // themes: not a hydration error; the next launch tries again.
     try {
-      const [cloudDrills, cloudSessions] = await Promise.all([
+      const [cloudDrills, cloudSessions, cloudMeasurements] = await Promise.all([
         cloudStore.getDrills(),
         cloudStore.getTrainingSessions(),
+        cloudStore.getActiveTimeRecords(),
       ]);
       counts.drills = await localStore.restoreDrills(
         cloudDrills.filter((d) => !isQueued(queued, 'drill', d.id)),
       );
       counts.trainingSessions = await localStore.restoreTrainingSessions(
         cloudSessions.filter((t) => !isQueued(queued, 'trainingSession', t.id)),
+      );
+      counts.activeTimeRecords = await localStore.restoreActiveTimeRecords(
+        cloudMeasurements.filter((r) => !isQueued(queued, 'activeTimeRecord', r.id)),
       );
     } catch (err) {
       logger.warn('[ReverseMigrationService] Could not hydrate training data', {

@@ -10,7 +10,9 @@ import {
   HiOutlineBellSlash,
   HiOutlineCheck,
   HiOutlinePencilSquare,
+  HiOutlineQueueList,
   HiOutlineShare,
+  HiOutlineSquares2X2,
   HiOutlineUserGroup,
   HiPlay,
 } from 'react-icons/hi2';
@@ -44,10 +46,16 @@ import { DrillView } from './CardDrillView';
 import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './PracticeRun';
 import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
+import RastiRun from './RastiRun';
+import ChoiceSheet from './ChoiceSheet';
+import { activeKindOf, enteredBlocks, hasRastit, liveEnteredBlock, rastiSectionAt, rastiSections, settleRastiChange } from './rasti';
+import { finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
+import { useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
 import {
   addMinute,
   advanceTimer,
   backToPrevious,
+  drillOrdinal,
   isBreakBlock,
   isHeldSession,
   readRunFinish,
@@ -246,7 +254,7 @@ function useVibrationSetting(): [boolean, (on: boolean) => void] {
   return [on, set];
 }
 
-const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250] } as const;
+const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250], rastiChange: [700, 200, 700] } as const;
 
 function vibrate(pattern: readonly number[]): void {
   try {
@@ -277,7 +285,13 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const [finished, setFinished] = useFinishedRun(session.id);
   // Stop asks first (release review U3): one mis-tap on the field must not end the running practice.
   const [stopAsk, setStopAsk] = useState(false);
-  const now = useNow(!!timer);
+  // The rasti start question (owner Q1: only when the plan has a rasti section).
+  const [askMode, setAskMode] = useState(false);
+  // Aktiivinen aika of this run (localStorage like the timer) and "VAIHTO!" on a round change.
+  const [live, setLive] = useLiveActiveTime(session.id);
+  const [flash, setFlash] = useState(false);
+  const { records: activeRecords, save: saveActive } = useActiveTimeRecords();
+  const now = useNow(!!timer || !!live);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -340,17 +354,109 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const totalMinutes = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
   const start = clockToMinutes(session.startTime);
 
-  /** A timer move (auto, Next, Previous, stop): the run ends into the summary. */
+  // --- Aktiivinen aika follows the run (owner 2026-12-18): each block entered is noted; a break
+  // block pauses the clock and its end resumes it; in rasti mode the next round pauses it for the
+  // change ("Vaihto", RASTI_CHANGE_MS). The countdown itself never waits (Q2).
+  const rastiMode = timer?.mode === 'rasti';
+  const liveRef = useRef<LiveActiveTime | null>(live);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
+  const blockLabel = useCallback(
+    (index: number, mode: boolean): string => {
+      const b = session.blocks[index];
+      if (!b) return '';
+      if (activeKindOf(session.blocks, index, mode) === 'rasti') {
+        const sec = rastiSectionAt(session.blocks, index)!;
+        return t('training.rasti.rowTitle', 'Stations · {{n}} × {{min}} min', { n: sec.last - sec.first + 1, min: b.minutes });
+      }
+      return isBreakBlock(b) ? runBlockName(t, b) : blockName(t, b);
+    },
+    [session.blocks, t],
+  );
+  const [runRecord, setRunRecord] = useState<ActiveTimeRecord | null>(null);
+  const timerRef = useRef<PracticeTimer | null>(timer);
+  useEffect(() => {
+    timerRef.current = timer;
+  }, [timer]);
+
+  /**
+   * Every timer move (auto, Next, Previous, stop) goes through here: the
+   * measurement notes the blocks entered (and pauses / resumes on breaks and
+   * rasti changes); when the run ends, the measurement is finished and saved
+   * (kept in localStorage until the save succeeds).
+   */
   const applyAdvance = useCallback(
     (result: AdvanceResult) => {
+      const prev = timerRef.current;
+      let current = liveRef.current;
+      const next = result.finished ? null : result.timer;
+      if (current && prev && next && (prev.blockIndex !== next.blockIndex || prev.startedAt !== next.startedAt)) {
+        const mode = next.mode === 'rasti';
+        for (const e of enteredBlocks(prev, next, session.blocks)) current = liveEnteredBlock(current, session.blocks, e.index, e.at, mode, blockLabel(e.index, mode));
+        setLive(current);
+        // A new round of the same rasti section: "VAIHTO!" on the whole screen, and a long buzz.
+        const section = mode ? rastiSectionAt(session.blocks, next.blockIndex) : null;
+        if (section && next.blockIndex > prev.blockIndex && prev.blockIndex >= section.first && prev.blockIndex <= section.last) {
+          setFlash(true);
+          if (vibrateOn) vibrate(VIBRATION.rastiChange);
+        }
+      }
       if (result.finished) {
+        if (current) {
+          const record = finishActiveTime(current, result.finished.endedAt);
+          setRunRecord(record);
+          void saveActive(record).then((saved) => {
+            if (saved) setLive(null);
+          });
+        }
         setFinished(result.finished);
         setTimer(null);
-      } else if (result.timer) setTimer(result.timer);
+      } else if (next) setTimer(next);
       else setTimer(null);
     },
-    [setFinished, setTimer],
+    [session.blocks, blockLabel, setLive, vibrateOn, saveActive, setFinished, setTimer],
   );
+
+  // The rasti change pause ends by itself after its time.
+  useEffect(() => {
+    if (!live || live.autoPause !== 'rastiChange') return;
+    const settled = settleRastiChange(live, now);
+    if (settled !== live) setLive(settled);
+  }, [live, now, setLive]);
+
+  // A run that ended while its measurement could not be saved (offline store error, app closed
+  // mid-save): try again when the card opens on its summary. Once, on open: a run ending while
+  // the card is open saves in applyAdvance.
+  // A measurement with no run at all (the run was dropped as stale or its blocks changed) has
+  // nothing to finish against and is dropped.
+  useEffect(() => {
+    if (!live || timer) return;
+    if (!finished) {
+      setLive(null);
+      return;
+    }
+    const record = finishActiveTime(live, finished.endedAt);
+    void saveActive(record).then((saved) => {
+      if (saved) setLive(null);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on open only (see above)
+  }, []);
+
+  /** Start: the timer and the measurement (the clock runs from the first block). */
+  const beginRun = (mode: 'flow' | 'rasti') => {
+    const at = Date.now();
+    const first = startTimer(at);
+    const isRasti = mode === 'rasti';
+    setTimer(isRasti ? { ...first, mode } : first);
+    const fresh = startActiveTime(at, { source: 'run', sessionId: session.id, ...(session.teamId ? { teamId: session.teamId } : {}), ...(ageGroup ? { ageGroup } : {}) });
+    setLive(liveEnteredBlock(fresh, session.blocks, 0, at, isRasti, blockLabel(0, isRasti)));
+  };
+  const toggleActive = () => {
+    if (!live) return;
+    const at = Date.now();
+    setLive(isPaused(live) ? resumeActive(live, at) : pauseActive(live, at));
+  };
 
   // --- Auto-advance (r5): a block whose time is up moves on by itself; buzz at each block end.
   useEffect(() => {
@@ -476,7 +582,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </button>
           <button
             type="button"
-            onClick={() => setTimer(startTimer(Date.now()))}
+            onClick={() => (hasRastit(session.blocks) ? setAskMode(true) : beginRun('flow'))}
             className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
             data-testid="timer-start"
           >
@@ -487,8 +593,68 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       </div>
     ) : undefined;
 
+  // This practice's measurement: the newest one attached to it (a run's own, or a clock measurement attached later).
+  const latestRunRecord = useMemo(() => activeRecords.find((r) => r.sessionId === session.id) ?? null, [activeRecords, session.id]);
+  // The held practice's trend: the measured practices up to this one, the last ACTIVE_TIME_LIMITS.HISTORY_N, oldest first.
+  const activeHistory = useMemo(() => {
+    if (!latestRunRecord) return undefined;
+    const seen = new Set<string>();
+    const attached = activeRecords.filter((r) => {
+      if (!r.sessionId || seen.has(r.sessionId) || r.startedAt > latestRunRecord.startedAt) return false;
+      seen.add(r.sessionId);
+      return true;
+    });
+    return attached.slice(0, 6).reverse();
+  }, [activeRecords, latestRunRecord]);
+  const closeFlash = useCallback(() => setFlash(false), []);
+
+  // The start question's "Rasteina" line: which harjoitteet run at the same time, and how long.
+  const firstSection = rastiSections(session.blocks)[0];
+  const rastiHint = firstSection
+    ? (() => {
+        const from = drillOrdinal(session.blocks, firstSection.first)?.n ?? firstSection.first + 1;
+        const to = drillOrdinal(session.blocks, firstSection.last)?.n ?? firstSection.last + 1;
+        return t('training.rasti.asRastitHint', 'Drills {{from}}–{{to}} at the same time, {{n}} × {{min}} min. One timer signals the changes. The other drills with the whole group.', {
+          from,
+          to,
+          n: firstSection.last - firstSection.first + 1,
+          min: session.blocks[firstSection.first].minutes,
+        });
+      })()
+    : undefined;
+
   const overlays = (
     <>
+      {askMode && (
+        <ChoiceSheet
+          t={t}
+          title={t('training.rasti.startTitle', 'How are the drills run?')}
+          testId="rasti-mode-sheet"
+          onClose={() => setAskMode(false)}
+          options={[
+            {
+              id: 'rasti-mode-flow',
+              icon: HiOutlineQueueList,
+              label: t('training.rasti.inOrder', 'Drills in order'),
+              hint: t('training.rasti.inOrderHint', 'The whole team does the drills one at a time'),
+              onSelect: () => {
+                setAskMode(false);
+                beginRun('flow');
+              },
+            },
+            {
+              id: 'rasti-mode-rastit',
+              icon: HiOutlineSquares2X2,
+              label: t('training.rasti.asRastit', 'As stations – the groups rotate'),
+              hint: rastiHint,
+              onSelect: () => {
+                setAskMode(false);
+                beginRun('rasti');
+              },
+            },
+          ]}
+        />
+      )}
       {view?.kind === 'drill' && (
         <DrillView
           t={t}
@@ -531,10 +697,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         variant="danger"
         onConfirm={() => {
           setStopAsk(false);
-          if (timer) {
-            setFinished(stopRun(timer, Date.now()));
-            setTimer(null);
-          }
+          if (timer) applyAdvance({ timer: null, finished: stopRun(timer, Date.now()), advanced: 0 });
         }}
         onCancel={() => setStopAsk(false)}
         hardwareBack
@@ -552,6 +715,32 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           here={hereSummary}
           onSave={saveHeld}
           covered={!active}
+          activeRecord={runRecord ?? latestRunRecord}
+        />
+        {overlays}
+      </>
+    );
+  }
+
+  // --- The rasti view (owner 2026-12-18): a rasti section run in rasti mode.
+  const runSection = timer && status && rastiMode ? rastiSectionAt(session.blocks, status.blockIndex) : null;
+  if (timer && status && runSection) {
+    return (
+      <>
+        <RastiRun
+          session={session}
+          section={runSection}
+          timer={timer}
+          status={status}
+          live={live}
+          now={now}
+          ageGroup={live?.ageGroup ?? ageGroup}
+          covered={covered || stopAsk}
+          flash={flash}
+          onFlashClose={closeFlash}
+          onToggleActive={toggleActive}
+          onStartRound={() => live && setLive(resumeActive(live, Date.now()))}
+          onStop={() => setStopAsk(true)}
         />
         {overlays}
       </>
@@ -560,9 +749,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
 
   // --- r5: run mode.
   if (timer && status) {
+    const nextSection = rastiMode ? rastiSectionAt(session.blocks, status.blockIndex + 1) : null;
     return (
       <>
         <PracticeRun
+          active={live ? { live, now, onToggle: toggleActive } : undefined}
+          nextName={nextSection ? blockLabel(status.blockIndex + 1, true) : undefined}
           session={session}
           timer={timer}
           status={status}
@@ -570,7 +762,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
           onPrevious={() => {
             const back = backToPrevious(timer, Date.now());
-            if (back) setTimer(back);
+            if (back) applyAdvance({ timer: back, finished: null, advanced: 1 });
           }}
           onAddMinute={() => setTimer(addMinute(timer))}
           onStop={() => setStopAsk(true)}
@@ -587,6 +779,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PastSessionView
           session={session}
           run={runs?.[session.id]}
+          activeRecord={latestRunRecord}
+          activeHistory={activeHistory}
           here={hereSummary}
           onShare={() => setView({ kind: 'share' })}
           onReopen={() => save({ ...session, status: 'planned' })}

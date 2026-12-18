@@ -36,6 +36,7 @@ import { useCalendarGames } from './useCalendarGames';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
+import ActiveClockRow from './ActiveClockRow';
 import type { DrillSection } from './DrillLibrary';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
@@ -109,6 +110,8 @@ const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('.
 );
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
+/** The stand-alone Aktiivinen aika clock (owner Q4): loaded when opened. */
+const ActiveClock = lazyModal(() => import('./ActiveClock'), { warm: false });
 
 /** Past sessions shown before "show all". */
 const PAST_SHOWN = 5;
@@ -173,6 +176,8 @@ export default function TrainingHomePanel({
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  /** The stand-alone Aktiivinen aika clock (owner Q4, 2026-12-18) is open. */
+  const [clockOpen, setClockOpen] = useState(false);
   const [allPast, setAllPast] = useState(false);
   const [allAgenda, setAllAgenda] = useState(false);
   /** An unplanned slot date being planned: the choice sheet (r5: a slot day never jumps straight into the editor). */
@@ -460,6 +465,10 @@ export default function TrainingHomePanel({
         </section>
       )}
 
+      {/* Aktiivinen aika without a plan (owner Q4 = A, mock picture 14). */}
+      <div className={`${HOME_CARD} flex flex-col`}>
+        <ActiveClockRow t={t} onOpen={() => setClockOpen(true)} />
+      </div>
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
           type="button"
@@ -515,6 +524,7 @@ export default function TrainingHomePanel({
       )}
 
       <BodyLayer>
+        {clockOpen && <ActiveClock t={t} locale={locale} onClose={() => setClockOpen(false)} />}
         {choosingNew && (
           <ChoiceSheet
             t={t}

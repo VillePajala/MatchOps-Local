@@ -2,8 +2,21 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowUturnLeft, HiOutlineShare } from 'react-icons/hi2';
-import { Z_LAYER, chipSelectedStyle, modalStickyBarStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
+import { HiArrowUturnLeft, HiEllipsisHorizontal, HiOutlineShare } from 'react-icons/hi2';
+import {
+  Z_LAYER,
+  chipSelectedStyle,
+  iconButtonEditStyle,
+  modalStickyBarStyle,
+  popoverItemStyle,
+  popoverMenuStyle,
+  primaryButtonStyle,
+  secondaryButtonStyle,
+  sectionLabelStyle,
+} from '@/styles/modalStyles';
+import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { ActiveTimeCard } from './ActiveTimeViews';
+import type { ActiveTimeRecord } from './activeTime';
 import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
@@ -35,12 +48,19 @@ export interface PastSessionViewProps {
   onReopen?: () => Promise<boolean>;
   onClose: () => void;
   covered?: boolean;
+  /** The practice's Aktiivinen aika measurement (owner 2026-12-18). */
+  activeRecord?: ActiveTimeRecord | null;
+  /** The measured practices up to this one, oldest first: the trend. */
+  activeHistory?: ActiveTimeRecord[];
 }
 
-export default function PastSessionView({ session, run, here, onShare, onReopen, onClose, covered }: PastSessionViewProps) {
+export default function PastSessionView({ session, run, here, onShare, onReopen, onClose, covered, activeRecord, activeHistory }: PastSessionViewProps) {
   const { t, i18n } = useTranslation();
   const [drill, setDrill] = useState<{ title: string; item: DrillCopy; big?: boolean } | null>(null);
   const [reopenAsk, setReopenAsk] = useState(false);
+  // "Merkitse pitämättömäksi" lives in the ⋯ menu (owner 2026-12-18, p13-05); Sulje is the bottom button.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEscapeToClose(menuOpen, () => setMenuOpen(false));
   const timeline = sessionTimeline(session.blocks, session.startTime);
   const planned = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
   const start = clockToMinutes(session.startTime);
@@ -62,6 +82,46 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
         testId="practice-card"
         bodyTestId="past-session"
         covered={covered || !!drill || reopenAsk}
+        actions={
+          onReopen ? (
+            <div className="relative flex items-center">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label={t('training.session.menu', 'More')}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
+                data-testid="past-menu"
+              >
+                <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+              </button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
+                  <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`${popoverItemStyle} min-h-14! py-2`}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setReopenAsk(true);
+                      }}
+                      data-testid="past-reopen"
+                    >
+                      <HiArrowUturnLeft className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block">{t('training.past.reopen', 'Mark as not held')}</span>
+                        <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : undefined
+        }
         header={
           <div className="mx-auto flex w-full max-w-[640px] gap-2 px-4 pt-1 pb-3">
             <button type="button" onClick={onShare} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-share">
@@ -71,14 +131,11 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
           </div>
         }
         footer={
-          onReopen ? (
-            <div className={modalStickyBarStyle}>
-              <button type="button" onClick={() => setReopenAsk(true)} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="past-reopen">
-                <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
-                {t('training.past.reopen', 'Mark as not held')}
-              </button>
-            </div>
-          ) : undefined
+          <div className={modalStickyBarStyle}>
+            <button type="button" onClick={onClose} className={`${primaryButtonStyle} min-h-12 w-full`} data-testid="past-close">
+              {t('common.close', 'Close')}
+            </button>
+          </div>
         }
       >
         <div className="flex flex-col items-center gap-1.5 text-center" data-testid="past-head">
@@ -97,6 +154,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
             <RunStrip t={t} session={session} done={run.done} />
           </>
         )}
+        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} history={activeHistory} locale={i18n?.language} />}
         {!run && here && (
           <p className="text-center text-[15px] font-semibold text-ink-2" data-testid="past-here">
             {t('training.past.here', '{{here}}/{{total}} here', { here: here.present, total: here.total })}
@@ -193,7 +251,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
           isOpen={reopenAsk}
           title={t('training.past.reopenTitle', 'Mark the practice as not held?')}
           message={t('training.past.reopenBody', 'It shows as planned again. Its note stays.')}
-          confirmLabel={t('training.past.reopenConfirm', 'Mark as not held')}
+          confirmLabel={t('training.past.reopenConfirm', 'Mark')}
           cancelLabel={t('common.cancel', 'Cancel')}
           onConfirm={() => {
             setReopenAsk(false);

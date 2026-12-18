@@ -34,6 +34,7 @@ export const SYNCED_ENTITY_TYPES = [
   'gameThemes',
   'drills',
   'trainingSessions',
+  'activeTimeRecords',
 ] as const;
 
 export type SyncedEntityType = (typeof SYNCED_ENTITY_TYPES)[number];
@@ -53,6 +54,7 @@ export const CONTENT_ENTITY_TABLES = {
   personnel: 'personnel',
   drills: 'drills',
   trainingSessions: 'training_sessions',
+  activeTimeRecords: 'active_time_records',
   playtimePlans: 'playtime_plans',
   warmupPlan: 'warmup_plans',
 } as const satisfies Partial<Record<SyncedEntityType, string>>;
@@ -66,7 +68,7 @@ export const CONTENT_ENTITY_TYPES = Object.keys(CONTENT_ENTITY_TABLES) as Conten
  * Failure kinds (as migration reports them, one record each) whose loss is data loss:
  * a failed upload or download of one of these fails the move. Includes the training
  * planner's drills and practices - for a coach who uses only Treenit they are all
- * the data there is.
+ * the data there is - and the Aktiivinen aika measurements (086).
  */
 export const CRITICAL_RECORD_KINDS: readonly string[] = [
   'player',
@@ -77,4 +79,5 @@ export const CRITICAL_RECORD_KINDS: readonly string[] = [
   'personnel',
   'drill',
   'trainingSession',
+  'activeTimeRecord',
 ];

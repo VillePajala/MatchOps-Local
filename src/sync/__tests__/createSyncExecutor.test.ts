@@ -144,6 +144,9 @@ describe('createSyncExecutor', () => {
     getTrainingSessions: jest.fn().mockResolvedValue([]),
     saveTrainingSession: jest.fn(async (t: never) => t),
     deleteTrainingSession: jest.fn().mockResolvedValue(true),
+    getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+    saveActiveTimeRecord: jest.fn(async (r: never) => r),
+    deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
     } as jest.Mocked<DataStore>;
 
     executor = createSyncExecutor(mockStore);
@@ -907,6 +910,8 @@ describe('createSyncExecutor', () => {
         deleteDrill: jest.fn().mockResolvedValue(true),
         saveTrainingSession: jest.fn(async (t: unknown) => t),
         deleteTrainingSession: jest.fn().mockResolvedValue(true),
+        saveActiveTimeRecord: jest.fn(async (r: unknown) => r),
+        deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
       };
       exec = createSyncExecutor(mockStore, local as unknown as DataStore, {
         isOperationSuperseded: jest.fn().mockResolvedValue(false),
@@ -947,6 +952,25 @@ describe('createSyncExecutor', () => {
       expect(local.deleteTrainingSession).toHaveBeenCalledWith('ts_1');
       expect(mockStore.saveDrill).not.toHaveBeenCalled();
       expect(mockStore.saveTrainingSession).not.toHaveBeenCalled();
+    });
+
+    it('an active time measurement save is checked on active_time_records (086)', async () => {
+      const record = { id: 'active_1', source: 'clock', startedAt: NOW - 3_600_000, endedAt: NOW, pauses: [], createdAt: 'x', updatedAt: 'x' };
+      await exec(createOperation({ entityType: 'activeTimeRecord', entityId: record.id, timestamp: NOW - 2_000, data: record }));
+      expect(checkSyncWrite).toHaveBeenCalledWith('active_time_records', 'active_1', 2_000);
+      expect(mockStore.saveActiveTimeRecord).toHaveBeenCalledWith(record, { editedAt: '2027-01-15T08:00:00.000Z' });
+    });
+
+    it('a measurement deleted elsewhere is removed here; a delete is sent without a check', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const record = { id: 'active_1', source: 'clock', startedAt: NOW - 60_000, endedAt: NOW, pauses: [], createdAt: 'x', updatedAt: 'x' };
+      await exec(createOperation({ entityType: 'activeTimeRecord', entityId: 'active_1', data: record }));
+      expect(local.deleteActiveTimeRecord).toHaveBeenCalledWith('active_1');
+      expect(mockStore.saveActiveTimeRecord).not.toHaveBeenCalled();
+      checkSyncWrite.mockClear();
+      await exec(createOperation({ entityType: 'activeTimeRecord', entityId: 'active_1', operation: 'delete', data: null }));
+      expect(checkSyncWrite).not.toHaveBeenCalled();
+      expect(mockStore.deleteActiveTimeRecord).toHaveBeenCalledWith('active_1');
     });
 
     it('deletes are sent without a check', async () => {

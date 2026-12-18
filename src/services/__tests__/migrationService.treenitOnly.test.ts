@@ -290,3 +290,59 @@ describe('migrateLocalToCloud - a Treenit-only coach (r31)', () => {
     expect(await decidePreSignInOffer(USER_ID)).toBe('none');
   });
 });
+
+/**
+ * 086: a coach who has used ONLY the Aktiivinen aika clock (no plan, no drills) moves
+ * their measurements to the cloud, end to end on the real stores.
+ * @critical
+ * @integration
+ */
+describe('migrateLocalToCloud - an Aktiivinen aika-only coach (086)', () => {
+  const measurement = {
+    id: 'active_1', source: 'clock' as const,
+    startedAt: Date.parse('2026-12-17T16:00:00Z'), endedAt: Date.parse('2026-12-17T17:14:00Z'),
+    pauses: [{ from: Date.parse('2026-12-17T16:00:00Z'), to: Date.parse('2026-12-17T16:03:00Z') }],
+    plannedMinutes: 75, ageGroup: 'U11', sessionId: 'no-such-session',
+    createdAt: '2026-12-17T17:14:00.000Z', updatedAt: '2026-12-17T17:14:00.000Z',
+  };
+
+  beforeEach(async () => {
+    global.indexedDB = new IDBFactory();
+    cloudTables.clear();
+    const store = new LocalDataStore();
+    await store.initialize();
+    await store.saveActiveTimeRecord(measurement);
+  });
+
+  it('sees the measurement as data to move, uploads it, and a fresh device reads it back', async () => {
+    await expect(hasLocalDataToMigrate()).resolves.toEqual({ hasData: true, checkFailed: false });
+    expect((await getLocalDataSummary()).activeTimeRecords).toBe(1);
+
+    const result = await migrateLocalToCloud(() => {}, 'merge');
+    expect(result.errors).toEqual([]);
+    expect(result.success).toBe(true);
+    expect(result.migrated.activeTimeRecords).toBe(1);
+
+    const cloud = new SupabaseDataStore();
+    await cloud.initialize();
+    const [read] = await cloud.getActiveTimeRecords();
+    expect(read).toEqual(expect.objectContaining({
+      id: 'active_1', startedAt: measurement.startedAt, endedAt: measurement.endedAt,
+      pauses: measurement.pauses, plannedMinutes: 75, ageGroup: 'U11', sessionId: 'no-such-session',
+    }));
+    expect((await getCloudDataSummary()).activeTimeRecords).toBe(1);
+  });
+
+  it('fails the move when a measurement does not reach the cloud', async () => {
+    const save = jest
+      .spyOn(SupabaseDataStore.prototype, 'saveActiveTimeRecord')
+      .mockImplementationOnce(async (r) => r);
+    try {
+      const result = await migrateLocalToCloud(() => {}, 'merge');
+      expect(result.success).toBe(false);
+      expect(result.errors.join(' ')).toMatch(/Active time records: 1 entities failed to upload/);
+    } finally {
+      save.mockRestore();
+    }
+  });
+});

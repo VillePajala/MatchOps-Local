@@ -25,6 +25,8 @@ export interface RunFinish {
 export const isBreakBlock = (block: TrainingBlock | undefined): boolean => !!block && block.type === 'activity' && block.phase === 'break';
 
 const runStart = (timer: PracticeTimer): number => timer.runStartedAt ?? timer.startedAt;
+/** The run's mode carried from block to block (the rasti start question). */
+const modeOf = (timer: PracticeTimer): Pick<PracticeTimer, 'mode'> => (timer.mode ? { mode: timer.mode } : {});
 const withDone = (done: readonly number[] | undefined, index: number): number[] => [...new Set([...(done ?? []), index])].sort((a, b) => a - b);
 
 /** This block's whole length in seconds, "+1 min" included. */
@@ -65,7 +67,7 @@ export function advanceTimer(timer: PracticeTimer, blocks: readonly TrainingBloc
     advanced += 1;
     const done = withDone(t.done, t.blockIndex);
     if (t.blockIndex + 1 >= blocks.length) return { timer: null, finished: { startedAt: runStart(t), endedAt: end, done }, advanced };
-    t = { blockIndex: t.blockIndex + 1, startedAt: end, runStartedAt: runStart(t), done };
+    t = { blockIndex: t.blockIndex + 1, startedAt: end, runStartedAt: runStart(t), done, ...modeOf(t) };
   }
   return { timer: t, finished: null, advanced };
 }
@@ -74,14 +76,14 @@ export function advanceTimer(timer: PracticeTimer, blocks: readonly TrainingBloc
 export function skipToNext(timer: PracticeTimer, blocks: readonly TrainingBlock[], now: number): AdvanceResult {
   const done = withDone(timer.done, timer.blockIndex);
   if (timer.blockIndex + 1 >= blocks.length) return { timer: null, finished: { startedAt: runStart(timer), endedAt: now, done }, advanced: 1 };
-  return { timer: { blockIndex: timer.blockIndex + 1, startedAt: now, runStartedAt: runStart(timer), done }, finished: null, advanced: 1 };
+  return { timer: { blockIndex: timer.blockIndex + 1, startedAt: now, runStartedAt: runStart(timer), done, ...modeOf(timer) }, finished: null, advanced: 1 };
 }
 
 /** "⏮": back to the previous block, from its start (it is no longer done). Null on the first block. */
 export function backToPrevious(timer: PracticeTimer, now: number): PracticeTimer | null {
   if (timer.blockIndex <= 0) return null;
   const index = timer.blockIndex - 1;
-  return { blockIndex: index, startedAt: now, runStartedAt: runStart(timer), done: (timer.done ?? []).filter((i) => i < index) };
+  return { blockIndex: index, startedAt: now, runStartedAt: runStart(timer), done: (timer.done ?? []).filter((i) => i < index), ...modeOf(timer) };
 }
 
 /** "+1 min": this block runs a minute longer (the plan is not changed). */
@@ -230,6 +232,7 @@ function parseTimer(value: unknown): PracticeTimer | null {
     ...(typeof parsed.runStartedAt === 'number' ? { runStartedAt: parsed.runStartedAt } : {}),
     ...(typeof parsed.extraSeconds === 'number' && parsed.extraSeconds > 0 ? { extraSeconds: parsed.extraSeconds } : {}),
     ...(Array.isArray(parsed.done) ? { done: parsed.done.filter((n): n is number => Number.isInteger(n)) } : {}),
+    ...(parsed.mode === 'rasti' || parsed.mode === 'flow' ? { mode: parsed.mode } : {}),
   };
 }
 

@@ -293,6 +293,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
       // count: 2 picks the plural label ("Harjoitteet"): the step names a kind, not a number.
       drills: t('migration.summary.drills', { count: 2, defaultValue: 'Drills' }),
       trainingsessions: t('migration.summary.trainingSessions', { count: 2, defaultValue: 'Practice sessions' }),
+      activetimerecords: t('migration.summary.activeTimeRecords', { count: 2, defaultValue: 'Active-time measurements' }),
     };
     const translate = (name: string) => translationMap[name.replace(/\s+/g, '').toLowerCase()] || name;
     // Handle "games (3/78)" format — extract base name and preserve count suffix
@@ -332,6 +333,11 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
         key: 'trainingSessions',
         label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }),
         count: counts.trainingSessions ?? 0,
+      },
+      {
+        key: 'activeTimeRecords',
+        label: t('migration.summary.activeTimeRecords', 'Active-time measurements', { count: counts.activeTimeRecords ?? 0 }),
+        count: counts.activeTimeRecords ?? 0,
       },
       {
         key: 'playtimePlans',

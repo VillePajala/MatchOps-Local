@@ -31,6 +31,8 @@ export interface BackupRestoreResult {
     drillsImported: number;
     /** Training sessions restored (Treenit, backup schema 2). */
     trainingSessionsImported: number;
+    /** Aktiivinen aika measurements restored (backup schema 3); absent in older results. */
+    activeTimeRecordsImported?: number;
   };
   mappingReport?: {
     totalGames: number;
@@ -145,6 +147,14 @@ const BackupRestoreResultsModal: React.FC<BackupRestoreResultsModalProps> = ({
                 <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.trainingSessionsImported ?? 0}</div>
                 <div className="text-sm text-ink-3">{t('backupRestore.trainingSessionsImported', { count: statistics.trainingSessionsImported ?? 0, defaultValue_one: 'Practice', defaultValue_other: 'Practices' })}</div>
               </div>
+
+              {/* Aktiivinen aika (086): only when the file had measurements; a full row keeps the grid even. */}
+              {(statistics.activeTimeRecordsImported ?? 0) > 0 && (
+                <div className="col-span-2 rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" data-testid="restore-stat-active-time">
+                  <div className="s1-numeral font-display text-3xl font-bold italic">{statistics.activeTimeRecordsImported}</div>
+                  <div className="text-sm text-ink-3">{t('backupRestore.activeTimeRecordsImported', { count: statistics.activeTimeRecordsImported, defaultValue_one: 'Active-time measurement', defaultValue_other: 'Active-time measurements' })}</div>
+                </div>
+              )}
             </div>
           </div>
 

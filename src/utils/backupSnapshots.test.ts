@@ -91,7 +91,7 @@ describe('backupSnapshots (Layer 1 restore points)', () => {
 
     expect(meta).not.toBeNull();
     expect(meta!.reason).toBe('manual');
-    expect(meta!.summary).toEqual({ games: 2, players: 3, seasons: 1, tournaments: 0, drills: 0, trainingSessions: 0 });
+    expect(meta!.summary).toEqual({ games: 2, players: 3, seasons: 1, tournaments: 0, drills: 0, trainingSessions: 0, activeTimeRecords: 0 });
 
     const list = await listSnapshots('user1');
     expect(list).toHaveLength(1);

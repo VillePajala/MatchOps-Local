@@ -194,6 +194,7 @@ function createMockLocalStore() {
     getAllGameThemes: jest.fn().mockResolvedValue({}),
     getDrills: jest.fn().mockResolvedValue([]),
     getTrainingSessions: jest.fn().mockResolvedValue([]),
+    getActiveTimeRecords: jest.fn().mockResolvedValue([]),
     getSettings: jest.fn().mockResolvedValue({ language: 'en' }),
     close: jest.fn().mockResolvedValue(undefined),
   };
@@ -218,10 +219,12 @@ function createMockCloudStore() {
     saveSettings: jest.fn().mockResolvedValue(undefined),
     saveDrill: jest.fn(async (d: unknown) => d),
     saveTrainingSession: jest.fn(async (t: unknown) => t),
+    saveActiveTimeRecord: jest.fn(async (r: unknown) => r),
     getDrills: jest.fn().mockResolvedValue([]),
     getTrainingSessions: jest.fn().mockResolvedValue([]),
+    getActiveTimeRecords: jest.fn().mockResolvedValue([]),
     // The read-back after the upload: what the cloud holds = what it had + what was saved.
-    getTrainingEntityIds: jest.fn(async (): Promise<{ drills: Set<string>; trainingSessions: Set<string> }> => {
+    getTrainingEntityIds: jest.fn(async (): Promise<{ drills: Set<string>; trainingSessions: Set<string>; activeTimeRecords: Set<string> }> => {
       const settledIds = async (mock: jest.Mock): Promise<string[]> => {
         const ids: string[] = [];
         for (let i = 0; i < mock.mock.calls.length; i++) {
@@ -236,9 +239,11 @@ function createMockCloudStore() {
       };
       const cloudDrills: string[] = ((await mockInstance.getDrills()) as Array<{ id: string }>).map((d) => d.id);
       const cloudSessions: string[] = ((await mockInstance.getTrainingSessions()) as Array<{ id: string }>).map((d) => d.id);
+      const cloudActive: string[] = ((await mockInstance.getActiveTimeRecords()) as Array<{ id: string }>).map((d) => d.id);
       return {
         drills: new Set([...cloudDrills, ...(await settledIds(mockInstance.saveDrill))]),
         trainingSessions: new Set([...cloudSessions, ...(await settledIds(mockInstance.saveTrainingSession))]),
+        activeTimeRecords: new Set([...cloudActive, ...(await settledIds(mockInstance.saveActiveTimeRecord))]),
       };
     }),
     // First read = the pre-upload check of what the cloud already has (a fresh account:
