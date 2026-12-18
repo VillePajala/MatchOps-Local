@@ -1048,14 +1048,15 @@ export function HomeSeasonHero({ vuosi, recent, onOpen, t }: {
  * Seura tab: the club card (owner's pick "A · Seurakortti", 2026-11-19; r29 O14 = V2,
  * 2026-12-17): the club's name and season, three clearly tappable tiles (icon, number,
  * label, chevron) that open the players / teams / personnel managers, and the season's
- * record for the WHOLE club - "10 peliä · 1 V · 3 T · 6 H": every team, the current club
+ * record for the WHOLE club - a thin bar split green / grey / red by result and the record in
+ * words, "12 peliä · 2 voittoa · 8 tasapeliä · 2 tappiota" (r33 T11): every team, the current club
  * season, friendlies out (the summary built with teamFilter 'all', never the Pelit /
  * Tilastot team choice). The record opens Tilastot. No top scorer: Home is about teams,
  * not individuals (owner, 2026-11-21).
  *
  * Counts show a dash until the enriched summary has loaded, so a still-loading 0 never
- * reads as "you have none". The record only appears once the season has a played game: a
- * 0-0-0 line says nothing.
+ * reads as "you have none". The record only appears once the season has a played game; before
+ * that a quiet "Ei pelejä tällä kaudella".
  */
 export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPersonnel, onRecord, t }: {
   /** The shared club name from the team names, or the neutral "Seura". */
@@ -1096,12 +1097,6 @@ export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPerso
       <span className="max-w-full text-[13px] font-semibold leading-tight text-ink-2 [hyphens:manual] [overflow-wrap:anywhere]">{label}</span>
     </button>
   );
-  const recordChip = (n: number, short: string, tone: string, testId: string) => (
-    <span className="inline-flex h-7 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[14px] font-semibold text-ink-2" data-testid={testId}>
-      <span className={`font-display text-[16px] font-extrabold italic tabular-nums ${tone}`}>{n}</span>
-      {short}
-    </span>
-  );
   const recordAria = vuosi
     ? t('startScreen.clubRecordAria', '{{label}}: {{games}}, {{wins}}, {{draws}}, {{losses}}', {
         label: t('startScreen.clubRecordLabel', 'Season record · all teams'),
@@ -1111,16 +1106,31 @@ export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPerso
         losses: t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: vuosi.losses }),
       })
     : '';
+  // r33 T11 (owner option B): a thin bar split by result in proportion, then the record in words.
+  const recordParts = vuosi
+    ? [
+        { n: vuosi.wins, tone: 'bg-win', testId: 'club-record-bar-wins' },
+        { n: vuosi.ties, tone: 'bg-draw/55', testId: 'club-record-bar-draws' },
+        { n: vuosi.losses, tone: 'bg-loss', testId: 'club-record-bar-losses' },
+      ].filter((x) => x.n > 0)
+    : [];
   const recordBody = vuosi && (
     <>
       <span className="block text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-3" aria-hidden="true">
         {t('startScreen.clubRecordLabel', 'Season record · all teams')}
       </span>
-      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5" aria-hidden="true">
-        <span className="mr-0.5 text-[15px] font-medium text-ink-2">{t('startScreen.clubRecordGames', '{{count}} games', { count: vuosi.gamesPlayed })}</span>
-        {recordChip(vuosi.wins, t('startScreen.clubRecordWin', 'W'), 'text-win', 'club-record-wins')}
-        {recordChip(vuosi.ties, t('startScreen.clubRecordDraw', 'D'), 'text-draw', 'club-record-draws')}
-        {recordChip(vuosi.losses, t('startScreen.clubRecordLoss', 'L'), 'text-loss', 'club-record-losses')}
+      <span className="mt-2 flex h-1.5 w-full gap-[2px] overflow-hidden rounded-full" aria-hidden="true" data-testid="club-record-bar">
+        {recordParts.map((x) => (
+          <span key={x.testId} className={`h-full ${x.tone}`} style={{ flexGrow: x.n, flexBasis: 0 }} data-testid={x.testId} data-n={x.n} />
+        ))}
+      </span>
+      <span className="mt-2 block text-[15px] font-medium leading-snug text-ink-2" aria-hidden="true" data-testid="club-record-text">
+        {[
+          t('startScreen.clubRecordGames', '{{count}} games', { count: vuosi.gamesPlayed }),
+          t('seasonTournamentModal.recordWins', '{{count}} wins', { count: vuosi.wins }),
+          t('seasonTournamentModal.recordDraws', '{{count}} draws', { count: vuosi.ties }),
+          t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: vuosi.losses }),
+        ].join(' · ')}
       </span>
     </>
   );
@@ -1137,6 +1147,11 @@ export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPerso
         {tile(counts?.teams, t('startScreen.rowTeams', 'Teams'), HiOutlineUserGroup, onTeams, 'club-count-teams')}
         {tile(counts?.personnel, t('startScreen.rowPersonnel', 'Personnel'), HiOutlineIdentification, onPersonnel, 'club-count-personnel')}
       </div>
+      {vuosi && !showRecord && (
+        <p className="mt-4 border-t border-hairline pt-3 text-[14px] text-ink-3" data-testid="club-card-no-games">
+          {t('startScreen.clubRecordNone', 'No games this season')}
+        </p>
+      )}
       {showRecord && (
         <div className="mt-4 border-t border-hairline pt-3">
           {onRecord ? (

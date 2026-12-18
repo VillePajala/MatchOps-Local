@@ -193,6 +193,19 @@ export function TextParagraphs({ text, className = '', testId }: { text?: string
 }
 
 /**
+ * "+ Helpota", "+ Vaikeuta", "+ Tekninen sisältö", "+ Taktinen sisältö" (r33 T2): one pill each that
+ * opens its field. One component, so the four look the same; a row wraps on a narrow screen.
+ */
+function AddFieldButton({ label, onClick, testId }: { label: string; onClick: () => void; testId: string }) {
+  return (
+    <button type="button" onClick={onClick} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid={testId}>
+      <HiPlus className="h-5 w-5" aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
+/**
  * "Helpota" / "Vaikeuta" (#31): how to make the harjoite easier or harder, shown
  * where the drill is read (drill views, the Practice Card). Nothing when both
  * are empty. `compact`: one "Helpota: ..." line each, for the card's list.
@@ -852,23 +865,19 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
             ) : null,
           )}
           {extraLists.some((l) => !listsOpen[l.kind]) && (
-            <div className="mt-2 flex flex-wrap gap-x-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               {extraLists
                 .filter((l) => !listsOpen[l.kind])
                 .map((l) => (
-                  <button
+                  <AddFieldButton
                     key={l.kind}
-                    type="button"
+                    label={pointListLabel(t, l.kind)}
+                    testId={`drill-${l.kind}-add`}
                     onClick={() => {
                       setListsOpen((o) => ({ ...o, [l.kind]: true }));
                       requestAnimationFrame(() => document.getElementById(`drill-${l.kind}-points`)?.focus());
                     }}
-                    className={`${linkStyle} inline-flex min-h-11 items-center gap-1.5 px-1 text-[14px]`}
-                    data-testid={`drill-${l.kind}-add`}
-                  >
-                    <HiPlus className="h-4 w-4" aria-hidden="true" />
-                    {pointListLabel(t, l.kind)}
-                  </button>
+                  />
                 ))}
             </div>
           )}
@@ -984,20 +993,16 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
               {adaptFields
                 .filter((f) => !adaptOpen[f.key])
                 .map((f) => (
-                  <button
+                  <AddFieldButton
                     key={f.key}
-                    type="button"
+                    label={f.label}
+                    testId={`drill-${f.key}-add`}
                     onClick={() => {
                       setAdaptOpen((o) => ({ ...o, [f.key]: true }));
                       // Focus the field once it is there.
                       requestAnimationFrame(() => document.getElementById(`drill-${f.key}`)?.focus());
                     }}
-                    className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`}
-                    data-testid={`drill-${f.key}-add`}
-                  >
-                    <HiPlus className="h-5 w-5" aria-hidden="true" />
-                    {f.label}
-                  </button>
+                  />
                 ))}
             </div>
           )}

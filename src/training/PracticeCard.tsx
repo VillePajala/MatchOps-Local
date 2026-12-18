@@ -123,6 +123,11 @@ export interface PracticeCardProps {
   /** Opens the session editor. Absent in the basic layout (light version: no session builder). */
   onEdit?: () => void;
   onClose: () => void;
+  /**
+   * Delete the practice (r33 T4: the held practice's ⋯ menu; the planned one deletes in the editor).
+   * Resolves false when it failed.
+   */
+  onDelete?: (id: string) => Promise<boolean>;
   /** False while another surface (the session editor) is on top. */
   active?: boolean;
 }
@@ -274,7 +279,7 @@ const TIMER_ICON_BTN =
 export const attendanceLabel = (t: T, status: CardAttendance): string =>
   status === 'present' ? t('training.card.status.present', 'Present') : t('training.card.status.absent', 'Absent');
 
-export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
+export default function PracticeCard({ session, onChange, onEdit, onClose, onDelete, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<
     { kind: 'drill'; title: string; item: DrillCopy; big?: boolean } | { kind: 'attendance' } | { kind: 'share' } | null
@@ -614,7 +619,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     ? (() => {
         const from = drillOrdinal(session.blocks, firstSection.first)?.n ?? firstSection.first + 1;
         const to = drillOrdinal(session.blocks, firstSection.last)?.n ?? firstSection.last + 1;
-        return t('training.rasti.asRastitHint', 'Drills {{from}}–{{to}} at the same time, {{n}} × {{min}} min. One timer signals the changes. The other drills with the whole group.', {
+        return t('training.rasti.asRastitHint', 'Drills {{from}}–{{to}} at the same time, {{n}} × {{min}} min. One timer signals the changes. The other drills with the whole team.', {
           from,
           to,
           n: firstSection.last - firstSection.first + 1,
@@ -784,6 +789,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           here={hereSummary}
           onShare={() => setView({ kind: 'share' })}
           onReopen={() => save({ ...session, status: 'planned' })}
+          onDelete={onDelete ? () => onDelete(session.id) : undefined}
           onClose={() => void requestClose()}
           covered={covered}
         />

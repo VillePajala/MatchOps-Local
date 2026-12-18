@@ -28,6 +28,7 @@ import type { AppState } from '@/types';
 import { TestFixtures } from '../../../tests/fixtures';
 
 // Mock the data stores
+import * as Sentry from '@sentry/nextjs';
 jest.mock('@/datastore/LocalDataStore');
 // Playbook game themes are pulled only for accounts flagged on this device.
 let mockPlaybookCached = false;
@@ -247,6 +248,8 @@ describe('reverseMigrationService', () => {
       getTrainingSessions: jest.fn().mockResolvedValue([]),
       getTrainingEntityIds: jest.fn().mockResolvedValue({ drills: new Set(), trainingSessions: new Set(), activeTimeRecords: new Set() }),
       getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+      // No deletion record unless a test says so: 'apply' = keep.
+      checkSyncWrite: jest.fn().mockResolvedValue({ verdict: 'apply', editedAt: '2026-12-18T10:00:00.000Z' }),
       getSettings: jest.fn().mockResolvedValue(null),
       getCachedGameVersion: jest.fn().mockReturnValue(undefined),
       clearAllUserData: jest.fn().mockResolvedValue(undefined),
@@ -1302,6 +1305,74 @@ describe('reverseMigrationService', () => {
         expect(mockLocalDataStore.deleteTrainingSession).not.toHaveBeenCalled();
       });
 
+
+      /**
+       * r33 T15 (Sentry MATCHOPS-D): the cloud has no drills at all. An empty listing proves
+       * nothing, so each local drill is checked with sync_write_check: only one the server has a
+       * deletion record for goes; the rest stay. Reported once per account, type and device.
+       * @critical
+       */
+      describe('the cloud has none of a type', () => {
+        beforeEach(() => {
+          (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+            drills: new Set(), trainingSessions: new Set(['ts_1', 'ts_2']), activeTimeRecords: new Set(),
+          });
+        });
+
+        it('removes only the drills the server confirms deleted; keeps the rest for next time', async () => {
+          (mockSupabaseDataStore.checkSyncWrite as jest.Mock).mockImplementation(async (_t: string, id: string) => ({
+            verdict: id === 'd1' ? 'deleted' : 'apply',
+            editedAt: '2026-12-18T10:00:00.000Z',
+          }));
+          await hydrateLocalFromCloudWithRetry('test-user-id');
+          expect(mockSupabaseDataStore.checkSyncWrite).toHaveBeenCalledWith('drills', 'd1', expect.any(Number));
+          expect(mockSupabaseDataStore.checkSyncWrite).toHaveBeenCalledWith('drills', 'd2', expect.any(Number));
+          // The edit age is the drill's own (an old drill: a large age, not 0).
+          expect((mockSupabaseDataStore.checkSyncWrite as jest.Mock).mock.calls[0][2]).toBeGreaterThan(60_000);
+          expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledTimes(1);
+          expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledWith('d1');
+          expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).drills).toEqual(['d2']);
+        });
+
+        it('a failed or missing check keeps every drill (an empty answer never wipes local data)', async () => {
+          (mockSupabaseDataStore.checkSyncWrite as jest.Mock)
+            .mockRejectedValueOnce(new Error('Failed to fetch'))
+            .mockResolvedValueOnce(null);
+          await hydrateLocalFromCloudWithRetry('test-user-id');
+          expect(mockLocalDataStore.deleteDrill).not.toHaveBeenCalled();
+          expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).drills).toEqual(['d1', 'd2']);
+        });
+
+        it('a confirmed drill with a change waiting to be sent still stays', async () => {
+          (mockSupabaseDataStore.checkSyncWrite as jest.Mock).mockResolvedValue({ verdict: 'deleted', editedAt: '2026-12-18T10:00:00.000Z' });
+          mockQueuedOps.push({ entityType: 'drill', entityId: 'd2' });
+          await hydrateLocalFromCloudWithRetry('test-user-id');
+          expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledTimes(1);
+          expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledWith('d1');
+        });
+
+        it('reports the kept drills once per account, type and device, not every launch', async () => {
+          const capture = Sentry.captureMessage as jest.Mock;
+          capture.mockClear();
+          await hydrateLocalFromCloudWithRetry('test-user-id');
+          seenBefore({ drills: ['d1', 'd2'], trainingSessions: ['ts_1', 'ts_2'] });
+          await hydrateLocalFromCloudWithRetry('test-user-id');
+          const reports = capture.mock.calls.filter(([m]) => m === 'Hydration deletion pass skipped: cloud type empty');
+          expect(reports).toHaveLength(1);
+          expect(reports[0][1].extra).toMatchObject({ type: 'drills', keptCount: 2, confirmedDeleted: 0 });
+          expect(JSON.parse(mockUserStore.matchops_cloud_empty_reported)).toEqual(['drills']);
+        });
+
+        it('games have no server check: an empty games listing still keeps every game', async () => {
+          (mockSupabaseDataStore.getAllEntityIds as jest.Mock).mockResolvedValue({
+            players: new Set(['player-1', 'player-2']), teams: new Set(['team-1']), seasons: new Set(['season-1']),
+            tournaments: new Set(['tournament-1']), personnel: new Set(['personnel-1']), games: new Set(), playerAdjustments: new Set(['adj-1']),
+          });
+          await hydrateLocalFromCloudWithRetry('test-user-id');
+          expect(mockLocalDataStore.deleteGame).not.toHaveBeenCalled();
+          expect(mockSupabaseDataStore.checkSyncWrite).not.toHaveBeenCalledWith('games', expect.anything(), expect.anything());
+        });
+      });
 
       it('a failed training listing skips only training; the other types still run', async () => {
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockRejectedValue(new Error('Failed to fetch'));

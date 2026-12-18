@@ -1,17 +1,19 @@
 {
-  "version": "ce0a9f0bc",
+  "version": "dcad54455",
   "date": "2026-12-17",
   "notes": {
     "en": [
       "Training: plan your practices in the same app as your games, on their own tab. Practices and games share one calendar.",
       "Drills: draw your own drill with pictures, or start from a ready-made drill and make it yours.",
       "On the pitch: the practice's schedule, pictures and clock on your phone, also offline. Share a practice as a PDF or images.",
+      "Stations and active time: set up drills as stations the groups rotate through, and measure how much of the practice was active.",
       "Futsal: the match view's centre circle is now the right size, and the substitution zones are only on the benches' side."
     ],
     "fi": [
       "Treenit: suunnittele treenit samassa sovelluksessa kuin pelit, omalla välilehdellään. Treenit ja pelit näkyvät samassa kalenterissa.",
       "Harjoitteet: piirrä oma harjoite kuvineen tai ota valmis harjoite pohjaksi ja muokkaa sitä.",
       "Kentällä: treenin aikataulu, kuvat ja kello puhelimessa myös ilman nettiä. Treenin voi jakaa PDF:nä tai kuvina.",
+      "Rastit ja aktiivinen aika: tee harjoitteista rastit, joita ryhmät kiertävät, ja mittaa, kuinka suuri osa treenistä oli aktiivista.",
       "Futsal: ottelunäkymän keskiympyrä on nyt oikean kokoinen, ja vaihtoalueet ovat vain vaihtopenkkien puolella."
     ]
   },
@@ -27,12 +29,14 @@
           "Training: plan your practices in the same app as your games, on their own tab. Practices and games share one calendar.",
           "Drills: draw your own drill with pictures, or start from a ready-made drill and make it yours.",
           "On the pitch: the practice's schedule, pictures and clock on your phone, also offline. Share a practice as a PDF or images.",
+          "Stations and active time: set up drills as stations the groups rotate through, and measure how much of the practice was active.",
           "Futsal: the match view's centre circle is now the right size, and the substitution zones are only on the benches' side."
         ],
         "fi": [
           "Treenit: suunnittele treenit samassa sovelluksessa kuin pelit, omalla välilehdellään. Treenit ja pelit näkyvät samassa kalenterissa.",
           "Harjoitteet: piirrä oma harjoite kuvineen tai ota valmis harjoite pohjaksi ja muokkaa sitä.",
           "Kentällä: treenin aikataulu, kuvat ja kello puhelimessa myös ilman nettiä. Treenin voi jakaa PDF:nä tai kuvina.",
+          "Rastit ja aktiivinen aika: tee harjoitteista rastit, joita ryhmät kiertävät, ja mittaa, kuinka suuri osa treenistä oli aktiivista.",
           "Futsal: ottelunäkymän keskiympyrä on nyt oikean kokoinen, ja vaihtoalueet ovat vain vaihtopenkkien puolella."
         ]
       }
