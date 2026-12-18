@@ -421,30 +421,33 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-display text-[22px] font-extrabold leading-tight text-ink" data-testid="seam-length-line">
               <span className="text-[17px] font-bold text-ink-2">{what}</span>{' '}
-              {lengthChanged && p?.kind !== 'added' && (
-                <>
-                  <span className="tabular-nums text-ink-3">
-                    {durationText(len.base)} <span aria-hidden="true">→</span>
-                  </span>{' '}
-                </>
-              )}
-              {typing === 'length' ? (
-                typeField(selSeam, lengthLabel, 'length', true)
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTyped(durationText(len.now));
-                    setTyping('length');
-                    setHint(null);
-                  }}
-                  className="rounded-[8px] px-1 tabular-nums text-amber-300 underline decoration-dotted underline-offset-4"
-                  aria-label={lengthLabel}
-                  data-testid="seam-length"
-                >
-                  {durationText(len.now)}
-                </button>
-              )}
+              {/* "4:10 → 1:40" stays on one line; only the label may wrap above it (130 % text, 360 px). */}
+              <span className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+                {lengthChanged && p?.kind !== 'added' && (
+                  <>
+                    <span className="tabular-nums text-ink-3">
+                      {durationText(len.base)} <span aria-hidden="true">→</span>
+                    </span>{' '}
+                  </>
+                )}
+                {typing === 'length' ? (
+                  typeField(selSeam, lengthLabel, 'length', true)
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTyped(durationText(len.now));
+                      setTyping('length');
+                      setHint(null);
+                    }}
+                    className="rounded-[8px] px-1 tabular-nums text-amber-300 underline decoration-dotted underline-offset-4"
+                    aria-label={lengthLabel}
+                    data-testid="seam-length"
+                  >
+                    {durationText(len.now)}
+                  </button>
+                )}
+              </span>
             </span>
             {lengthChanged && (
               <span className="text-[14px] font-semibold tabular-nums text-amber-300" data-testid="seam-change">
