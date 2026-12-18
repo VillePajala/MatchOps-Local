@@ -1,0 +1,108 @@
+# TEMPLATE: copy to .github/workflows/support-triage.yml in the PRIVATE ops repo.
+# It must never run in the public MatchOps repo (it is not in .github/workflows
+# there, and the job below refuses to run in any public repo).
+#
+# Daily support-mail triage: new mail in the private EU R2 bucket -> one agent
+# classifies and drafts replies -> one private issue per day (+ one per urgent
+# item) assigned to the owner. Nothing is ever sent to a sender.
+# Setup, secrets and the rules: infra/support-inbox/README.md in MatchOps-Local.
+#
+# Expected layout in the ops repo:
+#   .github/workflows/support-triage.yml   (this file)
+#   triage/                                (copy of infra/support-inbox/triage/,
+#                                           plus suomen-kielen-opas.md)
+
+name: Support triage
+
+on:
+  schedule:
+    # 05:30 UTC = 07:30 Helsinki in winter, 08:30 in summer.
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: support-triage
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    # Hard stop: support mail must never be processed in a public repository.
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Credentials are set per step, never at job level: the agent step must not
+    # inherit the R2 keys or the issue-writing token in its environment.
+    env:
+      TRIAGE_WORK: ${{ github.workspace }}/.triage-work
+      TRIAGE_OWNER: ${{ github.repository_owner }}
+      # Recipients whose mail the agent may read. Add hello@/support@ ONLY after
+      # the privacy-policy text naming Anthropic is approved and live.
+      TRIAGE_RECIPIENTS: ${{ vars.TRIAGE_RECIPIENTS || 'inbox-test@match-ops.com' }}
+      MAIL_BUCKET: matchops-mail
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the MIME parser (pinned, no install scripts)
+        run: npm ci --ignore-scripts --prefix triage
+
+      - name: Self-test
+        run: node --test triage/test/triage.test.mjs
+
+      - name: Labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create support-triage --color 0E8A16 --description "Daily support-mail triage" --force
+          gh label create support-urgent --color B60205 --description "Urgent support mail (GDPR, data loss, legal, payment)" --force
+
+      - name: Fetch new mail from R2
+        id: fetch
+        env:
+          R2_ENDPOINT: ${{ secrets.MAIL_R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.MAIL_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MAIL_R2_SECRET_ACCESS_KEY }}
+        run: node triage/triage.mjs fetch
+
+      - name: Parse and build the prompt
+        id: prep
+        if: steps.fetch.outputs.count != '0'
+        run: node triage/triage.mjs prepare
+
+      - name: Classify and draft (agent, read-only)
+        id: agent
+        if: steps.fetch.outputs.count != '0' && steps.prep.outputs.count != '0'
+        continue-on-error: true
+        timeout-minutes: 20
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prep.outputs.prompt }}
+          claude_args: ${{ steps.prep.outputs.args }}
+
+      # Runs when the agent failed too (then it exits 1 and keeps the cursor);
+      # not after a failed prepare, which has nothing to file.
+      - name: File issues, advance the cursor
+        if: always() && steps.fetch.outcome == 'success' && steps.prep.outcome != 'failure'
+        env:
+          TRIAGE_OUTPUT: ${{ steps.agent.outputs.structured_output }}
+          GH_TOKEN: ${{ github.token }}
+          R2_ENDPOINT: ${{ secrets.MAIL_R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.MAIL_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MAIL_R2_SECRET_ACCESS_KEY }}
+        run: node triage/triage.mjs file
+
+      - name: Remove the work dir
+        if: always()
+        run: rm -rf "$TRIAGE_WORK"
