@@ -793,16 +793,17 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         footer={
           selecting ? (
             // r35 rule 3: the rasti selection's own bar replaces Save while the mode is on.
-            // T27 (owner, 360 px): one line always - a narrower Peruuta, and the label truncates before the count wraps.
+            // T27 (owner, 360 px): one line always. 16 px and tighter padding keep the full label at 360 px; on anything
+            // narrower the label truncates and the count never wraps.
             <div className={`${modalStickyBarStyle} flex items-center gap-2`} data-testid="rasti-select-bar">
-              <button type="button" onClick={endSelecting} className={`${secondaryButtonStyle} min-h-14 flex-shrink-0 px-4`} data-testid="rasti-select-cancel">
+              <button type="button" onClick={endSelecting} className={`${secondaryButtonStyle} min-h-14 flex-shrink-0 px-3.5`} data-testid="rasti-select-cancel">
                 {t('common.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
                 onClick={markPicked}
                 disabled={pickedCount < TRAINING_LIMITS.STATIONS_MIN}
-                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 flex-nowrap gap-1 px-3 font-display text-[18px]! font-bold whitespace-nowrap`}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 flex-nowrap gap-1 px-2.5 font-display text-[16px]! font-bold whitespace-nowrap`}
                 aria-label={`${t('training.rasti.mark', 'Mark as stations')} (${pickedCount})`}
                 data-testid="rasti-select-mark"
               >
