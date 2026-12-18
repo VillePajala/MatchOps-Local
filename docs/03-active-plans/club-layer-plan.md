@@ -1082,7 +1082,8 @@ pilot.
 - **When it runs:** on demand, `npm run e2e:scenarios:staging`, by the owner or Claude when asked,
   **before merging any PR that touches club / training migrations, RPCs, RLS or sync**, after the
   migration is on staging and the smoke script is green. Not in normal CI: it needs the
-  Management API token and writes to staging. The existing `[e2e]` CI job stays as it is.
+  Management API token and writes to staging. There is no E2E job in CI (the old `[e2e]`
+  job in test-guards.yml never fired and was removed 2026-12-18); Playwright suites run on demand.
 
 **Requirement (3): automatic backup before a one-way history move (owner decision 2026-12-05).**
 - **Where and how long:** a **server-side snapshot** of exactly the rows the move re-owns, kept for

@@ -165,7 +165,7 @@ export default {
 
 #### CI/CD Pipeline Optimization
 ```yaml
-# .github/workflows/test-guards.yml
+# Example caching steps for a CI workflow (ci.yml uses setup-node's `cache: 'npm'`)
 - name: Cache dependencies
   uses: actions/cache@v3
   with:

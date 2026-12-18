@@ -11,7 +11,6 @@
 [![Next.js](https://img.shields.io/badge/Next.js-16-black.svg)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-blue.svg)](https://reactjs.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Cloud_Backend-3ECF8E.svg)](https://supabase.com/)
-[![Tests](https://img.shields.io/badge/tests-6615+-green.svg)](#testing)
 [![PWA](https://img.shields.io/badge/PWA-Enabled-5a0fc8.svg)](https://web.dev/progressive-web-apps/)
 [![Privacy](https://img.shields.io/badge/Privacy-No_Tracking-green.svg)](#)
 
@@ -195,8 +194,8 @@ Local mode requires no environment variables at all.
 | `npm test` | Run all Jest tests |
 | `npm run test:unit` | Unit tests only (`src/`) |
 | `npm run test:integration` | Integration tests (`tests/integration/`) |
-| `npm run test:critical` | Core workflow tests (CI gate) |
-| `npm run test:smoke` | Component smoke tests (CI gate) |
+| `npm run test:critical` | Core workflow tests (also part of `npm test` and CI) |
+| `npm run test:smoke` | Component smoke tests (also part of `npm test` and CI) |
 | `npm run test:a11y` | Accessibility tests |
 | `npm run test:performance` | Performance benchmarks |
 | `npm run test:ci` | Full CI suite with bail-on-first-failure |
@@ -218,13 +217,10 @@ Test fixtures in `tests/fixtures/` provide deterministic mock data for players, 
 
 GitHub Actions workflows (`.github/workflows/`):
 
-- **test-guards.yml** — runs on PRs: type-check, lint, critical, smoke, a11y, performance, build
-- **ci.yml** — full CI pipeline
-- **full-test-suite.yml** — complete test suite
-- **claude-code-review.yml** — automated review on every PR
+- **ci.yml** — the one workflow that tests the app: lint, type-check, the whole jest suite (4 shards), build, security scan and the report-only visual job, gated by the required check `All CI Checks Passed`. Runs on every PR and once on each push to master. A PR or master push that changes only `docs/**` (except `.ts`/`.tsx`), `site/**` or `*.md` files skips the app jobs, and `All CI Checks Passed` still reports success. A newer push to the same PR cancels the older run
+- **claude-code-review.yml** — automated review on every PR (a newer push cancels the older review)
 - **release-notes-guard.yml** — **blocks any PR to master that changes the app but does not add a new top entry to `release-notes.json`**. A PR whose files are all outside the app (docs, CI, tests, tooling) does not deploy and is exempt; the same list drives Vercel's ignore step (`scripts/vercel-ignore-build.mjs`). An app change a coach cannot see takes an entry with `"internal": true`, which installs without the update banner. No skip label
 - **check-rule-links.yml** — verifies the external rule links still resolve
-- **update-test-badge.yml** — recounts tests on master and updates the badge above
 - **db-backup.yml** — nightly encrypted backup of the production Supabase database
 
 Deployment via Vercel (auto-deploy on push to master).
