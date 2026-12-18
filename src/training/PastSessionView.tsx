@@ -165,13 +165,13 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
           <section className="flex flex-col gap-2 rounded-[18px] s1-list p-4" data-testid="past-note">
             {session.nextNote?.trim() && (
               <>
-                <h3 className={sectionLabelStyle}>{t('training.summary.nextTitle', 'What next?')}</h3>
+                <h3 className={sectionLabelStyle}>{t('training.summary.nextTitle', 'What next time?')}</h3>
                 <p className="whitespace-pre-line text-[16px] leading-snug text-ink">{session.nextNote.trim()}</p>
               </>
             )}
             {run?.rating && (
               <p className="flex items-center gap-2 text-[14px] text-ink-2">
-                {t('training.summary.ratingTitle', 'How did it go?')}
+                {t('training.summary.ratingTitle', 'How did the practice go?')}
                 <span className={`${chipSelectedStyle} pointer-events-none`} data-testid="past-rating">
                   {ratingLabel(t, run.rating)}
                 </span>
@@ -250,7 +250,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
         <ConfirmationModal
           isOpen={reopenAsk}
           title={t('training.past.reopenTitle', 'Mark the practice as not held?')}
-          message={t('training.past.reopenBody', 'It shows as planned again. Its note stays.')}
+          message={t('training.past.reopenBody', 'It shows as planned again. Its note and active-time measurement stay.')}
           confirmLabel={t('training.past.reopenConfirm', 'Mark')}
           cancelLabel={t('common.cancel', 'Cancel')}
           onConfirm={() => {

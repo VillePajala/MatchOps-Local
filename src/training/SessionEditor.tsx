@@ -915,7 +915,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${deleting ? 'text-action' : 'text-ink-2'}`}
                   data-testid="session-delete-mode"
                 >
-                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove')}
+                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove sections')}
                 </button>
               )}
             </div>
