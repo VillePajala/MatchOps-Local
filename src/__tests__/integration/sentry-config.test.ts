@@ -3,6 +3,8 @@
  * These tests verify that our Sentry setup follows best practices
  */
 
+import { isServiceWorkerLoadFailure, resolveSentryEnvironment } from '@/utils/sentryFilters';
+
 describe('Sentry Configuration', () => {
   const originalEnv = process.env;
 
@@ -115,5 +117,58 @@ describe('Sentry Configuration', () => {
         expect(clientConfig).toContain(error);
       });
     });
+
+    /** Sentry triage 2026-12: an iOS "sw.js load failed" was not filtered. */
+    describe('service worker load failures', () => {
+      const SW_MESSAGE = '[PWA] Service Worker registration failed: ';
+
+      it.each([
+        'Rejected',
+        'Script https://app.match-ops.com/sw.js load failed',
+        'Failed to fetch',
+        'NetworkError when attempting to fetch resource.',
+      ])('filters "%s"', (value) => {
+        expect(isServiceWorkerLoadFailure(value, SW_MESSAGE)).toBe(true);
+      });
+
+      it('keeps other registration failures', () => {
+        expect(isServiceWorkerLoadFailure('The operation is insecure.', SW_MESSAGE)).toBe(false);
+      });
+
+      it('keeps load failures that are not from the service worker registration', () => {
+        expect(isServiceWorkerLoadFailure('Load failed', '[Sync] push failed')).toBe(false);
+        expect(isServiceWorkerLoadFailure('Load failed', undefined)).toBe(false);
+      });
+    });
+  });
+
+  /** Sentry triage 2026-12: Vercel preview builds reported as production. */
+  describe('resolveSentryEnvironment', () => {
+    it('uses the Vercel environment when there is one', () => {
+      expect(resolveSentryEnvironment('preview', 'production')).toBe('preview');
+      expect(resolveSentryEnvironment('production', 'production')).toBe('production');
+    });
+
+    it('falls back to NODE_ENV off Vercel (unset or empty)', () => {
+      expect(resolveSentryEnvironment(undefined, 'production')).toBe('production');
+      expect(resolveSentryEnvironment('', 'development')).toBe('development');
+    });
+
+    it('falls back to development when nothing is set', () => {
+      expect(resolveSentryEnvironment('', '')).toBe('development');
+    });
+  });
+
+  describe('Sentry configs use the Vercel environment', () => {
+    it.each(['src/instrumentation-client.ts', 'sentry.server.config.ts', 'sentry.edge.config.ts'])(
+      '%s sets environment via resolveSentryEnvironment',
+      async (file) => {
+        const fs = await import('fs');
+        const path = await import('path');
+        const source = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+        expect(source).toMatch(/environment: resolveSentryEnvironment\(/);
+        expect(source).not.toMatch(/environment: process\.env\.NODE_ENV/);
+      },
+    );
   });
 });

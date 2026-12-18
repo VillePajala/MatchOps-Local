@@ -553,7 +553,7 @@ export default function AuthForm({
                 {t('common.loading', 'Loading...')}
               </span>
             ) : (
-              t('auth.setNewPassword', 'Set New Password')
+              <span>{t('auth.setNewPassword', 'Set New Password')}</span>
             )}
           </button>
         </form>
@@ -622,7 +622,7 @@ export default function AuthForm({
                 {t('auth.otpVerifying', 'Verifying...')}
               </span>
             ) : (
-              t('auth.otpVerify', 'Verify')
+              <span>{t('auth.otpVerify', 'Verify')}</span>
             )}
           </button>
         </form>
@@ -699,7 +699,7 @@ export default function AuthForm({
                 {t('auth.otpVerifying', 'Verifying...')}
               </span>
             ) : (
-              t('auth.otpVerify', 'Verify')
+              <span>{t('auth.otpVerify', 'Verify')}</span>
             )}
           </button>
         </form>
@@ -853,11 +853,14 @@ export default function AuthForm({
               {t('common.loading', 'Loading...')}
             </span>
           ) : (
-            <>
+            // Text in a <span>, not a bare text node: a browser page translator wraps
+            // bare text in its own <font> nodes, and React then crashes removing the
+            // node it rendered (removeChild NotFoundError, Sentry triage 2026-12).
+            <span>
               {mode === 'signIn' && t('auth.signIn', 'Sign In')}
               {mode === 'signUp' && t('auth.createAccount', 'Create a free account')}
               {mode === 'resetPassword' && t('auth.sendResetEmail', 'Send Reset Email')}
-            </>
+            </span>
           )}
         </button>
         {mode === 'signUp' && (

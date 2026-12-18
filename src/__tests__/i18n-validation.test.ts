@@ -840,7 +840,8 @@ describe('Translation File Validation', () => {
       // Player names in statistics: +settingsModal.statsNameStyleLabel / Full / Nickname / Hint. 4813.
       // Samsung Internet force-dark notice: +samsungDarkNotice.title / body / openInChrome / close. 4817.
       // Update prompt back: -updateBanner.updatedTitle/okButton/dismissButton, +title/updateNowButton/updatingButton/laterButton/notReadyHint. 4819.
-      expect(enKeys.length).toBe(4819);
+      // Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode, unsupportedBrowser, full, blocked, slow, corrupted, unavailable). 4827.
+      expect(enKeys.length).toBe(4827);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1111,7 +1112,8 @@ describe('Translation File Validation', () => {
       // Player names in statistics (+4, see EN above). 4813.
       // Samsung Internet force-dark notice (+4, see EN above). 4817.
       // Update prompt back (+2, see EN above). 4819.
-      expect(fiKeys.length).toBe(4819);
+      // Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode, unsupportedBrowser, full, blocked, slow, corrupted, unavailable). 4827.
+      expect(fiKeys.length).toBe(4827);
     });
   });
 });

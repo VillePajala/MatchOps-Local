@@ -221,6 +221,10 @@ const nextConfig: NextConfig = {
   // Expose Git branch to client for preview/production indicators
   env: {
     NEXT_PUBLIC_GIT_BRANCH: process.env.VERCEL_GIT_COMMIT_REF || 'development',
+    // Vercel environment (production / preview / development) for the Sentry
+    // `environment` tag. Passed explicitly so it does not depend on the project's
+    // "expose system environment variables" setting; empty off Vercel.
+    NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || '',
     // The app version shown to coaches (Settings, support email, start screen)
     // and used as the Sentry release. The web app ships on every merge, so a
     // hand-bumped package.json version never moved (it stayed 1.0.0). Derive it
