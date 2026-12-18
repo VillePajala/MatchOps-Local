@@ -318,8 +318,9 @@ const minutesChip = (t: T, minutes: number) => (
 );
 
 /** A round control of the bottom row: 48 px, giving way down to 44 px before Seuraava does (r30). */
-const ROUND_SHAPE = 'flex aspect-square w-12 min-w-[44px] shrink items-center justify-center rounded-full';
-const ROUND_BTN = `${ROUND_SHAPE} border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`;
+/** The run views' round buttons (⏮, ⏹, ⏭): shared with the rasti view (r35 rule 13). */
+export const ROUND_SHAPE = 'flex aspect-square w-12 min-w-[44px] shrink items-center justify-center rounded-full';
+export const ROUND_BTN = `${ROUND_SHAPE} border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`;
 
 export interface PracticeRunProps {
   session: TrainingSession;

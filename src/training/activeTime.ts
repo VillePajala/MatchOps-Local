@@ -37,6 +37,8 @@ export interface ActiveTimeBlockMark {
   /** The block's name and kind when it ran (the plan may change later). */
   name: string;
   kind: ActiveTimeBlockKind;
+  /** A rasti: its set's id, so two sets with the same name stay two summary rows (r35 rule 17). */
+  section?: string;
 }
 
 export const ACTIVE_TIME_BLOCK_KINDS = ['drill', 'rasti', 'break'] as const;
@@ -81,8 +83,14 @@ export const ACTIVE_TIME_LIMITS = {
   LONG_PAUSE_MS: 2 * 60 * 1000,
   /** The stand-alone clock's length choices (minutes). */
   LENGTHS: [45, 60, 75, 90] as readonly number[],
-  /** The rasti change: the clock pauses, and goes on by itself after this. */
+  /**
+   * A rasti change or a set start: the cue ("VAIHTO!" / the new-set cue) shows only when the
+   * change happened less than this ago (a phone that slept catches up silently, r35 rule 14).
+   * The pause itself never ends by itself (Q5, owner 2026-12-18).
+   */
   RASTI_CHANGE_MS: 60 * 1000,
+  /** A rasti pause this long: a short buzz and "Mittaus on yhä tauolla" (Q5). */
+  RASTI_REMIND_MS: 3 * 60 * 1000,
   /** The history's average and the trend: the newest N. */
   HISTORY_N: 6,
 } as const;
@@ -170,8 +178,9 @@ export function activeBlockRows(record: Pick<ActiveTimeRecord, 'blocks' | 'pause
     const to = i + 1 < marks.length ? marks[i + 1].at : record.endedAt;
     if (to <= mark.at) return;
     const paused = pausedBetween(record.pauses, mark.at, to);
-    // The rounds of one rasti section share one row (keyed by its name + kind).
-    const key = mark.kind === 'rasti' ? `rasti:${mark.name}` : `block:${mark.blockIndex}`;
+    // The rounds of one rasti set share one row, keyed by the set's id (r35 rule 17); an older
+    // record without it falls back to the name.
+    const key = mark.kind === 'rasti' ? `rasti:${mark.section ?? mark.name}` : `block:${mark.blockIndex}`;
     let row = byKey.get(key);
     if (!row) {
       row = { blockIndex: mark.blockIndex, name: mark.name, kind: mark.kind, activeMs: 0, pausedMs: 0 };
@@ -228,8 +237,9 @@ export interface LiveActiveTime {
   blocks?: ActiveTimeBlockMark[];
   /**
    * Why the open pause was started by the app, not the coach: a break block
-   * ('break') or a rasti change ('rastiChange'). Such a pause ends by itself
-   * when the break ends / after the change time; a coach's own Tauko never does.
+   * ('break') or a rasti change / set start ('rastiChange'). A break's pause
+   * ends by itself when the break ends; a rasti pause only with "Aloita
+   * kierros N" (Q5); a coach's own Tauko never ends by itself.
    */
   autoPause?: 'break' | 'rastiChange';
 }
@@ -365,7 +375,8 @@ function normalizeBlockMarks(raw: unknown, startedAt: number, endedAt: number): 
     const blockIndex = typeof m.blockIndex === 'number' && Number.isInteger(m.blockIndex) && m.blockIndex >= 0 && m.blockIndex < 100 ? m.blockIndex : undefined;
     const kind = (ACTIVE_TIME_BLOCK_KINDS as readonly string[]).includes(m.kind as string) ? (m.kind as ActiveTimeBlockKind) : undefined;
     if (at === undefined || blockIndex === undefined || !kind || at < startedAt || at > endedAt) continue;
-    out.push({ blockIndex, at, kind, name: text(m.name, ACTIVE_TIME_LIMITS.NAME_MAX) ?? '' });
+    const section = kind === 'rasti' ? text(m.section, 64) : undefined;
+    out.push({ blockIndex, at, kind, name: text(m.name, ACTIVE_TIME_LIMITS.NAME_MAX) ?? '', ...(section ? { section } : {}) });
   }
   return out.sort((a, b) => a.at - b.at);
 }

@@ -555,43 +555,131 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Break removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
   });
 
+  const row = (id: string, minutes: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    type: 'activity' as const,
+    phase: 'main' as const,
+    minutes,
+    drillId: null,
+    title: id,
+    ...extra,
+  });
+  const lastToastAction = () => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action;
+
   /**
-   * Rastit (owner 2026-12-18, Q1): equal-length harjoitteet in a row get "Merkitse rasteiksi"; the
-   * section shows its rotation and "Pura rastit"; a rasti's minutes change them all; "Ei nyt" hides it.
+   * r35 T20 (rules 1-6): "Valitse rasteiksi" - tick 2-6 rows (not a break), "Merkitse rasteiksi (N)" makes
+   * one set at the topmost pick with its minutes; Kumoa puts the plan back. There is no automatic suggestion.
    * @critical
    */
-  it('suggests rastit for equal-length harjoitteet in a row; marks, keeps the minutes equal and unmarks', () => {
-    const blocks = ['Syöttö', 'Kuljetus', 'Maalinteko'].map((title, i) => ({
-      id: `r${i}`,
-      type: 'activity' as const,
-      phase: 'main' as const,
-      minutes: 8,
-      drillId: null,
-      title,
-    }));
+  it('the rasti selection: ticks, the counter, the 6 cap, non-adjacent picks, Kumoa', () => {
+    const blocks = [row('A', 8), row('B', 12), { ...row('Tauko', 5), phase: 'break' as const }, row('C', 15)];
     const { onSave } = renderEditor(blank({ blocks }), false);
-    expect(screen.getByTestId('rasti-suggest')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('rasti-mark'));
     expect(screen.queryByTestId('rasti-suggest')).not.toBeInTheDocument();
-    expect(screen.getByTestId('rasti-section')).toHaveTextContent('Stations · 3 × 8 min');
-    const rows = screen.getAllByTestId('session-block');
-    expect(rows[1]).toHaveTextContent('Station 2');
-    fireEvent.click(within(rows[0]).getByTestId('block-minutes-more'));
-    // One stepper changes every rasti of the section (they rotate on one signal).
-    expect(screen.getByTestId('rasti-section')).toHaveTextContent('Stations · 3 × 13 min');
-    for (const row of screen.getAllByTestId('session-block')) expect(row).toHaveTextContent('13');
-    fireEvent.click(screen.getByTestId('rasti-unmark'));
+    fireEvent.click(screen.getByTestId('session-rasti-mode'));
+    // One mode at a time: the split and the delete pill go; the Save footer becomes the selection bar.
+    expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-delete-mode')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-save')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rasti-select-hint')).toHaveTextContent('Pick 2–6 drills to make stations.');
+    // The break has no circle.
+    expect(screen.getAllByTestId('rasti-pick')).toHaveLength(3);
+    const mark = screen.getByTestId('rasti-select-mark');
+    expect(mark).toBeDisabled();
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
+    expect(mark).toHaveTextContent('Mark as stations (1)');
+    expect(mark).toBeDisabled();
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[2]);
+    expect(mark).toHaveTextContent('Mark as stations (2)');
+    fireEvent.click(mark);
+    // One set of A and C at A's place, with A's minutes; the break moved down.
+    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 8 min');
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['A', 'C', 'B', 'Tauko']);
+    expect(screen.getByTestId('session-save')).toBeInTheDocument();
+    expect(mockShowToast).toHaveBeenCalledWith('Stations marked.', 'info', expect.anything());
+    act(() => lastToastAction().onClick());
     expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
-    // Unmarked, the suggestion is back; "Ei nyt" hides it.
-    fireEvent.click(screen.getByTestId('rasti-not-now'));
-    expect(screen.queryByTestId('rasti-suggest')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['A', 'B', 'Tauko', 'C']);
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it('a saved plan keeps its rasti marks', async () => {
-    const blocks = ['A', 'B'].map((title, i) => ({ id: `r${i}`, type: 'activity' as const, phase: 'main' as const, minutes: 8, drillId: null, title }));
+  it('the selection caps at 6 with a hint; Peruuta and device back end it with no change', () => {
+    const blocks = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => row(id, 5));
+    renderEditor(blank({ blocks }), false);
+    fireEvent.click(screen.getByTestId('session-rasti-mode'));
+    for (let i = 0; i < 6; i++) fireEvent.click(screen.getAllByTestId('rasti-pick')[i]);
+    expect(screen.getByTestId('rasti-select-hint')).toHaveTextContent('6 stations at most.');
+    expect(screen.getAllByTestId('rasti-pick')[6]).toBeDisabled();
+    fireEvent.click(screen.getByTestId('rasti-select-cancel'));
+    expect(screen.queryByTestId('rasti-pick')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-rasti-mode'));
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByTestId('rasti-pick')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-save')).toBeInTheDocument();
+  });
+
+  /**
+   * r35 rule 8: the set header carries ONE "min / kierros" stepper (minimum 1) and "Pura rastit"; the rastit have
+   * no stepper of their own. Rule 9f: removing a rasti from a 2-set ends it, and Kumoa brings the whole set back.
+   * @critical
+   */
+  it('the set header stepper, Pura rastit, and Kumoa after a removal that ended a set', async () => {
+    const set = { rasti: { section: 's1', groups: 2 } };
+    const blocks = [row('A', 8, set), row('B', 8, set), row('G', 20)];
     const { onSave } = renderEditor(blank({ blocks }), false);
-    fireEvent.click(screen.getByTestId('rasti-mark'));
+    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 8 min');
+    expect(screen.getAllByTestId('block-minutes')).toHaveLength(1); // only G's
+    fireEvent.click(screen.getByTestId('rasti-minutes-more'));
+    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 13 min');
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
+    expect(screen.getByTestId('rasti-minutes')).toHaveValue('1');
+    expect(screen.getByTestId('rasti-minutes-less')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('session-delete-mode'));
+    fireEvent.click(screen.getAllByTestId('block-delete')[0]);
+    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+    expect(mockShowToast).toHaveBeenCalledWith('Stations removed: only one was left.', 'info', expect.anything());
+    act(() => lastToastAction().onClick());
+    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 1 min');
+    fireEvent.click(screen.getByTestId('session-delete-mode'));
+    fireEvent.click(screen.getByTestId('rasti-unmark'));
+    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks.every((b) => b.type !== 'activity' || !b.rasti)).toBe(true);
+  });
+
+  /** r35 rule 9a: ↑ on the row under a set steps over the whole set. */
+  it('a row moved with ↑ / ↓ never lands inside a set', () => {
+    const set = { rasti: { section: 's1', groups: 2 } };
+    renderEditor(blank({ blocks: [row('A', 8, set), row('B', 8, set), row('G', 20)] }), false);
+    fireEvent.click(screen.getAllByTestId('block-up')[2]);
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['G', 'A', 'B']);
+    expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
+  });
+
+  /** r35 rule 10: the steppers' floor is 1 min; a stored 0 shows in amber until changed. */
+  it('the minutes floor is 1; a stored 0 is amber', () => {
+    renderEditor(blank({ blocks: [row('A', 5), row('Z', 0)] }), false);
+    const [a, z] = screen.getAllByTestId('block-minutes');
+    fireEvent.click(screen.getAllByTestId('block-minutes-less')[0]);
+    expect(a).toHaveValue('1');
+    expect(z.className).toContain('text-action');
+    expect(a.className).not.toContain('text-action');
+  });
+
+  it('a saved plan keeps its rasti marks', async () => {
+    const blocks = ['A', 'B'].map((title) => row(title, 8));
+    const { onSave } = renderEditor(blank({ blocks }), false);
+    fireEvent.click(screen.getByTestId('session-rasti-mode'));
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
+    fireEvent.click(screen.getByTestId('rasti-select-mark'));
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
@@ -613,8 +701,9 @@ describe('SessionEditor: the harjoitteet', () => {
     ];
     renderEditor(blank({ blocks }), false);
     const actions = screen.getByTestId('session-list-actions');
-    expect(actions).toHaveTextContent('Split the time evenly·Remove');
-    expect(actions.className).toContain('justify-center');
+    // r35 rule 1: small wrapping pills.
+    expect(actions).toHaveTextContent('Split the time evenlySelect to removeSelect as stations');
+    expect(actions.className).toContain('flex-wrap');
     expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
 
@@ -643,7 +732,7 @@ describe('SessionEditor: the harjoitteet', () => {
 
     fireEvent.click(screen.getByTestId('session-delete-mode'));
     expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Remove');
+    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Select to remove');
     expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
 
     // The last removal ends the mode (and the link goes with the rows).
@@ -653,7 +742,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(screen.queryByTestId('session-delete-mode')).not.toBeInTheDocument();
     act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
     expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Remove');
+    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Select to remove');
   });
 
   /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title. r25: the ⋯ menu keeps only the rare "delete". */
@@ -1848,7 +1937,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
     const split = screen.getByTestId('session-split');
     expect(split).toHaveTextContent('Split the time evenly');
-    expect(split.className).toContain('self-center');
+    expect(screen.getByTestId('session-list-actions').className).toContain('justify-center');
     fireEvent.click(split);
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
     expect(screen.getByTestId('session-split')).toBeInTheDocument();

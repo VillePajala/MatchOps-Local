@@ -6,7 +6,7 @@ import { HiOutlineInformationCircle, HiOutlineScale, HiXMark } from 'react-icons
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import {
   ModalStickyPrimary,
   Z_LAYER,
@@ -236,9 +236,7 @@ export default function ThemePracticeSheet({
             data-testid="theme-practice-tick"
           />
           {/* T8: the sharp picture, as every small drill picture (O13). */}
-          <span className="drill-pic w-14 flex-shrink-0 overflow-hidden" aria-hidden="true" data-testid="theme-practice-thumb">
-            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={56} square kind={d.category} />
-          </span>
+          <DrillPicture diagram={d.diagram} shape="square" fallbackWidth={56} kind={d.category} className="w-14" testId="theme-practice-thumb" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink" data-testid="theme-practice-name">
               {d.name}

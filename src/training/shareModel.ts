@@ -18,7 +18,8 @@ import { blockName, groupLabel, partDrillName } from './SessionBlocks';
 import { minutesToClock, sessionTimeline } from './practiceCard';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { equipmentNoun, kindName, kindOfNoun, type EquipmentKind } from './equipment';
-import { pointListsOf, type Drill, type DrillCopy, type DrillDiagram, type DrillEquipment, type GroupsBlock, type TrainingSession } from './types';
+import { pointListsOf, type ActivityBlock, type Drill, type DrillCopy, type DrillDiagram, type DrillEquipment, type GroupsBlock, type TrainingSession } from './types';
+import { rastiSections, setMinutes, setName, setRoundsLine } from './rasti';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /** One harjoite as shared. */
@@ -67,6 +68,8 @@ export type ShareSection =
       /** Who leads where (and, for B / C, the rotation). */
       leads: ShareTable | null;
       items: ShareItem[];
+      /** A rasti set (r35 rule 19): its group count (the kit list adds its rastit up, rule 20). */
+      rastiGroups?: number;
     };
 
 export interface ShareGroup {
@@ -229,6 +232,94 @@ export interface KitSource {
   groupSize?: number;
 }
 
+/**
+ * A rasti set's equipment (r35 rule 20): the rastit are set up at the same
+ * time, so their counts ADD UP. Each rasti's per-unit amounts count with its
+ * group: the players ÷ `groups`, rounded up. The set then enters the kit list
+ * as one source, which still takes the max against the other harjoitteet.
+ */
+export interface KitSet {
+  rastit: readonly KitSource[];
+  groups: number;
+}
+
+/** One row of the kit list while it is being built. */
+interface KitRow {
+  key: string;
+  kind?: EquipmentKind;
+  /** The largest count resolved (0: none). */
+  quantity: number;
+  /** "1 / pelaaja" when that count came from a per-unit amount. */
+  per?: string;
+  /** Per-unit amounts that could not be counted, the largest per unit. */
+  open: Map<string, number>;
+  /** The words as written for one and for many, when seen. */
+  one?: string;
+  many?: string;
+  order: number;
+}
+
+/** One source's rows: each thing's count, per-unit amounts counted with `players` when known. */
+function sourceRows({ equipment, groupSize }: KitSource, players: number | null, locale?: string): Map<string, KitRow> {
+  const rows = new Map<string, KitRow>();
+  let order = 0;
+  for (const e of equipment) {
+    const [nounRaw, unitRaw] = e.type.split(/\s*\/\s*|\s+per\s+/i);
+    const noun = nounRaw.trim();
+    const unitText = unitRaw?.trim();
+    const unit = unitText?.toLocaleLowerCase();
+    if (!noun || !(e.quantity > 0)) continue;
+    // One row per fixed type (P: Välineet): "kartiota", "Kartiot / ruutu" and a fixed "kartio" are all cones.
+    const base = equipmentKey(noun, locale);
+    const kind = kindOfNoun(noun) ?? kindOfNoun(base);
+    const key = kind ? `#${kind}` : base;
+    const row = rows.get(key) ?? { key, ...(kind ? { kind } : {}), quantity: 0, open: new Map<string, number>(), order: order++ };
+    if (e.quantity === 1) row.one ??= noun;
+    else row.many ??= noun;
+    let quantity = e.quantity;
+    let per: string | undefined;
+    if (unit && unitText) {
+      const size = PER_UNIT[unit] ?? (GROUP_UNITS.has(unit) ? groupSize : undefined);
+      if (!players || !size) {
+        row.open.set(unitText, Math.max(row.open.get(unitText) ?? 0, e.quantity));
+        rows.set(key, row);
+        continue;
+      }
+      quantity = e.quantity * Math.ceil(players / size);
+      per = `${e.quantity} / ${unitText}`;
+    }
+    if (quantity > row.quantity || (quantity === row.quantity && per && !row.per)) {
+      row.quantity = quantity;
+      row.per = per;
+    }
+    rows.set(key, row);
+  }
+  return rows;
+}
+
+/** A set's rows: every rasti's rows (counted with its group's players) added up. */
+function setRows(set: KitSet, players: number | null, locale?: string): Map<string, KitRow> {
+  const groupPlayers = players && set.groups > 0 ? Math.ceil(players / set.groups) : null;
+  const sum = new Map<string, KitRow>();
+  let order = 0;
+  for (const rasti of set.rastit) {
+    for (const r of sourceRows(rasti, groupPlayers, locale).values()) {
+      const into = sum.get(r.key);
+      // A count made for one group ("1 / pelaaja" at a rasti) would read as the team's: no per note on a set.
+      if (!into) {
+        sum.set(r.key, { ...r, per: undefined, open: new Map(r.open), order: order++ });
+        continue;
+      }
+      into.quantity += r.quantity;
+      into.per = undefined;
+      for (const [u, n] of r.open) into.open.set(u, (into.open.get(u) ?? 0) + n);
+      into.one ??= r.one;
+      into.many ??= r.many;
+    }
+  }
+  return sum;
+}
+
 const VOWELS = 'aeiouyäö';
 
 /** A noun's base form, to match "kartio" / "kartiota" / "Kartiot", "goal" / "goals" (the last word only). */
@@ -254,7 +345,9 @@ function pluralOf(noun: string, locale?: string): string {
 /**
  * "Mukaan kentälle": every harjoite's equipment as one list, one row per thing
  * (its base form: "kartio" / "kartiota", any case). The harjoitteet are run one
- * after another, so a thing's row has the LARGEST quantity any of them needs.
+ * after another, so a thing's row has the LARGEST quantity any of them needs -
+ * except a rasti set (KitSet), whose rastit are set up at the same time: their
+ * counts add up into one source first.
  * A per-unit amount counts with the practice's players when known: "/ pelaaja"
  * (1), "/ pari" (2), "/ kolmio" (3), and "/ ruutu", "/ ryhmä" ... with the
  * drill's own group size (drillGroupSize): "14 palloa (1 / pelaaja)". One that
@@ -262,66 +355,33 @@ function pluralOf(noun: string, locale?: string): string {
  * Balls first, then cones, goals and bibs.
  */
 export function mergeEquipment(
-  sources: readonly KitSource[],
+  sources: readonly (KitSource | KitSet)[],
   players: number | null,
   locale?: string,
   /** A fixed type's name for a count, in the coach's language (P): a fixed type's row reads in it whatever words the rows used. */
   kindNameOf?: (kind: EquipmentKind, count: number) => string,
 ): string[] {
-  interface Row {
-    key: string;
-    kind?: EquipmentKind;
-    /** The largest count resolved (0: none). */
-    quantity: number;
-    /** "1 / pelaaja" when that count came from a per-unit amount. */
-    per?: string;
-    /** Per-unit amounts that could not be counted, the largest per unit. */
-    open: Map<string, number>;
-    /** The words as written for one and for many, when seen. */
-    one?: string;
-    many?: string;
-    order: number;
-  }
-  const rows = new Map<string, Row>();
+  const rows = new Map<string, KitRow>();
   let order = 0;
-  for (const { equipment, groupSize } of sources) {
-    for (const e of equipment) {
-      const [nounRaw, unitRaw] = e.type.split(/\s*\/\s*|\s+per\s+/i);
-      const noun = nounRaw.trim();
-      const unitText = unitRaw?.trim();
-      const unit = unitText?.toLocaleLowerCase();
-      if (!noun || !(e.quantity > 0)) continue;
-      // One row per fixed type (P: Välineet): "kartiota", "Kartiot / ruutu" and a fixed "kartio" are all cones.
-      const base = equipmentKey(noun, locale);
-      const kind = kindOfNoun(noun) ?? kindOfNoun(base);
-      const key = kind ? `#${kind}` : base;
-      const row = rows.get(key) ?? { key, ...(kind ? { kind } : {}), quantity: 0, open: new Map<string, number>(), order: order++ };
-      if (e.quantity === 1) row.one ??= noun;
-      else row.many ??= noun;
-      let quantity = e.quantity;
-      let per: string | undefined;
-      if (unit && unitText) {
-        const size = PER_UNIT[unit] ?? (GROUP_UNITS.has(unit) ? groupSize : undefined);
-        if (!players || !size) {
-          row.open.set(unitText, Math.max(row.open.get(unitText) ?? 0, e.quantity));
-          rows.set(key, row);
-          continue;
-        }
-        quantity = e.quantity * Math.ceil(players / size);
-        per = `${e.quantity} / ${unitText}`;
+  for (const source of sources) {
+    const own = 'rastit' in source ? setRows(source, players, locale) : sourceRows(source, players, locale);
+    for (const r of own.values()) {
+      const row = rows.get(r.key) ?? { key: r.key, ...(r.kind ? { kind: r.kind } : {}), quantity: 0, open: new Map<string, number>(), order: order++ };
+      row.one ??= r.one;
+      row.many ??= r.many;
+      for (const [u, n] of r.open) row.open.set(u, Math.max(row.open.get(u) ?? 0, n));
+      if (r.quantity > row.quantity || (r.quantity === row.quantity && r.per && !row.per)) {
+        row.quantity = r.quantity;
+        row.per = r.per;
       }
-      if (quantity > row.quantity || (quantity === row.quantity && per && !row.per)) {
-        row.quantity = quantity;
-        row.per = per;
-      }
-      rows.set(key, row);
+      rows.set(r.key, row);
     }
   }
   const rank = (key: string) =>
     /pallo|ball/.test(key) ? 0 : /kartio|cone|merkki|marker|lautas/.test(key) ? 1 : /maali|goal/.test(key) ? 2 : /liivi|bib/.test(key) ? 3 : 4;
   // "Maalia" after a number reads "2 maalia" (an all-caps word stays).
   const tidy = (w: string) => (w.length > 1 && w.charAt(1) === w.charAt(1).toLocaleLowerCase() ? w.charAt(0).toLocaleLowerCase() + w.slice(1) : w);
-  const counted = (r: Row, n: number) =>
+  const counted = (r: KitRow, n: number) =>
     r.kind && kindNameOf
       ? `${n} ${kindNameOf(r.kind, n)}`
       : `${n} ${tidy(n === 1 ? (r.one ?? r.many ?? r.key) : (r.many ?? pluralOf(r.one ?? r.key, locale)))}`;
@@ -376,8 +436,38 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
   const groupSets: ShareModel['groupSets'] = [];
   const seenGroups = new Set<string>();
 
-  for (const entry of timeline) {
+  const sets = rastiSections(session.blocks);
+  timeline.forEach((entry, index) => {
     const b = entry.block;
+    // r35 rule 19 (T21): a rasti set is ONE part section - "Rastit · 13:30–14:00", "3 kierrosta × 10 min ·
+    // ryhmät kiertävät", and its rastit ("Rasti N", the set's span, the minutes of a round, no leads).
+    const set = sets.find((x) => index >= x.first && index <= x.last);
+    if (set) {
+      if (index !== set.first) return;
+      const first = timeline[set.first];
+      const last = timeline[set.last];
+      const span = slotAt(first.startClock, 0, last.endMinute - first.startMinute, first.startMinute);
+      const name = setName(t, session.blocks, set.id);
+      sections.push({
+        kind: 'part',
+        heading: first.startClock ? `${name} · ${span}` : `${name} · ${t('training.drills.minutesShort', '{{n}} min', { n: setMinutes(session.blocks, set) })}`,
+        how: setRoundsLine(t, session.blocks, set),
+        leads: null,
+        rastiGroups: set.last - set.first + 1,
+        items: timeline.slice(set.first, set.last + 1).map((e, k) =>
+          itemOf(
+            t,
+            e.block as ActivityBlock,
+            blockName(t, e.block),
+            clockAt(first.startClock, 0, first.startMinute),
+            span,
+            e.block.minutes,
+            t('training.rasti.rastiN', 'Station {{n}}', { n: k + 1 }),
+          ),
+        ),
+      });
+      return;
+    }
     if (b.type === 'activity') {
       sections.push({
         kind: 'item',
@@ -391,7 +481,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
           null,
         ),
       });
-      continue;
+      return;
     }
     const part = b as GroupsBlock;
     const players = effectiveGroups(part, poolIds);
@@ -485,11 +575,14 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
       seenGroups.add(key);
       groupSets.push({ title: `${start}–${end} · ${blockName(t, part)}`, groups });
     }
-  }
+  });
   // One set of groups for the whole practice needs no title; two say which part each is for.
   if (groupSets.length === 1) groupSets[0].title = null;
 
-  const tl: ShareModel['timeline'] = timeline.map((e) => {
+  // The overview: ONE row per rasti set ("13:30 Rastit", its total minutes).
+  const tl: ShareModel['timeline'] = timeline.flatMap((e, index) => {
+    const set = sets.find((x) => index >= x.first && index <= x.last);
+    if (set) return index === set.first ? [{ clock: clockAt(e.startClock, 0, e.startMinute), label: setName(t, session.blocks, set.id), minutes: setMinutes(session.blocks, set) }] : [];
     const b = e.block;
     const label =
       b.type === 'activity'
@@ -502,7 +595,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
       !b.coachingPoints?.length &&
       !b.easier?.trim() &&
       !b.harder?.trim();
-    return { clock: clockAt(e.startClock, 0, e.startMinute), label, minutes: b.minutes, ...(muted ? { muted } : {}) };
+    return [{ clock: clockAt(e.startClock, 0, e.startMinute), label, ...(b.minutes > 0 ? { minutes: b.minutes } : {}), ...(muted ? { muted } : {}) }];
   });
   if (timeline.length > 0) {
     const last = timeline[timeline.length - 1];
@@ -515,10 +608,10 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
   }
 
   // The library drill's type, player count and equipment; the practice's kit list.
-  const kitLists: KitSource[] = [];
-  for (const item of sections.flatMap((s) => (s.kind === 'item' ? [s.item] : s.items))) {
+  const kitLists: (KitSource | KitSet)[] = [];
+  const kitOf = (item: ShareItem): KitSource | null => {
     const info = item.drillId ? drillInfo?.(item.drillId) : undefined;
-    if (!info) continue;
+    if (!info) return null;
     if (info.category && info.category !== 'other') item.category = t(`training.category.${info.category}`, info.category);
     if (info.playersMin && info.playersMax) {
       item.players = t('training.share.playersRange', '{{min}}–{{max}} players', { min: info.playersMin, max: info.playersMax });
@@ -528,7 +621,21 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
       .map((e) => ({ type: equipmentNoun(t, e), quantity: e.quantity }))
       .filter((e) => e.type && e.quantity > 0);
     item.equipment = things.map((e) => `${e.quantity} ${e.type}`);
-    if (hasDrillContent(item)) kitLists.push({ equipment: things, groupSize: drillGroupSize(info.name ?? item.title) });
+    return hasDrillContent(item) ? { equipment: things, groupSize: drillGroupSize(info.name ?? item.title) } : null;
+  };
+  for (const section of sections) {
+    if (section.kind === 'item') {
+      const kit = kitOf(section.item);
+      if (kit) kitLists.push(kit);
+    } else if (section.rastiGroups) {
+      const rastit = section.items.map(kitOf).filter((k): k is KitSource => !!k);
+      if (rastit.length > 0) kitLists.push({ rastit, groups: section.rastiGroups });
+    } else {
+      for (const item of section.items) {
+        const kit = kitOf(item);
+        if (kit) kitLists.push(kit);
+      }
+    }
   }
   // The player count, for "1 pallo / pelaaja": the expected count, else the players who are here.
   const playerCount =

@@ -55,6 +55,8 @@ jest.mock('@/hooks/usePersonnel', () => ({
 }));
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
+/** The card's toasts (r35 Q3: the stand-alone clock stopped at Aloita). */
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 /** Aktiivinen aika's saved measurements (the live one stays real, in localStorage). */
 const mockActiveRecords: { records: unknown[]; save: jest.Mock } = { records: [], save: jest.fn(async (r: unknown) => r) };
 jest.mock('../useActiveTime', () => ({
@@ -741,41 +743,131 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(mockActiveRecords.save.mock.calls[0][0]).toMatchObject({ source: 'run', sessionId: 'ts_1', pauses: [{ from: expect.any(Number), to: expect.any(Number) }] });
   });
 
-  /** @critical decision 1: the light start question only when the plan has a rasti section; rasti view; change signal. */
-  it('a plan with rastit asks how to run it; "Rasteina" shows the rasti view and pauses for each change', () => {
+  /**
+   * r35 rule 12 + Q5: no start question; the set start shows the new-set cue and pauses the measurement
+   * until "Aloita kierros 1"; each change shows VAIHTO! and pauses it again, and nothing resumes by itself.
+   * @critical
+   */
+  it('a plan with rastit starts with no question; the new-set cue, VAIHTO and no auto-resume', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(rastiSession(true));
     fireEvent.click(screen.getByTestId('timer-start'));
-    expect(screen.getByTestId('rasti-mode-sheet')).toBeInTheDocument();
-    expect(screen.getByTestId('rasti-mode-rastit')).toHaveTextContent('Drills 2–4 at the same time, 3 × 8 min');
-    fireEvent.click(screen.getByTestId('rasti-mode-rastit'));
-    // The warm-up runs together, in the ordinary run view.
+    expect(screen.queryByTestId('rasti-mode-sheet')).not.toBeInTheDocument();
+    // The warm-up runs together, in the ordinary run view; next names the set.
     expect(screen.getByTestId('practice-run')).toBeInTheDocument();
     act(() => {
       jest.advanceTimersByTime(10 * 60_000);
     });
     expect(screen.getByTestId('rasti-run')).toBeInTheDocument();
-    expect(screen.getAllByTestId('rasti-row')).toHaveLength(3);
+    expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('STATIONS START');
+    expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('3 groups');
+    expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('3 stations · 8 min a round · groups rotate');
+    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    expect(screen.queryByTestId('rasti-set-cue')).not.toBeInTheDocument();
+    // Forming the groups is a pause too: "Aloita kierros 1".
+    expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 1');
+    // Q5: no auto-resume, even after minutes; after 3 min the reminder.
     act(() => {
-      jest.advanceTimersByTime(8 * 60_000);
+      jest.advanceTimersByTime(2 * 60_000);
     });
-    // Round 2: VAIHTO! on the whole screen, the measurement waits for the groups.
-    expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
     expect(screen.getByTestId('rasti-start-round')).toBeInTheDocument();
+    expect(screen.getByTestId('rasti-paused-note')).not.toHaveAttribute('data-overdue');
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    expect(screen.getByTestId('rasti-paused-note')).toHaveAttribute('data-overdue', 'true');
+    expect(screen.getByTestId('rasti-paused-note')).toHaveTextContent('Measuring is still paused');
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(5 * 60_000);
+    });
+    // Round 2: VAIHTO! on the whole screen, and the measurement waits for the groups.
+    expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
+    expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 2');
   });
 
-  it('"Järjestyksessä" runs the same plan in the ordinary view', () => {
+  /** r35 rule 18: device back closes the cue first, and only then the card. */
+  it('device back over VAIHTO closes the cue, not the card', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const { onClose } = renderCard(rastiSession(true));
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(18 * 60_000);
+    });
+    expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
+    deviceBack();
+    expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rasti-run')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  /** r35 rule 13: ⏭ ends the round now (the next follows with its cue and pause); ⏮ goes back with neither. */
+  it('⏭ / ⏮ in the rasti view', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(rastiSession(true));
     fireEvent.click(screen.getByTestId('timer-start'));
-    fireEvent.click(screen.getByTestId('rasti-mode-flow'));
     act(() => {
       jest.advanceTimersByTime(10 * 60_000);
     });
+    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    fireEvent.click(screen.getByTestId('rasti-start-round'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '2');
+    expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
+    expect(screen.getByTestId('rasti-start-round')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('rasti-flash'));
+    fireEvent.click(screen.getByTestId('rasti-start-round'));
+    fireEvent.click(screen.getByTestId('timer-previous'));
+    expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '1');
+    expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
+    // From round 1, ⏮ goes to the block before the set (the warm-up, the ordinary view).
+    fireEvent.click(screen.getByTestId('timer-previous'));
+    expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
+    // ⏭ from the last round goes past the set.
+    fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByTestId('rasti-flash'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByTestId('rasti-flash'));
+    expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '3');
+    fireEvent.click(screen.getByTestId('timer-next'));
     expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
     expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+  });
+
+  /** r35 rule 14: a phone that slept past a change catches up silently (no cue for a change 60 s ago or more). */
+  it('no cue on a catch-up older than a minute', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    window.localStorage.setItem(
+      'matchops.training.timer.ts_1',
+      JSON.stringify({ blockIndex: 1, startedAt: Date.now() - 10 * 60_000, runStartedAt: Date.now() - 20 * 60_000 }),
+    );
+    renderCard(rastiSession(true));
+    // The round-1 timer ended 2 min ago: the run is on round 2 with no VAIHTO.
+    expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '2');
+    expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
+  });
+
+  /** r35 rule 12: a timer started as "Järjestyksessä" in an older build finishes in order. */
+  it('a stored flow timer finishes in order', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    window.localStorage.setItem('matchops.training.timer.ts_1', JSON.stringify({ blockIndex: 1, startedAt: Date.now(), runStartedAt: Date.now() - 10 * 60_000, mode: 'flow' }));
+    renderCard(rastiSession(true));
+    expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+  });
+
+  /** r35 rule 19: the planned card shows a set as ONE group, its rastit with no times of their own. */
+  it('the planned card shows the set as one group', () => {
+    renderCard(rastiSession(true));
+    const group = screen.getByTestId('rasti-group');
+    expect(within(group).getByTestId('rasti-group-title')).toHaveTextContent('Stations · 17:40–18:04');
+    expect(within(group).getByTestId('rasti-group-rounds')).toHaveTextContent('3 rounds × 8 min · groups rotate');
+    expect(within(group).getAllByTestId('card-block-rasti').map((x) => x.textContent)).toEqual(['Station 1', 'Station 2', 'Station 3']);
+    expect(within(group).queryByTestId('card-block-time')).not.toBeInTheDocument();
   });
 });
 

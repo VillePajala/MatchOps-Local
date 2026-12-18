@@ -6,8 +6,7 @@ import { HiCheck, HiXMark } from 'react-icons/hi2';
 import { errorBoxStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
-import { isDiagramEmpty } from './diagram';
+import DrillPicture from './DrillPicture';
 import { IdeaDictation } from './DrillSketchSheet';
 import { BREAK_BLUE, BreakDropIcon, RunShell, runItem } from './PracticeRun';
 import { clockOf, isBreakBlock, runSummary, type RunFinish } from './practiceRun';
@@ -109,18 +108,12 @@ export function RunStrip({ t, session, done }: { t: T; session: TrainingSession;
           <li key={b.id} className={`flex flex-shrink-0 flex-col gap-1 pt-2 pr-2 ${brk ? 'w-[44px]' : 'w-[72px]'}`} data-testid="summary-strip-item" data-done={isDone ? 'true' : undefined}>
             <span className="relative block h-[48px]">
               {brk ? (
-                <span className="flex h-full w-full items-center justify-center rounded-[10px] border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
+                <span className="drill-pic flex h-full w-full items-center justify-center border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
                   <BreakDropIcon className="h-5 w-5" />
                 </span>
               ) : (
-                <span className="relative block h-full overflow-hidden rounded-[10px]">
-                  {!isDiagramEmpty(item?.diagram) ? (
-                    <DrillDiagramThumb diagram={item?.diagram} fallbackWidth={72} />
-                  ) : (
-                    // No picture: the no-picture tile with the name (the strip has no names beside it).
-                    <NoDiagramThumb label={name} kind={b.phase} width={64} />
-                  )}
-                </span>
+                // No picture: the no-picture tile with the name (the strip has no names beside it).
+                <DrillPicture diagram={item?.diagram} label={name} kind={b.phase} fallbackWidth={64} className="h-full w-full" phaseBadge={false} />
               )}
               {isDone && !brk && (
                 <span className="absolute -right-2 -top-2 rounded-full ring-2 ring-carbon">

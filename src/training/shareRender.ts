@@ -474,7 +474,7 @@ function createPainter(opts: RenderOptions) {
     while (titleSize > 64 * k && !fitsAt(titleSize)) titleSize -= 4 * k;
     const h1F = F.d(800, titleSize, true);
     const titleLines = clampLines(item.title, h1F, textW, 3);
-    const metaParts = [item.slot, `${item.minutes} min`, item.players, item.context].filter((x): x is string => !!x);
+    const metaParts = [item.slot, item.minutes > 0 ? `${item.minutes} min` : null, item.players, item.context].filter((x): x is string => !!x);
     const metaLines: string[][] = [[]];
     let mw = 0;
     for (const p of metaParts) {
@@ -960,7 +960,8 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
   const timeColOf = (items: ShareItem[]) => Math.max(0, ...items.map((it) => widthOf(`${it.clock} ${it.minutes} min`, tmF))) + u(14);
 
   const tile = (item: ShareItem, number: number, picH: number, timeCol = timeColOf([item])): Block => {
-    const tmMin = ` ${item.minutes} min`;
+    // r35 rule 10: a stored 0-minute row shows no minutes.
+    const tmMin = item.minutes > 0 ? ` ${item.minutes} min` : '';
     // The name wraps within its own column (never under the time), smaller when it would not fit two lines.
     const name = fitText(item.title, (px) => F.d(700, px), cellW - timeCol, 2, 25, 17);
     const nameLines = name.lines;
@@ -1106,7 +1107,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
     const h1F = F.d(800, u(60 * k), true);
     const metaF = F.d(700, u(22 * k));
     const h1Lines = clampLines(item.title, h1F, textW, 3);
-    const metaParts = [item.slot, `${item.minutes} min`, item.players, item.context].filter((x): x is string => !!x);
+    const metaParts = [item.slot, item.minutes > 0 ? `${item.minutes} min` : null, item.players, item.context].filter((x): x is string => !!x);
     const metaRows: string[][] = [[]];
     let mw = 0;
     for (const p of metaParts) {

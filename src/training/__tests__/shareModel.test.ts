@@ -483,6 +483,52 @@ describe('keyFrameIndex (#33)', () => {
   });
 });
 
+/** r35 rules 19-20 (T21): a rasti set is ONE part section and ONE overview row; its equipment adds up. */
+describe('rasti sets in the share', () => {
+  const lib: Record<string, Pick<Drill, 'category' | 'equipment'>> = {
+    k: { category: 'other', equipment: [{ type: 'kartiota', quantity: 6 }] },
+    p: { category: 'other', equipment: [{ type: 'pallo / pelaaja', quantity: 1 }, { type: 'kartiota', quantity: 4 }] },
+    g: { category: 'other', equipment: [{ type: 'kartiota', quantity: 8 }] },
+  };
+  const set = { rasti: { section: 's1', groups: 3 } };
+  const blocks = (): ActivityBlock[] => [
+    drillBlock('r1', { drillId: 'k', minutes: 10, title: 'Rasti A', ...set }),
+    drillBlock('r2', { drillId: 'k', minutes: 10, title: 'Rasti B', ...set }),
+    drillBlock('r3', { drillId: 'p', minutes: 10, title: 'Rasti C', ...set }),
+    drillBlock('game', { drillId: 'g', minutes: 20, title: 'Peli' }),
+  ];
+
+  it('a set becomes one part section ("Rasti N", the set\'s span, the minutes of a round) and one overview row', () => {
+    const m = buildShareModel(input(session({ startTime: '17:30', blocks: blocks() }), { drillInfo: (id) => lib[id] }));
+    expect(m.sections).toHaveLength(2);
+    const part = m.sections[0];
+    expect(part.kind).toBe('part');
+    if (part.kind !== 'part') return;
+    expect(part.heading).toBe('Stations · 17:30–18:00');
+    expect(part.how).toBe('3 rounds × 10 min · groups rotate');
+    expect(part.leads).toBeNull();
+    expect(part.items.map((i) => [i.context, i.slot, i.minutes])).toEqual([
+      ['Station 1', '17:30–18:00', 10],
+      ['Station 2', '17:30–18:00', 10],
+      ['Station 3', '17:30–18:00', 10],
+    ]);
+    expect(m.timeline.filter((r) => !r.end).map((r) => [r.clock, r.label, r.minutes])).toEqual([
+      ['17:30', 'Stations', 30],
+      ['18:00', 'Peli', 20],
+    ]);
+  });
+
+  it('the rastit\'s counts add up (set up at the same time); per-player amounts count with the group', () => {
+    // 12 players, 3 groups of 4: the set needs 6 + 6 + 4 = 16 cones and 4 balls; the game alone 8 cones.
+    const m = buildShareModel(input(session({ startTime: '17:30', expectedCount: 12, blocks: blocks() }), { drillInfo: (id) => lib[id] }));
+    expect(m.equipment).toEqual(['4 palloa', '16 kartiota']);
+    // The other drills still take the max: a 20-cone game wins over the set's 16.
+    const big: typeof lib = { ...lib, g: { category: 'other', equipment: [{ type: 'kartiota', quantity: 20 }] } };
+    const m2 = buildShareModel(input(session({ startTime: '17:30', expectedCount: 12, blocks: blocks() }), { drillInfo: (id) => big[id] }));
+    expect(m2.equipment).toEqual(['4 palloa', '20 kartiota']);
+  });
+});
+
 /** "Mukaan kentälle" (owner 2026-12-10): the library drills' equipment, each thing at its largest quantity. */
 describe('the equipment summary', () => {
   const library: Record<string, Pick<Drill, 'category' | 'playersMin' | 'playersMax' | 'equipment'>> = {

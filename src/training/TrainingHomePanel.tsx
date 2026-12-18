@@ -29,7 +29,8 @@ import {
 } from './sessionBuilder';
 import type { SlotOccurrence } from './calendar';
 import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type AgendaItem } from './practiceHub';
-import PracticeHero, { BreakDrop, RunningPracticeChip, TileThumb, useLiveRun } from './PracticeHero';
+import PracticeHero, { BreakDrop, RunningPracticeChip, useLiveRun } from './PracticeHero';
+import DrillPicture from './DrillPicture';
 import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
@@ -858,9 +859,9 @@ function AgendaRow({
             .map((x) => x.replace(/ /g, '\u00a0'))
             .join(' · ');
     const first = sessionTiles(s.blocks).find((tile) => tile.kind === 'drill');
-    if (first && first.kind === 'drill') thumb = <TileThumb diagram={first.diagram} kind={first.phase} width={58} className="h-[44px] w-[58px]" />;
+    if (first && first.kind === 'drill') thumb = <DrillPicture diagram={first.diagram} kind={first.phase} fallbackWidth={58} className="h-[44px] w-[58px]" phaseBadge={false} />;
     else if (s.blocks.length > 0) thumb = (
-      <span className="flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300">
+      <span className="drill-pic flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
         <BreakDrop />
       </span>
     );

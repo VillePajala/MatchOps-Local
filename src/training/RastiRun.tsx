@@ -3,15 +3,17 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiOutlineUser, HiPlay } from 'react-icons/hi2';
+import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
+import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { HyphenatedText } from '@/components/HyphenatedText';
 import { DisplayBoard, TrainingGrassBacking } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, PointListsViewer, fitBoard, useElementSize } from './DiagramFullscreen';
-import { BREAK_BLUE, RunShell, runBlockName } from './PracticeRun';
+import { BREAK_BLUE, ROUND_BTN, RunShell, runBlockName } from './PracticeRun';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, isBreakBlock, sessionEndsAt } from './practiceRun';
-import { ACTIVE_TIME_LIMITS, activeStats, isPaused, pausedSince, showsActiveTarget, type LiveActiveTime } from './activeTime';
+import { activeStats, isPaused, pausedSince, showsActiveTarget, type LiveActiveTime } from './activeTime';
 import { ActiveChip, RunToggle } from './ActiveTimeViews';
-import type { RastiSection } from './rasti';
+import { rastiSections, roundsText, setName, setNumber, setTitle, type RastiSection } from './rasti';
 import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillDiagram, type TrainingSession } from './types';
 
 /**
@@ -19,9 +21,12 @@ import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillDiag
  * 05-10): the groups do the rastit at the same time; one countdown per round
  * ("Kierros 2 / 3 · vaihtoon"), amber in the last minute, "VAIHTO!" on the
  * whole screen when a round ends, then the change ("Vaihto"): the active-time
- * clock pauses and goes on by itself after a minute or with "Aloita kierros N".
- * The round's countdown never waits (Q2): the change shortens the round and the
- * section ends on time. "Oma" shows the rasti the coach leads, big.
+ * clock pauses until the coach presses "Aloita kierros N" (Q5, owner
+ * 2026-12-18: never by itself; after 3 min "Mittaus on yhä tauolla"). Round 1
+ * of a set is announced by the new-set cue and pauses the same way (groups are
+ * formed). The round's countdown never waits (Q2): the change shortens the
+ * round and the set ends on time. ⏮ / ⏭ move a round (r35 rule 13). "Oma"
+ * shows the rasti the coach leads, big.
  *
  * Each rasti is one block of the run timer (PracticeCard owns the timer and the
  * live measurement; this view shows them).
@@ -29,7 +34,7 @@ import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillDiag
 
 /** The last minute of a round: the countdown turns amber (picture 06). */
 export const RASTI_WARNING_SECONDS = 60;
-/** How long "VAIHTO!" covers the screen unless closed (it also closes on a tap). */
+/** How long "VAIHTO!" / the new-set cue covers the screen unless closed (it also closes on a tap). */
 export const RASTI_FLASH_MS = 8000;
 
 const MINE_KEY = 'matchops.training.rastiMine.';
@@ -54,12 +59,18 @@ export interface RastiRunProps {
   now: number;
   ageGroup?: string;
   covered: boolean;
-  /** "VAIHTO!" is showing (PracticeCard sets it at a round change). */
-  flash: boolean;
-  onFlashClose: () => void;
+  /** The cue on the whole screen: "VAIHTO!" at a round change, the new-set cue at round 1 (rules 14-15). */
+  cue: 'change' | 'setStart' | null;
+  onCueClose: () => void;
+  /** The rasti pause has lasted 3 min: "Mittaus on yhä tauolla" (Q5). */
+  pauseOverdue: boolean;
   onToggleActive: () => void;
   /** "Aloita kierros N": the change is over, the clock runs again. */
   onStartRound: () => void;
+  /** ⏭: this round ends now (the next one follows with its change); on the last round, the block after the set. */
+  onNext: () => void;
+  /** ⏮: the previous round from its start (no cue, no change pause); from round 1, the block before the set. */
+  onPrevious: () => void;
   onStop: () => void;
 }
 
@@ -72,10 +83,13 @@ export default function RastiRun({
   now,
   ageGroup,
   covered,
-  flash,
-  onFlashClose,
+  cue,
+  onCueClose,
+  pauseOverdue,
   onToggleActive,
   onStartRound,
+  onNext,
+  onPrevious,
   onStop,
 }: RastiRunProps) {
   const { t } = useTranslation();
@@ -83,21 +97,26 @@ export default function RastiRun({
   const rastit = blocks.slice(section.first, section.last + 1) as ActivityBlock[];
   const rounds = rastit.length;
   const round = status.blockIndex - section.first + 1;
-  const minutes = blockMinutes(rastit[0]);
+  // r35 rule 21: each round's own minutes (old data may be uneven).
+  const minutes = blockMinutes(rastit[Math.min(rastit.length - 1, Math.max(0, round - 1))]);
+  const laterMinutes = rastit.slice(round).reduce((sum, b) => sum + blockMinutes(b), 0);
+  const name = setName(t, blocks, section.id);
+  // The set's place among several (null with one set): the new-set cue's kicker.
+  const setK = setNumber(blocks, section.id);
+  const setCount = rastiSections(blocks).length;
   const remaining = Math.max(0, status.remainingSeconds);
   const warn = remaining <= RASTI_WARNING_SECONDS;
   const endMs = blockEndsAt(timer, blocks);
   const changeAt = clockOf(endMs);
   const after = blocks[section.last + 1];
   // The section's end: this round's end and the rounds left (fixed, never moved by a pause).
-  const afterAt = clockOf(endMs + (section.last - status.blockIndex) * minutes * 60_000);
+  const afterAt = clockOf(endMs + laterMinutes * 60_000);
   const target = showsActiveTarget(ageGroup);
   const stats = live ? activeStats(live, now) : null;
   const paused = !!live && isPaused(live);
   const since = live ? pausedSince(live) : null;
   const changing = !!live && live.autoPause === 'rastiChange' && since !== null;
   const changeElapsed = changing ? Math.max(0, Math.floor((now - since!) / 1000)) : 0;
-  const changeLeft = Math.max(0, Math.round(ACTIVE_TIME_LIMITS.RASTI_CHANGE_MS / 1000) - changeElapsed);
 
   const [mineId, setMineIdState] = useState<string | null>(() => {
     try {
@@ -119,12 +138,13 @@ export default function RastiRun({
   const [bigId, setBigId] = useState<string | null>(null);
   const big = rastit.find((s) => s.id === bigId);
 
-  // "VAIHTO!" closes by itself after a while.
+  // The cue closes by itself after a while; device back closes it first (rule 18).
   useEffect(() => {
-    if (!flash) return;
-    const id = window.setTimeout(onFlashClose, RASTI_FLASH_MS);
+    if (!cue) return;
+    const id = window.setTimeout(onCueClose, RASTI_FLASH_MS);
     return () => window.clearTimeout(id);
-  }, [flash, onFlashClose]);
+  }, [cue, onCueClose]);
+  useHardwareBackSubLevel(!!cue, onCueClose);
 
   const rastiName = (s: ActivityBlock) => runBlockName(t, s);
   const rastiNo = (s: ActivityBlock) => rastit.indexOf(s) + 1;
@@ -137,7 +157,7 @@ export default function RastiRun({
           const inSection = i === section.first;
           const brk = isBreakBlock(b);
           const state = i < section.first ? 'done' : inSection ? 'on' : 'todo';
-          const min = inSection ? minutes * rounds : blockMinutes(b);
+          const min = inSection ? rastit.reduce((sum, r) => sum + blockMinutes(r), 0) : blockMinutes(b);
           return (
             <span
               key={b.id}
@@ -172,7 +192,7 @@ export default function RastiRun({
       </div>
       <div className="flex items-baseline justify-between gap-3 text-[12px] font-bold uppercase tracking-[0.14em]">
         <span className="whitespace-nowrap text-ink" data-testid="rasti-title">
-          {t('training.rasti.runTitle', 'Stations')} <span className="text-ink-3">· {t('training.rasti.roundsOf', '{{n}} × {{min}} min', { n: rounds, min: minutes })}</span>
+          {name} <span className="text-ink-3">· {roundsText(t, blocks, section)}</span>
         </span>
         <span className="text-right text-ink-3" data-testid="run-ends">
           {t('training.rasti.ends', 'Ends {{time}}', { time: clockOf(sessionEndsAt(timer, blocks)) })}
@@ -190,7 +210,9 @@ export default function RastiRun({
   );
 
   const roundLabel = changing
-    ? t('training.rasti.changeTitle', 'Change · next round {{n}} / {{total}}', { n: round, total: rounds })
+    ? round === 1
+      ? t('training.rasti.groupsTitle', 'Groups to the stations · round 1 / {{total}}', { total: rounds })
+      : t('training.rasti.changeTitle', 'Change · next round {{n}} / {{total}}', { n: round, total: rounds })
     : warn
       ? t('training.rasti.roundWarn', 'Round {{n}} / {{total}}', { n: round, total: rounds })
       : t('training.rasti.round', 'Round {{n}} / {{total}} · to the change', { n: round, total: rounds });
@@ -214,8 +236,15 @@ export default function RastiRun({
       {!compact && (
         <span className="mt-1 flex items-center gap-3 text-[16px] font-medium text-ink-3">
           {changing ? (
-            <span className="text-center text-[14px] font-semibold text-sky-300/90" data-testid="rasti-auto-start">
-              {t('training.rasti.autoStart', 'The round starts by itself in {{time}}', { time: formatSeconds(changeLeft) })}
+            <span
+              className={`text-center text-[14px] font-semibold ${pauseOverdue ? 'text-action' : 'text-sky-300/90'}`}
+              role={pauseOverdue ? 'status' : undefined}
+              data-testid="rasti-paused-note"
+              data-overdue={pauseOverdue ? 'true' : undefined}
+            >
+              {pauseOverdue
+                ? t('training.rasti.stillPaused', 'Measuring is still paused')
+                : t('training.rasti.pausedNote', 'Measuring is paused. Press Start round {{n}} when the groups are ready.', { n: round })}
             </span>
           ) : (
             <>
@@ -268,6 +297,8 @@ export default function RastiRun({
     </li>
   );
 
+  // Straight into another set: "Rastit 2 · 4 × 8 min" (rule 16).
+  const afterSection = rastiSections(blocks).find((s) => s.first === section.last + 1) ?? null;
   const nextLine = after && (
     <div className="mx-4 flex flex-shrink-0 items-center gap-2 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
       <span className={`flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.06em] ${isBreakBlock(after) ? 'text-sky-400' : 'text-action'}`}>
@@ -276,7 +307,7 @@ export default function RastiRun({
       <span className="text-ink-3" aria-hidden="true">
         ·
       </span>
-      <span className="min-w-0 flex-1 truncate font-bold text-ink">{runBlockName(t, after)}</span>
+      <span className="min-w-0 flex-1 truncate font-bold text-ink">{afterSection ? setTitle(t, blocks, afterSection) : runBlockName(t, after)}</span>
     </div>
   );
 
@@ -293,6 +324,17 @@ export default function RastiRun({
       >
         <span className="block h-3.5 w-3.5 rounded-[3px] bg-loss" aria-hidden="true" />
       </button>
+      {/* r35 rule 13: ⏮ / ⏭ as in the ordinary run view (a coach who is behind can cut the rastit short). */}
+      <button
+        type="button"
+        onClick={onPrevious}
+        disabled={status.blockIndex === 0}
+        aria-label={t('training.rasti.previousRound', 'Previous round')}
+        className={ROUND_BTN}
+        data-testid="timer-previous"
+      >
+        <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
+      </button>
       {changing ? (
         <button
           type="button"
@@ -307,6 +349,15 @@ export default function RastiRun({
       ) : (
         <RunToggle t={t} size="big" paused={paused} pausedSeconds={since ? Math.floor((now - since) / 1000) : 0} pct={stats?.pct ?? null} onToggle={onToggleActive} disabled={!live} />
       )}
+      <button
+        type="button"
+        onClick={onNext}
+        aria-label={round < rounds ? t('training.rasti.nextRound', 'Next round') : t('training.card.next', 'Next drill')}
+        className={ROUND_BTN}
+        data-testid="timer-next"
+      >
+        <MdSkipNext className="h-7 w-7" aria-hidden="true" />
+      </button>
     </div>
   );
 
@@ -384,10 +435,10 @@ export default function RastiRun({
           </div>
         )}
         {controls}
-        {flash && (
+        {cue === 'change' && (
           <button
             type="button"
-            onClick={onFlashClose}
+            onClick={onCueClose}
             className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-action px-6 text-center text-on-action"
             data-testid="rasti-flash"
           >
@@ -400,6 +451,31 @@ export default function RastiRun({
             <span className="font-display text-[28px] font-extrabold leading-tight">{t('training.rasti.flashMove', 'Groups to the next station')}</span>
             <span className="mt-2 text-[17px] font-semibold opacity-85">
               {t('training.rasti.flashNext', 'Next round {{n}} / {{total}} · {{min}} min', { n: round, total: rounds, min: minutes })}
+            </span>
+            <span className="mt-6 rounded-full bg-black/15 px-4 py-2 text-[14px] font-bold">{t('common.close', 'Close')}</span>
+          </button>
+        )}
+        {cue === 'setStart' && (
+          // r35 rule 15: round 1 of any set - the groups (= the rastit) are formed; a later set means new groups.
+          <button
+            type="button"
+            onClick={onCueClose}
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-action px-6 text-center text-on-action"
+            data-testid="rasti-set-cue"
+            data-set={setK ?? 1}
+          >
+            <span className="text-[14px] font-bold uppercase tracking-[0.18em] opacity-80">
+              {setK === null
+                ? t('training.rasti.cueStart', 'STATIONS START')
+                : t('training.rasti.cueSetN', 'STATIONS {{k}} / {{total}}', { k: setK, total: setCount })}
+            </span>
+            <span className="font-display font-extrabold leading-[0.95] tracking-tight" style={{ fontSize: setK !== null && setK > 1 ? 'min(64px, 15vw)' : 'min(96px, 24vw)' }}>
+              {setK !== null && setK > 1
+                ? t('training.rasti.cueNewGroups', 'New groups: {{n}} groups', { n: rounds })
+                : t('training.rasti.cueGroups', '{{n}} groups', { n: rounds })}
+            </span>
+            <span className="mt-2 text-[17px] font-semibold opacity-85">
+              {t('training.rasti.cueLine', '{{n}} stations · {{min}} min a round · groups rotate', { n: rounds, min: minutes })}
             </span>
             <span className="mt-6 rounded-full bg-black/15 px-4 py-2 text-[14px] font-bold">{t('common.close', 'Close')}</span>
           </button>

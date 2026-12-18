@@ -10,7 +10,6 @@ import {
   HiOutlineAdjustmentsHorizontal,
   HiOutlineListBullet,
   HiOutlineSquares2X2,
-  HiOutlineClipboardDocumentList,
   HiOutlineSparkles,
   HiOutlineCamera,
   HiOutlinePencilSquare,
@@ -31,7 +30,7 @@ import {
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import DrillDetailView from './DrillDetailView';
-import { FramedDrillThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
@@ -202,13 +201,14 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
         aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
       >
         <span className="relative block w-full">
-          <FramedDrillThumb diagram={drill.diagram} court={drill.gameType} label={categoryLabel(t, drill.category)} kind={drill.category} />
+          <DrillPicture shape="frame" className="w-full" diagram={drill.diagram} court={drill.gameType} label={categoryLabel(t, drill.category)} kind={drill.category} />
           {drill.isFavorite && FAVORITE_MARK}
         </span>
         <span className="flex min-w-0 flex-col px-3 pt-2 pb-3">
           <span className="block truncate font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-card-name">{drill.name}</span>
-          {/* A line even without details: every card the same height. */}
-          <span className="mt-0.5 block min-h-[1.3em] truncate text-[13px] leading-[1.3] text-ink-3" data-testid="drill-card-meta">{meta}</span>
+          {/* T25 (owner 2026-12-18): two lines reserved for the details on every card (the same height
+              with or without them); "…" only past two lines. */}
+          <span className="mt-0.5 line-clamp-2 min-h-[2.6em] break-words text-[13px] leading-[1.3] text-ink-3" data-testid="drill-card-meta">{meta}</span>
         </span>
       </button>
     </li>
@@ -229,14 +229,14 @@ function DrillRow({ drill, starter, onOpen }: { drill: Drill; starter: boolean; 
         aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
       >
         <span className="relative block w-[56px] flex-shrink-0">
-          <FramedDrillThumb diagram={drill.diagram} court={drill.gameType} kind={drill.category} fallbackWidth={56} />
+          <DrillPicture shape="frame" className="w-full" diagram={drill.diagram} court={drill.gameType} kind={drill.category} fallbackWidth={56} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="block min-w-0 truncate font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-row-name">{drill.name}</span>
             {drill.isFavorite && <HiStar className="h-4 w-4 flex-shrink-0 text-action" role="img" aria-label={t('training.drills.favorite', 'Favourite')} data-testid="drill-card-star" />}
           </span>
-          {meta && <span className="mt-0.5 block truncate text-[13px] leading-[1.3] text-ink-3">{meta}</span>}
+          {meta && <span className="mt-0.5 line-clamp-2 break-words text-[13px] leading-[1.3] text-ink-3" data-testid="drill-row-meta">{meta}</span>}
           {themes && <span className="block truncate text-[13px] leading-[1.3] text-ink-2" data-testid="drill-row-themes">{themes}</span>}
         </span>
       </button>
@@ -332,8 +332,11 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const view = libraryViewOf(filters.views);
   const showOwn = view.showOwn;
   const showStarters = view.showStarters;
-  const onlyOwn = filters.views.length === 1 && filters.views[0] === 'own';
   const noOwnYet = !isLoading && !isError && drills.length === 0;
+  // T26 (owner 2026-12-18): the own-drills card only with no own drills at all, in "Kaikki" with no
+  // search and no filter (the starter drills are then right below it). Anything narrower that finds
+  // nothing shows the usual no-results line.
+  const showOwnEmpty = noOwnYet && filters.views.length === 0 && filterCount === 0 && !query.trim();
   // Suosikit only once there is a favourite (or while it is on: it can always be let go).
   const viewChips = LIBRARY_VIEWS.filter((v) => v !== 'favorites' || anyFavorite || filters.views.includes('favorites'));
 
@@ -566,26 +569,16 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           </p>
         )}
 
-        {/* Own drills: none yet = what a drill is and the way to make one */}
-        {showOwn && noOwnYet && !view.ownFavoritesOnly && (
-          <div className="s1-list flex flex-col items-center gap-2 px-5 py-6 text-center" data-testid="drill-empty">
-            <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
-            <h3 className="text-[17px] font-semibold leading-snug text-ink">{t('training.drills.emptyTitle', 'No drills yet')}</h3>
+        {/* T26: no own drills yet = a compact card (no big icon) and the way to make one. */}
+        {showOwnEmpty && (
+          <div className="s1-list flex flex-col items-center gap-2 px-5 py-4 text-center" data-testid="drill-empty">
+            <h3 className="text-[17px] font-semibold leading-snug text-ink">{t('training.drills.emptyTitle', 'No drills of your own yet')}</h3>
             <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
-              {t(
-                'training.drills.emptyBody',
-                'Save the drills you use: minutes, key points and a quick picture of the field. You can then build your practice sessions from them.',
-              )}
+              {t('training.drills.emptyBody', 'Make your own or start from a ready drill below.')}
             </p>
             <button type="button" onClick={startNew} className={`${primaryButtonStyle} mt-1 min-h-12`} data-testid="drill-new-first">
-              <HiPlus className="h-5 w-5" aria-hidden="true" />
-              {t('training.drills.createFirst', 'Create your first drill')}
+              {t('training.drills.createFirst', 'Add your own drill')}
             </button>
-            {onlyOwn && (
-              <button type="button" onClick={() => changeFilters({ ...filters, views: ['starter'] })} className={`${secondaryButtonStyle} min-h-12`} data-testid="drill-browse-starters">
-                {t('training.starter.browse', 'Browse the starter drills')}
-              </button>
-            )}
           </div>
         )}
         {showOwn && shown.own.length > 0 && (
@@ -619,7 +612,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           </section>
         )}
 
-        {resultCount === 0 && !isLoading && !(noOwnYet && onlyOwn) && (
+        {resultCount === 0 && !isLoading && !showOwnEmpty && (
           <div className="flex flex-col items-center gap-4 py-10 text-center" data-testid="drill-no-results">
             <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
             {(filterCount > 0 || filters.views.length > 0 || !!query.trim()) && (

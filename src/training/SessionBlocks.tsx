@@ -28,7 +28,8 @@ import {
   secondaryButtonStyle,
   textareaStyle,
 } from '@/styles/modalStyles';
-import { DrillDiagramThumb, type ThumbKind } from './DrillDiagramBoard';
+import type { ThumbKind } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import {
   addPartDrill,
   groupSizeRange,
@@ -121,6 +122,7 @@ export function Stepper({
   max = TRAINING_LIMITS.MINUTES_MAX,
   testId,
   compact = false,
+  warn = false,
 }: {
   value: number;
   onChange: (n: number) => void;
@@ -131,6 +133,8 @@ export function Stepper({
   testId?: string;
   /** r5 timeline rows: a narrower well (44 px tall targets, 34 px wide) so the name keeps its room. */
   compact?: boolean;
+  /** r35 rule 10: a stored value under the floor (0 min) shows in amber. */
+  warn?: boolean;
 }) {
   const { t } = useTranslation();
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
@@ -155,7 +159,7 @@ export function Stepper({
           if (next !== undefined) onChange(clamp(next));
         }}
         aria-label={label}
-        className={`${compact ? 'h-9 w-8 font-display text-[18px] font-bold' : 'h-10 w-11 text-[17px] font-semibold'} bg-transparent text-center tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
+        className={`${compact ? 'h-9 w-8 font-display text-[18px] font-bold' : 'h-10 w-11 text-[17px] font-semibold'} bg-transparent text-center tabular-nums ${warn ? 'text-action' : 'text-ink'} focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
         data-testid={testId}
       />
       <button
@@ -175,9 +179,7 @@ export function Stepper({
 function Thumb({ diagram, size = 'w-[84px]', kind }: { diagram: DrillDiagram | null | undefined; size?: string; kind?: ThumbKind }) {
   return (
     // A picture only: its text labels are not read out with the row (U18).
-    <div className={`drill-pic ${size} flex-shrink-0 overflow-hidden`} aria-hidden="true">
-      <DrillDiagramThumb diagram={diagram} fallbackWidth={84} square kind={kind} />
-    </div>
+    <DrillPicture diagram={diagram} shape="square" fallbackWidth={84} kind={kind} className={size} />
   );
 }
 
@@ -237,6 +239,32 @@ export interface BlockCardProps {
   deleteMode?: boolean;
   /** The row's number in its rasti section ("Rasti 2"), when it is a rasti (owner 2026-12-18). */
   rastiNumber?: number;
+  /**
+   * The rasti selection mode (r35 rule 3): the row's tick circle, or 'none' for a row that cannot be
+   * a rasti (a break, a groups part, an empty row). The minutes, the handle and the bin are hidden
+   * as in the delete mode, and a tap on an eligible row toggles its tick.
+   */
+  select?: { picked: boolean; disabled: boolean; onToggle: () => void } | 'none';
+}
+
+/** The tick circle of the rasti selection mode. */
+function PickCircle({ picked, disabled }: { picked: boolean; disabled: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid h-7 w-7 flex-shrink-0 place-items-center rounded-full border-2 ${
+        picked ? 'border-action bg-action text-on-action' : disabled ? 'border-white/15' : 'border-ink-3'
+      }`}
+      data-testid="rasti-pick-circle"
+      data-picked={picked ? 'true' : undefined}
+    >
+      {picked && (
+        <svg viewBox="0 0 12 12" className="h-3.5 w-3.5">
+          <path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
 }
 
 /** The title a unit shows in headings and button labels. */
@@ -386,9 +414,11 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const { t } = useTranslation();
   const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint, deleteMode } = props;
   const deleteButton = deleteMode ? <DeleteModeButton block={block} onRemove={onRemove} /> : null;
-  // In the delete mode the minutes, the handle and the bin keep their room (the row does not change
-  // width) but are hidden from sight, touch and assistive tech.
-  const hiddenInDelete = deleteMode ? 'invisible' : '';
+  const select = props.select;
+  // In the delete mode (and the rasti selection mode) the minutes, the handle and the bin keep their
+  // room (the row does not change width) but are hidden from sight, touch and assistive tech.
+  const controlsHidden = !!deleteMode || !!select;
+  const hiddenInDelete = controlsHidden ? 'invisible' : '';
   const name = blockName(t, block);
   const isBreak = block.phase === 'break';
   const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
@@ -455,7 +485,19 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
       {isBreak && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-sky-400" />}
       {!!props.rastiNumber && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />}
       <div className="flex items-center gap-2">
-        {onOpen && !deleteMode ? (
+        {select && select !== 'none' ? (
+          <button
+            type="button"
+            onClick={select.onToggle}
+            disabled={select.disabled}
+            aria-pressed={select.picked}
+            className="-my-1 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[12px] py-1 text-left disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="rasti-pick"
+          >
+            <PickCircle picked={select.picked} disabled={select.disabled} />
+            {body}
+          </button>
+        ) : onOpen && !controlsHidden ? (
           <button
             type="button"
             onClick={onOpen}
@@ -468,15 +510,21 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         ) : (
           <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">{body}</div>
         )}
-        <div className={`contents ${hiddenInDelete}`} aria-hidden={deleteMode || undefined} inert={deleteMode || undefined} data-testid="block-controls">
+        <div className={`contents ${hiddenInDelete}`} aria-hidden={controlsHidden || undefined} inert={controlsHidden || undefined} data-testid="block-controls">
           {removing && <RemoveButton block={block} onRemove={onRemove} />}
-          <Stepper
-            value={block.minutes}
-            onChange={(n) => onChange({ ...block, minutes: n })}
-            label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
-            testId="block-minutes"
-            compact
-          />
+          {/* r35 rule 8: a rasti has no stepper of its own (the set header's "min / kierros" sets them all).
+              Rule 10: the floor is 1 minute; a stored 0 shows in amber until it is changed. */}
+          {!props.rastiNumber && (
+            <Stepper
+              value={block.minutes}
+              onChange={(n) => onChange({ ...block, minutes: n })}
+              label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
+              testId="block-minutes"
+              min={1}
+              warn={block.minutes < 1}
+              compact
+            />
+          )}
           {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
               full height (the gap before it and the row's edge), so it is easy to hit. */}
           <ReorderControls {...props} size="h-12 w-8" hitArea />
@@ -507,8 +555,13 @@ function GroupsCard(props: BlockCardProps & { block: GroupsBlock }) {
         <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3" data-testid="block-kind">
           {[startClock, t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })].filter(Boolean).join(' · ')}
         </h4>
-        <ReorderControls {...props} />
-        <RemoveButton block={block} onRemove={onRemove} />
+        {/* r35: the rasti selection mode hides a groups part's controls (it cannot be a rasti). */}
+        {!props.select && (
+          <>
+            <ReorderControls {...props} />
+            <RemoveButton block={block} onRemove={onRemove} />
+          </>
+        )}
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       <GroupsBody {...props} block={block} />

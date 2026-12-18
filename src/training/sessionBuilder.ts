@@ -380,17 +380,52 @@ export function splitEvenly(total: number, n: number, current: readonly number[]
   return out;
 }
 
+/** The rows "Jaa aika tasan" splits: harjoitteet and rastit; never a break (Q2) or a groups part. */
+const splitsRow = (b: TrainingBlock): b is ActivityBlock => b.type === 'activity' && b.phase !== 'break';
+
+/** Whether "Jaa aika tasan" can be offered (r35 rule 10): 2+ rows to split and at least 1 minute each. */
+export function canSplitEvenly(blocks: readonly TrainingBlock[], total: number | undefined): boolean {
+  const rows = blocks.filter(splitsRow).length;
+  if (rows < 2 || !total || total <= 0) return false;
+  const fixed = blocks.reduce((sum, b) => sum + (splitsRow(b) ? 0 : blockMinutes(b)), 0);
+  return total - fixed >= rows;
+}
+
 /**
- * "Jaa aika tasan" in a practice: `total` split evenly over its single
- * harjoitteet (an old groups part keeps its own minutes, which come off the
- * total first). Only this practice changes; the library's lengths stay.
+ * "Jaa aika tasan" in a practice (#29b, r35 rule 7): `total` split over its
+ * harjoitteet and rastit, one share each. Breaks and an old groups part keep
+ * their own minutes, which come off the total first (Q2). Then every rasti of
+ * a set takes the set's smallest share (the rounds rotate on one signal), and
+ * the minutes this frees go to the longest ordinary harjoite (the later one on
+ * a tie), so the sum still equals the total. With no ordinary harjoite the
+ * freed minutes stay unused. A share is never under 1 minute when the split is
+ * offered (canSplitEvenly). Only this practice changes; the library's lengths stay.
  */
 export function splitBlocksEvenly(blocks: readonly TrainingBlock[], total: number): TrainingBlock[] {
-  const singles = blocks.filter((b): b is ActivityBlock => b.type === 'activity');
-  const fixed = blocks.reduce((sum, b) => sum + (b.type === 'activity' ? 0 : blockMinutes(b)), 0);
-  const shares = splitEvenly(Math.max(0, total - fixed), singles.length, singles.map((b) => b.minutes));
-  const of = new Map(singles.map((b, i) => [b.id, shares[i]]));
-  return blocks.map((b) => (b.type === 'activity' ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
+  const rows = blocks.filter(splitsRow);
+  const fixed = blocks.reduce((sum, b) => sum + (splitsRow(b) ? 0 : blockMinutes(b)), 0);
+  const shares = splitEvenly(Math.max(0, total - fixed), rows.length, rows.map((b) => b.minutes));
+  const of = new Map(rows.map((b, i) => [b.id, shares[i]]));
+  // Each set: its rastit take the smallest share; the rest is freed.
+  const setMin = new Map<string, number>();
+  for (const b of rows) {
+    if (!b.rasti) continue;
+    const share = of.get(b.id)!;
+    setMin.set(b.rasti.section, Math.min(setMin.get(b.rasti.section) ?? share, share));
+  }
+  let freed = 0;
+  for (const b of rows) {
+    if (!b.rasti) continue;
+    const m = setMin.get(b.rasti.section)!;
+    freed += of.get(b.id)! - m;
+    of.set(b.id, m);
+  }
+  if (freed > 0) {
+    let longest: ActivityBlock | null = null;
+    for (const b of rows) if (!b.rasti && (!longest || of.get(b.id)! >= of.get(longest.id)!)) longest = b;
+    if (longest) of.set(longest.id, of.get(longest.id)! + freed);
+  }
+  return blocks.map((b) => (splitsRow(b) ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
 }
 
 // ---------------------------------------------------------------------------

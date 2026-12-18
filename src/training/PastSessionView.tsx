@@ -17,16 +17,18 @@ import {
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { ActiveTimeCard } from './ActiveTimeViews';
 import type { ActiveTimeRecord } from './activeTime';
+import { measurementPct } from './measurementLinks';
 import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
-import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
-import { isDiagramEmpty } from './diagram';
+import DrillPicture from './DrillPicture';
 import { DrillView } from './CardDrillView';
 import { BREAK_BLUE, BreakDropIcon, runItem } from './PracticeRun';
 import { DoneDisc, RunStrip, RunTiles, ratingLabel, shortDay } from './PracticeSummary';
 import { clockOf, isBreakBlock } from './practiceRun';
 import { minutesToClock, clockToMinutes, sessionTimeline } from './practiceCard';
 import type { DrillCopy, TrainingRunRecord, TrainingSession } from './types';
+import { rastiSections } from './rasti';
+import RastiSetGroup from './RastiSetGroup';
 
 /**
  * A held practice, read-only (r5): green "Pidetty", the day and the real
@@ -67,6 +69,55 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
   useEscapeToClose(menuOpen, () => setMenuOpen(false));
   const timeline = sessionTimeline(session.blocks, session.startTime);
   const planned = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
+  const planSections = rastiSections(session.blocks);
+  /** One row of the plan; a rasti shows "Rasti N" and no time of its own (rule 19), a 0-min row no minutes (rule 10). */
+  const planRow = (entry: (typeof timeline)[number], rastiNo?: number) => {
+    const { name, item } = runItem(t, entry.block, 0);
+    const brk = isBreakBlock(entry.block);
+    const openable = !brk && entry.block.type === 'activity' && !!item;
+    const body = (
+      <>
+        {brk ? (
+          <span className="drill-pic flex h-[44px] w-[64px] flex-shrink-0 items-center justify-center bg-white/[0.05]" style={{ color: BREAK_BLUE }}>
+            <BreakDropIcon />
+          </span>
+        ) : (
+          <DrillPicture diagram={item?.diagram} kind={entry.block.phase} fallbackWidth={64} className="h-[44px] w-[64px]" phaseBadge={false} />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className={`block text-[13px] font-semibold tabular-nums ${rastiNo ? 'uppercase tracking-[0.12em] text-action' : 'text-ink-3'}`}>
+            {rastiNo
+              ? t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo })
+              : [entry.startClock ?? `${entry.startMinute}′`, entry.endMinute > entry.startMinute ? t('training.drills.minutesShort', '{{n}} min', { n: entry.endMinute - entry.startMinute }) : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+          </span>
+          <span className="line-clamp-2 text-[16px] font-bold leading-snug text-ink">{name}</span>
+        </span>
+      </>
+    );
+    return (
+      <li
+        key={entry.block.id}
+        className={`drill-card ${brk ? 'border-l-4 bg-sky-400/10' : 's1-list'}`}
+        style={brk ? { borderColor: BREAK_BLUE } : undefined}
+        data-testid="past-block"
+      >
+        {openable ? (
+          <button
+            type="button"
+            onClick={() => setDrill({ title: name, item: item! })}
+            className="flex w-full items-center gap-3 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="past-block-open"
+          >
+            {body}
+          </button>
+        ) : (
+          <span className="flex items-center gap-3 px-3 py-2.5">{body}</span>
+        )}
+      </li>
+    );
+  };
   const start = clockToMinutes(session.startTime);
   const times = run
     ? `${clockOf(run.startedAt)}–${clockOf(run.endedAt)}`
@@ -209,52 +260,24 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
             {t('training.past.plan', 'The plan')}
           </h3>
           <ol className="flex flex-col gap-2">
-            {timeline.map((entry) => {
-              const { name, item } = runItem(t, entry.block, 0);
-              const brk = isBreakBlock(entry.block);
-              const openable = !brk && entry.block.type === 'activity' && !!item;
-              const body = (
-                <>
-                  <span className="relative block h-[44px] w-[64px] flex-shrink-0 overflow-hidden rounded-[8px] bg-white/[0.05]">
-                    {brk ? (
-                      <span className="flex h-full w-full items-center justify-center" style={{ color: BREAK_BLUE }}>
-                        <BreakDropIcon />
-                      </span>
-                    ) : !isDiagramEmpty(item?.diagram) ? (
-                      <DrillDiagramThumb diagram={item?.diagram} fallbackWidth={64} />
-                    ) : (
-                      <NoDiagramThumb kind={entry.block.phase} width={64} />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-semibold tabular-nums text-ink-3">
-                      {entry.startClock ?? `${entry.startMinute}′`} · {t('training.drills.minutesShort', '{{n}} min', { n: entry.endMinute - entry.startMinute })}
-                    </span>
-                    <span className="line-clamp-2 text-[16px] font-bold leading-snug text-ink">{name}</span>
-                  </span>
-                </>
-              );
-              return (
-                <li
-                  key={entry.block.id}
-                  className={`rounded-[14px] ${brk ? 'border-l-4 bg-sky-400/10' : 's1-list'}`}
-                  style={brk ? { borderColor: BREAK_BLUE } : undefined}
-                  data-testid="past-block"
-                >
-                  {openable ? (
-                    <button
-                      type="button"
-                      onClick={() => setDrill({ title: name, item: item! })}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-[14px]"
-                      data-testid="past-block-open"
-                    >
-                      {body}
-                    </button>
-                  ) : (
-                    <span className="flex items-center gap-3 px-3 py-2.5">{body}</span>
-                  )}
-                </li>
-              );
+            {timeline.map((entry, i) => {
+              // r35 rule 19 (T21): a rasti set is ONE group; the plan shown is the PLAN (rule 10).
+              const sec = planSections.find((x) => i >= x.first && i <= x.last);
+              if (sec && i !== sec.first) return null;
+              if (sec)
+                return (
+                  <RastiSetGroup
+                    key={`rasti-${sec.id}`}
+                    t={t}
+                    blocks={session.blocks}
+                    section={sec}
+                    startClock={timeline[sec.first].startClock}
+                    endClock={timeline[sec.last].endClock}
+                  >
+                    {timeline.slice(sec.first, sec.last + 1).map((e, k) => planRow(e, k + 1))}
+                  </RastiSetGroup>
+                );
+              return planRow(entry);
             })}
           </ol>
         </section>
@@ -274,7 +297,14 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
         <ConfirmationModal
           isOpen={reopenAsk}
           title={t('training.past.reopenTitle', 'Mark the practice as not held?')}
-          message={t('training.past.reopenBody', 'It shows as planned again. Its note and active-time measurement stay.')}
+          message={
+            // Owner Q4 (r35): marking it not held detaches its measurement (it stays in the earlier measurements).
+            activeRecord
+              ? t('training.past.reopenBodyMeasured', 'It shows as planned again. Its note stays. The measurement ({{pct}} %) is detached from the practice session, but it stays in earlier measurements.', {
+                  pct: measurementPct(activeRecord),
+                })
+              : t('training.past.reopenBody', 'It shows as planned again. Its note stays.')
+          }
           confirmLabel={t('training.past.reopenConfirm', 'Mark')}
           cancelLabel={t('common.cancel', 'Cancel')}
           onConfirm={() => {
