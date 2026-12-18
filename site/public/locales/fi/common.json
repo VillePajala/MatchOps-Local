@@ -580,7 +580,7 @@
     },
     "thirdPartyServices": {
       "title": "Kolmannen osapuolen palvelut ja vastaanottajat",
-      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (salatut tietokantavarmuuskopiot, EU) ja GitHub (yöllinen varmuuskopioajo: tietokanta puretaan ja salataan GitHubin palvelimella ennen tallennusta) ovat alikäsittelijöitämme, ja jokaisen kanssa on voimassa tietojenkäsittelysopimus. Tukisähköpostiin lähettämäsi viestit kulkevat Cloudflaren ja Googlen kautta (ks. Tukisähköposti alla). Google Play, Photon, palloliitto.fi ja yhdistämäsi tekoälypalvelu eivät ole alikäsittelijöitämme: ne vastaanottavat tietoja suoraan laitteeltasi vain käyttäessäsi niitä (Photon myös alla kuvatussa ottelupaikan osoitteen automaattisessa täydentämisessä), omien ehtojensa mukaisesti.",
+      "intro": "Supabase, Sentry, Resend, Vercel, Cloudflare (salatut tietokantavarmuuskopiot, EU) ja GitHub (yöllinen varmuuskopioajo: tietokanta puretaan ja salataan GitHubin palvelimella ennen tallennusta) ovat alikäsittelijöitämme, ja jokaisen kanssa on voimassa tietojenkäsittelysopimus. Tukisähköpostiin lähettämäsi viestit kulkevat Cloudflaren ja Googlen kautta (ks. Tukisähköposti alla). Google Play, Photon, palloliitto.fi, YouTube ja yhdistämäsi tekoälypalvelu eivät ole alikäsittelijöitämme: ne vastaanottavat tietoja suoraan laitteeltasi vain käyttäessäsi niitä (Photon myös alla kuvatussa ottelupaikan osoitteen automaattisessa täydentämisessä), omien ehtojensa mukaisesti.",
       "googlePlay": "Google Play -kauppa",
       "googlePlayDesc": "Sovelluksen jakelu (Googlen infrastruktuuri).",
       "sentry": "Sentry",
@@ -602,6 +602,9 @@
       "palloliitto": "palloliitto.fi (Suomen Palloliitto)",
       "palloliittoDesc": "Sääntökirjan PDF haetaan heidän sivustoltaan, kun avaat säännön; he näkevät pyynnön kuten minkä tahansa sivustokäynnin (IP-osoite), eivät muuta.",
       "palloliittoLink": "Palloliiton tietosuojaseloste",
+      "youtube": "YouTube (Google)",
+      "youtubeDesc": "Ohjevideot toistetaan sovelluksessa YouTuben tietosuojaa parantavassa soittimessa (youtube-nocookie.com), kun avaat videon. YouTube näkee pyynnön kuten minkä tahansa sivustokäynnin (IP-osoite) ja käsittelee katselun omien ehtojensa mukaan. Se ei saa pelaajatietoja eikä tilitietoja.",
+      "youtubeLink": "Googlen tietosuojakäytäntö",
       "resend": "Resend",
       "resendDesc": "Lähettää tilisähköpostit (rekisteröitymisen vahvistus, salasanan palautus) osoitteesta noreply@auth.match-ops.com sekä, jos annat suostumuksen, markkinointiviestit. Se vastaanottaa sähköpostiosoitteesi ja viestin (lähetys ja käsittely EU:ssa, Irlanti).",
       "resendLink": "Resendin tietosuojakäytäntö",

@@ -27,6 +27,7 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `082_competition_venue.sql` | Adds nullable `location_address`, `location_lat`, `location_lng` (+ both-or-neither / range CHECK) to `seasons` and `tournaments`, so a competition's venue address and pin are picked once and copied to its games. Apply BEFORE releasing the client that writes it. |
 | `084_stats_name_style.sql` | Adds nullable `user_settings.stats_name_style` (CHECK `'full'` / `'nickname'`; NULL = full name): how player names appear in the statistics. Apply BEFORE releasing the client that writes it. |
 | `085_drill_technical_tactical_points.sql` | Adds nullable `drills.technical_points` / `drills.tactical_points` (JSONB arrays, CHECK array): a drill's "Tekninen sisältö" and "Taktinen sisältö" lists beside the Painopisteet (`coaching_points`). `points_heading` (080) is no longer read or written. Apply BEFORE releasing the client that writes them. |
+| `086_active_time_records.sql` | New table `active_time_records` (Aktiivinen aika measurements: start, end, pauses, optional practice id - not a FK - and age group snapshot), RLS own rows, 059 sync triggers; replaces `sync_write_check` (071 + the table) and `clear_all_user_data` (current body + one DELETE). Apply BEFORE releasing the client that reads it. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -70,8 +71,12 @@ them merges, PROD before that merge). 084 is the stats name style
 name; applied to staging and PROD before the PR that writes it merges). 085 is a drill's technical and
 tactical lists (`085_drill_technical_tactical_points.sql`: `drills.technical_points`,
 `drills.tactical_points`, JSONB arrays, NULL = none; `points_heading` is no longer read or written;
-applied to STAGING 2026-12-17, PROD before the release that writes them).
-Next free number: 086.
+applied to STAGING 2026-12-17, PROD before the release that writes them). 086 is the Aktiivinen aika
+measurements (`086_active_time_records.sql`: table `active_time_records`, own rows, `session_id` not a
+FK; replaces `sync_write_check` and `clear_all_user_data` - the latter picks 077's or 071's body by
+whether the club layer is there; applied to STAGING 2026-12-18, PROD before the release that reads it:
+the hydration, migration and "has cloud data" checks list the table for every account).
+Next free number: 087.
 
 ## Deployment Order
 

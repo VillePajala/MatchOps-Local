@@ -128,6 +128,7 @@ import {
 } from './DiagramFullscreen';
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
+import VideoPlayerSheet from '@/components/VideoPlayerSheet';
 import { featureVideo } from '@/config/featureVideos';
 import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
@@ -1604,6 +1605,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * where focus goes back to.
    */
   const [menu, setMenu] = useState<'actions' | 'size' | 'item' | null>(null);
+  // The drawing video from the "..." menu (r33 T10): plays over the editor, which stays as it was.
+  const [drawVideoOpen, setDrawVideoOpen] = useState(false);
   /** The active phase's menu (r9 phase popover), under the bar. */
   const [phaseMenu, setPhaseMenu] = useState(false);
   /** The guide ("Näin piirrät", the "?" on the sheet's edge), opened at its "Draw a drill" section over the editor. */
@@ -2736,13 +2739,15 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             </span>
             <span className="flex-1">{t('training.diagram.howToDraw', 'How to draw')}</span>
           </button>
-          {/* r28 O2 (owner option C): the drawing video, right under the guide; it opens outside the app. */}
+          {/* r28 O2 (owner option C): the drawing video, right under the guide; it plays in the app (r33 T10). */}
           <a
             href={drawVideo.url}
-            target="_blank"
-            rel="noopener noreferrer"
             role="menuitem"
-            onClick={closeMenu}
+            onClick={(e) => {
+              e.preventDefault();
+              closeMenu();
+              setDrawVideoOpen(true);
+            }}
             className={menuItem}
             data-testid="diagram-video-open"
           >
@@ -2752,7 +2757,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <span className="flex flex-1 flex-col">
               <span>{t('training.video.watch', 'Watch the video')}</span>
               <span className="text-[12.5px] font-medium leading-snug text-ink-3">
-                {t('training.video.drawMenuSub', 'Draw a drill · {{length}} · YouTube', { length: drawVideo.length })}
+                {t('training.video.drawMenuSub', 'Draw a drill · {{length}}', { length: drawVideo.length })}
               </span>
             </span>
           </a>
@@ -3452,6 +3457,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   return (
     <div data-testid="drill-diagram-editor" data-fullscreen="true">
+      {drawVideoOpen && <VideoPlayerSheet id="drawDrill" onClose={() => setDrawVideoOpen(false)} />}
       {/* Keeps the form's width measured for the way back. */}
       <div ref={wrapRef} className="w-full" />
       <p className="bg-surface px-4 py-6 text-center text-[14px] text-ink-3">{t('training.diagram.fullscreenOpen', 'The picture is open on the full screen.')}</p>

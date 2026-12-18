@@ -2,7 +2,7 @@
  * Training planner local (IndexedDB) backend over an in-memory JSON IO.
  */
 import { TestFixtures } from '../../../tests/fixtures';
-import { TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
+import { ACTIVE_TIME_RECORDS_KEY, TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
 import { createLocalTrainingStore, type TrainingStoreIO } from '../localTrainingStore';
 import type { TrainingSession } from '../types';
 
@@ -173,6 +173,55 @@ describe('createLocalTrainingStore', () => {
       await store.saveTrainingSession(session());
       await expect(store.deleteTrainingSession('ts_1')).resolves.toBe(true);
       await expect(store.getTrainingSessions()).resolves.toEqual([]);
+    });
+  });
+
+  describe('Aktiivinen aika measurements (086)', () => {
+    const measurement = (id: string, startedAt: number, extra: Record<string, unknown> = {}) => ({
+      id, source: 'clock' as const, startedAt, endedAt: startedAt + 3_600_000,
+      pauses: [{ from: startedAt + 60_000, to: startedAt + 120_000 }],
+      createdAt: '2026-12-17T16:00:00.000Z', updatedAt: '2026-12-17T16:00:00.000Z', ...extra,
+    });
+    const T = Date.parse('2026-12-17T16:00:00.000Z');
+
+    it('saves (stamped), reads newest first and deletes measurements', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveActiveTimeRecord(measurement('older', T));
+      const saved = await store.saveActiveTimeRecord(measurement('newer', T + 86_400_000));
+      expect(saved.updatedAt).not.toBe('2026-12-17T16:00:00.000Z');
+      expect((await store.getActiveTimeRecords()).map((r) => r.id)).toEqual(['newer', 'older']);
+      expect(io.data.has(ACTIVE_TIME_RECORDS_KEY)).toBe(true);
+      await expect(store.deleteActiveTimeRecord('older')).resolves.toBe(true);
+      await expect(store.deleteActiveTimeRecord('older')).resolves.toBe(false);
+      expect((await store.getActiveTimeRecords()).map((r) => r.id)).toEqual(['newer']);
+    });
+
+    it('refuses an end before the start and writes nothing', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await expect(store.saveActiveTimeRecord({ ...measurement('bad', T), endedAt: T - 1 })).rejects.toThrow();
+      expect(io.data.has(ACTIVE_TIME_RECORDS_KEY)).toBe(false);
+    });
+
+    it('restore writes missing and newer measurements with their own timestamps; a newer local copy wins', async () => {
+      const store = createLocalTrainingStore(memoryIO());
+      const local = await store.saveActiveTimeRecord(measurement('a', T));
+      const written = await store.restoreActiveTimeRecords([
+        measurement('a', T, { updatedAt: '2020-01-01T00:00:00.000Z', plannedMinutes: 45 }),
+        measurement('b', T, { updatedAt: '2026-12-18T10:00:00.000Z' }),
+      ]);
+      expect(written).toBe(1);
+      const all = await store.getActiveTimeRecords();
+      expect(all.find((r) => r.id === 'a')).toEqual(local);
+      expect(all.find((r) => r.id === 'b')?.updatedAt).toBe('2026-12-18T10:00:00.000Z');
+    });
+
+    it('drops a corrupt stored measurement and keeps the rest', async () => {
+      const io = memoryIO();
+      io.data.set(ACTIVE_TIME_RECORDS_KEY, { ok: measurement('ok', T), broken: { id: 'broken', startedAt: 'x' } });
+      const store = createLocalTrainingStore(io);
+      expect((await store.getActiveTimeRecords()).map((r) => r.id)).toEqual(['ok']);
     });
   });
 

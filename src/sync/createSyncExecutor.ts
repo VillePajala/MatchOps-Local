@@ -34,6 +34,7 @@ import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
 import {
@@ -83,13 +84,14 @@ const SYNC_CHECKED_TABLES: Partial<Record<SyncEntityType, SyncCheckedTable>> = {
   warmupPlan: 'warmup_plans',
   drill: 'drills',
   trainingSession: 'training_sessions',
+  activeTimeRecord: 'active_time_records',
 };
 
 /** The cloud write methods that accept the checked edit time. */
 const SYNC_WRITE_METHODS = new Set([
   'upsertPlayer', 'upsertTeam', 'upsertSeason', 'upsertTournament',
   'upsertPersonnelMember', 'saveSettings', 'upsertPlayerAdjustment', 'saveWarmupPlan',
-  'saveDrill', 'saveTrainingSession',
+  'saveDrill', 'saveTrainingSession', 'saveActiveTimeRecord',
 ]);
 
 interface SyncWriteAwareStore {
@@ -316,6 +318,9 @@ export function createSyncExecutor(
         return;
       case 'trainingSession':
         await localStore.deleteTrainingSession(entityId);
+        return;
+      case 'activeTimeRecord':
+        await localStore.deleteActiveTimeRecord(entityId);
         return;
       case 'season':
       case 'tournament':
@@ -610,6 +615,10 @@ async function executeSyncOperation(
 
     case 'trainingSession':
       await syncTrainingSession(cloudStore, operation, entityId, data);
+      break;
+
+    case 'activeTimeRecord':
+      await syncActiveTimeRecord(cloudStore, operation, entityId, data);
       break;
 
     default: {
@@ -929,6 +938,20 @@ async function syncTrainingSession(
   }
 }
 
+async function syncActiveTimeRecord(
+  store: DataStore,
+  operation: SyncOperation['operation'],
+  entityId: string,
+  data: unknown
+): Promise<void> {
+  if (operation === 'delete') {
+    await store.deleteActiveTimeRecord(entityId);
+  } else {
+    validateObjectData(data, 'activeTimeRecord', operation, entityId);
+    await store.saveActiveTimeRecord(data as ActiveTimeRecord);
+  }
+}
+
 // =============================================================================
 // Conflict Resolution Helpers
 // =============================================================================
@@ -1134,6 +1157,12 @@ function createCloudFetcher(cloudStore: DataStore): CloudRecordFetcher {
           return { ...session, id: session.id, updatedAt: session.updatedAt };
         }
 
+        case 'activeTimeRecord': {
+          const record = (await cloudStore.getActiveTimeRecords()).find(r => r.id === entityId);
+          if (!record) return null;
+          return { ...record, id: record.id, updatedAt: record.updatedAt };
+        }
+
         default: {
           const _exhaustive: never = entityType;
           throw new Error(`Unknown entity type for cloud fetch: ${_exhaustive}`);
@@ -1235,6 +1264,11 @@ function createCloudWriter(cloudStore: DataStore): CloudRecordWriter {
       case 'trainingSession':
         validateObjectData(data, 'trainingSession', 'upsert', entityId);
         await cloudStore.saveTrainingSession(data as TrainingSession);
+        break;
+
+      case 'activeTimeRecord':
+        validateObjectData(data, 'activeTimeRecord', 'upsert', entityId);
+        await cloudStore.saveActiveTimeRecord(data as ActiveTimeRecord);
         break;
 
       default: {
@@ -1344,6 +1378,10 @@ function createCloudDeleter(cloudStore: DataStore): CloudRecordDeleter {
         await cloudStore.deleteTrainingSession(entityId);
         break;
 
+      case 'activeTimeRecord':
+        await cloudStore.deleteActiveTimeRecord(entityId);
+        break;
+
       default: {
         const _exhaustive: never = entityType;
         throw new Error(`Unknown entity type for cloud delete: ${_exhaustive}`);
@@ -1448,6 +1486,11 @@ function createLocalWriter(localStore: DataStore): LocalRecordWriter {
       case 'trainingSession':
         validateObjectData(data, 'trainingSession', 'upsert', entityId);
         await localStore.saveTrainingSession(data as TrainingSession);
+        break;
+
+      case 'activeTimeRecord':
+        validateObjectData(data, 'activeTimeRecord', 'upsert', entityId);
+        await localStore.saveActiveTimeRecord(data as ActiveTimeRecord);
         break;
 
       default: {

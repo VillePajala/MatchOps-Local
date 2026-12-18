@@ -27,7 +27,9 @@
  */
 
 import { withKeyLock } from '@/utils/storageKeyLock';
-import { TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
+import { ACTIVE_TIME_RECORDS_KEY, TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
+import { ValidationError } from '@/interfaces/DataStoreErrors';
+import { compareActiveTimeRecords, normalizeActiveTimeRecord, type ActiveTimeRecord } from './activeTime';
 import logger from '@/utils/logger';
 import {
   compareTrainingSessions,
@@ -69,6 +71,11 @@ export interface LocalTrainingStore {
    */
   restoreDrills(incoming: Drill[]): Promise<number>;
   restoreTrainingSessions(incoming: TrainingSession[]): Promise<number>;
+  /** Aktiivinen aika measurements (086): the same whole-record collection. */
+  getActiveTimeRecords(): Promise<ActiveTimeRecord[]>;
+  saveActiveTimeRecord(record: ActiveTimeRecord): Promise<ActiveTimeRecord>;
+  deleteActiveTimeRecord(id: string): Promise<boolean>;
+  restoreActiveTimeRecords(incoming: ActiveTimeRecord[]): Promise<number>;
   /**
    * Cascades (plan section 4.2): take a deleted player out of every session's
    * attendance and station groups / a deleted personnel member out of the
@@ -145,6 +152,8 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
   const readDrills = () => read(TRAINING_DRILLS_KEY, normalizeDrill, 'drill');
   const readSessions = () => read(TRAINING_SESSIONS_KEY, normalizeTrainingSession, 'training session');
 
+  const readActiveTime = () => read(ACTIVE_TIME_RECORDS_KEY, normalizeActiveTimeRecord, 'active time record');
+
   const getDrills = async (): Promise<Drill[]> =>
     Object.values(await readDrills()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -206,6 +215,37 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
       return true;
     });
 
+  const getActiveTimeRecords = async (): Promise<ActiveTimeRecord[]> =>
+    Object.values(await readActiveTime()).sort(compareActiveTimeRecords);
+
+  const saveActiveTimeRecord = async (record: ActiveTimeRecord): Promise<ActiveTimeRecord> => {
+    if (!record?.id || typeof record.startedAt !== 'number' || typeof record.endedAt !== 'number' || record.endedAt < record.startedAt) {
+      throw new ValidationError('Active time record needs an id and an end after its start', 'activeTimeRecord', record);
+    }
+    return withKeyLock(ACTIVE_TIME_RECORDS_KEY, async () => {
+      const all = await readActiveTime();
+      const now = new Date().toISOString();
+      const normalized = normalizeActiveTimeRecord({
+        ...record,
+        createdAt: all[record.id]?.createdAt ?? record.createdAt ?? now,
+        updatedAt: now,
+      });
+      if (!normalized) throw new ValidationError('Active time record could not be normalized', 'activeTimeRecord', record);
+      all[normalized.id] = normalized;
+      await write(ACTIVE_TIME_RECORDS_KEY, all);
+      return normalized;
+    });
+  };
+
+  const deleteActiveTimeRecord = (id: string): Promise<boolean> =>
+    withKeyLock(ACTIVE_TIME_RECORDS_KEY, async () => {
+      const all = await readActiveTime();
+      if (!(id in all)) return false;
+      delete all[id];
+      await write(ACTIVE_TIME_RECORDS_KEY, all);
+      return true;
+    });
+
   const restore = async <T extends { id: string; updatedAt: string }>(
     key: string,
     readAll: () => Promise<Collection<T>>,
@@ -257,6 +297,10 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
     deleteTrainingSession,
     restoreDrills,
     restoreTrainingSessions,
+    getActiveTimeRecords,
+    saveActiveTimeRecord,
+    deleteActiveTimeRecord,
+    restoreActiveTimeRecords: (incoming) => restore(ACTIVE_TIME_RECORDS_KEY, readActiveTime, normalizeActiveTimeRecord, incoming),
     removePlayerFromSessions: (playerId) => rewriteSessions((s) => sessionWithoutPlayer(s, playerId)),
     removeCoachFromSessions: (personnelId) => rewriteSessions((s) => sessionWithoutCoach(s, personnelId)),
   };

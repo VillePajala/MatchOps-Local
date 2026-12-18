@@ -6,7 +6,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import TreenitIntroSheet, { TREENIT_INTRO_CHECK_MS, useTreenitIntro } from '../TreenitIntroSheet';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import {
   TREENIT_INTRO_KEY,
   markTreenitIntroSeen,
@@ -157,7 +157,9 @@ describe('the sheet', () => {
     const video = screen.getByTestId('treenit-intro-video');
     // The test i18n is English.
     expect(video).toHaveAttribute('href', FEATURE_VIDEOS.treenit.en.url);
-    expect(video).toHaveAttribute('target', '_blank');
+    expect(video).not.toHaveAttribute('target'); // r33 T10: plays in the app
+    fireEvent.click(video);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.treenit.en));
     expect(video).toHaveTextContent(FEATURE_VIDEOS.treenit.en.length);
   });
 });

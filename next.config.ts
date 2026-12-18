@@ -111,6 +111,9 @@ const cspDirectives = [
   "worker-src 'self' blob:",  // blob: required for Supabase realtime-js heartbeat workers
   "media-src 'self' blob:", // blob: replays locally recorded voice clips (Kirjuri); audio never leaves the device
   "object-src 'none'", // Block Flash, Java applets, and other plugins
+  // The how-to videos play inside the app (r33 T10, src/components/VideoPlayerSheet.tsx) in
+  // YouTube's privacy-enhanced player. Only that one host may be framed: no other embeds.
+  "frame-src https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",
   "form-action 'self'",
   "base-uri 'self'",

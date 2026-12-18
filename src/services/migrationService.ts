@@ -21,6 +21,7 @@ import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import { CRITICAL_RECORD_KINDS, type ContentEntityType, type SyncedEntityType } from '@/datastore/syncedEntities';
 import { getAuthService } from '@/datastore/factory';
 import { consumeAnonymousDataImportRequest, isMigrationOfferPostponed } from '@/config/backendConfig';
@@ -127,6 +128,8 @@ export interface MigrationCounts {
   /** The training planner's drills and practices (counted by getLocalDataSummary). */
   drills?: number;
   trainingSessions?: number;
+  /** Aktiivinen aika measurements (086). */
+  activeTimeRecords?: number;
   /** Playing-time plans (counted by getLocalDataSummary). */
   playtimePlans?: number;
 }
@@ -188,6 +191,8 @@ interface LocalDataSnapshot {
   /** Training planner (071): the coach's drills (incl. own copies of starter drills) and sessions. */
   drills: Drill[];
   trainingSessions: TrainingSession[];
+  /** Aktiivinen aika measurements (086). */
+  activeTimeRecords: ActiveTimeRecord[];
 }
 
 // The snapshot holds exactly the synced entity types (syncedEntities.ts): adding a type
@@ -209,6 +214,7 @@ const SNAPSHOT_CONTENT_COUNTS: Record<ContentEntityType, (s: LocalDataSnapshot) 
   personnel: (s) => s.personnel.length,
   drills: (s) => s.drills.length,
   trainingSessions: (s) => s.trainingSessions.length,
+  activeTimeRecords: (s) => s.activeTimeRecords.length,
   playtimePlans: (s) => Object.keys(s.playtimePlans ?? {}).length,
   warmupPlan: (s) => (s.warmupPlan ? 1 : 0),
 };
@@ -238,7 +244,7 @@ interface SkippedGame {
  */
 export interface EntityUploadFailure {
   /** Type of entity that failed */
-  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'playtimePlanLink' | 'playtimeGameSubs' | 'gameThemes' | 'drill' | 'trainingSession';
+  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'playtimePlanLink' | 'playtimeGameSubs' | 'gameThemes' | 'drill' | 'trainingSession' | 'activeTimeRecord';
   /** ID of the entity (if available) */
   entityId?: string;
   /** Display name for the entity (for user-friendly error messages) */
@@ -282,30 +288,9 @@ interface CloudCounts {
 // CONSTANTS
 // =============================================================================
 
-/**
- * User-facing messages for migration states.
- *
- * NOTE: These are hardcoded English strings intentionally. The migration service
- * runs at the data layer before React context is available, so i18n hooks cannot
- * be used here. UI components that display MigrationProgress should use i18n keys
- * from common.json (migration.*) to translate these messages for display.
- */
-export const MIGRATION_MESSAGES = {
-  PREPARING: 'Preparing migration...',
-  EXPORTING: 'Exporting local data...',
-  VALIDATING: 'Validating data integrity...',
-  UPLOADING: 'Uploading to cloud...',
-  VERIFYING: 'Verifying migration...',
-  SUCCESS: 'Migration complete! Your data is now synced to the cloud.',
-  PARTIAL_FAILURE: 'Migration was interrupted. Your local data is safe. Please try again.',
-  VERIFICATION_FAILED: 'Migration completed but verification failed. Your local data is unchanged. ' +
-    'You can safely retry - the migration uses upserts so duplicate data is handled correctly. ' +
-    'If the issue persists, try using "Replace" mode which clears cloud data first.',
-  NETWORK_ERROR: 'Network error during migration. Your local data is unchanged. ' +
-    'Please check your connection and try again.',
-  CLEAR_LOCAL_PROMPT: 'Would you like to clear local data? (Your cloud data is safe)',
-  SESSION_EXPIRED: 'Your session expired during migration. Please sign in again and retry.',
-} as const;
+// The fixed messages live in their own module (the wizard translates them without loading this service).
+export { MIGRATION_MESSAGES } from './migrationMessages';
+import { MIGRATION_MESSAGES } from './migrationMessages';
 
 /**
  * Progress percentage ranges for each stage.
@@ -779,7 +764,7 @@ async function exportAllLocalData(
   // Calculate progress steps within the exporting range
   const { start, end } = PROGRESS_RANGES.EXPORTING;
   const range = end - start;
-  const stepCount = 13; // 13 progress steps while exporting
+  const stepCount = 14; // 14 progress steps while exporting
   const stepSize = range / stepCount;
 
   const exportProgress = (step: number, entity: string) => {
@@ -847,6 +832,8 @@ async function exportAllLocalData(
   const drills = await localStore.getDrills();
   exportProgress(13, 'training sessions');
   const trainingSessions = await localStore.getTrainingSessions();
+  exportProgress(14, 'active time records');
+  const activeTimeRecords = await localStore.getActiveTimeRecords();
 
   return {
     players,
@@ -865,6 +852,7 @@ async function exportAllLocalData(
     gameThemes,
     drills,
     trainingSessions,
+    activeTimeRecords,
   };
 }
 
@@ -1322,6 +1310,7 @@ async function uploadToCloud(
     settings: false,
     drills: 0,
     trainingSessions: 0,
+    activeTimeRecords: 0,
   };
   const failures: EntityUploadFailure[] = [];
   const warnings: string[] = [];
@@ -1338,7 +1327,7 @@ async function uploadToCloud(
   // Calculate progress within the uploading range
   const { start, end } = PROGRESS_RANGES.UPLOADING;
   const range = end - start;
-  const totalSteps = 13;
+  const totalSteps = 14;
   let currentStep = 0;
 
   const updateProgress = (entity: string) => {
@@ -1740,6 +1729,35 @@ async function uploadToCloud(
     }
   }
 
+  // 9.7 Aktiivinen aika measurements (086): self-contained records (session_id is
+  // not a FK). Same merge rule: a newer cloud copy is kept.
+  const activeTimeRecords = data.activeTimeRecords ?? [];
+  updateProgress('active time records');
+  if (activeTimeRecords.length > 0) {
+    let cloudActive = new Map<string, string>();
+    if (mode === 'merge') {
+      cloudActive = new Map((await cloudStore.getActiveTimeRecords()).map((x) => [x.id, x.updatedAt]));
+    }
+    for (const record of activeTimeRecords) {
+      if (cloudCopyWins(cloudActive.has(record.id), cloudActive.get(record.id), record.updatedAt)) {
+        keptCloudCopies++;
+        continue;
+      }
+      try {
+        await cloudStore.saveActiveTimeRecord(record);
+        counts.activeTimeRecords = (counts.activeTimeRecords ?? 0) + 1;
+      } catch (err) {
+        failures.push({
+          entityType: 'activeTimeRecord',
+          entityId: record.id,
+          entityName: `Active time ${new Date(record.startedAt).toISOString().slice(0, 10)}`,
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+        logger.error(`[MigrationService] Failed to upload active time record ${record.id}:`, err);
+      }
+    }
+  }
+
   // 10. Settings
   updateProgress('settings');
   if (data.settings) {
@@ -1943,10 +1961,11 @@ async function verifyMigration(
   // The training planner has no count query above: read back the ids the cloud holds
   // (complete or throws) so a drill or practice that never reached the cloud fails
   // the move instead of reporting it done (r31).
-  if (localData.drills.length > 0 || localData.trainingSessions.length > 0) {
+  if (localData.drills.length > 0 || localData.trainingSessions.length > 0 || localData.activeTimeRecords.length > 0) {
     const cloudTraining = await cloudStore.getTrainingEntityIds();
     verifyIds('Drills', localData.drills.map(d => d.id), cloudTraining.drills);
     verifyIds('Training sessions', localData.trainingSessions.map(s => s.id), cloudTraining.trainingSessions);
+    verifyIds('Active time records', localData.activeTimeRecords.map(r => r.id), cloudTraining.activeTimeRecords);
   }
 
   return {
@@ -2177,6 +2196,7 @@ const LOCAL_CONTENT_PRESENT: Record<ContentEntityType, (store: LocalDataStore) =
   personnel: async (store) => normalizePersonnelArray(await store.getAllPersonnel()).length > 0,
   drills: async (store) => (await store.getDrills()).length > 0,
   trainingSessions: async (store) => (await store.getTrainingSessions()).length > 0,
+  activeTimeRecords: async (store) => (await store.getActiveTimeRecords()).length > 0,
   playtimePlans: async (store) => Object.keys(await store.getPlaytimePlans()).length > 0,
   warmupPlan: async (store) => (await store.getWarmupPlan()) !== null,
 };
@@ -2238,7 +2258,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
     await localStore.initialize();
 
     // Fetch all data in parallel for better performance
-    const [players, teams, seasons, tournaments, personnel, games, warmupPlan, settings, allRosters, drills, trainingSessions, playtimePlans] =
+    const [players, teams, seasons, tournaments, personnel, games, warmupPlan, settings, allRosters, drills, trainingSessions, playtimePlans, activeTimeRecords] =
       await Promise.all([
         localStore.getPlayers(),
         localStore.getTeams(true),
@@ -2252,6 +2272,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
         localStore.getDrills(),
         localStore.getTrainingSessions(),
         localStore.getPlaytimePlans(),
+        localStore.getActiveTimeRecords(),
       ]);
 
     // Count team roster entries
@@ -2282,6 +2303,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
       settings: settings !== null,
       drills: drills.length,
       trainingSessions: trainingSessions.length,
+      activeTimeRecords: activeTimeRecords.length,
       playtimePlans: Object.keys(playtimePlans).length,
     };
   } catch (err) {

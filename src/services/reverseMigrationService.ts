@@ -21,11 +21,12 @@ import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import type { Drill, TrainingSession } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
-import { SupabaseDataStore, type CloudEntityIds, type TrainingEntityIds } from '@/datastore/SupabaseDataStore';
+import { SupabaseDataStore, type CloudEntityIds, type TrainingEntityIds, type SyncCheckedTable } from '@/datastore/SupabaseDataStore';
 import { getGameBaseVersion, setGameBaseVersion } from '@/datastore/gameBaseVersions';
 import { getAuthService } from '@/datastore/factory';
 import { NetworkError, AuthError } from '@/interfaces/DataStoreErrors';
@@ -195,6 +196,8 @@ export interface ReverseMigrationCounts {
   /** Training planner records written locally (optional, like the planner counts). */
   drills?: number;
   trainingSessions?: number;
+  /** Aktiivinen aika measurements written locally (086). */
+  activeTimeRecords?: number;
   players: number;
   teams: number;
   /** Count of player-team assignments (roster entries), not number of teams with rosters */
@@ -249,7 +252,7 @@ export interface CloudDataCheckResult {
  */
 export interface EntitySaveFailure {
   /** Type of entity that failed */
-  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession';
+  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession' | 'activeTimeRecord';
   /** ID of the entity (if available) */
   entityId?: string;
   /** Display name for the entity (for user-friendly error messages) */
@@ -292,6 +295,8 @@ interface CloudDataSnapshot {
    */
   drills: Drill[];
   trainingSessions: TrainingSession[];
+  /** Aktiivinen aika measurements (086): read like the training planner, required. */
+  activeTimeRecords: ActiveTimeRecord[];
 }
 
 // =============================================================================
@@ -346,6 +351,7 @@ const REVERSE_MIGRATION_ENTITY_NAMES = {
   SETTINGS: 'settings',
   DRILLS: 'drills',
   TRAINING_SESSIONS: 'training sessions',
+  ACTIVE_TIME_RECORDS: 'active time records',
 } as const;
 
 const REVERSE_MIGRATION_ENTITY_ORDER = [
@@ -361,6 +367,7 @@ const REVERSE_MIGRATION_ENTITY_ORDER = [
   REVERSE_MIGRATION_ENTITY_NAMES.SETTINGS,
   REVERSE_MIGRATION_ENTITY_NAMES.DRILLS,
   REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS,
+  REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS,
 ] as const;
 
 // =============================================================================
@@ -782,15 +789,18 @@ async function cloudItemsMissingLocally(
     for (const id of cloud[type]) if (!local[type].has(id)) missing.push(`${type}:${id}`);
   }
   // Training planner (always: never gated by the Treenit UI switch).
-  const [cloudTraining, drills, sessions] = await Promise.all([
+  const [cloudTraining, drills, sessions, measurements] = await Promise.all([
     cloudStore.getTrainingEntityIds(),
     localStore.getDrills(),
     localStore.getTrainingSessions(),
+    localStore.getActiveTimeRecords(),
   ]);
   const localDrills = new Set(drills.map((x) => x.id));
   const localSessions = new Set(sessions.map((x) => x.id));
+  const localMeasurements = new Set(measurements.map((x) => x.id));
   for (const id of cloudTraining.drills) if (!localDrills.has(id)) missing.push(`drills:${id}`);
   for (const id of cloudTraining.trainingSessions) if (!localSessions.has(id)) missing.push(`trainingSessions:${id}`);
+  for (const id of cloudTraining.activeTimeRecords) if (!localMeasurements.has(id)) missing.push(`activeTimeRecords:${id}`);
   return missing;
 }
 
@@ -899,6 +909,9 @@ async function downloadFromCloud(
   reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
   const trainingSessions = await cloudStore.getTrainingSessions();
   completeStep(REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
+  reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
+  const activeTimeRecords = await cloudStore.getActiveTimeRecords();
+  completeStep(REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
 
   return {
     players,
@@ -917,6 +930,7 @@ async function downloadFromCloud(
     gameThemes,
     drills,
     trainingSessions,
+    activeTimeRecords,
   };
 }
 
@@ -1172,6 +1186,20 @@ async function saveToLocal(
         error: err instanceof Error ? err.message : 'Unknown error',
       });
       logger.error('[ReverseMigration] Failed to save training sessions:', err);
+    }
+  }
+  progressStep(REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
+  if (data.activeTimeRecords.length > 0) {
+    try {
+      await localStore.restoreActiveTimeRecords(data.activeTimeRecords);
+      counts.activeTimeRecords = countHeld(data.activeTimeRecords, await localStore.getActiveTimeRecords());
+    } catch (err) {
+      failures.push({
+        entityType: 'activeTimeRecord',
+        entityName: 'Active time records',
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      logger.error('[ReverseMigration] Failed to save active time records:', err);
     }
   }
 
@@ -1607,7 +1635,11 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
     const settings = await cloudStore.getSettings();
     // The training planner (r31): for a coach who uses only Treenit, all there is.
     logger.info('[ReverseMigrationService] getCloudDataSummary: fetching training planner');
-    const [drills, trainingSessions] = await Promise.all([cloudStore.getDrills(), cloudStore.getTrainingSessions()]);
+    const [drills, trainingSessions, activeTimeRecords] = await Promise.all([
+      cloudStore.getDrills(),
+      cloudStore.getTrainingSessions(),
+      cloudStore.getActiveTimeRecords(),
+    ]);
     logger.info('[ReverseMigrationService] getCloudDataSummary: all core data fetched');
 
     // Count team rosters
@@ -1645,6 +1677,7 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
       settings: settings !== null,
       drills: drills.length,
       trainingSessions: trainingSessions.length,
+      activeTimeRecords: activeTimeRecords.length,
     };
   } catch (error) {
     // Wrap errors with user-friendly messages
@@ -1761,8 +1794,50 @@ const RECENT_LOCAL_CHANGE_MARGIN_MS = 10_000;
 
 /** Ids this device has seen in a complete cloud listing, per type (user-scoped storage). */
 const CLOUD_IDS_SEEN_KEY = 'matchops_cloud_ids_seen';
+/**
+ * The types whose "cloud empty, items kept" case was already reported from this device for this
+ * account (r33 T15): one report per account, type and device, not one per launch.
+ */
+export const CLOUD_EMPTY_REPORTED_KEY = 'matchops_cloud_empty_reported';
 type EntityKind = keyof CloudEntityIds | keyof TrainingEntityIds;
 type SeenIds = Partial<Record<EntityKind, Set<string>>>;
+
+/**
+ * The cloud table sync_write_check knows for each type (games are versioned, not checked - an
+ * empty games listing keeps everything, as before).
+ */
+const WRITE_CHECK_TABLE: Partial<Record<EntityKind, SyncCheckedTable>> = {
+  players: 'players',
+  teams: 'teams',
+  seasons: 'seasons',
+  tournaments: 'tournaments',
+  personnel: 'personnel',
+  playerAdjustments: 'player_adjustments',
+  drills: 'drills',
+  trainingSessions: 'training_sessions',
+  activeTimeRecords: 'active_time_records',
+};
+
+async function readEmptyReported(userId: string): Promise<Set<string>> {
+  try {
+    const { getUserStorageAdapter } = await import('@/utils/storage');
+    const raw = await (await getUserStorageAdapter(userId)).getItem(CLOUD_EMPTY_REPORTED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function writeEmptyReported(userId: string, kinds: Set<string>): Promise<void> {
+  try {
+    const { getUserStorageAdapter } = await import('@/utils/storage');
+    await (await getUserStorageAdapter(userId)).setItem(CLOUD_EMPTY_REPORTED_KEY, JSON.stringify([...kinds]));
+  } catch (error) {
+    // Not recording only means one more report later.
+    logger.warn('[ReverseMigrationService] Could not record the empty-cloud report', { error });
+  }
+}
 
 async function readSeenCloudIds(userId: string): Promise<SeenIds> {
   const { getUserStorageAdapter } = await import('@/utils/storage');
@@ -1836,8 +1911,9 @@ function unionQueued(a: QueuedIds, b: QueuedIds): QueuedIds {
  * - an item with a change in the sync queue is kept (the queue is read before the pull
  *   and again after the listing: an op that completes in between was already pushed);
  * - an item changed on this device since shortly before hydration started is kept;
- * - when the cloud has none of a type but this device has some, nothing of that type is
- *   removed, and it is reported.
+ * - when the cloud has none of a type, only the items the server confirms deleted (a
+ *   deletion record via sync_write_check) are removed; the rest are kept and the case is
+ *   reported once per account, type and device (r33 T15).
  * Items kept by a guard stay in the "seen" record, so a later launch decides again.
  */
 async function removeItemsDeletedElsewhere(
@@ -1856,6 +1932,8 @@ async function removeItemsDeletedElsewhere(
   const queued = unionQueued(queuedBefore, queuedAfter);
   const seen = await readSeenCloudIds(userId); // throws when unreadable: no removals
   const nextSeen: SeenIds = {};
+  const emptyReported = await readEmptyReported(userId);
+  let emptyReportedChanged = false;
   const cutoff = startedAt - RECENT_LOCAL_CHANGE_MARGIN_MS;
   const isRecent = (iso?: string) => {
     const t = iso ? Date.parse(iso) : NaN;
@@ -1887,22 +1965,56 @@ async function removeItemsDeletedElsewhere(
     nextSeen[kind] = next;
     const candidates = local.filter((x) => seenIds.has(idOf(x)) && !cloudIds.has(idOf(x)));
     if (candidates.length === 0) return;
+    // The cloud has none of this type (r33 T15). An empty listing alone proves nothing (a
+    // reset, a cleanup), so ask the server about each item: only one with a deletion record
+    // newer than this device's last change ('deleted') goes. Anything else - 'apply', no
+    // check on the server, an error, a type without a check (games) - is kept and reported
+    // once per account, type and device.
+    let toRemove = candidates;
     if (cloudIds.size === 0) {
-      candidates.forEach((x) => next.add(idOf(x)));
-      logger.warn(`[ReverseMigrationService] Cloud has no ${kind} but this device has ${local.length} - not removing any`);
-      try {
-        Sentry.captureMessage('Hydration deletion pass skipped: cloud type empty', {
-          level: 'warning',
-          tags: { component: 'ReverseMigrationService', action: 'deletion-pass-empty-cloud' },
-          extra: { type: kind, localCount: local.length },
-        });
-      } catch {
-        // reporting must not break hydration
+      const table = WRITE_CHECK_TABLE[kind];
+      const confirmed: T[] = [];
+      const kept: T[] = [];
+      for (const x of candidates) {
+        let deleted = false;
+        if (table) {
+          try {
+            const at = Date.parse(changedAt(x) ?? '');
+            // Unknown edit time: "edited now", so only a deletion from the future would win - never.
+            const editAgeMs = Number.isNaN(at) ? 0 : Math.max(0, Date.now() - at);
+            const check = await cloudStore.checkSyncWrite(table, idOf(x), editAgeMs);
+            deleted = check?.verdict === 'deleted';
+          } catch (error) {
+            logger.warn(`[ReverseMigrationService] Could not check a ${kind} item missing from an empty cloud - keeping it`, {
+              id: idOf(x),
+              error: error instanceof Error ? error.message : 'Unknown error',
+            });
+          }
+        }
+        (deleted ? confirmed : kept).push(x);
       }
-      return;
+      kept.forEach((x) => next.add(idOf(x)));
+      if (kept.length > 0) {
+        logger.warn(`[ReverseMigrationService] Cloud has no ${kind} but this device has ${local.length} - keeping ${kept.length}`);
+        if (!emptyReported.has(kind)) {
+          emptyReported.add(kind);
+          emptyReportedChanged = true;
+          try {
+            Sentry.captureMessage('Hydration deletion pass skipped: cloud type empty', {
+              level: 'warning',
+              tags: { component: 'ReverseMigrationService', action: 'deletion-pass-empty-cloud' },
+              extra: { type: kind, localCount: local.length, keptCount: kept.length, confirmedDeleted: confirmed.length },
+            });
+          } catch {
+            // reporting must not break hydration
+          }
+        }
+      }
+      if (confirmed.length === 0) return;
+      toRemove = confirmed;
     }
     let removedHere = 0;
-    for (const x of candidates) {
+    for (const x of toRemove) {
       if (isQueued(queued, queueType, idOf(x)) || isRecent(changedAt(x))) {
         next.add(idOf(x)); // kept by a guard: decide again next launch
         continue;
@@ -1941,23 +2053,28 @@ async function removeItemsDeletedElsewhere(
   // listing, so a failure there skips only the training types: their earlier "seen"
   // record is kept for the next launch.
   try {
-    const [training, drills, sessions] = await Promise.all([
+    const [training, drills, sessions, measurements] = await Promise.all([
       cloudStore.getTrainingEntityIds(),
       localStore.getDrills(),
       localStore.getTrainingSessions(),
+      localStore.getActiveTimeRecords(),
     ]);
     await pass('drills', 'drill', drills, (d) => d.id, (d) => d.updatedAt,
       (d) => localStore.deleteDrill(d.id), training.drills);
     await pass('trainingSessions', 'trainingSession', sessions, (t) => t.id, (t) => t.updatedAt,
       (t) => localStore.deleteTrainingSession(t.id), training.trainingSessions);
+    await pass('activeTimeRecords', 'activeTimeRecord', measurements, (r) => r.id, (r) => r.updatedAt,
+      (r) => localStore.deleteActiveTimeRecord(r.id), training.activeTimeRecords);
   } catch (error) {
     logger.warn('[ReverseMigrationService] Training deletion pass skipped', {
       error: error instanceof Error ? error.message : 'Unknown error',
     });
     if (seen.drills) nextSeen.drills = seen.drills;
     if (seen.trainingSessions) nextSeen.trainingSessions = seen.trainingSessions;
+    if (seen.activeTimeRecords) nextSeen.activeTimeRecords = seen.activeTimeRecords;
   }
   await writeSeenCloudIds(userId, nextSeen);
+  if (emptyReportedChanged) await writeEmptyReported(userId, emptyReported);
   return removed;
 }
 
@@ -2472,15 +2589,19 @@ export async function hydrateLocalFromCloud(
     // on this device is left alone - the queue pushes it. Best effort like the
     // themes: not a hydration error; the next launch tries again.
     try {
-      const [cloudDrills, cloudSessions] = await Promise.all([
+      const [cloudDrills, cloudSessions, cloudMeasurements] = await Promise.all([
         cloudStore.getDrills(),
         cloudStore.getTrainingSessions(),
+        cloudStore.getActiveTimeRecords(),
       ]);
       counts.drills = await localStore.restoreDrills(
         cloudDrills.filter((d) => !isQueued(queued, 'drill', d.id)),
       );
       counts.trainingSessions = await localStore.restoreTrainingSessions(
         cloudSessions.filter((t) => !isQueued(queued, 'trainingSession', t.id)),
+      );
+      counts.activeTimeRecords = await localStore.restoreActiveTimeRecords(
+        cloudMeasurements.filter((r) => !isQueued(queued, 'activeTimeRecord', r.id)),
       );
     } catch (err) {
       logger.warn('[ReverseMigrationService] Could not hydrate training data', {

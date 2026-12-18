@@ -11,6 +11,7 @@ import {
   HiOutlineLightBulb,
   HiOutlinePencil,
   HiOutlineScale,
+  HiOutlineSquares2X2,
   HiOutlineArrowUpOnSquare,
   HiOutlineTrash,
   HiOutlineUserGroup,
@@ -82,6 +83,7 @@ import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamN
 import { useCoachSports, useDrills } from './useDrills';
 import type { GameType } from '@/types/game';
 import { useDragReorder } from './useDragReorder';
+import { markRastit, rastiSections, rastiSuggestion, suggestionKey, tidyRastit, unmarkRastit, withRastiMinutes } from './rasti';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
@@ -272,7 +274,11 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const repeat = repeatChoice ?? (!isNew && !!matchingSlot(schedule.slots, draft));
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const setBlocks = useCallback((update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) })), []);
+  // Every change of the order keeps the rasti sections whole (a section is adjacent rastit, tidyRastit).
+  const setBlocks = useCallback(
+    (update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: tidyRastit(update(d.blocks)) })),
+    [],
+  );
   // P: the rows reorder by their drag handle (⋮⋮).
   const { listRef: reorderListRef, handle: reorderHandle } = useDragReorder<HTMLOListElement>({
     count: draft.blocks.length,
@@ -309,7 +315,39 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting || funnel.asking || settingsOpen || sharing;
-  const replaceBlock = (block: TrainingBlock) => setBlocks((bs) => bs.map((b) => (b.id === block.id ? block : b)));
+  // A rasti's minutes change every rasti of its section (they rotate on one signal).
+  const replaceBlock = (block: TrainingBlock) =>
+    setBlocks((bs) => {
+      const index = bs.findIndex((b) => b.id === block.id);
+      const old = bs[index];
+      const replaced = bs.map((b) => (b.id === block.id ? block : b));
+      return old && old.type === 'activity' && old.rasti && old.minutes !== block.minutes ? withRastiMinutes(replaced, index, block.minutes) : replaced;
+    });
+
+  // Rastit (owner 2026-12-18, Q1): the editor suggests "Merkitse rasteiksi" for equal-length harjoitteet in a row.
+  const sections = useMemo(() => rastiSections(draft.blocks), [draft.blocks]);
+  const suggestion = useMemo(() => rastiSuggestion(draft.blocks), [draft.blocks]);
+  const suggestOffKey = `matchops.training.rastiSuggestOff.${draft.id}`;
+  const [suggestOff, setSuggestOff] = useState<string | null>(() => {
+    try {
+      return typeof window === 'undefined' ? null : window.localStorage.getItem(`matchops.training.rastiSuggestOff.${session.id}`);
+    } catch {
+      return null;
+    }
+  });
+  const shownSuggestion = suggestion && suggestionKey(draft.blocks, suggestion) !== suggestOff ? suggestion : null;
+  const dismissSuggestion = () => {
+    if (!suggestion) return;
+    const key = suggestionKey(draft.blocks, suggestion);
+    setSuggestOff(key);
+    try {
+      window.localStorage.setItem(suggestOffKey, key);
+    } catch {
+      // Storage unavailable: hidden for this visit.
+    }
+  };
+  const countWord = (n: number) =>
+    t(`training.rasti.word${n}`, { defaultValue: String(n) });
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
@@ -877,7 +915,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${deleting ? 'text-action' : 'text-ink-2'}`}
                   data-testid="session-delete-mode"
                 >
-                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove')}
+                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove sections')}
                 </button>
               )}
             </div>
@@ -910,9 +948,77 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     {t('training.session.fromLibrary', 'From the library')}
                   </button>
                 );
+                const section = sections.find((sec) => i >= sec.first && i <= sec.last);
+                const sectionHead =
+                  section && section.first === i ? (
+                    <li
+                      key={`rasti-${section.id}`}
+                      className="relative flex items-center gap-2 bg-action/[0.10] py-2 pl-3 pr-2 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+                      data-testid="rasti-section"
+                    >
+                      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />
+                      <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-[13px] font-semibold tabular-nums text-ink-3">
+                          {[
+                            timeline[section.first]?.startClock && timeline[section.last]?.endClock
+                              ? `${timeline[section.first].startClock}–${timeline[section.last].endClock}`
+                              : null,
+                            t('training.rasti.rotate', 'groups rotate'),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                        <span className="text-[16px] font-bold text-ink">
+                          {t('training.rasti.rowTitle', 'Stations · {{n}} × {{min}} min', { n: section.last - section.first + 1, min: b.minutes })}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setBlocks((bs) => unmarkRastit(bs, section.id))}
+                        className="inline-flex min-h-11 flex-shrink-0 items-center rounded-full px-3 text-[14px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                        data-testid="rasti-unmark"
+                      >
+                        {t('training.rasti.unmark', 'Unmark stations')}
+                      </button>
+                    </li>
+                  ) : null;
+                const suggestHead =
+                  shownSuggestion && shownSuggestion.first === i && !deleting ? (
+                    <li key="rasti-suggest" className="relative mx-3 my-2 flex flex-col gap-2 rounded-[12px] border border-dashed border-action/60 bg-action/[0.06] px-3 py-2.5" data-testid="rasti-suggest">
+                      <span className="text-[14px] font-semibold leading-snug text-ink">
+                        {t('training.rasti.suggest', '{{word}} {{min}}-minute drills in a row. Run them as stations that the groups rotate through?', {
+                          word: countWord(shownSuggestion.last - shownSuggestion.first + 1),
+                          min: shownSuggestion.minutes,
+                        })}
+                      </span>
+                      <span className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBlocks((bs) => markRastit(bs, shownSuggestion.first, shownSuggestion.last))}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-action px-4 text-[15px] font-bold text-on-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                          data-testid="rasti-mark"
+                        >
+                          <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                          {t('training.rasti.mark', 'Mark as stations')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={dismissSuggestion}
+                          className="inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                          data-testid="rasti-not-now"
+                        >
+                          {t('training.rasti.notNow', 'Not now')}
+                        </button>
+                      </span>
+                    </li>
+                  ) : null;
                 return (
+                  <React.Fragment key={b.id}>
+                  {sectionHead}
+                  {suggestHead}
                   <BlockCard
-                    key={b.id}
+                    rastiNumber={section ? i - section.first + 1 : undefined}
                     block={b}
                     index={i}
                     count={draft.blocks.length}
@@ -943,6 +1049,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                       )
                     }
                   />
+                  </React.Fragment>
                 );
               })}
             </ol>

@@ -8,6 +8,8 @@ import {
   HiPlus,
   HiStar,
   HiOutlineAdjustmentsHorizontal,
+  HiOutlineListBullet,
+  HiOutlineSquares2X2,
   HiOutlineClipboardDocumentList,
   HiOutlineSparkles,
   HiOutlineCamera,
@@ -29,7 +31,7 @@ import {
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import DrillDetailView from './DrillDetailView';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import { FramedDrillThumb } from './DrillDiagramBoard';
 import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
@@ -131,22 +133,66 @@ const SearchField = React.forwardRef<
 });
 
 /** The row's round icon buttons (the magnifier, Suodata): 52 px, the raised navy face. */
+/**
+ * 52 px; 44 px under 380 px, where the row holds four of them since the layout toggle came (r33 T5).
+ * The view chips scroll sideways when even that does not fit (large text): never under a button.
+ */
 const ROW_ICON_BUTTON =
-  'relative flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
+  'relative flex h-[52px] w-[52px] max-[379px]:h-11 max-[379px]:w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
 
 /** A summary item in lower case after the first letter where it is one of the app's own words ("enintään 10 min"). */
 const lowerFirst = (text: string) => (text ? text.charAt(0).toLocaleLowerCase() + text.slice(1) : text);
 const FIXED_TAGS = new Set<string>(DRILL_FOCUS_TAGS);
 
-/** One drill as a card: the picture big, the name, the minutes / players and the ages. A tap opens it. */
-function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean; onOpen: () => void }) {
-  const { t } = useTranslation();
+const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4';
+const LIST_CLASS = 'flex flex-col gap-2';
+
+/** The library's layout (r33 T5): cards in a grid (default) or rows with a small picture. Remembered on the device. */
+export type DrillLayout = 'grid' | 'list';
+export const DRILL_LAYOUT_KEY = 'matchops.training.drillLayout';
+
+function readDrillLayout(): DrillLayout {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(DRILL_LAYOUT_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
+function writeDrillLayout(layout: DrillLayout): void {
+  try {
+    window.localStorage.setItem(DRILL_LAYOUT_KEY, layout);
+  } catch {
+    // Storage unavailable: the choice holds while the library is open.
+  }
+}
+
+/** A drill's details on one line: minutes, players and ages ("10 min · 6 pel. · 10–12 v"). */
+function drillMeta(t: ReturnType<typeof useTranslation>['t'], drill: Drill): string {
   const range = playerRangeText(drill);
-  const age = drillAgeLabel(t, drill);
-  const meta = [
+  return [
     drill.durationMinutes > 0 ? t('training.drills.minutesShort', '{{n}} min', { n: drill.durationMinutes }) : null,
     range ? t('training.drills.playersShort', '{{range}} pl.', { range }) : null,
-  ].filter(Boolean);
+    drillAgeLabel(t, drill) || null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+const FAVORITE_MARK = (
+  <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60" data-testid="drill-card-star">
+    <HiStar className="h-4 w-4 text-action" aria-hidden="true" />
+  </span>
+);
+
+/**
+ * One drill as a card (r33 T1, option E1): the picture in the same 2:3 frame on every card (the whole
+ * pitch, the surface across the frame; no picture = the sport's surface with the type's glyph and
+ * name), then the name on one line and the details on one line, so every card is the same height.
+ */
+function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const meta = drillMeta(t, drill);
   return (
     <li className="drill-card s1-raised min-w-0 overflow-hidden" data-testid={starter ? 'starter-card' : 'drill-card'}>
       <button
@@ -156,17 +202,42 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
         aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
       >
         <span className="relative block w-full">
-          <DrillDiagramThumb diagram={drill.diagram} fallbackWidth={180} label={categoryLabel(t, drill.category)} kind={drill.category} />
-          {drill.isFavorite && (
-            <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60" data-testid="drill-card-star">
-              <HiStar className="h-4 w-4 text-action" aria-hidden="true" />
-            </span>
-          )}
+          <FramedDrillThumb diagram={drill.diagram} court={drill.gameType} label={categoryLabel(t, drill.category)} kind={drill.category} />
+          {drill.isFavorite && FAVORITE_MARK}
         </span>
-        <span className="flex flex-1 flex-col px-3 pt-2 pb-3">
-          <span className="line-clamp-2 block font-display text-[18px] font-extrabold leading-[1.08] text-ink">{drill.name}</span>
-          {meta.length > 0 && <span className="mt-1 block truncate text-[13px] text-ink-3">{meta.join(' · ')}</span>}
-          {age && <span className="block truncate text-[13px] text-ink-3">{age}</span>}
+        <span className="flex min-w-0 flex-col px-3 pt-2 pb-3">
+          <span className="block truncate font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-card-name">{drill.name}</span>
+          {/* A line even without details: every card the same height. */}
+          <span className="mt-0.5 block min-h-[1.3em] truncate text-[13px] leading-[1.3] text-ink-3" data-testid="drill-card-meta">{meta}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** One drill as a list row (r33 T5): a small 2:3 picture, the name, the details and the themes (each one line). */
+function DrillRow({ drill, starter, onOpen }: { drill: Drill; starter: boolean; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const meta = drillMeta(t, drill);
+  const themes = (drill.focusTags ?? []).map((tag) => focusTagLabel(t, tag)).join(', ');
+  return (
+    <li className="drill-card s1-raised min-w-0 overflow-hidden" data-testid={starter ? 'starter-row' : 'drill-row'}>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full min-w-0 items-center gap-3 p-2 pr-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+        aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
+      >
+        <span className="relative block w-[56px] flex-shrink-0">
+          <FramedDrillThumb diagram={drill.diagram} court={drill.gameType} kind={drill.category} fallbackWidth={56} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="block min-w-0 truncate font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-row-name">{drill.name}</span>
+            {drill.isFavorite && <HiStar className="h-4 w-4 flex-shrink-0 text-action" role="img" aria-label={t('training.drills.favorite', 'Favourite')} data-testid="drill-card-star" />}
+          </span>
+          {meta && <span className="mt-0.5 block truncate text-[13px] leading-[1.3] text-ink-3">{meta}</span>}
+          {themes && <span className="block truncate text-[13px] leading-[1.3] text-ink-2" data-testid="drill-row-themes">{themes}</span>}
         </span>
       </button>
     </li>
@@ -216,6 +287,12 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     setSearchOpen(false);
   };
   const [filtering, setFiltering] = useState(false);
+  const [layout, setLayout] = useState<DrillLayout>(readDrillLayout);
+  const switchLayout = () => {
+    const next: DrillLayout = layout === 'grid' ? 'list' : 'grid';
+    setLayout(next);
+    writeDrillLayout(next);
+  };
   // Fix C: a starred starter drill reads as a favourite everywhere in the library (the star on its card,
   // Suosikit); the stars are kept in the training settings, the starter drills themselves never change.
   const { favoriteStarters, toggleFavoriteStarter } = useTrainingSettings();
@@ -379,7 +456,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
               >
                 <HiMagnifyingGlass className="h-[22px] w-[22px]" aria-hidden="true" />
               </button>
-              <div role="group" aria-label={t('training.library.show', 'Show')} className="flex min-w-0 flex-1 items-center gap-1.5" data-testid="drill-views">
+              <div role="group" aria-label={t('training.library.show', 'Show')} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" data-testid="drill-views">
                 {viewChips.map((v) => {
                   const on = filters.views.includes(v);
                   const label = viewLabel(t, v);
@@ -402,6 +479,18 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
               </div>
             </>
           )}
+          {/* Kortit / Lista (r33 T5): the icon shows the layout a press switches to. */}
+          <button
+            type="button"
+            onClick={switchLayout}
+            aria-label={layout === 'grid' ? t('training.library.showList', 'Show as a list') : t('training.library.showGrid', 'Show as cards')}
+            title={layout === 'grid' ? t('training.library.showList', 'Show as a list') : t('training.library.showGrid', 'Show as cards')}
+            className={`s1-raised ${ROW_ICON_BUTTON}`}
+            data-testid="drill-layout-toggle"
+            data-layout={layout}
+          >
+            {layout === 'grid' ? <HiOutlineListBullet className="h-6 w-6" aria-hidden="true" /> : <HiOutlineSquares2X2 className="h-6 w-6" aria-hidden="true" />}
+          </button>
           <button
             type="button"
             onClick={() => setFiltering(true)}
@@ -502,10 +591,14 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         {showOwn && shown.own.length > 0 && (
           <section className="flex flex-col gap-2" data-testid="drill-own-section">
             {sectionTitle(t('training.drills.ownTitle', 'Your drills'), shown.own.length)}
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.drills.ownTitle', 'Your drills')}>
-              {shown.own.map((d) => (
-                <DrillCard key={d.id} drill={d} starter={false} onOpen={() => setOpen({ id: d.id, starter: false })} />
-              ))}
+            <ul className={layout === 'grid' ? GRID_CLASS : LIST_CLASS} aria-label={t('training.drills.ownTitle', 'Your drills')}>
+              {shown.own.map((d) =>
+                layout === 'grid' ? (
+                  <DrillCard key={d.id} drill={d} starter={false} onOpen={() => setOpen({ id: d.id, starter: false })} />
+                ) : (
+                  <DrillRow key={d.id} drill={d} starter={false} onOpen={() => setOpen({ id: d.id, starter: false })} />
+                ),
+              )}
             </ul>
           </section>
         )}
@@ -514,10 +607,14 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         {showStarters && shown.starters.length > 0 && (
           <section className="flex flex-col gap-2" data-testid="starter-drills">
             {sectionTitle(t('training.starter.title', 'MatchOps starter drills'), shown.starters.length)}
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.starter.title', 'MatchOps starter drills')}>
-              {shown.starters.map((d) => (
-                <DrillCard key={d.id} drill={d} starter onOpen={() => setOpen({ id: d.id, starter: true })} />
-              ))}
+            <ul className={layout === 'grid' ? GRID_CLASS : LIST_CLASS} aria-label={t('training.starter.title', 'MatchOps starter drills')}>
+              {shown.starters.map((d) =>
+                layout === 'grid' ? (
+                  <DrillCard key={d.id} drill={d} starter onOpen={() => setOpen({ id: d.id, starter: true })} />
+                ) : (
+                  <DrillRow key={d.id} drill={d} starter onOpen={() => setOpen({ id: d.id, starter: true })} />
+                ),
+              )}
             </ul>
           </section>
         )}

@@ -39,6 +39,7 @@ import {
   type ReverseMigrationMode,
 } from '@/services/reverseMigrationService';
 import logger from '@/utils/logger';
+import { formatAppPercent } from '@/utils/localeFormat';
 
 /**
  * Sanitize error messages to prevent information leakage.
@@ -326,6 +327,12 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
               <span className="text-ink font-medium">{count}</span>
             </div>
           ))}
+          {/* Aktiivinen aika (r33 T17): one phrase, "Aktiivinen aika: 3 mittausta". */}
+          {(counts.activeTimeRecords ?? 0) > 0 && (
+            <div className="text-sm text-ink-3" data-testid="reverse-summary-active-time">
+              {t('common.activeTimeCount', { count: counts.activeTimeRecords ?? 0, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}
+            </div>
+          )}
           {booleanItems.map(({ label, value }) => (
             <div key={label} className="flex justify-between text-sm">
               <span className="text-ink-3">{label}</span>
@@ -363,6 +370,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       // The training planner's own progress steps (r32); plural keys.
       'drills': 'drills',
       'trainingsessions': 'trainingSessions',
+      'activetimerecords': 'activeTimeRecords',
     };
 
     const translationKey = entityKeyMap[key.toLowerCase()];
@@ -392,7 +400,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
             />
           </div>
           <div className="absolute right-0 top-4 text-xs text-ink-3">
-            {percent}%
+            {formatAppPercent(percent, 0)}
           </div>
         </div>
 
@@ -598,6 +606,9 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                   )}
                   {(dataSummary.trainingSessions ?? 0) > 0 && (
                     <li>&bull; {dataSummary.trainingSessions} {t('migration.summary.trainingSessions', 'Practice sessions', { count: dataSummary.trainingSessions })}</li>
+                  )}
+                  {(dataSummary.activeTimeRecords ?? 0) > 0 && (
+                    <li>&bull; {t('common.activeTimeCount', { count: dataSummary.activeTimeRecords, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}</li>
                   )}
                   <li>&bull; {t('reverseMigration.confirm.allData', 'All associated data')}</li>
                 </ul>
