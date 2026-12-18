@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiCheck, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPause, HiPlay, HiXMark } from 'react-icons/hi2';
+import { HiCheck, HiOutlineArrowLeft, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPause, HiPlay, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -32,6 +32,7 @@ import {
   startActiveTime,
   type ActiveTimeRecord,
 } from './activeTime';
+import { detachOthers, measurementPct, measurementsOf } from './measurementLinks';
 
 /**
  * The stand-alone Aktiivinen aika clock (owner Q4 = A, 2026-12-18): opened
@@ -76,22 +77,31 @@ import { useTick } from './ActiveClockRow';
 
 const ROUND = 'flex aspect-square w-12 min-w-[44px] shrink-0 items-center justify-center rounded-full';
 
-function Header({ t, title, onClose }: { t: T; title: string; onClose: () => void }) {
+const HEADER_BTN =
+  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+
+/**
+ * The clock's header. r35 T22 (rule 29): the setup and the running clock close
+ * to Treenit (X); the history and a measurement go back to where they were
+ * opened from (←, the same step as the device back).
+ */
+function Header({ t, title, onClose, onBack }: { t: T; title: string; onClose?: () => void; onBack?: () => void }) {
   return (
     <div className="flex flex-shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">
-      <h2 className="flex min-w-0 items-center gap-2 font-display text-[24px] font-extrabold leading-tight text-ink">
+      {onBack && (
+        <button type="button" onClick={onBack} aria-label={t('common.back', 'Back')} className={HEADER_BTN} data-testid="active-clock-back">
+          <HiOutlineArrowLeft className="h-6 w-6" aria-hidden="true" />
+        </button>
+      )}
+      <h2 className="flex min-w-0 flex-1 items-center gap-2 font-display text-[24px] font-extrabold leading-tight text-ink">
         <HiOutlineClock className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
         <span className="min-w-0 break-words">{title}</span>
       </h2>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t('common.close', 'Close')}
-        className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        data-testid="active-clock-close"
-      >
-        <HiXMark className="h-6 w-6" aria-hidden="true" />
-      </button>
+      {onClose && (
+        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={HEADER_BTN} data-testid="active-clock-close">
+          <HiXMark className="h-6 w-6" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
@@ -141,26 +151,55 @@ function sessionWhen(s: TrainingSession, locale: string | undefined): string {
   return `${date.charAt(0).toLocaleUpperCase(locale) + date.slice(1)}${span}`;
 }
 
-/** "Liitä treeniin" (picture 20): pick the practice; the measurement stays either way. */
+/**
+ * The practice to preselect (r35 rule 25): the one the measurement is attached
+ * to when it is in the list; a link to a practice that is gone (deleted on
+ * another device) preselects nothing; an unattached one the nearest same-day.
+ */
+export function attachPreselect(list: readonly TrainingSession[], record: Pick<ActiveTimeRecord, 'sessionId'>, nearest: string | null): string | null {
+  if (record.sessionId) return list.some((s) => s.id === record.sessionId) ? record.sessionId : null;
+  return nearest;
+}
+
+/**
+ * "Liitä treeniin" (picture 20): pick the practice; the measurement stays either way.
+ * r35 T23 (rules 25-27): a practice that already has another measurement says so
+ * ("Mitattu · 78 %"); picking it asks "Korvataanko mittaus?" first (Peruuta and
+ * back return here). Picking the practice it is already on just closes.
+ */
 function AttachSheet({
   t,
   locale,
   record,
+  records,
   sessions,
+  attached,
   onAttach,
   onClose,
 }: {
   t: T;
   locale?: string;
   record: ActiveTimeRecord;
+  records: readonly ActiveTimeRecord[];
   sessions: readonly TrainingSession[];
+  attached: boolean;
   onAttach: (sessionId: string) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
   const { list, preselect } = useMemo(() => attachCandidates(sessions, record), [sessions, record]);
-  const [chosen, setChosen] = useState<string | null>(record.sessionId ?? preselect);
-  useEscapeToClose(true, onClose);
+  const [chosen, setChosen] = useState<string | null>(() => attachPreselect(list, record, preselect));
+  const [replaceAsk, setReplaceAsk] = useState(false);
+  /** Another measurement attached to the practice (the newest), or null. */
+  const otherOf = (sessionId: string) => measurementsOf(records, sessionId, record.id)[0] ?? null;
+  const chosenOther = chosen ? otherOf(chosen) : null;
+  const confirm = () => {
+    if (!chosen) return;
+    if (chosen === record.sessionId) onClose();
+    else if (chosenOther) setReplaceAsk(true);
+    else onAttach(chosen);
+  };
+  useEscapeToClose(!replaceAsk, onClose);
   useModalHardwareBack(true, () => {
     onClose();
     return false;
@@ -182,7 +221,7 @@ function AttachSheet({
       >
         <div className="flex items-center gap-3">
           <h2 id={titleId} className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {t('training.activeTime.attach', 'Attach to a practice')}
+            {attached ? t('training.activeTime.changeSession', 'Change the practice session') : t('training.activeTime.attach', 'Attach to a practice')}
           </h2>
           <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
             <HiXMark className="h-5 w-5" aria-hidden="true" />
@@ -199,6 +238,7 @@ function AttachSheet({
           <ul className="flex flex-col gap-2">
             {list.map((s) => {
               const on = chosen === s.id;
+              const other = otherOf(s.id);
               return (
                 <li key={s.id}>
                   <button
@@ -211,6 +251,11 @@ function AttachSheet({
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-[13px] font-semibold tabular-nums text-ink-3">{sessionWhen(s, locale)}</span>
                       <span className="truncate text-[16px] font-semibold text-ink">{s.theme || t('training.sessions.untitled', 'Practice session')}</span>
+                      {other && (
+                        <span className="text-[13px] font-semibold tabular-nums text-ink-2" data-testid="active-attach-measured">
+                          {t('training.activeTime.measured', 'Measured · {{pct}} %', { pct: measurementPct(other) })}
+                        </span>
+                      )}
                     </span>
                     {on ? (
                       <HiCheck className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
@@ -226,13 +271,30 @@ function AttachSheet({
         <button
           type="button"
           disabled={!chosen}
-          onClick={() => chosen && onAttach(chosen)}
+          onClick={confirm}
           className={`${primaryButtonStyle} min-h-14 w-full text-[20px]`}
           data-testid="active-attach-confirm"
         >
           {t('training.activeTime.attachConfirm', 'Attach')}
         </button>
       </div>
+      <ConfirmationModal
+        isOpen={replaceAsk}
+        title={t('training.activeTime.replaceTitle', 'Replace the measurement?')}
+        message={t(
+          'training.activeTime.replaceBody',
+          'This practice session already has a measurement ({{pct}} %). The old one stays in earlier measurements.',
+          { pct: chosenOther ? measurementPct(chosenOther) : 0 },
+        )}
+        confirmLabel={t('training.activeTime.replaceConfirm', 'Replace')}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        onConfirm={() => {
+          setReplaceAsk(false);
+          if (chosen) onAttach(chosen);
+        }}
+        onCancel={() => setReplaceAsk(false)}
+        hardwareBack
+      />
     </div>
   );
 }
@@ -253,6 +315,8 @@ function ClockSummary({
   onDone: () => void;
   onAttach: () => void;
 }) {
+  // An attached measurement (its practice still there): the button changes the practice (r35 rule 27).
+  const attached = !!sessionName;
   const target = showsActiveTarget(record.ageGroup);
   const s = activeStats(record, record.endedAt);
   const flow = activeTimeline(record, record.endedAt);
@@ -335,7 +399,7 @@ function ClockSummary({
         </button>
         <button type="button" onClick={onAttach} className={`${primaryButtonStyle} min-h-14 flex-[1.6] text-[18px]`} data-testid="active-clock-attach">
           <HiOutlineLink className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-          {t('training.activeTime.attach', 'Attach to a practice')}
+          {attached ? t('training.activeTime.changeSession', 'Change the practice session') : t('training.activeTime.attach', 'Attach to a practice')}
         </button>
       </div>
     </>
@@ -474,7 +538,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     }
   }, [vibrateOn, since, now]);
 
-  /** Back / Escape: the sheet or the question first, then a measurement to where it was opened from, then away. */
+  /** Back / Escape / ← (r35 T22): the sheet or the question first, then a measurement to where it was opened from, then away. */
   const back = () => {
     if (attaching) setAttaching(false);
     else if (stopAsk) setStopAsk(false);
@@ -483,8 +547,21 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     else onClose();
   };
   useEscapeToClose(!attaching && !stopAsk, back);
+  // The device back: one layer per step, so every back has its own entry (never a
+  // re-push, Treenit back fix). The clock itself at the bottom closes to Treenit;
+  // the history over it goes back to the setup; a measurement over either goes
+  // back to its opener. The attach sheet and the questions have their own layers.
   useModalHardwareBack(true, () => {
-    back();
+    onClose();
+    return false;
+  });
+  const inHistory = screen.kind === 'history' || (screen.kind === 'record' && screen.from === 'history');
+  useModalHardwareBack(inHistory, () => {
+    setScreen({ kind: 'main' });
+    return false;
+  });
+  useModalHardwareBack(screen.kind === 'record', () => {
+    setScreen((s) => (s.kind === 'record' ? { kind: s.from } : s));
     return false;
   });
 
@@ -517,6 +594,11 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     setScreen({ kind: 'record', id: saved.id, from: 'main' });
   };
 
+  /**
+   * Liitä / Korvaa (r35 T23): the new link first, then any other measurement of
+   * that practice is detached (it stays in Aiemmat mittaukset). If a save fails
+   * the toast says so; the practice card shows the newest either way.
+   */
   const attach = async (record: ActiveTimeRecord, sessionId: string) => {
     const session = sessions.find((s) => s.id === sessionId);
     const ok = await save({
@@ -524,7 +606,8 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
       sessionId,
       ...(session?.teamId ? { teamId: session.teamId } : {}),
     });
-    if (!ok) showToast(t('training.activeTime.saveFailed', 'Could not save the measurement. Try again.'), 'error');
+    const others = ok ? await detachOthers(records, save, sessionId, record.id) : false;
+    if (!ok || !others) showToast(t('training.activeTime.saveFailed', 'Could not save the measurement. Try again.'), 'error');
     setAttaching(false);
   };
 
@@ -536,7 +619,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     return (
       <>
         <RunShell label={title} testId="active-clock" covered={attaching} fixed>
-          <Header t={t} title={title} onClose={onClose} />
+          <Header t={t} title={title} onBack={back} />
           <ClockSummary
             t={t}
             locale={locale}
@@ -551,7 +634,16 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
           />
         </RunShell>
         {attaching && (
-          <AttachSheet t={t} locale={locale} record={shown} sessions={sessions} onAttach={(id) => void attach(shown, id)} onClose={() => setAttaching(false)} />
+          <AttachSheet
+            t={t}
+            locale={locale}
+            record={shown}
+            records={records}
+            sessions={sessions}
+            attached={!!sessionName(shown.sessionId)}
+            onAttach={(id) => void attach(shown, id)}
+            onClose={() => setAttaching(false)}
+          />
         )}
       </>
     );
@@ -560,7 +652,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
   if (screen.kind === 'history') {
     return (
       <RunShell label={title} testId="active-clock" fixed>
-        <Header t={t} title={title} onClose={onClose} />
+        <Header t={t} title={title} onBack={back} />
         <ClockHistory
           t={t}
           locale={locale}

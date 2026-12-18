@@ -1694,6 +1694,49 @@ function normalizeGroupsBlock(raw: Raw, base: TrainingBlockBase): GroupsBlock {
 }
 
 /**
+ * Fields this app version does not know (r35 rule 24): carried through
+ * unchanged, so a field a newer version adds survives a save by this one.
+ * JSON values only, at most PASSTHROUGH_KEYS_MAX keys of at most
+ * TRAINING_LIMITS.TEXT_MAX characters each; a checked field is never
+ * overwritten (the checked fields are spread after these).
+ */
+const PASSTHROUGH_KEYS_MAX = 20;
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function unknownFields(raw: Raw, known: ReadonlySet<string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let n = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    if (n >= PASSTHROUGH_KEYS_MAX) break;
+    if (known.has(key) || UNSAFE_KEYS.has(key) || value === undefined || typeof value === 'function') continue;
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(value);
+    } catch {
+      continue;
+    }
+    if (json === undefined || json.length > TRAINING_LIMITS.TEXT_MAX) continue;
+    out[key] = JSON.parse(json) as unknown;
+    n += 1;
+  }
+  return out;
+}
+
+/** Every key a stored block may hold today or held in an older shape (never passed through). */
+const BLOCK_KEYS: ReadonlySet<string> = new Set([
+  'id', 'type', 'phase', 'minutes', 'focus', 'rasti',
+  'drillId', 'title', 'diagram', 'coachingPoints', 'technicalPoints', 'tacticalPoints', 'description', 'easier', 'harder', 'levelVariants',
+  'model', 'drills', 'rotationMinutes', 'groups', 'grouping', 'groupCount', 'stations', 'sections', 'coachId', 'coachIds',
+  // Retired: dropped on read, never carried.
+  'pointsHeading',
+]);
+
+/** Every key a stored session holds (never passed through). */
+const SESSION_KEYS: ReadonlySet<string> = new Set([
+  'id', 'teamId', 'seasonId', 'date', 'startTime', 'durationMinutes', 'location', 'theme', 'expectedCount',
+  'coachIds', 'status', 'blocks', 'attendance', 'nextNote', 'linkedGameId', 'createdAt', 'updatedAt',
+]);
+
+/**
  * One stored unit as the current shape. Converted on read, without loss
  * (iteration 1, plan section 13 #7, like migrateAssessmentSliders): an old
  * "warmup" block becomes an ordinary harjoite whose instructions hold the
@@ -1713,10 +1756,16 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
   switch (raw.type) {
     case 'activity': {
       const rasti = normalizeRastiMark(raw.rasti);
-      return { ...base, type: 'activity', ...normalizeDrillCopy(raw), ...(rasti && base.phase !== 'break' ? { rasti } : {}) };
+      return {
+        ...unknownFields(raw, BLOCK_KEYS),
+        ...base,
+        type: 'activity',
+        ...normalizeDrillCopy(raw),
+        ...(rasti && base.phase !== 'break' ? { rasti } : {}),
+      };
     }
     case 'groups':
-      return normalizeGroupsBlock(raw, base);
+      return { ...unknownFields(raw, BLOCK_KEYS), ...normalizeGroupsBlock(raw, base) };
     case 'stations':
       return groupsFromStations(raw, base);
     case 'warmup': {
@@ -1803,6 +1852,7 @@ export function normalizeTrainingSession(raw: unknown): TrainingSession | null {
       .filter((block): block is TrainingBlock => block !== null),
   );
   return {
+    ...unknownFields(raw, SESSION_KEYS),
     id,
     ...optional('teamId', str(raw.teamId, 200)),
     ...optional('seasonId', str(raw.seasonId, 200)),

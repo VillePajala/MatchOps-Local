@@ -30,12 +30,13 @@ import {
   setRotationMinutes,
   splitIntoGroups,
   splitBlocksEvenly,
+  canSplitEvenly,
   splitEvenly,
   splitSessions,
   warmupBlockFromPlan,
   withGroupPlayers,
 } from '../sessionBuilder';
-import { normalizeTrainingSession, type GroupsBlock, type TrainingGroup } from '../types';
+import { normalizeTrainingSession, type ActivityBlock, type GroupsBlock, type TrainingBlock, type TrainingGroup } from '../types';
 
 const groupsOf = (lists: string[][]): TrainingGroup[] => lists.map((playerIds, i) => ({ id: `g${i}`, playerIds, coachIds: [] }));
 
@@ -413,6 +414,62 @@ describe('"Jaa aika tasan" (#29b)', () => {
     expect(out.slice(0, 2).map((b) => b.minutes)).toEqual([25, 25]);
     // The input is not changed (the library and the practice before Undo keep their minutes).
     expect(blocks.slice(0, 2).map((b) => b.minutes)).toEqual([10, 15]);
+  });
+
+  const row = (id: string, minutes: number, extra: Partial<ActivityBlock> = {}): ActivityBlock => ({ id, type: 'activity', phase: 'main', minutes, drillId: null, title: id, ...extra });
+
+  /** @critical r35 rule 7 (verifier): a set is ONE unit of its rounds; every rasti alike; the total still matches. */
+  it('with a set: every row and every round the same share; the set stays equal', () => {
+    const blocks: TrainingBlock[] = [
+      row('a', 10),
+      row('b', 10),
+      row('c', 10, { rasti: { section: 's', groups: 3 } }),
+      row('d', 10, { rasti: { section: 's', groups: 3 } }),
+      row('e', 30, { rasti: { section: 's', groups: 3 } }),
+    ];
+    const out = splitBlocksEvenly(blocks, 80);
+    expect(out.map((b) => b.minutes)).toEqual([16, 16, 16, 16, 16]);
+  });
+
+  /** @critical The verifier's plan: 60 min "10 | 3×8 | 3 | 2×6 | 11" came out "10 | 3×5 | 3 | 2×5 | 22". */
+  it('60 min "10 | 3×8 | 3 | 2×6 | 11": balanced, the sets equal, the leftover on the ordinary drills', () => {
+    const brk: ActivityBlock = { id: 'br', type: 'activity', phase: 'break', minutes: 3, drillId: null };
+    const a = { rasti: { section: 'A', groups: 3 } };
+    const b = { rasti: { section: 'B', groups: 2 } };
+    const blocks: TrainingBlock[] = [row('warm', 10), row('a1', 8, a), row('a2', 8, a), row('a3', 8, a), brk, row('b1', 6, b), row('b2', 6, b), row('game', 11)];
+    const out = splitBlocksEvenly(blocks, 60);
+    expect(blocksTotalMinutes(out)).toBe(60);
+    // 57 min over 7 shares (2 drills + 3 + 2 rounds): 8 each, the 1 left over to the longer drill (the game).
+    expect(out.map((x) => x.minutes)).toEqual([8, 8, 8, 8, 3, 8, 8, 9]);
+    // A leftover of several minutes spreads over the ordinary drills, one each, not all on one.
+    const out2 = splitBlocksEvenly(blocks, 62);
+    expect(out2.map((x) => x.minutes)).toEqual([9, 8, 8, 8, 3, 8, 8, 10]);
+  });
+
+  it('Q2: breaks keep their own minutes; with only a set the leftover goes to it only when every round can take one', () => {
+    const brk: ActivityBlock = { id: 'br', type: 'activity', phase: 'break', minutes: 5, drillId: null };
+    const out = splitBlocksEvenly([row('a', 10), brk, row('b', 10)], 65);
+    expect(out.map((b) => b.minutes)).toEqual([30, 5, 30]);
+    const set = { rasti: { section: 's', groups: 3 } };
+    const onlySet = splitBlocksEvenly([row('c', 1, set), row('d', 1, set), row('e', 30, set)], 40);
+    expect(onlySet.map((b) => b.minutes)).toEqual([13, 13, 13]);
+    expect(blocksTotalMinutes(onlySet)).toBe(39);
+    const twoSets = splitBlocksEvenly([row('c', 5, set), row('d', 5, set), row('f', 5, { rasti: { section: 't', groups: 2 } }), row('g', 5, { rasti: { section: 't', groups: 2 } })], 22);
+    // 22 over 4 rounds: 5 each, 2 left: the set of two takes one more a round; the set of three cannot.
+    expect(twoSets.map((b) => b.minutes)).toEqual([5, 5, 6, 6]);
+  });
+
+  it('rule 10: offered only with 2+ rows and at least 1 minute each (breaks off the total first)', () => {
+    const brk: ActivityBlock = { id: 'br', type: 'activity', phase: 'break', minutes: 5, drillId: null };
+    expect(canSplitEvenly([row('a', 1), row('b', 1)], 2)).toBe(true);
+    expect(canSplitEvenly([row('a', 1), row('b', 1)], 1)).toBe(false);
+    expect(canSplitEvenly([row('a', 1), brk, row('b', 1)], 6)).toBe(false);
+    expect(canSplitEvenly([row('a', 1), brk], 60)).toBe(false);
+    expect(canSplitEvenly([row('a', 1), row('b', 1)], undefined)).toBe(false);
+    for (let total = 2; total <= 40; total++) {
+      const out = splitBlocksEvenly([row('a', 3), row('b', 9)], total);
+      expect(out.every((b) => b.minutes >= 1)).toBe(true);
+    }
   });
 });
 

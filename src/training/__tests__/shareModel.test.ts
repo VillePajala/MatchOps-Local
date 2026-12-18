@@ -483,6 +483,52 @@ describe('keyFrameIndex (#33)', () => {
   });
 });
 
+/** r35 rules 19-20 (T21): a rasti set is ONE part section and ONE overview row; its equipment adds up. */
+describe('rasti sets in the share', () => {
+  const lib: Record<string, Pick<Drill, 'category' | 'equipment'>> = {
+    k: { category: 'other', equipment: [{ type: 'kartiota', quantity: 6 }] },
+    p: { category: 'other', equipment: [{ type: 'pallo / pelaaja', quantity: 1 }, { type: 'kartiota', quantity: 4 }] },
+    g: { category: 'other', equipment: [{ type: 'kartiota', quantity: 8 }] },
+  };
+  const set = { rasti: { section: 's1', groups: 3 } };
+  const blocks = (): ActivityBlock[] => [
+    drillBlock('r1', { drillId: 'k', minutes: 10, title: 'Rasti A', ...set }),
+    drillBlock('r2', { drillId: 'k', minutes: 10, title: 'Rasti B', ...set }),
+    drillBlock('r3', { drillId: 'p', minutes: 10, title: 'Rasti C', ...set }),
+    drillBlock('game', { drillId: 'g', minutes: 20, title: 'Peli' }),
+  ];
+
+  it('a set becomes one part section ("Rasti N", the set\'s span, the minutes of a round) and one overview row', () => {
+    const m = buildShareModel(input(session({ startTime: '17:30', blocks: blocks() }), { drillInfo: (id) => lib[id] }));
+    expect(m.sections).toHaveLength(2);
+    const part = m.sections[0];
+    expect(part.kind).toBe('part');
+    if (part.kind !== 'part') return;
+    expect(part.heading).toBe('Stations · 17:30–18:00');
+    expect(part.how).toBe('3 rounds × 10 min · groups rotate');
+    expect(part.leads).toBeNull();
+    expect(part.items.map((i) => [i.context, i.slot, i.minutes])).toEqual([
+      ['Station 1', '17:30–18:00', 10],
+      ['Station 2', '17:30–18:00', 10],
+      ['Station 3', '17:30–18:00', 10],
+    ]);
+    expect(m.timeline.filter((r) => !r.end).map((r) => [r.clock, r.label, r.minutes])).toEqual([
+      ['17:30', 'Stations', 30],
+      ['18:00', 'Peli', 20],
+    ]);
+  });
+
+  it('the rastit\'s counts add up (set up at the same time); per-player amounts count with the group', () => {
+    // 12 players, 3 groups of 4: the set needs 6 + 6 + 4 = 16 cones and 4 balls; the game alone 8 cones.
+    const m = buildShareModel(input(session({ startTime: '17:30', expectedCount: 12, blocks: blocks() }), { drillInfo: (id) => lib[id] }));
+    expect(m.equipment).toEqual(['4 palloa', '16 kartiota']);
+    // The other drills still take the max: a 20-cone game wins over the set's 16.
+    const big: typeof lib = { ...lib, g: { category: 'other', equipment: [{ type: 'kartiota', quantity: 20 }] } };
+    const m2 = buildShareModel(input(session({ startTime: '17:30', expectedCount: 12, blocks: blocks() }), { drillInfo: (id) => big[id] }));
+    expect(m2.equipment).toEqual(['4 palloa', '20 kartiota']);
+  });
+});
+
 /** "Mukaan kentälle" (owner 2026-12-10): the library drills' equipment, each thing at its largest quantity. */
 describe('the equipment summary', () => {
   const library: Record<string, Pick<Drill, 'category' | 'playersMin' | 'playersMax' | 'equipment'>> = {
@@ -642,6 +688,81 @@ const drillBlock = (id: string, extra: Partial<ActivityBlock> = {}): ActivityBlo
   ...extra,
 });
 const long = (tag: string, n: number) => Array.from({ length: n }, (_, k) => `Pass and move to the next cone ${tag}${k}.`).join(' ');
+
+/**
+ * r35 T21 (verifier, must-fix): a rasti set is ONE group in its place in the grid - its heading right above
+ * its rastit, in plan order - in the PDF and the overview image; no heading left over under the grid or on a
+ * page of its own.
+ * @critical
+ */
+describe('rasti sets in the share grid', () => {
+  const set = (section: string) => ({ drillId: 'lib', rasti: { section, groups: 2 } });
+  const plan = (sets: 1 | 2): ActivityBlock[] => [
+    drillBlock('warm', { minutes: 10, drillId: 'lib' }),
+    drillBlock('r1', { minutes: 8, ...set('s1') }),
+    drillBlock('r2', { minutes: 8, ...set('s1') }),
+    ...(sets === 2
+      ? [drillBlock('q1', { minutes: 6, ...set('s2') }), drillBlock('q2', { minutes: 6, ...set('s2') })]
+      : []),
+    drillBlock('game', { minutes: 15 }),
+  ];
+  const kitInfo = { drillInfo: () => ({ category: 'rondo' as const, equipment: [{ type: 'kartiota', quantity: 4 }] }) };
+  const drawn = (run: () => HTMLCanvasElement[]) => {
+    const seen: { text: string; y: number; ctx: CanvasRenderingContext2D }[] = [];
+    const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText').mockImplementation(function (this: CanvasRenderingContext2D, text: string, _x: number, y: number) {
+      seen.push({ text: String(text), y, ctx: this });
+    });
+    const measureText = jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation((text: string) => ({ width: text.length * 8 }) as TextMetrics);
+    try {
+      const canvases = run();
+      const ctxs = canvases.map((c) => c.getContext('2d'));
+      return { canvases, texts: seen.map((x) => ({ text: x.text, y: x.y, page: ctxs.indexOf(x.ctx) })) };
+    } finally {
+      fillText.mockRestore();
+      measureText.mockRestore();
+    }
+  };
+  /** Where a text is drawn on page `page`, top to bottom (the running order strip draws names too). */
+  const ys = (texts: { text: string; y: number; page: number }[], text: string, page = 0) => texts.filter((x) => x.page === page && x.text === text).map((x) => x.y);
+  const lastY = (texts: { text: string; y: number; page: number }[], text: string, page = 0) => Math.max(...ys(texts, text, page));
+
+  const checkInPlace = (texts: { text: string; y: number; page: number }[], model: ReturnType<typeof buildShareModel>, sets: 1 | 2) => {
+    const heads = model.sections.flatMap((x) => (x.kind === 'part' ? [x] : []));
+    expect(heads).toHaveLength(sets);
+    for (const h of heads) {
+      // Each heading and its rounds line are drawn exactly once, on the grid page (page 0).
+      expect(texts.filter((x) => x.text === h.heading).map((x) => x.page)).toEqual([0]);
+      expect(texts.filter((x) => x.text === h.how).map((x) => x.page)).toEqual([0]);
+    }
+    const kitY = lastY(texts, 'Take to the pitch');
+    const head1 = ys(texts, heads[0].heading)[0];
+    // The warm-up's tile is above set 1's heading; set 1's rastit right under it; the kit box below everything.
+    expect(lastY(texts, 'Drill warm')).toBeLessThan(head1);
+    expect(lastY(texts, 'Drill r1')).toBeGreaterThan(head1);
+    expect(lastY(texts, 'Drill r2')).toBeGreaterThan(head1);
+    expect(head1).toBeLessThan(kitY);
+    if (sets === 2) {
+      const head2 = ys(texts, heads[1].heading)[0];
+      expect(head2).toBeGreaterThan(lastY(texts, 'Drill r2'));
+      expect(lastY(texts, 'Drill q1')).toBeGreaterThan(head2);
+      expect(head2).toBeLessThan(lastY(texts, 'Drill game'));
+    } else expect(lastY(texts, 'Drill game')).toBeGreaterThan(lastY(texts, 'Drill r2'));
+  };
+
+  it.each([1, 2] as const)('the PDF: %i set(s) grouped in place on page 1, no page of headings', (sets) => {
+    const model = buildShareModel(input(session({ startTime: '17:30', blocks: plan(sets) }), kitInfo));
+    const { texts, canvases } = drawn(() => renderSharePages(model, renderOpts()));
+    // Page 1 (the grid), then one harjoite a page - nothing else.
+    expect(canvases).toHaveLength(1 + plan(sets).length);
+    checkInPlace(texts, model, sets);
+  });
+
+  it.each([1, 2] as const)('the overview image: %i set(s) grouped in place, nothing left under the grid', (sets) => {
+    const model = buildShareModel(input(session({ startTime: '17:30', blocks: plan(sets) }), kitInfo));
+    const { texts } = drawn(() => [[...phoneImageCanvases(model, renderOpts())][0].canvas]);
+    checkInPlace(texts, model, sets);
+  });
+});
 
 /** @critical The PDF (mock-ups ottelulehti-a / -b): page 1 the whole practice, then one harjoite a page, whole. */
 describe('the PDF (#8, owner 2026-12-10: the Ottelulehti mock-ups)', () => {

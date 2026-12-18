@@ -380,17 +380,72 @@ export function splitEvenly(total: number, n: number, current: readonly number[]
   return out;
 }
 
+/** The rows "Jaa aika tasan" splits: harjoitteet and rastit; never a break (Q2) or a groups part. */
+const splitsRow = (b: TrainingBlock): b is ActivityBlock => b.type === 'activity' && b.phase !== 'break';
+
+/** Whether "Jaa aika tasan" can be offered (r35 rule 10): 2+ rows to split and at least 1 minute each. */
+export function canSplitEvenly(blocks: readonly TrainingBlock[], total: number | undefined): boolean {
+  const rows = blocks.filter(splitsRow).length;
+  if (rows < 2 || !total || total <= 0) return false;
+  const fixed = blocks.reduce((sum, b) => sum + (splitsRow(b) ? 0 : blockMinutes(b)), 0);
+  return total - fixed >= rows;
+}
+
 /**
- * "Jaa aika tasan" in a practice: `total` split evenly over its single
- * harjoitteet (an old groups part keeps its own minutes, which come off the
- * total first). Only this practice changes; the library's lengths stay.
+ * "Jaa aika tasan" in a practice (#29b, r35 rule 7): `total` split over its
+ * harjoitteet and rastit. Breaks and an old groups part keep their own
+ * minutes, which come off the total first (Q2). Without rastit this is
+ * splitEvenly (whole 5-minute shares). With rastit, every rasti is one round
+ * and a set is ONE unit of its rounds (verifier, r35): every row and every
+ * round gets the same whole-minute share (rounds of 6-8 min are normal, so no
+ * 5-minute steps), all rastit of a set alike. The few minutes left over go
+ * out one at a time to the ordinary harjoitteet, the longest first (the later
+ * one on a tie); with none, to a set only when each of its rounds can take one,
+ * else they stay unused. Only this practice changes; the library's lengths stay.
  */
 export function splitBlocksEvenly(blocks: readonly TrainingBlock[], total: number): TrainingBlock[] {
-  const singles = blocks.filter((b): b is ActivityBlock => b.type === 'activity');
-  const fixed = blocks.reduce((sum, b) => sum + (b.type === 'activity' ? 0 : blockMinutes(b)), 0);
-  const shares = splitEvenly(Math.max(0, total - fixed), singles.length, singles.map((b) => b.minutes));
-  const of = new Map(singles.map((b, i) => [b.id, shares[i]]));
-  return blocks.map((b) => (b.type === 'activity' ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
+  const rows = blocks.filter(splitsRow);
+  const fixed = blocks.reduce((sum, b) => sum + (splitsRow(b) ? 0 : blockMinutes(b)), 0);
+  const length = Math.max(0, Math.round(total - fixed) || 0);
+  if (!rows.some((b) => b.rasti)) {
+    const shares = splitEvenly(length, rows.length, rows.map((b) => b.minutes));
+    const of = new Map(rows.map((b, i) => [b.id, shares[i]]));
+    return blocks.map((b) => (splitsRow(b) ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
+  }
+  // The units: an ordinary row (1 share) or a set (one share per round).
+  type Unit = { ids: string[]; current: number; at: number; set: boolean };
+  const units: Unit[] = [];
+  const bySet = new Map<string, Unit>();
+  rows.forEach((b, at) => {
+    const section = b.rasti?.section;
+    const unit = section ? bySet.get(section) : undefined;
+    if (unit) {
+      unit.ids.push(b.id);
+      return;
+    }
+    const fresh: Unit = { ids: [b.id], current: b.minutes, at, set: !!section };
+    units.push(fresh);
+    if (section) bySet.set(section, fresh);
+  });
+  const shares = units.reduce((n, u) => n + u.ids.length, 0);
+  const base = Math.floor(length / shares);
+  const minutes = new Map(units.map((u) => [u, base]));
+  let left = length - base * shares;
+  const order = [...units].sort((a, b) => b.current - a.current || b.at - a.at);
+  const ordinary = order.filter((u) => !u.set);
+  for (let k = 0; left > 0 && ordinary.length > 0; k++) {
+    const u = ordinary[k % ordinary.length];
+    minutes.set(u, minutes.get(u)! + 1);
+    left -= 1;
+  }
+  // No ordinary harjoite: a set takes a minute a round while the leftover covers all its rounds.
+  for (const u of order) {
+    if (ordinary.length > 0 || left < u.ids.length) continue;
+    minutes.set(u, minutes.get(u)! + 1);
+    left -= u.ids.length;
+  }
+  const of = new Map(units.flatMap((u) => u.ids.map((id) => [id, minutes.get(u)!] as const)));
+  return blocks.map((b) => (splitsRow(b) ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
 }
 
 // ---------------------------------------------------------------------------
