@@ -246,12 +246,12 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
             data-testid="measure-button-icon"
           />
         )}
-        <span className="min-w-0 whitespace-nowrap leading-none" data-testid="measure-button-label">
+        <span className="min-w-0 whitespace-nowrap leading-[1.2]" data-testid="measure-button-label">
           {shown}
         </span>
       </span>
       {/* The hidden copy the labels are measured on. */}
-      <span ref={probeRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap leading-none" />
+      <span ref={probeRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap leading-[1.2]" />
     </button>
   );
 }
