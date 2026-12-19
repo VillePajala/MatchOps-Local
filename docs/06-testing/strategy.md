@@ -235,6 +235,8 @@ describe('Game Session State Management', () => {
 ```
 
 #### **1.4 Continuous Integration Guards**
+> **Removed 2026-12-18.** `test-guards.yml` no longer exists: ci.yml's jest run already includes the critical, smoke, performance and a11y suites (`testMatch` covers `tests/**`), so the separate workflow only repeated them. The example below is kept as history.
+
 Set up immediate break detection:
 
 ```yaml

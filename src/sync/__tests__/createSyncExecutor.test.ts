@@ -2,10 +2,12 @@
  * Tests for createSyncExecutor
  */
 
-import { createSyncExecutor } from '../createSyncExecutor';
+import { createSyncExecutor, isConnectionFailure } from '../createSyncExecutor';
+import logger from '@/utils/logger';
+import * as Sentry from '@sentry/nextjs';
 import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, gameReplacementCount } from '../syncEvents';
 import type { AppState } from '@/types';
-import { AlreadyExistsError, ConflictError } from '@/interfaces/DataStoreErrors';
+import { AlreadyExistsError, ConflictError, NetworkError } from '@/interfaces/DataStoreErrors';
 import type { SyncOperation } from '../types';
 import type { DataStore } from '@/interfaces/DataStore';
 import { TestFixtures } from '../../../tests/fixtures';
@@ -19,6 +21,11 @@ jest.mock('@/utils/logger', () => ({
     warn: jest.fn(),
     error: jest.fn(),
   },
+}));
+
+jest.mock('@sentry/nextjs', () => ({
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
 }));
 
 describe('createSyncExecutor', () => {
@@ -1001,6 +1008,62 @@ describe('createSyncExecutor', () => {
       });
 
       await expect(executor(op)).rejects.toThrow('Database error');
+    });
+
+    /**
+     * Sentry triage 2026-12: no signal at the field made each queued save a
+     * Sentry event. The operation stays queued and retries, so it is a warning;
+     * real failures still report.
+     */
+    const playerUpdate = () => createOperation({
+      entityType: 'player',
+      entityId: 'player-1',
+      operation: 'update',
+      data: { id: 'player-1', name: 'Test' },
+    });
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('logs a connection failure as a warning, without a Sentry event, and rethrows it', async () => {
+      const offline = new NetworkError('Network error', undefined, new TypeError('Failed to fetch'));
+      mockStore.upsertPlayer.mockRejectedValue(offline);
+
+      await expect(executor(playerUpdate())).rejects.toBe(offline);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no connection'), expect.objectContaining({ entityId: 'player-1' }));
+      expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining('FULL DETAILS'), expect.anything());
+      expect(Sentry.captureException).not.toHaveBeenCalled();
+    });
+
+    it('still reports a real failure to Sentry', async () => {
+      mockStore.upsertPlayer.mockRejectedValue(new Error('violates check constraint'));
+
+      await expect(executor(playerUpdate())).rejects.toThrow('violates check constraint');
+
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('FULL DETAILS'), expect.anything());
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('isConnectionFailure', () => {
+    it.each([
+      ['app NetworkError', new NetworkError('Network error')],
+      ['browser fetch failure', new TypeError('Failed to fetch')],
+      ['iOS fetch failure', new TypeError('Load failed')],
+      ['cancelled fetch', Object.assign(new Error('signal is aborted without reason'), { name: 'AbortError' })],
+      ['NETWORK_ERROR code', Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' })],
+    ])('%s is a connection failure', (_label, error) => {
+      expect(isConnectionFailure(error)).toBe(true);
+    });
+
+    it.each([
+      ['statement timeout', new Error('canceling statement due to statement timeout')],
+      ['constraint violation', new Error('violates check constraint')],
+      ['not an Error', 'Failed to fetch'],
+    ])('%s is not', (_label, error) => {
+      expect(isConnectionFailure(error)).toBe(false);
     });
   });
 

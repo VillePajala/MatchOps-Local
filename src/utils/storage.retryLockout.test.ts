@@ -11,10 +11,15 @@
  * separately from storage.test.ts (that suite exercises the real fake-indexeddb path).
  */
 
-jest.mock('./storageFactory', () => ({
-  createStorageAdapter: jest.fn(),
-  createUserAdapter: jest.fn(),
-}));
+jest.mock('./storageFactory', () => {
+  const actual = jest.requireActual('./storageFactory');
+  return {
+    createStorageAdapter: jest.fn(),
+    createUserAdapter: jest.fn(),
+    isTransientStorageError: actual.isTransientStorageError,
+    TransientStorageError: actual.TransientStorageError,
+  };
+});
 
 jest.mock('./logger', () => {
   const fns = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
@@ -31,8 +36,10 @@ jest.mock('@sentry/nextjs', () => ({
   addBreadcrumb: jest.fn(),
 }));
 
-import { getStorageAdapter, clearAdapterCache, getStorageItem, setStorageItem, removeStorageItem, clearStorage } from './storage';
-import { createStorageAdapter } from './storageFactory';
+import i18n from 'i18next';
+import { getStorageAdapter, clearAdapterCache, getStorageItem, setStorageItem, removeStorageItem, clearStorage, getIndexedDBErrorMessage } from './storage';
+import { createStorageAdapter, TransientStorageError } from './storageFactory';
+import logger from './logger';
 import type { StorageAdapter } from './storageAdapter';
 
 const mockCreate = createStorageAdapter as jest.Mock;
@@ -141,5 +148,100 @@ describe('storage item operations retry a transient failure', () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toMatch(/took too long/i); // the user-friendly mapping ran
     expect((adapter as unknown as { getItem: jest.Mock }).getItem).toHaveBeenCalledTimes(3);
+  });
+});
+
+/**
+ * Sentry triage 2026-12: a slow or interrupted IndexedDB open used to read as
+ * "your browser does not support storage" (English only) and to send an error
+ * at several layers. Now: the coach sees "close and reopen" in their language,
+ * and one Sentry error goes out only after the last retry, with diagnostics.
+ * @critical
+ */
+describe('transient storage open failures', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+    clearAdapterCache();
+    mockCreate.mockReset();
+    jest.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+    jest.useRealTimers();
+  });
+
+  const transient = () =>
+    new Error('Failed to create storage adapter: IndexedDB temporarily unavailable (probe timed out after 5000ms)', {
+      cause: new TransientStorageError('probe timed out after 5000ms'),
+    });
+
+  it('tells the coach to reopen the app, not that the browser is unsupported', async () => {
+    mockCreate.mockRejectedValue(transient());
+    const error = (await getStorageAdapter().catch((e: unknown) => e)) as Error;
+    expect(error.message).toMatch(/Close the app and open it again/);
+    expect(error.message).not.toMatch(/does not support|private/i);
+  });
+
+  it('shows the message in Finnish when the app is in Finnish', async () => {
+    await i18n.changeLanguage('fi');
+    mockCreate.mockRejectedValue(transient());
+    const error = (await getStorageAdapter().catch((e: unknown) => e)) as Error;
+    expect(error.message).toMatch(/^Tallennustilaa ei saatu auki\. Sulje sovellus ja avaa se uudelleen\./);
+  });
+
+  it('warns on the early attempts and sends one error after the last, with diagnostics', async () => {
+    mockCreate.mockRejectedValue(transient());
+
+    await expect(getStorageAdapter()).rejects.toThrow();
+    jest.advanceTimersByTime(2000);
+    await expect(getStorageAdapter()).rejects.toThrow();
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+
+    jest.advanceTimersByTime(4000);
+    await expect(getStorageAdapter()).rejects.toThrow();
+    await jest.runAllTimersAsync(); // let the diagnostics promise settle
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [message, err, extra] = (logger.error as jest.Mock).mock.calls[0];
+    expect(message).toMatch(/attempt 3\/3/);
+    expect(err).toBeInstanceOf(Error);
+    expect(extra).toEqual({ storageDiagnostics: expect.objectContaining({ indexedDBExists: expect.any(Boolean) }) });
+  });
+
+  it('keeps the private-mode message for a genuine SecurityError', () => {
+    expect(getIndexedDBErrorMessage('IndexedDB not supported (SecurityError). This application requires IndexedDB to function.'))
+      .toMatch(/private browsing/);
+  });
+
+  it('keeps the private-mode message in Finnish too', async () => {
+    await i18n.changeLanguage('fi');
+    expect(getIndexedDBErrorMessage('IndexedDB not supported (InvalidStateError).'))
+      .toMatch(/yksityisessä selaustilassa/);
+  });
+
+  it('keeps the unsupported-browser message when the API exists and the probe found no reason', () => {
+    const g = global as { indexedDB?: unknown };
+    const original = g.indexedDB;
+    g.indexedDB = {};
+    try {
+      expect(getIndexedDBErrorMessage('IndexedDB not supported. This application requires IndexedDB to function.'))
+        .toMatch(/does not support/);
+    } finally {
+      g.indexedDB = original;
+    }
+  });
+
+  it('uses the private-mode message when the API is missing entirely', () => {
+    const g = global as { indexedDB?: unknown };
+    const original = g.indexedDB;
+    delete g.indexedDB;
+    try {
+      expect(getIndexedDBErrorMessage('IndexedDB not supported.')).toMatch(/private browsing/);
+    } finally {
+      g.indexedDB = original;
+    }
   });
 });

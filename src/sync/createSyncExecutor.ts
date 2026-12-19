@@ -47,6 +47,7 @@ import {
   type LocalRecordWriter,
 } from './conflictResolution';
 import logger from '@/utils/logger';
+import { isNetworkLikeMessage } from '@/utils/transientErrors';
 import { ConflictError } from '@/interfaces/DataStoreErrors';
 
 import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, markGameReplacedByCloud } from './syncEvents';
@@ -518,6 +519,15 @@ export function createSyncExecutor(
         errorDetails: (error as { details?: string })?.details,
         errorHint: (error as { hint?: string })?.hint,
       };
+      // No connection (a field with no signal, a cancelled fetch): the operation stays
+      // queued and is retried, so it is a warning, not a Sentry event (Sentry triage
+      // 2026-12). Every other failure still reports - that is the "one item stuck"
+      // diagnostic this log exists for.
+      if (isConnectionFailure(error)) {
+        logger.warn('[SyncExecutor] Sync operation failed (no connection, will retry)', errorDetails);
+        throw error;
+      }
+
       logger.error('[SyncExecutor] Sync operation failed - FULL DETAILS', errorDetails);
 
       // Report to Sentry with full context
@@ -538,6 +548,19 @@ export function createSyncExecutor(
       throw error;
     }
   };
+}
+
+/**
+ * Whether a sync failure only means there was no connection: an app NetworkError
+ * (code NETWORK_ERROR), a browser fetch failure or a cancelled fetch (AbortError,
+ * common on Chrome for Android). A timeout is deliberately NOT included: a request
+ * that keeps timing out on the server is a real problem and must still report.
+ */
+export function isConnectionFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'NetworkError' || error.name === 'AbortError') return true;
+  if ((error as { code?: string }).code === 'NETWORK_ERROR') return true;
+  return isNetworkLikeMessage(error.message) || /aborterror|signal is aborted/i.test(error.message);
 }
 
 /**

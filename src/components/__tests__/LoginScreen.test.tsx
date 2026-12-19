@@ -107,6 +107,21 @@ describe('LoginScreen', () => {
     });
 
     /**
+     * Sentry triage 2026-12: a browser page translator wraps bare text nodes in
+     * its own elements, and React then crashed swapping the submit button's label
+     * for the spinner (removeChild NotFoundError during sign-up). The label must
+     * sit in an element, never as a bare text node in the button.
+     */
+    it('keeps the submit button label out of bare text nodes', () => {
+      render(<LoginScreen />);
+      const submit = screen.getByRole('button', { name: 'Sign In' });
+      const bareText = Array.from(submit.childNodes).filter(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      expect(bareText).toHaveLength(0);
+    });
+
+    /**
      * Onboarding v3 two-step sign-up: a new device first sees what the app is
      * for, then the form. The four points and headline are agreed copy.
      * @critical
