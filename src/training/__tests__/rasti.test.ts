@@ -24,6 +24,8 @@ import {
 } from '../rasti';
 import { ACTIVE_TIME_LIMITS, activeBlockRows, finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime } from '../activeTime';
 import { normalizeTrainingSession, type ActivityBlock, type TrainingBlock } from '../types';
+import { startTimer, type PracticeTimer } from '../practiceCard';
+import { advanceTimer } from '../practiceRun';
 import { session } from '../../../tests/fixtures/training';
 import type { TFunction } from 'i18next';
 
@@ -81,6 +83,92 @@ describe('marking and the editor', () => {
 
 describe('the run: Aktiivinen aika follows the plan', () => {
   const blocks = markRastit(plan(), 1, 3, 'r1');
+
+  /**
+   * Verifier r35 (a live run): the change pauses must start the moment the change happens on screen,
+   * and a late "Aloita kierros" never skips a round. The run is stepped a second at a time exactly as
+   * PracticeCard does it (advanceTimer -> enteredBlocks -> liveEnteredBlock; a press = resumeActive).
+   * Owner rules: the countdown / end time never stops; the measurement pauses from the change until
+   * "Aloita kierros N"; a round's active time starts at the press (so a late press shortens the round).
+   * @critical
+   */
+  describe('a live run stepped second by second (no drift, no skipped round)', () => {
+    const sec = (m: number, s = 0) => min(m) + s * 1000;
+    const simulate = (presses: number[], until: number, jumps: { at: number; to: number }[] = []) => {
+      let timer: PracticeTimer | null = startTimer(min(0));
+      let live = liveEnteredBlock(startActiveTime(min(0), { source: 'run' }), blocks, 0, min(0), true, 'warm');
+      const shown: { round: number | null; at: number }[] = [];
+      const pending = [...presses];
+      for (let now = min(0); now <= until && timer; now += 1000) {
+        const jump = jumps.find((j) => j.at === now);
+        if (jump) now = jump.to;
+        const result = advanceTimer(timer, blocks, now);
+        if (result.advanced > 0) {
+          const next = result.finished ? null : result.timer;
+          if (next) {
+            let from = timer.blockIndex;
+            for (const e of enteredBlocks(timer, next, blocks)) {
+              live = liveEnteredBlock(live, blocks, e.index, e.at, true, `b${e.index}`, from);
+              from = e.index;
+            }
+            shown.push({ round: next.blockIndex, at: now });
+          }
+          timer = next;
+        }
+        if (pending.length && now >= pending[0] && live.autoPause === 'rastiChange') {
+          live = resumeActive(live, now);
+          pending.shift();
+        }
+      }
+      return { live, shown };
+    };
+
+    it('each change pause starts when its round ends on screen and ends at the press; a late press only shortens the round', () => {
+      const { live, shown } = simulate([sec(12, 20), sec(19, 10), sec(30, 10)], min(40));
+      // The screen moved on at the scheduled round ends (the countdown never stops).
+      expect(shown.slice(0, 4)).toEqual([
+        { round: 1, at: min(10) },
+        { round: 2, at: min(18) },
+        { round: 3, at: min(26) },
+        { round: 4, at: min(34) },
+      ]);
+      expect(live.pauses).toEqual([
+        { from: min(10), to: sec(12, 20), kind: 'rastiStart' },
+        { from: min(18), to: sec(19, 10), kind: 'rastiChange' },
+        // "Aloita kierros 3" 4:10 late: round 3 still runs, 18.30.10-18.34 (the rest of its 8 min).
+        { from: min(26), to: sec(30, 10), kind: 'rastiChange' },
+        { from: min(34), to: min(39), kind: 'break' },
+      ]);
+      // Every round is noted - none skipped.
+      expect(live.blocks?.map((b) => [b.blockIndex, b.at])).toEqual([
+        [0, min(0)],
+        [1, min(10)],
+        [2, min(18)],
+        [3, min(26)],
+        [4, min(34)],
+        [5, min(39)],
+      ]);
+    });
+
+    it('a phone that slept through rounds catches up: every round noted at its scheduled time, the unanswered change runs on', () => {
+      // Round 1 answered at 18.12.20, then the screen is off from 18.15 to 18.40.
+      const { live } = simulate([sec(12, 20)], min(41), [{ at: min(15), to: min(40) }]);
+      expect(live.blocks?.map((b) => [b.blockIndex, b.at])).toEqual([
+        [0, min(0)],
+        [1, min(10)],
+        [2, min(18)],
+        [3, min(26)],
+        [4, min(34)],
+        [5, min(39)],
+      ]);
+      expect(live.pauses).toEqual([
+        { from: min(10), to: sec(12, 20), kind: 'rastiStart' },
+        // Change 1 was never answered: one pause, unbroken through round 3, ended by the set's end (rule 13).
+        { from: min(18), to: min(34), kind: 'rastiChange' },
+        { from: min(34), to: min(39), kind: 'break' },
+      ]);
+    });
+  });
 
   it('enteredBlocks catches up the blocks a sleeping phone skipped', () => {
     const prev = { sessionId: 'ts_1', blockIndex: 0, startedAt: min(0), extraSeconds: 0 };
