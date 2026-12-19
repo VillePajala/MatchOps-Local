@@ -751,6 +751,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
         <PracticeRun
           active={live ? { live, now, onToggle: toggleActive, overdue, target: showsActiveTarget(live.ageGroup ?? ageGroup) } : undefined}
           nextName={nextSection ? blockLabel(status.blockIndex + 1, true) : undefined}
+          nextShortName={nextSection ? setName(t, session.blocks, nextSection.id) : undefined}
           session={session}
           timer={timer}
           status={status}

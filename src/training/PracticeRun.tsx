@@ -341,9 +341,11 @@ export interface PracticeRunProps {
   active?: { live: LiveActiveTime; now: number; onToggle: () => void; overdue: boolean; target: boolean };
   /** The next line's name when it is not the next block's own (a rasti section: "Rastit · 3 × 8 min"). */
   nextName?: string;
+  /** The same, short, for a break's big button ("Seuraava: Rastit 2"). */
+  nextShortName?: string;
 }
 
-export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop, active, nextName }: PracticeRunProps) {
+export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop, active, nextName, nextShortName }: PracticeRunProps) {
   const { t } = useTranslation();
   const { blocks } = session;
   const index = status.blockIndex;
@@ -525,7 +527,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   const measureAction: MeasureAction | null = !active
     ? null
     : openPauseKind(active.live) === 'break' && !last && nextRun
-      ? { kind: 'next', name: nextName ?? nextRun.name }
+      ? { kind: 'next', name: nextShortName ?? nextName ?? nextRun.name }
       : isPaused(active.live)
         ? { kind: 'resume' }
         : { kind: 'pause' };
