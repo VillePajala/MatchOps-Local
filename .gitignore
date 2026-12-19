@@ -108,3 +108,5 @@ supabase/.temp/
 # Local e2e capture artifacts (screenshots, diagnostics) - never committed
 tests/e2e/captures/
 public/pdfjs
+tests/visual/.state/
+/playwright-report-visual

@@ -1,0 +1,45 @@
+# Nightly audit: settings + angle rotation.
+#
+# The workflow (.github/workflows/nightly-audit.yml) and the scripts in
+# .github/audit/scripts/ are generic. Everything project-specific lives here and
+# in .github/audit/prompts/. See .github/audit/README.md.
+
+settings:
+  # daily  = one "Audit report YYYY-MM-DD" issue after every run (even with 0
+  #          findings), assigned to the repo owner so GitHub notifies them.
+  # weekly = no daily issue; only the rolling weekly digest.
+  report: daily
+  # Hard cap on findings the finder may hand to the verifier per night.
+  max_findings: 5
+  # Checklist items per weekly digest. More findings go into a collapsed
+  # block of the same digest, still fingerprinted, so they are not re-filed.
+  digest_max_items: 15
+  # Timezone that decides "today" (rotation day, report date, digest week).
+  timezone: Europe/Helsinki
+  finder:
+    model: sonnet
+    max_turns: 60
+  verifier:
+    model: opus
+    max_turns: 40
+
+# Rotation: the angle for a night is angles[dayNumber % len(angles)], where
+# dayNumber = days since 1970-01-01 in settings.timezone. Deterministic, no
+# state needed, and continuous across New Year.
+# Each angle needs: id (stable: it is part of every finding's fingerprint),
+# title, prompt (path relative to .github/audit/prompts/).
+angles:
+  - id: data-sync
+    title: Data integrity and sync
+    prompt: data-sync.md
+  - id: security
+    title: Security
+    prompt: security.md
+  # TODO(sentry-triage): no Sentry API token is stored as a GitHub secret yet,
+  # so the agent cannot read Sentry issues. When one exists (e.g. a read-only
+  # SENTRY_AUTH_TOKEN with event:read), add a `sentry-triage` angle with its own
+  # prompt and pass the token to the finder step. Until then the third angle is
+  # code-only error handling / silent failures.
+  - id: error-handling
+    title: Error handling and silent failures
+    prompt: error-handling.md

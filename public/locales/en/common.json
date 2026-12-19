@@ -6272,5 +6272,15 @@
   "videoPlayer": {
     "title": "Video",
     "offline": "The video needs an internet connection."
+  },
+  "storageErrors": {
+    "reopenApp": "Storage could not be opened. Close the app and open it again.",
+    "privateMode": "Storage is not available in private browsing. Open the app in a regular browser window.",
+    "unsupportedBrowser": "This browser does not support the storage the app needs. Open the app in Chrome, Safari, Firefox or Edge.",
+    "full": "Device storage is full. Free up space or clear browser data, then try again.",
+    "blocked": "Storage access is blocked. Check the browser settings, or leave private browsing.",
+    "slow": "Storage took too long to respond. Close the app and open it again.",
+    "corrupted": "Stored data appears damaged. Clear browser data and open the app again.",
+    "unavailable": "Storage is temporarily unavailable. Close the app and open it again."
   }
 }

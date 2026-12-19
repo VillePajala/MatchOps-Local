@@ -217,6 +217,17 @@
       ]
     },
     {
+      "date": "2026-12-18",
+      "en": ["Small fixes and improvements."],
+      "fi": ["Pieniä korjauksia ja parannuksia."]
+    },
+    {
+      "date": "2026-12-17",
+      "internal": true,
+      "en": ["Internal: automatic screen checks in testing."],
+      "fi": ["Sisäinen: automaattiset näkymätarkistukset testaukseen."]
+    },
+    {
       "date": "2026-12-17",
       "en": ["Updates: the app asks first, and you update when it suits you."],
       "fi": ["Päivitykset: sovellus kysyy ensin, ja päivität, kun sinulle sopii."]
