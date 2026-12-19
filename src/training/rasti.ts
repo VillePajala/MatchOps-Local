@@ -115,6 +115,46 @@ export function tidyRastit<B extends TrainingBlock>(blocks: B[]): B[] {
   return out;
 }
 
+/**
+ * Kumoa after a removal when the plan has changed since (T28 "D"): every removed row goes back
+ * next to the row it followed in `before` (the nearest earlier one still in the plan; the top
+ * when none is), so rows added, moved or edited meanwhile stay as they are. A row already back
+ * is not added twice. A set a removed row was in is marked again on its rows that are adjacent
+ * again (remarkRastit); the result is tidied.
+ */
+export function restoreRemoved<B extends TrainingBlock>(current: readonly B[], before: readonly B[], removedIds: Iterable<string>): B[] {
+  const removed = new Set(removedIds);
+  const out = current.slice();
+  before.forEach((b, i) => {
+    if (!removed.has(b.id) || out.some((x) => x.id === b.id)) return;
+    let at = 0;
+    for (let k = i - 1; k >= 0; k--) {
+      const anchor = out.findIndex((x) => x.id === before[k].id);
+      if (anchor >= 0) {
+        at = anchor + 1;
+        break;
+      }
+    }
+    out.splice(at, 0, b);
+  });
+  // A set a removed row belonged to gets its marks back on the rows that are adjacent again.
+  const sets = new Set(before.flatMap((b) => (removed.has(b.id) && b.type === 'activity' && b.rasti ? [b.rasti.section] : [])));
+  let restored: B[] = out;
+  for (const id of sets) restored = remarkRastit(restored, before, id);
+  return tidyRastit(restored);
+}
+
+/**
+ * Kumoa after "Pura rastit" when the plan has changed since (T28 "D"): the set's rows that are
+ * still in the plan get their rasti mark back. Rows no longer next to each other stay ordinary
+ * harjoitteet (a set is always adjacent rows, tidyRastit).
+ */
+export function remarkRastit<B extends TrainingBlock>(current: readonly B[], before: readonly B[], sectionId: string): B[] {
+  const marks = new Map<string, NonNullable<ActivityBlock['rasti']>>();
+  for (const b of before) if (b.type === 'activity' && b.rasti?.section === sectionId) marks.set(b.id, b.rasti);
+  return tidyRastit(current.map((b) => (b.type === 'activity' && marks.has(b.id) ? ({ ...b, rasti: marks.get(b.id) } as B) : b)));
+}
+
 /** The set ids of a plan. */
 const setIds = (blocks: readonly TrainingBlock[]): Set<string> => new Set(rastiSections(blocks).map((s) => s.id));
 

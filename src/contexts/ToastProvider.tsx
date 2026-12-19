@@ -73,9 +73,22 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     type: Toast['type'] = 'success',
     options?: { action?: ToastAction; durationMs?: number },
   ) => {
-    // Deduplicate: skip if identical message+type already visible (synchronous ref read)
-    if (toastsRef.current.some(toast => toast.message === message && toast.type === type)) {
-      return;
+    // Deduplicate identical message+type (synchronous ref read). A plain toast is skipped (no
+    // repeated read-out of the same words). An action toast REPLACES the visible one: its action
+    // belongs to the newer change, so skipping it would lose that Undo (T28: two removals of rows
+    // with the same name, "Poistettu: Pelit" twice - the second Kumoa must work).
+    const same = toastsRef.current.filter(toast => toast.message === message && toast.type === type);
+    if (same.length > 0) {
+      if (!options?.action && !same.some(toast => toast.action)) return;
+      for (const old of same) {
+        const oldTimeout = timeoutRefs.current.get(old.id);
+        if (oldTimeout) clearTimeout(oldTimeout);
+        timeoutRefs.current.delete(old.id);
+      }
+      const gone = new Set(same.map(toast => toast.id));
+      // Keep the ref in step at once, so a third identical call in the same tick sees the change.
+      toastsRef.current = toastsRef.current.filter(toast => !gone.has(toast.id));
+      setToasts(prev => prev.filter(toast => !gone.has(toast.id)));
     }
 
     // Create a robust unique ID: timestamp + global counter + random component
@@ -87,9 +100,11 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     // and can always be closed with its X.
     const durationMs = options?.durationMs ?? (type === 'error' ? errorToastDurationMs(message) : 3000);
 
+    const toast: Toast = { id, message, type, action: options?.action, durationMs };
+    toastsRef.current = [...toastsRef.current, toast];
     setToasts(prev => {
       // Cap at 5 visible toasts to prevent accumulation during rapid errors
-      const next = [...prev, { id, message, type, action: options?.action, durationMs }];
+      const next = [...prev, toast];
       return next.length > 5 ? next.slice(-5) : next;
     });
 

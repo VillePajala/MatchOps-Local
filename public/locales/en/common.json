@@ -5081,10 +5081,7 @@
       "menuDeleteHint": "Asks you first",
       "removedDrill": "Drill removed",
       "removedBreak": "Break removed",
-      "sameTime": "Another practice at the same time",
-      "deleteModeDone": "Done",
-      "removeFromPracticeNamed": "Remove {{name}} from the practice",
-      "deleteModeSelect": "Select to remove"
+      "sameTime": "Another practice at the same time"
     },
     "sessions": {
       "emptyBody": "Build a practice session: pick drills from your library or make new ones.",
@@ -5890,8 +5887,6 @@
       "shortWait": "wait"
     },
     "rasti": {
-      "mark": "Mark as stations",
-      "rotate": "groups rotate",
       "unmark": "Unmark stations",
       "rastiN": "Station {{n}}",
       "runTitle": "Stations",
@@ -5913,8 +5908,6 @@
       "others": "Other stations",
       "showAll": "Show all",
       "bigTitle": "Station {{n}} · {{name}}",
-      "select": "Select as stations",
-      "selectHint": "Pick 2–6 drills to make stations.",
       "selectMax": "6 stations at most.",
       "marked": "Stations marked.",
       "ended": "Stations removed: only one was left.",
@@ -5936,7 +5929,27 @@
       "cueGroups": "{{n}} groups",
       "cueNewGroups": "New groups: {{n}} groups",
       "cueLine": "{{n}} stations · {{min}} min a round · groups rotate",
-      "markedEnded": "Stations marked. The earlier stations were taken apart."
+      "markedEnded": "Stations marked. The earlier stations were taken apart.",
+      "perRoundValue": "{{n}} min / round",
+      "minShort": "min",
+      "setMenu": "{{name}} {{times}}: more",
+      "setMenuNoTime": "{{name}}: more",
+      "unmarkHint": "The drills stay in the practice",
+      "unmarked": "Stations unmarked."
+    },
+    "select": {
+      "startLabel": "Select drills to remove or make stations",
+      "count": "{{n}} selected",
+      "end": "End the selection",
+      "delete": "Remove",
+      "toStations": "Make stations",
+      "reasonNone": "Tap the drills you want to select.",
+      "reasonBreak": "A break can't be a station.",
+      "reasonEmpty": "An empty row can't be a station.",
+      "reasonMin": "Stations need at least 2 drills.",
+      "removedOne": "Removed: {{name}}",
+      "removedTwo": "Removed: {{a}} and {{b}}",
+      "removedMany": "Removed: {{name}} and {{n}} more"
     }
   },
   "clubAdmin": {

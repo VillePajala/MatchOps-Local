@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiCheck,
   HiEllipsisHorizontal,
   HiOutlineCalendarDays,
+  HiOutlineCheckCircle,
   HiOutlineMagnifyingGlass,
   HiOutlineChatBubbleBottomCenterText,
   HiOutlineLightBulb,
@@ -49,7 +50,8 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
-import { BlockCard, DropIcon, Stepper, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { BlockCard, DropIcon, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { SelectionBar, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
@@ -89,9 +91,11 @@ import {
   markSelection,
   movePlan,
   rastiSections,
+  remarkRastit,
   replaceKeepingPlace,
+  restoreRemoved,
+  setName,
   setsChanged,
-  setTitle,
   tidyRastit,
   unmarkRastit,
   withRastiMinutes,
@@ -176,9 +180,11 @@ const THEME_CHIPS_COMPACT = 8;
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
 /** "+ Tauko" (r5): a drinks break's minutes. */
 const BREAK_MINUTES = 5;
-/** r35 rule 1: the list actions as small wrapping pills (like "+ Helpota" in the drill editor). */
-const PILL = `${secondaryButtonStyle} min-h-11! px-4! text-sm!`;
-const PILL_ON = `${secondaryButtonStyle} min-h-11! px-4! text-sm! text-action! ring-1 ring-action`;
+/** T28 "D": "⚖ Jaa tasan" and "Valitse" as two small links under the total. */
+const LIST_LINK =
+  'inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full text-[15px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+/** How long a Kumoa toast stays (the default 3 s is too short to reach the button). */
+const UNDO_TOAST_MS = 6000;
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 
 /** Where a library drill picked in the picker goes. */
@@ -215,14 +221,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // r5: the time and place sheet, the ⋯ menu (r25: only "Poista harjoitustapahtuma"), the share sheet.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  /** r28 O7 (owner option A): the delete mode - a red minus on every row removes it (Undo in the toast). */
-  const [deleting, setDeleting] = useState(false);
   /**
-   * r35 T20: "Valitse rasteiksi" - a tick circle per eligible row, 2-6 picks, then "Merkitse
-   * rasteiksi (N)". One mode at a time (rule 2): starting one ends the other.
+   * T28 "D" (owner 2026-12-19): ONE selection mode, started by a long press on a row (that row
+   * ticked) or by "Valitse"; its bar removes the ticked rows or makes them rastit. It replaced the
+   * r28 delete mode and the r35 "Valitse rasteiksi" mode.
    */
-  const [selecting, setSelecting] = useState(false);
-  const [picked, setPicked] = useState<string[]>([]);
+  const selection = useSelection();
+  const selecting = selection.active;
+  /** The rasti set whose ⋯ menu ("Pura rastit") is open. */
+  const [setMenuOf, setSetMenuOf] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
@@ -338,6 +345,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting || funnel.asking || settingsOpen || sharing;
+  const endSelecting = selection.end;
   // A rasti's minutes change every rasti of its section (they rotate on one signal).
   const replaceBlock = (block: TrainingBlock) =>
     setBlocks((bs) => {
@@ -349,7 +357,6 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   // Rastit (r35 T20): the coach picks them ("Valitse rasteiksi"); there is no automatic suggestion.
   const sections = useMemo(() => rastiSections(draft.blocks), [draft.blocks]);
-  const eligibleCount = useMemo(() => draft.blocks.filter(isRastiEligible).length, [draft.blocks]);
   /**
    * Kumoa after an edit that changed a set (rules 6, 9e, 9f): the whole plan from before the edit
    * comes back when nothing has changed since; otherwise `fallback` (or nothing).
@@ -370,32 +377,38 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     setDraft((d) => ({ ...d, blocks: after }));
     if (endedSets(before, after).length > 0) showSetEnded(before, after);
   };
-  // Rule 3: a drill, a title or a picture (an "Ei harjoitetta" row read from a photo keeps its title).
-  const pickable = (b: TrainingBlock) => isRastiEligible(b);
-  const startSelecting = () => {
-    setDeleting(false);
-    setPicked([]);
-    setSelecting(true);
-  };
-  const endSelecting = useCallback(() => {
-    setSelecting(false);
-    setPicked([]);
-  }, []);
-  /** T27: the count = the ticked rows still in the plan (an id that left the plan never counts). */
-  const pickedCount = picked.filter((id) => draft.blocks.some((b) => b.id === id && pickable(b))).length;
-  const togglePick = (id: string) =>
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= TRAINING_LIMITS.STATIONS_MAX ? p : [...p, id]));
-  /** "Merkitse rasteiksi (N)" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
+  /** The ticked rows still in the plan, in plan order (an id that left the plan never counts). */
+  const pickedBlocks = draft.blocks.filter((b) => selection.picked.includes(b.id));
+  const pickedIds = pickedBlocks.map((b) => b.id);
+  /**
+   * Why "Rasteiksi" is off (T28 "D"): 2-6 rows, none a break or an empty row. Null when it is on.
+   * With nothing ticked yet ("Valitse"), the line says what to do.
+   */
+  const rastiReason =
+    pickedBlocks.length === 0
+      ? t('training.select.reasonNone', 'Tap the drills you want to select.')
+      : pickedBlocks.some((b) => b.type === 'activity' && b.phase === 'break')
+        ? t('training.select.reasonBreak', "A break can't be a station.")
+        : pickedBlocks.some((b) => !isRastiEligible(b))
+          ? t('training.select.reasonEmpty', "An empty row can't be a station.")
+          : pickedBlocks.length < TRAINING_LIMITS.STATIONS_MIN
+            ? t('training.select.reasonMin', 'Stations need at least 2 drills.')
+            : pickedBlocks.length > TRAINING_LIMITS.STATIONS_MAX
+              ? t('training.rasti.selectMax', '6 stations at most.')
+              : null;
+  const canMark = rastiReason === null;
+  /** "Rasteiksi" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
   const markPicked = () => {
+    if (!canMark) return;
     const before = draft.blocks;
-    const after = markSelection(before, picked);
+    const after = markSelection(before, pickedIds);
     endSelecting();
     if (after === before) return;
-    const first = after.find((b) => picked.includes(b.id));
+    const first = after.find((b) => pickedIds.includes(b.id));
     const newId = first?.type === 'activity' ? first.rasti?.section : undefined;
     setDraft((d) => ({ ...d, blocks: after }));
     // A set the marking took apart (some of its rastit picked, the rest left alone) is named in the toast.
-    const pickedSet = new Set(picked);
+    const pickedSet = new Set(pickedIds);
     const dissolved = endedSets(before, after).some((id) =>
       before.some((b) => b.type === 'activity' && b.rasti?.section === id && !pickedSet.has(b.id)),
     );
@@ -403,24 +416,75 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       ? t('training.rasti.markedEnded', 'Stations marked. The earlier stations were taken apart.')
       : t('training.rasti.marked', 'Stations marked.');
     showToast(message, 'info', {
+      durationMs: UNDO_TOAST_MS,
       action: {
         label: t('training.session.undoRemove', 'Undo'),
         onClick: () => restoreIfUnchanged(before, after, newId ? (bs) => unmarkRastit(bs, newId) : undefined),
       },
     });
   };
+  /**
+   * "Poista" (T28 "D"): the ticked rows leave the plan; "Poistettu: <name>" with Kumoa, which puts
+   * the plan back while nothing changed since, otherwise each removed row back in its place.
+   */
+  const deletePicked = () => {
+    if (pickedBlocks.length === 0) return;
+    const before = draft.blocks;
+    const ids = new Set(pickedIds);
+    const names = pickedBlocks.map((b) => blockName(t, b));
+    const after = tidyRastit(before.filter((b) => !ids.has(b.id)));
+    setDraft((d) => ({ ...d, blocks: after }));
+    endSelecting();
+    const removed =
+      names.length === 1
+        ? t('training.select.removedOne', 'Removed: {{name}}', { name: names[0] })
+        : names.length === 2
+          ? t('training.select.removedTwo', 'Removed: {{a}} and {{b}}', { a: names[0], b: names[1] })
+          : t('training.select.removedMany', 'Removed: {{name}} and {{n}} more', { name: names[0], n: names.length - 1 });
+    // A set left with one rasti ended: said in the same toast, and the same Kumoa brings it back.
+    const message = endedSets(before, after).length > 0 ? `${removed}. ${t('training.rasti.ended', 'Stations removed: only one was left.')}` : removed;
+    showToast(message, 'info', {
+      durationMs: UNDO_TOAST_MS,
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => restoreIfUnchanged(before, after, (bs) => restoreRemoved(bs, before, ids)),
+      },
+    });
+  };
+  /** "Pura rastit" (behind the set's ⋯): the rows stay as ordinary harjoitteet; Kumoa marks them again. */
+  const unmarkSet = (sectionId: string) => {
+    setSetMenuOf(null);
+    const before = draft.blocks;
+    const after = tidyRastit(unmarkRastit(before, sectionId));
+    setDraft((d) => ({ ...d, blocks: after }));
+    showToast(t('training.rasti.unmarked', 'Stations unmarked.'), 'info', {
+      durationMs: UNDO_TOAST_MS,
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => restoreIfUnchanged(before, after, (bs) => remarkRastit(bs, before, sectionId)),
+      },
+    });
+  };
+  /** A long press on a row's picture or name (500 ms) starts the selection with that row ticked. */
+  const longPress = useLongPress({
+    enabled: !selecting && !covered && !menuOpen && !setMenuOf,
+    itemSelector: '[data-block-id]',
+    idAttr: 'data-block-id',
+    pressSelector: '[data-press-area]',
+    onLongPress: (id) => selection.start(id),
+  });
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
-  /** X / Escape: closes the menu or a question first, asks before dropping changes. */
+  /** X / Escape: closes a menu, the selection or a question first, asks before dropping changes. */
   const requestClose = useCallback(() => {
-    if (menuOpen) setMenuOpen(false);
+    if (setMenuOf) setSetMenuOf(null);
+    else if (menuOpen) setMenuOpen(false);
     else if (selecting) endSelecting();
-    else if (deleting) setDeleting(false);
     else if (confirm) setConfirm(null);
     else if (dirty) setConfirm('discard');
     else onClose();
-  }, [confirm, dirty, menuOpen, onClose, selecting, deleting, endSelecting]);
+  }, [confirm, dirty, menuOpen, onClose, selecting, endSelecting, setMenuOf]);
   useEscapeToClose(!covered, requestClose);
   // Device back (Treenit back fix): every internal step owns a history entry
   // pushed when it opens, so a back never has to re-push one (some Android
@@ -436,12 +500,12 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   });
   // Unsaved changes: back asks "Hylätäänkö muutokset?" first. Only while nothing
   // is on top, so the question never jumps ahead of an open sheet or step.
-  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !question, () => setConfirm('discard'));
-  // Remove mode (above the unsaved-changes step): back leaves the mode first.
+  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !setMenuOf && !question, () => setConfirm('discard'));
+  // The ⋯ menu (above the unsaved-changes step): back closes it first.
   useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
-  // The delete mode (r28 O7, above the unsaved-changes step): back ends the mode first.
-  useHardwareBackSubLevel(deleting && !covered, () => setDeleting(false));
-  // The rasti selection mode (r35 rule 2): back ends it with no change.
+  // A rasti set's ⋯ menu (logic review D): back closes it before anything else.
+  useHardwareBackSubLevel(!!setMenuOf, () => setSetMenuOf(null));
+  // The selection (T28 "D", above the unsaved-changes step): back ends it with no change.
   useHardwareBackSubLevel(selecting && !covered, endSelecting);
 
   const total = blocksTotalMinutes(draft.blocks);
@@ -573,17 +637,16 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const before = draft.blocks;
     const after = tidyRastit(before.filter((b) => b.id !== id));
     setDraft((d) => ({ ...d, blocks: after }));
-    // The delete mode ends with the last row (r28 O7).
-    if (draft.blocks.length <= 1) setDeleting(false);
     const text =
       removed.type === 'activity' && removed.phase === 'break'
         ? t('training.session.removedBreak', 'Break removed')
         : t('training.session.removedDrill', 'Drill removed');
-    const reinsert = (bs: TrainingBlock[]) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)]);
+    const reinsert = (bs: TrainingBlock[]) => restoreRemoved(bs, before, [removed.id]);
     // r35 rule 9f: a removal that changed a set comes back whole (the snapshot) while nothing changed since.
     const changedSet = setsChanged(before, after);
     const ended = endedSets(before, after).length > 0;
     showToast(ended ? t('training.rasti.ended', 'Stations removed: only one was left.') : text, 'info', {
+      durationMs: UNDO_TOAST_MS,
       action: {
         label: t('training.session.undoRemove', 'Undo'),
         onClick: () => (changedSet ? restoreIfUnchanged(before, after, reinsert) : setBlocks(reinsert)),
@@ -637,7 +700,6 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const save = async () => {
     setConfirm(null);
-    setDeleting(false);
     endSelecting();
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
@@ -737,7 +799,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         covered={covered}
         actions={
           <div className="relative flex items-center">
-            {draft.blocks.length > 0 && (
+            {/* T28 "D": the share and ⋯ step aside while the selection is on (one thing at a time). */}
+            {draft.blocks.length > 0 && !selecting && (
               <button
                 type="button"
                 onClick={() => setSharing(true)}
@@ -751,7 +814,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             {/* r25: "Jaa aika tasan" sits by the total and a harjoite is removed from its own editor
                 (a break by its bin), so ⋯ holds only the rare "Poista harjoitustapahtuma"; a new
                 practice has nothing to delete, so no ⋯. */}
-            {!isNew && onDelete && (
+            {!isNew && onDelete && !selecting && (
               <>
                 <button
                   type="button"
@@ -793,15 +856,38 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         }
         footer={
           selecting ? (
-            // r35 rule 3: the rasti selection's own bar replaces Save while the mode is on.
-            <RastiSelectBar
-              cancelLabel={t('common.cancel', 'Cancel')}
-              markLabel={t('training.rasti.mark', 'Mark as stations')}
-              count={pickedCount}
-              disabled={pickedCount < TRAINING_LIMITS.STATIONS_MIN}
-              onCancel={endSelecting}
-              onMark={markPicked}
-            />
+            // T28 "D": the selection's own bar replaces Save while the mode is on.
+            <SelectionBar
+              className={modalStickyBarStyle}
+              countText={t('training.select.count', '{{n}} selected', { n: pickedBlocks.length })}
+              onEnd={endSelecting}
+              endLabel={t('training.select.end', 'End the selection')}
+              reason={rastiReason}
+              reasonId="session-select-reason"
+            >
+              <button
+                type="button"
+                onClick={deletePicked}
+                disabled={pickedBlocks.length === 0}
+                className={`${secondaryButtonStyle} min-h-12! gap-1.5! px-3.5! whitespace-nowrap`}
+                data-testid="selection-delete"
+              >
+                <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+                {t('training.select.delete', 'Remove')}
+              </button>
+              {/* Off = aria-disabled (still focusable; the reason above says why), never a dead grey button. */}
+              <button
+                type="button"
+                onClick={markPicked}
+                aria-disabled={!canMark}
+                aria-describedby={canMark ? undefined : 'session-select-reason'}
+                className={`${primaryButtonStyle} min-h-12! gap-1.5! px-3.5! whitespace-nowrap font-bold ${canMark ? '' : 'opacity-45'}`}
+                data-testid="selection-rasti"
+              >
+                <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
+                {t('training.select.toStations', 'Make stations')}
+              </button>
+            </SelectionBar>
           ) : (
           // r5: the drills' total against the length, and the one orange action.
           <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="session-total">
@@ -971,58 +1057,41 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </span>
             )}
           </div>
-          {/* r35 rule 1 (T20): small wrapping pills under the total - "Jaa aika tasan", "Valitse poistettavat",
-              "Valitse rasteiksi". While a mode is on, only its exit shows (rule 2). */}
-          {(offerSplit || draft.blocks.length > 0) && (
-            <div className="-my-1 flex flex-wrap items-center justify-center gap-2" data-testid="session-list-actions">
-              {offerSplit && !deleting && !selecting && (
-                <button type="button" onClick={splitTime} className={PILL} data-testid="session-split">
-                  <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
-                  {t('training.session.splitEven', 'Split the time evenly')}
+          {/* T28 "D" (owner 2026-12-19): "⚖ Jaa tasan" and "Valitse" as two small links under the total. Valitse
+              starts the same selection as a long press on a row (the visible way in, also for the keyboard
+              and screen readers). Hidden while the selection is on (one thing at a time). */}
+          {draft.blocks.length > 0 && !selecting && (
+            <div className="-my-1 flex flex-wrap items-center justify-between gap-x-3" data-testid="session-list-actions">
+              {offerSplit ? (
+                <button type="button" onClick={splitTime} className={`${LIST_LINK} text-action decoration-action/40`} data-testid="session-split">
+                  <HiOutlineScale className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                  {t('training.session.splitEvenly', 'Split evenly')}
                 </button>
+              ) : (
+                <span />
               )}
-              {draft.blocks.length > 0 && !selecting && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    endSelecting();
-                    setDeleting((v) => !v);
-                  }}
-                  aria-pressed={deleting}
-                  className={deleting ? PILL_ON : PILL}
-                  data-testid="session-delete-mode"
-                >
-                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteModeSelect', 'Select to remove')}
-                </button>
-              )}
-              {!deleting && (selecting || eligibleCount >= TRAINING_LIMITS.STATIONS_MIN) && (
-                <button
-                  type="button"
-                  onClick={selecting ? endSelecting : startSelecting}
-                  aria-pressed={selecting}
-                  className={selecting ? PILL_ON : PILL}
-                  data-testid="session-rasti-mode"
-                >
-                  {selecting ? (
-                    t('common.cancel', 'Cancel')
-                  ) : (
-                    <>
-                      <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
-                      {t('training.rasti.select', 'Select as stations')}
-                    </>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => selection.start()}
+                aria-label={t('training.select.startLabel', 'Select drills to remove or make stations')}
+                className={`${LIST_LINK} text-ink decoration-white/30`}
+                data-testid="session-select"
+              >
+                <HiOutlineCheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                {t('common.select', 'Select')}
+              </button>
             </div>
           )}
-          {selecting && (
-            <p className="text-center text-[14px] font-semibold leading-snug text-ink-2" role="status" data-testid="rasti-select-hint">
-              {picked.length >= TRAINING_LIMITS.STATIONS_MAX
-                ? t('training.rasti.selectMax', '6 stations at most.')
-                : t('training.rasti.selectHint', 'Pick 2–6 drills to make stations.')}
-            </p>
-          )}
         </div>
+
+        {/* The selection's live regions stay mounted (empty while it is off), so the first count and the
+            first reason are read out too (a region added together with its text is not). */}
+        <p className="sr-only" aria-live="polite" data-testid="selection-live-count">
+          {selecting ? t('training.select.count', '{{n}} selected', { n: pickedBlocks.length }) : ''}
+        </p>
+        <p className="sr-only" aria-live="polite" data-testid="selection-live-reason">
+          {selecting && pickedBlocks.length > 0 ? (rastiReason ?? '') : ''}
+        </p>
 
         {/* Harjoitteet (#7) as a timeline (r5): one compact row each, breaks blue, empty rows amber. */}
         <section aria-labelledby="session-blocks-title" className="flex flex-col gap-2">
@@ -1037,7 +1106,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           )}
           {funnel.band}
           {/* r29 O13: the harjoite list is a drill card (5 px), not the shared 22 px list. */}
-          <div className={`${groupedListStyle} drill-card`} data-testid="session-list">
+          <div className={`${groupedListStyle} drill-card`} data-testid="session-list" {...longPress}>
           {draft.blocks.length > 0 && (
             <ol ref={reorderListRef} aria-describedby="session-drag-hint">
               {draft.blocks.map((b, i) => {
@@ -1051,53 +1120,88 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   </button>
                 );
                 const section = sections.find((sec) => i >= sec.first && i <= sec.last);
+                const sectionTimes =
+                  section && timeline[section.first]?.startClock && timeline[section.last]?.endClock
+                    ? `${timeline[section.first].startClock}–${timeline[section.last].endClock}`
+                    : null;
+                const sectionName = section ? setName(t, draft.blocks, section.id) : '';
+                // T29 "H2" (owner 2026-12-19): ONE line - "▦ Rastit 17:40–18:10 [− 10 +] min ⋯"; at large
+                // text the stepper wraps to a second line. "Pura rastit" is behind the set's own ⋯.
                 const sectionHead =
                   section && section.first === i ? (
                     <li
                       key={`rasti-${section.id}`}
-                      className="relative flex flex-col gap-1 bg-action/[0.10] py-2 pl-4 pr-2 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+                      className="relative flex flex-wrap items-center gap-x-2 gap-y-0 bg-action/[0.06] py-1 pl-4 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
                       data-testid="rasti-section"
                     >
                       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />
-                      <span className="flex items-center gap-2">
+                      <span className="flex min-h-11 min-w-max flex-1 items-center gap-2">
                         <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="text-[16px] font-bold text-ink" data-testid="rasti-section-title">
-                            {setTitle(t, draft.blocks, section)}
-                          </span>
-                          <span className="text-[13px] font-semibold tabular-nums text-ink-3">
-                            {[
-                              timeline[section.first]?.startClock && timeline[section.last]?.endClock
-                                ? `${timeline[section.first].startClock}–${timeline[section.last].endClock}`
-                                : null,
-                              t('training.rasti.rotate', 'groups rotate'),
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
+                        <span className="whitespace-nowrap text-[15px] font-bold text-action" data-testid="rasti-section-title">
+                          {sectionName}
                         </span>
-                      </span>
-                      {!deleting && !selecting && (
-                        <span className="flex flex-wrap items-center justify-between gap-2 pl-7">
-                          <span className="flex items-center gap-2">
-                            <Stepper
-                              value={b.minutes}
-                              onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
-                              label={t('training.rasti.perRound', 'min / round')}
-                              min={1}
-                              testId="rasti-minutes"
-                              compact
-                            />
-                            <span className="text-[14px] font-semibold text-ink-2">{t('training.rasti.perRound', 'min / round')}</span>
+                        {sectionTimes && (
+                          <span className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-ink-3" data-testid="rasti-section-times">
+                            {sectionTimes}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setBlocks((bs) => unmarkRastit(bs, section.id))}
-                            className="inline-flex min-h-11 flex-shrink-0 items-center rounded-full px-3 text-[14px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                            data-testid="rasti-unmark"
-                          >
-                            {t('training.rasti.unmark', 'Unmark stations')}
-                          </button>
+                        )}
+                      </span>
+                      {selecting ? (
+                        <span className="whitespace-nowrap py-2.5 text-[14px] font-semibold text-ink-2" data-testid="rasti-section-minutes">
+                          {t('training.rasti.perRoundValue', '{{n}} min / round', { n: b.minutes })}
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1">
+                          <Stepper
+                            value={b.minutes}
+                            onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
+                            label={t('training.rasti.perRound', 'min / round')}
+                            min={1}
+                            testId="rasti-minutes"
+                            compact
+                          />
+                          <span aria-hidden="true" className="whitespace-nowrap text-[14px] font-semibold text-ink-2">
+                            {t('training.rasti.minShort', 'min')}
+                          </span>
+                          <span className="relative flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setSetMenuOf((v) => (v === section.id ? null : section.id))}
+                              aria-label={
+                                sectionTimes
+                                  ? t('training.rasti.setMenu', '{{name}} {{times}}: more', { name: sectionName, times: sectionTimes })
+                                  : t('training.rasti.setMenuNoTime', '{{name}}: more', { name: sectionName })
+                              }
+                              aria-haspopup="menu"
+                              aria-expanded={setMenuOf === section.id}
+                              className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                              data-testid="rasti-set-menu"
+                            >
+                              <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                            </button>
+                            {setMenuOf === section.id && (
+                              <>
+                                <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setSetMenuOf(null)} />
+                                <div role="menu" className={`${popoverMenuStyle} top-11 w-[min(280px,calc(100vw-32px))]`} data-testid="rasti-set-menu-list">
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className={`${popoverItemStyle} min-h-14! py-2`}
+                                    onClick={() => unmarkSet(section.id)}
+                                    data-testid="rasti-unmark"
+                                  >
+                                    <HiXMark className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                                    <span className="min-w-0">
+                                      <span className="block">{t('training.rasti.unmark', 'Unmark stations')}</span>
+                                      <span className="block text-[13px] font-normal leading-snug text-ink-3">
+                                        {t('training.rasti.unmarkHint', 'The drills stay in the plan')}
+                                      </span>
+                                    </span>
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </span>
                         </span>
                       )}
                     </li>
@@ -1124,15 +1228,10 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     onRemove={() => removeBlock(b.id)}
                     onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
                     removing={b.type === 'activity' && b.phase === 'break'}
-                    deleteMode={deleting}
                     select={
                       selecting
-                        ? pickable(b)
-                          ? {
-                              picked: picked.includes(b.id),
-                              disabled: !picked.includes(b.id) && picked.length >= TRAINING_LIMITS.STATIONS_MAX,
-                              onToggle: () => togglePick(b.id),
-                            }
+                        ? b.type === 'activity'
+                          ? { picked: selection.picked.includes(b.id), onToggle: () => selection.toggle(b.id) }
                           : 'none'
                         : undefined
                     }
@@ -1441,83 +1540,4 @@ export function useDragHint(): [boolean, () => void] {
     }
   }, []);
   return [open, dismiss];
-}
-
-/**
- * The rasti selection's bar: Peruuta + "Merkitse rasteiksi (N)", always one line (T27). 16 px and
- * tighter padding (! - the shared button styles set px-5) keep the full label at 360 px; when even
- * that does not fit (very large text), Peruuta becomes an ✕ icon so the label stays whole. The count
- * never wraps; on anything narrower still, the label truncates.
- */
-function RastiSelectBar({
-  cancelLabel,
-  markLabel,
-  count,
-  disabled,
-  onCancel,
-  onMark,
-}: {
-  cancelLabel: string;
-  markLabel: string;
-  count: number;
-  disabled: boolean;
-  onCancel: () => void;
-  onMark: () => void;
-}) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const labelRef = useRef<HTMLSpanElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  /** The text Peruuta's width, measured while it shows (the room an ✕ gives back). */
-  const textCancelW = useRef(0);
-  const [iconCancel, setIconCancel] = useState(false);
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    if (!bar) return;
-    const measure = () => {
-      const label = labelRef.current;
-      const cancel = cancelRef.current;
-      if (!label || !cancel || label.clientWidth === 0) return;
-      if (!iconCancel) {
-        textCancelW.current = cancel.offsetWidth;
-        if (label.scrollWidth > label.clientWidth + 1) setIconCancel(true);
-      } else if (label.scrollWidth <= label.clientWidth - (textCancelW.current - cancel.offsetWidth)) {
-        setIconCancel(false);
-      }
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(bar);
-    return () => ro.disconnect();
-  }, [iconCancel, markLabel, count]);
-  return (
-    <div ref={barRef} className={`${modalStickyBarStyle} flex items-center gap-2`} data-testid="rasti-select-bar">
-      <button
-        ref={cancelRef}
-        type="button"
-        onClick={onCancel}
-        aria-label={iconCancel ? cancelLabel : undefined}
-        className={`${secondaryButtonStyle} min-h-14 flex-shrink-0 ${iconCancel ? 'w-14! px-0!' : 'px-3.5!'}`}
-        data-testid="rasti-select-cancel"
-        data-icon={iconCancel ? 'true' : undefined}
-      >
-        {iconCancel ? <HiXMark className="h-6 w-6" aria-hidden="true" /> : cancelLabel}
-      </button>
-      <button
-        type="button"
-        onClick={onMark}
-        disabled={disabled}
-        className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 flex-nowrap gap-1 px-2.5! font-display text-[16px]! font-bold whitespace-nowrap`}
-        aria-label={`${markLabel} (${count})`}
-        data-testid="rasti-select-mark"
-      >
-        <span ref={labelRef} className="min-w-0 truncate">
-          {markLabel}
-        </span>{' '}
-        <span className="flex-shrink-0 tabular-nums" data-testid="rasti-select-count">
-          ({count})
-        </span>
-      </button>
-    </div>
-  );
 }
