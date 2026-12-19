@@ -119,16 +119,20 @@
       "abbrev": "ST"
     },
     "fixo": {
-      "label": "Fixo (puolustaja)",
-      "abbrev": "FIXO"
+      "label": "Puolustaja",
+      "abbrev": "Puolustaja"
     },
     "ala": {
-      "label": "Ala (laituri)",
-      "abbrev": "ALA"
+      "label": "Laita",
+      "abbrev": "Laita"
     },
     "pivo": {
-      "label": "Pivot (kärki)",
-      "abbrev": "PIVO"
+      "label": "Kärki",
+      "abbrev": "Kärki"
+    },
+    "gkFutsal": {
+      "label": "Maalivahti",
+      "abbrev": "MV"
     }
   },
   "setupWizard": {
@@ -2346,7 +2350,9 @@
     "increaseGoals": "Lisää maaleja",
     "fairPlayCard": "Fair Play -kortti",
     "updateError": "Ulkoisen ottelun päivitys epäonnistui.",
-    "fairPlayLabel": "Fair play"
+    "fairPlayLabel": "Fair play",
+    "olderCompetitions": "Vanhat",
+    "showOldCompetitions": "Näytä vanhat"
   },
   "months": {
     "january": "Tammikuu",

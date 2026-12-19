@@ -13,8 +13,9 @@ import {
   POSITION_FORMATS,
   POSITION_CATEGORY,
   SOCCER_FORMATS,
-  POSITION_ABBREV_FALLBACK,
-  POSITION_LABEL_FALLBACK,
+  positionAbbrevKey,
+  positionLabelKey,
+  positionsForSport,
   type PositionFormat,
   type PositionCategory,
 } from '@/config/positions';
@@ -24,6 +25,12 @@ interface PlayerPositionsEditorProps {
   value: Record<string, string[]>;
   onChange: (next: Record<string, string[]>) => void;
   gameType?: GameType;
+  /**
+   * One player's own form (the external game, T34): no name row and no format
+   * selector - the chips are open and follow the sport (futsal: its four;
+   * football: the full set, as the game's size is not known).
+   */
+  single?: boolean;
 }
 
 // Colour by pitch line, on the app's chip base (quiet outline idle
@@ -53,7 +60,7 @@ const catStyle = (id: string) => CAT_STYLE[(POSITION_CATEGORY[id] ?? 'mid') as P
  * format selector (11v11 = the full set) - assigned positions always stay
  * visible even if the current format would hide them.
  */
-const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, value, onChange, gameType }) => {
+const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, value, onChange, gameType, single = false }) => {
   const { t } = useTranslation();
   const isFutsal = gameType === 'futsal';
   const [format, setFormat] = useState<PositionFormat>(() => inferFormat(gameType, players.length));
@@ -85,13 +92,41 @@ const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, 
     return n;
   });
 
-  const abbrev = (id: string) => t(`playingPositions.${id}.abbrev` as TranslationKey, POSITION_ABBREV_FALLBACK[id] ?? id.toUpperCase());
+  // Sport-aware: futsal's keeper reads MV in Finnish, football's stays GK (T35).
+  const abbrev = (id: string) => { const k = positionAbbrevKey(id, gameType); return t(k.key as TranslationKey, k.fallback); };
+  const fullLabel = (id: string) => { const k = positionLabelKey(id, gameType); return t(k.key as TranslationKey, k.fallback); };
 
   if (players.length === 0) {
     return (
       <p className="font-ui text-sm text-ink-3">
         {t('gameSettingsModal.lineupNoPlayers', 'Select players for this game to assign positions.')}
       </p>
+    );
+  }
+
+  if (single) {
+    const player = players[0];
+    const assigned = value[player.id] ?? [];
+    const chipIds = orderPositionIds([...new Set([...positionsForSport(gameType).map(p => p.id), ...assigned])]);
+    return (
+      <div className="flex flex-wrap gap-1.5 font-ui" role="group" aria-label={t('playerStats.positionsLabel', 'Positions played')} data-testid="player-positions-chips">
+        {chipIds.map(id => {
+          const sel = assigned.includes(id);
+          const s = catStyle(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={sel}
+              title={fullLabel(id)}
+              onClick={() => toggle(player.id, id)}
+              className={`${CHIP_BASE} ${sel ? s.sel : s.idle}`}
+            >
+              {abbrev(id)}
+            </button>
+          );
+        })}
+      </div>
     );
   }
 
@@ -156,7 +191,7 @@ const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, 
                   {chipIds.map(id => {
                     const sel = assigned.includes(id);
                     const s = catStyle(id);
-                    const label = t(`playingPositions.${id}.label` as TranslationKey, POSITION_LABEL_FALLBACK[id] ?? id);
+                    const label = fullLabel(id);
                     return (
                       <button
                         key={id}

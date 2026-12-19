@@ -16,7 +16,7 @@ import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDi
 import { ModalSwitch, labelStyle, inputBaseStyle, selectStyle, secondaryButtonStyle, primaryButtonStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, cardStyle, subtextStyle, fieldHintStyle, popoverMenuStyle, popoverItemStyle, iconButtonEditStyle } from '@/styles/modalStyles';
 import { format } from 'date-fns';
 import { fi, enUS } from 'date-fns/locale';
-import { positionsForSport } from '@/config/positions';
+import { positionAbbrevKey, positionsForSport } from '@/config/positions';
 import { AGE_GROUPS } from '@/config/gameOptions';
 import PlayerPositionsEditor from './PlayerPositionsEditor';
 import ConfirmationModal from './ConfirmationModal';
@@ -24,11 +24,54 @@ import logger from '@/utils/logger';
 import { ENTITY_DOT } from '@/config/palette';
 import { RESULT_CLASSES } from '@/utils/gameResult';
 import NumericInput from '@/components/NumericInput';
+import { useArchiveInclusiveLists } from '@/hooks/useArchiveInclusiveLists';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/config/queryKeys';
+import { getAppSettings } from '@/utils/appSettings';
+import { competitionSelectOptions, type CompetitionLike, type CompetitionSelectOptions } from '@/utils/competitionOptions';
 
 const NO_POOL: string[] = [];
 
 /** A score field's state ('' = not entered) as NumericInput's value. */
 const scoreOrUndefined = (score: number | ''): number | undefined => (score === '' ? undefined : score);
+
+/** The select value of the "Näytä vanhat" option: never a competition id. */
+const SHOW_OLD = '__show_old__';
+
+/**
+ * A season or tournament select (T33): the current club season's competitions
+ * first, archived ones hidden, older ones behind "Näytä vanhat". The linked
+ * value always shows, even when it is old or archived.
+ */
+function CompetitionSelect<T extends CompetitionLike>({ options, value, onChange, onShowOld, nameOf, testId }: {
+  options: CompetitionSelectOptions<T>;
+  value: string;
+  onChange: (id: string) => void;
+  onShowOld: () => void;
+  nameOf: (c: T) => string;
+  testId?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <select
+      data-testid={testId}
+      value={value}
+      onChange={(e) => (e.target.value === SHOW_OLD ? onShowOld() : onChange(e.target.value))}
+      className={selectStyle}
+    >
+      {options.current.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
+      {options.archived && (
+        <option value={options.archived.id}>{nameOf(options.archived)} ({t('teamManager.archivedLabel', 'Archived')})</option>
+      )}
+      {options.older.length > 0 && (
+        <optgroup label={t('playerStats.olderCompetitions', 'Older')}>
+          {options.older.map(c => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
+        </optgroup>
+      )}
+      {options.hasHiddenOld && <option value={SHOW_OLD}>{t('playerStats.showOldCompetitions', 'Show older')}</option>}
+    </select>
+  );
+}
 
 /**
  * A player's external games (ulkoiset pelit): the collapsible list plus the
@@ -59,6 +102,8 @@ export interface ExternalGamesSectionProps {
    * form does, so one opponent stays one opponent across both kinds of game.
    */
   opponentPool?: string[];
+  /** Settings -> club season start: what "the current season" means in the competition selects (T33). */
+  clubSeasonStartDate?: string;
 }
 
 /** What a linked team or competition fills into the form: sport, gender, age group. */
@@ -146,26 +191,29 @@ const ExternalGameScopeFields: React.FC<{
     if (kept !== positions) onPositions(kept);
   };
   const choice = (on: boolean) => (on ? segmentSelectedStyle : segmentStyle);
+  // T34: the sport comes first and the positions right under it, because the
+  // position set follows the sport (futsal: its four; football: the full set).
   return (
     <>
       <div className="lg:col-span-3">
+        <label className={labelStyle}>{t('common.gameTypeLabel', 'Sport Type')}</label>
+        <div className={segmentTrackStyle}>
+          <button type="button" data-testid={`${prefix}-sport-soccer`} aria-pressed={gameType === 'soccer'} onClick={() => changeSport(gameType === 'soccer' ? '' : 'soccer')} className={choice(gameType === 'soccer')}>{t('common.gameTypeSoccer', 'Soccer')}</button>
+          <button type="button" data-testid={`${prefix}-sport-futsal`} aria-pressed={gameType === 'futsal'} onClick={() => changeSport(gameType === 'futsal' ? '' : 'futsal')} className={choice(gameType === 'futsal')}>{t('common.gameTypeFutsal', 'Futsal')}</button>
+        </div>
+      </div>
+      <div className="lg:col-span-3" data-testid={`${prefix}-positions`}>
         <label className={labelStyle}>{t('playerStats.positionsLabel', 'Positions played')}</label>
         <p className={`${fieldHintStyle} mb-2 mt-0`}>{t('playerStats.externalPositionsHint', 'Where the player played in this game. Counted in the positions played.')}</p>
         <PlayerPositionsEditor
+          single
           players={[player]}
           value={{ [player.id]: positions }}
           gameType={gameType || fallbackGameType}
           onChange={(next) => onPositions(next[player.id] ?? [])}
         />
       </div>
-      <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <label className={labelStyle}>{t('common.gameTypeLabel', 'Sport Type')}</label>
-          <div className={segmentTrackStyle}>
-            <button type="button" data-testid={`${prefix}-sport-soccer`} aria-pressed={gameType === 'soccer'} onClick={() => changeSport(gameType === 'soccer' ? '' : 'soccer')} className={choice(gameType === 'soccer')}>{t('common.gameTypeSoccer', 'Soccer')}</button>
-            <button type="button" data-testid={`${prefix}-sport-futsal`} aria-pressed={gameType === 'futsal'} onClick={() => changeSport(gameType === 'futsal' ? '' : 'futsal')} className={choice(gameType === 'futsal')}>{t('common.gameTypeFutsal', 'Futsal')}</button>
-          </div>
-        </div>
+      <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className={labelStyle}>{t('common.genderLabel', 'Gender')}</label>
           <div className={segmentTrackStyle}>
@@ -182,13 +230,13 @@ const ExternalGameScopeFields: React.FC<{
             {ageGroup && !AGE_GROUPS.includes(ageGroup) && <option value={ageGroup}>{ageGroup}</option>}
           </select>
         </div>
-        <p className={`sm:col-span-3 ${fieldHintStyle}`}>{t('playerStats.externalScopeHint', 'Sport and gender place the game under the stats filters. If either is missing, the game stays out of a filtered view.')}</p>
+        <p className={`sm:col-span-2 ${fieldHintStyle}`}>{t('playerStats.externalScopeHint', 'Sport and gender place the game under the stats filters. If either is missing, the game stays out of a filtered view.')}</p>
       </div>
     </>
   );
 };
 
-const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, seasons, tournaments, teams = [], selectedGameTypeFilter, countedIds, onAdjustmentsChange, defaultOpen = false, startWithAdd = false, opponentPool = NO_POOL }) => {
+const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, seasons, tournaments, teams = [], selectedGameTypeFilter, countedIds, onAdjustmentsChange, defaultOpen = false, startWithAdd = false, opponentPool = NO_POOL, clubSeasonStartDate: clubSeasonStartProp }) => {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { userId } = useDataStore();
@@ -233,6 +281,25 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [showActionsMenu, setShowActionsMenu] = useState<string | null>(null);
   const [showExternalGames, setShowExternalGames] = useState(defaultOpen);
+  // T33: the older competitions are listed only after "Näytä vanhat" (per form).
+  const [adjShowOld, setAdjShowOld] = useState(false);
+  const [editShowOld, setEditShowOld] = useState(false);
+  // An edited game can be linked to a competition archived since: fetch the
+  // archive-inclusive lists only while a row is being edited.
+  const { allSeasons, allTournaments } = useArchiveInclusiveLists(editingAdjId !== null);
+  // The club season start from the parent when it has it (PlayerStatsView), else from settings (the Home modal).
+  const { data: settingsData } = useQuery({
+    queryKey: [...queryKeys.settings.detail(), userId],
+    queryFn: () => getAppSettings(userId),
+    staleTime: Infinity,
+    enabled: !clubSeasonStartProp,
+  });
+  const clubSeasonStartDate = clubSeasonStartProp ?? settingsData?.clubSeasonStartDate;
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const adjSeasonOptions = competitionSelectOptions({ active: seasons, all: seasons, selectedId: adjSeasonId, showOld: adjShowOld, today, clubSeasonStartDate });
+  const adjTournamentOptions = competitionSelectOptions({ active: tournaments, all: tournaments, selectedId: adjTournamentId, showOld: adjShowOld, today, clubSeasonStartDate });
+  const editSeasonOptions = competitionSelectOptions({ active: seasons, all: allSeasons, selectedId: editSeasonId, showOld: editShowOld, today, clubSeasonStartDate });
+  const editTournamentOptions = competitionSelectOptions({ active: tournaments, all: allTournaments, selectedId: editTournamentId, showOld: editShowOld, today, clubSeasonStartDate });
 
   useEffect(() => { onAdjustmentsChange?.(adjustments); }, [adjustments, onAdjustmentsChange]);
 
@@ -558,30 +625,31 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                   <button type="button" onClick={() => { setAdjSeasonId(''); setAdjTournamentId(''); setAdjIncludeInSeasonTournament(false); applyAdjScope(adjTeamId, '', ''); }} className={!adjSeasonId && !adjTournamentId ? segmentSelectedStyle : segmentStyle}>
                     {t('gameSettingsModal.eiMitaan', 'None')}
                   </button>
-                  <button type="button" onClick={() => { const nextSeasonId = seasons.length > 0 ? (adjSeasonId || seasons[0].id) : ''; setAdjTournamentId(''); setAdjSeasonId(nextSeasonId); if (nextSeasonId) setAdjIncludeInSeasonTournament(true); applyAdjScope(adjTeamId, nextSeasonId, ''); }} className={adjSeasonId ? segmentSelectedStyle : segmentStyle}>
+                  <button type="button" onClick={() => { const nextSeasonId = adjSeasonId || adjSeasonOptions.defaultId; setAdjTournamentId(''); setAdjSeasonId(nextSeasonId); if (nextSeasonId) setAdjIncludeInSeasonTournament(true); applyAdjScope(adjTeamId, nextSeasonId, ''); }} className={adjSeasonId ? segmentSelectedStyle : segmentStyle}>
                     {t('gameSettingsModal.kausi', 'League')}
                   </button>
-                  <button type="button" onClick={() => { const nextTournamentId = tournaments.length > 0 ? (adjTournamentId || tournaments[0].id) : ''; setAdjSeasonId(''); setAdjTournamentId(nextTournamentId); if (nextTournamentId) setAdjIncludeInSeasonTournament(true); applyAdjScope(adjTeamId, '', nextTournamentId); }} className={adjTournamentId ? segmentSelectedStyle : segmentStyle}>
+                  <button type="button" onClick={() => { const nextTournamentId = adjTournamentId || adjTournamentOptions.defaultId; setAdjSeasonId(''); setAdjTournamentId(nextTournamentId); if (nextTournamentId) setAdjIncludeInSeasonTournament(true); applyAdjScope(adjTeamId, '', nextTournamentId); }} className={adjTournamentId ? segmentSelectedStyle : segmentStyle}>
                     {t('gameSettingsModal.turnaus', 'Tournament')}
                   </button>
                 </div>
                 {adjSeasonId !== '' && (
-                  <select
-                    data-testid="adj-season-select"
+                  <CompetitionSelect
+                    testId="adj-season-select"
+                    options={adjSeasonOptions}
                     value={adjSeasonId}
-                    onChange={(e) => { setAdjSeasonId(e.target.value); applyAdjScope(adjTeamId, e.target.value, ''); }}
-                    className={selectStyle}
-                  >
-                    {seasons.map(s => (
-                      <option key={s.id} value={s.id}>{getSeasonDisplayName(s)}</option>
-                    ))}
-                  </select>
+                    onChange={(id) => { setAdjSeasonId(id); applyAdjScope(adjTeamId, id, ''); }}
+                    onShowOld={() => setAdjShowOld(true)}
+                    nameOf={getSeasonDisplayName}
+                  />
                 )}
                 {adjTournamentId !== '' && (
-                  <select
+                  <CompetitionSelect
+                    testId="adj-tournament-select"
+                    options={adjTournamentOptions}
                     value={adjTournamentId}
-                    onChange={(e) => {
-                      const tournamentId = e.target.value;
+                    onShowOld={() => setAdjShowOld(true)}
+                    nameOf={getTournamentDisplayName}
+                    onChange={(tournamentId) => {
                       setAdjTournamentId(tournamentId);
                       applyAdjScope(adjTeamId, '', tournamentId);
                       // Prefill tournament data when selected
@@ -595,12 +663,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                         }
                       }
                     }}
-                    className={selectStyle}
-                  >
-                    {tournaments.map(t => (
-                      <option key={t.id} value={t.id}>{getTournamentDisplayName(t)}</option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
               <div>
@@ -827,36 +890,32 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                             <button type="button" onClick={() => { setEditSeasonId(''); setEditTournamentId(''); setEditIncludeInSeasonTournament(false); applyEditScope(editTeamId, '', ''); }} className={!editSeasonId && !editTournamentId ? segmentSelectedStyle : segmentStyle}>
                               {t('gameSettingsModal.eiMitaan', 'None')}
                             </button>
-                            <button type="button" onClick={() => { const nextSeasonId = editSeasonId || (seasons.length > 0 ? seasons[0].id : ''); setEditTournamentId(''); setEditSeasonId(nextSeasonId); if (nextSeasonId) setEditIncludeInSeasonTournament(true); applyEditScope(editTeamId, nextSeasonId, ''); }} className={editSeasonId ? segmentSelectedStyle : segmentStyle}>
+                            <button type="button" onClick={() => { const nextSeasonId = editSeasonId || editSeasonOptions.defaultId; setEditTournamentId(''); setEditSeasonId(nextSeasonId); if (nextSeasonId) setEditIncludeInSeasonTournament(true); applyEditScope(editTeamId, nextSeasonId, ''); }} className={editSeasonId ? segmentSelectedStyle : segmentStyle}>
                               {t('gameSettingsModal.kausi', 'League')}
                             </button>
-                            <button type="button" onClick={() => { const nextTournamentId = editTournamentId || (tournaments.length > 0 ? tournaments[0].id : ''); setEditSeasonId(''); setEditTournamentId(nextTournamentId); if (nextTournamentId) setEditIncludeInSeasonTournament(true); applyEditScope(editTeamId, '', nextTournamentId); }} className={editTournamentId ? segmentSelectedStyle : segmentStyle}>
+                            <button type="button" onClick={() => { const nextTournamentId = editTournamentId || editTournamentOptions.defaultId; setEditSeasonId(''); setEditTournamentId(nextTournamentId); if (nextTournamentId) setEditIncludeInSeasonTournament(true); applyEditScope(editTeamId, '', nextTournamentId); }} className={editTournamentId ? segmentSelectedStyle : segmentStyle}>
                               {t('gameSettingsModal.turnaus', 'Tournament')}
                             </button>
                           </div>
                           {editSeasonId !== '' && (
-                            <select
+                            <CompetitionSelect
+                              testId="edit-season-select"
+                              options={editSeasonOptions}
                               value={editSeasonId}
-                              data-testid="edit-season-select"
-                              onChange={(e) => { setEditSeasonId(e.target.value); applyEditScope(editTeamId, e.target.value, ''); }}
-                              className={selectStyle}
-                            >
-                              {seasons.map(s => (
-                                <option key={s.id} value={s.id}>{getSeasonDisplayName(s)}</option>
-                              ))}
-                            </select>
+                              onChange={(id) => { setEditSeasonId(id); applyEditScope(editTeamId, id, ''); }}
+                              onShowOld={() => setEditShowOld(true)}
+                              nameOf={getSeasonDisplayName}
+                            />
                           )}
                           {editTournamentId !== '' && (
-                            <select
+                            <CompetitionSelect
+                              testId="edit-tournament-select"
+                              options={editTournamentOptions}
                               value={editTournamentId}
-                              data-testid="edit-tournament-select"
-                              onChange={(e) => { setEditTournamentId(e.target.value); applyEditScope(editTeamId, '', e.target.value); }}
-                              className={selectStyle}
-                            >
-                              {tournaments.map(t => (
-                                <option key={t.id} value={t.id}>{getTournamentDisplayName(t)}</option>
-                              ))}
-                            </select>
+                              onChange={(id) => { setEditTournamentId(id); applyEditScope(editTeamId, '', id); }}
+                              onShowOld={() => setEditShowOld(true)}
+                              nameOf={getTournamentDisplayName}
+                            />
                           )}
                         </div>
                         <div>
@@ -1084,6 +1143,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                                       setEditHomeAway(a.homeOrAway || 'neutral');
                                       setEditExternalTeam(a.externalTeamName || '');
                                       setEditOpponentName(a.opponentName || '');
+                                      setEditShowOld(false);
                                       setEditSeasonId(a.seasonId || '');
                                       setEditTournamentId(a.tournamentId || '');
                                       setEditTeamId(a.teamId || '');
@@ -1133,7 +1193,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                             </span>
                             {(a.positions ?? []).length > 0 && (
                               <span className="inline-flex items-center gap-1.5 h-[26px] px-[11px] rounded-full bg-white/[0.06] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)] font-ui text-xs font-semibold text-ink-2" title={t('playerStats.positionsLabel', 'Positions played')}>
-                                {(a.positions ?? []).map(id => t(`playingPositions.${id}.abbrev` as TranslationKey, id.toUpperCase())).join(' · ')}
+                                {(a.positions ?? []).map(id => { const text = positionAbbrevKey(id, a.gameType); return t(text.key as TranslationKey, text.fallback); }).join(' · ')}
                               </span>
                             )}
                             {(a.gameType || a.ageGroup) && (

@@ -129,6 +129,10 @@
     "pivo": {
       "label": "Pivot",
       "abbrev": "PIVO"
+    },
+    "gkFutsal": {
+      "label": "Goalkeeper",
+      "abbrev": "GK"
     }
   },
   "setupWizard": {
@@ -2346,7 +2350,9 @@
     "increaseGoals": "Increase goals",
     "fairPlayCard": "Fair Play Card",
     "updateError": "Failed to update the external game entry.",
-    "fairPlayLabel": "Fair play"
+    "fairPlayLabel": "Fair play",
+    "olderCompetitions": "Older",
+    "showOldCompetitions": "Show older"
   },
   "months": {
     "january": "January",

@@ -23,15 +23,17 @@
  * Pure and i18n-agnostic, like gameRecap.ts.
  */
 
-import type { GameEvent, ShootoutKick } from '@/types/game';
+import type { GameEvent, GameType, ShootoutKick } from '@/types/game';
 import type { Player } from '@/types';
 import { extraTimeGoals } from './matchStructure';
 import { getShootoutTally } from './shootout';
-import { orderPositionIds, POSITION_ABBREV_FALLBACK } from '@/config/positions';
+import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
 import { getPositionLabel, isSidelinePosition } from './positionLabels';
 
 export interface TasoGame {
   teamName: string;
+  /** The sport: futsal's positions have their own short codes (T35). */
+  gameType?: GameType;
   opponentName: string;
   homeOrAway: 'home' | 'away';
   homeScore: number;
@@ -120,7 +122,7 @@ function lineupPosition(p: Player, game: TasoGame, t: TasoTranslate): string | u
   if ((game.playerPositions?.[p.id]?.length ?? 0) > 0) {
     if (recorded.length === 0) return undefined;
     return recorded
-      .map(id => t(`playingPositions.${id}.abbrev`, POSITION_ABBREV_FALLBACK[id] ?? id.toUpperCase()))
+      .map(id => { const { key, fallback } = positionAbbrevKey(id, game.gameType); return t(key, fallback); })
       .join('/');
   }
   if (p.isGoalie) return undefined;

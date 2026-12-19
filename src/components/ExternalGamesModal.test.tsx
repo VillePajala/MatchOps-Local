@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ExternalGamesModal from './ExternalGamesModal';
 import type { Player } from '@/types';
 
@@ -20,6 +21,15 @@ jest.mock('@/utils/playerAdjustments', () => ({
   updatePlayerAdjustment: jest.fn(),
   deletePlayerAdjustment: jest.fn(),
 }));
+
+jest.mock('@/utils/appSettings', () => ({ getAppSettings: jest.fn().mockResolvedValue({ clubSeasonStartDate: '2000-11-15' }) }));
+jest.mock('@/utils/seasons', () => ({ getSeasons: jest.fn().mockResolvedValue([]) }));
+jest.mock('@/utils/tournaments', () => ({ getTournaments: jest.fn().mockResolvedValue([]) }));
+jest.mock('@/utils/teams', () => ({ ...jest.requireActual('@/utils/teams'), getTeams: jest.fn().mockResolvedValue([]) }));
+
+/** The section reads settings and the archive-inclusive lists through React Query, as in the app. */
+const render = (ui: React.ReactElement) =>
+  rtlRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 const players: Player[] = [
   { id: 'p2', name: 'Ville', isGoalie: false },
@@ -92,5 +102,53 @@ describe('ExternalGamesModal', () => {
   it('renders nothing when closed', () => {
     const { container } = render(<ExternalGamesModal {...baseProps} isOpen={false} />);
     expect(container).toBeEmptyDOMElement();
+  });
+  /**
+   * T34: the sport first, the positions right under it, following the sport;
+   * no lone name row and no format toggle in the one-player form.
+   * @integration
+   */
+  it('puts the positions under the sport and lets the sport pick the position set', async () => {
+    render(<ExternalGamesModal {...baseProps} initialPlayerId="p1" />);
+    const addButton = await screen.findByTestId('add-external-game');
+    await act(async () => { fireEvent.click(addButton); });
+    const sport = await screen.findByTestId('adj-sport-soccer');
+    const positions = screen.getByTestId('adj-positions');
+    expect(sport.compareDocumentPosition(positions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('player-positions-list')).not.toBeInTheDocument();
+    expect(screen.queryByText('Format')).not.toBeInTheDocument();
+    const chips = () => Array.from(screen.getByTestId('player-positions-chips').querySelectorAll('button')).map(b => b.textContent);
+    fireEvent.click(screen.getByTestId('adj-sport-futsal'));
+    expect(chips()).toEqual(['GK', 'FIXO', 'ALA', 'PIVO']);
+    fireEvent.click(screen.getByTestId('adj-sport-soccer'));
+    expect(chips()).toHaveLength(14);
+    expect(chips()[0]).toBe('GK');
+  });
+
+  /**
+   * T33: archived competitions hidden, the current club season's first, the
+   * older ones behind "Show older".
+   * @integration
+   */
+  it('lists the current seasons and shows the older ones on request', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const seasons = [
+      { id: 's-old', name: 'Old league', startDate: '2019-01-10', endDate: '2019-05-01' },
+      { id: 's-now', name: 'Current league', startDate: today },
+      { id: 's-arch', name: 'Archived league', startDate: today, archived: true },
+    ];
+    render(<ExternalGamesModal {...baseProps} seasons={seasons as never} initialPlayerId="p1" />);
+    const addButton = await screen.findByTestId('add-external-game');
+    await act(async () => { fireEvent.click(addButton); });
+    const leagueTab = await screen.findByRole('button', { name: 'League' });
+    await act(async () => { fireEvent.click(leagueTab); });
+    const select = (await screen.findByTestId('adj-season-select')) as HTMLSelectElement;
+    // The display name may carry the season's year in brackets.
+    const texts = () => Array.from(select.options).map(o => (o.textContent ?? '').replace(/ \(.*\)$/, ''));
+    expect(select.value).toBe('s-now');
+    expect(texts()).toEqual(['Current league', 'Show older']);
+    await act(async () => { fireEvent.change(select, { target: { value: '__show_old__' } }); });
+    expect(select.value).toBe('s-now');
+    expect(texts()).toEqual(['Current league', 'Old league']);
   });
 });
