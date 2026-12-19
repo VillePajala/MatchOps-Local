@@ -115,8 +115,6 @@ export const ACTIVE_TIME_LIMITS = {
   MINUTES_MAX: 600,
   /** A live measurement older than this is dropped on read (a forgotten clock must not run for days). */
   LIVE_STALE_MS: 12 * 60 * 60 * 1000,
-  /** "Värinä, jos tauko venyy yli 2 minuutin". */
-  LONG_PAUSE_MS: 2 * 60 * 1000,
   /** The stand-alone clock's length choices (minutes). */
   LENGTHS: [45, 60, 75, 90] as readonly number[],
   /**
@@ -125,8 +123,12 @@ export const ACTIVE_TIME_LIMITS = {
    * The pause itself never ends by itself (Q5, owner 2026-12-18).
    */
   RASTI_CHANGE_MS: 60 * 1000,
-  /** A rasti pause this long: a short buzz and "Mittaus on yhä tauolla" (Q5). */
-  RASTI_REMIND_MS: 3 * 60 * 1000,
+  /**
+   * ONE reminder (r36 T32, owner 2026-12-19): any pause that waits for the coach (their own Tauko,
+   * a rasti set start or change, the clock's wait) gives one short buzz and the orange status line
+   * once it has lasted this long. A plan break gets none (it ends by itself).
+   */
+  PAUSE_REMIND_MS: 3 * 60 * 1000,
   /** The history's average and the trend: the newest N. */
   HISTORY_N: 6,
 } as const;
@@ -170,16 +172,19 @@ const clip = (from: number, to: number, lo: number, hi: number): number => Math.
 export function activeStats(m: { startedAt: number; pauses: readonly ActiveTimePause[] }, end: number): ActiveStats {
   const totalMs = Math.max(0, end - m.startedAt);
   let pausedMs = 0;
-  let longestPauseMs = 0;
-  let pauseCount = 0;
   for (const p of m.pauses) {
-    const ms = clip(p.from, p.to ?? end, m.startedAt, end);
     if (p.from > end) continue;
-    pauseCount += 1;
-    pausedMs += ms;
-    longestPauseMs = Math.max(longestPauseMs, ms);
+    pausedMs += clip(p.from, p.to ?? end, m.startedAt, end);
   }
   pausedMs = Math.min(pausedMs, totalMs);
+  // The count and the longest: one real stop that a plan boundary split into touching pauses is ONE stop (r36).
+  let longestPauseMs = 0;
+  let pauseCount = 0;
+  for (const s of pauseStops(m.pauses)) {
+    if (s.from > end) continue;
+    pauseCount += 1;
+    longestPauseMs = Math.max(longestPauseMs, clip(s.from, s.to ?? end, m.startedAt, end));
+  }
   const activeMs = totalMs - pausedMs;
   return { totalMs, activeMs, pausedMs, pct: totalMs >= 1000 ? Math.round((activeMs / totalMs) * 100) : null, pauseCount, longestPauseMs };
 }
@@ -189,6 +194,28 @@ export function pausedBetween(pauses: readonly ActiveTimePause[], from: number, 
   let ms = 0;
   for (const p of pauses) ms += clip(p.from, p.to ?? now, from, to);
   return Math.min(ms, Math.max(0, to - from));
+}
+
+/**
+ * The real stops of a measurement (r36 T32, logic review #2): pauses that touch (one ends where the
+ * next starts: a plan boundary took the stop over - a coach Tauko into a rasti change, a break into
+ * a set start) are ONE stop, of the later pause's kind. In time order; the last may be open.
+ */
+export function pauseStops<P extends ActiveTimePause>(pauses: readonly P[]): (ActiveTimePause & { parts: number })[] {
+  const out: (ActiveTimePause & { parts: number })[] = [];
+  for (const p of [...pauses].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    if (last && last.to !== undefined && last.to === p.from) {
+      last.parts += 1;
+      if (p.to === undefined) delete last.to;
+      else last.to = p.to;
+      if (p.kind) last.kind = p.kind;
+      else delete last.kind;
+    } else {
+      out.push({ from: p.from, ...(p.to !== undefined ? { to: p.to } : {}), ...(p.kind ? { kind: p.kind } : {}), parts: 1 });
+    }
+  }
+  return out;
 }
 
 /** One row of a plan run's summary: a block (several visits of the same block add up). */
@@ -278,6 +305,12 @@ export interface LiveActiveTime {
    * kierros N" (Q5); a coach's own Tauko never ends by itself.
    */
   autoPause?: 'break' | 'rastiChange';
+  /**
+   * The open rasti pause took over a Tauko the coach had made (r36, logic review #3): when the run
+   * leaves that change unanswered (⏮, out of the set), the coach's own pause comes back - it never
+   * ends by itself. Only with autoPause 'rastiChange'.
+   */
+  heldCoach?: true;
 }
 
 export const isPaused = (live: Pick<LiveActiveTime, 'pauses'>): boolean => {
@@ -321,7 +354,7 @@ export function startActiveTime(
  */
 export function pauseActive(live: LiveActiveTime, now: number, auto?: LiveActiveTime['autoPause'], kind?: ActivePauseKind): LiveActiveTime {
   if (isPaused(live)) return live;
-  const { autoPause: _old, ...rest } = live;
+  const { autoPause: _old, heldCoach: _held, ...rest } = live;
   const k: ActivePauseKind = kind ?? (auto === 'break' ? 'break' : auto === 'rastiChange' ? 'rastiChange' : 'coach');
   return { ...rest, pauses: [...live.pauses, { from: Math.max(now, live.startedAt), kind: k }], ...(auto ? { autoPause: auto } : {}) };
 }
@@ -332,8 +365,90 @@ export function resumeActive(live: LiveActiveTime, now: number): LiveActiveTime 
   const pauses = live.pauses.slice();
   const last = pauses[pauses.length - 1];
   pauses[pauses.length - 1] = { ...last, to: Math.max(last.from, now) };
-  const { autoPause: _old, ...rest } = live;
+  const { autoPause: _old, heldCoach: _held, ...rest } = live;
   return { ...rest, pauses };
+}
+
+/**
+ * What the open pause is (r36 T32, the status line): the coach's own Tauko, a rasti set start or
+ * change, a plan break, or the stand-alone clock's wait before the first harjoite. Null: running.
+ */
+export type OpenPauseKind = 'coach' | 'rastiStart' | 'rastiChange' | 'break' | 'wait';
+
+export function openPauseKind(live: Pick<LiveActiveTime, 'pauses' | 'autoPause' | 'source' | 'startedAt'>): OpenPauseKind | null {
+  const last = live.pauses[live.pauses.length - 1];
+  if (!last || last.to !== undefined) return null;
+  if (live.autoPause === 'break' || last.kind === 'break') return 'break';
+  if (live.autoPause === 'rastiChange') return last.kind === 'rastiStart' ? 'rastiStart' : 'rastiChange';
+  if (live.source === 'clock' && last.from === live.startedAt) return 'wait';
+  return 'coach';
+}
+
+/**
+ * When the open stop began waiting for the coach (epoch ms), or null when the clock runs or the
+ * open pause is a plan break (it ends by itself). A stop a plan boundary split into touching pauses
+ * counts from its first part (a Tauko taken over by a change: the change's timer goes on from the
+ * Tauko), but never from a plan break before it (a set start right after a break counts from the set).
+ */
+export function waitingSince(live: Pick<LiveActiveTime, 'pauses' | 'autoPause' | 'source' | 'startedAt'>): number | null {
+  const kind = openPauseKind(live);
+  if (kind === null || kind === 'break') return null;
+  let i = live.pauses.length - 1;
+  let since = live.pauses[i].from;
+  while (i > 0) {
+    const prev = live.pauses[i - 1];
+    if (prev.to !== since || prev.kind === 'break') break;
+    since = prev.from;
+    i -= 1;
+  }
+  return since;
+}
+
+/** The one reminder rule: a pause waiting for the coach has lasted PAUSE_REMIND_MS (the buzz + the orange line). */
+export function pauseOverdue(live: Pick<LiveActiveTime, 'pauses' | 'autoPause' | 'source' | 'startedAt'> | null, now: number): boolean {
+  if (!live) return false;
+  const since = waitingSince(live);
+  return since !== null && now - since >= ACTIVE_TIME_LIMITS.PAUSE_REMIND_MS;
+}
+
+/**
+ * The summary's split of "Taukojen määrä" (r36 T32): the coach's own (Tauko + added afterwards),
+ * the rasti set starts and changes, and the plan's breaks - counted as real stops (pauseStops), each
+ * of its later kind. The stand-alone clock's wait before the first harjoite is left out of the count
+ * and shown on its own (`waitMs`). `kindOf` names a pause of an older record (measureEdit.pauseKindOf).
+ */
+export interface PauseSplit {
+  own: number;
+  changes: number;
+  planned: number;
+  /** The stops counted (own + changes + planned). */
+  count: number;
+  /** The longest counted stop (ms). */
+  longestMs: number;
+  /** The clock's wait before the first harjoite (ms), 0 when none. */
+  waitMs: number;
+}
+
+export function pauseSplit(
+  record: Pick<ActiveTimeRecord, 'source' | 'startedAt' | 'endedAt' | 'pauses'>,
+  kindOf: (p: ActiveTimeClosedPause) => ActivePauseKind = (p) => p.kind ?? 'coach',
+): PauseSplit {
+  const named = record.pauses.map((p) => ({ ...p, kind: kindOf(p) }));
+  const split: PauseSplit = { own: 0, changes: 0, planned: 0, count: 0, longestMs: 0, waitMs: 0 };
+  for (const s of pauseStops(named)) {
+    const to = Math.min(s.to ?? record.endedAt, record.endedAt);
+    const ms = Math.max(0, to - Math.max(s.from, record.startedAt));
+    if (record.source === 'clock' && s.from === record.startedAt && s.kind === 'coach' && s.parts === 1) {
+      split.waitMs = ms;
+      continue;
+    }
+    if (s.kind === 'break') split.planned += 1;
+    else if (s.kind === 'rastiStart' || s.kind === 'rastiChange') split.changes += 1;
+    else split.own += 1;
+    split.count += 1;
+    split.longestMs = Math.max(split.longestMs, ms);
+  }
+  return split;
 }
 
 /** A plan run moved to another block: note when (a repeat of the same block is not noted twice in a row). */
@@ -410,7 +525,10 @@ function normalizePauses(raw: unknown, startedAt: number, endedAt: number): Acti
     if (!last || p.from >= last.to) {
       merged.push({ ...p });
     } else if (last.kind === p.kind || (last.kind !== 'break' && p.kind !== 'break')) {
+      // An edit dragged a pause over the next one: one pause, of the later one's kind (a coach
+      // pause stretched over a rasti change stays the change, r36 logic review #13).
       last.to = Math.max(last.to, p.to);
+      if (p.kind) last.kind = p.kind;
     } else if (last.kind === 'break') {
       // The later pause keeps only what is after the break.
       if (p.to > last.to) merged.push({ ...p, from: last.to });
@@ -531,5 +649,6 @@ export function parseLiveActiveTime(raw: unknown): LiveActiveTime | null {
     ...(ageGroup ? { ageGroup } : {}),
     ...(blocks.length > 0 ? { blocks } : {}),
     ...(autoPause && isPaused({ pauses: fixed }) ? { autoPause } : {}),
+    ...(autoPause === 'rastiChange' && raw.heldCoach === true && isPaused({ pauses: fixed }) ? { heldCoach: true as const } : {}),
   };
 }

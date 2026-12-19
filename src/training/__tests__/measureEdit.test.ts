@@ -238,8 +238,9 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
       ['18.44.40', '18.46.00', 'coach'],
     ]);
     // Overlapping pauses of the same kind (or two editable ones) still merge: nothing counts twice.
+    // r36 (logic review #13): the merged pause keeps the LATER kind - a Tauko dragged over a change stays the change.
     const twice = normalizeActiveTimeRecord({ ...RUN, pauses: [{ from: at(18, 4), to: at(18, 6), kind: 'coach' }, { from: at(18, 5), to: at(18, 7), kind: 'rastiChange' }] })!;
-    expect(twice.pauses).toEqual([{ from: at(18, 4), to: at(18, 7), kind: 'coach' }]);
+    expect(twice.pauses).toEqual([{ from: at(18, 4), to: at(18, 7), kind: 'rastiChange' }]);
   });
 
   /** @edge-case a seam never passes its neighbours, nor the start / end */
