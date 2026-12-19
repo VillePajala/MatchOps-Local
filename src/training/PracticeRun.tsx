@@ -485,6 +485,10 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
       {/* overflow-hidden: the last guard - whatever still does not fit is cut, never drawn over the clock. */}
       <div
         ref={nowRef}
+        // A break before a rasti set (r36: no dead band between the preview and the clock on a tall
+        // phone): the break row stays on top; the preview and the clock sit together, the free room
+        // split evenly above the preview (its label's mt-auto) and under the clock (card-timer grows,
+        // the clock's mb-auto). The preview still gives way (its rows scroll) when the room is short.
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         data-testid="run-now"
         data-break={isBreak ? 'true' : undefined}
@@ -505,12 +509,12 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
         )}
         {isBreak && next && (
           // What comes after the break, with its start time: the set-up while the players drink.
-          <p className="mx-4 mb-1.5 flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.14em] text-action" data-testid="run-break-next-label">
+          <p className={`mx-4 mb-1.5 flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.14em] text-action ${setNext ? 'mt-auto' : ''}`} data-testid="run-break-next-label">
             {t('training.run.nextAt', 'Next {{time}}', { time: blockEnd })}
           </p>
         )}
         {setNext ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-2 px-4" data-testid="run-break-next-set">
+          <div className="flex min-h-0 flex-[0_1_auto] flex-col gap-2 px-4" data-testid="run-break-next-set">
             <div className="flex flex-shrink-0 items-baseline gap-2">
               <h4 className="min-w-0 flex-1 break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink" data-testid="run-break-next-name">
                 {setNext.title}
@@ -569,10 +573,10 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
         )}
       </div>
 
-      <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-1.5 pb-3" aria-hidden={covered ? true : undefined} data-testid="card-timer">
+      <div className={`flex flex-col gap-2 px-4 pt-1.5 pb-3 ${setNext ? 'flex-1' : 'flex-shrink-0'}`} aria-hidden={covered ? true : undefined} data-testid="card-timer">
         {/* The clock (r36: one layout in every run view): the big countdown centred, "→ 19:02" and a
             small "+1 min" centred under it; a groups part's "Vaihtoon 2:10" under those. */}
-        <div className="flex flex-col items-center" aria-live="off" data-testid="run-clock">
+        <div className={`flex flex-col items-center ${setNext ? 'mb-auto pt-3' : ''}`} aria-live="off" data-testid="run-clock">
           <p
             className={`whitespace-nowrap text-center font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
             style={{ fontSize: RUN_CLOCK_FONT }}
