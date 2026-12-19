@@ -242,6 +242,13 @@ export interface BlockCardProps {
   select?: { picked: boolean; onToggle: () => void } | 'none';
 }
 
+/**
+ * T31: how the selection mode comes and goes. Only opacity and transform change (never the layout),
+ * so the rows move sideways only; with reduced motion the change is immediate.
+ */
+export const SELECT_FADE = 'transition-opacity duration-200 motion-reduce:transition-none';
+const SELECT_SLIDE = 'transition-transform duration-200 ease-out motion-reduce:transition-none';
+
 /** The tick circle of the selection mode (T28 "D": 22 px; the whole row is the target). */
 function PickCircle({ picked }: { picked: boolean }) {
   return (
@@ -397,10 +404,12 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const captionId = `${uid}-caption`;
   const nameId = `${uid}-name`;
   const editId = `${uid}-edit`;
-  // In the selection the minutes and the bin keep their room (the rows do not jump) but are hidden
-  // from sight, touch and assistive tech; the handle leaves and its room goes to the name.
+  // T31 (owner 2026-12-19): entering the selection moves the rows ONLY sideways. The minutes, the bin
+  // and the handle keep their room (they fade out of sight, touch and assistive tech), and the content
+  // slides right by the tick circle's room (22 px + the 12 px gap) with a transform, into the handle's
+  // room (32 px + 4 px). The layout never changes, so no row changes height and the name never rewraps.
   const controlsHidden = !!select;
-  const hidden = controlsHidden ? 'invisible' : '';
+  const hidden = controlsHidden ? `${SELECT_FADE} opacity-0` : SELECT_FADE;
   const name = blockName(t, block);
   const isBreak = block.phase === 'break';
   const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
@@ -449,7 +458,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         noDrill
           ? 'mx-3 my-3 rounded-[16px] border border-dashed border-action/60 py-2.5 pl-3.5 pr-1.5'
           : `py-2.5 pl-3 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden ${isBreak ? 'bg-sky-400/[0.07]' : props.rastiNumber ? 'bg-action/[0.06]' : ''}`
-      }`}
+      } ${controlsHidden ? 'overflow-x-clip' : ''}`}
       data-testid="session-block"
       data-block-type={block.type}
       data-block-id={block.id}
@@ -462,8 +471,16 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
       {/* No text selection or Android press menu on a row: a long press selects the row instead. */}
       <div className="relative flex select-none items-stretch gap-1 [-webkit-touch-callout:none]">
         {overlay}
-        <div className="pointer-events-none relative flex min-h-14 min-w-0 flex-1 items-start gap-3">
-          {pickable && <PickCircle picked={pickable.picked} />}
+        <div
+          className={`pointer-events-none relative flex min-h-14 min-w-0 flex-1 items-start gap-3 ${SELECT_SLIDE} ${controlsHidden ? 'translate-x-[34px]' : ''}`}
+          data-testid="block-content"
+        >
+          {/* The circle rides in with the content from beyond the row's left edge (clipped there). */}
+          {pickable && (
+            <span className="absolute -left-[34px] top-0 flex h-full items-center">
+              <PickCircle picked={pickable.picked} />
+            </span>
+          )}
           {isBreak ? (
             <span className="flex w-[var(--pic)] flex-shrink-0 items-center justify-center self-stretch text-sky-300">
               <DropIcon className="h-7 w-7" />
@@ -518,12 +535,15 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         </div>
         {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
             full height (the gap before it and the row's edge), so it is easy to hit. In the selection it
-            leaves, and its room goes to the name (the tick circle took as much on the left). */}
-        {!controlsHidden && (
-          <div className="relative flex items-center" data-testid="block-handle">
-            <ReorderControls {...props} size="h-12 w-8" hitArea />
-          </div>
-        )}
+            fades but keeps its room: the content slides into it (T31). */}
+        <div
+          className={`relative flex items-center ${hidden}`}
+          aria-hidden={controlsHidden || undefined}
+          inert={controlsHidden || undefined}
+          data-testid="block-handle"
+        >
+          <ReorderControls {...props} size="h-12 w-8" hitArea />
+        </div>
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}
@@ -551,12 +571,14 @@ function GroupsCard(props: BlockCardProps & { block: GroupsBlock }) {
           {[startClock, t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })].filter(Boolean).join(' · ')}
         </h4>
         {/* r35: the rasti selection mode hides a groups part's controls (it cannot be a rasti). */}
-        {!props.select && (
-          <>
-            <ReorderControls {...props} />
-            <RemoveButton block={block} onRemove={onRemove} />
-          </>
-        )}
+        <span
+          className={`flex items-center gap-2 ${props.select ? `${SELECT_FADE} opacity-0` : SELECT_FADE}`}
+          aria-hidden={props.select ? true : undefined}
+          inert={props.select ? true : undefined}
+        >
+          <ReorderControls {...props} />
+          <RemoveButton block={block} onRemove={onRemove} />
+        </span>
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       <GroupsBody {...props} block={block} />

@@ -50,7 +50,7 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
-import { BlockCard, DropIcon, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import { SelectionBar, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
@@ -250,6 +250,20 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const selecting = selection.active;
   /** The rasti set whose ⋯ menu ("Pura rastit") is open. */
   const [setMenuOf, setSetMenuOf] = useState<string | null>(null);
+  const setMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const [setMenuPlaced, setSetMenuPlaced] = useState<{ of: string; place: SetMenuPlace } | null>(null);
+  const setMenuPlace = setMenuPlaced && setMenuPlaced.of === setMenuOf ? setMenuPlaced.place : null;
+  // T30 (owner 2026-12-19): the set's ⋯ can sit at the left (the header wraps at large text), so the
+  // menu is placed by measuring when it mounts: right-aligned to ⋯, clamped inside the screen, above ⋯
+  // when the scroll area has no room below. It stays invisible until placed (no flash at a wrong place).
+  const setMenuRef = useCallback(
+    (menu: HTMLDivElement | null) => {
+      const button = setMenuButtonRef.current;
+      if (!menu || !button || !setMenuOf) return;
+      setSetMenuPlaced({ of: setMenuOf, place: placeSetMenu(button, menu) });
+    },
+    [setMenuOf],
+  );
   const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
@@ -822,9 +836,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         testId="session-editor"
         covered={covered}
         actions={
-          <div className="relative flex items-center">
-            {/* T28 "D": the share and ⋯ step aside while the selection is on (one thing at a time). */}
-            {draft.blocks.length > 0 && !selecting && (
+          // T28 "D": the share and ⋯ step aside while the selection is on (one thing at a time). T31: they
+          // fade but keep their room, so the title does not rewrap and the list below does not move.
+          <div
+            className={`relative flex items-center ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+            aria-hidden={selecting || undefined}
+            inert={selecting || undefined}
+            data-testid="session-actions"
+          >
+            {draft.blocks.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSharing(true)}
@@ -838,7 +858,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             {/* r25: "Jaa aika tasan" sits by the total and a harjoite is removed from its own editor
                 (a break by its bin), so ⋯ holds only the rare "Poista harjoitustapahtuma"; a new
                 practice has nothing to delete, so no ⋯. */}
-            {!isNew && onDelete && !selecting && (
+            {!isNew && onDelete && (
               <>
                 <button
                   type="button"
@@ -1084,8 +1104,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           {/* T28 "D" (owner 2026-12-19): "⚖ Jaa tasan" and "Valitse" as two small links under the total. Valitse
               starts the same selection as a long press on a row (the visible way in, also for the keyboard
               and screen readers). Hidden while the selection is on (one thing at a time). */}
-          {draft.blocks.length > 0 && !selecting && (
-            <div className="-my-1 flex flex-wrap items-center justify-between gap-x-3" data-testid="session-list-actions">
+          {/* T31: in the selection the links fade but keep their room, so the list below does not move. */}
+          {draft.blocks.length > 0 && (
+            <div
+              className={`-my-1 flex flex-wrap items-center justify-between gap-x-3 ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+              aria-hidden={selecting || undefined}
+              inert={selecting || undefined}
+              data-testid="session-list-actions"
+            >
               {offerSplit ? (
                 <button type="button" onClick={splitTime} className={`${LIST_LINK} text-action decoration-action/40`} data-testid="session-split">
                   <HiOutlineScale className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
@@ -1170,12 +1196,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                           </span>
                         )}
                       </span>
-                      {selecting ? (
-                        <span className="whitespace-nowrap py-2.5 text-[14px] font-semibold text-ink-2" data-testid="rasti-section-minutes">
-                          {t('training.rasti.perRoundValue', '{{n}} min / round', { n: b.minutes })}
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
+                      {/* T31: the stepper, "min" and ⋯ keep their room in the selection (the header never changes
+                          height or wraps differently); they fade, and the minutes show as text in their place. */}
+                      <span className="relative flex items-center">
+                        <span
+                          className={`flex items-center gap-1 ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+                          aria-hidden={selecting || undefined}
+                          inert={selecting || undefined}
+                          data-testid="rasti-section-controls"
+                        >
                           <Stepper
                             value={b.minutes}
                             onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
@@ -1189,6 +1218,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                           </span>
                           <span className="relative flex-shrink-0">
                             <button
+                              ref={setMenuOf === section.id ? setMenuButtonRef : undefined}
                               type="button"
                               onClick={() => setSetMenuOf((v) => (v === section.id ? null : section.id))}
                               aria-label={
@@ -1206,7 +1236,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                             {setMenuOf === section.id && (
                               <>
                                 <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setSetMenuOf(null)} />
-                                <div role="menu" className={`${popoverMenuStyle} top-11 w-[min(280px,calc(100vw-32px))]`} data-testid="rasti-set-menu-list">
+                                {/* T30: right-aligned under ⋯ but clamped inside the screen (and above ⋯ when
+                                    there is no room below); hidden for the one frame before it is placed. */}
+                                <div
+                                  ref={setMenuRef}
+                                  role="menu"
+                                  className={`${popoverMenuStyle} ${setMenuPlace?.above ? 'bottom-11' : 'top-11'} w-[min(280px,calc(100vw-32px))] ${setMenuPlace ? '' : 'invisible'}`}
+                                  style={setMenuPlace ? { right: 'auto', left: setMenuPlace.left } : undefined}
+                                  data-testid="rasti-set-menu-list"
+                                >
                                   <button
                                     type="button"
                                     role="menuitem"
@@ -1227,7 +1265,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                             )}
                           </span>
                         </span>
-                      )}
+                        {selecting && (
+                          <span
+                            className="absolute inset-y-0 left-1 flex items-center whitespace-nowrap text-[14px] font-semibold text-ink-2"
+                            data-testid="rasti-section-minutes"
+                          >
+                            {t('training.rasti.perRoundValue', '{{n}} min / round', { n: b.minutes })}
+                          </span>
+                        )}
+                      </span>
                     </li>
                   ) : null;
                 return (
@@ -1538,6 +1584,42 @@ function SaveChoiceDialog({
       </div>
     </div>
   );
+}
+
+/** Where a rasti set's ⋯ menu opens (T30): `left` in px from ⋯'s own box; `above` = over ⋯. */
+export interface SetMenuPlace {
+  left: number;
+  above: boolean;
+}
+
+/** The screen margin the set's ⋯ menu keeps (T30). */
+const MENU_EDGE = 8;
+
+/**
+ * T30: right-align the menu to ⋯ and clamp it inside the viewport (MENU_EDGE from each side); open it
+ * above ⋯ when the nearest scroll area (or the screen) has no room below and there is more above.
+ */
+export function placeSetMenu(button: HTMLElement, menu: HTMLElement): SetMenuPlace {
+  const b = button.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const wanted = b.right - width;
+  const left = Math.max(MENU_EDGE, Math.min(wanted, viewportWidth - MENU_EDGE - width));
+  let bottomLimit = window.innerHeight;
+  let topLimit = 0;
+  for (let el = button.parentElement; el; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if (oy === 'auto' || oy === 'scroll') {
+      const r = el.getBoundingClientRect();
+      bottomLimit = Math.min(bottomLimit, r.bottom);
+      topLimit = Math.max(topLimit, r.top);
+      break;
+    }
+  }
+  const roomBelow = bottomLimit - b.bottom;
+  const roomAbove = b.top - topLimit;
+  return { left: left - b.left, above: roomBelow < height + MENU_EDGE && roomAbove > roomBelow };
 }
 
 const DRAG_HINT_KEY = 'matchops.training.dragHintSeen';
