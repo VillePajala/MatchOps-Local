@@ -36,7 +36,8 @@ jest.mock('@/utils/logger', () => ({
 }));
 
 const mockShowToast = jest.fn();
-jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
+const mockDismissToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }) }));
 
 const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
@@ -187,7 +188,8 @@ describe('SessionEditor: the harjoitteet', () => {
       }),
     );
     // r5: each row starts with its clock time; a harjoite with no drill reads "… min to fill".
-    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 · Warm-up', '17:40 · Rondo', '17:55 · 20 min to fill']);
+    // The dot is glued to the word after it (a no-break space, verifier S3).
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 ·\u00a0Warm-up', '17:40 ·\u00a0Rondo', '17:55 ·\u00a020 min to fill']);
   });
 
   /** owner r3 2026-12-11: a row whose harjoite has no picture shows the no-picture tile (the name is beside it). */
@@ -567,117 +569,345 @@ describe('SessionEditor: the harjoitteet', () => {
   const lastToastAction = () => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action;
 
   /**
-   * r35 T20 (rules 1-6): "Valitse rasteiksi" - tick 2-6 rows (not a break), "Merkitse rasteiksi (N)" makes
-   * one set at the topmost pick with its minutes; Kumoa puts the plan back. There is no automatic suggestion.
+   * T28 "D" (owner 2026-12-19): a long press (500 ms) on a row's picture or name starts ONE selection
+   * with that row ticked (vibration when the device has it); the click that ends the press is swallowed.
    * @critical
    */
-  it('the rasti selection: ticks, the counter, the 6 cap, non-adjacent picks, Kumoa', () => {
-    const blocks = [row('A', 8), row('B', 12), { ...row('Tauko', 5), phase: 'break' as const }, row('C', 15)];
-    const { onSave } = renderEditor(blank({ blocks }), false);
-    expect(screen.queryByTestId('rasti-suggest')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('session-rasti-mode'));
-    // One mode at a time: the split and the delete pill go; the Save footer becomes the selection bar.
-    expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('session-delete-mode')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('session-save')).not.toBeInTheDocument();
-    expect(screen.getByTestId('rasti-select-hint')).toHaveTextContent('Pick 2–6 drills to make stations.');
-    // The break has no circle.
-    expect(screen.getAllByTestId('rasti-pick')).toHaveLength(3);
-    const mark = screen.getByTestId('rasti-select-mark');
-    expect(mark).toBeDisabled();
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
-    expect(mark).toHaveTextContent('Mark as stations (1)');
-    expect(mark).toBeDisabled();
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[2]);
-    expect(mark).toHaveTextContent('Mark as stations (2)');
-    // T27: the count is its own piece (kept on one line) and always equals the ticked rows; untick -> back to 1.
-    const ticked = () => screen.getAllByTestId('rasti-pick').filter((b) => b.getAttribute('aria-pressed') === 'true').length;
-    expect(screen.getByTestId('rasti-select-count')).toHaveTextContent(`(${ticked()})`);
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
-    expect(screen.getByTestId('rasti-select-count')).toHaveTextContent(`(${ticked()})`);
-    expect(ticked()).toBe(3);
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
-    expect(mark).toHaveAccessibleName('Mark as stations (2)');
-    fireEvent.click(mark);
-    // One set of A and C at A's place, with A's minutes; the break moved down.
-    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 8 min');
-    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['A', 'C', 'B', 'Tauko']);
-    expect(screen.getByTestId('session-save')).toBeInTheDocument();
-    expect(mockShowToast).toHaveBeenCalledWith('Stations marked.', 'info', expect.anything());
-    act(() => lastToastAction().onClick());
-    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['A', 'B', 'Tauko', 'C']);
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  /** Verifier: a marking that takes an earlier set apart says so; Kumoa brings both back. */
-  it('marking that takes an earlier set apart says so in the toast; Kumoa restores it', () => {
-    const set = { rasti: { section: 'old', groups: 3 } };
-    const blocks = [row('A', 8, set), row('B', 8, set), row('C', 8, set), row('D', 8), row('E', 8)];
-    renderEditor(blank({ blocks }), false);
-    fireEvent.click(screen.getByTestId('session-rasti-mode'));
-    // Pick B, C (from the old set) and D: the old set would keep only A, so it ends.
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[2]);
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[3]);
-    fireEvent.click(screen.getByTestId('rasti-select-mark'));
-    expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked. The earlier stations were taken apart.', 'info', expect.anything());
-    act(() => lastToastAction().onClick());
-    expect(screen.getAllByTestId('rasti-section')).toHaveLength(1);
-    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 3 × 8 min');
-  });
-
-  it('the selection caps at 6 with a hint; Peruuta and device back end it with no change', () => {
-    const blocks = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => row(id, 5));
-    renderEditor(blank({ blocks }), false);
-    fireEvent.click(screen.getByTestId('session-rasti-mode'));
-    for (let i = 0; i < 6; i++) fireEvent.click(screen.getAllByTestId('rasti-pick')[i]);
-    expect(screen.getByTestId('rasti-select-hint')).toHaveTextContent('6 stations at most.');
-    expect(screen.getAllByTestId('rasti-pick')[6]).toBeDisabled();
-    fireEvent.click(screen.getByTestId('rasti-select-cancel'));
-    expect(screen.queryByTestId('rasti-pick')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('session-rasti-mode'));
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
-    act(() => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
+  describe('the selection (T28 "D")', () => {
+    let vibrate: jest.Mock;
+    beforeEach(() => {
+      jest.useFakeTimers();
+      vibrate = jest.fn();
+      Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true });
     });
-    expect(screen.queryByTestId('rasti-pick')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-save')).toBeInTheDocument();
-  });
-
-  /**
-   * r35 rule 8: the set header carries ONE "min / kierros" stepper (minimum 1) and "Pura rastit"; the rastit have
-   * no stepper of their own. Rule 9f: removing a rasti from a 2-set ends it, and Kumoa brings the whole set back.
-   * @critical
-   */
-  it('the set header stepper, Pura rastit, and Kumoa after a removal that ended a set', async () => {
-    const set = { rasti: { section: 's1', groups: 2 } };
-    const blocks = [row('A', 8, set), row('B', 8, set), row('G', 20)];
-    const { onSave } = renderEditor(blank({ blocks }), false);
-    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 8 min');
-    expect(screen.getAllByTestId('block-minutes')).toHaveLength(1); // only G's
-    fireEvent.click(screen.getByTestId('rasti-minutes-more'));
-    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 13 min');
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
-    expect(screen.getByTestId('rasti-minutes')).toHaveValue('1');
-    expect(screen.getByTestId('rasti-minutes-less')).toBeDisabled();
-
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    fireEvent.click(screen.getAllByTestId('block-delete')[0]);
-    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
-    expect(mockShowToast).toHaveBeenCalledWith('Stations removed: only one was left.', 'info', expect.anything());
-    act(() => lastToastAction().onClick());
-    expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 1 min');
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    fireEvent.click(screen.getByTestId('rasti-unmark'));
-    expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
+    afterEach(() => {
+      jest.useRealTimers();
     });
-    const saved = onSave.mock.calls[0][0] as TrainingSession;
-    expect(saved.blocks.every((b) => b.type !== 'activity' || !b.rasti)).toBe(true);
+    const pt = (y = 40) => ({ clientX: 60, clientY: y, button: 0 });
+    /** A real press: down, hold, up, then the click the browser sends after a pointer tap (detail 1). */
+    const press = (el: HTMLElement, { hold = 500, moveTo }: { hold?: number; moveTo?: number } = {}) => {
+      fireEvent.pointerDown(el, pt());
+      if (moveTo !== undefined) fireEvent.pointerMove(el, pt(moveTo));
+      act(() => {
+        jest.advanceTimersByTime(hold);
+      });
+      fireEvent.pointerUp(el, pt(moveTo));
+      fireEvent.click(el, { detail: 1 });
+    };
+    const rowEl = (i: number) => screen.getAllByTestId('session-block')[i];
+    const names = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
+    const ticked = () => screen.queryAllByTestId('rasti-pick').map((b) => b.getAttribute('aria-pressed') === 'true');
+    const mark = () => screen.getByTestId('selection-rasti');
+    const plain = () => [row('A', 8), row('B', 12), { ...row('Tauko', 5), phase: 'break' as const }, row('C', 15)];
+
+    it('a long press ticks the pressed row; the click after it is swallowed; share, ⋯ and Save step aside', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      expect(screen.getByTestId('session-share')).toBeInTheDocument();
+      press(within(rowEl(1)).getByTestId('block-edit'));
+      expect(vibrate).toHaveBeenCalledWith(15);
+      // Ticked, not unticked again by the press's own click, and the drill editor did not open.
+      expect(ticked()).toEqual([false, true, false, false]);
+      expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+      expect(screen.queryByTestId('session-share')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-menu')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-save')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-list-actions')).not.toBeInTheDocument();
+      // The steppers and handles keep their room but are out of sight and reach.
+      for (const c of screen.getAllByTestId('block-controls')) {
+        expect(c.className).toContain('invisible');
+        expect(c).toHaveAttribute('aria-hidden', 'true');
+      }
+      // The 22 px circle; the row is the target.
+      expect(screen.getAllByTestId('rasti-pick-circle')[0].className).toContain('h-[22px]');
+      // A break is pressable too (it can be removed), and a tap now toggles rows.
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[2], { detail: 1 });
+      expect(ticked()).toEqual([false, true, true, false]);
+    });
+
+    it('a tap opens the row; a short press, a scroll, the handle, the stepper and the bin never start it', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      // Too short: an ordinary tap, which opens the drill.
+      press(within(rowEl(0)).getByTestId('block-edit'), { hold: 450 });
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+      fireEvent.click(within(screen.getByTestId('drill-editor')).getByTestId('drill-editor-cancel'));
+      // A finger that moves over 10 px is scrolling.
+      fireEvent.pointerDown(within(rowEl(0)).getByTestId('block-edit'), pt(40));
+      fireEvent.pointerMove(within(rowEl(0)).getByTestId('block-edit'), pt(51));
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      fireEvent.pointerCancel(within(rowEl(0)).getByTestId('block-edit'));
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      // 10 px or less is still a press.
+      // The handle has its own hold (a drag, its own 10 ms buzz); neither it nor the stepper starts the selection.
+      for (const id of ['block-minutes-more', 'block-drag']) {
+        fireEvent.pointerDown(within(rowEl(1)).getByTestId(id), pt());
+        act(() => {
+          jest.advanceTimersByTime(800);
+        });
+        fireEvent.pointerUp(within(rowEl(1)).getByTestId(id), pt());
+      }
+      fireEvent.pointerDown(within(rowEl(2)).getByTestId('block-remove'), pt());
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      fireEvent.pointerUp(within(rowEl(2)).getByTestId('block-remove'), pt());
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(vibrate).not.toHaveBeenCalledWith(15);
+      press(within(rowEl(3)).getByTestId('block-edit'), { moveTo: 50 });
+      expect(ticked()).toEqual([false, false, false, true]);
+    });
+
+    it('a press that never got its click does not eat a later tap or a keyboard Enter (the leftover flag)', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      // Android's own long-press gesture: the pointer is cancelled and no click follows.
+      const edit = within(rowEl(0)).getByTestId('block-edit');
+      fireEvent.pointerDown(edit, pt());
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      fireEvent.pointerCancel(edit, pt());
+      expect(ticked()).toEqual([true, false, false, false]);
+      // A keyboard Enter (a click with no pointer, detail 0) on another row ticks it at once.
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[1], { detail: 0 });
+      expect(ticked()).toEqual([true, true, false, false]);
+      // A tap well after the lift is a new tap.
+      fireEvent.pointerDown(edit, pt());
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.pointerUp(edit, pt());
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[3], { detail: 1 });
+      expect(ticked()).toEqual([true, true, false, true]);
+    });
+
+    it('"Valitse" starts the same mode with nothing ticked; the last untick, ✕, Escape and back end it', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      // The live regions are mounted (empty) before the mode starts, so the first count is read out.
+      expect(screen.getByTestId('selection-live-count')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('selection-live-reason')).toBeEmptyDOMElement();
+      const actions = screen.getByTestId('session-list-actions');
+      expect(within(actions).getByTestId('session-split')).toHaveTextContent('Split evenly');
+      const start = within(actions).getByTestId('session-select');
+      expect(start).toHaveTextContent('Select');
+      expect(start).toHaveAccessibleName('Select drills to remove or make stations');
+      fireEvent.click(start);
+      expect(ticked()).toEqual([false, false, false, false]);
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('0 selected');
+      expect(screen.getByTestId('selection-live-count')).toHaveTextContent('0 selected');
+      expect(screen.getByTestId('selection-reason')).toHaveTextContent('Tap the drills you want to select.');
+      expect(screen.getByTestId('selection-delete')).toBeDisabled();
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      expect(screen.getByTestId('selection-live-count')).toHaveTextContent('1 selected');
+      expect(screen.getByTestId('selection-live-reason')).toHaveTextContent('Stations need at least 2.');
+      // Unticking the last row ends the mode.
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('selection-live-count')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('session-save')).toBeInTheDocument();
+      // ✕
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.click(screen.getByTestId('selection-end'));
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      // Escape ends the mode, not the editor.
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    it('Rasteiksi needs 2-6 drills and no break or empty row; otherwise it is off and says why', () => {
+      const blocks = [...plain(), row('', 10, { title: '' }), ...['d', 'e', 'f', 'g'].map((id) => row(id, 5))];
+      renderEditor(blank({ blocks }), false);
+      fireEvent.click(screen.getByTestId('session-select'));
+      const pick = (i: number) => fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
+      const off = (reason: string) => {
+        expect(mark()).toHaveAttribute('aria-disabled', 'true');
+        expect(mark()).toHaveAttribute('aria-describedby', 'session-select-reason');
+        expect(screen.getByTestId('selection-reason')).toHaveTextContent(reason);
+        expect(screen.getByTestId('selection-reason')).toHaveAttribute('id', 'session-select-reason');
+      };
+      pick(0);
+      off('Stations need at least 2.');
+      // Pressing it while off changes nothing.
+      fireEvent.click(mark());
+      expect(screen.getByTestId('selection-bar')).toBeInTheDocument();
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      pick(1);
+      expect(mark()).toHaveAttribute('aria-disabled', 'false');
+      expect(mark()).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByTestId('selection-reason')).not.toBeInTheDocument();
+      pick(2);
+      off("A break can't be a station.");
+      pick(2);
+      pick(4);
+      off("An empty row can't be a station.");
+      pick(4);
+      for (const i of [3, 5, 6, 7, 8]) pick(i);
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('7 selected');
+      off('6 stations at most.');
+      // Poista still works for any number.
+      expect(screen.getByTestId('selection-delete')).toBeEnabled();
+    });
+
+    /** r35 rules 4-6 through the new bar: one set at the topmost pick with its minutes; Kumoa puts the plan back. */
+    it('Rasteiksi makes one set at the topmost pick; Kumoa puts the plan back; a saved plan keeps the marks', async () => {
+      const { onSave } = renderEditor(blank({ blocks: plain() }), false);
+      press(within(rowEl(0)).getByTestId('block-edit'));
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[3], { detail: 1 });
+      fireEvent.click(mark());
+      expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations');
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('8');
+      expect(names()).toEqual(['A', 'C', 'B', 'Tauko']);
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked.', 'info', expect.objectContaining({ durationMs: 6000 }));
+      act(() => lastToastAction().onClick());
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[1], { detail: 1 });
+      fireEvent.click(mark());
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('session-save'));
+      });
+      const saved = onSave.mock.calls[0][0] as TrainingSession;
+      expect(saved.blocks.map((b) => (b.type === 'activity' ? b.rasti?.groups ?? null : null))).toEqual([2, 2, null, null]);
+    });
+
+    /** Verifier (r35): a marking that takes an earlier set apart says so; Kumoa brings it back. */
+    it('picking rows of an existing set uses the merge rule and says the earlier set was taken apart', () => {
+      const set = { rasti: { section: 'old', groups: 3 } };
+      renderEditor(blank({ blocks: [row('A', 8, set), row('B', 8, set), row('C', 8, set), row('D', 8), row('E', 8)] }), false);
+      fireEvent.click(screen.getByTestId('session-select'));
+      for (const i of [1, 2, 3]) fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
+      fireEvent.click(mark());
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked. The earlier stations were taken apart.', 'info', expect.anything());
+      act(() => lastToastAction().onClick());
+      expect(screen.getAllByTestId('rasti-section')).toHaveLength(1);
+      expect(screen.getAllByTestId('session-block')).toHaveLength(5);
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('8');
+    });
+
+    it('Poista removes the ticked rows with "Removed: <name>" and Kumoa; after a later edit Kumoa puts them back in place', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      press(within(rowEl(1)).getByTestId('block-edit'));
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(names()).toEqual(['A', 'Tauko', 'C']);
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: B', 'info', expect.objectContaining({ durationMs: 6000 }));
+      const undoB = lastToastAction();
+      // A later edit (the first row's minutes): Kumoa keeps it and puts B back after A.
+      fireEvent.click(screen.getAllByTestId('block-minutes-more')[0]);
+      act(() => undoB.onClick());
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      expect(screen.getAllByTestId('block-minutes')[0]).toHaveValue('13');
+      // Twice is not two rows.
+      act(() => undoB.onClick());
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      // Two names, then more.
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[2], { detail: 1 });
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: A and Tauko', 'info', expect.anything());
+      // Nothing changed since: Kumoa is the plan as it was.
+      act(() => lastToastAction().onClick());
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      fireEvent.click(screen.getByTestId('session-select'));
+      for (const i of [0, 1, 3]) fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: A and 2 more', 'info', expect.anything());
+      expect(names()).toEqual(['Tauko']);
+    });
+
+    it('two removals with the same name each keep their own Kumoa', () => {
+      renderEditor(blank({ blocks: [row('Pelit', 10, { id: 'p1' }), row('X', 10), row('Pelit', 10, { id: 'p2' })] }), false);
+      press(within(rowEl(0)).getByTestId('block-edit'));
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      const first = lastToastAction();
+      press(within(rowEl(1)).getByTestId('block-edit'));
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(mockShowToast.mock.calls.slice(-2).map((c) => c[0])).toEqual(['Removed: Pelit', 'Removed: Pelit']);
+      expect(names()).toEqual(['X']);
+      // The second toast replaces the first in the ToastProvider; its Kumoa brings back the second row.
+      act(() => lastToastAction().onClick());
+      expect(screen.getAllByTestId('session-block').map((r) => r.getAttribute('data-block-id'))).toEqual(['X', 'p2']);
+      act(() => first.onClick());
+      expect(screen.getAllByTestId('session-block').map((r) => r.getAttribute('data-block-id'))).toEqual(['p1', 'X', 'p2']);
+    });
+
+    /**
+     * T29 "H2": the set header is one line - "▦ Rastit 17:40–18:10 [− 10 +] min ⋯" - with "Pura rastit" behind ⋯
+     * (Kumoa). r35 rule 8: ONE "min / kierros" stepper (minimum 1); rule 9f: a removal that ends a set comes back whole.
+     * @critical
+     */
+    it('the set header: the stepper, ⋯ → Pura rastit with Kumoa; a removal that ended a set comes back whole', () => {
+      const set = { rasti: { section: 's1', groups: 2 } };
+      renderEditor(blank({ startTime: '17:30', blocks: [row('A', 8, set), row('B', 8, set), row('G', 20)] }), false);
+      const head = screen.getByTestId('rasti-section');
+      expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations');
+      expect(within(head).getByTestId('rasti-section-times')).toHaveTextContent('17:30–17:46');
+      expect(head).not.toHaveTextContent('groups rotate');
+      expect(screen.getAllByTestId('block-minutes')).toHaveLength(1); // only G's
+      fireEvent.click(screen.getByTestId('rasti-minutes-more'));
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('13');
+      for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('1');
+      expect(screen.getByTestId('rasti-minutes-less')).toBeDisabled();
+
+      // Each set's ⋯ has its own name; Pura rastit is behind it, with Kumoa.
+      const more = screen.getByTestId('rasti-set-menu');
+      expect(more).toHaveAccessibleName('Stations 17:30–17:32: more');
+      expect(screen.queryByTestId('rasti-unmark')).not.toBeInTheDocument();
+      fireEvent.click(more);
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(screen.getByTestId('rasti-unmark'));
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations unmarked.', 'info', expect.objectContaining({ durationMs: 6000 }));
+      const undoUnmark = lastToastAction();
+      // A later edit: Kumoa marks the rows again and keeps the edit.
+      fireEvent.click(screen.getAllByTestId('block-minutes-more')[2]);
+      act(() => undoUnmark.onClick());
+      expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
+      expect(screen.getAllByTestId('block-minutes')[0]).toHaveValue('25');
+
+      // In the selection the header shows the minutes as text: no stepper, no ⋯.
+      press(within(rowEl(0)).getByTestId('block-edit'));
+      expect(screen.queryByTestId('rasti-minutes')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('rasti-set-menu')).not.toBeInTheDocument();
+      expect(screen.getByTestId('rasti-section-minutes')).toHaveTextContent('1 min / round');
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: A. Stations removed: only one was left.', 'info', expect.anything());
+      act(() => lastToastAction().onClick());
+      expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
+      expect(names()).toEqual(['A', 'B', 'G']);
+    });
+
+    it('the rows: a big picture, two title lines always reserved, the caption wraps, the stepper under the name', () => {
+      renderEditor(blank({ blocks: [row('A', 8, { drillId: 'drill_1', title: 'Hännänryöstö kahdessa ryhmässä' }), row('B', 8)] }), false);
+      const r = rowEl(0);
+      expect(r.className).toContain('[--pic:max(84px,min(30cqw,6.5rem))]');
+      expect(r.querySelector('[data-drill-picture]')?.className).toContain('w-[var(--pic)]');
+      const name = within(r).getByTestId('block-name');
+      expect(name.className).toContain('min-h-[2.4em]');
+      expect(name.className).toContain('line-clamp-4');
+      expect(within(r).getByTestId('block-kind').className).not.toContain('truncate');
+      // The stepper sits in the name's column, under it.
+      expect(name.parentElement).toContainElement(within(r).getByTestId('block-minutes'));
+      expect(within(r).getByTestId('block-edit')).toHaveAccessibleName(/Hännänryöstö kahdessa ryhmässä Edit$/);
+    });
   });
+
+
+
+
 
   /** r35 rule 9a: ↑ on the row under a set steps over the whole set. */
   it('a row moved with ↑ / ↓ never lands inside a set', () => {
@@ -698,77 +928,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(a.className).not.toContain('text-action');
   });
 
-  it('a saved plan keeps its rasti marks', async () => {
-    const blocks = ['A', 'B'].map((title) => row(title, 8));
-    const { onSave } = renderEditor(blank({ blocks }), false);
-    fireEvent.click(screen.getByTestId('session-rasti-mode'));
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
-    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
-    fireEvent.click(screen.getByTestId('rasti-select-mark'));
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
-    const saved = onSave.mock.calls[0][0] as TrainingSession;
-    expect(saved.blocks.map((b) => (b.type === 'activity' ? b.rasti?.groups : null))).toEqual([2, 2]);
-  });
 
-  /**
-   * r28 O7 (owner option A): "Poista" by "Jaa aika tasan" starts a delete mode - a red minus on every row's
-   * picture removes it at once (Undo in the toast); the minutes and the handle keep their room but are hidden;
-   * a row tap opens nothing; "Valmis" ends it, and so does the last removal.
-   * @critical
-   */
-  it('the delete mode: a minus on each row removes it with Undo; no steppers or opening; Done and the last row end it', () => {
-    const blocks = [
-      { id: 'd1', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Rondo' },
-      { id: 'b', type: 'activity' as const, phase: 'break' as const, minutes: 5, drillId: null, title: 'Tauko' },
-      { id: 'd2', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Peli' },
-    ];
-    renderEditor(blank({ blocks }), false);
-    const actions = screen.getByTestId('session-list-actions');
-    // r35 rule 1: small wrapping pills.
-    expect(actions).toHaveTextContent('Split the time evenlySelect to removeSelect as stations');
-    expect(actions.className).toContain('flex-wrap');
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
-
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Done');
-    expect(screen.getByTestId('session-delete-mode')).toHaveAttribute('aria-pressed', 'true');
-    const minus = screen.getAllByTestId('block-delete');
-    expect(minus).toHaveLength(3);
-    expect(minus[0]).toHaveAccessibleName('Remove Rondo from the practice');
-    expect(minus[1]).toHaveAccessibleName('Remove Tauko from the practice');
-    // The steppers and handles keep their room (the row's width) but are out of sight and reach.
-    for (const c of screen.getAllByTestId('block-controls')) {
-      expect(c.className).toContain('invisible');
-      expect(c).toHaveAttribute('aria-hidden', 'true');
-    }
-    // A row tap opens nothing in the mode.
-    expect(screen.queryByTestId('block-edit')).not.toBeInTheDocument();
-
-    fireEvent.click(minus[0]);
-    expect(screen.getAllByTestId('session-block')).toHaveLength(2);
-    expect(mockShowToast).toHaveBeenCalledWith('Drill removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
-    const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
-    act(() => action.onClick());
-    expect(screen.getAllByTestId('session-block')).toHaveLength(3);
-    expect(screen.getAllByTestId('block-name')[0]).toHaveTextContent('Rondo');
-
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Select to remove');
-    expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
-
-    // The last removal ends the mode (and the link goes with the rows).
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    for (let n = 3; n > 0; n--) fireEvent.click(screen.getAllByTestId('block-delete')[0]);
-    expect(screen.queryByTestId('session-block')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('session-delete-mode')).not.toBeInTheDocument();
-    act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Select to remove');
-  });
 
   /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title. r25: the ⋯ menu keeps only the rare "delete". */
   it('has a back arrow before the title, and a ⋯ menu with only the delete, which explains itself', () => {
@@ -1961,8 +2121,9 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
   it('the even split stays by the total, centred, also when the total matches the length; Undo still works', () => {
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
     const split = screen.getByTestId('session-split');
-    expect(split).toHaveTextContent('Split the time evenly');
-    expect(screen.getByTestId('session-list-actions').className).toContain('justify-center');
+    // T28 "D": a small "⚖ Jaa tasan" link at the start of the row, "Valitse" at its end.
+    expect(split).toHaveTextContent('Split evenly');
+    expect(screen.getByTestId('session-list-actions').className).toContain('justify-between');
     fireEvent.click(split);
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
     expect(screen.getByTestId('session-split')).toBeInTheDocument();
@@ -1977,6 +2138,55 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(heading()).toHaveTextContent('90 / 90 min');
+  });
+
+  /**
+   * Verifier S1: "Jaa tasan" twice, then Kumoa. The second tap changes nothing, so it shows no toast:
+   * an identical Kumoa toast would replace the first one, whose Kumoa holds the original minutes.
+   * @critical @edge-case
+   */
+  it('a second "Split evenly" that changes nothing shows no toast, so Kumoa still brings the original minutes back', () => {
+    mockShowToast.mockClear();
+    const minutes = () => screen.getAllByTestId('block-minutes').map((m) => (m as HTMLInputElement).value);
+    const blocks = act3([10, 10, 10, 10, 5, 15]);
+    blocks[4] = { ...blocks[4], phase: 'break' as never, title: 'Juomatauko' };
+    renderEditor(blank({ durationMinutes: 70, blocks }), false);
+    const original = minutes();
+    fireEvent.click(screen.getByTestId('session-split'));
+    const afterFirst = minutes();
+    expect(afterFirst).not.toEqual(original);
+    const splitToasts = () => mockShowToast.mock.calls.filter((c) => c[0] === 'Time split evenly.');
+    expect(splitToasts()).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(minutes()).toEqual(afterFirst);
+    expect(splitToasts()).toHaveLength(1);
+    act(() => splitToasts()[0][2].action.onClick());
+    expect(minutes()).toEqual(original);
+  });
+
+  /**
+   * Verifier S2: the editor's Kumoa toasts go when the editor closes (here: Tallenna right after a
+   * removal), so a Kumoa that can no longer do anything never stays up. Plain toasts are left alone.
+   * @critical @edge-case
+   */
+  it('closing the editor takes its Kumoa toasts down', async () => {
+    mockShowToast.mockClear();
+    mockDismissToast.mockClear();
+    let n = 0;
+    mockShowToast.mockImplementation((_m: string, _t: string, o?: { action?: unknown }) => (o?.action ? `undo-${++n}` : `plain-${++n}`));
+    const { onSave, onClose } = renderEditor(blank({ durationMinutes: 70, blocks: act3([10, 10, 10]) }), false);
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.anything() }));
+    expect(mockDismissToast).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    cleanup();
+    expect(mockDismissToast).toHaveBeenCalledWith('undo-1');
+    expect(mockDismissToast.mock.calls.every(([id]) => String(id).startsWith('undo-'))).toBe(true);
+    mockShowToast.mockReset();
   });
 
   /** r25: two practices at the same date and time are allowed; the date row says so, quietly, and saving works. */
@@ -2465,13 +2675,20 @@ describe('Treenit: the device back, one step at a time', () => {
   };
   const drillBlock = { id: 'b1', type: 'activity' as const, phase: 'main' as const, minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' };
 
-  /** r28 O7 @critical: in the delete mode the first back ends the mode, the editor stays. */
-  it('session editor: back in the delete mode ends the mode first', async () => {
-    const { onClose } = renderEditor(blank({ blocks: [drillBlock, { ...drillBlock, id: 'b2', title: 'Peli' }] }), false);
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    expect(screen.getAllByTestId('block-delete')).toHaveLength(2);
+  /** T28 "D" @critical: back closes the set ⋯ first, then ends the selection; the editor stays until the last back. */
+  it('session editor: back closes the set ⋯, then ends the selection, then the editor', async () => {
+    const set = { rasti: { section: 's1', groups: 2 } };
+    const { onClose } = renderEditor(blank({ blocks: [{ ...drillBlock, ...set }, { ...drillBlock, id: 'b2', title: 'Peli', ...set }] }), false);
+    fireEvent.click(screen.getByTestId('rasti-set-menu'));
+    expect(screen.getByTestId('rasti-unmark')).toBeInTheDocument();
     await deviceBack();
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rasti-unmark')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('session-select'));
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
+    await deviceBack();
+    expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('session-block')).toHaveLength(2);
     expect(screen.getByTestId('session-editor')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await deviceBack();

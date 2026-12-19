@@ -12,7 +12,9 @@ import {
   rastiPauseOverdue,
   rastiSectionAt,
   rastiSections,
+  remarkRastit,
   replaceKeepingPlace,
+  restoreRemoved,
   roundsText,
   setName,
   setsChanged,
@@ -78,6 +80,40 @@ describe('marking and the editor', () => {
     const withBadBreak = marked.map((b) => (b.id === 'br' ? { ...b, rasti: { section: 'r1', groups: 3 } } : b));
     const normalized = normalizeTrainingSession({ ...session(), blocks: withBadBreak });
     expect(normalized && rastiSections(normalized.blocks)).toEqual([{ id: 'r1', first: 1, last: 3, groups: 3 }]);
+  });
+});
+
+describe('Kumoa when the plan changed since (T28 "D")', () => {
+  const ids = (bs: readonly TrainingBlock[]) => bs.map((b) => b.id);
+
+  it('restoreRemoved puts each removed row back after the row it followed, keeping later edits', () => {
+    const before = plan();
+    // b and game removed; then "new" added at the top and the break moved up.
+    const after = before.filter((b) => b.id !== 'b' && b.id !== 'game');
+    const edited = [act('new', 5), after[0], after[1], after[3], after[2]];
+    expect(ids(restoreRemoved(edited, before, ['b', 'game']))).toEqual(['new', 'warm', 'a', 'b', 'br', 'game', 'c']);
+    // Nothing earlier left: to the top. Already back: not twice.
+    expect(ids(restoreRemoved([act('x', 5)], before, ['warm']))).toEqual(['warm', 'x']);
+    expect(ids(restoreRemoved(before, before, ['a']))).toEqual(ids(before));
+  });
+
+  it('restoreRemoved brings a set back whole while its rows are adjacent again', () => {
+    const before = markRastit(plan(), 1, 2, 'r1');
+    const after = tidyRastit(before.filter((b) => b.id !== 'a'));
+    expect(hasRastit(after)).toBe(false);
+    expect(rastiSections(restoreRemoved(after, before, ['a']))).toEqual([{ id: 'r1', first: 1, last: 2, groups: 2 }]);
+  });
+
+  it('remarkRastit marks the set again on the rows still adjacent; a split set stays ordinary', () => {
+    const before = markRastit(plan(), 1, 3, 'r1');
+    const unmarked = unmarkRastit(before, 'r1');
+    const renamed = unmarked.map((b) => (b.id === 'game' ? { ...b, minutes: 25 } : b));
+    const back = remarkRastit(renamed, before, 'r1');
+    expect(rastiSections(back)).toEqual([{ id: 'r1', first: 1, last: 3, groups: 3 }]);
+    expect(back[5].minutes).toBe(25);
+    // The game moved between a and b: only b, c are still a run.
+    const moved = [unmarked[0], unmarked[1], unmarked[5], unmarked[2], unmarked[3], unmarked[4]];
+    expect(rastiSections(remarkRastit(moved, before, 'r1'))).toEqual([{ id: 'r1', first: 3, last: 4, groups: 2 }]);
   });
 });
 
