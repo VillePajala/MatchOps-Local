@@ -1,6 +1,6 @@
 /**
  * Training planner: app <-> Supabase row transforms (drills, training_sessions,
- * active_time_records; migrations 071, 073, 079, 083, 085, 086).
+ * active_time_records; migrations 071, 073, 079, 083, 085, 086, 087).
  *
  * The CLAUDE.md transform rules that apply here:
  * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
@@ -156,6 +156,11 @@ export function activeTimeRecordToDb(record: ActiveTimeRecord, userId: string): 
     session_id: toNull(record.sessionId),
     team_id: toNull(record.teamId),
     age_group: toNull(record.ageGroup),
+    // 087: ALWAYS sent (null = not edited / reset), so "Palauta alkuperäinen mittaus" clears it.
+    // An app version from before 087 sends neither key, and PostgREST's upsert updates only the
+    // columns in the payload: its re-save (a detach, a sync replay) keeps the stored original.
+    original: record.original ? asJson(record.original) : null,
+    measure_edited_at: record.original ? (record.measureEditedAt ?? null) : null,
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -174,6 +179,8 @@ export function activeTimeRecordFromDb(row: ActiveTimeRecordRow): ActiveTimeReco
     sessionId: row.session_id ?? undefined,
     teamId: row.team_id ?? undefined,
     ageGroup: row.age_group ?? undefined,
+    original: row.original ?? undefined,
+    measureEditedAt: row.measure_edited_at ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

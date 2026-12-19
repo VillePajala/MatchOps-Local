@@ -28,6 +28,7 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `084_stats_name_style.sql` | Adds nullable `user_settings.stats_name_style` (CHECK `'full'` / `'nickname'`; NULL = full name): how player names appear in the statistics. Apply BEFORE releasing the client that writes it. |
 | `085_drill_technical_tactical_points.sql` | Adds nullable `drills.technical_points` / `drills.tactical_points` (JSONB arrays, CHECK array): a drill's "Tekninen sisältö" and "Taktinen sisältö" lists beside the Painopisteet (`coaching_points`). `points_heading` (080) is no longer read or written. Apply BEFORE releasing the client that writes them. |
 | `086_active_time_records.sql` | New table `active_time_records` (Aktiivinen aika measurements: start, end, pauses, optional practice id - not a FK - and age group snapshot), RLS own rows, 059 sync triggers; replaces `sync_write_check` (071 + the table) and `clear_all_user_data` (current body + one DELETE). Apply BEFORE releasing the client that reads it. |
+| `087_active_time_original.sql` | Adds nullable `active_time_records.original` (JSONB object: the raw measurement `{startedAt, endedAt, pauses}` kept on the first "Muokkaa mittausta" edit) and `measure_edited_at` (when the coach last saved an edit; not the sync `edited_at`). Additive, no function change. An older client's upsert omits both keys, so it never wipes them. Apply BEFORE releasing the client that writes them (its saves fail on the unknown column until then). |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -75,8 +76,11 @@ applied to STAGING 2026-12-17, PROD before the release that writes them). 086 is
 measurements (`086_active_time_records.sql`: table `active_time_records`, own rows, `session_id` not a
 FK; replaces `sync_write_check` and `clear_all_user_data` - the latter picks 077's or 071's body by
 whether the club layer is there; applied to STAGING 2026-12-18, PROD before the release that reads it:
-the hydration, migration and "has cloud data" checks list the table for every account).
-Next free number: 087.
+the hydration, migration and "has cloud data" checks list the table for every account). 087 is
+"Muokkaa mittausta" (`087_active_time_original.sql`: `active_time_records.original` jsonb +
+`measure_edited_at`, nullable, additive; applied to STAGING 2026-12-19, PROD before the release that
+writes them).
+Next free number: 088.
 
 ## Deployment Order
 

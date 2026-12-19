@@ -590,6 +590,14 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(mark).toBeDisabled();
     fireEvent.click(screen.getAllByTestId('rasti-pick')[2]);
     expect(mark).toHaveTextContent('Mark as stations (2)');
+    // T27: the count is its own piece (kept on one line) and always equals the ticked rows; untick -> back to 1.
+    const ticked = () => screen.getAllByTestId('rasti-pick').filter((b) => b.getAttribute('aria-pressed') === 'true').length;
+    expect(screen.getByTestId('rasti-select-count')).toHaveTextContent(`(${ticked()})`);
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
+    expect(screen.getByTestId('rasti-select-count')).toHaveTextContent(`(${ticked()})`);
+    expect(ticked()).toBe(3);
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[1]);
+    expect(mark).toHaveAccessibleName('Mark as stations (2)');
     fireEvent.click(mark);
     // One set of A and C at A's place, with A's minutes; the break moved down.
     expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations · 2 × 8 min');

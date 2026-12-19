@@ -1604,7 +1604,7 @@ CREATE TABLE active_time_records (
   source           text NOT NULL DEFAULT 'clock',     -- 'clock' (stand-alone) | 'run' (a plan's run view)
   started_at       timestamptz NOT NULL,
   ended_at         timestamptz NOT NULL,              -- CHECK ended_at >= started_at
-  pauses           jsonb NOT NULL DEFAULT '[]',       -- [{from, to}] epoch ms; at most 500
+  pauses           jsonb NOT NULL DEFAULT '[]',       -- [{from, to, kind?}] epoch ms; at most 500 (edited times after an edit)
   blocks           jsonb NOT NULL DEFAULT '[]',       -- plan runs: [{blockIndex, at, name, kind}]; at most 120
   planned_minutes  int,                               -- stand-alone clock: the set length, 1..600
   session_id       text,                              -- the attached practice; NOT a foreign key
@@ -1612,11 +1612,20 @@ CREATE TABLE active_time_records (
   age_group        text,                              -- snapshot for the 80 % target rule, <= 50 chars
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
-  edited_at        timestamptz,
+  edited_at        timestamptz,                       -- the sync clock (059), not the measurement edit
+  original         jsonb,                             -- 087: the raw {startedAt, endedAt, pauses}, set on the first edit; NULL = not edited
+  measure_edited_at timestamptz,                      -- 087: when the coach last saved an edit
   PRIMARY KEY (user_id, id)
 );
 -- idx_active_time_records_user_started (user_id, started_at)
 ```
+
+- **"Muokkaa mittausta" (087)**: an edit writes the edited times into `pauses` / `ended_at` (every
+  reader shows them) and keeps the raw measurement once in `original`; "Palauta alkuperäinen
+  mittaus" writes it back and sets `original` NULL. Each pause may carry `kind` (`coach`,
+  `rastiStart`, `rastiChange`, `break`, `added`). The app always sends both 087 columns; a pre-087
+  client's upsert has no such keys, and PostgREST updates only the payload's columns, so its re-save
+  keeps `original` (staging smoke test, section 11b).
 
 - **Transforms**: `activeTimeRecordToDb` / `activeTimeRecordFromDb` (`src/training/transforms.ts`):
   epoch ms <-> timestamptz; empty optional text -> NULL (Rule 1); read ends in
