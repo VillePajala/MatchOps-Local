@@ -5900,14 +5900,13 @@
       "roundWarn": "Kierros {{n}} / {{total}}",
       "all": "Kaikki rastit",
       "mine": "Oma",
-      "mineLabel": "Vedät itse: {{name}}",
+      "mineLabel": "Merkitse omaksi rastiksi: {{name}}",
       "after": "Rastien jälkeen {{time}}",
       "flashEnded": "Kierros {{n}} / {{total}} päättyi",
       "flashChange": "VAIHTO!",
       "flashMove": "Ryhmät seuraavalle rastille",
       "flashNext": "Seuraavaksi kierros {{n}} / {{total}} · {{min}} min",
       "startRound": "Aloita kierros {{n}}",
-      "leading": "Vedät rastia {{n}}",
       "others": "Muut rastit",
       "showAll": "Näytä kaikki",
       "bigTitle": "Rasti {{n}} · {{name}}",
@@ -5937,7 +5936,7 @@
       "unmarkHint": "Harjoitteet jäävät treeniin",
       "unmarked": "Rastit purettu.",
       "startRoundShort": "Kierros {{n}}",
-      "mineShort": "Vedän itse"
+      "mineShort": "Oma rasti"
     },
     "select": {
       "startLabel": "Valitse harjoitteita poistettaviksi tai rasteiksi",

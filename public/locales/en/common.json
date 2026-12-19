@@ -5900,14 +5900,13 @@
       "roundWarn": "Round {{n}} / {{total}}",
       "all": "All stations",
       "mine": "Mine",
-      "mineLabel": "You lead: {{name}}",
+      "mineLabel": "Mark as my station: {{name}}",
       "after": "After the stations {{time}}",
       "flashEnded": "Round {{n}} / {{total}} over",
       "flashChange": "CHANGE!",
       "flashMove": "Groups to the next station",
       "flashNext": "Next round {{n}} / {{total}} · {{min}} min",
       "startRound": "Start round {{n}}",
-      "leading": "You lead station {{n}}",
       "others": "Other stations",
       "showAll": "Show all",
       "bigTitle": "Station {{n}} · {{name}}",
@@ -5937,7 +5936,7 @@
       "unmarkHint": "The drills stay in the practice",
       "unmarked": "Stations unmarked.",
       "startRoundShort": "Round {{n}}",
-      "mineShort": "I lead"
+      "mineShort": "My station"
     },
     "select": {
       "startLabel": "Select drills to remove or make stations",

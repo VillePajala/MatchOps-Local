@@ -8,7 +8,7 @@ import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyl
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useTrainingSentryArea } from './TrainingModal';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer, FitPic, PointListsViewer, fitBoard, useElementSize } from './DiagramFullscreen';
+import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
@@ -517,21 +517,18 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
               </h4>
               <span className="flex-shrink-0 whitespace-nowrap text-[15px] font-bold text-ink-2">{setNext.rounds}</span>
             </div>
-            <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
-              {setNext.stations.map((st, n) => {
-                const stName = runBlockName(t, st);
-                return (
-                  <li key={st.id} className="drill-card flex min-h-[48px] flex-1 overflow-hidden border border-white/10 bg-surface/80" data-testid="run-break-next-station">
-                    <span className="flex w-[30%] flex-shrink-0">
-                      {st.diagram ? <FitPic diagram={st.diagram} label={stName} minH={44} /> : <span className="flex-1 bg-carbon" />}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-3 py-1">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-action">{t('training.rasti.rastiN', 'Station {{n}}', { n: n + 1 })}</span>
-                      <span className="line-clamp-2 break-words font-display text-[16px] font-extrabold leading-[1.08] text-ink">{stName}</span>
-                    </span>
-                  </li>
-                );
-              })}
+            <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+              {setNext.stations.map((st, n) => (
+                // The same row as the rasti run's list, compact (r36 owner review: was ~440 px each).
+                <StationRow
+                  key={st.id}
+                  kicker={t('training.rasti.rastiN', 'Station {{n}}', { n: n + 1 })}
+                  name={runBlockName(t, st)}
+                  diagram={st.diagram}
+                  size="preview"
+                  testId="run-break-next-station"
+                />
+              ))}
             </ul>
           </div>
         ) : (
@@ -628,7 +625,9 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
           {active && measureAction ? (
             <>
               <MeasureButton t={t} action={measureAction} onClick={measureAction.kind === 'next' ? onNext : active.onToggle} />
-              <button
+              {/* In a planned break the big "⏭ Seuraava: X" already moves on - the same as the small ⏭ -
+                  so the small one is left out (r36 owner review); the big button takes its room. */}
+              {measureAction.kind !== 'next' && <button
                 type="button"
                 onClick={onNext}
                 aria-label={last ? t('training.card.finish', 'Finish') : t('training.card.next', 'Next drill')}
@@ -636,7 +635,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
                 data-testid="timer-next"
               >
                 <MdSkipNext className="h-[28px] w-[28px]" aria-hidden="true" />
-              </button>
+              </button>}
             </>
           ) : (
             <button

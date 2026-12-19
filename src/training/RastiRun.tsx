@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiOutlineUser } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
-import { DiagramFullscreenViewer, FitPic, PointListsViewer } from './DiagramFullscreen';
+import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow } from './DiagramFullscreen';
 import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RUN_CLOCK_FONT, RunShell, runBlockName } from './PracticeRun';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, isBreakBlock, sessionEndsAt } from './practiceRun';
@@ -230,47 +230,34 @@ export default function RastiRun({
     </div>
   );
 
-  // A rasti: its picture, "RASTI 1" with a small "Vedän itse" chip on the same line (the coach leads
-  // it: shown big), and the name under them on the full width, up to two lines - never cut mid-word
-  // with a hyphen (r36 owner review). The picture and the name open the rasti big.
-  const rastiRow = (s: ActivityBlock, small = false) => {
-    const open = () => setBigId(s.id);
-    const label = t('training.rasti.bigTitle', 'Station {{n}} · {{name}}', { n: rastiNo(s), name: rastiName(s) });
-    return (
-      <li key={s.id} className={`drill-card flex min-h-0 overflow-hidden border border-white/10 bg-surface/80 ${small ? 'h-[64px] min-w-0 flex-1' : 'flex-1'}`} data-testid="rasti-row">
-        <button type="button" onClick={open} tabIndex={-1} aria-hidden="true" className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[34%]'}`}>
-          {s.diagram ? <FitPic diagram={s.diagram} label={rastiName(s)} minH={small ? 40 : 56} /> : <span className="flex-1 bg-carbon" />}
-        </button>
-        <span className={`flex min-w-0 flex-1 flex-col justify-center gap-1 py-1.5 ${small ? 'px-2' : 'pl-3 pr-2'}`}>
-          <span className="flex min-h-[24px] items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-action">{t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo(s) })}</span>
-            {!small && (
-              <button
-                type="button"
-                onClick={() => setMineId(s.id)}
-                aria-label={t('training.rasti.mineLabel', 'You lead: {{name}}', { name: rastiName(s) })}
-                className="flex h-[26px] flex-shrink-0 items-center gap-[4px] rounded-full border border-white/15 bg-surface-2 px-[9px] text-[12px] font-bold leading-none text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                data-testid="rasti-mine"
-              >
-                <HiOutlineUser className="h-[13px] w-[13px] flex-shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">{t('training.rasti.mineShort', 'I lead')}</span>
-              </button>
-            )}
-          </span>
+  // A rasti row (StationRow, shared with the break's preview). The coach's own rasti (r36 owner):
+  // picking one is a small outlined person button on each row - no claim on every row; the one picked
+  // is shown big with the "Oma rasti" chip. One at a time; "Näytä kaikki" clears it.
+  const rastiRow = (s: ActivityBlock, small = false) => (
+    <StationRow
+      key={s.id}
+      kicker={t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo(s) })}
+      name={rastiName(s)}
+      diagram={s.diagram}
+      onOpen={() => setBigId(s.id)}
+      openLabel={t('training.rasti.bigTitle', 'Station {{n}} · {{name}}', { n: rastiNo(s), name: rastiName(s) })}
+      size={small ? 'small' : 'list'}
+      control={
+        !small && (
           <button
             type="button"
-            onClick={open}
-            aria-label={label}
-            className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            onClick={() => setMineId(s.id)}
+            aria-label={t('training.rasti.mineLabel', 'Mark as my station: {{name}}', { name: rastiName(s) })}
+            aria-pressed={false}
+            className="relative flex h-[28px] w-[28px] flex-shrink-0 items-center justify-center rounded-full border border-white/20 text-ink-3 before:absolute before:-inset-2 before:content-[''] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="rasti-mine"
           >
-            <span className={`line-clamp-2 break-words font-display font-extrabold leading-[1.08] text-ink ${small ? 'text-[13px]' : 'text-[17px]'}`} data-testid="rasti-row-name">
-              {rastiName(s)}
-            </span>
+            <HiOutlineUser className="h-[15px] w-[15px]" aria-hidden="true" />
           </button>
-        </span>
-      </li>
-    );
-  };
+        )
+      }
+    />
+  );
 
   // Straight into another set: "Rastit 2 · 4 × 8 min" (rule 16).
   const afterSection = rastiSections(blocks).find((s) => s.first === section.last + 1) ?? null;
@@ -352,8 +339,12 @@ export default function RastiRun({
         {mine ? (
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden" data-testid="rasti-mine-view">
             <div className="flex items-center justify-between gap-2 px-4 pt-1">
-              <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.14em] text-action">
-                {t('training.rasti.leading', 'You lead station {{n}}', { n: rastiNo(mine) })}
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="flex h-[26px] flex-shrink-0 items-center gap-[5px] rounded-full bg-action px-[10px] text-[12px] font-bold leading-none text-on-action" data-testid="rasti-mine-marked">
+                  <HiOutlineUser className="h-[13px] w-[13px]" aria-hidden="true" />
+                  <span className="whitespace-nowrap">{t('training.rasti.mineShort', 'My station')}</span>
+                </span>
+                <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.14em] text-action">{t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo(mine) })}</span>
               </span>
             </div>
             <div className="relative flex min-h-0 flex-1 flex-col">

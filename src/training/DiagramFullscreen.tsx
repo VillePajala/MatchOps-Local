@@ -452,3 +452,62 @@ export function FitPic({ diagram, label, minH }: { diagram: DrillDiagram; label:
     </div>
   );
 }
+
+/**
+ * One rasti as a row: its picture on the left, "RASTI N" (+ an optional control) and the name on the
+ * right, up to two lines, never cut mid-word. The rasti run's list and the break's preview of the
+ * next set use the same row (r36 owner review). `size`: 'list' fills its share of the run list,
+ * 'preview' is a fixed compact row, 'small' is the mine view's strip of the other rastit.
+ */
+export function StationRow({
+  kicker,
+  name,
+  diagram,
+  onOpen,
+  openLabel,
+  control,
+  size = 'list',
+  testId = 'rasti-row',
+}: {
+  kicker: string;
+  name: string;
+  diagram?: DrillDiagram | null;
+  onOpen?: () => void;
+  openLabel?: string;
+  control?: React.ReactNode;
+  size?: 'list' | 'preview' | 'small';
+  testId?: string;
+}) {
+  const small = size === 'small';
+  const box = small ? 'h-[64px] min-w-0 flex-1' : size === 'preview' ? 'h-[76px] flex-shrink-0' : 'flex-1';
+  const pic = diagram ? <FitPic diagram={diagram} label={name} minH={small ? 40 : 56} /> : <span className="flex-1 bg-carbon" />;
+  const nameText = (
+    <span className={`line-clamp-2 break-words font-display font-extrabold leading-[1.08] text-ink ${small ? 'text-[13px]' : 'text-[17px]'}`} data-testid="rasti-row-name">
+      {name}
+    </span>
+  );
+  return (
+    <li className={`drill-card flex min-h-0 overflow-hidden border border-white/10 bg-surface/80 ${box}`} data-testid={testId}>
+      {onOpen ? (
+        <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden="true" className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[34%]'}`}>
+          {pic}
+        </button>
+      ) : (
+        <span className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[34%]'}`}>{pic}</span>
+      )}
+      <span className={`flex min-w-0 flex-1 flex-col justify-center gap-1 py-1.5 ${small ? 'px-2' : 'pl-3 pr-2'}`}>
+        <span className="flex min-h-[24px] items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-action">{kicker}</span>
+          {control}
+        </span>
+        {onOpen ? (
+          <button type="button" onClick={onOpen} aria-label={openLabel} className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action">
+            {nameText}
+          </button>
+        ) : (
+          nameText
+        )}
+      </span>
+    </li>
+  );
+}

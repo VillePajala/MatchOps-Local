@@ -4967,7 +4967,6 @@ export type TranslationKey =
   | 'training.rasti.flashEnded'
   | 'training.rasti.flashMove'
   | 'training.rasti.flashNext'
-  | 'training.rasti.leading'
   | 'training.rasti.marked'
   | 'training.rasti.markedEnded'
   | 'training.rasti.minShort'

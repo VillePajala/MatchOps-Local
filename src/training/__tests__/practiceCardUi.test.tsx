@@ -485,7 +485,10 @@ describe('PracticeCard: run mode (r5)', () => {
     expect(within(screen.getByTestId('run-break-next')).getByTestId('run-hero')).toBeInTheDocument();
     expect(screen.getByTestId('run-break-next-name')).toHaveTextContent('Rondo 4v1');
     expect(screen.getByTestId('run-points')).toHaveTextContent('Open body shape');
-    fireEvent.click(screen.getByTestId('timer-next'));
+    // r36 owner review: in a break the big "Next: X" moves on; the small ⏭ (the same action) is gone.
+    expect(screen.queryByTestId('timer-next')).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-previous').parentElement!.children).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('measure-next'));
     expect(screen.getByTestId('run-ordinal')).toHaveTextContent('Drill 2 / 2');
   });
 
@@ -782,13 +785,23 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     // Forming the groups is a pause too: "Aloita kierros 1".
     expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 1');
     // r36 owner review: the rasti names are whole (no soft hyphens cutting a word), and the coach's
-    // own-rasti control is a small labelled chip, not a round "Oma" that ate the names' room.
+    // own-rasti control is a small outlined person button with no text (no claim on every row); the
+    // rasti picked shows the "My station" chip, one at a time, and "Show all" clears it.
     const names = screen.getAllByTestId('rasti-row-name').map((n) => n.textContent);
     expect(names).toEqual(['Syöttö', 'Kuljetus', 'Maalinteko']);
     expect(names.join('')).not.toContain('\u00ad');
-    const mine = screen.getAllByTestId('rasti-mine')[0];
-    expect(mine).toHaveTextContent('I lead');
-    expect(mine).toHaveAccessibleName('You lead: Syöttö');
+    const marks = screen.getAllByTestId('rasti-mine');
+    expect(marks).toHaveLength(3);
+    expect(marks[1]).toHaveTextContent('');
+    expect(marks[1]).toHaveAccessibleName('Mark as my station: Kuljetus');
+    expect(screen.queryByTestId('rasti-mine-marked')).not.toBeInTheDocument();
+    fireEvent.click(marks[1]);
+    expect(screen.getByTestId('rasti-mine-marked')).toHaveTextContent('My station');
+    expect(screen.getByTestId('rasti-mine-view')).toHaveTextContent('Station 2');
+    expect(screen.queryAllByTestId('rasti-mine')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('rasti-show-all'));
+    expect(screen.queryByTestId('rasti-mine-marked')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('rasti-mine')).toHaveLength(3);
     // Q5: no auto-resume, even after minutes; after 3 min the reminder.
     act(() => {
       jest.advanceTimersByTime(2 * 60_000);
