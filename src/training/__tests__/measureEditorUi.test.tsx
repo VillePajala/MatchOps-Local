@@ -173,6 +173,64 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
     expect(mockToast).toHaveBeenCalledWith('Could not save the measurement. Try again.', 'error');
   });
 
+  /** @edge-case verifier B2: a typed time below the pause's start clamps with the limits; it never deletes */
+  it('a typed time or length out of range clamps with a hint and never removes the pause', async () => {
+    render(<MeasureEditor record={RUN} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.click(pauseBody(/Stations, change 2/));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('seam-time'));
+    });
+    fireEvent.change(screen.getByTestId('seam-input'), { target: { value: '17.00' } });
+    await act(async () => {
+      fireEvent.keyDown(screen.getByTestId('seam-input'), { key: 'Enter' });
+    });
+    expect(screen.queryByTestId('seam-removed')).toBeNull();
+    expect(screen.getByTestId('seam-clock')).toHaveTextContent('Break ended at 18.29.31');
+    expect(screen.getByTestId('seam-hint')).toHaveTextContent('The time can be 18.29.31–18.41.40');
+    // A length: the hint speaks in lengths.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('seam-length'));
+    });
+    fireEvent.change(screen.getByTestId('seam-length-input'), { target: { value: '20' } });
+    await act(async () => {
+      fireEvent.keyDown(screen.getByTestId('seam-length-input'), { key: 'Enter' });
+    });
+    expect(screen.getByTestId('seam-hint')).toHaveTextContent('The break can be 0:01–12:10 long');
+    expect(screen.getByTestId('seam-length-line')).toHaveTextContent('4:10 → 12:10');
+    // "1.40" is m.ss (B3).
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('seam-length'));
+    });
+    fireEvent.change(screen.getByTestId('seam-length-input'), { target: { value: '1.40' } });
+    await act(async () => {
+      fireEvent.keyDown(screen.getByTestId('seam-length-input'), { key: 'Enter' });
+    });
+    expect(screen.getByTestId('seam-length-line')).toHaveTextContent('4:10 → 1:40');
+    expect(screen.queryByTestId('seam-hint')).toBeNull();
+  });
+
+  it('says why the end of a clock stopped during a break cannot move earlier', async () => {
+    const at2 = (h: number, m: number, s = 0) => new Date(2026, 11, 16, h, m, s).getTime();
+    const clock = normalizeActiveTimeRecord({
+      id: 'active_clock',
+      source: 'clock',
+      plannedMinutes: 60,
+      startedAt: at2(18, 0),
+      endedAt: at2(19, 5),
+      pauses: [{ from: at2(18, 20), to: at2(18, 22), kind: 'coach' }, { from: at2(18, 58), to: at2(19, 5), kind: 'coach' }],
+      createdAt: '2026-12-16T17:05:00.000Z',
+      updatedAt: '2026-12-16T17:05:00.000Z',
+    })!;
+    render(<MeasureEditor record={clock} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('seam-end'));
+    });
+    expect(screen.getByTestId('seam-minus')).toBeDisabled();
+    expect(screen.getByTestId('seam-hint')).toHaveTextContent('The clock was stopped during a break. Shorten the last break first.');
+  });
+
   it('removes a pause shrunk to 0 and Palauta brings it back', async () => {
     render(<MeasureEditor record={RUN} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
     await act(async () => {

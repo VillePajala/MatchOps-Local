@@ -401,12 +401,28 @@ function normalizePauses(raw: unknown, startedAt: number, endedAt: number): Acti
     if (b > a) out.push({ from: a, to: b, ...(kind ? { kind } : {}) });
   }
   out.sort((x, y) => x.from - y.from);
-  // Overlaps merged: a pause never counts twice (the earlier pause's kind stays).
+  // A pause never counts twice: only a true overlap is resolved. Pauses that just touch stay apart
+  // (an edit may set a pause's start exactly at the previous one's end - they keep their own kinds).
+  // A plan's break never absorbs another pause: the other one is cut at the break's edge.
   const merged: ActiveTimeClosedPause[] = [];
   for (const p of out) {
     const last = merged[merged.length - 1];
-    if (last && p.from <= last.to) last.to = Math.max(last.to, p.to);
-    else merged.push({ ...p });
+    if (!last || p.from >= last.to) {
+      merged.push({ ...p });
+    } else if (last.kind === p.kind || (last.kind !== 'break' && p.kind !== 'break')) {
+      last.to = Math.max(last.to, p.to);
+    } else if (last.kind === 'break') {
+      // The later pause keeps only what is after the break.
+      if (p.to > last.to) merged.push({ ...p, from: last.to });
+    } else {
+      // A break starting inside an earlier pause: that pause ends where the break starts and
+      // resumes after it when it ran past the break's end.
+      const tail = last.to > p.to ? { ...last, from: p.to, to: last.to } : null;
+      last.to = p.from;
+      if (last.to <= last.from) merged.pop();
+      merged.push({ ...p });
+      if (tail) merged.push(tail);
+    }
   }
   return merged;
 }

@@ -22,6 +22,7 @@ import {
   restorePause,
   seamBounds,
   setSeam,
+  lengthBounds,
   stepSeam,
   type MeasureDraft,
 } from '../measureEdit';
@@ -141,9 +142,16 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     // ... or the start (Alku selected).
     const fromStart = setSeamLength(d, { key: key(d, 3), edge: 'from' }, parseDuration('2')!);
     expect(livePauses(fromStart.draft)[3]).toMatchObject({ from: at(18, 31, 40), to: at(18, 33, 40) });
-    // Too long: clamped at the next pause; 0 removes it.
+    // Too long: clamped at the next pause. 0 never removes it by typing (verifier B2): 0:01, with the hint.
     expect(setSeamLength(d, seam, parseDuration('20')!).clamped).toBe(true);
-    expect(setSeamLength(d, seam, 0).draft.pauses.find((p) => p.key === seam.key)!.removed).toBe(true);
+    const zero = setSeamLength(d, seam, 0);
+    expect(zero.clamped).toBe(true);
+    expect(zero.draft.pauses.find((p) => p.key === seam.key)).toMatchObject({ removed: false, from: at(18, 29, 30), to: at(18, 29, 31) });
+    // The hint speaks in lengths: "Tauon pituus voi olla 0:01–12:10".
+    const lb = lengthBounds(d, seam)!;
+    expect(`${durationText(lb.min)}–${durationText(lb.max)}`).toBe('0:01–12:10');
+    const lbFrom = lengthBounds(d, { key: key(d, 3), edge: 'from' })!;
+    expect(`${durationText(lbFrom.min)}–${durationText(lbFrom.max)}`).toBe('0:01–12:10');
     // The clock's measurement length: 1:12:00 -> 1:00:00, "Muutos: −12:00".
     const c = draftFromRecord(CLOCK);
     const shorter = setSeamLength(c, { edge: 'end' }, parseDuration('1:00:00')!).draft;
@@ -154,6 +162,13 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
 
   it('reads typed lengths: m:ss, minutes, decimal minutes, h:mm:ss', () => {
     expect(parseDuration('1:40')).toBe(100_000);
+    // B3: a dot with two digits is m.ss as Finns write it ("1.40" = 1:40, not 1.4 min = 1:24) ...
+    expect(parseDuration('1.40')).toBe(100_000);
+    expect(parseDuration('0.30')).toBe(30_000);
+    expect(parseDuration('2.05')).toBe(125_000);
+    expect(parseDuration('1.75')).toBeNull();
+    // ... the comma stays decimal ("2,50" = 2,5 min = 2:30).
+    expect(parseDuration('2,50')).toBe(150_000);
     expect(parseDuration('2')).toBe(120_000);
     expect(parseDuration('2,5')).toBe(150_000);
     expect(parseDuration('2.5')).toBe(150_000);
@@ -162,6 +177,69 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     expect(parseDuration('1:75')).toBeNull();
     expect(parseDuration('abc')).toBeNull();
     expect(parseDuration('')).toBeNull();
+  });
+
+  /** @edge-case verifier B2: a typed time past the pause's other end clamps; typing never deletes */
+  it('never removes a pause by a typed time (17.00, the typo 8.31): it clamps with the limits', () => {
+    const d = draftFromRecord(RUN);
+    const seam = { key: key(d, 3), edge: 'to' as const };
+    for (const typed of [at(17, 0), at(8, 31), at(18, 29, 30)]) {
+      const res = setSeam(d, seam, typed);
+      expect(res.clamped).toBe(true);
+      const p = res.draft.pauses.find((x) => x.key === seam.key)!;
+      expect(p.removed).toBe(false);
+      expect(p.to - p.from).toBe(1000);
+    }
+    // The same for the start: typed past the end.
+    const start = setSeam(d, { key: key(d, 3), edge: 'from' }, at(19, 0));
+    expect(start.clamped).toBe(true);
+    expect(start.draft.pauses.find((x) => x.key === key(d, 3))).toMatchObject({ removed: false, from: at(18, 33, 39), to: at(18, 33, 40) });
+    // −/+ (and a drag) still remove a pause shrunk to 0, with Palauta.
+    expect(moveSeam(d, seam, at(17, 0)).pauses.find((x) => x.key === seam.key)!.removed).toBe(true);
+  });
+
+  /**
+   * @critical verifier B1: a pause moved right up against its neighbour stays its own pause.
+   * Saved and reopened it must not merge into the neighbour (a locked Juomatauko took it over).
+   */
+  it('keeps a pause touching its neighbour apart on save; a break never absorbs another pause', () => {
+    const d = draftFromRecord(RUN);
+    // The last pause's start onto the Juomatauko's end (18.44.40), vaihto 1's start onto the set start's end (18.12.20).
+    let x = moveSeam(d, { key: key(d, 5), edge: 'from' }, at(18, 30));
+    x = moveSeam(x, { key: key(d, 2), edge: 'from' }, at(18, 0));
+    expect(livePauses(x)[5].from).toBe(at(18, 44, 40));
+    expect(livePauses(x)[2].from).toBe(at(18, 12, 20));
+    const saved = recordFromDraft(RUN, x, '2026-12-18T10:00:00.000Z');
+    const back = normalizeActiveTimeRecord(activeTimeRecordFromDb({ ...activeTimeRecordToDb(saved, 'u1'), edited_at: null } as never))!;
+    expect(back.pauses.map((p) => [clockText(p.from), clockText(p.to), p.kind])).toEqual([
+      ['18.04.10', '18.05.50', 'coach'],
+      ['18.10.00', '18.12.20', 'rastiStart'],
+      ['18.12.20', '18.21.30', 'rastiChange'],
+      ['18.29.30', '18.33.40', 'rastiChange'],
+      ['18.41.40', '18.44.40', 'break'],
+      ['18.44.40', '18.53.00', 'coach'],
+    ]);
+    // Reopened: the moved pause is still editable, the break still locked.
+    const reopened = draftFromRecord(back);
+    expect(livePauses(reopened).map((p) => p.kind)).toEqual(['coach', 'rastiStart', 'rastiChange', 'rastiChange', 'break', 'coach']);
+    expect(seamBounds(reopened, { key: key(reopened, 5), edge: 'from' })).not.toBeNull();
+    // A true overlap with a break (older or odd data): the break keeps its time, the other pause is cut at its edge.
+    const odd = normalizeActiveTimeRecord({
+      ...RUN,
+      pauses: [
+        { from: at(18, 40), to: at(18, 42, 30), kind: 'coach' },
+        { from: at(18, 41, 40), to: at(18, 44, 40), kind: 'break' },
+        { from: at(18, 44), to: at(18, 46), kind: 'coach' },
+      ],
+    })!;
+    expect(odd.pauses.map((p) => [clockText(p.from), clockText(p.to), p.kind])).toEqual([
+      ['18.40.00', '18.41.40', 'coach'],
+      ['18.41.40', '18.44.40', 'break'],
+      ['18.44.40', '18.46.00', 'coach'],
+    ]);
+    // Overlapping pauses of the same kind (or two editable ones) still merge: nothing counts twice.
+    const twice = normalizeActiveTimeRecord({ ...RUN, pauses: [{ from: at(18, 4), to: at(18, 6), kind: 'coach' }, { from: at(18, 5), to: at(18, 7), kind: 'rastiChange' }] })!;
+    expect(twice.pauses).toEqual([{ from: at(18, 4), to: at(18, 7), kind: 'coach' }]);
   });
 
   /** @edge-case a seam never passes its neighbours, nor the start / end */

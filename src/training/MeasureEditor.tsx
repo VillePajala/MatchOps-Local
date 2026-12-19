@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { HiArrowUturnLeft, HiLockClosed, HiMinus, HiPlus } from 'react-icons/hi2';
@@ -17,7 +17,6 @@ import {
   addPauseAt,
   addPauseFrom,
   canStep,
-  clockParts,
   clockText,
   changeText,
   clockToMs,
@@ -28,6 +27,7 @@ import {
   durationText,
   endEditable,
   isLockedPause,
+  lengthBounds,
   livePauses,
   moveSeam,
   originalPct,
@@ -36,13 +36,13 @@ import {
   pauseLabel,
   recordFromDraft,
   restorePause,
-  seamBounds,
   seamLength,
   seamValue,
   setSeam,
   setSeamLength,
   snapStep,
   stepSeam,
+  typedBounds,
   type EditPause,
   type MeasureDraft,
   type Seam,
@@ -55,8 +55,9 @@ import {
  * bar) and its end (on the right) - so even a short pause has two separate
  * 44 px targets on a 360 px phone. A selected seam moves with −/+ (30 s), a
  * typed hh.mm(.ss), or a drag (snaps to 30 s); the live % stays in the bottom
- * bar. Times read hh.mm.ss with the seconds set smaller, so ".40" never reads
- * as hundredths (owner). Logic in measureEdit.ts.
+ * bar. Clock times read plainly as hh.mm.ss, full size (verifier r35: smaller
+ * seconds looked like a stopwatch's hundredths); the bar leads with amounts of
+ * time. Logic in measureEdit.ts.
  */
 
 type T = TFunction;
@@ -71,15 +72,9 @@ const TOP = 10;
 
 const sameSeam = (a: Seam, b: Seam) => a.edge === b.edge && (a.edge === 'end' || (b.edge !== 'end' && a.key === b.key));
 
-/** hh.mm.ss with the seconds smaller and dimmer (they must not read as hundredths). */
+/** A clock time as plain hh.mm.ss (18.33.40): full size, one colour - not a stopwatch's hundredths. */
 export function ClockTime({ ms }: { ms: number }) {
-  const { hm, ss } = clockParts(ms);
-  return (
-    <span className="tabular-nums">
-      {hm}
-      <span className="text-[0.72em] opacity-75">.{ss}</span>
-    </span>
-  );
+  return <span className="tabular-nums">{clockText(ms)}</span>;
 }
 
 /** A pause's name in the bar ("Rastit, vaihto 2") and its short form on the timeline ("vaihto 2"). */
@@ -219,6 +214,22 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     lastY = s.y;
   }
 
+  // B4 (verifier r35): the selected seam stays in view above the bar (large text: the bar is tall).
+  const selValue = selSeam ? seamValue(draft, selSeam) : null;
+  const selKey = selSeam ? (selSeam.edge === 'end' ? 'end' : `${selSeam.key}-${selSeam.edge}`) : null;
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box || selValue === null || dragging) return;
+    let scroller: HTMLElement | null = box.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+    if (!scroller) return;
+    const view = scroller.getBoundingClientRect();
+    const at = box.getBoundingClientRect().top + TOP + ((selValue - draft.startedAt) / MINUTE_MS) * PX_PER_MIN;
+    const margin = Math.min(64, view.height / 3);
+    if (at < view.top + margin) scroller.scrollTop -= view.top + margin - at;
+    else if (at > view.bottom - margin) scroller.scrollTop += at - (view.bottom - margin);
+  }, [selKey, selValue, dragging, draft.startedAt]);
+
   // --- Seams: tap selects, a drag from the handle moves (30 s snap).
   const startDrag = (seam: Seam) => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -304,7 +315,8 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
   const commitTyped = (seam: Seam) => {
     const mode = typing;
     if (!mode) return;
-    const b = seamBounds(draft, seam);
+    const b = typedBounds(draft, seam);
+    const lb = lengthBounds(draft, seam);
     let res: { draft: MeasureDraft; clamped: boolean } | null = null;
     if (mode === 'length') {
       const len = parseDuration(typed);
@@ -324,7 +336,14 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     }
     setDraft(res.draft);
     setTyping(null);
-    setHint(res.clamped && b ? t('training.measureEdit.limits', 'The time can be {{min}}–{{max}}', { min: clockText(b.min), max: clockText(b.max) }) : null);
+    if (!res.clamped) setHint(null);
+    else if (mode === 'length' && lb)
+      setHint(
+        seam.edge === 'end'
+          ? t('training.measureEdit.measureLengthLimits', 'The measurement can be {{min}}–{{max}} long', { min: durationText(lb.min), max: durationText(lb.max) })
+          : t('training.measureEdit.lengthLimits', 'The break can be {{min}}–{{max}} long', { min: durationText(lb.min), max: durationText(lb.max) }),
+      );
+    else if (b) setHint(t('training.measureEdit.limits', 'The time can be {{min}}–{{max}}', { min: clockText(b.min), max: clockText(b.max) }));
   };
   const typeField = (seam: Seam, label: string, mode: 'length' | 'clock', big: boolean) => (
     <input
@@ -393,9 +412,11 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     const what = isEnd ? t('training.measureEdit.measurement', 'Measurement') : p?.kind === 'added' ? t('training.measureEdit.added', 'Added break') : t('training.measureEdit.coach', 'Break');
     const lengthChanged = Math.round(len.now / 1000) !== Math.round(len.base / 1000);
     const roundBtn = `${iconButtonEditStyle} h-12! w-12! flex-shrink-0 rounded-full! bg-carbon text-ink!`;
+    const lastPauseTo = livePauses(draft).reduce((a, x) => Math.max(a, x.to), draft.startedAt);
+    const endStuck = isEnd && !canStep(draft, selSeam, -1) && lastPauseTo > draft.startedAt && lastPauseTo >= draft.endedAt;
     const lengthLabel = t('training.measureEdit.lengthLabel', '{{what}} {{time}}. Type the length.', { what, time: durationText(len.now) });
     bar = (
-      <div className="flex flex-col gap-1.5" data-testid="seam-controls">
+      <div className="flex flex-col gap-1" data-testid="seam-controls">
         {p && (
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-[15px] font-bold text-ink" data-testid="seam-title">
@@ -482,7 +503,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
             <HiPlus className="h-6 w-6" aria-hidden="true" />
           </button>
         </div>
-        <span className="flex min-h-9 flex-wrap items-center gap-x-1.5 text-[13px] text-ink-3" data-testid="seam-clock">
+        <span className="flex min-h-8 flex-wrap items-center gap-x-1.5 text-[13px] text-ink-3" data-testid="seam-clock">
           {label}{' '}
           {typing === 'clock' ? (
             typeField(selSeam, label, 'clock', false)
@@ -494,7 +515,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
                 setTyping('clock');
                 setHint(null);
               }}
-              className="min-h-9 rounded-[8px] px-1 underline decoration-dotted underline-offset-4"
+              className="min-h-8 rounded-[8px] px-1 tabular-nums underline decoration-dotted underline-offset-4"
               aria-label={t('training.measureEdit.typeTime', '{{label}} {{time}}. Type the time.', { label, time: clockText(v) })}
               data-testid="seam-time"
             >
@@ -502,9 +523,9 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
             </button>
           )}
         </span>
-        {hint && (
-          <p className="text-[13px] font-semibold text-amber-300" role="status" data-testid="seam-hint">
-            {hint}
+        {(hint || endStuck) && (
+          <p className="text-[13px] font-semibold leading-snug text-amber-300" role="status" data-testid="seam-hint">
+            {hint ?? t('training.measureEdit.endInPause', 'The clock was stopped during a break. Shorten the last break first.')}
           </p>
         )}
       </div>
@@ -545,10 +566,10 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
   const color = !target ? 'text-ink' : pct >= ACTIVE_TARGET_PCT ? 'text-win' : 'text-action';
   const footer = (
     <div className={modalStickyBarStyle}>
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3">
-        <div className="flex flex-col gap-2 rounded-[16px] border border-white/10 bg-surface p-3" data-testid="seam-bar">
-          <div className="flex flex-wrap items-baseline gap-x-2 border-b border-hairline pb-2" data-testid="editor-live">
-            <span className={`font-display text-[28px] font-extrabold leading-none tabular-nums ${color}`} data-testid="editor-pct">
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-2">
+        <div className="flex flex-col gap-1.5 rounded-[16px] border border-white/10 bg-surface px-3 py-2.5" data-testid="seam-bar">
+          <div className="flex flex-wrap items-baseline gap-x-2 border-b border-hairline pb-1.5" data-testid="editor-live">
+            <span className={`font-display text-[26px] font-extrabold leading-none tabular-nums ${color}`} data-testid="editor-pct">
               {pct} %
             </span>
             {pct !== startPct && (

@@ -228,13 +228,37 @@ export interface SetResult {
   clamped: boolean;
 }
 
-/** The seam set to `ms`; `clamped` when the limits stopped it. */
+/**
+ * Where a TYPED value may put the seam: like seamBounds, but a pause keeps at
+ * least a second - typing never removes a pause (a typo like 8.31 or 17.00
+ * would otherwise delete it silently; −/+ and a drag still can, with Palauta).
+ */
+export function typedBounds(d: MeasureDraft, seam: Seam): { min: number; max: number } | null {
+  const b = seamBounds(d, seam);
+  if (!b || seam.edge === 'end') return b;
+  return seam.edge === 'to' ? { min: Math.min(b.max, b.min + 1000), max: b.max } : { min: b.min, max: Math.max(b.min, b.max - 1000) };
+}
+
+/** The seam set to a typed `ms`, clamped to typedBounds (never removes a pause); `clamped` when the limits stopped it. */
 export function setSeam(d: MeasureDraft, seam: Seam, ms: number): SetResult {
-  const bounds = seamBounds(d, seam);
+  const bounds = typedBounds(d, seam);
   if (!bounds) return { draft: d, clamped: false };
   const v = roundSecond(ms);
   const clamped = v < bounds.min || v > bounds.max;
-  return { draft: moveSeam(d, seam, ms), clamped };
+  return { draft: moveSeam(d, seam, clampTo(v, bounds)), clamped };
+}
+
+/**
+ * The lengths a typed length may give (the hint "Tauon pituus voi olla
+ * 0:01–4:10"): the selected seam moves, the other end stays.
+ */
+export function lengthBounds(d: MeasureDraft, seam: Seam): { min: number; max: number } | null {
+  const b = typedBounds(d, seam);
+  if (!b) return null;
+  if (seam.edge === 'end') return { min: b.min - d.startedAt, max: b.max - d.startedAt };
+  const p = d.pauses.find((x) => x.key === seam.key);
+  if (!p || p.removed) return null;
+  return seam.edge === 'to' ? { min: b.min - p.from, max: b.max - p.from } : { min: p.to - b.max, max: p.to - b.min };
 }
 
 /**
@@ -247,7 +271,7 @@ export function seamLength(d: MeasureDraft, seam: Seam): { now: number; base: nu
   return p && !p.removed ? { now: p.to - p.from, base: p.base.to - p.base.from } : null;
 }
 
-/** A typed length: the selected seam moves to give it (clamped like any move; 0 removes a pause). */
+/** A typed length: the selected seam moves to give it (clamped like a typed time; never removes a pause). */
 export function setSeamLength(d: MeasureDraft, seam: Seam, lengthMs: number): SetResult {
   if (seam.edge === 'end') return setSeam(d, seam, d.startedAt + lengthMs);
   const p = d.pauses.find((x) => x.key === seam.key);
@@ -322,17 +346,19 @@ export function changeText(ms: number): string {
 
 /**
  * A typed length (owner 2026-12-19: coaches remember amounts of time, "it ran
- * about 2.5 min before I pressed"): "1:40" (m:ss), "2" or "2,5" / "2.5"
+ * about 2.5 min before I pressed"): "1:40" or "1.40" (m:ss), "2" or "2,5" / "2.5"
  * (minutes), "1:00:00" (h:mm:ss). Whole seconds; null when unreadable.
  */
 export function parseDuration(text: string): number | null {
   const t = text.trim();
   let m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(t);
   if (m) return Number(m[2]) <= 59 && Number(m[3]) <= 59 ? (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000 : null;
+  // m:ss - and m.ss with two digits after the dot, as Finns write it ("1.40" = 1:40, verifier B3).
   m = /^(\d{1,3})[:.](\d{2})$/.exec(t);
-  if (m && t.includes(':')) return Number(m[2]) <= 59 ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : null;
-  m = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(t);
-  if (m) return Math.round(Number(`${m[1]}.${m[2] ?? '0'}`) * 60) * 1000;
+  if (m) return Number(m[2]) <= 59 ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : null;
+  // Minutes, the comma (or a dot + one digit) decimal: "2", "2,5", "2,50", "2.5" = 2:30.
+  m = /^(\d{1,3})(?:,(\d{1,2})|\.(\d))?$/.exec(t);
+  if (m) return Math.round(Number(`${m[1]}.${m[2] ?? m[3] ?? '0'}`) * 60) * 1000;
   return null;
 }
 
