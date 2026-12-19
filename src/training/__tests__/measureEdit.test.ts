@@ -343,8 +343,8 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     expect(moveSeam(d, { edge: 'end' }, at(19, 30)).endedAt).toBe(at(19, 12));
     // Never past the last pause's end.
     expect(moveSeam(d, { edge: 'end' }, at(18, 30)).endedAt).toBe(at(18, 43, 30));
-    // The clock's wait reads as the wait.
-    expect(pauseLabel(CLOCK, livePauses(d)[0]).wait).toBe(true);
+    // Only pauses (owner 2026-12-19): the clock's wait is a pause like any other.
+    expect(pauseLabel(CLOCK, livePauses(d)[0])).toEqual({ kind: 'coach' });
   });
 
   it('a re-edited clock may move its end back up to the recorded end', () => {
@@ -399,7 +399,7 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     const legacy = normalizeActiveTimeRecord({ ...RUN, pauses: RUN.pauses.map(({ from, to }) => ({ from, to })) })!;
     expect(legacy.pauses.map((p) => pauseKindOf(legacy, p))).toEqual(['coach', 'rastiStart', 'rastiChange', 'rastiChange', 'break', 'coach']);
     const d = draftFromRecord(legacy);
-    expect(pauseLabel(legacy, livePauses(d)[3])).toMatchObject({ kind: 'rastiChange', change: 2 });
+    expect(pauseLabel(legacy, livePauses(d)[3])).toMatchObject({ kind: 'rastiChange', rasti: true });
     expect(pauseLabel(legacy, livePauses(d)[4])).toMatchObject({ kind: 'break', blockName: 'Juomatauko' });
   });
 

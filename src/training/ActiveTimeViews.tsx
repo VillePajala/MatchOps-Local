@@ -11,13 +11,12 @@ import {
   activeBlockRows,
   activeStats,
   openPauseKind,
-  pauseSplit,
   showsActiveTarget,
   waitingSince,
   type ActiveTimeRecord,
   type LiveActiveTime,
 } from './activeTime';
-import { originalPct, pauseKindOf } from './measureEdit';
+import { originalPct } from './measureEdit';
 
 /**
  * The shared pieces of Aktiivinen aika (owner-approved mock 2026-12-17/18,
@@ -93,16 +92,11 @@ export function MeasureLine({
     case 'break':
       text = t('training.activeTime.status.break', '{{name}} · ends by itself', { name: breakName || t('training.run.break', 'Break') });
       break;
-    case 'rastiStart':
-      text = late ? t('training.activeTime.status.rastiStartLate', 'Forming groups · still paused {{time}}', { time }) : t('training.activeTime.status.rastiStart', 'Forming groups {{time}}', { time });
-      break;
-    case 'rastiChange':
-      text = late ? t('training.activeTime.status.changeLate', 'Change · still paused {{time}}', { time }) : t('training.activeTime.status.change', 'Change {{time}}', { time });
-      break;
     case 'wait':
       text = late ? t('training.activeTime.status.waitLate', 'Still waiting to start {{time}}', { time }) : t('training.activeTime.status.wait', 'Waiting to start {{time}}', { time });
       break;
     default:
+      // Owner 2026-12-19: only pauses - a rasti start or change reads like any pause ("Tauolla 0:40").
       text = late ? t('training.activeTime.status.coachLate', 'Still paused {{time}}', { time }) : t('training.activeTime.pillPaused', 'Paused {{time}}', { time });
   }
   const dot = kind === null ? (!target || pct === null ? 'bg-ink-2' : pct >= ACTIVE_TARGET_PCT ? 'bg-win' : 'bg-action') : late ? 'bg-action' : 'bg-sky-400';
@@ -301,27 +295,6 @@ export function EditMeasureButton({ t, onClick }: { t: T; onClick: () => void })
 }
 
 /**
- * "Taukojen määrä" split by kind (r36 T32): "2 omaa · 4 rastien vaihtoa · 1 suunniteltu", only the
- * kinds that occurred; the clock's wait before the start on its own ("Odotus alkuun 2:10").
- */
-export function PauseSplitLine({ t, split }: { t: T; split: ReturnType<typeof pauseSplit> }) {
-  const parts = [
-    split.own > 0 ? t('training.activeTime.splitOwn', '{{count}} your own', { count: split.own }) : null,
-    split.changes > 0 ? t('training.activeTime.splitChanges', '{{count}} station changes', { count: split.changes }) : null,
-    split.planned > 0 ? t('training.activeTime.splitPlanned', '{{count}} planned', { count: split.planned }) : null,
-  ].filter((x): x is string => !!x);
-  const wait = split.waitMs >= 1000 ? t('training.activeTime.waitBefore', 'Wait before the start {{time}}', { time: mmss(split.waitMs) }) : null;
-  if (parts.length === 0 && !wait) return null;
-  return (
-    <p className="-mt-1 text-[13px] leading-snug text-ink-2" data-testid="active-split">
-      {parts.length > 0 && <span data-testid="active-split-kinds">{t('training.activeTime.splitLead', 'Breaks: ')}{parts.join(' · ')}</span>}
-      {parts.length > 0 && wait && <br />}
-      {wait && <span data-testid="active-split-wait">{wait}</span>}
-    </p>
-  );
-}
-
-/**
  * The practice's Aktiivinen aika card: the end-of-run summary (per-block rows)
  * and the held practice (`history`: the trend of the last practices instead).
  */
@@ -344,7 +317,6 @@ export function ActiveTimeCard({
   const stats = activeStats(record, record.endedAt);
   const pct = stats.pct ?? 0;
   const rows = history ? [] : activeBlockRows(record);
-  const split = pauseSplit(record, (p) => pauseKindOf(record, p));
   const breaksPct = stats.totalMs > 0 ? 100 - pct : 0;
   return (
     <section className="flex flex-col gap-3 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="active-card-title" data-testid="active-card">
@@ -377,10 +349,9 @@ export function ActiveTimeCard({
           label={t('training.activeTime.breaks', 'Breaks')}
           dot="bg-sky-400"
         />
-        <StatTile value={String(split.count)} label={t('training.activeTime.pauseCount', 'Number of breaks')} dot="bg-white/30" />
-        <StatTile value={mmss(split.longestMs)} label={t('training.activeTime.longest', 'Longest break')} dot="bg-white/30" />
+        <StatTile value={String(stats.pauseCount)} label={t('training.activeTime.pauseCount', 'Number of breaks')} dot="bg-white/30" />
+        <StatTile value={mmss(stats.longestPauseMs)} label={t('training.activeTime.longest', 'Longest break')} dot="bg-white/30" />
       </div>
-      <PauseSplitLine t={t} split={split} />
       {rows.length > 0 && (
         <ol className="flex flex-col" data-testid="active-rows">
           {rows.map((r) => {

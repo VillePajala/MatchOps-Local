@@ -197,22 +197,20 @@ export function pausedBetween(pauses: readonly ActiveTimePause[], from: number, 
 }
 
 /**
- * The real stops of a measurement (r36 T32, logic review #2): pauses that touch (one ends where the
- * next starts: a plan boundary took the stop over - a coach Tauko into a rasti change, a break into
- * a set start) are ONE stop, of the later pause's kind. In time order; the last may be open.
+ * The real stops of a measurement (r36): pauses that touch (one ends where the next starts, e.g. a
+ * coach Tauko running into a rasti change) are simply ONE pause. Owner 2026-12-19: there are only
+ * pauses - their reason is not counted or shown. In time order; the last may be open.
  */
-export function pauseStops<P extends ActiveTimePause>(pauses: readonly P[]): (ActiveTimePause & { parts: number })[] {
-  const out: (ActiveTimePause & { parts: number })[] = [];
+export function pauseStops(pauses: readonly ActiveTimePause[]): { from: number; to?: number; parts: number }[] {
+  const out: { from: number; to?: number; parts: number }[] = [];
   for (const p of [...pauses].sort((a, b) => a.from - b.from)) {
     const last = out[out.length - 1];
     if (last && last.to !== undefined && last.to === p.from) {
       last.parts += 1;
       if (p.to === undefined) delete last.to;
       else last.to = p.to;
-      if (p.kind) last.kind = p.kind;
-      else delete last.kind;
     } else {
-      out.push({ from: p.from, ...(p.to !== undefined ? { to: p.to } : {}), ...(p.kind ? { kind: p.kind } : {}), parts: 1 });
+      out.push({ from: p.from, ...(p.to !== undefined ? { to: p.to } : {}), parts: 1 });
     }
   }
   return out;
@@ -409,46 +407,6 @@ export function pauseOverdue(live: Pick<LiveActiveTime, 'pauses' | 'autoPause' |
   if (!live) return false;
   const since = waitingSince(live);
   return since !== null && now - since >= ACTIVE_TIME_LIMITS.PAUSE_REMIND_MS;
-}
-
-/**
- * The summary's split of "Taukojen määrä" (r36 T32): the coach's own (Tauko + added afterwards),
- * the rasti set starts and changes, and the plan's breaks - counted as real stops (pauseStops), each
- * of its later kind. The stand-alone clock's wait before the first harjoite is left out of the count
- * and shown on its own (`waitMs`). `kindOf` names a pause of an older record (measureEdit.pauseKindOf).
- */
-export interface PauseSplit {
-  own: number;
-  changes: number;
-  planned: number;
-  /** The stops counted (own + changes + planned). */
-  count: number;
-  /** The longest counted stop (ms). */
-  longestMs: number;
-  /** The clock's wait before the first harjoite (ms), 0 when none. */
-  waitMs: number;
-}
-
-export function pauseSplit(
-  record: Pick<ActiveTimeRecord, 'source' | 'startedAt' | 'endedAt' | 'pauses'>,
-  kindOf: (p: ActiveTimeClosedPause) => ActivePauseKind = (p) => p.kind ?? 'coach',
-): PauseSplit {
-  const named = record.pauses.map((p) => ({ ...p, kind: kindOf(p) }));
-  const split: PauseSplit = { own: 0, changes: 0, planned: 0, count: 0, longestMs: 0, waitMs: 0 };
-  for (const s of pauseStops(named)) {
-    const to = Math.min(s.to ?? record.endedAt, record.endedAt);
-    const ms = Math.max(0, to - Math.max(s.from, record.startedAt));
-    if (record.source === 'clock' && s.from === record.startedAt && s.kind === 'coach' && s.parts === 1) {
-      split.waitMs = ms;
-      continue;
-    }
-    if (s.kind === 'break') split.planned += 1;
-    else if (s.kind === 'rastiStart' || s.kind === 'rastiChange') split.changes += 1;
-    else split.own += 1;
-    split.count += 1;
-    split.longestMs = Math.max(split.longestMs, ms);
-  }
-  return split;
 }
 
 /** A plan run moved to another block: note when (a repeat of the same block is not noted twice in a row). */

@@ -112,28 +112,20 @@ export function pauseKindOf(record: Pick<ActiveTimeRecord, 'blocks'>, p: Pick<Ac
   return 'coach';
 }
 
-/** What a pause's row says: its kind, the block it fell in, and a rasti change's number. */
+/** What a pause's row says: its kind (a plan break stays a plan block) and the block it fell in. */
 export interface PauseLabel {
   kind: ActivePauseKind;
-  /** The stand-alone clock's wait before the first harjoite. */
-  wait: boolean;
   /** The block it fell in (a run), e.g. "Juomatauko", "Päätyaluepeli". */
   blockName?: string;
-  /** A rasti change: change N (before round N + 1). */
-  change?: number;
   /** The block is a rasti round: its name is the set's ("Rastit 1 · 3 × 8 min"). */
   rasti?: boolean;
 }
 
-export function pauseLabel(record: Pick<ActiveTimeRecord, 'blocks' | 'startedAt' | 'source'>, p: Pick<EditPause, 'base' | 'kind'>): PauseLabel {
+export function pauseLabel(record: Pick<ActiveTimeRecord, 'blocks'>, p: Pick<EditPause, 'base' | 'kind'>): PauseLabel {
   const mark = markAt(record.blocks, p.base.from);
-  const label: PauseLabel = { kind: p.kind, wait: record.source === 'clock' && p.kind === 'coach' && p.base.from === record.startedAt };
+  const label: PauseLabel = { kind: p.kind };
   if (mark?.name) label.blockName = mark.name;
   if (mark?.kind === 'rasti') label.rasti = true;
-  if (p.kind === 'rastiChange' && mark?.kind === 'rasti') {
-    const r = roundsOf(record.blocks ?? [], mark).indexOf(mark);
-    if (r > 0) label.change = r;
-  }
   return label;
 }
 

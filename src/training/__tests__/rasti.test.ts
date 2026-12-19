@@ -32,7 +32,6 @@ import {
   openPauseKind,
   pauseActive,
   pauseOverdue,
-  pauseSplit,
   parseLiveActiveTime,
   resumeActive,
   startActiveTime,
@@ -555,7 +554,6 @@ describe('r36: one measurement model across the run views', () => {
     expect(live.heldCoach).toBeUndefined();
     const record = finishActiveTime(live, min(20));
     expect(activeStats(record, record.endedAt).pauseCount).toBe(2); // the set start + the Tauko→change stop
-    expect(pauseSplit(record)).toMatchObject({ own: 0, changes: 2, planned: 0, count: 2 });
   });
 
   it('an unanswered change running into the next set\'s start is cut and re-opened as the set start', () => {
@@ -604,7 +602,8 @@ describe('r36: one measurement model across the run views', () => {
     expect(pauseOverdue(clock, min(13))).toBe(true);
   });
 
-  it('the summary splits the stops: own / rasti changes / planned; the clock\'s wait is apart', () => {
+  /** Owner 2026-12-19: only pauses - the summary counts stops (touching pauses are one), no reasons. */
+  it('the summary counts the stops and the longest, whatever their reason', () => {
     let live = startActiveTime(min(0), { source: 'run' });
     live = pauseActive(live, min(2));
     live = resumeActive(live, min(3));
@@ -617,12 +616,13 @@ describe('r36: one measurement model across the run views', () => {
     live = liveEnteredBlock(live, blocks, 4, min(34), true, 'Juomatauko', 3);
     live = liveEnteredBlock(live, blocks, 5, min(39), true, 'Peli', 4);
     const record = finishActiveTime(live, min(59));
-    expect(pauseSplit(record)).toEqual({ own: 1, changes: 3, planned: 1, count: 5, longestMs: 5 * 60_000, waitMs: 0 });
+    expect(activeStats(record, record.endedAt)).toMatchObject({ pauseCount: 5, longestPauseMs: 5 * 60_000 });
     let clock = startActiveTime(min(0), { source: 'clock', plannedMinutes: 60 }, true);
     clock = resumeActive(clock, min(2));
     clock = pauseActive(clock, min(10));
     clock = resumeActive(clock, min(11));
-    expect(pauseSplit(finishActiveTime(clock, min(60)))).toEqual({ own: 1, changes: 0, planned: 0, count: 1, longestMs: 60_000, waitMs: 2 * 60_000 });
+    const done = finishActiveTime(clock, min(60));
+    expect(activeStats(done, done.endedAt)).toMatchObject({ pauseCount: 2, longestPauseMs: 2 * 60_000 });
   });
 
   it('the live flag survives a reload (localStorage) only with an open change pause', () => {

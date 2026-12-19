@@ -16,8 +16,7 @@ import { practiceAgeGroup } from './drillLibrary';
 import { sessionDurationMinutes, type TrainingSession } from './types';
 import { useTrainingSessions } from './useTrainingSessions';
 import { ACTIVE_CLOCK_SLOT, useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
-import { EditMeasureButton, EditedMark, MeasureLine, OriginalLine, PauseSplitLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
-import { pauseKindOf } from './measureEdit';
+import { EditMeasureButton, EditedMark, MeasureLine, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
 import { useVibrationSetting, usePauseReminder } from './vibration';
 import MeasureEditor from './MeasureEditor';
 import {
@@ -29,7 +28,6 @@ import {
   finishActiveTime,
   isPaused,
   pauseActive,
-  pauseSplit,
   resumeActive,
   showsActiveTarget,
   startActiveTime,
@@ -317,7 +315,6 @@ function ClockSummary({
   const attached = !!sessionName;
   const target = showsActiveTarget(record.ageGroup);
   const s = activeStats(record, record.endedAt);
-  const split = pauseSplit(record, (p) => pauseKindOf(record, p));
   const flow = activeTimeline(record, record.endedAt);
   const total = Math.max(1, record.endedAt - record.startedAt);
   const date = new Intl.DateTimeFormat(locale || undefined, {
@@ -372,10 +369,9 @@ function ClockSummary({
           <div className="grid grid-cols-2 gap-2">
             <StatTile big value={mmss(s.activeMs)} label={t('training.activeTime.running', 'Running')} dot="bg-win" />
             <StatTile big value={mmss(s.pausedMs)} label={t('training.activeTime.breaks', 'Breaks')} dot="bg-sky-400" />
-            <StatTile big value={String(split.count)} label={t('training.activeTime.pauseCount', 'Number of breaks')} dot="bg-white/30" />
-            <StatTile big value={mmss(split.longestMs)} label={t('training.activeTime.longest', 'Longest break')} dot="bg-white/30" />
+            <StatTile big value={String(s.pauseCount)} label={t('training.activeTime.pauseCount', 'Number of breaks')} dot="bg-white/30" />
+            <StatTile big value={mmss(s.longestPauseMs)} label={t('training.activeTime.longest', 'Longest break')} dot="bg-white/30" />
           </div>
-          <PauseSplitLine t={t} split={split} />
           <div className="flex flex-col gap-1">
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.activeTime.flow', 'How the practice went')}</span>
             <div className="flex h-5 overflow-hidden rounded-[5px] bg-white/10" role="presentation" data-testid="active-flow">

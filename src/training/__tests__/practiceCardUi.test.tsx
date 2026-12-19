@@ -802,7 +802,7 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
       jest.advanceTimersByTime(60_000);
     });
     expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
-    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Forming groups · still paused 3:00');
+    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Still paused 3:00');
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('5:00');
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
@@ -1995,7 +1995,8 @@ describe('PracticeCard: one measurement model (r36 T32)', () => {
     }
   });
 
-  it('the summary splits the pause count: own / station changes / planned', async () => {
+  /** Owner 2026-12-19: only pauses - the summary counts them, never by reason. */
+  it('the summary counts the pauses with no split by reason', async () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(breakSession());
     fireEvent.click(screen.getByTestId('timer-start'));
@@ -2012,6 +2013,7 @@ describe('PracticeCard: one measurement model (r36 T32)', () => {
     });
     fireEvent.click(screen.getByTestId('timer-stop'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
-    expect(screen.getByTestId('active-split-kinds')).toHaveTextContent('Breaks: 1 your own · 1 planned');
+    expect(screen.queryByTestId('active-split')).toBeNull();
+    expect(screen.getByText('Number of breaks').closest('div')).toHaveTextContent('2Number of breaks');
   });
 });
