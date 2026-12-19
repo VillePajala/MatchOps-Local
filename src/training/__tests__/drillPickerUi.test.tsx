@@ -246,6 +246,9 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     fireEvent.click(screen.getByTestId('theme-practice-split'));
     expect(total()).toBe('4 drills · 75 / 75 min');
     expect(rows().map((r) => within(r).getByTestId('theme-practice-meta').textContent?.split(' ')[0])).toEqual(['20', '20', '20', '15']);
+    // A second split changes nothing: no second toast, so the first Undo is not replaced (verifier S1).
+    fireEvent.click(screen.getByTestId('theme-practice-split'));
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
     // Undo in the toast puts the minutes back.
     const [, , options] = mockShowToast.mock.calls[0];
     act(() => options.action.onClick());

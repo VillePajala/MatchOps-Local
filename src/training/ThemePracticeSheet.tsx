@@ -197,7 +197,10 @@ export default function ThemePracticeSheet({
 
   const splitTicked = () => {
     const before = picks;
-    setTouched({ ...picks, minutes: { ...picks.minutes, ...split(tickedList.map((d) => d.id), tickedList.map(minutesOf)) } });
+    const shares = split(tickedList.map((d) => d.id), tickedList.map(minutesOf));
+    // No change, no toast: an identical Kumoa toast would replace the earlier one and undo nothing.
+    if (tickedList.every((d) => shares[d.id] === minutesOf(d))) return;
+    setTouched({ ...picks, minutes: { ...picks.minutes, ...shares } });
     showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
       action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => setTouched(before) },
     });

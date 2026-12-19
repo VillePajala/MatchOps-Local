@@ -259,3 +259,76 @@ test('a long error toast is still visible after the old 5 s', () => {
     jest.useRealTimers();
   }
 });
+
+/**
+ * T28 "D": two removals that read the same ("Poistettu: Pelit" twice) each offer Kumoa. The second
+ * toast replaces the first instead of being dropped, so its Undo is the one that runs.
+ * @critical
+ */
+test('an identical action toast replaces the visible one, so the newer Undo is kept', () => {
+  jest.useFakeTimers();
+  try {
+    const first = jest.fn();
+    const second = jest.fn();
+    let show!: ReturnType<typeof useToast>['showToast'];
+    const Grab = () => {
+      const { showToast } = useToast();
+      React.useEffect(() => { show = showToast; }, [showToast]);
+      return null;
+    };
+    render(
+      <ToastProvider>
+        <Grab />
+      </ToastProvider>
+    );
+    act(() => { show('Poistettu: Pelit', 'info', { action: { label: 'Kumoa', onClick: first }, durationMs: 6000 }); });
+    act(() => { jest.advanceTimersByTime(4000); });
+    act(() => { show('Poistettu: Pelit', 'info', { action: { label: 'Kumoa', onClick: second }, durationMs: 6000 }); });
+    expect(screen.getAllByText('Poistettu: Pelit')).toHaveLength(1);
+    // The first toast's timer is gone: the new one stays its full time.
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(screen.getByText('Poistettu: Pelit')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Kumoa'));
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    expect(screen.queryByText('Poistettu: Pelit')).not.toBeInTheDocument();
+    // Plain duplicates are still skipped (no repeated read-out), and calls in one tick replace too.
+    act(() => {
+      show('Tallennettu', 'success');
+      show('Tallennettu', 'success');
+      show('Kumottava', 'info', { action: { label: 'A', onClick: first } });
+      show('Kumottava', 'info', { action: { label: 'B', onClick: second } });
+    });
+    expect(screen.getAllByText('Tallennettu')).toHaveLength(1);
+    expect(screen.getAllByText('Kumottava')).toHaveLength(1);
+    expect(screen.getByText('B')).toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+/** Verifier S2: showToast returns the id; dismissToast takes that toast down at once (and ignores unknown ids). */
+test('dismissToast takes a shown toast down by its id', () => {
+  let api!: ReturnType<typeof useToast>;
+  const Grab = () => {
+    const value = useToast();
+    React.useEffect(() => { api = value; }, [value]);
+    return null;
+  };
+  render(
+    <ToastProvider>
+      <Grab />
+    </ToastProvider>
+  );
+  let id: string | undefined;
+  act(() => { id = api.showToast('Poistettu: Rondo', 'info', { action: { label: 'Kumoa', onClick: jest.fn() } }); });
+  act(() => { api.showToast('Tallennettu', 'success'); });
+  expect(typeof id).toBe('string');
+  act(() => { api.showToast('Tallennettu', 'success'); });
+  act(() => { api.dismissToast(id!); api.dismissToast('no-such-toast'); });
+  expect(screen.queryByText('Poistettu: Rondo')).not.toBeInTheDocument();
+  expect(screen.getByText('Tallennettu')).toBeInTheDocument();
+  // The same words can show again at once (the dedupe sees the dismissal).
+  act(() => { api.showToast('Poistettu: Rondo', 'info'); });
+  expect(screen.getByText('Poistettu: Rondo')).toBeInTheDocument();
+});
