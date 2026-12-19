@@ -15,8 +15,18 @@ import {
   createStorageAdapter,
   getStorageConfig,
   updateStorageConfig,
-  MAX_MIGRATION_FAILURES
+  MAX_MIGRATION_FAILURES,
+  TransientStorageError,
+  TRANSIENT_STORAGE_OPEN_MESSAGE,
+  isTransientStorageError,
 } from './storageFactory';
+import { StorageError, StorageErrorType } from './storageAdapter';
+import * as Sentry from '@sentry/nextjs';
+
+jest.mock('@sentry/nextjs', () => ({
+  addBreadcrumb: jest.fn(),
+  captureException: jest.fn(),
+}));
 
 // Create fresh store for each test
 let testStore: { [key: string]: string } = {};
@@ -396,5 +406,174 @@ describe('Integration Tests', () => {
     // Configuration should remain IndexedDB
     const config = await factory.getStorageConfig();
     expect(config.mode).toBe('indexedDB');
+  });
+});
+/**
+ * Sentry triage 2026-12: the probe answered "not supported" for a slow or
+ * interrupted open (1 s timeout, AbortError on resume), and one recovered
+ * hiccup became 4-6 Sentry issues. Only a missing API, SecurityError or
+ * InvalidStateError means unsupported; everything else is transient.
+ * @critical
+ */
+describe('isIndexedDBSupported classification', () => {
+  type FakeRequest = {
+    result?: { close: jest.Mock };
+    error: { name: string; message: string } | null;
+    onerror?: () => void;
+    onsuccess?: () => void;
+    onblocked?: () => void;
+  };
+
+  const realIndexedDB = (global as { indexedDB?: unknown }).indexedDB;
+  let request: FakeRequest;
+  let open: jest.Mock;
+  let deleteDatabase: jest.Mock;
+  let factory: StorageFactory;
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+  const fail = (name: string) => {
+    request.error = { name, message: `${name} happened` };
+    request.onerror?.();
+  };
+  const succeed = () => {
+    request.result = { close: jest.fn() };
+    request.onsuccess?.();
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    request = { error: null };
+    open = jest.fn(() => request);
+    deleteDatabase = jest.fn();
+    (global as { indexedDB?: unknown }).indexedDB = { open, deleteDatabase };
+    factory = new StorageFactory();
+  });
+
+  afterEach(() => {
+    (global as { indexedDB?: unknown }).indexedDB = realIndexedDB;
+    jest.useRealTimers();
+  });
+
+  test('a successful open is supported, and the probe database is removed', async () => {
+    const probe = factory.isIndexedDBSupported();
+    succeed();
+    await expect(probe).resolves.toBe(true);
+    expect(request.result?.close).toHaveBeenCalled();
+    expect(deleteDatabase).toHaveBeenCalledWith(open.mock.calls[0][0]);
+  });
+
+  test('waits 5 s, not 1 s, before calling a slow open transient', async () => {
+    const probe = factory.isIndexedDBSupported();
+    const outcome = probe.then(() => 'resolved', (e: unknown) => e);
+
+    jest.advanceTimersByTime(4999);
+    await flushMicrotasks();
+    let settled = false;
+    void outcome.then(() => { settled = true; });
+    await flushMicrotasks();
+    expect(settled).toBe(false);
+
+    jest.advanceTimersByTime(1);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(TransientStorageError);
+    expect(isTransientStorageError(error)).toBe(true);
+    expect((error as Error).message).toContain(TRANSIENT_STORAGE_OPEN_MESSAGE);
+    expect((error as Error).message).not.toMatch(/not supported/i);
+  });
+
+  test('a slow open that finishes after the timeout still closes and deletes the probe', async () => {
+    const outcome = factory.isIndexedDBSupported().catch((e: unknown) => e);
+    jest.advanceTimersByTime(5000);
+    await outcome;
+    succeed();
+    expect(request.result?.close).toHaveBeenCalled();
+    expect(deleteDatabase).toHaveBeenCalled();
+  });
+
+  test('a late AbortError after the timeout does not change the answer', async () => {
+    const outcome = factory.isIndexedDBSupported().catch((e: unknown) => e);
+    jest.advanceTimersByTime(5000);
+    expect(await outcome).toBeInstanceOf(TransientStorageError);
+    expect(() => fail('AbortError')).not.toThrow();
+  });
+
+  test.each(['AbortError', 'UnknownError', 'VersionError'])('%s is transient, not unsupported', async (name) => {
+    const probe = factory.isIndexedDBSupported();
+    fail(name);
+    const error = await probe.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TransientStorageError);
+    expect((error as Error).message).toContain(name);
+  });
+
+  test('a blocked open is transient', async () => {
+    const probe = factory.isIndexedDBSupported();
+    request.onblocked?.();
+    await expect(probe).rejects.toBeInstanceOf(TransientStorageError);
+  });
+
+  test.each(['SecurityError', 'InvalidStateError'])('%s means storage is really unavailable', async (name) => {
+    const probe = factory.isIndexedDBSupported();
+    fail(name);
+    await expect(probe).resolves.toBe(false);
+  });
+
+  test('open() throwing SecurityError synchronously is unavailable, not transient', async () => {
+    open.mockImplementation(() => {
+      throw Object.assign(new Error('denied'), { name: 'SecurityError' });
+    });
+    await expect(factory.isIndexedDBSupported()).resolves.toBe(false);
+  });
+
+  test('a missing indexedDB API is unavailable', async () => {
+    delete (global as { indexedDB?: unknown }).indexedDB;
+    await expect(factory.isIndexedDBSupported()).resolves.toBe(false);
+  });
+
+  test('a transient probe failure reaches the user adapter caller as transient, with no Sentry event', async () => {
+    const creation = factory.createUserAdapter('user-1').catch((e: unknown) => e);
+    fail('AbortError');
+    const error = await creation;
+    await flushMicrotasks();
+
+    expect(error).toBeInstanceOf(StorageError);
+    expect(isTransientStorageError(error)).toBe(true);
+    expect((error as Error).message).not.toMatch(/not supported/i);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  test('a genuine SecurityError still reports to Sentry and names the reason', async () => {
+    const creation = factory.createUserAdapter('user-1').catch((e: unknown) => e);
+    fail('SecurityError');
+    const error = await creation;
+    await flushMicrotasks();
+
+    expect(isTransientStorageError(error)).toBe(false);
+    expect((error as Error).message).toContain('IndexedDB not supported (SecurityError)');
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  test('a timeout in the legacy adapter path stays transient through the wrappers', async () => {
+    const creation = factory.createAdapter('indexedDB').catch((e: unknown) => e);
+    await flushMicrotasks();
+    jest.advanceTimersByTime(5000);
+    const error = await creation;
+    expect(isTransientStorageError(error)).toBe(true);
+  });
+});
+
+describe('isTransientStorageError', () => {
+  test('finds a transient error wrapped as a cause', () => {
+    const inner = new TransientStorageError('probe timed out after 5000ms');
+    const outer = new StorageError(StorageErrorType.ACCESS_DENIED, 'Failed to create user-scoped storage', inner);
+    expect(isTransientStorageError(outer)).toBe(true);
+  });
+
+  test('does not match other errors', () => {
+    expect(isTransientStorageError(new Error('IndexedDB not supported (SecurityError).'))).toBe(false);
+    expect(isTransientStorageError('timeout')).toBe(false);
+    expect(isTransientStorageError(undefined)).toBe(false);
   });
 });

@@ -7,7 +7,8 @@
  */
 
 import * as Sentry from '@sentry/nextjs';
-import { createStorageAdapter, createUserAdapter } from './storageFactory';
+import i18n from 'i18next';
+import { createStorageAdapter, createUserAdapter, isTransientStorageError } from './storageFactory';
 import { StorageAdapter } from './storageAdapter';
 import { MutexManager } from './storageMutex';
 import logger from './logger';
@@ -88,7 +89,7 @@ export async function checkStorageQuota(): Promise<void> {
  * Collect diagnostic info about storage availability for error reporting.
  * Called when IndexedDB is unexpectedly unavailable to help identify root cause.
  */
-async function collectStorageDiagnostics(): Promise<Record<string, unknown>> {
+export async function collectStorageDiagnostics(): Promise<Record<string, unknown>> {
   const diagnostics: Record<string, unknown> = {
     indexedDBExists: typeof window !== 'undefined' && !!window.indexedDB,
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unavailable',
@@ -109,23 +110,26 @@ async function collectStorageDiagnostics(): Promise<Record<string, unknown>> {
 }
 
 /**
- * Get browser-specific IndexedDB limitation message
+ * The user-facing message for storage that is really unavailable (not a transient
+ * hiccup). Private mode or blocked site data when the API is missing or the open
+ * failed with SecurityError / InvalidStateError; otherwise an unsupported browser.
+ *
+ * @param technicalMessage - The technical error message, used to spot the reason the
+ *   storage probe reported (e.g. "IndexedDB not supported (SecurityError)")
  */
-export function getIndexedDBErrorMessage(): string {
-  const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  const isPrivateMode = !isIndexedDBAvailable();
+export function getIndexedDBErrorMessage(technicalMessage = ''): string {
+  const isPrivateOrBlocked =
+    !isIndexedDBAvailable() || /securityerror|invalidstateerror/i.test(technicalMessage);
 
-  if (isPrivateMode) {
-    if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) {
-      return 'Storage is not available in Safari Private Mode. Please use regular browsing mode or a different browser.';
-    } else if (userAgent.includes('Firefox')) {
-      return 'Storage may be restricted in Firefox Private Mode. Please use regular browsing mode for full functionality.';
-    } else {
-      return 'Storage is not available in private/incognito mode. Please use regular browsing mode for full functionality.';
-    }
+  if (isPrivateOrBlocked) {
+    return i18n.t('storageErrors.privateMode', {
+      defaultValue: 'Storage is not available in private browsing. Open the app in a regular browser window.',
+    });
   }
 
-  return 'Your browser does not support the required storage features. Please use a modern browser like Chrome, Firefox, Safari, or Edge.';
+  return i18n.t('storageErrors.unsupportedBrowser', {
+    defaultValue: 'This browser does not support the storage the app needs. Open the app in Chrome, Safari, Firefox or Edge.',
+  });
 }
 
 let adapterPromise: Promise<StorageAdapter> | null = null;
@@ -652,28 +656,46 @@ function storageError(message: string, original: unknown): Error {
 function getUserFriendlyErrorMessage(technicalMessage: string): string {
   const lowerMessage = technicalMessage.toLowerCase();
 
-  if (lowerMessage.includes('quota') || lowerMessage.includes('storage full')) {
-    return 'Your browser\'s storage is full. Please clear some browser data (Settings → Privacy → Clear browsing data) and try again.';
+  // First: a transient open failure must never read as "not supported" or "blocked"
+  // (Sentry triage 2026-12). Reopening the app is what helps.
+  if (isTransientStorageError(new Error(technicalMessage))) {
+    return i18n.t('storageErrors.reopenApp', {
+      defaultValue: 'Storage could not be opened. Close the app and open it again.',
+    });
   }
 
-  if (lowerMessage.includes('blocked') || lowerMessage.includes('access denied')) {
-    return 'Storage access is blocked. Please check your browser settings or disable private/incognito mode.';
+  if (lowerMessage.includes('quota') || lowerMessage.includes('storage full')) {
+    return i18n.t('storageErrors.full', {
+      defaultValue: 'Device storage is full. Free up space or clear browser data, then try again.',
+    });
   }
 
   if (lowerMessage.includes('not supported') || lowerMessage.includes('indexeddb not available')) {
-    return getIndexedDBErrorMessage();
+    return getIndexedDBErrorMessage(technicalMessage);
+  }
+
+  if (lowerMessage.includes('blocked') || lowerMessage.includes('access denied')) {
+    return i18n.t('storageErrors.blocked', {
+      defaultValue: 'Storage access is blocked. Check the browser settings, or leave private browsing.',
+    });
   }
 
   if (lowerMessage.includes('timeout') || lowerMessage.includes('timed out')) {
-    return 'Storage operation took too long. Please refresh the page and try again.';
+    return i18n.t('storageErrors.slow', {
+      defaultValue: 'Storage took too long to respond. Close the app and open it again.',
+    });
   }
 
   if (lowerMessage.includes('corruption') || lowerMessage.includes('corrupted')) {
-    return 'Storage data appears corrupted. Please clear browser data and restart the application.';
+    return i18n.t('storageErrors.corrupted', {
+      defaultValue: 'Stored data appears damaged. Clear browser data and open the app again.',
+    });
   }
 
   // Default fallback message
-  return 'Storage is temporarily unavailable. Please refresh the page or try using a different browser.';
+  return i18n.t('storageErrors.unavailable', {
+    defaultValue: 'Storage is temporarily unavailable. Close the app and open it again.',
+  });
 }
 
 /**
@@ -824,7 +846,16 @@ export async function getStorageAdapter(): Promise<StorageAdapter> {
       // failures shouldn't each become a Sentry issue.
       const isFinalAdapterAttempt = adapterRetryCount >= MAX_RETRY_ATTEMPTS;
       const creationFailMsg = `Storage adapter creation failed (attempt ${adapterRetryCount}/${MAX_RETRY_ATTEMPTS}, ${errName}). Next retry in ${nextDelay}ms`;
-      if (isFinalAdapterAttempt) { logger.error(creationFailMsg, error); } else { logger.warn(creationFailMsg, error); }
+      if (isFinalAdapterAttempt) {
+        // The one Sentry error per incident, with the storage diagnostics attached
+        // (the lower layers only warn). Fire-and-forget: reporting must not delay
+        // the rejection the caller is waiting for.
+        collectStorageDiagnostics()
+          .then((storageDiagnostics) => logger.error(creationFailMsg, error, { storageDiagnostics }))
+          .catch(() => logger.error(creationFailMsg, error));
+      } else {
+        logger.warn(creationFailMsg, error);
+      }
 
       // Add Sentry breadcrumb with original error details before wrapping in user-friendly message
       try {

@@ -1,0 +1,6 @@
+# wrangler local state and secrets for local dev
+.wrangler/
+.dev.vars*
+# triage work dir and installed parser (CI installs from the lockfile)
+.triage-work/
+node_modules/

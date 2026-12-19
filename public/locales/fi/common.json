@@ -6272,5 +6272,15 @@
   "videoPlayer": {
     "title": "Video",
     "offline": "Video vaatii verkkoyhteyden."
+  },
+  "storageErrors": {
+    "reopenApp": "Tallennustilaa ei saatu auki. Sulje sovellus ja avaa se uudelleen.",
+    "privateMode": "Tallennustila ei ole käytössä yksityisessä selaustilassa. Avaa sovellus tavallisessa selainikkunassa.",
+    "unsupportedBrowser": "Selain ei tue sovelluksen tarvitsemaa tallennustilaa. Avaa sovellus Chromessa, Safarissa, Firefoxissa tai Edgessä.",
+    "full": "Laitteen tallennustila on täynnä. Vapauta tilaa tai tyhjennä selaimen tiedot ja yritä uudelleen.",
+    "blocked": "Tallennustilan käyttö on estetty. Tarkista selaimen asetukset tai poistu yksityisestä selaustilasta.",
+    "slow": "Tallennustila ei vastannut ajoissa. Sulje sovellus ja avaa se uudelleen.",
+    "corrupted": "Tallennetut tiedot näyttävät vioittuneen. Tyhjennä selaimen tiedot ja avaa sovellus uudelleen.",
+    "unavailable": "Tallennustila ei ole juuri nyt käytettävissä. Sulje sovellus ja avaa se uudelleen."
   }
 }

@@ -140,7 +140,9 @@ const eslintConfig = [
     files: [
       "scripts/**/*.js",
       "scripts/**/*.mjs",
-      "scripts/**/*.ts"
+      "scripts/**/*.ts",
+      ".github/**/*.mjs",                               // CI helper scripts (e.g. the nightly audit)
+      "infra/**/*.mjs"                                  // Ops scripts and Workers (e.g. the support inbox)
     ],
     rules: {
       "no-console": "off",                              // Scripts need console for output

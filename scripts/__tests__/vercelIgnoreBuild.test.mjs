@@ -49,6 +49,8 @@ describe('isAppPath', () => {
     'native/package.json',
     'native/android/app/build.gradle',
     'native/ios/App/App/AppDelegate.swift',
+    'infra/support-inbox/intake/src/worker.mjs',
+    'infra/support-inbox/triage/package.json',
     'jest.config.js',
     'jest.config.leaks.js',
     'eslint.config.mjs',

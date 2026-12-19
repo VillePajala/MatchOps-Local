@@ -34,6 +34,8 @@ import type { Player, Team, TeamPlayer, Season, Tournament, Personnel, SavedGame
 import type { WarmupPlan } from '@/types/warmupPlan';
 import { disableCloudMode, clearCloudAccountInfo, updateCloudAccountInfo } from '@/config/backendConfig';
 import logger from '@/utils/logger';
+import { isTransientStorageError, TRANSIENT_STORAGE_OPEN_MESSAGE } from '@/utils/storageFactory';
+import { collectStorageDiagnostics } from '@/utils/storage';
 import { AGE_GROUPS } from '@/config/gameOptions';
 import * as Sentry from '@sentry/nextjs';
 
@@ -2635,7 +2637,13 @@ export async function hydrateLocalFromCloud(
     return { success, counts, skipped, removed, errors };
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-    logger.error('[ReverseMigrationService] Hydration failed:', error);
+    if (isTransientStorageError(error)) {
+      // Local storage did not open in time (Android cold start / resume). Retried by
+      // hydrateLocalFromCloudWithRetry, which reports once if every attempt fails.
+      logger.warn('[ReverseMigrationService] Hydration failed: local storage temporarily unavailable', error);
+    } else {
+      logger.error('[ReverseMigrationService] Hydration failed:', error);
+    }
     errors.push(`Hydration failed: ${errorMsg}`);
     return { success: false, counts, skipped, errors };
   } finally {
@@ -2733,6 +2741,22 @@ export async function hydrateLocalFromCloudWithRetry(
     });
     await new Promise((resolve) => setTimeout(resolve, delay));
     result = await hydrateLocalFromCloud(userId, onProgress);
+  }
+
+  // Every attempt failed because local storage would not open: this is the one
+  // Sentry error for the incident (the attempts only warned), with diagnostics.
+  if (!result.success && result.errors.some((e) => e.includes(TRANSIENT_STORAGE_OPEN_MESSAGE))) {
+    let storageDiagnostics: Record<string, unknown> | undefined;
+    try {
+      storageDiagnostics = await collectStorageDiagnostics();
+    } catch {
+      // Diagnostics are optional
+    }
+    logger.error(
+      '[ReverseMigrationService] Hydration failed after retries: local storage unavailable',
+      new Error(result.errors.join('; ')),
+      { attempts: HYDRATION_RETRY_DELAYS_MS.length + 1, storageDiagnostics },
+    );
   }
 
   return result;
