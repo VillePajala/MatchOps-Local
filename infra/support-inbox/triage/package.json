@@ -1,0 +1,9 @@
+{
+  "name": "matchops-support-triage",
+  "private": true,
+  "description": "Support-mail triage scripts. Runs only in the private ops repo; see ../README.md.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/triage.test.mjs" },
+  "dependencies": { "postal-mime": "4.2.1" }
+}

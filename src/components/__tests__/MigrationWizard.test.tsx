@@ -461,6 +461,29 @@ describe('MigrationWizard', () => {
     expect(screen.getByText('Migrating Playing-time plans...')).toBeInTheDocument();
   });
 
+  it('shows the percent rounded and the service messages translated (r33 T12/T14)', async () => {
+    let report: ((p: { stage: string; progress: number; message?: string }) => void) | undefined;
+    (migrateLocalToCloud as jest.Mock).mockImplementation((onProgress) => {
+      report = onProgress;
+      return new Promise(() => undefined);
+    });
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onDiscard={mockOnDiscard} />);
+    await waitForDataLoaded();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sync to Cloud' }));
+    });
+    await act(async () => {
+      report!({ stage: 'uploading', progress: 8.75, message: 'Uploading to cloud...' });
+    });
+    // Rounded and in the app's number format (en here: "9%"; fi gives "9 %").
+    expect(screen.getByTestId('migration-percent').textContent?.replace(/\s/g, ' ')).toMatch(/^9\s?%$/);
+    await act(async () => {
+      report!({ stage: 'complete', progress: 100, message: 'Migration complete! Your data is now synced to the cloud.' });
+    });
+    // The wizard's own (translated) words, never the service's English line as such.
+    expect(screen.getByText('Migration complete! Your data is now synced to the cloud.')).toBeInTheDocument();
+  });
+
   // ============================================================================
   // Error Message Sanitization Tests
   // ============================================================================

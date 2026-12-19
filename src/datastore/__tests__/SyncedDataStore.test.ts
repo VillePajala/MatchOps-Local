@@ -425,6 +425,31 @@ describe('SyncedDataStore', () => {
       await localStore.deleteTrainingSession('ts_ok');
       await localStore.deleteTrainingSession('ts_fail');
     });
+
+    /** 086: a restore in cloud mode must carry the Aktiivinen aika measurements too. @critical */
+    it('bulk-pushes active-time measurements and queues the ones that fail', async () => {
+      const localStore = (store as unknown as { localStore: LocalDataStore }).localStore;
+      const m = (id: string) => ({
+        id, source: 'clock' as const, startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000, pauses: [],
+        createdAt: '2026-12-17T16:00:00.000Z', updatedAt: '2026-12-17T16:00:00.000Z',
+      });
+      await localStore.saveActiveTimeRecord(m('a_ok'));
+      await localStore.saveActiveTimeRecord(m('a_fail'));
+      const saveActiveTimeRecord = jest.fn(async (r: { id: string }) => {
+        if (r.id === 'a_fail') throw new Error('rejected by server');
+        return r;
+      });
+      store.setRemoteStore(cloudStore({ saveActiveTimeRecord }));
+
+      const summary = await store.pushAllToCloud();
+
+      expect(summary.activeTimeRecords).toBe(1);
+      expect(summary.failures.activeTimeRecords).toEqual(['a_fail']);
+      const ops = await (store as unknown as { syncQueue: SyncQueue }).syncQueue.getAllOperations();
+      expect(ops.map((o) => [o.entityType, o.entityId])).toEqual([['activeTimeRecord', 'a_fail']]);
+      await localStore.deleteActiveTimeRecord('a_ok');
+      await localStore.deleteActiveTimeRecord('a_fail');
+    });
   });
 
   /**
@@ -782,16 +807,38 @@ describe('SyncedDataStore', () => {
       );
     });
 
-    /** Attendance is personal data: "delete all data" removes it locally too. @critical */
-    it('clearAllUserData removes the local sessions and their attendance', async () => {
+    /** 086: a measurement is saved locally at once and queued whole; a delete queues a delete. @critical */
+    it('saveActiveTimeRecord / deleteActiveTimeRecord are local-first and queued', async () => {
+      const saved = await store.saveActiveTimeRecord({
+        id: 'active_q', source: 'clock', startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000,
+        pauses: [{ from: 1_766_000_100_000, to: 1_766_000_200_000 }], createdAt: '', updatedAt: '',
+      } as never);
+      await expect(store.getActiveTimeRecords()).resolves.toEqual([saved]);
+      expect(queueEnqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'activeTimeRecord', entityId: 'active_q', operation: 'update', data: saved })
+      );
+      await expect(store.deleteActiveTimeRecord('active_q')).resolves.toBe(true);
+      expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityType: 'activeTimeRecord', entityId: 'active_q', operation: 'delete' })
+      );
+      queueEnqueueSpy.mockClear();
+      await expect(store.deleteActiveTimeRecord('active_q')).resolves.toBe(false);
+      expect(queueEnqueueSpy).not.toHaveBeenCalled();
+    });
+
+    /** Attendance is personal data: "delete all data" removes it locally too, with the drill library. @critical */
+    it('clearAllUserData removes the local drills, sessions and their attendance', async () => {
       resetSyncEngine();
       const userStore = new SyncedDataStore('training-clear-user');
       await userStore.initialize();
       try {
+        await userStore.saveDrill(TestFixtures.training.drill());
         await userStore.saveTrainingSession(TestFixtures.training.session());
+        await expect(userStore.getDrills()).resolves.toHaveLength(1);
         await expect(userStore.getTrainingSessions()).resolves.toHaveLength(1);
         // The cloud half may fail in this harness; the local half always runs.
         await userStore.clearAllUserData().catch(() => {});
+        await expect(userStore.getDrills()).resolves.toEqual([]);
         await expect(userStore.getTrainingSessions()).resolves.toEqual([]);
       } finally {
         await userStore.close();

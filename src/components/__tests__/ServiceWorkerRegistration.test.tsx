@@ -6,6 +6,8 @@ import ServiceWorkerRegistration, {
   UPDATE_CHECK_TIMEOUT_MS,
   CHECK_RETRY_DELAYS_MS,
   LATER_REARM_MS,
+  MANUAL_INSTALL_WAIT_MS,
+  checkForUpdateNow,
   dialogOpen,
   isSafeToApplyUpdate,
   updateBlockers,
@@ -698,6 +700,135 @@ describe('ServiceWorkerRegistration', () => {
       dialog.remove();
       await advance(PENDING_CHECK_MS);
       expect(prompt()).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * T19 (r35 rule 30): Settings' "Tarkista päivitykset" gets one outcome from the
+   * same check and the same classification as the Home card. One test per row of
+   * the outcome table.
+   */
+  describe('checkForUpdateNow (the manual check)', () => {
+    /** Runs the check while fake timers advance; resolves with its outcome. */
+    const runCheck = async (advanceMs = 0) => {
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      if (advanceMs) await advance(advanceMs);
+      await act(async () => {
+        await done;
+      });
+      return outcome;
+    };
+
+    it('no service worker in the browser: unsupported', async () => {
+      delete (navigator as unknown as { serviceWorker?: unknown }).serviceWorker;
+      expect('serviceWorker' in navigator).toBe(false);
+      expect(await runCheck()).toBe('unsupported');
+    });
+
+    it('no registration: no-registration', async () => {
+      (navigator.serviceWorker.getRegistration as jest.Mock).mockResolvedValue(undefined);
+      expect(await runCheck()).toBe('no-registration');
+    });
+
+    it('update() throws (offline, login wall): check-failed', async () => {
+      registration.update.mockRejectedValue(new Error('offline'));
+      expect(await runCheck()).toBe('check-failed');
+    });
+
+    it('nothing installing or waiting (also an identical sw.js): up-to-date', async () => {
+      expect(await runCheck()).toBe('up-to-date');
+      expect(registration.update).toHaveBeenCalledTimes(1);
+    });
+
+    /** @critical - the owner's case: "installing" was called downloaded without waiting */
+    it('an installing worker that installs with a visible release: update-ready', async () => {
+      const worker = makeWorker('new', 'installing');
+      registration.update.mockImplementation(async () => {
+        registration.installing = worker;
+      });
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      expect(outcome).toBeUndefined(); // waits, does not guess
+      registration.installing = null;
+      registration.waiting = worker;
+      act(() => worker.setState('installed'));
+      await act(async () => {
+        await done;
+      });
+      expect(outcome).toBe('update-ready');
+    });
+
+    it('a visible update already waiting from before: update-ready', async () => {
+      registration.waiting = makeWorker('old-download');
+      expect(await runCheck()).toBe('update-ready');
+    });
+
+    it('only internal releases are newer: internal-update (no Home card)', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          releases: [
+            { seq: 11, internal: true, notes: { fi: ['Sisäinen.'], en: ['Internal.'] } },
+            { seq: 10, notes: { fi: ['Jo käytössä.'], en: ['Running.'] } },
+          ],
+        }),
+      });
+      registration.waiting = makeWorker('internal');
+      expect(await runCheck()).toBe('internal-update');
+    });
+
+    it('the new version already took over (another tab): update-ready', async () => {
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      act(() => controllerChange?.());
+      await settle();
+      expect(await runCheck()).toBe('update-ready');
+    });
+
+    /** Q6: a newer version exists but did not install - never "up to date". */
+    it('the install ends redundant: install-failed', async () => {
+      const worker = makeWorker('broken', 'installing');
+      registration.update.mockImplementation(async () => {
+        registration.installing = worker;
+      });
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      registration.installing = null;
+      act(() => worker.setState('redundant'));
+      await act(async () => {
+        await done;
+      });
+      expect(outcome).toBe('install-failed');
+    });
+
+    it('still installing after 30 s: still-installing', async () => {
+      expect(MANUAL_INSTALL_WAIT_MS).toBe(30_000);
+      const worker = makeWorker('slow', 'installing');
+      registration.update.mockImplementation(async () => {
+        registration.installing = worker;
+      });
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      await advance(MANUAL_INSTALL_WAIT_MS - 1);
+      expect(outcome).toBeUndefined();
+      await advance(1);
+      await act(async () => {
+        await done;
+      });
+      expect(outcome).toBe('still-installing');
     });
   });
 

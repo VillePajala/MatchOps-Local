@@ -31,6 +31,9 @@ const NOT_APP = [
   // Capacitor native shells: own package.json, built by a manual workflow,
   // load the deployed web app from a URL - never part of the web build.
   /^native\//,
+  // Ops infrastructure (e.g. the support-inbox Worker + triage): deployed to
+  // Cloudflare / a private repo by hand, never part of the web build.
+  /^infra\//,
   /^eslint\//,
   /^scripts\/promo-video\//,
   /^scripts\/__tests__\//,

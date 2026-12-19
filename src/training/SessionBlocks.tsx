@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HyphenatedText } from '@/components/HyphenatedText';
 import {
@@ -28,7 +28,8 @@ import {
   secondaryButtonStyle,
   textareaStyle,
 } from '@/styles/modalStyles';
-import { DrillDiagramThumb, type ThumbKind } from './DrillDiagramBoard';
+import type { ThumbKind } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import {
   addPartDrill,
   groupSizeRange,
@@ -121,6 +122,7 @@ export function Stepper({
   max = TRAINING_LIMITS.MINUTES_MAX,
   testId,
   compact = false,
+  warn = false,
 }: {
   value: number;
   onChange: (n: number) => void;
@@ -131,6 +133,8 @@ export function Stepper({
   testId?: string;
   /** r5 timeline rows: a narrower well (44 px tall targets, 34 px wide) so the name keeps its room. */
   compact?: boolean;
+  /** r35 rule 10: a stored value under the floor (0 min) shows in amber. */
+  warn?: boolean;
 }) {
   const { t } = useTranslation();
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
@@ -155,7 +159,7 @@ export function Stepper({
           if (next !== undefined) onChange(clamp(next));
         }}
         aria-label={label}
-        className={`${compact ? 'h-9 w-8 font-display text-[18px] font-bold' : 'h-10 w-11 text-[17px] font-semibold'} bg-transparent text-center tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
+        className={`${compact ? 'h-9 w-8 font-display text-[18px] font-bold' : 'h-10 w-11 text-[17px] font-semibold'} bg-transparent text-center tabular-nums ${warn ? 'text-action' : 'text-ink'} focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
         data-testid={testId}
       />
       <button
@@ -175,9 +179,7 @@ export function Stepper({
 function Thumb({ diagram, size = 'w-[84px]', kind }: { diagram: DrillDiagram | null | undefined; size?: string; kind?: ThumbKind }) {
   return (
     // A picture only: its text labels are not read out with the row (U18).
-    <div className={`drill-pic ${size} flex-shrink-0 overflow-hidden`} aria-hidden="true">
-      <DrillDiagramThumb diagram={diagram} fallbackWidth={84} square kind={kind} />
-    </div>
+    <DrillPicture diagram={diagram} shape="square" fallbackWidth={84} kind={kind} className={size} />
   );
 }
 
@@ -229,12 +231,35 @@ export interface BlockCardProps {
    * harjoite is removed from its editor's "Poista treenistä"). Undo is in the practice's toast.
    */
   removing?: boolean;
+  /** The row's number in its rasti section ("Rasti 2"), when it is a rasti (owner 2026-12-18). */
+  rastiNumber?: number;
   /**
-   * The practice's delete mode (r28 O7, owner option A): a red minus on the row's picture removes the
-   * row at once (Undo in the toast); the minutes, the handle and the bin keep their room but are not
-   * shown, and a tap on the row opens nothing.
+   * The selection mode (T28 "D": one mode for Poista and Rasteiksi, started by a long press or
+   * "Valitse"): the row's tick circle and a tap that toggles it, or 'none' for a row that cannot be
+   * picked (a groups part). The minutes, the handle and the bin keep their room but are hidden, so
+   * the rows do not jump.
    */
-  deleteMode?: boolean;
+  select?: { picked: boolean; onToggle: () => void } | 'none';
+}
+
+/** The tick circle of the selection mode (T28 "D": 22 px; the whole row is the target). */
+function PickCircle({ picked }: { picked: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid h-[22px] w-[22px] flex-shrink-0 place-items-center self-center rounded-full border-2 ${
+        picked ? 'border-action bg-action text-on-action' : 'border-ink-3'
+      }`}
+      data-testid="rasti-pick-circle"
+      data-picked={picked ? 'true' : undefined}
+    >
+      {picked && (
+        <svg viewBox="0 0 12 12" className="h-3 w-3">
+          <path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
 }
 
 /** The title a unit shows in headings and button labels. */
@@ -343,26 +368,6 @@ function RemoveButton({ block, onRemove }: { block: TrainingBlock; onRemove: () 
   );
 }
 
-/** The delete mode's red minus, on the row's picture (r28 O7): 44 px to press, a 26 px disc to see. */
-function DeleteModeButton({ block, onRemove }: { block: TrainingBlock; onRemove: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onRemove}
-      aria-label={t('training.session.removeFromPracticeNamed', 'Remove {{name}} from the practice', { name: blockName(t, block) })}
-      className="absolute -left-2.5 -top-2.5 z-[1] grid h-11 w-11 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-      data-testid="block-delete"
-    >
-      <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-loss text-white shadow-[0_0_0_2px_var(--color-carbon,#0b1220),0_2px_6px_rgb(0_0_0/0.5)]" aria-hidden="true">
-        <svg viewBox="0 0 12 12" className="h-3 w-3">
-          <path d="M2.5 6h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      </span>
-    </button>
-  );
-}
-
 /** A drop: the mark of a break (r5: blue = break). */
 export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
   return (
@@ -373,27 +378,38 @@ export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
 }
 
 /**
- * One harjoite or break of the practice as a compact timeline row (r5, owner
- * 2026-12-11): the diagram thumbnail, "17:30 · Lämmittely", the name (two lines
- * at most), a - / 15 / + minutes stepper and the ⋮⋮ handle. A tap on the row
- * opens the drill. A break is blue (a drop, a blue left accent). A row with no
- * drill ("Ei harjoitetta") has a dashed amber border and offers "Luo harjoite
- * (AI)" (with the AI) and "Kirjastosta".
+ * One harjoite or break of the practice as a timeline row (r5, owner 2026-12-11; T28 "D" layout,
+ * owner 2026-12-19): a big picture filling the left side, "17:30 · Lämmittely" (wraps, never cut),
+ * the name with two lines always reserved (four at most), the minutes stepper under the name at
+ * every text size, and the ⠿ handle. A tap on the row opens the drill; a long press starts the
+ * selection (SessionEditor). A break is blue (a drop, a blue left accent). A row with no drill
+ * ("Ei harjoitetta") has a dashed amber border and offers "Luo harjoite (AI)" (with the AI) and
+ * "Kirjastosta".
+ *
+ * The tap target is one button laid over the row (`data-press-area`): the picture and the text are
+ * drawn above it without taking touches, and only the stepper, the bin and the handle take their own.
+ * So the whole picture-and-name area opens (or toggles) the row and the controls never do.
  */
 function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const { t } = useTranslation();
-  const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint, deleteMode } = props;
-  const deleteButton = deleteMode ? <DeleteModeButton block={block} onRemove={onRemove} /> : null;
-  // In the delete mode the minutes, the handle and the bin keep their room (the row does not change
-  // width) but are hidden from sight, touch and assistive tech.
-  const hiddenInDelete = deleteMode ? 'invisible' : '';
+  const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint, select } = props;
+  const uid = useId();
+  const captionId = `${uid}-caption`;
+  const nameId = `${uid}-name`;
+  const editId = `${uid}-edit`;
+  // In the selection the minutes and the bin keep their room (the rows do not jump) but are hidden
+  // from sight, touch and assistive tech; the handle leaves and its room goes to the name.
+  const controlsHidden = !!select;
+  const hidden = controlsHidden ? 'invisible' : '';
   const name = blockName(t, block);
   const isBreak = block.phase === 'break';
   const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
   // A row with no drill: "18:50 · 5 min jäljellä" over "Ei harjoitetta" (or the name read from a photo).
-  const caption = [startClock, noDrill ? t('training.session.noDrillMinutes', '{{n}} min to fill', { n: block.minutes }) : isBreak ? undefined : kind]
+  const caption = [props.rastiNumber ? t('training.rasti.rastiN', 'Station {{n}}', { n: props.rastiNumber }) : startClock, noDrill ? t('training.session.noDrillMinutes', '{{n}} min to fill', { n: block.minutes }) : isBreak ? undefined : kind]
     .filter(Boolean)
-    .join(' · ');
+    // The dot stays with the word after it (a no-break space): at large text the line wraps as
+    // "17:30" / "· Lämmittely", never "17:30 ·" / "Lämmittely" (verifier S3).
+    .join(' ·\u00a0');
   const shownName = noDrill && !block.title?.trim() ? t('training.aiFunnel.noDrill', 'No drill') : name;
   const libraryButton = noDrill && onPickDrill && (
     <button type="button" className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`} onClick={onPickDrill} data-testid="block-pick-drill">
@@ -401,83 +417,113 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
       {t('training.session.fromLibrary', 'From the library')}
     </button>
   );
-  const body = (
-    <>
-      {isBreak ? (
-        <span className="relative flex h-12 w-16 flex-shrink-0 items-center justify-center text-sky-300">
-          <DropIcon />
-          {deleteButton}
-        </span>
-      ) : noDrill ? (
-        deleteButton && <span className="relative h-6 w-6 flex-shrink-0">{deleteButton}</span>
-      ) : (
-        // No picture: the navy no-picture tile with the part's glyph (the name is beside it).
-        <span className="relative flex-shrink-0">
-          <Thumb diagram={block.diagram} size="w-16" kind={block.phase} />
-          {deleteButton}
-        </span>
-      )}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {caption && (
-          <span className={`truncate text-[13px] font-semibold tabular-nums ${isBreak ? 'text-sky-300' : 'text-ink-3'}`} data-testid="block-kind">
-            {caption}
-          </span>
-        )}
-        {/* A long word breaks with a hyphen at a syllable (HyphenatedText for Finnish,
-            `hyphens-auto` + <html lang> for English, r23); `break-words` only as the
-            last resort. */}
-        <span
-          className={`line-clamp-2 hyphens-auto break-words text-[17px] font-semibold leading-[1.2] ${
-            isBreak ? 'text-sky-300' : noDrill ? 'text-action' : block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'
-          }`}
-          data-testid="block-name"
-        >
-          <HyphenatedText text={shownName} />
-        </span>
+  // r35 rule 8: a rasti has no stepper of its own (the set header sets them all).
+  const hasStepper = !props.rastiNumber;
+  const labelledBy = [caption ? captionId : null, nameId].filter(Boolean).join(' ');
+  const overlayClass =
+    'absolute inset-0 rounded-[12px] [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  const pickable = select && select !== 'none' ? select : null;
+  const overlay = pickable ? (
+    <button
+      type="button"
+      onClick={pickable.onToggle}
+      aria-pressed={pickable.picked}
+      aria-labelledby={labelledBy}
+      className={overlayClass}
+      data-testid="rasti-pick"
+      data-press-area=""
+    />
+  ) : select === 'none' ? null : onOpen ? (
+    <button type="button" onClick={onOpen} aria-labelledby={`${labelledBy} ${editId}`} className={overlayClass} data-testid="block-edit" data-press-area="">
+      <span id={editId} className="sr-only">
+        {noDrill ? t('training.aiFunnel.editByHand', 'Edit by hand') : t('training.session.editDrill', 'Edit')}
       </span>
-    </>
+    </button>
+  ) : (
+    // A break opens nothing on a tap; a long press on it still starts the selection.
+    <span aria-hidden="true" className="absolute inset-0" data-press-area="" />
   );
   return (
     <li
-      className={`relative flex flex-col gap-2 font-ui ${
+      className={`@container relative flex flex-col gap-2 font-ui [--pic:max(84px,min(30cqw,6.5rem))] ${
         noDrill
           ? 'mx-3 my-3 rounded-[16px] border border-dashed border-action/60 py-2.5 pl-3.5 pr-1.5'
-          : `py-2.5 pl-3 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden ${isBreak ? 'bg-sky-400/[0.07]' : ''}`
+          : `py-2.5 pl-3 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden ${isBreak ? 'bg-sky-400/[0.07]' : props.rastiNumber ? 'bg-action/[0.06]' : ''}`
       }`}
       data-testid="session-block"
       data-block-type={block.type}
+      data-block-id={block.id}
       data-phase={block.phase}
       data-no-drill={noDrill ? '' : undefined}
       data-reorder-item=""
     >
       {isBreak && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-sky-400" />}
-      <div className="flex items-center gap-2">
-        {onOpen && !deleteMode ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="-my-1 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[12px] py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="block-edit"
-          >
-            {body}
-            <span className="sr-only">{noDrill ? t('training.aiFunnel.editByHand', 'Edit by hand') : t('training.session.editDrill', 'Edit')}</span>
-          </button>
-        ) : (
-          <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">{body}</div>
-        )}
-        <div className={`contents ${hiddenInDelete}`} aria-hidden={deleteMode || undefined} inert={deleteMode || undefined} data-testid="block-controls">
-          {removing && <RemoveButton block={block} onRemove={onRemove} />}
-          <Stepper
-            value={block.minutes}
-            onChange={(n) => onChange({ ...block, minutes: n })}
-            label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
-            testId="block-minutes"
-            compact
-          />
-          {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
-              full height (the gap before it and the row's edge), so it is easy to hit. */}
-          <ReorderControls {...props} size="h-12 w-8" hitArea />
+      {!!props.rastiNumber && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />}
+      {/* No text selection or Android press menu on a row: a long press selects the row instead. */}
+      <div className="relative flex select-none items-stretch gap-1 [-webkit-touch-callout:none]">
+        {overlay}
+        <div className="pointer-events-none relative flex min-h-14 min-w-0 flex-1 items-start gap-3">
+          {pickable && <PickCircle picked={pickable.picked} />}
+          {isBreak ? (
+            <span className="flex w-[var(--pic)] flex-shrink-0 items-center justify-center self-stretch text-sky-300">
+              <DropIcon className="h-7 w-7" />
+            </span>
+          ) : noDrill ? null : (
+            // No picture: the navy no-picture tile with the part's glyph (the name is beside it).
+            <Thumb diagram={block.diagram} size="w-[var(--pic)]" kind={block.phase} />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch">
+            {caption && (
+              <span id={captionId} className={`break-words text-[13px] font-semibold tabular-nums ${isBreak ? 'text-sky-300' : 'text-ink-3'}`} data-testid="block-kind">
+                {caption}
+              </span>
+            )}
+            {/* Two lines always reserved, four at most (large text, narrow screen, the selection). A long word breaks with a hyphen
+                at a syllable (HyphenatedText for Finnish, `hyphens-auto` + <html lang> for English,
+                r23); `break-words` only as the last resort. */}
+            <span
+              id={nameId}
+              className={`line-clamp-4 min-h-[2.4em] hyphens-auto break-words text-[17px] font-semibold leading-[1.2] ${
+                isBreak ? 'text-sky-300' : noDrill ? 'text-action' : block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'
+              }`}
+              data-testid="block-name"
+            >
+              <HyphenatedText text={shownName} />
+            </span>
+            {(hasStepper || removing) && (
+              <span
+                className={`pointer-events-auto mt-auto flex items-center justify-between gap-2 pt-1 ${hidden}`}
+                aria-hidden={controlsHidden || undefined}
+                inert={controlsHidden || undefined}
+                data-testid="block-controls"
+              >
+                {/* Rule 10: the floor is 1 minute; a stored 0 shows in amber until it is changed. */}
+                {hasStepper ? (
+                  <Stepper
+                    value={block.minutes}
+                    onChange={(n) => onChange({ ...block, minutes: n })}
+                    label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
+                    testId="block-minutes"
+                    min={1}
+                    warn={block.minutes < 1}
+                    compact
+                  />
+                ) : (
+                  <span />
+                )}
+                {removing && <RemoveButton block={block} onRemove={onRemove} />}
+              </span>
+            )}
+          </span>
         </div>
+        {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
+            full height (the gap before it and the row's edge), so it is easy to hit. In the selection it
+            leaves, and its room goes to the name (the tick circle took as much on the left). */}
+        {!controlsHidden && (
+          <div className="relative flex items-center" data-testid="block-handle">
+            <ReorderControls {...props} size="h-12 w-8" hitArea />
+          </div>
+        )}
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}
@@ -504,8 +550,13 @@ function GroupsCard(props: BlockCardProps & { block: GroupsBlock }) {
         <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3" data-testid="block-kind">
           {[startClock, t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })].filter(Boolean).join(' · ')}
         </h4>
-        <ReorderControls {...props} />
-        <RemoveButton block={block} onRemove={onRemove} />
+        {/* r35: the rasti selection mode hides a groups part's controls (it cannot be a rasti). */}
+        {!props.select && (
+          <>
+            <ReorderControls {...props} />
+            <RemoveButton block={block} onRemove={onRemove} />
+          </>
+        )}
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       <GroupsBody {...props} block={block} />

@@ -17,6 +17,7 @@ import {
   PLAYTIME_PLAN_LINKS_KEY,
   TRAINING_DRILLS_KEY,
   TRAINING_SESSIONS_KEY,
+  ACTIVE_TIME_RECORDS_KEY,
 } from "@/config/storageKeys";
 import { DEFAULT_GAME_ID } from "@/config/constants";
 import { TestFixtures } from "../../tests/fixtures";
@@ -266,6 +267,9 @@ function createMockDataStore(): DataStore {
     getTrainingSessions: jest.fn().mockResolvedValue([]),
     saveTrainingSession: jest.fn(async (t: never) => t),
     deleteTrainingSession: jest.fn().mockResolvedValue(true),
+    getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+    saveActiveTimeRecord: jest.fn(async (r: never) => r),
+    deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
   };
 }
 
@@ -813,6 +817,36 @@ describe("importFullBackup", () => {
       );      // r28 O4: the restore summary counts what was written - the dropped entries are not counted.
       expect(result?.statistics.drillsImported).toBe(2);
       expect(result?.statistics.trainingSessionsImported).toBe(1);
+    });
+
+    /**
+     * 086: Aktiivinen aika measurements come back from a schema 3 backup; a broken one
+     * is skipped and not counted.
+     * @critical
+     */
+    it("restores the active-time measurements (schema 3)", async () => {
+      const m = {
+        id: "active_1", source: "clock", startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000,
+        pauses: [{ from: 1_766_000_100_000, to: 1_766_000_200_000 }], plannedMinutes: 60,
+        createdAt: "2026-12-17T16:00:00.000Z", updatedAt: "2026-12-17T17:00:00.000Z",
+      };
+      const backupData = {
+        meta: { schema: 3, exportedAt: new Date().toISOString() },
+        localStorage: {
+          [SAVED_GAMES_KEY]: {},
+          [ACTIVE_TIME_RECORDS_KEY]: [m, { id: "broken", startedAt: "x" }],
+        },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      expect(mockDataStore.saveActiveTimeRecord).toHaveBeenCalledTimes(1);
+      expect(mockDataStore.saveActiveTimeRecord).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "active_1", startedAt: m.startedAt, pauses: m.pauses, plannedMinutes: 60 }),
+      );
+      expect(result?.statistics.activeTimeRecordsImported).toBe(1);
     });
 
     /**
@@ -1757,10 +1791,29 @@ describe("generateFullBackupJson - planner stores", () => {
     expect(json.localStorage[TRAINING_SESSIONS_KEY]).toEqual(sessions);
   });
 
+  /**
+   * 086: measurements ride in the backup as schema 3; a file without any stays schema 2
+   * so an app from before 086 still restores it.
+   * @critical
+   */
+  it("includes the active-time measurements as schema 3, and stays schema 2 without them", async () => {
+    const m = {
+      id: "active_1", source: "clock" as const, startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000,
+      pauses: [], createdAt: "2026-12-17T16:00:00.000Z", updatedAt: "2026-12-17T17:00:00.000Z",
+    };
+    expect(JSON.parse(await generateFullBackupJson()).meta.schema).toBe(2);
+
+    (mockDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([m]);
+    const json = JSON.parse(await generateFullBackupJson());
+    expect(json.meta.schema).toBe(3);
+    expect(json.localStorage[ACTIVE_TIME_RECORDS_KEY]).toEqual([m]);
+  });
+
   it("exports no training data as null", async () => {
     const json = JSON.parse(await generateFullBackupJson());
     expect(json.localStorage[TRAINING_DRILLS_KEY]).toBeNull();
     expect(json.localStorage[TRAINING_SESSIONS_KEY]).toBeNull();
+    expect(json.localStorage[ACTIVE_TIME_RECORDS_KEY]).toBeNull();
   });
 
   it("fails a device backup whose training data cannot be read (never silently without it)", async () => {

@@ -6,12 +6,13 @@ import { HiCheck, HiXMark } from 'react-icons/hi2';
 import { errorBoxStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
-import { isDiagramEmpty } from './diagram';
+import DrillPicture from './DrillPicture';
 import { IdeaDictation } from './DrillSketchSheet';
 import { BREAK_BLUE, BreakDropIcon, RunShell, runItem } from './PracticeRun';
 import { clockOf, isBreakBlock, runSummary, type RunFinish } from './practiceRun';
 import { TRAINING_LIMITS, TRAINING_RUN_RATINGS, type TrainingRunRating, type TrainingSession } from './types';
+import { ActiveTimeCard } from './ActiveTimeViews';
+import type { ActiveTimeRecord } from './activeTime';
 
 /**
  * The end of a practice (r5, owner-approved design 2026-12-11): a green
@@ -107,18 +108,12 @@ export function RunStrip({ t, session, done }: { t: T; session: TrainingSession;
           <li key={b.id} className={`flex flex-shrink-0 flex-col gap-1 pt-2 pr-2 ${brk ? 'w-[44px]' : 'w-[72px]'}`} data-testid="summary-strip-item" data-done={isDone ? 'true' : undefined}>
             <span className="relative block h-[48px]">
               {brk ? (
-                <span className="flex h-full w-full items-center justify-center rounded-[10px] border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
+                <span className="drill-pic flex h-full w-full items-center justify-center border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
                   <BreakDropIcon className="h-5 w-5" />
                 </span>
               ) : (
-                <span className="relative block h-full overflow-hidden rounded-[10px]">
-                  {!isDiagramEmpty(item?.diagram) ? (
-                    <DrillDiagramThumb diagram={item?.diagram} fallbackWidth={72} />
-                  ) : (
-                    // No picture: the no-picture tile with the name (the strip has no names beside it).
-                    <NoDiagramThumb label={name} kind={b.phase} width={64} />
-                  )}
-                </span>
+                // No picture: the no-picture tile with the name (the strip has no names beside it).
+                <DrillPicture diagram={item?.diagram} label={name} kind={b.phase} fallbackWidth={64} className="h-full w-full" phaseBadge={false} />
               )}
               {isDone && !brk && (
                 <span className="absolute -right-2 -top-2 rounded-full ring-2 ring-carbon">
@@ -144,11 +139,15 @@ export interface PracticeSummaryProps {
   /** Ohita / Tallenna: the practice is held. Resolves false when the save failed. */
   onSave: (result: { note?: string; rating?: TrainingRunRating }) => Promise<boolean>;
   covered?: boolean;
+  /** The run's Aktiivinen aika measurement (owner 2026-12-18). */
+  activeRecord?: ActiveTimeRecord | null;
+  /** "Muokkaa mittausta" on the measurement's card (the Practice Card opens the editor). */
+  onEditActive?: () => void;
 }
 
 const RATING_DOT: Record<TrainingRunRating, string> = { rough: 'bg-loss', ok: 'bg-action', good: 'bg-win' };
 
-export default function PracticeSummary({ session, run, here, onSave, covered }: PracticeSummaryProps) {
+export default function PracticeSummary({ session, run, here, onSave, covered, activeRecord, onEditActive }: PracticeSummaryProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
   const [note, setNote] = useState('');
@@ -224,12 +223,13 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
 
         <RunTiles t={t} session={session} run={run} here={here} />
         <RunStrip t={t} session={session} done={run.done} />
+        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} onEdit={onEditActive} />}
 
         <section className="flex flex-col gap-1 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="summary-next-title" data-testid="summary-next">
           <h3 id="summary-next-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
-            {t('training.summary.nextTitle', 'What next?')}
+            {t('training.summary.nextTitle', 'What next time?')}
           </h3>
-          <p className="text-[15px] text-ink-2">{t('training.summary.nextHint', 'Shows when you plan the next practice.')}</p>
+          <p className="text-[15px] text-ink-2">{t('training.summary.nextHint', 'The comment shows next time you plan a practice.')}</p>
           <div className="relative mt-2 rounded-[16px] border border-white/10 bg-carbon/70">
             <textarea
               rows={3}
@@ -259,8 +259,8 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
 
         <section className="flex flex-col gap-2.5" aria-labelledby="summary-rating-title" data-testid="summary-rating">
           <h3 id="summary-rating-title" className="flex items-baseline gap-2.5">
-            <span className="font-display text-[22px] font-extrabold text-ink">{t('training.summary.ratingTitle', 'How did it go?')}</span>
-            <span className="text-[15px] font-medium text-ink-3">{t('training.summary.optional', 'optional')}</span>
+            <span className="font-display text-[22px] font-extrabold text-ink">{t('training.summary.ratingTitle', 'How did the practice go?')}</span>
+            <span className="text-[15px] font-medium text-ink-3">({t('training.summary.optional', 'optional')})</span>
           </h3>
           <div className="flex gap-2">
             {TRAINING_RUN_RATINGS.map((r) => {

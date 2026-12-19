@@ -67,4 +67,25 @@ describe('BackupRestoreResultsModal', () => {
     expect(screen.getByTestId('restore-stat-drills')).toHaveTextContent('0Drills');
     expect(screen.getByTestId('restore-stat-sessions')).toHaveTextContent('0Practices');
   });
+
+  /** r33 T17 (owner 2026-12-18): the active-time count is one short line, "Active time: N measurements". */
+  it('active time: one line with the count, singular and plural, in both languages', async () => {
+    const { unmount } = renderModal(result({ activeTimeRecordsImported: 4 }));
+    expect(screen.getByText('Active time: 4 measurements')).toBeInTheDocument();
+    unmount();
+    const one = renderModal(result({ activeTimeRecordsImported: 1 }));
+    expect(screen.getByText('Active time: 1 measurement')).toBeInTheDocument();
+    one.unmount();
+    await i18n.changeLanguage('fi');
+    const fi = renderModal(result({ activeTimeRecordsImported: 4 }));
+    expect(screen.getByText('Aktiivinen aika: 4 mittausta')).toBeInTheDocument();
+    fi.unmount();
+    renderModal(result({ activeTimeRecordsImported: 1 }));
+    expect(screen.getByText('Aktiivinen aika: 1 mittaus')).toBeInTheDocument();
+  });
+
+  it('no measurements: no active-time line', () => {
+    renderModal(result());
+    expect(screen.queryByText(/Active time/)).not.toBeInTheDocument();
+  });
 });

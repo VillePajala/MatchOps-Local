@@ -2,11 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineInformationCircle, HiOutlineScale } from 'react-icons/hi2';
+import { HiOutlineInformationCircle, HiOutlineScale, HiXMark } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import {
   ModalStickyPrimary,
   Z_LAYER,
@@ -17,6 +17,7 @@ import {
   iconButtonEditStyle,
   inputBaseStyle,
   labelStyle,
+  linkStyle,
   sectionLabelStyle,
   subtextStyle,
 } from '@/styles/modalStyles';
@@ -40,16 +41,13 @@ import {
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
 import { drillAgeLabel } from './DrillEditor';
-import { ageKey, parseAgeKey, practiceAgeOf } from './drillLibrary';
+import { FOCUS_TAGS_SHOWN, ageKey, parseAgeKey, practiceAgeOf } from './drillLibrary';
 import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
-/** Theme chips shown (the most used first; the text field takes any other). */
-const THEME_CHIPS_MAX = 10;
-
-const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
+const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 whitespace-nowrap`;
 const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 /** "Käytetty kerran" reads as the second half of "15 min · käytetty kerran". */
 const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
@@ -124,9 +122,27 @@ export default function ThemePracticeSheet({
 
   const others = useMemo(() => sessions.filter((s) => s.id !== sessionId), [sessions, sessionId]);
   const themeOptions = useMemo(
-    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))).slice(0, THEME_CHIPS_MAX),
+    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
     [others, t],
   );
+  // T7 (owner r33): the pills first, wrapping (the first ones and the chosen one, the rest behind
+  // "Näytä kaikki (N)", as in the drill form), the choice on its own line, then "Tai kirjoita oma
+  // teema". Typing replaces the chosen pill; a pill empties the field.
+  const [typed, setTyped] = useState(() => (themeOptions.some((x) => sameText(x, initialTheme)) ? '' : (initialTheme ?? '')));
+  const [allThemes, setAllThemes] = useState(false);
+  const shownThemes = allThemes ? themeOptions : themeOptions.filter((x, i) => i < FOCUS_TAGS_SHOWN || sameText(x, theme));
+  const pickTheme = (x: string) => {
+    setTheme(sameText(x, theme) ? '' : x);
+    setTyped('');
+  };
+  const typeTheme = (text: string) => {
+    setTyped(text);
+    setTheme(text);
+  };
+  const clearTheme = () => {
+    setTheme('');
+    setTyped('');
+  };
   const ctx = useMemo<ThemeListContext>(
     () => ({
       drills: [...drills, ...starterDrills],
@@ -181,7 +197,10 @@ export default function ThemePracticeSheet({
 
   const splitTicked = () => {
     const before = picks;
-    setTouched({ ...picks, minutes: { ...picks.minutes, ...split(tickedList.map((d) => d.id), tickedList.map(minutesOf)) } });
+    const shares = split(tickedList.map((d) => d.id), tickedList.map(minutesOf));
+    // No change, no toast: an identical Kumoa toast would replace the earlier one and undo nothing.
+    if (tickedList.every((d) => shares[d.id] === minutesOf(d))) return;
+    setTouched({ ...picks, minutes: { ...picks.minutes, ...shares } });
     showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
       action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => setTouched(before) },
     });
@@ -219,9 +238,8 @@ export default function ThemePracticeSheet({
             onChange={() => toggle(d.id)}
             data-testid="theme-practice-tick"
           />
-          <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
-            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={56} square kind={d.category} />
-          </span>
+          {/* T8: the sharp picture, as every small drill picture (O13). */}
+          <DrillPicture diagram={d.diagram} shape="square" fallbackWidth={56} kind={d.category} className="w-14" testId="theme-practice-thumb" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink" data-testid="theme-practice-name">
               {d.name}
@@ -286,36 +304,63 @@ export default function ThemePracticeSheet({
         </div>
       }
     >
-      {/* Theme */}
+      {/* Theme (T7): the pills, the choice, then an own theme */}
       <div className="flex flex-col">
-        <label htmlFor="theme-practice-theme" className={labelStyle}>
+        <span id="theme-practice-theme-label" className={labelStyle}>
           {t('training.session.theme', 'Theme')}
-        </label>
-        <input
-          id="theme-practice-theme"
-          type="text"
-          value={theme}
-          maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
-          onChange={(e) => setTheme(e.target.value)}
-          placeholder={t('training.session.themePlaceholder', 'e.g. Passing and moving')}
-          className={inputBaseStyle}
-          data-testid="theme-practice-input"
-        />
-        <div
-          role="group"
-          aria-label={t('training.session.themeChips', 'Themes')}
-          className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pt-2 pb-1"
-          data-testid="theme-practice-chips"
-        >
-          {themeOptions.map((x) => {
+        </span>
+        <div role="group" aria-labelledby="theme-practice-theme-label" className="flex flex-wrap gap-2" data-testid="theme-practice-chips">
+          {shownThemes.map((x) => {
             const on = sameText(x, theme);
             return (
-              <button key={x} type="button" className={chip(on)} aria-pressed={on} onClick={() => setTheme(on ? '' : x)} data-testid="theme-practice-chip">
+              <button key={x} type="button" className={chip(on)} aria-pressed={on} onClick={() => pickTheme(x)} data-testid="theme-practice-chip">
                 {x}
               </button>
             );
           })}
+          {themeOptions.length > shownThemes.length && (
+            <button
+              type="button"
+              onClick={() => setAllThemes(true)}
+              aria-expanded={false}
+              className={`${linkStyle} min-h-10 px-2 text-[14px]`}
+              data-testid="theme-practice-chips-all"
+            >
+              {t('training.drills.focusShowAll', 'Show all ({{count}})', { count: themeOptions.length })}
+            </button>
+          )}
         </div>
+        {theme.trim() && (
+          <div className="mt-2 flex min-h-11 items-center gap-1 pl-1" data-testid="theme-practice-chosen">
+            <p className="min-w-0 flex-1 text-[15px] text-ink-2">
+              {t('training.suggest.chosenTheme', 'Chosen theme:')} <span className="break-words font-semibold text-ink">{theme.trim()}</span>
+            </p>
+            <button
+              type="button"
+              onClick={clearTheme}
+              aria-label={t('training.suggest.clearTheme', 'Clear the theme')}
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="theme-practice-chosen-clear"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-ink-2" aria-hidden="true">
+                <HiXMark className="h-4 w-4" />
+              </span>
+            </button>
+          </div>
+        )}
+        <label htmlFor="theme-practice-theme" className={`${labelStyle} mt-3`}>
+          {t('training.suggest.ownTheme', 'Or write your own theme')}
+        </label>
+        <input
+          id="theme-practice-theme"
+          type="text"
+          value={typed}
+          maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
+          onChange={(e) => typeTheme(e.target.value)}
+          placeholder={t('training.suggest.ownThemePlaceholder', 'e.g. 1v1')}
+          className={inputBaseStyle}
+          data-testid="theme-practice-input"
+        />
       </div>
 
       {/* Polish #1: the ages and the length share one row (two half-empty rows before). The ages

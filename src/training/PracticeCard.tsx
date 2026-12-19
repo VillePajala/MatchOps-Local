@@ -33,10 +33,11 @@ import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useToast } from '@/contexts/ToastProvider';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import { fitBoard, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs } from './DrillEditor';
 import { pointListLabel } from './pointLists';
@@ -44,6 +45,13 @@ import { DrillView } from './CardDrillView';
 import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './PracticeRun';
 import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
+import RastiRun from './RastiRun';
+import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiPauseOverdue, rastiSectionAt, rastiSections, setName, setTitle, type RastiCue } from './rasti';
+import RastiSetGroup from './RastiSetGroup';
+import { finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
+import { useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
+import MeasureEditor from './MeasureEditor';
+import { detachOthers, stopClockForRun } from './measurementLinks';
 import {
   addMinute,
   advanceTimer,
@@ -115,6 +123,11 @@ export interface PracticeCardProps {
   /** Opens the session editor. Absent in the basic layout (light version: no session builder). */
   onEdit?: () => void;
   onClose: () => void;
+  /**
+   * Delete the practice (r33 T4: the held practice's ⋯ menu; the planned one deletes in the editor).
+   * Resolves false when it failed.
+   */
+  onDelete?: (id: string) => Promise<boolean>;
   /** False while another surface (the session editor) is on top. */
   active?: boolean;
 }
@@ -246,7 +259,7 @@ function useVibrationSetting(): [boolean, (on: boolean) => void] {
   return [on, set];
 }
 
-const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250] } as const;
+const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250], rastiChange: [700, 200, 700], reminder: [200] } as const;
 
 function vibrate(pattern: readonly number[]): void {
   try {
@@ -266,10 +279,15 @@ const TIMER_ICON_BTN =
 export const attendanceLabel = (t: T, status: CardAttendance): string =>
   status === 'present' ? t('training.card.status.present', 'Present') : t('training.card.status.absent', 'Absent');
 
-export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
+export default function PracticeCard({ session, onChange, onEdit, onClose, onDelete, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<
-    { kind: 'drill'; title: string; item: DrillCopy; big?: boolean } | { kind: 'attendance' } | { kind: 'share' } | null
+    | { kind: 'drill'; title: string; item: DrillCopy; big?: boolean }
+    | { kind: 'attendance' }
+    | { kind: 'share' }
+    // "Muokkaa mittausta" (owner 2026-12-18): the seam editor over the summary / the held practice.
+    | { kind: 'measure'; record: ActiveTimeRecord }
+    | null
   >(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
@@ -277,7 +295,22 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const [finished, setFinished] = useFinishedRun(session.id);
   // Stop asks first (release review U3): one mis-tap on the field must not end the running practice.
   const [stopAsk, setStopAsk] = useState(false);
-  const now = useNow(!!timer);
+  // Aktiivinen aika of this run (localStorage like the timer) and "VAIHTO!" on a round change.
+  const [live, setLive] = useLiveActiveTime(session.id);
+  // r35 rules 14-15: "VAIHTO!" or the new-set cue over the rasti view (null: none).
+  const [cue, setCue] = useState<RastiCue>(null);
+  const { records: activeRecords, save: saveActive } = useActiveTimeRecords();
+  const { showToast } = useToast();
+  /** r35 rule 28: a run's measurement replaces the practice's older one(s) with no question (they stay in Aiemmat mittaukset). */
+  const saveRunRecord = useCallback(
+    async (record: ActiveTimeRecord) => {
+      const saved = await saveActive(record);
+      if (saved) await detachOthers(activeRecords, saveActive, session.id, saved.id);
+      return saved;
+    },
+    [saveActive, activeRecords, session.id],
+  );
+  const now = useNow(!!timer || !!live);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -327,9 +360,11 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   // The share sheet answers Escape itself (it stays open while the files are made).
   // The picture on the full screen (#21) answers Escape and back itself.
   // The stop question answers Escape itself (ConfirmationModal); the summary answers its own.
-  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), requestClose);
+  // The measurement editor answers Escape and back itself (it asks before dropping changes).
+  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && view?.kind !== 'measure' && !(view?.kind === 'drill' && view.big), requestClose);
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
+  const cardSections = useMemo(() => rastiSections(session.blocks), [session.blocks]);
   // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
   const hintIndex = timeline.findIndex((e) => e.block.type === 'activity' && !!e.block.diagram);
   const tapHint = useThumbHint(hintIndex >= 0);
@@ -340,17 +375,127 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const totalMinutes = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
   const start = clockToMinutes(session.startTime);
 
-  /** A timer move (auto, Next, Previous, stop): the run ends into the summary. */
+  // --- Aktiivinen aika follows the run (owner 2026-12-18): each block entered is noted; a break
+  // block pauses the clock and its end resumes it; in rasti mode the next round pauses it for the
+  // change ("Vaihto", RASTI_CHANGE_MS). The countdown itself never waits (Q2).
+  // r35 rule 12: no start question. A plan with rastit always runs them as rastit; only a timer
+  // started as "Järjestyksessä" in an older build ('flow') finishes in order.
+  const rastiMode = !!timer && timer.mode !== 'flow';
+  const liveRef = useRef<LiveActiveTime | null>(live);
+  useEffect(() => {
+    liveRef.current = live;
+  }, [live]);
+  const blockLabel = useCallback(
+    (index: number, mode: boolean): string => {
+      const b = session.blocks[index];
+      if (!b) return '';
+      if (activeKindOf(session.blocks, index, mode) === 'rasti') return setTitle(t, session.blocks, rastiSectionAt(session.blocks, index)!);
+      return isBreakBlock(b) ? runBlockName(t, b) : blockName(t, b);
+    },
+    [session.blocks, t],
+  );
+  const [runRecord, setRunRecord] = useState<ActiveTimeRecord | null>(null);
+  const timerRef = useRef<PracticeTimer | null>(timer);
+  useEffect(() => {
+    timerRef.current = timer;
+  }, [timer]);
+
+  /**
+   * Every timer move (auto, Next, Previous, stop) goes through here: the
+   * measurement notes the blocks entered (and pauses / resumes on breaks and
+   * rasti changes); when the run ends, the measurement is finished and saved
+   * (kept in localStorage until the save succeeds).
+   */
   const applyAdvance = useCallback(
     (result: AdvanceResult) => {
+      const prev = timerRef.current;
+      let current = liveRef.current;
+      const next = result.finished ? null : result.timer;
+      if (current && prev && next && (prev.blockIndex !== next.blockIndex || prev.startedAt !== next.startedAt)) {
+        const mode = next.mode !== 'flow';
+        // Each entered block knows the one the run left (the timer, not the measurement's notes, is the record).
+        let from = prev.blockIndex;
+        for (const e of enteredBlocks(prev, next, session.blocks)) {
+          current = liveEnteredBlock(current, session.blocks, e.index, e.at, mode, blockLabel(e.index, mode), from);
+          from = e.index;
+        }
+        setLive(current);
+        // A new round ("VAIHTO!") or round 1 of a set (the new-set cue) on the whole screen, with a
+        // long buzz - only for a change under a minute old (a phone that slept catches up silently).
+        const nextCue = mode ? rastiCue(prev, next, session.blocks, Date.now()) : null;
+        setCue(nextCue);
+        if (nextCue && vibrateOn) vibrate(VIBRATION.rastiChange);
+      } else if (!next) {
+        setCue(null);
+      }
       if (result.finished) {
+        if (current) {
+          const record = finishActiveTime(current, result.finished.endedAt);
+          setRunRecord(record);
+          void saveRunRecord(record).then((saved) => {
+            if (saved) setLive(null);
+          });
+        }
         setFinished(result.finished);
         setTimer(null);
-      } else if (result.timer) setTimer(result.timer);
+      } else if (next) setTimer(next);
       else setTimer(null);
     },
-    [setFinished, setTimer],
+    [session.blocks, blockLabel, setLive, vibrateOn, saveRunRecord, setFinished, setTimer],
   );
+
+  // Q5 (owner 2026-12-18): a rasti pause never ends by itself. After RASTI_REMIND_MS a short buzz
+  // (once per pause) and "Mittaus on yhä tauolla" in the rasti view remind the coach.
+  const overdue = rastiPauseOverdue(live, now);
+  const remindedFor = useRef<number | null>(null);
+  const openPauseFrom = live && overdue ? live.pauses[live.pauses.length - 1].from : null;
+  useEffect(() => {
+    if (openPauseFrom === null || remindedFor.current === openPauseFrom) return;
+    remindedFor.current = openPauseFrom;
+    if (vibrateOn) vibrate(VIBRATION.reminder);
+  }, [openPauseFrom, vibrateOn]);
+
+  // A run that ended while its measurement could not be saved (offline store error, app closed
+  // mid-save): try again when the card opens on its summary. Once, on open: a run ending while
+  // the card is open saves in applyAdvance.
+  // A measurement with no run at all (the run was dropped as stale or its blocks changed) has
+  // nothing to finish against and is dropped.
+  useEffect(() => {
+    if (!live || timer) return;
+    if (!finished) {
+      setLive(null);
+      return;
+    }
+    const record = finishActiveTime(live, finished.endedAt);
+    void saveRunRecord(record).then((saved) => {
+      if (saved) setLive(null);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on open only (see above)
+  }, []);
+
+  /** Start: the timer and the measurement (the clock runs from the first block). */
+  const beginRun = () => {
+    const at = Date.now();
+    // Owner Q3 (r35): a running stand-alone clock stops here, its measurement kept unattached: never two clocks.
+    void stopClockForRun(saveActive, at).then((stopped) => {
+      if (stopped === 'saved')
+        showToast(t('training.activeTime.clockStopped', 'The separate clock was stopped. The measurement was saved in earlier measurements.'), 'info');
+      else if (stopped === 'failed') showToast(t('training.activeTime.saveFailed', 'Could not save the measurement. Try again.'), 'error');
+    });
+    // r35 rule 12: new timers store no mode (a set always runs as rastit).
+    const first = startTimer(at);
+    setTimer(first);
+    const fresh = startActiveTime(at, { source: 'run', sessionId: session.id, ...(session.teamId ? { teamId: session.teamId } : {}), ...(ageGroup ? { ageGroup } : {}) });
+    setLive(liveEnteredBlock(fresh, session.blocks, 0, at, true, blockLabel(0, true)));
+    const firstCue = rastiCue({ ...first, blockIndex: -1 }, first, session.blocks, at);
+    setCue(firstCue);
+    if (firstCue && vibrateOn) vibrate(VIBRATION.rastiChange);
+  };
+  const toggleActive = () => {
+    if (!live) return;
+    const at = Date.now();
+    setLive(isPaused(live) ? resumeActive(live, at) : pauseActive(live, at));
+  };
 
   // --- Auto-advance (r5): a block whose time is up moves on by itself; buzz at each block end.
   useEffect(() => {
@@ -454,7 +599,19 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   // r28 O8 (owner): before the timer, the clock may highlight a later drill (the practice opened late),
   // but Start always begins from the first one - the button and a quiet line say so.
   const scheduleBlock = !timer && clockIndex !== null && clockIndex > 0 ? timeline[clockIndex]?.block : undefined;
-  const scheduleName = scheduleBlock ? (isBreakBlock(scheduleBlock) ? runBlockName(t, scheduleBlock) : blockName(t, scheduleBlock)) : null;
+  // r35 B4: inside a set the line names the set and the round, not one rasti's drill.
+  const scheduleSection = scheduleBlock && clockIndex !== null ? rastiSectionAt(session.blocks, clockIndex) : null;
+  const scheduleName = scheduleSection
+    ? t('training.rasti.scheduleRound', '{{name}} (round {{k}}/{{n}})', {
+        name: setName(t, session.blocks, scheduleSection.id),
+        k: clockIndex! - scheduleSection.first + 1,
+        n: scheduleSection.last - scheduleSection.first + 1,
+      })
+    : scheduleBlock
+      ? isBreakBlock(scheduleBlock)
+        ? runBlockName(t, scheduleBlock)
+        : blockName(t, scheduleBlock)
+      : null;
   const timerBar =
     timeline.length > 0 ? (
       <div className={modalStickyBarStyle} aria-hidden={covered ? true : undefined} data-testid="card-timer">
@@ -476,7 +633,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </button>
           <button
             type="button"
-            onClick={() => setTimer(startTimer(Date.now()))}
+            onClick={beginRun}
             className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
             data-testid="timer-start"
           >
@@ -486,6 +643,21 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         </div>
       </div>
     ) : undefined;
+
+  // This practice's measurement: the newest one attached to it (a run's own, or a clock measurement attached later).
+  const latestRunRecord = useMemo(() => activeRecords.find((r) => r.sessionId === session.id) ?? null, [activeRecords, session.id]);
+  // The held practice's trend: the measured practices up to this one, the last ACTIVE_TIME_LIMITS.HISTORY_N, oldest first.
+  const activeHistory = useMemo(() => {
+    if (!latestRunRecord) return undefined;
+    const seen = new Set<string>();
+    const attached = activeRecords.filter((r) => {
+      if (!r.sessionId || seen.has(r.sessionId) || r.startedAt > latestRunRecord.startedAt) return false;
+      seen.add(r.sessionId);
+      return true;
+    });
+    return attached.slice(0, 6).reverse();
+  }, [activeRecords, latestRunRecord]);
+  const closeCue = useCallback(() => setCue(null), []);
 
   const overlays = (
     <>
@@ -510,6 +682,17 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           onClose={() => setView(null)}
         />
       )}
+      {view?.kind === 'measure' && (
+        <MeasureEditor
+          record={view.record}
+          onSave={async (record) => {
+            const saved = await saveActive(record);
+            if (saved && runRecord?.id === saved.id) setRunRecord(saved);
+            return !!saved;
+          }}
+          onClose={() => setView(null)}
+        />
+      )}
       {view?.kind === 'attendance' && (
         <AttendanceSheet
           t={t}
@@ -531,10 +714,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         variant="danger"
         onConfirm={() => {
           setStopAsk(false);
-          if (timer) {
-            setFinished(stopRun(timer, Date.now()));
-            setTimer(null);
-          }
+          if (timer) applyAdvance({ timer: null, finished: stopRun(timer, Date.now()), advanced: 0 });
         }}
         onCancel={() => setStopAsk(false)}
         hardwareBack
@@ -551,7 +731,43 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           run={finished}
           here={hereSummary}
           onSave={saveHeld}
-          covered={!active}
+          covered={!active || view?.kind === 'measure'}
+          activeRecord={runRecord ?? latestRunRecord}
+          onEditActive={() => {
+            const record = runRecord ?? latestRunRecord;
+            if (record) setView({ kind: 'measure', record });
+          }}
+        />
+        {overlays}
+      </>
+    );
+  }
+
+  // --- The rasti view (owner 2026-12-18): a rasti section run in rasti mode.
+  const runSection = timer && status && rastiMode ? rastiSectionAt(session.blocks, status.blockIndex) : null;
+  if (timer && status && runSection) {
+    return (
+      <>
+        <RastiRun
+          session={session}
+          section={runSection}
+          timer={timer}
+          status={status}
+          live={live}
+          now={now}
+          ageGroup={live?.ageGroup ?? ageGroup}
+          covered={covered || stopAsk}
+          cue={cue && cue.section.id === runSection.id ? cue.kind : null}
+          onCueClose={closeCue}
+          pauseOverdue={overdue}
+          onToggleActive={toggleActive}
+          onStartRound={() => live && setLive(resumeActive(live, Date.now()))}
+          onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
+          onPrevious={() => {
+            const back = backToPrevious(timer, Date.now());
+            if (back) applyAdvance({ timer: back, finished: null, advanced: 1 });
+          }}
+          onStop={() => setStopAsk(true)}
         />
         {overlays}
       </>
@@ -560,9 +776,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
 
   // --- r5: run mode.
   if (timer && status) {
+    const nextSection = rastiMode ? rastiSectionAt(session.blocks, status.blockIndex + 1) : null;
     return (
       <>
         <PracticeRun
+          active={live ? { live, now, onToggle: toggleActive } : undefined}
+          nextName={nextSection ? blockLabel(status.blockIndex + 1, true) : undefined}
           session={session}
           timer={timer}
           status={status}
@@ -570,7 +789,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
           onPrevious={() => {
             const back = backToPrevious(timer, Date.now());
-            if (back) setTimer(back);
+            if (back) applyAdvance({ timer: back, finished: null, advanced: 1 });
           }}
           onAddMinute={() => setTimer(addMinute(timer))}
           onStop={() => setStopAsk(true)}
@@ -587,9 +806,19 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PastSessionView
           session={session}
           run={runs?.[session.id]}
+          activeRecord={latestRunRecord}
+          activeHistory={activeHistory}
+          onEditActive={latestRunRecord ? () => setView({ kind: 'measure', record: latestRunRecord }) : undefined}
           here={hereSummary}
           onShare={() => setView({ kind: 'share' })}
-          onReopen={() => save({ ...session, status: 'planned' })}
+          onReopen={async () => {
+            const ok = await save({ ...session, status: 'planned' });
+            // Owner Q4 (r35): a practice that did not happen carries no measurement; it stays in Aiemmat mittaukset.
+            if (ok && !(await detachOthers(activeRecords, saveActive, session.id)))
+              showToast(t('training.activeTime.saveFailed', 'Could not save the measurement. Try again.'), 'error');
+            return ok;
+          }}
+          onDelete={onDelete ? () => onDelete(session.id) : undefined}
           onClose={() => void requestClose()}
           covered={covered}
         />
@@ -699,27 +928,52 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </p>
         ) : (
           <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
-            {timeline.map((entry, i) => (
-              <CardBlock
-                key={entry.block.id}
-                t={t}
-                entry={entry}
-                index={i}
-                current={i === currentIndex}
-                done={currentIndex !== null && i < currentIndex}
-                round={i === currentIndex ? clockRound(entry, start, nowDate) : null}
-                sessionStart={start}
-                groups={entry.block.type === 'groups' ? effectiveGroups(entry.block, here) : undefined}
-                hasRoster={rosterIds.length > 0}
-                playerName={playerName}
-                coachName={coachName}
-                levelName={levelName}
-                viewer={viewer}
-                onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
-                tapHint={tapHint && i === hintIndex}
-                onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
-              />
-            ))}
+            {timeline.map((entry, i) => {
+              // r35 rule 19 (T21): a rasti set is ONE group; its rastit have no times of their own.
+              const sec = cardSections.find((x) => i >= x.first && i <= x.last);
+              if (sec && i !== sec.first) return null;
+              const row = (j: number) => {
+                const e = timeline[j];
+                return (
+                  <CardBlock
+                    key={e.block.id}
+                    t={t}
+                    entry={e}
+                    index={j}
+                    rastiNo={sec ? j - sec.first + 1 : undefined}
+                    current={!sec && j === currentIndex}
+                    done={!sec && currentIndex !== null && j < currentIndex}
+                    round={j === currentIndex ? clockRound(e, start, nowDate) : null}
+                    sessionStart={start}
+                    groups={e.block.type === 'groups' ? effectiveGroups(e.block, here) : undefined}
+                    hasRoster={rosterIds.length > 0}
+                    playerName={playerName}
+                    coachName={coachName}
+                    levelName={levelName}
+                    viewer={viewer}
+                    onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
+                    tapHint={tapHint && j === hintIndex}
+                    onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
+                  />
+                );
+              };
+              if (!sec) return row(i);
+              const inside = currentIndex !== null && currentIndex >= sec.first && currentIndex <= sec.last;
+              return (
+                <RastiSetGroup
+                  key={`rasti-${sec.id}`}
+                  t={t}
+                  blocks={session.blocks}
+                  section={sec}
+                  startClock={timeline[sec.first].startClock}
+                  endClock={timeline[sec.last].endClock}
+                  currentRound={inside ? currentIndex! - sec.first + 1 : null}
+                  className={currentIndex !== null && currentIndex > sec.last ? 'opacity-60' : ''}
+                >
+                  {Array.from({ length: sec.last - sec.first + 1 }, (_, k) => row(sec.first + k))}
+                </RastiSetGroup>
+              );
+            })}
           </ol>
         )}
       </TrainingModal>
@@ -768,10 +1022,10 @@ function Thumb({
       {full ? (
         // r5: the plan's hero never taller than about 220 px (a square or turned picture would fill the screen).
         <span className="mx-auto block" style={{ width: `min(100%, ${fitBoard({ w: 2000, h: 220 }, item.diagram, 340).boxW}px)` }}>
-          <DrillDiagramThumb diagram={item.diagram} fallbackWidth={340} />
+          <DrillPicture shape="pitch" className="w-full" diagram={item.diagram} fallbackWidth={340} />
         </span>
       ) : (
-        <DrillDiagramThumb diagram={item.diagram} fallbackWidth={size} />
+        <DrillPicture shape="pitch" className="w-full" diagram={item.diagram} fallbackWidth={size} />
       )}
       {/* P: the picture opens big (⤢ in its corner). */}
       <span
@@ -855,10 +1109,12 @@ interface CardBlockProps {
   tapHint?: boolean;
   /** Only with name-by-name attendance on: without it the groups already hold everyone (#3). */
   onRegroup?: (block: GroupsBlock) => void;
+  /** A rasti of a set (r35 rule 19): "Rasti N" instead of its own time and minutes. */
+  rastiNo?: number;
 }
 
 function CardBlock(props: CardBlockProps) {
-  const { t, entry, index, current, done, levelName, onOpenDrill } = props;
+  const { t, entry, index, current, done, levelName, onOpenDrill, rastiNo } = props;
   const { block } = entry;
   const brk = isBreakBlock(block);
   const name = brk ? runBlockName(t, block) : blockName(t, block);
@@ -872,25 +1128,36 @@ function CardBlock(props: CardBlockProps) {
   const detailsId = `card-block-details-${block.id}`;
   const head = (
     <>
-      <span
-        aria-hidden="true"
-        className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full font-display text-[16px] font-extrabold ${
-          brk ? 'bg-sky-400/15 text-sky-400' : current ? 'bg-action text-on-action' : 'border border-white/10 bg-surface-2 text-ink'
-        }`}
-      >
-        {brk ? <BreakDropIcon className="h-4 w-4" /> : index + 1}
-      </span>
+      {!rastiNo && (
+        <span
+          aria-hidden="true"
+          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full font-display text-[16px] font-extrabold ${
+            brk ? 'bg-sky-400/15 text-sky-400' : current ? 'bg-action text-on-action' : 'border border-white/10 bg-surface-2 text-ink'
+          }`}
+        >
+          {brk ? <BreakDropIcon className="h-4 w-4" /> : index + 1}
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
-          <span className="font-display text-[15px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
-            {time}
-          </span>
+          {rastiNo ? (
+            <span className="text-[13px] font-bold uppercase tracking-[0.12em] text-action" data-testid="card-block-rasti">
+              {t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo })}
+            </span>
+          ) : (
+            <span className="font-display text-[15px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
+              {time}
+            </span>
+          )}
           {current && (
             <span className="rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">{t('training.card.now', 'Now')}</span>
           )}
-          <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
-            {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
-          </span>
+          {/* r35 rule 10: a stored 0-minute row shows no minutes; a rasti shows none of its own. */}
+          {!rastiNo && minutes > 0 && (
+            <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
+              {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
+            </span>
+          )}
         </span>
         <span className="block break-words font-display text-[21px] font-extrabold leading-tight text-ink" data-testid="card-block-name">
           <span className="sr-only">{index + 1}. </span>
@@ -1209,6 +1476,13 @@ function AttendanceSheet({
   onAllPresent: () => void;
   onClose: () => void;
 }) {
+  // A layer over the card with its own entry (back guard): back closes only the
+  // attendance, never the card under it.
+  useModalHardwareBack(true, () => {
+    onClose();
+    // Not `true` ("handled, keep me on the stack"): the sheet closes, so its layer goes.
+    return false;
+  });
   return (
     <TrainingModal
       title={t('training.card.attendance', 'Attendance')}

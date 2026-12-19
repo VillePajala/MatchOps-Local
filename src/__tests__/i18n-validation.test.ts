@@ -948,7 +948,24 @@ describe('Translation File Validation', () => {
       // +title / updateNowButton / updatingButton / laterButton / notReadyHint). 5310.
       // r30: +fullBackup.invalidFile / newerBackup (a rejected file shows a plain message). 5312.
       // r31: +migration.summary.drills_one/_other / trainingSessions_one/_other (Treenit data in the move summary), +playtimePlans. 5317.
-      expect(enKeys.length).toBe(5325);
+      // Rastit + Aktiivinen aika (owner 2026-12-18): +training.activeTime.* (52), +training.rasti.* (37),
+      // +migration.summary.activeTimeRecords_one/_other, +backupRestore.activeTimeRecordsImported_one/_other,
+      // +settingsModal.restorePoints.summaryActiveTime_one/_other. 5420.
+      // r33: +training.library.showList/showGrid, +training.past.deleteBody/deleteBodyMeasured,
+      // +training.suggest.chosenTheme/clearTheme/ownTheme/ownThemePlaceholder, +videoPlayer.title/offline,
+      // +startScreen.clubRecordNone, +common.activeTimeCount_one/_other,
+      // +privacyPolicy.thirdPartyServices.youtube/youtubeDesc/youtubeLink (16); -startScreen.clubRecordWin/Draw/Loss,
+      // -settingsModal.restorePoints.summaryActiveTime_one/_other, -backupRestore.activeTimeRecordsImported_one/_other (7). 5429.
+      // r35 batch: +36 (T19 update outcomes 5, T20 rasti selection + set names + the new-set cue + the rasti
+      // pause notes + the set views 23, T23/Q3/Q4 measurement copy 7, Valitse poistettavat 1) and -17 (the start
+      // question 5, the suggestion 7, rowTitle, autoStart, updateDownloaded, deleteMode, starter.browse). 5448.
+      // r35 verifier: +1 (training.rasti.markedEnded, a marking that took an earlier set apart). 5449. Muokkaa mittausta: +51 (training.measureEdit.*). 5500; verifier fixes +3: 5503.
+      // T28/T29 "D" (long-press selection + one-row set header): +training.select.* (12), +training.rasti.perRoundValue /
+      // minShort / setMenu / setMenuNoTime / unmarkHint / unmarked (6); -training.session.deleteModeSelect / deleteModeDone /
+      // removeFromPracticeNamed, -training.rasti.select / selectHint / mark / rotate (7). 5514.
+      // Merged with master (Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode,
+      // unsupportedBrowser, full, blocked, slow, corrupted, unavailable)). 5522.
+      expect(enKeys.length).toBe(5522);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1254,7 +1271,11 @@ describe('Translation File Validation', () => {
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
       // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265; merged with master (Samsung notice +4): 5269; r25 (see EN above): 5278; r27 (see EN above): 5277; legal batch 2026-12-17 (see EN above): 5288; r28 + O8 (see EN above): 5304; r29 (see EN above): 5308; merged with master (update prompt back +2): 5310; r30 (see EN above): 5312; r31 (see EN above): 5317.
-      expect(fiKeys.length).toBe(5325);
+      // Rastit + Aktiivinen aika (see EN above). 5420. r33 (see EN above): 5429.
+      // r35 batch (see EN above): 5448; the verifier's toast: 5449; Muokkaa mittausta (+51): 5500; +3: 5503.
+      // T28/T29 "D": +18 / -7 (see EN). 5514.
+      // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
+      expect(fiKeys.length).toBe(5522);
     });
   });
 });

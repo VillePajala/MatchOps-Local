@@ -22,6 +22,7 @@ import {
   onDiagnosticsPreferenceChange,
   onSessionReplayPreferenceChange,
 } from '@/utils/diagnosticsPreference';
+import { isServiceWorkerLoadFailure, resolveSentryEnvironment } from '@/utils/sentryFilters';
 
 /**
  * CRITICAL SECURITY CHECK: Prevent mock billing in production
@@ -124,8 +125,9 @@ function initSentry(): void {
     replaysSessionSampleRate: 0.0,
     replaysOnErrorSampleRate: 1.0,
 
-    // Environment
-    environment: process.env.NODE_ENV,
+    // Environment: Vercel's production / preview / development, so preview builds
+    // (staging Supabase) no longer report as production.
+    environment: resolveSentryEnvironment(),
 
     // Release tracking — use build-time env var (npm_package_version is undefined at runtime)
     release: process.env.NEXT_PUBLIC_APP_VERSION,
@@ -175,13 +177,11 @@ function initSentry(): void {
         return null;
       }
 
-      // Filter out Service Worker registration failures (expected on feature phones,
-      // crawlers, and devices that don't support SW — not actionable)
+      // Filter out Service Worker registration failures where the script could not be
+      // loaded (network blips, feature phones, crawlers — not actionable; retried at
+      // the next launch). Other registration failures still report.
       const exceptionValue = event.exception?.values?.[0]?.value ?? '';
-      if (
-        exceptionValue === 'Rejected' &&
-        event.extra?.message?.toString().includes('Service Worker registration failed')
-      ) {
+      if (isServiceWorkerLoadFailure(exceptionValue, String(event.extra?.message ?? ''))) {
         return null;
       }
 

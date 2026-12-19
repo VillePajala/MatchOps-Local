@@ -19,22 +19,54 @@ const migrations = fs
   .sort()
   .map((f) => ({ file: f, sql: strip(fs.readFileSync(path.join(dir, f), 'utf8')) }));
 
-/** The body of the last migration that (re)defines clear_all_user_data: the one in force. */
-function latestClearAllUserData(): { file: string; body: string } {
-  const defining = migrations.filter((m) => /CREATE OR REPLACE FUNCTION (public\.)?clear_all_user_data\(\)/i.test(m.sql));
+/**
+ * The body (bodies) of the last migration that (re)defines clear_all_user_data: the one in force.
+ * A migration may define it more than once (086 picks the club-layer or the plain variant by
+ * environment), and the body may be dollar-quoted with any tag ($$, $fn$): every variant is returned.
+ */
+function latestClearAllUserData(): { file: string; bodies: string[] } {
+  const head = /CREATE OR REPLACE FUNCTION (public\.)?clear_all_user_data\(\)/gi;
+  const defining = migrations.filter((m) => new RegExp(head.source, 'i').test(m.sql));
   const last = defining[defining.length - 1];
-  const start = last.sql.search(/CREATE OR REPLACE FUNCTION (public\.)?clear_all_user_data\(\)/i);
-  const body = last.sql.slice(start, last.sql.indexOf('$$;', last.sql.indexOf('$$', start) + 2));
-  return { file: last.file, body };
+  const bodies: string[] = [];
+  for (const match of last.sql.matchAll(head)) {
+    const rest = last.sql.slice(match.index);
+    const open = /AS (\$\w*\$)/.exec(rest);
+    if (!open) continue;
+    const from = open.index + open[0].length;
+    bodies.push(rest.slice(from, rest.indexOf(open[1], from)));
+  }
+  return { file: last.file, bodies };
 }
 
 describe('attendance privacy: the cloud deletion paths', () => {
   it('"Delete all cloud data" (clear_all_user_data, also run by the delete-account function) removes the sessions and their attendance', () => {
-    const { body } = latestClearAllUserData();
-    // Personal sessions go; since 077 a session owned by a club team
-    // (club_team_id set) belongs to the team and is skipped (club plan C13, T10).
-    expect(body).toMatch(/DELETE FROM (public\.)?training_sessions WHERE user_id = v_user_id( AND club_team_id IS NULL)?;/);
-    expect(body).toMatch(/v_user_id := auth\.uid\(\);/);
+    const { bodies } = latestClearAllUserData();
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) {
+      // Personal sessions go; since 077 a session owned by a club team
+      // (club_team_id set) belongs to the team and is skipped (club plan C13, T10).
+      expect(body).toMatch(/DELETE FROM (public\.)?training_sessions WHERE user_id = v_user_id( AND club_team_id IS NULL)?;/);
+      expect(body).toMatch(/v_user_id := auth\.uid\(\);/);
+    }
+  });
+
+  it('"Delete all cloud data" removes the drill library too', () => {
+    const { bodies } = latestClearAllUserData();
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) expect(body).toMatch(/DELETE FROM (public\.)?drills WHERE user_id = v_user_id( AND club_team_id IS NULL)?;/);
+  });
+
+  it('"Delete all cloud data" removes the Aktiivinen aika measurements (086)', () => {
+    const { bodies } = latestClearAllUserData();
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) expect(body).toMatch(/DELETE FROM (public\.)?active_time_records WHERE user_id = v_user_id;/);
+  });
+
+  it('account deletion cascades: drills rows go with the auth user', () => {
+    const m071 = migrations.find((m) => m.file.startsWith('071_'))!;
+    const table = m071.sql.slice(m071.sql.search(/CREATE TABLE IF NOT EXISTS drills/));
+    expect(table).toMatch(/^CREATE TABLE IF NOT EXISTS drills \( user_id uuid NOT NULL REFERENCES auth\.users\(id\) ON DELETE CASCADE/);
   });
 
   it('attendance has no table of its own: it is a column of training_sessions', () => {

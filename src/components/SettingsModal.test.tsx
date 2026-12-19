@@ -12,6 +12,7 @@ import { APP_VERSION } from '@/config/constants';
 import { isLabsEnabled, resetLabsForTests, setLabsEnabled } from '@/utils/labs';
 import { getAppSettings, updateAppSettings } from '@/utils/appSettings';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '@/types/settings';
+import { checkForUpdateNow, type UpdateCheckOutcome } from './ServiceWorkerRegistration';
 
 // Real settings storage, with the writes observable (the arrival-buffer tests).
 jest.mock('@/utils/appSettings', () => {
@@ -20,6 +21,16 @@ jest.mock('@/utils/appSettings', () => {
     ...actual,
     getAppSettings: jest.fn(actual.getAppSettings),
     updateAppSettings: jest.fn(actual.updateAppSettings),
+  };
+});
+
+// The manual update check (T19): the real one by default; the outcome table
+// test below sets each outcome directly.
+jest.mock('./ServiceWorkerRegistration', () => {
+  const actual = jest.requireActual('./ServiceWorkerRegistration');
+  return {
+    ...actual,
+    checkForUpdateNow: jest.fn(actual.checkForUpdateNow),
   };
 });
 
@@ -108,7 +119,7 @@ jest.mock('react-i18next', () => ({
         'settingsModal.updateAvailableConfirmSafe': 'Update available! Click Install to prepare the update. You can reload when convenient to apply it.',
         'settingsModal.installUpdate': 'Install',
         'settingsModal.updateReadyReload': 'Update installed! Reload the app when ready to apply.',
-        'settingsModal.upToDate': 'App is up to date!',
+        'settingsModal.upToDate': 'The app is up to date.',
         'common.reset': 'Reset',
       };
       // Check translations map first
@@ -197,7 +208,10 @@ describe('<SettingsModal />', () => {
     expect(valueGroup).toHaveClass('ml-auto', 'min-w-0', 'flex-wrap', 'justify-end');
   });
 
-  /** r28 O1 @critical: the legal pages open in the same view - in the installed app a new window had no way back. */
+  /**
+   * r28 O1 @critical: the legal pages open in the same view - in the installed app a new window had no way back.
+   * r33 T9: as a full-screen sheet over the settings (no navigation); back returns to the settings.
+   */
   test('the About tab opens the privacy policy and the terms in the same view', async () => {
     render(
       <TestWrapper>
@@ -214,11 +228,14 @@ describe('<SettingsModal />', () => {
       expect(link).not.toHaveAttribute('target');
       expect(link).not.toHaveAttribute('rel');
     }
-    // Following one marks the way back for the page's back bar.
-    privacy.addEventListener('click', (e) => e.preventDefault());
     fireEvent.click(privacy);
-    expect(Number(sessionStorage.getItem('matchops.inAppPage'))).toBeGreaterThan(0);
-    sessionStorage.clear();
+    expect(await screen.findByTestId('legal-sheet')).toHaveAttribute('data-doc', 'privacy');
+    fireEvent.click(screen.getByTestId('legal-sheet-back'));
+    expect(screen.queryByTestId('legal-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('settings-terms-link')).toBeInTheDocument();
+    fireEvent.click(terms);
+    expect(await screen.findByTestId('legal-sheet')).toHaveAttribute('data-doc', 'terms');
+    fireEvent.click(screen.getByTestId('legal-sheet-back'));
   });
 
   /**
@@ -855,7 +872,7 @@ describe('<SettingsModal />', () => {
 
       // Should show "up to date" toast (UpdateBanner handles the update UI, not SettingsModal)
       await waitFor(() => {
-        expect(screen.getByText(/App is up to date/i)).toBeInTheDocument();
+        expect(screen.getByText('The app is up to date.')).toBeInTheDocument();
       });
     });
 
@@ -884,11 +901,42 @@ describe('<SettingsModal />', () => {
         expect(mockRegistration.update).toHaveBeenCalled();
       });
 
-      // Says the update is downloaded and applied on Home - never "up to date".
+      // Says the update is ready on Home - never "up to date".
       await waitFor(() => {
-        expect(screen.getByText(/Update downloaded/i)).toBeInTheDocument();
+        expect(screen.getByText('An update is ready. Update it on Home with Update now.')).toBeInTheDocument();
       });
-      expect(screen.queryByText(/App is up to date/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/up to date/i)).not.toBeInTheDocument();
+    });
+
+    /**
+     * T19 (r35 rule 30): one toast per outcome of checkForUpdateNow, with its type.
+     * @critical - the owner saw "Päivitys on ladattu" when nothing was waiting
+     */
+    test.each<[UpdateCheckOutcome, string, 'success' | 'info' | 'error']>([
+      ['unsupported', "Updates can't be checked in this browser.", 'info'],
+      ['no-registration', "Couldn't check for updates. Close the app and open it again.", 'error'],
+      ['check-failed', "Couldn't check for updates. Check your connection and try again.", 'error'],
+      ['up-to-date', 'The app is up to date.', 'success'],
+      ['update-ready', 'An update is ready. Update it on Home with Update now.', 'info'],
+      ['internal-update', 'A small fix has been downloaded. It is applied the next time you open the app.', 'info'],
+      ['install-failed', "The update couldn't be downloaded. Try again later.", 'error'],
+      ['still-installing', "The update is downloading. The update card appears on Home when it's ready.", 'info'],
+    ])('outcome %s shows its toast', async (outcome, message, type) => {
+      (checkForUpdateNow as jest.Mock).mockResolvedValueOnce(outcome);
+      render(
+        <TestWrapper>
+          <SettingsModal {...defaultProps} />
+        </TestWrapper>
+      );
+      navigateToTab('About');
+      fireEvent.click(getCheckForUpdatesButton());
+      const toast = await screen.findByText(message);
+      // The toast's type: errors are alerts; success and info differ by their icon.
+      const box = toast.closest('[role="alert"], [role="status"]') as HTMLElement;
+      expect(box).toHaveAttribute('role', type === 'error' ? 'alert' : 'status');
+      const icon = { error: 'text-loss', success: 'text-win', info: 'text-ink-2' }[type];
+      expect(box.querySelector(`svg.${icon}`)).not.toBeNull();
+      await waitFor(() => expect(getCheckForUpdatesButton()).not.toBeDisabled());
     });
   });
 

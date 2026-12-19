@@ -75,7 +75,7 @@ export interface SyncWriteOptions {
 export type SyncCheckedTable =
   | 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel'
   | 'user_settings' | 'player_adjustments' | 'warmup_plans'
-  | 'drills' | 'training_sessions';
+  | 'drills' | 'training_sessions' | 'active_time_records';
 
 /**
  * Extra-time columns (migrations 060/061): 1 or 2 periods with a positive whole-minute
@@ -120,7 +120,8 @@ import {
   type TrainingSession,
   type TrainingSessionRange,
 } from '@/training/types';
-import { drillFromDb, drillToDb, trainingSessionFromDb, trainingSessionToDb } from '@/training/transforms';
+import { activeTimeRecordFromDb, activeTimeRecordToDb, drillFromDb, drillToDb, trainingSessionFromDb, trainingSessionToDb } from '@/training/transforms';
+import { compareActiveTimeRecords, normalizeActiveTimeRecord, type ActiveTimeRecord } from '@/training/activeTime';
 
 // Type-safe database types using the Database schema from supabase.ts
 // These types provide full type safety for all database operations.
@@ -681,6 +682,8 @@ export interface CloudEntityIds {
 export interface TrainingEntityIds {
   drills: Set<string>;
   trainingSessions: Set<string>;
+  /** Aktiivinen aika measurements (086). */
+  activeTimeRecords: Set<string>;
 }
 
 /**
@@ -4712,16 +4715,17 @@ export class SupabaseDataStore implements DataStore {
   async getTrainingEntityIds(): Promise<TrainingEntityIds> {
     this.ensureInitialized();
     checkOnline();
-    const [drills, trainingSessions] = await Promise.all([
+    const [drills, trainingSessions, activeTimeRecords] = await Promise.all([
       this.listAllIds('drills'),
       this.listAllIds('training_sessions'),
+      this.listAllIds('active_time_records'),
     ]);
-    return { drills, trainingSessions };
+    return { drills, trainingSessions, activeTimeRecords };
   }
 
   private async listAllIds(
     table: 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel' | 'games' | 'player_adjustments'
-      | 'drills' | 'training_sessions',
+      | 'drills' | 'training_sessions' | 'active_time_records',
   ): Promise<Set<string>> {
     const PAGE = 1000; // the API's default max-rows; pages are requested explicitly
     const ids = new Set<string>();
@@ -5832,7 +5836,7 @@ export class SupabaseDataStore implements DataStore {
    * rather than return part of the list (launch hydration and backups must be
    * complete). `fetchPage` must order on a unique key so pages do not overlap.
    */
-  private async readAllRows<Row>(
+  private async readAllRows<Row extends { id: string }>(
     operation: string,
     failure: string,
     fetchPage: (from: number, to: number, withCount: boolean) => PromiseLike<{
@@ -5842,9 +5846,14 @@ export class SupabaseDataStore implements DataStore {
     }>,
   ): Promise<Row[]> {
     const PAGE = 1000;
-    const rows: Row[] = [];
+    // By id, as listAllIds counts: a row a concurrent write shifted onto the next
+    // page as well is counted once, so a repeat can never make the read look
+    // complete while a later row is still missing (it throws below instead).
+    const rows = new Map<string, Row>();
     let total: number | null = null;
-    for (let from = 0; ; from += PAGE) {
+    // The next page starts where this one ended: a server that returns fewer rows
+    // than asked (a lower max-rows) is read on, not skipped over.
+    for (let from = 0; ; ) {
       const result = await this.withRetry(async () => throwIfTransient(await fetchPage(from, from + PAGE - 1, from === 0)), operation);
       if (result.error) this.classifyAndThrowError(result.error, failure);
       if (total === null) {
@@ -5852,13 +5861,14 @@ export class SupabaseDataStore implements DataStore {
         total = result.count;
       }
       const page = result.data ?? [];
-      rows.push(...page);
-      if (page.length === 0 || rows.length >= total) break;
+      for (const row of page) if (!rows.has(row.id)) rows.set(row.id, row);
+      if (page.length === 0 || rows.size >= total) break;
+      from += page.length;
     }
-    if (rows.length < total) {
-      throw new Error(`Incomplete read for ${operation}: ${rows.length} of ${total}`);
+    if (rows.size < total) {
+      throw new Error(`Incomplete read for ${operation}: ${rows.size} of ${total}`);
     }
-    return rows;
+    return [...rows.values()];
   }
 
   async getDrills(): Promise<Drill[]> {
@@ -5981,6 +5991,71 @@ export class SupabaseDataStore implements DataStore {
       return result;
     }, 'deleteTrainingSession');
     if (error) this.classifyAndThrowError(error, 'Failed to delete training session');
+    return (data ?? []).length > 0;
+  }
+
+  // ── Aktiivinen aika measurements (active_time_records, migration 086) ─────
+
+  async getActiveTimeRecords(): Promise<ActiveTimeRecord[]> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const data = await this.readAllRows('getActiveTimeRecords', 'Failed to fetch active time records', (from, to, withCount) =>
+      this.getClient()
+        .from('active_time_records')
+        .select('*', withCount ? { count: 'exact' } : undefined)
+        .eq('user_id', userId)
+        .order('started_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    const records: ActiveTimeRecord[] = [];
+    for (const row of data) {
+      const record = activeTimeRecordFromDb(row);
+      if (record) records.push(record);
+      else logger.warn('[SupabaseDataStore] Skipping an invalid active time row', { id: row.id });
+    }
+    return records.sort(compareActiveTimeRecords);
+  }
+
+  async saveActiveTimeRecord(record: ActiveTimeRecord, options?: SyncWriteOptions): Promise<ActiveTimeRecord> {
+    this.ensureInitialized();
+    checkOnline();
+    if (!record?.id || typeof record.startedAt !== 'number' || typeof record.endedAt !== 'number' || record.endedAt < record.startedAt) {
+      throw new ValidationError('Invalid active time record', 'activeTimeRecord');
+    }
+    const now = new Date().toISOString();
+    const userId = await this.getUserId();
+    const toSave = normalizeActiveTimeRecord({ ...record, createdAt: record.createdAt ?? now, updatedAt: now });
+    if (!toSave) throw new ValidationError('Invalid active time record', 'activeTimeRecord');
+    const { error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('active_time_records')
+        .upsert({ ...activeTimeRecordToDb(toSave, userId), ...editedAtColumn(options) } as unknown as never, {
+          onConflict: 'user_id,id',
+        });
+      throwIfTransient(result);
+      return result;
+    }, 'saveActiveTimeRecord');
+    if (error) this.classifyAndThrowError(error, 'Failed to save active time record');
+    return toSave;
+  }
+
+  async deleteActiveTimeRecord(id: string): Promise<boolean> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('active_time_records')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', id)
+        .select('id');
+      throwIfTransient(result);
+      return result;
+    }, 'deleteActiveTimeRecord');
+    if (error) this.classifyAndThrowError(error, 'Failed to delete active time record');
     return (data ?? []).length > 0;
   }
 

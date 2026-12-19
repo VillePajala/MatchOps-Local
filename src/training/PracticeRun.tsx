@@ -13,6 +13,8 @@ import { blockName, partDrillName } from './SessionBlocks';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { blockMinutes, courtOf, pointListsOf, type DrillCopy, type DrillDiagram, type PointList, type TrainingBlock, type TrainingSession } from './types';
+import { activeStats, isPaused, pausedSince, type LiveActiveTime } from './activeTime';
+import { RunToggle } from './ActiveTimeViews';
 
 /**
  * Run mode of the Practice Card (r5, owner-approved design 2026-12-11; one screen r29 O9 = V3):
@@ -316,8 +318,9 @@ const minutesChip = (t: T, minutes: number) => (
 );
 
 /** A round control of the bottom row: 48 px, giving way down to 44 px before Seuraava does (r30). */
-const ROUND_SHAPE = 'flex aspect-square w-12 min-w-[44px] shrink items-center justify-center rounded-full';
-const ROUND_BTN = `${ROUND_SHAPE} border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`;
+/** The run views' round buttons (⏮, ⏹, ⏭): shared with the rasti view (r35 rule 13). */
+export const ROUND_SHAPE = 'flex aspect-square w-12 min-w-[44px] shrink items-center justify-center rounded-full';
+export const ROUND_BTN = `${ROUND_SHAPE} border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`;
 
 export interface PracticeRunProps {
   session: TrainingSession;
@@ -329,9 +332,17 @@ export interface PracticeRunProps {
   onPrevious: () => void;
   onAddMinute: () => void;
   onStop: () => void;
+  /**
+   * Aktiivinen aika (owner 2026-12-18): the live measurement and its toggle, the
+   * pill over the picture ("|| Käynnissä · 92 %" / "▶ Tauolla 0:42 · 80 %").
+   * Tauko stops only this clock; the countdown runs on (Q2).
+   */
+  active?: { live: LiveActiveTime; now: number; onToggle: () => void };
+  /** The next line's name when it is not the next block's own (a rasti section: "Rastit · 3 × 8 min"). */
+  nextName?: string;
 }
 
-export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop }: PracticeRunProps) {
+export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop, active, nextName }: PracticeRunProps) {
   const { t } = useTranslation();
   const { blocks } = session;
   const index = status.blockIndex;
@@ -503,10 +514,26 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
         ·
       </span>
       <span className="min-w-0 flex-1 truncate font-bold text-ink" data-testid="run-next-text">
-        {next && nextRun ? nextRun.name : t('training.run.lastDrill', 'Last drill')}
+        {next && nextRun ? (nextName ?? nextRun.name) : t('training.run.lastDrill', 'Last drill')}
       </span>
     </div>
   );
+
+  // Aktiivinen aika: the pill over the picture's top-left corner, and "Tauolla · kello pysäytetty" under the clock.
+  const activePaused = !!active && isPaused(active.live);
+  const activeSince = active ? pausedSince(active.live) : null;
+  const activePill = active ? (
+    <span className="absolute left-2 top-2 z-[1]">
+      <RunToggle
+        t={t}
+        size="pill"
+        paused={activePaused}
+        pausedSeconds={activeSince !== null ? Math.max(0, Math.floor((active.now - activeSince) / 1000)) : 0}
+        pct={activeStats(active.live, active.now).pct}
+        onToggle={active.onToggle}
+      />
+    </span>
+  ) : null;
 
   // "→ 19:02": beside the clock, or under it when the clock would get too small (runClockFit).
   const arrowLine = (
@@ -549,11 +576,15 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
           </div>
         )}
         {isBreak && shownItem?.diagram ? (
-          <div className="flex min-h-0 flex-1 flex-col" data-testid="run-break-next">
+          <div className="relative flex min-h-0 flex-1 flex-col" data-testid="run-break-next">
             {hero}
+            {activePill}
           </div>
         ) : (
-          hero
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {hero}
+            {activePill}
+          </div>
         )}
 
         <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-2.5">
@@ -601,6 +632,11 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
               {clockText}
             </span>
             {stacked && arrowLine}
+            {activePaused && (
+              <p className="mt-0.5 text-[14px] font-bold leading-tight text-sky-300" data-testid="run-active-paused">
+                {t('training.activeTime.pausedLine', 'Paused · clock stopped')}
+              </p>
+            )}
             {rotationText !== null && (
               <p ref={rotationRef} className="mt-0.5 w-max whitespace-nowrap text-[14px] font-bold leading-tight text-action" data-testid="timer-rotation">
                 {rotationText}

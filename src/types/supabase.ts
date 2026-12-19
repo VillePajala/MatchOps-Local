@@ -28,6 +28,63 @@ export type Database = {
   }
   public: {
     Tables: {
+      active_time_records: {
+        Row: {
+          age_group: string | null
+          blocks: Json
+          created_at: string
+          edited_at: string | null
+          ended_at: string
+          id: string
+          measure_edited_at: string | null
+          original: Json | null
+          pauses: Json
+          planned_minutes: number | null
+          session_id: string | null
+          source: string
+          started_at: string
+          team_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          age_group?: string | null
+          blocks?: Json
+          created_at?: string
+          edited_at?: string | null
+          ended_at: string
+          id: string
+          measure_edited_at?: string | null
+          original?: Json | null
+          pauses?: Json
+          planned_minutes?: number | null
+          session_id?: string | null
+          source?: string
+          started_at: string
+          team_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          age_group?: string | null
+          blocks?: Json
+          created_at?: string
+          edited_at?: string | null
+          ended_at?: string
+          id?: string
+          measure_edited_at?: string | null
+          original?: Json | null
+          pauses?: Json
+          planned_minutes?: number | null
+          session_id?: string | null
+          source?: string
+          started_at?: string
+          team_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       // Migration 064. Clients can only SELECT their own rows (no write grant/policy).
       account_features: {
         Row: {

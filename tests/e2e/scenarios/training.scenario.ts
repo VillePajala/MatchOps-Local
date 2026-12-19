@@ -1533,3 +1533,77 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
   if (SHOTS) await downloads[0].saveAs(`${SHOTS}/phases-phone.png`);
 });
+
+/**
+ * Back guard (2026-12, owner: the phone's back on an unsaved drill closed the
+ * app). The device back is the browser's own back (page.goBack); after each
+ * one the app is still on its page, inside Treenit, with only the top layer
+ * closed. Once everything is closed, the app's history is back to where it
+ * started (the spares and guards all retired).
+ */
+test('T21 back guard: the device back on an unsaved drill never leaves the app', async ({ browser }) => {
+  const a = await actor('t21-a', TRAINING);
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page, { list: false });
+  await page.getByTestId('training-segment-drills').click();
+  const appUrl = page.url();
+  const baseLength = await page.evaluate(() => history.length);
+
+  const editor = page.getByTestId('drill-editor');
+  const question = page.getByRole('dialog', { name: 'Hylätäänkö muutokset?' });
+  const back = async () => {
+    await page.goBack({ waitUntil: 'commit' }).catch(() => null);
+    expect(page.url()).toBe(appUrl);
+    await expect(page.getByTestId('home-training-drills')).toBeAttached();
+  };
+
+  // "+ Uusi", a name typed: back asks, back keeps editing - twice over, no tap between.
+  await page.getByTestId('drill-new').click();
+  await editor.getByTestId('drill-name').fill('Kolmiosyötöt');
+  for (let i = 0; i < 2; i += 1) {
+    await back();
+    await expect(question).toBeVisible();
+    await back();
+    await expect(question).toBeHidden();
+    await expect(editor).toBeVisible();
+  }
+
+  // The picture's full screen and its menu: back closes the menu, the full screen, then asks.
+  await editor.getByTestId('diagram-fullscreen-open').click();
+  await page.getByTestId('diagram-actions-open').click();
+  await expect(page.getByTestId('diagram-actions-menu')).toBeVisible();
+  await back();
+  await expect(page.getByTestId('diagram-actions-menu')).toBeHidden();
+  await expect(page.getByTestId('diagram-fullscreen')).toBeVisible();
+  await back();
+  await expect(page.getByTestId('diagram-fullscreen')).toBeHidden();
+  await expect(editor).toBeVisible();
+  await back();
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Hylkää' }).click();
+  await expect(editor).toBeHidden();
+
+  // An own drill (saved here first): read view -> Muokkaa -> a change -> back asks; discard; back closes the read view.
+  await page.getByTestId('drill-new').click();
+  await editor.getByTestId('drill-name').fill('Oma rondo');
+  await editor.getByTestId('drill-save').click();
+  await expect(editor).toBeHidden();
+  await page.getByTestId('drill-own-section').getByRole('button', { name: /Oma rondo/ }).click();
+  await page.getByTestId('drill-detail-edit').click();
+  await editor.getByTestId('drill-name').fill('Oma rondo 2');
+  await back();
+  await expect(question).toBeVisible();
+  await back();
+  await expect(question).toBeHidden();
+  await back();
+  await question.getByRole('button', { name: 'Hylkää' }).click();
+  await expect(page.getByTestId('drill-detail-edit')).toBeVisible();
+  await back();
+  await expect(page.getByTestId('drill-detail-edit')).toBeHidden();
+
+  // Everything closed: the history is back to the page's own entries.
+  await expect.poll(() => page.evaluate(() => history.length)).toBeGreaterThanOrEqual(baseLength);
+  await expect.poll(() => page.evaluate(() => (history.state as Record<string, unknown> | null)?.liftedSpare ?? null)).toBeNull();
+});

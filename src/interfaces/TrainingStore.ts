@@ -12,6 +12,7 @@
  */
 
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 
 export interface TrainingStore {
   /** The coach's own drills (starter drills ship with the app and are not stored), newest first. */
@@ -40,4 +41,19 @@ export interface TrainingStore {
 
   /** @returns true when deleted, false when it did not exist */
   deleteTrainingSession(id: string): Promise<boolean>;
+
+  /**
+   * Aktiivinen aika measurements (migration 086), newest first. A measurement is
+   * a whole document like the others; it may name a practice (sessionId).
+   */
+  getActiveTimeRecords(): Promise<ActiveTimeRecord[]>;
+
+  /**
+   * Insert or replace a measurement by id. Stamps updatedAt (and createdAt when new).
+   * @throws ValidationError on a missing id or an end before the start
+   */
+  saveActiveTimeRecord(record: ActiveTimeRecord): Promise<ActiveTimeRecord>;
+
+  /** @returns true when deleted, false when it did not exist */
+  deleteActiveTimeRecord(id: string): Promise<boolean>;
 }

@@ -1290,17 +1290,20 @@ describe('Home dashboard view (opt-in)', () => {
 
   /**
    * Owner, 2026-11-21: Home is about teams - no top scorer on the club card.
-   * r29 O14 (V2): the record reads "8 games · 5 W · 2 D · 1 L", labelled, read out in words.
+   * r33 T11 (owner option B): a thin bar split by result in proportion (green / grey / red) and the
+   * record in words, "8 games · 5 wins · 2 draws · 1 loss" - no pills; labelled, read out in words.
    */
-  it('Club card shows the season record in words and no top scorer', () => {
+  it('Club card shows the season record as a bar and in words, and no top scorer', () => {
     render(<StartScreen {...dashProps()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     const season = screen.getByTestId('club-card-season');
     expect(season).toHaveTextContent('Season record · all teams');
-    expect(season).toHaveTextContent('8 games');
-    expect(screen.getByTestId('club-record-wins')).toHaveTextContent('5W');
-    expect(screen.getByTestId('club-record-draws')).toHaveTextContent('2D');
-    expect(screen.getByTestId('club-record-losses')).toHaveTextContent('1L');
+    expect(screen.getByTestId('club-record-text')).toHaveTextContent('8 games · 5 wins · 2 draws · 1 loss');
+    // The bar's parts grow by their share: 5 : 2 : 1.
+    expect(screen.getByTestId('club-record-bar-wins')).toHaveStyle({ flexGrow: '5' });
+    expect(screen.getByTestId('club-record-bar-draws')).toHaveStyle({ flexGrow: '2' });
+    expect(screen.getByTestId('club-record-bar-losses')).toHaveStyle({ flexGrow: '1' });
+    expect(screen.queryByTestId('club-record-wins')).not.toBeInTheDocument();
     // Read out in words (the test's i18n mock skips plural forms; the locale test checks them).
     expect(season).toHaveAccessibleName(/^Season record · all teams: 8 games, 5 wins, 2 draws, 1 loss/);
     expect(season).not.toHaveTextContent(/scorer/i);
@@ -1324,12 +1327,23 @@ describe('Home dashboard view (opt-in)', () => {
     expect(onViewStatsTab).toHaveBeenCalledWith('overall');
   });
 
-  it('Club card hides the record line before a game is played', () => {
+  it('Club card shows no bar before a game is played, only a quiet "no games" line', () => {
     const noGames = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 0, wins: 0, ties: 0, losses: 0, goalDifference: 0 } };
     render(<StartScreen {...dashProps({ homeSummary: noGames })} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     expect(screen.getByTestId('club-card')).toBeInTheDocument();
     expect(screen.queryByTestId('club-card-season')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('club-record-bar')).not.toBeInTheDocument();
+    expect(screen.getByTestId('club-card-no-games')).toHaveTextContent('No games this season');
+  });
+
+  it('Club card bar leaves out a result with none (no zero-width sliver)', () => {
+    const allWins = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 3, wins: 3, ties: 0, losses: 0 } };
+    render(<StartScreen {...dashProps({ homeSummary: allWins })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    expect(screen.getByTestId('club-record-bar-wins')).toBeInTheDocument();
+    expect(screen.queryByTestId('club-record-bar-draws')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('club-record-bar-losses')).not.toBeInTheDocument();
   });
 
   it('Club card title is the club name every team shares, otherwise the neutral "Club"', () => {

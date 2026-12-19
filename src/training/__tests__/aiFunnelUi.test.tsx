@@ -100,6 +100,12 @@ jest.mock('../photoImage', () => ({
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
+/** Aktiivinen aika's saved measurements: none (the live one stays real, in localStorage). */
+jest.mock('../useActiveTime', () => ({
+  ...jest.requireActual('../liveActiveTime'),
+  useActiveTimeRecords: () => ({ records: [], isLoading: false, save: jest.fn(async (r: unknown) => r) }),
+  detachActiveTimeFrom: jest.fn(async () => 0),
+}));
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: mockRemove }),
 }));

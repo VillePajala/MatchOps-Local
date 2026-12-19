@@ -246,6 +246,9 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     fireEvent.click(screen.getByTestId('theme-practice-split'));
     expect(total()).toBe('4 drills · 75 / 75 min');
     expect(rows().map((r) => within(r).getByTestId('theme-practice-meta').textContent?.split(' ')[0])).toEqual(['20', '20', '20', '15']);
+    // A second split changes nothing: no second toast, so the first Undo is not replaced (verifier S1).
+    fireEvent.click(screen.getByTestId('theme-practice-split'));
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
     // Undo in the toast puts the minutes back.
     const [, , options] = mockShowToast.mock.calls[0];
     act(() => options.action.onClick());
@@ -300,6 +303,43 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     const { blocks } = onApply.mock.calls[0][0];
     expect(blocks.map((b: { drillId: string }) => b.drillId)).toEqual(['pass', 'pass3', 'starter_pass']);
     expect(blocks.map((b: { minutes: number }) => b.minutes)).toEqual([10, 10, 15]);
+  });
+
+  /**
+   * r33 T7: the theme pills come first and wrap (the first ones + "Show all (N)"); the chosen one
+   * shows on its own line with an x; "Or write your own theme" (e.g. 1v1) replaces the pill.
+   * T8: the suggestion pictures use the sharp-picture frame (drill-pic).
+   */
+  it('theme pills first, the chosen theme on its own line, and typing your own replaces the pill', () => {
+    render(<ThemePracticeSheet sessions={history} drills={lib} starterDrills={starters} initialMinutes={75} onApply={jest.fn()} onClose={jest.fn()} />);
+    const chips = screen.getByTestId('theme-practice-chips');
+    expect(chips.className).toContain('flex-wrap');
+    const shown = screen.getAllByTestId('theme-practice-chip').length;
+    const all = screen.getByTestId('theme-practice-chips-all');
+    expect(all.textContent).toMatch(/\(\d+\)/);
+    expect(screen.queryByTestId('theme-practice-chosen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theme-practice-input')).toHaveAttribute('placeholder', 'e.g. 1v1');
+    expect(screen.getByText('Or write your own theme')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'Passing') as HTMLElement);
+    expect(screen.getByTestId('theme-practice-chosen')).toHaveTextContent('Chosen theme: Passing');
+    expect(screen.getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'Passing')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('theme-practice-input')).toHaveValue('');
+    for (const pic of screen.getAllByTestId('theme-practice-thumb')) expect(pic).toHaveClass('drill-pic');
+
+    // Typing your own replaces the pill.
+    fireEvent.change(screen.getByTestId('theme-practice-input'), { target: { value: '1v1' } });
+    expect(screen.getByTestId('theme-practice-chosen')).toHaveTextContent('Chosen theme: 1v1');
+    expect(screen.getAllByTestId('theme-practice-chip').every((b) => b.getAttribute('aria-pressed') !== 'true')).toBe(true);
+
+    // The x clears it.
+    fireEvent.click(screen.getByTestId('theme-practice-chosen-clear'));
+    expect(screen.queryByTestId('theme-practice-chosen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theme-practice-input')).toHaveValue('');
+
+    fireEvent.click(all);
+    expect(screen.getAllByTestId('theme-practice-chip').length).toBeGreaterThan(shown);
+    expect(screen.queryByTestId('theme-practice-chips-all')).not.toBeInTheDocument();
   });
 
   it('with fewer than three matches the rest of the library follows under "Other drills"', () => {

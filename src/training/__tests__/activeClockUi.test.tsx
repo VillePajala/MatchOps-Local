@@ -1,0 +1,313 @@
+import React from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { TFunction } from 'i18next';
+import { session } from '../../../tests/fixtures/training';
+import ActiveClock, { attachCandidates } from '../ActiveClock';
+import { finishActiveTime, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord } from '../activeTime';
+
+const mockT = ((key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+  const text = typeof fallback === 'string' ? fallback : key;
+  const vars = typeof fallback === 'object' ? fallback : options;
+  if (!vars) return text;
+  return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
+}) as unknown as TFunction;
+
+/** The saved measurements: an in-memory list; save returns what it stored. */
+const mockStore: { records: ActiveTimeRecord[]; fail: boolean; failIds: Set<string> } = { records: [], fail: false, failIds: new Set() };
+const mockSave = jest.fn(async (r: ActiveTimeRecord) => {
+  if (mockStore.fail || mockStore.failIds.has(r.id)) return null;
+  mockStore.records = [r, ...mockStore.records.filter((x) => x.id !== r.id)];
+  return r;
+});
+jest.mock('../useActiveTime', () => ({
+  ...jest.requireActual('../liveActiveTime'),
+  useActiveTimeRecords: () => ({ records: mockStore.records, isLoading: false, save: mockSave }),
+}));
+const mockSessions = [
+  session({ id: 'ts_today', date: '2026-12-18', startTime: '17:30', status: 'planned', theme: 'Syötöt' }),
+  session({ id: 'ts_yesterday', date: '2026-12-17', startTime: '17:30', status: 'done', theme: 'Laukaukset' }),
+];
+jest.mock('../useTrainingSessions', () => ({ useTrainingSessions: () => ({ sessions: mockSessions }) }));
+jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
+const mockToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockToast }) }));
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+
+const minutes = (n: number) =>
+  act(() => {
+    jest.advanceTimersByTime(n * 60_000);
+  });
+
+let historySpies: jest.SpyInstance[] = [];
+beforeEach(() => {
+  jest.clearAllMocks();
+  __resetModalHardwareBackForTests();
+  historySpies = [
+    jest.spyOn(window.history, 'pushState').mockImplementation(() => {}),
+    jest.spyOn(window.history, 'back').mockImplementation(() => {}),
+    jest.spyOn(window.history, 'go').mockImplementation(() => {}),
+  ];
+  mockStore.records = [];
+  mockStore.fail = false;
+  mockStore.failIds.clear();
+  window.localStorage.removeItem('matchops.training.activeTime.clock');
+  window.localStorage.removeItem('matchops.training.activeTime.length');
+  jest.useFakeTimers({ now: new Date(2026, 11, 18, 17, 25) });
+});
+afterEach(() => {
+  jest.useRealTimers();
+  historySpies.forEach((x) => x.mockRestore());
+});
+
+describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
+  /** @critical setup → waiting → running → paused → Lopeta asks → summary; the wait and every Tauko count (Q3). */
+  it('measures from the setup to the summary', async () => {
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    expect(screen.getByTestId('active-clock-setup')).toBeInTheDocument();
+    // No age group: the 80 % target with the Palloliitto line.
+    expect(screen.getByTestId('active-palloliitto')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByTestId('active-length')[0]);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'waiting');
+    minutes(5);
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
+    minutes(30);
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'paused');
+    expect(screen.getByTestId('active-clock-paused')).toBeInTheDocument();
+    minutes(5);
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    minutes(10);
+
+    fireEvent.click(screen.getByTestId('active-clock-stop'));
+    expect(screen.getByRole('heading', { name: 'Stop the measurement?' })).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+
+    expect(screen.getByTestId('active-clock-summary')).toBeInTheDocument();
+    // 50 min measured; 5 waiting + 5 paused: 80 %.
+    expect(screen.getByTestId('active-summary-pct')).toHaveTextContent('80');
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    const saved = mockSave.mock.calls[0][0];
+    expect(saved).toMatchObject({ source: 'clock', plannedMinutes: 45 });
+    expect(saved.pauses).toHaveLength(2);
+    expect(saved.sessionId).toBeUndefined();
+    expect(window.localStorage.getItem('matchops.training.activeTime.clock')).toBeNull();
+  });
+
+  it('a failed save keeps the measurement and says so', async () => {
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    minutes(10);
+    mockStore.fail = true;
+    fireEvent.click(screen.getByTestId('active-clock-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    expect(mockToast).toHaveBeenCalledWith('Could not save the measurement. Try again.', 'error');
+    expect(screen.getByTestId('active-clock-live')).toBeInTheDocument();
+    expect(window.localStorage.getItem('matchops.training.activeTime.clock')).not.toBeNull();
+  });
+
+  it('the measurement can be attached to a practice; the same day is chosen first', async () => {
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    minutes(20);
+    fireEvent.click(screen.getByTestId('active-clock-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    fireEvent.click(screen.getByTestId('active-clock-attach'));
+    expect(screen.getByText('The measurement is kept even if you do not attach it to a practice session now.')).toBeInTheDocument();
+    expect(screen.getAllByTestId('active-attach-option')[0]).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => fireEvent.click(screen.getByTestId('active-attach-confirm')));
+    expect(mockSave).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: 'ts_today' }));
+  });
+
+  it('a running clock survives closing: it opens on the live screen', () => {
+    const { unmount } = render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    unmount();
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'waiting');
+  });
+});
+
+describe('attachCandidates', () => {
+  it('lists practices within three days, nearest first; preselects the same day', () => {
+    const at = new Date(2026, 11, 18, 17, 40).getTime();
+    const sessions = [
+      session({ id: 'far', date: '2026-12-01' }),
+      session({ id: 'yesterday', date: '2026-12-17', startTime: '17:30' }),
+      session({ id: 'today', date: '2026-12-18', startTime: '17:30' }),
+    ];
+    const { list, preselect } = attachCandidates(sessions, { startedAt: at });
+    expect(list.map((s) => s.id)).toEqual(['today', 'yesterday']);
+    expect(preselect).toBe('today');
+  });
+});
+
+/** A saved measurement: 50 min with an 11-min pause (78 %). */
+const saved = (id: string, sessionId: string | undefined, startedAt = new Date(2026, 11, 18, 16, 0).getTime()): ActiveTimeRecord => {
+  let live = startActiveTime(startedAt, { source: 'clock', ...(sessionId ? { sessionId } : {}) });
+  live = pauseActive(live, startedAt + 10 * 60_000);
+  live = resumeActive(live, startedAt + 21 * 60_000);
+  return { ...finishActiveTime(live, startedAt + 50 * 60_000), id };
+};
+
+/** Setup → "Earlier measurements" → the row `i`. */
+const openFromHistory = (i = 0) => {
+  fireEvent.click(screen.getByTestId('active-history-open'));
+  fireEvent.click(screen.getAllByTestId('active-history-row')[i]);
+};
+
+/** Device back: one popstate through the real back stack (history itself is stubbed). */
+const deviceBack = () =>
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+/**
+ * r35 T22 (rule 29): on the history and on a measurement, the header goes BACK
+ * to where it was opened from (← "Back"), not away to Treenit. Only the setup
+ * and the running clock keep X.
+ * @critical
+ */
+describe('ActiveClock: ← goes back to the opener (T22)', () => {
+  it('history → setup; a measurement from the history → the history', () => {
+    mockStore.records = [saved('m1', undefined)];
+    const onClose = jest.fn();
+    render(<ActiveClock t={mockT} locale="en" onClose={onClose} />);
+    expect(screen.getByTestId('active-clock-close')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('active-history-open'));
+    expect(screen.queryByTestId('active-clock-close')).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-clock-back')).toHaveAccessibleName('Back');
+    fireEvent.click(screen.getAllByTestId('active-history-row')[0]);
+    expect(screen.getByTestId('active-clock-summary')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('active-clock-back'));
+    expect(screen.getByTestId('active-clock-history')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('active-clock-back'));
+    expect(screen.getByTestId('active-clock-setup')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('a measurement right after Lopeta → the setup', async () => {
+    const onClose = jest.fn();
+    render(<ActiveClock t={mockT} locale="en" onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    minutes(10);
+    // The running clock keeps X.
+    expect(screen.queryByTestId('active-clock-back')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('active-clock-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    fireEvent.click(screen.getByTestId('active-clock-back'));
+    expect(screen.getByTestId('active-clock-setup')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('device back takes the same steps', () => {
+    mockStore.records = [saved('m1', undefined)];
+    const onClose = jest.fn();
+    render(<ActiveClock t={mockT} locale="en" onClose={onClose} />);
+    openFromHistory();
+    deviceBack();
+    expect(screen.getByTestId('active-clock-history')).toBeInTheDocument();
+    deviceBack();
+    expect(screen.getByTestId('active-clock-setup')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    // The setup closes to Treenit.
+    deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** r35 rules 25-27 + T23: one measurement per practice, replaced only when the coach says so. */
+describe('ActiveClock: attaching to a practice that has a measurement (T23)', () => {
+  /** @critical rule 25 + 26 from the history: the row says it is measured; Liitä asks; Korvaa moves the link. */
+  it('from the history: marked, asked, replaced; the old one stays unattached', async () => {
+    mockStore.records = [saved('mine', undefined), saved('old', 'ts_today', new Date(2026, 11, 18, 12, 0).getTime())];
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    openFromHistory(0);
+    fireEvent.click(screen.getByTestId('active-clock-attach'));
+    const options = screen.getAllByTestId('active-attach-option');
+    expect(options[0]).toHaveTextContent('Syötöt');
+    expect(options[0]).toHaveTextContent('Measured · 78 %');
+    expect(options[1]).not.toHaveTextContent('Measured');
+    fireEvent.click(options[0]);
+    await act(async () => fireEvent.click(screen.getByTestId('active-attach-confirm')));
+    const ask = screen.getByRole('dialog', { name: 'Replace the measurement?' });
+    expect(ask).toHaveTextContent('This practice session already has a measurement (78 %). The old one stays in earlier measurements.');
+    expect(mockSave).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(ask).getByRole('button', { name: 'Replace' })));
+    const byId = new Map(mockStore.records.map((r) => [r.id, r]));
+    expect(byId.get('mine')?.sessionId).toBe('ts_today');
+    expect(byId.get('old')?.sessionId).toBeUndefined();
+    expect(mockStore.records).toHaveLength(2);
+    // The new link first, then the old one detached.
+    expect(mockSave.mock.calls.map(([r]) => r.id)).toEqual(['mine', 'old']);
+    expect(screen.queryByTestId('active-attach')).not.toBeInTheDocument();
+  });
+
+  /** @critical rule 26 right after Lopeta; Peruuta and device back return to the sheet unchanged. */
+  it('right after Lopeta: Cancel and device back return to the sheet with nothing saved', async () => {
+    mockStore.records = [saved('old', 'ts_today', new Date(2026, 11, 18, 12, 0).getTime())];
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    minutes(20);
+    fireEvent.click(screen.getByTestId('active-clock-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    mockSave.mockClear();
+    fireEvent.click(screen.getByTestId('active-clock-attach'));
+    await act(async () => fireEvent.click(screen.getByTestId('active-attach-confirm')));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the measurement?' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Replace the measurement?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-attach')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByTestId('active-attach-confirm')));
+    expect(screen.getByRole('dialog', { name: 'Replace the measurement?' })).toBeInTheDocument();
+    deviceBack();
+    expect(screen.queryByRole('dialog', { name: 'Replace the measurement?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-attach')).toBeInTheDocument();
+    expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  it('a failed detach says so', async () => {
+    mockStore.records = [saved('mine', undefined), saved('old', 'ts_today', new Date(2026, 11, 18, 12, 0).getTime())];
+    mockStore.failIds.add('old');
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    openFromHistory(0);
+    fireEvent.click(screen.getByTestId('active-clock-attach'));
+    fireEvent.click(screen.getAllByTestId('active-attach-option')[0]);
+    await act(async () => fireEvent.click(screen.getByTestId('active-attach-confirm')));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Replace' })));
+    expect(mockToast).toHaveBeenCalledWith('Could not save the measurement. Try again.', 'error');
+  });
+
+  /** Rule 27: an attached measurement says "Change the practice session"; the same practice just closes. */
+  it('an attached measurement: the label changes, and picking the same practice saves nothing', async () => {
+    mockStore.records = [saved('mine', 'ts_today')];
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    openFromHistory(0);
+    expect(screen.getByTestId('active-clock-attach')).toHaveTextContent('Change the practice session');
+    fireEvent.click(screen.getByTestId('active-clock-attach'));
+    // Its own practice is chosen and is not "measured" by another.
+    const options = screen.getAllByTestId('active-attach-option');
+    expect(options[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(options[0]).not.toHaveTextContent('Measured');
+    await act(async () => fireEvent.click(screen.getByTestId('active-attach-confirm')));
+    expect(screen.queryByTestId('active-attach')).not.toBeInTheDocument();
+    expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  /** Rule 25 / E5: a link to a practice deleted on another device preselects nothing. */
+  it('a dangling link preselects nothing', () => {
+    mockStore.records = [saved('mine', 'ts_gone')];
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    openFromHistory(0);
+    // Not attached as far as the views go.
+    expect(screen.getByTestId('active-clock-attach')).toHaveTextContent('Attach to a practice');
+    fireEvent.click(screen.getByTestId('active-clock-attach'));
+    expect(screen.getAllByTestId('active-attach-option').every((o) => o.getAttribute('aria-pressed') === 'false')).toBe(true);
+    expect(screen.getByTestId('active-attach-confirm')).toBeDisabled();
+  });
+});

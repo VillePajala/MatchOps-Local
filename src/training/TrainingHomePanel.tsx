@@ -29,13 +29,15 @@ import {
 } from './sessionBuilder';
 import type { SlotOccurrence } from './calendar';
 import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type AgendaItem } from './practiceHub';
-import PracticeHero, { BreakDrop, RunningPracticeChip, TileThumb, useLiveRun } from './PracticeHero';
+import PracticeHero, { BreakDrop, RunningPracticeChip, useLiveRun } from './PracticeHero';
+import DrillPicture from './DrillPicture';
 import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
+import ActiveClockRow from './ActiveClockRow';
 import type { DrillSection } from './DrillLibrary';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
@@ -109,6 +111,8 @@ const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('.
 );
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
+/** The stand-alone Aktiivinen aika clock (owner Q4): loaded when opened. */
+const ActiveClock = lazyModal(() => import('./ActiveClock'), { warm: false });
 
 /** Past sessions shown before "show all". */
 const PAST_SHOWN = 5;
@@ -173,6 +177,8 @@ export default function TrainingHomePanel({
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  /** The stand-alone Aktiivinen aika clock (owner Q4, 2026-12-18) is open. */
+  const [clockOpen, setClockOpen] = useState(false);
   const [allPast, setAllPast] = useState(false);
   const [allAgenda, setAllAgenda] = useState(false);
   /** An unplanned slot date being planned: the choice sheet (r5: a slot day never jumps straight into the editor). */
@@ -460,6 +466,10 @@ export default function TrainingHomePanel({
         </section>
       )}
 
+      {/* Aktiivinen aika without a plan (owner Q4 = A, mock picture 14). */}
+      <div className={`${HOME_CARD} flex flex-col`}>
+        <ActiveClockRow t={t} onOpen={() => setClockOpen(true)} />
+      </div>
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
           type="button"
@@ -515,6 +525,7 @@ export default function TrainingHomePanel({
       )}
 
       <BodyLayer>
+        {clockOpen && <ActiveClock t={t} locale={locale} onClose={() => setClockOpen(false)} />}
         {choosingNew && (
           <ChoiceSheet
             t={t}
@@ -635,6 +646,7 @@ export default function TrainingHomePanel({
             onChange={saveFromCard}
             onEdit={() => setEditing({ session: cardSession, isNew: false })}
             onClose={() => setCardId(null)}
+            onDelete={deleteSession}
             active={!editing}
           />
         )}
@@ -758,7 +770,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
       <div className="pr-10">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
         <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
-          {t('training.intro.title', 'Training: plan a practice session in a few minutes')}
+          {t('training.intro.title', 'Build a practice session in minutes')}
         </h2>
       </div>
       <ol className="relative flex flex-col gap-3.5" data-testid="training-intro-steps">
@@ -847,9 +859,9 @@ function AgendaRow({
             .map((x) => x.replace(/ /g, '\u00a0'))
             .join(' · ');
     const first = sessionTiles(s.blocks).find((tile) => tile.kind === 'drill');
-    if (first && first.kind === 'drill') thumb = <TileThumb diagram={first.diagram} kind={first.phase} width={58} className="h-[44px] w-[58px]" />;
+    if (first && first.kind === 'drill') thumb = <DrillPicture diagram={first.diagram} kind={first.phase} fallbackWidth={58} className="h-[44px] w-[58px]" phaseBadge={false} />;
     else if (s.blocks.length > 0) thumb = (
-      <span className="flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300">
+      <span className="drill-pic flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
         <BreakDrop />
       </span>
     );

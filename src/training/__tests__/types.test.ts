@@ -520,6 +520,25 @@ describe('normalizeTrainingSession', () => {
     expect(normalizeTrainingSession(session())).toEqual(session());
   });
 
+  /** r35 rule 24: a field a newer version adds survives this one (blocks and the session). */
+  it('carries unknown fields through unchanged; never over a checked field', () => {
+    const base = session();
+    const raw = {
+      ...base,
+      futureSession: { a: 1 },
+      blocks: base.blocks.map((b, i) => (i === 0 ? { ...b, futureField: 1, minutes: b.minutes } : b)),
+    };
+    const out = normalizeTrainingSession(raw)!;
+    expect((out.blocks[0] as unknown as { futureField: number }).futureField).toBe(1);
+    expect((out as unknown as { futureSession: unknown }).futureSession).toEqual({ a: 1 });
+    // Round trip: normalising again keeps it.
+    expect(normalizeTrainingSession(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    // A checked field is never replaced, and a huge value is not carried.
+    const bad = normalizeTrainingSession({ ...base, status: 'nonsense', huge: 'x'.repeat(5000) })!;
+    expect(bad.status).toBe('planned');
+    expect(bad).not.toHaveProperty('huge');
+  });
+
   it('refuses a session without a valid date; the team is optional (#2)', () => {
     expect(normalizeTrainingSession({ ...session(), date: '8.12.2026' })).toBeNull();
     expect(normalizeTrainingSession({ ...session(), date: '2026-13-45' })).toBeNull();
