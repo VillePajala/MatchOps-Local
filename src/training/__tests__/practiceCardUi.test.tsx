@@ -241,7 +241,9 @@ describe('PracticeCard: the session at a glance', () => {
     expect(next).toHaveAccessibleName('Next drill');
     expect(next).toHaveTextContent('');
     const big = screen.getByTestId('active-toggle');
-    expect(big).toHaveTextContent(/^Pause$/);
+    // The visible label (the button also holds an aria-hidden copy it measures the icon's room on).
+    expect(screen.getByTestId('measure-button-label')).toHaveTextContent(/^Pause$/);
+    expect(big).toHaveAccessibleName('Pause: Press when the practice stops');
     expect(big).toHaveAttribute('data-action', 'pause');
     expect(big.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-h-14', 's1-primary']));
     // The label is never cut: one line, no truncate.

@@ -584,7 +584,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
             type="button"
             onClick={() => setVibrateOn(!vibrateOn)}
             aria-pressed={vibrateOn}
-            aria-label={t('training.card.vibrate', 'Vibrate at each change and when a drill ends')}
+            aria-label={t('training.card.vibrate', 'Vibration')}
             className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
             data-testid="timer-vibrate"
           >

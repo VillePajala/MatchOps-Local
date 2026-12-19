@@ -137,16 +137,16 @@ export type MeasureAction =
   /** A plan break: "Seuraava: <next drill>" ends the break early and starts the next drill (= ⏭). */
   | { kind: 'next'; name: string };
 
-/** The icon's width (h-7 w-7) beside the label. */
-const MEASURE_ICON_PX = 28;
+/** The icon's width (h-7 w-7: 1.75 rem, so it grows with the text size) beside the label. */
+const MEASURE_ICON_REM = 1.75;
 
 /**
  * The measurement button: the big bottom button of every run view (r36 T32 variant A). The same
  * shape and type as the run views' other big buttons (s1-primary, 56 px, the display face); the
- * icon and the label are one centred group. The label is never cut: the round buttons beside it
- * give way first (down to 44 px, the button keeps at least 140 px); then the icon goes - it shows
- * only when the label still fits beside it on its lines (one for Tauko / Jatka, two for "Aloita
- * kierros 3" / "Seuraava: <name>"), measured on a hidden copy so the choice never feeds back.
+ * icon and the label are one centred group. The label is never cut: the icon shows only when the
+ * label fits beside it on one line; otherwise the label goes alone, on up to two lines ("Aloita
+ * kierros 3", "Seuraava: <name>"). The fit is measured on a hidden copy of the label, so the
+ * choice never feeds back into the width it is measured at.
  */
 export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: MeasureAction; onClick: () => void; disabled?: boolean }) {
   const label =
@@ -181,21 +181,22 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
       const avail = row.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       if (avail <= 0) return; // not laid out (a test DOM): keep the icon
       const lineH = parseFloat(getComputedStyle(probe).lineHeight) || 0;
+      const range = document.createRange();
+      range.selectNodeContents(probe);
       const fitsAt = (w: number, maxLines: number) => {
         probe.style.width = `${Math.max(0, w)}px`;
         const lines = lineH > 0 ? Math.round(probe.scrollHeight / lineH) : 1;
+        const widest = Math.max(0, ...Array.from(range.getClientRects(), (r) => r.width));
         // A few px of slack: a label that only just fits reads cramped (and rounding may cut it).
-        return probe.scrollWidth <= probe.clientWidth - 4 && lines <= maxLines;
+        return widest <= w - 4 && lines <= maxLines;
       };
-      const iconRoom = MEASURE_ICON_PX + (parseFloat(cs.columnGap) || 0);
-      // The order of preference: icon + one line; one line; (a long label) icon + two lines; two lines.
-      let icon = fitsAt(avail - iconRoom, 1);
-      if (!icon && long && !fitsAt(avail, 1)) icon = fitsAt(avail - iconRoom, 2);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const iconRoom = MEASURE_ICON_REM * rem + (parseFloat(cs.columnGap) || 0);
+      // The icon shows only beside a one-line label; a label that needs two lines goes without it.
+      const icon = fitsAt(avail - iconRoom, 1);
       probe.style.width = `${Math.max(0, icon ? avail - iconRoom : avail)}px`;
       let textW: number | null = null;
       if (long) {
-        const range = document.createRange();
-        range.selectNodeContents(probe);
         const widths = Array.from(range.getClientRects(), (r) => r.width);
         textW = widths.length > 0 ? Math.ceil(Math.max(...widths)) + 1 : null;
       }
