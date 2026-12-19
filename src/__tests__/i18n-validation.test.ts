@@ -971,8 +971,10 @@ describe('Translation File Validation', () => {
       // r36 owner review: +training.run.addMinute, rasti.startRoundShort, rasti.mineShort. 5546.
       // r36 verifier: +run.chipPausedLate, activeTime.openPausedLate, openWaitingLate (5549).
       // Owner 2026-12-19 "only pauses": -26 pause-kind keys (status.rastiStart/change, split*, waitBefore,
-      // measureEdit kind labels), +measureEdit.pauseIn/shortPause. 5525.
-      expect(enKeys.length).toBe(5525);
+      // measureEdit kind labels), +measureEdit.pauseIn/shortPause (5525).
+      // Owner 2026-12-19 "paused or not": -run.chipPausedLate, activeTime.openPausedLate, openWaitingLate,
+      // status.waitLate, status.coachLate. 5520.
+      expect(enKeys.length).toBe(5520);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1284,7 +1286,7 @@ describe('Translation File Validation', () => {
       // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
       // r36 T32 (see EN above): 5543.
       // r36 owner review (see EN above): 5546.
-      expect(fiKeys.length).toBe(5525);
+      expect(fiKeys.length).toBe(5520);
     });
   });
 });

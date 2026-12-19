@@ -802,7 +802,7 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
       jest.advanceTimersByTime(60_000);
     });
     expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
-    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Still paused 3:00');
+    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Paused 3:00');
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('5:00');
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
@@ -1974,7 +1974,7 @@ describe('PracticeCard: one measurement model (r36 T32)', () => {
       expect(vibrate).toHaveBeenCalledTimes(1);
       expect(vibrate).toHaveBeenLastCalledWith([200]);
       expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
-      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Still paused 3:00');
+      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Paused 3:00');
       act(() => {
         jest.advanceTimersByTime(60_000);
       });

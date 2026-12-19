@@ -113,7 +113,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
       expect(vibrate).toHaveBeenCalledTimes(1);
       expect(vibrate).toHaveBeenLastCalledWith([200]);
       expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
-      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Still waiting to start 3:00');
+      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Waiting to start 3:00');
       fireEvent.click(screen.getByTestId('active-clock-toggle'));
       minutes(5);
       fireEvent.click(screen.getByTestId('active-clock-toggle'));
@@ -127,7 +127,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
   });
 
   /** Verifier (r36): the Treenit row says when the clock's pause is overdue, in the overdue look. */
-  it('the Treenit clock row: waiting, then "still waiting" in amber past 3 min', () => {
+  it('the Treenit clock row: waiting, then the same words in amber past 3 min', () => {
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
     fireEvent.click(screen.getByTestId('active-clock-start'));
     render(<ActiveClockRow t={mockT} onOpen={jest.fn()} />);
@@ -136,7 +136,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     expect(state()).toHaveTextContent('Measuring · waiting to start 2:00');
     expect(state().className).not.toContain('text-action');
     minutes(1);
-    expect(state()).toHaveTextContent('Measuring · still waiting to start 3:00');
+    expect(state()).toHaveTextContent('Measuring · waiting to start 3:00');
     expect(state().className).toContain('text-action');
   });
 

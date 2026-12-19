@@ -5743,9 +5743,8 @@
       "previous": "Previous drill",
       "chipRunning": "Practice running · {{time}}",
       "chipFinished": "Practice over · save it",
-      "chipPaused": "Practice running · paused {{time}}",
-      "addMinute": "+1 min",
-      "chipPausedLate": "Practice running · still paused {{time}}"
+      "chipPaused": "Practice paused {{time}}",
+      "addMinute": "+1 min"
     },
     "summary": {
       "title": "Practice done",
@@ -5839,16 +5838,12 @@
       "clockStopped": "The separate clock was stopped. The measurement was saved in earlier measurements.",
       "status": {
         "break": "{{name}} · ends by itself",
-        "wait": "Waiting to start {{time}}",
-        "waitLate": "Still waiting to start {{time}}",
-        "coachLate": "Still paused {{time}}"
+        "wait": "Waiting to start {{time}}"
       },
       "nextDrill": "Next: {{name}}",
       "vibrateHint": "A short buzz if a break lasts over 3 minutes",
       "openPaused": "Measuring paused · {{time}}",
-      "openWaiting": "Measuring · waiting to start {{time}}",
-      "openWaitingLate": "Measuring · still waiting to start {{time}}",
-      "openPausedLate": "Measuring still paused · {{time}}"
+      "openWaiting": "Measuring · waiting to start {{time}}"
     },
     "measureEdit": {
       "title": "Edit the measurement",

@@ -5743,9 +5743,8 @@
       "previous": "Edellinen harjoite",
       "chipRunning": "Treeni käynnissä · {{time}}",
       "chipFinished": "Treeni päättynyt · tallenna",
-      "chipPaused": "Treeni käynnissä · tauolla {{time}}",
-      "addMinute": "+1 min",
-      "chipPausedLate": "Treeni käynnissä · yhä tauolla {{time}}"
+      "chipPaused": "Treeni tauolla {{time}}",
+      "addMinute": "+1 min"
     },
     "summary": {
       "title": "Harjoitustapahtuma valmis",
@@ -5839,16 +5838,12 @@
       "clockStopped": "Erillinen kello pysäytettiin. Mittaus tallennettiin aiempiin mittauksiin.",
       "status": {
         "break": "{{name}} · loppuu itsestään",
-        "wait": "Odotetaan alkua {{time}}",
-        "waitLate": "Odotetaan yhä alkua {{time}}",
-        "coachLate": "Yhä tauolla {{time}}"
+        "wait": "Odotetaan alkua {{time}}"
       },
       "nextDrill": "Seuraava: {{name}}",
       "vibrateHint": "Lyhyt värinä, jos tauko venyy yli 3 minuutin",
       "openPaused": "Mittaus tauolla · {{time}}",
-      "openWaiting": "Mittaus odottaa alkua · {{time}}",
-      "openWaitingLate": "Mittaus odottaa yhä alkua · {{time}}",
-      "openPausedLate": "Mittaus yhä tauolla · {{time}}"
+      "openWaiting": "Mittaus odottaa alkua · {{time}}"
     },
     "measureEdit": {
       "title": "Muokkaa mittausta",

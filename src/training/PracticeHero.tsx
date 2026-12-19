@@ -82,12 +82,10 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
   const theme = live.session.theme?.trim();
   // r36 T32: a measurement waiting for the coach shows here (blue; orange past 3 min) - the buzz needs the card open.
   const paused = running ? live.paused : undefined;
-  // Overdue (past 3 min, r36 verifier): its own words and the status line's overdue look (amber text,
-  // a solid amber ring) - clearly not the ordinary running row, which is amber too.
+  // Overdue (past 3 min, r36 verifier): the status line's overdue look (amber text, a solid amber
+  // ring), clearly not the ordinary running row. Owner 2026-12-19: no "still" wording - paused or not.
   const text = paused
-    ? paused.overdue
-      ? t('training.run.chipPausedLate', 'Practice running · still paused {{time}}', { time: countdown(paused.seconds) })
-      : t('training.run.chipPaused', 'Practice running · paused {{time}}', { time: countdown(paused.seconds) })
+    ? t('training.run.chipPaused', 'Practice paused {{time}}', { time: countdown(paused.seconds) })
     : running
       ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
       : t('training.run.chipFinished', 'Practice over · save it');

@@ -2908,7 +2908,8 @@ describe('placeSetMenu (T30)', () => {
 
 /**
  * Verifier (r36): an overdue pause on the Home / Treenit row looked like the ordinary running row
- * (amber too). It now says "still paused" and takes the status line's overdue look.
+ * (amber too). It takes the status line's overdue look; the words stay "paused" (owner 2026-12-19:
+ * paused or not, no "still").
  * @edge-case
  */
 describe('RunningPracticeChip: the overdue pause is clearly its own state', () => {
@@ -2921,10 +2922,11 @@ describe('RunningPracticeChip: the overdue pause is clearly its own state', () =
     const runningClass = chip().className;
     expect(chip()).toHaveTextContent('Practice running · 5:00');
     view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 70, overdue: false })} onOpen={jest.fn()} />);
-    expect(chip()).toHaveTextContent('Practice running · paused 1:10');
+    expect(chip()).toHaveTextContent('Practice paused 1:10');
     expect(chip()).toHaveAttribute('data-paused', 'true');
     view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 200, overdue: true })} onOpen={jest.fn()} />);
-    expect(chip()).toHaveTextContent('Practice running · still paused 3:20');
+    expect(chip()).toHaveTextContent('Practice paused 3:20');
+    expect(chip()).not.toHaveTextContent(/still|running/);
     expect(chip()).toHaveAttribute('data-paused', 'overdue');
     expect(chip().className).not.toBe(runningClass);
     expect(chip().className).toContain('ring-2');

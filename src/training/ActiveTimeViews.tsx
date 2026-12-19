@@ -93,11 +93,12 @@ export function MeasureLine({
       text = t('training.activeTime.status.break', '{{name}} · ends by itself', { name: breakName || t('training.run.break', 'Break') });
       break;
     case 'wait':
-      text = late ? t('training.activeTime.status.waitLate', 'Still waiting to start {{time}}', { time }) : t('training.activeTime.status.wait', 'Waiting to start {{time}}', { time });
+      text = t('training.activeTime.status.wait', 'Waiting to start {{time}}', { time });
       break;
     default:
       // Owner 2026-12-19: only pauses - a rasti start or change reads like any pause ("Tauolla 0:40").
-      text = late ? t('training.activeTime.status.coachLate', 'Still paused {{time}}', { time }) : t('training.activeTime.pillPaused', 'Paused {{time}}', { time });
+      // Owner 2026-12-19: paused or not - overdue shows by colour (amber) and the one buzz only.
+      text = t('training.activeTime.pillPaused', 'Paused {{time}}', { time });
   }
   const dot = kind === null ? (!target || pct === null ? 'bg-ink-2' : pct >= ACTIVE_TARGET_PCT ? 'bg-win' : 'bg-action') : late ? 'bg-action' : 'bg-sky-400';
   const tone = kind === null ? 'border-white/10 bg-surface/80 text-ink' : late ? 'border-action/70 bg-action/10 text-action' : 'border-sky-400/50 bg-[#0c2a3d] text-sky-300';
