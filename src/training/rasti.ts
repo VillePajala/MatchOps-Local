@@ -4,8 +4,8 @@
  * do them at the same time and rotate at a signal; the run view goes together
  * -> the rasti section (the round countdown + the change signals) -> together.
  *
- * - The coach picks the rastit in the editor ("Valitse rasteiksi", r35 T20;
- *   markSelection). There is no automatic suggestion.
+ * - The coach picks the rastit in the editor (r35 T20; since T28 "D" the long-press
+ *   selection's "Rasteiksi", markSelection). There is no automatic suggestion.
  * - Each rasti is one block, so each round is one block of the run timer: the
  *   round's countdown is the block's, and it moves on by itself at its fixed
  *   end (Q2: a pause never moves it).
@@ -66,7 +66,7 @@ export const rastiSectionAt = (blocks: readonly TrainingBlock[], index: number):
 export const hasRastit = (blocks: readonly TrainingBlock[]): boolean => rastiSections(blocks).length > 0;
 
 /**
- * A row the coach can pick in "Valitse rasteiksi" (r35 rule 3): an activity
+ * A row that can be a rasti (r35 rule 3; "Rasteiksi" in the selection): an activity
  * that is not a break and has a drill, a title or a picture. Warm-up drills
  * may be rastit; groups parts and empty "Ei harjoitetta" rows may not.
  */

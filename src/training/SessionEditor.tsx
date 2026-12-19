@@ -127,8 +127,10 @@ import {
  * connected only) and "Kirjastosta". "+ Harjoite", "Tauko" and the theme list
  * add rows; the sticky bar shows "85 / 90 min · 5 min vapaana" and Save.
  * "Jaa aika tasan" sits under the total (r25; always while a split is
- * possible, r28 O6); the ⋯ menu holds the delete; the share
- * button shares the practice as it stands. "Ryhmissä" parts (#10-#13) only
+ * possible, r28 O6), with "Valitse" beside it (T28 "D"): a long press on a row,
+ * or Valitse, starts one selection whose bar removes the ticked rows or makes
+ * them rastit. The ⋯ menu holds the delete; the share button shares the
+ * practice as it stands. "Ryhmissä" parts (#10-#13) only
  * with TRAINING_GROUPS_ENABLED (hidden for now, #20). Editing a harjoite asks
  * where the change goes: the library, a new version, or only this practice
  * (#16).
@@ -355,7 +357,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       return old && old.type === 'activity' && old.rasti && old.minutes !== block.minutes ? withRastiMinutes(replaced, index, block.minutes) : replaced;
     });
 
-  // Rastit (r35 T20): the coach picks them ("Valitse rasteiksi"); there is no automatic suggestion.
+  // Rastit (r35 T20): the coach picks them (the selection's "Rasteiksi"); there is no automatic suggestion.
   const sections = useMemo(() => rastiSections(draft.blocks), [draft.blocks]);
   /**
    * Kumoa after an edit that changed a set (rules 6, 9e, 9f): the whole plan from before the edit
@@ -392,7 +394,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         : pickedBlocks.some((b) => !isRastiEligible(b))
           ? t('training.select.reasonEmpty', "An empty row can't be a station.")
           : pickedBlocks.length < TRAINING_LIMITS.STATIONS_MIN
-            ? t('training.select.reasonMin', 'Stations need at least 2 drills.')
+            ? t('training.select.reasonMin', 'Stations need at least 2.')
             : pickedBlocks.length > TRAINING_LIMITS.STATIONS_MAX
               ? t('training.rasti.selectMax', '6 stations at most.')
               : null;
@@ -1194,7 +1196,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                                     <span className="min-w-0">
                                       <span className="block">{t('training.rasti.unmark', 'Unmark stations')}</span>
                                       <span className="block text-[13px] font-normal leading-snug text-ink-3">
-                                        {t('training.rasti.unmarkHint', 'The drills stay in the plan')}
+                                        {t('training.rasti.unmarkHint', 'The drills stay in the practice')}
                                       </span>
                                     </span>
                                   </button>
@@ -1224,7 +1226,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     onChange={replaceBlock}
                     onMove={(dir) => movePlanRows({ kind: 'step', index: i, direction: dir })}
                     dragHandle={draft.blocks.length > 1 ? dragHandle : undefined}
-                    dragHint={dragHintOpen && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
+                    dragHint={dragHintOpen && !selecting && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
                     onRemove={() => removeBlock(b.id)}
                     onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
                     removing={b.type === 'activity' && b.phase === 'break'}

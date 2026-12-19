@@ -702,7 +702,7 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(screen.getByTestId('selection-delete')).toBeDisabled();
       fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
       expect(screen.getByTestId('selection-live-count')).toHaveTextContent('1 selected');
-      expect(screen.getByTestId('selection-live-reason')).toHaveTextContent('Stations need at least 2 drills.');
+      expect(screen.getByTestId('selection-live-reason')).toHaveTextContent('Stations need at least 2.');
       // Unticking the last row ends the mode.
       fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
       expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
@@ -731,7 +731,7 @@ describe('SessionEditor: the harjoitteet', () => {
         expect(screen.getByTestId('selection-reason')).toHaveAttribute('id', 'session-select-reason');
       };
       pick(0);
-      off('Stations need at least 2 drills.');
+      off('Stations need at least 2.');
       // Pressing it while off changes nothing.
       fireEvent.click(mark());
       expect(screen.getByTestId('selection-bar')).toBeInTheDocument();
@@ -895,7 +895,7 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(r.querySelector('[data-drill-picture]')?.className).toContain('w-[var(--pic)]');
       const name = within(r).getByTestId('block-name');
       expect(name.className).toContain('min-h-[2.4em]');
-      expect(name.className).toContain('line-clamp-3');
+      expect(name.className).toContain('line-clamp-4');
       expect(within(r).getByTestId('block-kind').className).not.toContain('truncate');
       // The stepper sits in the name's column, under it.
       expect(name.parentElement).toContainElement(within(r).getByTestId('block-minutes'));

@@ -380,7 +380,7 @@ export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
 /**
  * One harjoite or break of the practice as a timeline row (r5, owner 2026-12-11; T28 "D" layout,
  * owner 2026-12-19): a big picture filling the left side, "17:30 · Lämmittely" (wraps, never cut),
- * the name with two lines always reserved (three at most), the minutes stepper under the name at
+ * the name with two lines always reserved (four at most), the minutes stepper under the name at
  * every text size, and the ⠿ handle. A tap on the row opens the drill; a long press starts the
  * selection (SessionEditor). A break is blue (a drop, a blue left accent). A row with no drill
  * ("Ei harjoitetta") has a dashed amber border and offers "Luo harjoite (AI)" (with the AI) and
@@ -476,12 +476,12 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
                 {caption}
               </span>
             )}
-            {/* Two lines always reserved, three at most (large text). A long word breaks with a hyphen
+            {/* Two lines always reserved, four at most (large text, narrow screen, the selection). A long word breaks with a hyphen
                 at a syllable (HyphenatedText for Finnish, `hyphens-auto` + <html lang> for English,
                 r23); `break-words` only as the last resort. */}
             <span
               id={nameId}
-              className={`line-clamp-3 min-h-[2.4em] hyphens-auto break-words text-[17px] font-semibold leading-[1.2] ${
+              className={`line-clamp-4 min-h-[2.4em] hyphens-auto break-words text-[17px] font-semibold leading-[1.2] ${
                 isBreak ? 'text-sky-300' : noDrill ? 'text-action' : block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'
               }`}
               data-testid="block-name"
@@ -515,10 +515,13 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
           </span>
         </div>
         {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
-            full height (the gap before it and the row's edge), so it is easy to hit. */}
-        <div className={`relative flex items-center ${hidden}`} aria-hidden={controlsHidden || undefined} inert={controlsHidden || undefined} data-testid="block-handle">
-          <ReorderControls {...props} size="h-12 w-8" hitArea />
-        </div>
+            full height (the gap before it and the row's edge), so it is easy to hit. In the selection it
+            leaves, and its room goes to the name (the tick circle took as much on the left). */}
+        {!controlsHidden && (
+          <div className="relative flex items-center" data-testid="block-handle">
+            <ReorderControls {...props} size="h-12 w-8" hitArea />
+          </div>
+        )}
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}

@@ -5946,7 +5946,7 @@
       "reasonNone": "Tap the drills you want to select.",
       "reasonBreak": "A break can't be a station.",
       "reasonEmpty": "An empty row can't be a station.",
-      "reasonMin": "Stations need at least 2 drills.",
+      "reasonMin": "Stations need at least 2.",
       "removedOne": "Removed: {{name}}",
       "removedTwo": "Removed: {{a}} and {{b}}",
       "removedMany": "Removed: {{name}} and {{n}} more"
