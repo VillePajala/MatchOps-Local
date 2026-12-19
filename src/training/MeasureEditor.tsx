@@ -99,7 +99,8 @@ function pauseNames(t: T, record: ActiveTimeRecord, p: EditPause): { title: stri
     default:
       if (l.wait) return { title: t('training.measureEdit.wait', 'Wait before the start'), short: t('training.measureEdit.shortWait', 'wait') };
       return {
-        title: l.blockName ? t('training.measureEdit.coachIn', '{{name}}, own break', { name: l.blockName }) : t('training.measureEdit.coach', 'Own break'),
+        // In a rasti round the set's name alone ("Rastit 1, oma tauko"), not its rounds (verifier, r36).
+        title: l.blockName ? t('training.measureEdit.coachIn', '{{name}}, own break', { name: l.rasti ? set : l.blockName }) : t('training.measureEdit.coach', 'Own break'),
         short: t('training.measureEdit.shortCoach', 'own break'),
       };
   }

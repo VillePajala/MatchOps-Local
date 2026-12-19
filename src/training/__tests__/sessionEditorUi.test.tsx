@@ -9,6 +9,7 @@ import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
+import { RunningPracticeChip } from '../PracticeHero';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { setLabsEnabled } from '@/utils/labs';
 
@@ -2902,5 +2903,31 @@ describe('placeSetMenu (T30)', () => {
   it('opens above ⋯ when there is no room below', () => {
     expect(place(300, 700, { w: 412, h: 740 }).above).toBe(true);
     expect(place(300, 100, { w: 412, h: 740 }).above).toBe(false);
+  });
+});
+
+/**
+ * Verifier (r36): an overdue pause on the Home / Treenit row looked like the ordinary running row
+ * (amber too). It now says "still paused" and takes the status line's overdue look.
+ * @edge-case
+ */
+describe('RunningPracticeChip: the overdue pause is clearly its own state', () => {
+  const t = mockT as unknown as TFunction;
+  const run = (paused?: { seconds: number; overdue: boolean }) => ({ kind: 'running' as const, session: session({ id: 's1' }), remainingSeconds: 300, paused });
+  const chip = () => screen.getByTestId('running-practice-chip');
+
+  it('running, paused and overdue each read and look different', () => {
+    const view = render(<RunningPracticeChip t={t} live={run()} onOpen={jest.fn()} />);
+    const runningClass = chip().className;
+    expect(chip()).toHaveTextContent('Practice running · 5:00');
+    view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 70, overdue: false })} onOpen={jest.fn()} />);
+    expect(chip()).toHaveTextContent('Practice running · paused 1:10');
+    expect(chip()).toHaveAttribute('data-paused', 'true');
+    view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 200, overdue: true })} onOpen={jest.fn()} />);
+    expect(chip()).toHaveTextContent('Practice running · still paused 3:20');
+    expect(chip()).toHaveAttribute('data-paused', 'overdue');
+    expect(chip().className).not.toBe(runningClass);
+    expect(chip().className).toContain('ring-2');
+    expect(chip().querySelector('.text-action')).not.toBeNull();
   });
 });

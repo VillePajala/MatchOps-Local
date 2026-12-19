@@ -5,16 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiOutlineUser } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
-import { HyphenatedText } from '@/components/HyphenatedText';
-import { DisplayBoard, TrainingGrassBacking } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer, PointListsViewer, fitBoard, useElementSize } from './DiagramFullscreen';
-import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RunShell, runBlockName } from './PracticeRun';
+import { DiagramFullscreenViewer, FitPic, PointListsViewer } from './DiagramFullscreen';
+import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RUN_CLOCK_FONT, RunShell, runBlockName } from './PracticeRun';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { isPaused, openPauseKind, showsActiveTarget, type LiveActiveTime } from './activeTime';
 import { MeasureButton, MeasureLine } from './ActiveTimeViews';
 import { rastiSections, roundsText, setName, setNumber, setTitle, type RastiSection } from './rasti';
-import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillDiagram, type TrainingSession } from './types';
+import { blockMinutes, pointListsOf, type ActivityBlock, type TrainingSession } from './types';
 
 /**
  * The run view of a rasti section (owner-approved mock 2026-12-17/18, pictures
@@ -38,17 +36,6 @@ export const RASTI_WARNING_SECONDS = 60;
 export const RASTI_FLASH_MS = 8000;
 
 const MINE_KEY = 'matchops.training.rastiMine.';
-
-function FitPic({ diagram, label, minH }: { diagram: DrillDiagram; label: string; minH: number }) {
-  const [ref, slot] = useElementSize<HTMLDivElement>();
-  const fit = fitBoard({ w: slot.w, h: slot.h }, diagram, 120, 40);
-  return (
-    <div ref={ref} className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-carbon" style={{ minHeight: minH }}>
-      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={slot.h + 2} court={courtOf(diagram)} />}
-      {slot.h > 0 && <DisplayBoard diagram={diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={label} />}
-    </div>
-  );
-}
 
 export interface RastiRunProps {
   session: TrainingSession;
@@ -223,14 +210,14 @@ export default function RastiRun({
       </span>
       <span
         className={`whitespace-nowrap font-display font-extrabold leading-[0.95] tabular-nums tracking-tight ${warn ? 'text-action' : 'text-ink'}`}
-        style={{ fontSize: compact ? 'min(76px, 20vw, 9dvh)' : 'min(132px, 34vw, 15dvh)' }}
+        style={{ fontSize: compact ? 'min(76px, 20vw, 9dvh)' : RUN_CLOCK_FONT }}
         data-testid="timer-remaining"
         data-warning={warn ? 'true' : undefined}
       >
         {formatSeconds(remaining)}
       </span>
       {!compact && (
-        <span className="mt-1 flex items-center gap-3 text-[16px] font-medium text-ink-3">
+        <span className="mt-1.5 flex items-center gap-3 text-[16px] font-medium leading-none text-ink-3">
           {roundDots}
           <span aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: changeAt })}>
             <span aria-hidden="true">→ </span>
@@ -243,52 +230,59 @@ export default function RastiRun({
     </div>
   );
 
-  const rastiRow = (s: ActivityBlock, small = false) => (
-    <li key={s.id} className={`drill-card flex min-h-0 overflow-hidden border border-white/10 bg-surface/80 ${small ? 'h-[64px] min-w-0 flex-1' : 'flex-1'}`} data-testid="rasti-row">
-      <button
-        type="button"
-        onClick={() => setBigId(s.id)}
-        aria-label={t('training.rasti.bigTitle', 'Station {{n}} · {{name}}', { n: rastiNo(s), name: rastiName(s) })}
-        className="flex min-h-0 min-w-0 flex-1 items-stretch text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-      >
-        <span className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[44%]'}`}>
+  // A rasti: its picture, "RASTI 1" with a small "Vedän itse" chip on the same line (the coach leads
+  // it: shown big), and the name under them on the full width, up to two lines - never cut mid-word
+  // with a hyphen (r36 owner review). The picture and the name open the rasti big.
+  const rastiRow = (s: ActivityBlock, small = false) => {
+    const open = () => setBigId(s.id);
+    const label = t('training.rasti.bigTitle', 'Station {{n}} · {{name}}', { n: rastiNo(s), name: rastiName(s) });
+    return (
+      <li key={s.id} className={`drill-card flex min-h-0 overflow-hidden border border-white/10 bg-surface/80 ${small ? 'h-[64px] min-w-0 flex-1' : 'flex-1'}`} data-testid="rasti-row">
+        <button type="button" onClick={open} tabIndex={-1} aria-hidden="true" className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[34%]'}`}>
           {s.diagram ? <FitPic diagram={s.diagram} label={rastiName(s)} minH={small ? 40 : 56} /> : <span className="flex-1 bg-carbon" />}
-        </span>
-        <span className={`flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-1.5 ${small ? 'px-2' : 'px-3'}`}>
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-action">{t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo(s) })}</span>
-          <span className={`line-clamp-2 hyphens-auto break-words font-display font-extrabold leading-[1.08] text-ink ${small ? 'text-[13px]' : 'text-[19px]'}`}>
-            <HyphenatedText text={rastiName(s)} />
+        </button>
+        <span className={`flex min-w-0 flex-1 flex-col justify-center gap-1 py-1.5 ${small ? 'px-2' : 'pl-3 pr-2'}`}>
+          <span className="flex min-h-[24px] items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-action">{t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo(s) })}</span>
+            {!small && (
+              <button
+                type="button"
+                onClick={() => setMineId(s.id)}
+                aria-label={t('training.rasti.mineLabel', 'You lead: {{name}}', { name: rastiName(s) })}
+                className="flex h-[26px] flex-shrink-0 items-center gap-[4px] rounded-full border border-white/15 bg-surface-2 px-[9px] text-[12px] font-bold leading-none text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="rasti-mine"
+              >
+                <HiOutlineUser className="h-[13px] w-[13px] flex-shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">{t('training.rasti.mineShort', 'I lead')}</span>
+              </button>
+            )}
           </span>
-        </span>
-      </button>
-      {!small && (
-        <span className="flex flex-shrink-0 flex-col items-center justify-center pr-2">
           <button
             type="button"
-            onClick={() => setMineId(s.id)}
-            aria-label={t('training.rasti.mineLabel', 'You lead: {{name}}', { name: rastiName(s) })}
-            className="flex h-11 w-11 flex-col items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="rasti-mine"
+            onClick={open}
+            aria-label={label}
+            className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
           >
-            <HiOutlineUser className="h-[18px] w-[18px]" aria-hidden="true" />
-            <span className="text-[9px] font-bold uppercase leading-none">{t('training.rasti.mine', 'Mine')}</span>
+            <span className={`line-clamp-2 break-words font-display font-extrabold leading-[1.08] text-ink ${small ? 'text-[13px]' : 'text-[17px]'}`} data-testid="rasti-row-name">
+              {rastiName(s)}
+            </span>
           </button>
         </span>
-      )}
-    </li>
-  );
+      </li>
+    );
+  };
 
   // Straight into another set: "Rastit 2 · 4 × 8 min" (rule 16).
   const afterSection = rastiSections(blocks).find((s) => s.first === section.last + 1) ?? null;
   const nextLine = after && (
-    <div className="mx-4 flex flex-shrink-0 items-center gap-2 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
-      <span className={`flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.06em] ${isBreakBlock(after) ? 'text-sky-400' : 'text-action'}`}>
+    <div className="mx-4 flex flex-shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
+      <span className={`whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.06em] ${isBreakBlock(after) ? 'text-sky-400' : 'text-action'}`}>
         {t('training.rasti.after', 'After the stations {{time}}', { time: afterAt })}
       </span>
-      <span className="text-ink-3" aria-hidden="true">
-        ·
+      {/* The name keeps a readable width: it moves under the label rather than shrink to "Juomat…". */}
+      <span className="line-clamp-2 min-w-0 flex-[1_1_7rem] break-words font-bold text-ink" data-testid="run-next-text">
+        {afterSection ? setTitle(t, blocks, afterSection) : runBlockName(t, after)}
       </span>
-      <span className="min-w-0 flex-1 truncate font-bold text-ink">{afterSection ? setTitle(t, blocks, afterSection) : runBlockName(t, after)}</span>
     </div>
   );
 
@@ -313,7 +307,7 @@ export default function RastiRun({
         className={ROUND_BTN}
         data-testid="timer-previous"
       >
-        <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
+        <MdSkipPrevious className="h-[28px] w-[28px]" aria-hidden="true" />
       </button>
       {live ? (
         <>
@@ -330,7 +324,7 @@ export default function RastiRun({
             className={ROUND_BTN}
             data-testid="timer-next"
           >
-            <MdSkipNext className="h-7 w-7" aria-hidden="true" />
+            <MdSkipNext className="h-[28px] w-[28px]" aria-hidden="true" />
           </button>
         </>
       ) : (
@@ -339,12 +333,12 @@ export default function RastiRun({
           type="button"
           onClick={onNext}
           aria-label={round < rounds ? t('training.rasti.nextRound', 'Next round') : t('training.card.next', 'Next drill')}
-          className="s1-primary flex min-h-14 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[380px]:gap-2.5 min-[380px]:px-5"
+          className="s1-primary flex h-[56px] min-w-0 flex-1 items-center justify-center gap-[8px] rounded-full px-[12px] font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
           data-testid="timer-next"
         >
           <span className="whitespace-nowrap text-center">{t('training.card.nextShort', 'Next')}</span>
-          <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
+          <MdSkipNext className="-mx-[7px] h-[28px] w-[28px] flex-shrink-0" aria-hidden="true" />
         </button>
       )}
     </div>

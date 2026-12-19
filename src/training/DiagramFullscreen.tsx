@@ -6,11 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
+import { DisplayBoard, PhaseControls, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
 import type { AreaSpec } from './types';
 import type { DrillDiagram, PointList } from './types';
+import { courtOf } from './types';
 import { pointListLabel } from './pointLists';
 
 /**
@@ -437,5 +438,17 @@ export function PointListsViewer({ title, lists, onClose }: { title: string; lis
       <ViewerHeader title={title} onClose={onClose} />
       <ViewerLists lists={lists} />
     </FullscreenShell>
+  );
+}
+
+/** A drill picture that fills its slot (the rasti rows, the break's preview of a rasti set). */
+export function FitPic({ diagram, label, minH }: { diagram: DrillDiagram; label: string; minH: number }) {
+  const [ref, slot] = useElementSize<HTMLDivElement>();
+  const fit = fitBoard({ w: slot.w, h: slot.h }, diagram, 120, 40);
+  return (
+    <div ref={ref} className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-carbon" style={{ minHeight: minH }}>
+      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={slot.h + 2} court={courtOf(diagram)} />}
+      {slot.h > 0 && <DisplayBoard diagram={diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={label} />}
+    </div>
   );
 }

@@ -123,6 +123,18 @@ describe('ExternalGamesModal', () => {
     fireEvent.click(screen.getByTestId('adj-sport-soccer'));
     expect(chips()).toHaveLength(14);
     expect(chips()[0]).toBe('GK');
+    // r36 owner review: one selected treatment for every chip (a grey GK, a teal winger and outlined
+    // others read as different states); the pitch line is only a dot. And the steppers' "−".
+    fireEvent.click(screen.getByTestId('adj-sport-futsal'));
+    const button = (code: string) => Array.from(screen.getByTestId('player-positions-chips').querySelectorAll('button')).find(b => b.textContent === code)!;
+    fireEvent.click(button('GK'));
+    fireEvent.click(button('ALA'));
+    expect(button('GK')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('GK').className).toBe(button('ALA').className);
+    expect(button('FIXO').className).not.toBe(button('GK').className);
+    expect(button('GK').querySelector('[data-testid="position-chip-check"]')).not.toBeNull();
+    expect(button('FIXO').querySelector('[data-testid="position-chip-check"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Decrease goals' })).toHaveTextContent('\u2212');
   });
 
   /**

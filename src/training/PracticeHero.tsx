@@ -82,18 +82,22 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
   const theme = live.session.theme?.trim();
   // r36 T32: a measurement waiting for the coach shows here (blue; orange past 3 min) - the buzz needs the card open.
   const paused = running ? live.paused : undefined;
+  // Overdue (past 3 min, r36 verifier): its own words and the status line's overdue look (amber text,
+  // a solid amber ring) - clearly not the ordinary running row, which is amber too.
   const text = paused
-    ? t('training.run.chipPaused', 'Practice running · paused {{time}}', { time: countdown(paused.seconds) })
+    ? paused.overdue
+      ? t('training.run.chipPausedLate', 'Practice running · still paused {{time}}', { time: countdown(paused.seconds) })
+      : t('training.run.chipPaused', 'Practice running · paused {{time}}', { time: countdown(paused.seconds) })
     : running
       ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
       : t('training.run.chipFinished', 'Practice over · save it');
-  const ring = paused ? (paused.overdue ? 'bg-action/15 ring-action' : 'bg-sky-400/15 ring-sky-400/60') : running ? 'bg-action/15 ring-action/50' : 'bg-win/15 ring-win/50';
+  const ring = paused ? (paused.overdue ? 'bg-action/10 ring-2 ring-action' : 'bg-sky-400/15 ring-1 ring-sky-400/60') : running ? 'bg-action/15 ring-1 ring-action/50' : 'bg-win/15 ring-1 ring-win/50';
   const dotColor = paused ? (paused.overdue ? 'bg-action' : 'bg-sky-400') : running ? 'bg-action' : 'bg-win';
   return (
     <button
       type="button"
       onClick={() => onOpen(live.session.id)}
-      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-1 ring-inset ${ring} ${HOME_FOCUS}`}
+      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-inset ${ring} ${HOME_FOCUS}`}
       data-testid={testId}
       data-kind={live.kind}
       data-paused={paused ? (paused.overdue ? 'overdue' : 'true') : undefined}
@@ -104,7 +108,7 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
       </span>
       {/* The paused state wraps rather than cut its time ("· tauolla 3:12" is the point); the theme may be cut. */}
       <span className={`min-w-0 flex-1 ${paused ? 'line-clamp-2 leading-tight' : 'truncate'}`}>
-        <span className="font-display text-[19px] font-bold tabular-nums text-ink">{paused ? text.replace(/ (\d+:\d\d)$/, '\u00a0$1') : text}</span>
+        <span className={`font-display text-[19px] font-bold tabular-nums ${paused?.overdue ? 'text-action' : 'text-ink'}`}>{paused ? text.replace(/ (\d+:\d\d)$/, '\u00a0$1') : text}</span>
         {theme && <span className="ml-2 text-[14px] text-ink-2">{theme}</span>}
       </span>
       <HiOutlineChevronRight className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />

@@ -46,7 +46,7 @@ import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './Practice
 import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
 import RastiRun from './RastiRun';
-import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiSectionAt, rastiSections, setName, setTitle, type RastiCue } from './rasti';
+import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiSectionAt, rastiSections, roundsText, setName, setTitle, type RastiCue } from './rasti';
 import { VIBRATION, usePauseReminder, useVibrationSetting, vibrate } from './vibration';
 import RastiSetGroup from './RastiSetGroup';
 import { finishActiveTime, isPaused, pauseActive, resumeActive, showsActiveTarget, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
@@ -95,7 +95,7 @@ import {
   type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
+import type { ActivityBlock, DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
@@ -752,6 +752,15 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           active={live ? { live, now, onToggle: toggleActive, overdue, target: showsActiveTarget(live.ageGroup ?? ageGroup) } : undefined}
           nextName={nextSection ? blockLabel(status.blockIndex + 1, true) : undefined}
           nextShortName={nextSection ? setName(t, session.blocks, nextSection.id) : undefined}
+          nextSet={
+            nextSection
+              ? {
+                  title: setName(t, session.blocks, nextSection.id),
+                  rounds: roundsText(t, session.blocks, nextSection),
+                  stations: session.blocks.slice(nextSection.first, nextSection.last + 1) as ActivityBlock[],
+                }
+              : undefined
+          }
           session={session}
           timer={timer}
           status={status}

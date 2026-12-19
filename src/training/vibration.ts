@@ -74,21 +74,58 @@ export function vibrate(pattern: readonly number[]): void {
  * screen on (navigator.vibrate and the timers stop in the background); reopening a view past the
  * mark shows only the orange line, with no catch-up buzz (logic review #6).
  */
-const REMIND_WINDOW_MS = 10_000;
+/** The pauses already reminded of (this tab): a remount of the card never buzzes the same pause again. */
+const REMINDED_KEY = 'matchops.training.reminded';
+const REMINDED_KEEP = 20;
+
+function remindedKeys(): string[] {
+  try {
+    const raw = window.sessionStorage.getItem(REMINDED_KEY);
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Marks a pause reminded; false when it already was (another mount of the card got there first). */
+function markReminded(key: string): boolean {
+  const list = remindedKeys();
+  if (list.includes(key)) return false;
+  try {
+    window.sessionStorage.setItem(REMINDED_KEY, JSON.stringify([...list, key].slice(-REMINDED_KEEP)));
+  } catch {
+    // Storage unavailable: the reminder still buzzes once for this mount.
+  }
+  return true;
+}
 
 /**
  * ONE reminder (r36 T32): a short buzz once per pause that waits for the coach (their Tauko, a rasti
  * set start / change, the clock's wait) when it reaches PAUSE_REMIND_MS. Returns whether the pause
  * is overdue (the orange status line).
+ *
+ * The buzz comes only when this view sees the pause cross the mark (it was open and under 3 min
+ * before): a card opened on an already overdue pause shows the orange line but does not buzz (no
+ * catch-up). Which pauses were reminded is kept in sessionStorage (by the run and the pause's
+ * start), so closing and reopening the card never buzzes the same pause twice (verifier, r36).
  */
 export function usePauseReminder(live: LiveActiveTime | null, now: number, vibrateOn: boolean): boolean {
   const overdue = pauseOverdue(live, now);
-  const since = overdue && live ? waitingSince(live) : null;
-  const reminded = useRef<number | null>(null);
+  const since = live ? waitingSince(live) : null;
+  // The pause this mount saw still under the mark: only its crossing buzzes.
+  const seenUnder = useRef<number | null>(null);
   useEffect(() => {
-    if (since === null || reminded.current === since) return;
-    reminded.current = since;
-    if (vibrateOn && now - (since + ACTIVE_TIME_LIMITS.PAUSE_REMIND_MS) < REMIND_WINDOW_MS) vibrate(VIBRATION.reminder);
-  }, [since, now, vibrateOn]);
+    if (since === null || !live) return;
+    if (!overdue) {
+      seenUnder.current = since;
+      return;
+    }
+    const key = `${live.sessionId ?? live.source}:${since}`;
+    const crossedHere = seenUnder.current === since;
+    seenUnder.current = null;
+    if (!markReminded(key)) return;
+    if (crossedHere && vibrateOn) vibrate(VIBRATION.reminder);
+  }, [since, overdue, live, vibrateOn]);
   return overdue;
 }

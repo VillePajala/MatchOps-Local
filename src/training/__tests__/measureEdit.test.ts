@@ -403,6 +403,14 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     expect(pauseLabel(legacy, livePauses(d)[4])).toMatchObject({ kind: 'break', blockName: 'Juomatauko' });
   });
 
+  /** Verifier (r36): an own pause in a rasti round reads "Rastit 1, oma tauko", not with the rounds. */
+  it('marks a pause inside a rasti round, so the editor names the set alone', () => {
+    const d = draftFromRecord(RUN);
+    const inRound = pauseLabel(RUN, { base: livePauses(d)[2].base, kind: 'coach' });
+    expect(inRound.rasti).toBe(true);
+    expect(pauseLabel(RUN, livePauses(d)[4]).rasti).toBeUndefined();
+  });
+
   it('parses hh.mm and hh.mm.ss in their usual forms and finds the nearest day', () => {
     expect(parseClock('18.31')).toEqual({ h: 18, m: 31, s: 0 });
     expect(parseClock('18:31')).toEqual({ h: 18, m: 31, s: 0 });

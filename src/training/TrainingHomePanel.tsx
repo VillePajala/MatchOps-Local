@@ -202,8 +202,9 @@ export default function TrainingHomePanel({
   const today = localDate();
   // Recomputed on every render (a minute later a practice may be over); cheap for hundreds of records.
   const now = new Date();
-  const hero = heroItem(sessions, schedule, now);
-  const agenda = agendaItems(sessions, games, schedule, hero, now);
+  // A practice running now has its own row: the hero shows the one after it (r36 owner review).
+  const hero = heroItem(sessions, schedule, now, live?.session.id ?? null);
+  const agenda = agendaItems(sessions, games, schedule, hero, now, live?.session.id ?? null);
   const past = pastSessions(sessions, now);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
 

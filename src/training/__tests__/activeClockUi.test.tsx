@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { session } from '../../../tests/fixtures/training';
 import ActiveClock, { attachCandidates } from '../ActiveClock';
+import ActiveClockRow from '../ActiveClockRow';
 import { finishActiveTime, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord } from '../activeTime';
 
 const mockT = ((key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
@@ -123,6 +124,20 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     } finally {
       delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
     }
+  });
+
+  /** Verifier (r36): the Treenit row says when the clock's pause is overdue, in the overdue look. */
+  it('the Treenit clock row: waiting, then "still waiting" in amber past 3 min', () => {
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    render(<ActiveClockRow t={mockT} onOpen={jest.fn()} />);
+    minutes(2);
+    const state = () => screen.getByTestId('active-clock-row-state');
+    expect(state()).toHaveTextContent('Measuring · waiting to start 2:00');
+    expect(state().className).not.toContain('text-action');
+    minutes(1);
+    expect(state()).toHaveTextContent('Measuring · still waiting to start 3:00');
+    expect(state().className).toContain('text-action');
   });
 
   /** r36 T32: ONE "Värinä" switch; the clock's old key folds in, and off wins. */

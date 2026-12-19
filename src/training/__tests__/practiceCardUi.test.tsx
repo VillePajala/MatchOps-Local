@@ -4,7 +4,7 @@ import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import PastSessionView from '../PastSessionView';
 import type { ActiveTimeRecord } from '../activeTime';
-import { RUN_CLOCK_MAX_PX, RUN_CLOCK_MIN_PX, RUN_FIT_STEPS, runClockFit, runPoints } from '../PracticeRun';
+import { RUN_CLOCK_FONT, RUN_FIT_STEPS, runPoints } from '../PracticeRun';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
@@ -94,7 +94,7 @@ function renderCard(initial: TrainingSession, result = true) {
   const onEdit = jest.fn();
   const onClose = jest.fn();
   const view = render(<PracticeCard session={current} onChange={onChange} onEdit={onEdit} onClose={onClose} />);
-  return { onChange, onEdit, onClose, latest: () => current };
+  return { onChange, onEdit, onClose, latest: () => current, unmount: () => view.unmount() };
 }
 
 const currentBlocks = () =>
@@ -245,7 +245,8 @@ describe('PracticeCard: the session at a glance', () => {
     expect(screen.getByTestId('measure-button-label')).toHaveTextContent(/^Pause$/);
     expect(big).toHaveAccessibleName('Pause: Press when the practice stops');
     expect(big).toHaveAttribute('data-action', 'pause');
-    expect(big.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-h-14', 's1-primary']));
+    // The bottom row keeps one height at every text size (r36): a fixed 56 px, the label on one line.
+    expect(big.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'h-[56px]', 's1-primary']));
     // The label is never cut: one line, no truncate.
     expect(screen.getByTestId('measure-button-label').className).toContain('whitespace-nowrap');
     expect(screen.getByTestId('measure-button-label').className).not.toContain('truncate');
@@ -780,6 +781,14 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(screen.queryByTestId('rasti-set-cue')).not.toBeInTheDocument();
     // Forming the groups is a pause too: "Aloita kierros 1".
     expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 1');
+    // r36 owner review: the rasti names are whole (no soft hyphens cutting a word), and the coach's
+    // own-rasti control is a small labelled chip, not a round "Oma" that ate the names' room.
+    const names = screen.getAllByTestId('rasti-row-name').map((n) => n.textContent);
+    expect(names).toEqual(['Syöttö', 'Kuljetus', 'Maalinteko']);
+    expect(names.join('')).not.toContain('\u00ad');
+    const mine = screen.getAllByTestId('rasti-mine')[0];
+    expect(mine).toHaveTextContent('I lead');
+    expect(mine).toHaveAccessibleName('You lead: Syöttö');
     // Q5: no auto-resume, even after minutes; after 3 min the reminder.
     act(() => {
       jest.advanceTimersByTime(2 * 60_000);
@@ -1753,31 +1762,27 @@ describe('PracticeCard: the picture says it opens big', () => {
 
 /** r30 (verifier FAIL 1): the run view with a larger text size or on a short screen. */
 describe('PracticeRun: the clock row and the text give way, never overlap', () => {
-  const row = { rowW: 340, gap: 12, sideGap: 10, arrowW: 75, plusW: 78, rotationW: 0, perPx: 2.2, viewW: 360, viewH: 740 };
-
-  it('the clock is as big as the room beside "→ 19:02" and "+1 min" allows, capped by the screen', () => {
-    // 360 x 740: the screen's cap (22 % of the width) is the limit.
-    expect(runClockFit(row)).toEqual({ px: 70, stacked: false });
-    // A larger text size (wider arrow and +1): the clock shrinks so it never reaches the arrow.
-    const fit = runClockFit({ ...row, arrowW: 92, plusW: 96 });
-    expect(fit.stacked).toBe(false);
-    expect(fit.px * row.perPx).toBeLessThanOrEqual(row.rowW - row.gap - 92 - row.sideGap - 96);
-  });
-
-  it('too small beside them: the arrow line drops under the clock, which takes the room', () => {
-    // 360 x 740 at 130 % page zoom = a 277 px wide screen.
-    const fit = runClockFit({ ...row, rowW: 245, arrowW: 60, viewW: 277, viewH: 569 });
-    expect(fit.stacked).toBe(true);
-    expect(fit.px).toBe(54); // the screen's cap (9.5 % of the height), not the room
-    expect(fit.px).toBeGreaterThanOrEqual(RUN_CLOCK_MIN_PX - 2);
-  });
-
-  it('a "Vaihtoon" line wider than the room beside the arrow also puts the arrow under the clock', () => {
-    expect(runClockFit({ ...row, rotationW: 200 }).stacked).toBe(true);
-  });
-
-  it('never over the max', () => {
-    expect(runClockFit({ ...row, rowW: 600, viewW: 640, viewH: 1400 }).px).toBe(RUN_CLOCK_MAX_PX);
+  /**
+   * r36 owner review: one clock layout in every run view - the countdown centred at one shared
+   * size, "→ 19:02" and a small "+1 min" (one text, one size) centred under it. Nothing sits
+   * beside the clock any more, so it never has to shrink for them (the r30 overlap is gone by
+   * construction); the pixel checks are in the Playwright measurements.
+   */
+  it('the ordinary run: the clock centred at the shared size, "→ time" and "+1 min" under it', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    const clock = screen.getByTestId('run-clock');
+    const remaining = within(clock).getByTestId('timer-remaining');
+    expect(clock.className.split(' ')).toEqual(expect.arrayContaining(['flex-col', 'items-center']));
+    expect(remaining.style.fontSize).toBe(RUN_CLOCK_FONT);
+    const under = within(clock).getByTestId('run-clock-under');
+    expect(within(under).getByTestId('run-caption')).toBeInTheDocument();
+    const plus = within(under).getByTestId('timer-add-minute');
+    // One text node at one size: "+1" and "min" share their baseline.
+    expect(plus).toHaveTextContent(/^\+1 min$/);
+    expect(plus.querySelectorAll('span')).toHaveLength(0);
+    jest.useRealTimers();
   });
 
   it('the text steps: lines first, then fewer Painopisteet ("+N lisää" counts the rest), then the name', () => {
@@ -1836,6 +1841,49 @@ describe('PracticeCard: one measurement model (r36 T32)', () => {
     expect(screen.getByTestId('active-toggle')).toHaveTextContent('Pause');
   });
 
+  /**
+   * r36 owner review: a break before a rasti set showed the set's FIRST rasti (its picture and
+   * points) as if it were the next drill, while "Seuraavaksi" and the big button named the set.
+   * The break now previews the set itself: its title, its rounds and all its rastit.
+   * @edge-case
+   */
+  it('a break before a rasti set previews the whole set, not its first rasti as a drill', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(
+      cardSession({
+        attendance: [],
+        blocks: [
+          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämmittely' },
+          { id: 'br', type: 'activity', phase: 'break', minutes: 3, drillId: null, title: 'Juomatauko' },
+          ...['Syöttö', 'Kuljetus'].map((title, i) => ({
+            id: `r${i}`,
+            type: 'activity' as const,
+            phase: 'main' as const,
+            minutes: 6,
+            drillId: null,
+            title,
+            rasti: { section: 'sec1', groups: 2 },
+          })),
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    // On the break: the break itself on top, then "Next 10:13" and the set with both rastit.
+    expect(screen.getByTestId('run-break')).toHaveTextContent('Juomatauko');
+    expect(screen.getByTestId('run-break-next-label')).toHaveTextContent('Next 10:13');
+    const set = screen.getByTestId('run-break-next-set');
+    expect(within(set).getByTestId('run-break-next-name')).toHaveTextContent('Stations');
+    expect(set).toHaveTextContent('2 × 6 min');
+    expect(within(set).getAllByTestId('run-break-next-station').map((li) => li.textContent)).toEqual(['Station 1Syöttö', 'Station 2Kuljetus']);
+    // Not the first rasti as a drill of its own, and no second "Next" line under it.
+    expect(screen.queryByTestId('run-break-next')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('run-next')).not.toBeInTheDocument();
+    expect(screen.getByTestId('measure-next')).toHaveTextContent('Next: Stations');
+  });
+
   it('the break ends on time by itself and the measurement runs again', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(breakSession());
@@ -1849,6 +1897,59 @@ describe('PracticeCard: one measurement model (r36 T32)', () => {
     });
     expect(screen.getByTestId('run-name')).toHaveTextContent('Peli');
     expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
+  });
+
+  /**
+   * Verifier (r36): the "already reminded" mark lived in the card, so closing and reopening it
+   * buzzed the same pause again, and a card opened just after the mark buzzed to catch up.
+   * @edge-case
+   */
+  it('the reminder survives a reopened card: no second buzz for the same pause, no catch-up buzz on open', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const vibrate = jest.fn().mockReturnValue(true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true, writable: true });
+    const reminders = () => vibrate.mock.calls.filter((c) => c[0].length === 1 && c[0][0] === 200).length;
+    try {
+      const first = renderCard(breakSession());
+      fireEvent.click(screen.getByTestId('timer-start'));
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      fireEvent.click(screen.getByTestId('active-toggle')); // own Tauko at 10:01
+      act(() => {
+        jest.advanceTimersByTime(3 * 60_000);
+      });
+      expect(reminders()).toBe(1);
+      // Closed and reopened 2 s later: the same pause, no second buzz.
+      first.unmount();
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+      const second = renderCard(breakSession());
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
+      expect(reminders()).toBe(1);
+      // A new Tauko that passes its mark while the card is closed: orange on open, no buzz.
+      fireEvent.click(screen.getByTestId('active-toggle')); // Jatka
+      fireEvent.click(screen.getByTestId('active-toggle')); // Tauko again, 10:04:12
+      act(() => {
+        jest.advanceTimersByTime(3 * 60_000 - 2000);
+      });
+      second.unmount();
+      act(() => {
+        jest.advanceTimersByTime(8000); // the mark passes while closed
+      });
+      renderCard(breakSession());
+      act(() => {
+        jest.advanceTimersByTime(5000);
+      });
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
+      expect(reminders()).toBe(1);
+    } finally {
+      delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
+    }
   });
 
   it('ONE reminder: the coach\'s own Tauko buzzes once at 3 min and turns the line orange; a break never does', () => {

@@ -109,22 +109,25 @@ export function MeasureLine({
   const tone = kind === null ? 'border-white/10 bg-surface/80 text-ink' : late ? 'border-action/70 bg-action/10 text-action' : 'border-sky-400/50 bg-[#0c2a3d] text-sky-300';
   return (
     <div
-      className={`flex min-h-11 flex-shrink-0 flex-wrap items-center gap-x-2 rounded-[22px] border px-3.5 py-1 text-[15px] font-bold leading-tight ${tone}`}
+      className={`flex min-h-11 flex-shrink-0 items-center gap-2.5 rounded-[22px] border px-3.5 py-1.5 text-[15px] font-bold leading-tight ${tone}`}
       data-testid="measure-line"
       data-state={kind ?? 'running'}
       data-overdue={late ? 'true' : undefined}
       aria-live="off"
     >
       <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${dot}`} aria-hidden="true" />
-      {/* The state keeps its time on its line ("Yhä tauolla 3:12"); when both do not fit, the % moves under it. */}
-      <span className="min-w-0 flex-[1_1_auto] py-0.5 tabular-nums" data-testid="measure-line-text">
-        {text.replace(/ (\d+:\d\d)$/, '\u00a0$1')}
-      </span>
-      {showPct && (
-        <span className="ml-auto flex-shrink-0 whitespace-nowrap py-0.5 text-ink-2" data-testid="measure-line-pct">
-          {t('training.activeTime.chip', 'Active time {{pct}} %', { pct: pct ?? 0 })}
+      {/* One row where it fits (the state left, the % right); otherwise a clean stack, both lines
+          left-aligned beside the dot. The state keeps its time on its line ("Yhä tauolla 3:12"). */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <span className="min-w-0 tabular-nums" data-testid="measure-line-text">
+          {text.replace(/ (\d+:\d\d)$/, '\u00a0$1')}
         </span>
-      )}
+        {showPct && (
+          <span className="whitespace-nowrap text-ink-2" data-testid="measure-line-pct">
+            {t('training.activeTime.chip', 'Active time {{pct}} %', { pct: pct ?? 0 })}
+          </span>
+        )}
+      </span>
     </div>
   );
 }
@@ -137,16 +140,21 @@ export type MeasureAction =
   /** A plan break: "Seuraava: <next drill>" ends the break early and starts the next drill (= ⏭). */
   | { kind: 'next'; name: string };
 
-/** The icon's width (h-7 w-7: 1.75 rem, so it grows with the text size) beside the label. */
-const MEASURE_ICON_REM = 1.75;
+/**
+ * The icons' empty side room in their 24-unit box (left, right): cut off with negative margins, so
+ * the gap between the glyph and the label is the gap set (8 px), whatever the icon.
+ */
+const ICON_INSET: Record<'pause' | 'play' | 'next', [number, number]> = { pause: [6.75, 6.75], play: [4.5, 4.2], next: [6, 6] };
+/** The icon box (28 px; the bottom row has fixed px sizes, like its round buttons, at every text size). */
+const MEASURE_ICON_PX = 28;
 
 /**
  * The measurement button: the big bottom button of every run view (r36 T32 variant A). The same
  * shape and type as the run views' other big buttons (s1-primary, 56 px, the display face); the
- * icon and the label are one centred group. The label is never cut: the icon shows only when the
- * label fits beside it on one line; otherwise the label goes alone, on up to two lines ("Aloita
- * kierros 3", "Seuraava: <name>"). The fit is measured on a hidden copy of the label, so the
- * choice never feeds back into the width it is measured at.
+ * icon and the label are one centred group with an 8 px gap. The label is never cut and never
+ * wraps (the row keeps one height): the first that fits on one line wins - the label with the
+ * icon, the label alone, the short label with the icon ("Kierros 3", "Seuraava"), the short label
+ * alone. The fit is measured on a hidden copy, so the choice never feeds back into its width.
  */
 export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: MeasureAction; onClick: () => void; disabled?: boolean }) {
   const label =
@@ -155,21 +163,26 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
       : action.kind === 'resume'
         ? t('training.activeTime.resume', 'Continue')
         : action.kind === 'startRound'
-          ? t('training.rasti.startRound', 'Start round {{n}}', { n: action.round }).replace(/ (\S+)$/, '\u00a0$1')
+          ? t('training.rasti.startRound', 'Start round {{n}}', { n: action.round })
           : t('training.activeTime.nextDrill', 'Next: {{name}}', { name: action.name });
+  const shortLabel =
+    action.kind === 'startRound'
+      ? t('training.rasti.startRoundShort', 'Round {{n}}', { n: action.round })
+      : action.kind === 'next'
+        ? t('training.card.nextShort', 'Next')
+        : label;
   const hint =
     action.kind === 'pause'
       ? t('training.activeTime.pauseHint', 'Press when the practice stops')
       : action.kind === 'resume'
         ? t('training.activeTime.resumeHint', 'Press when the drill goes on')
         : null;
-  const long = action.kind === 'startRound' || action.kind === 'next';
-  const Icon = action.kind === 'pause' ? HiPause : action.kind === 'next' ? MdSkipNext : HiPlay;
+  const iconKind = action.kind === 'pause' ? 'pause' : action.kind === 'next' ? 'next' : 'play';
+  const Icon = iconKind === 'pause' ? HiPause : iconKind === 'next' ? MdSkipNext : HiPlay;
+  const [insetL, insetR] = ICON_INSET[iconKind];
   const rowRef = React.useRef<HTMLSpanElement>(null);
   const probeRef = React.useRef<HTMLSpanElement>(null);
-  // The icon beside the label, and a wrapped label's own width (its longest line: the group centres on the text, not on a stretched box).
-  const [fit, setFit] = React.useState<{ icon: boolean; textW: number | null }>({ icon: true, textW: null });
-  const withIcon = fit.icon;
+  const [fit, setFit] = React.useState<{ icon: boolean; short: boolean }>({ icon: true, short: false });
   React.useLayoutEffect(() => {
     const row = rowRef.current;
     const probe = probeRef.current;
@@ -179,28 +192,24 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
       if (!live) return;
       const cs = getComputedStyle(row);
       const avail = row.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-      if (avail <= 0) return; // not laid out (a test DOM): keep the icon
-      const lineH = parseFloat(getComputedStyle(probe).lineHeight) || 0;
-      const range = document.createRange();
-      range.selectNodeContents(probe);
-      const fitsAt = (w: number, maxLines: number) => {
-        probe.style.width = `${Math.max(0, w)}px`;
-        const lines = lineH > 0 ? Math.round(probe.scrollHeight / lineH) : 1;
-        const widest = Math.max(0, ...Array.from(range.getClientRects(), (r) => r.width));
-        // A few px of slack: a label that only just fits reads cramped (and rounding may cut it).
-        return widest <= w - 4 && lines <= maxLines;
+      if (avail <= 0) return; // not laid out (a test DOM): keep the full label and the icon
+      const iconRoom = (MEASURE_ICON_PX * (24 - insetL - insetR)) / 24 + (parseFloat(cs.columnGap) || 0);
+      const widthOf = (text: string) => {
+        probe.textContent = text;
+        return probe.getBoundingClientRect().width;
       };
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const iconRoom = MEASURE_ICON_REM * rem + (parseFloat(cs.columnGap) || 0);
-      // The icon shows only beside a one-line label; a label that needs two lines goes without it.
-      const icon = fitsAt(avail - iconRoom, 1);
-      probe.style.width = `${Math.max(0, icon ? avail - iconRoom : avail)}px`;
-      let textW: number | null = null;
-      if (long) {
-        const widths = Array.from(range.getClientRects(), (r) => r.width);
-        textW = widths.length > 0 ? Math.ceil(Math.max(...widths)) + 1 : null;
-      }
-      setFit((prev) => (prev.icon === icon && prev.textW === textW ? prev : { icon, textW }));
+      // A few px of slack: a label that only just fits reads cramped.
+      const full = widthOf(label);
+      const short = widthOf(shortLabel);
+      const next =
+        full + iconRoom <= avail - 4
+          ? { icon: true, short: false }
+          : full <= avail - 4
+            ? { icon: false, short: false }
+            : short + iconRoom <= avail - 4
+              ? { icon: true, short: true }
+              : { icon: false, short: true };
+      setFit((prev) => (prev.icon === next.icon && prev.short === next.short ? prev : next));
     };
     check();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
@@ -210,36 +219,39 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
       live = false;
       ro?.disconnect();
     };
-  }, [label, long]);
-  const textClass = `text-center leading-[1.05] ${long ? '' : 'whitespace-nowrap'}`;
+  }, [label, shortLabel, insetL, insetR]);
+  const shown = fit.short ? shortLabel : label;
+  const cut = (units: number) => `${(-MEASURE_ICON_PX * units) / 24}px`;
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={hint ? `${label}: ${hint}` : undefined}
+      aria-label={hint ? `${label}: ${hint}` : fit.short ? label : undefined}
       aria-pressed={action.kind === 'pause' || action.kind === 'resume' ? action.kind === 'resume' : undefined}
-      className="s1-primary relative flex min-h-14 min-w-[min(140px,38vw)] flex-1 overflow-hidden rounded-full font-display font-extrabold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-      style={{ fontSize: long ? 'clamp(17px, 5.4vw, 21px)' : 'clamp(18px, 6vw, 22px)' }}
+      className="s1-primary relative flex h-[56px] min-w-0 flex-1 overflow-hidden rounded-full font-display font-extrabold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
       data-testid={action.kind === 'startRound' ? 'rasti-start-round' : action.kind === 'next' ? 'measure-next' : 'active-toggle'}
       data-action={action.kind}
       data-paused={action.kind === 'resume' ? 'true' : undefined}
-      data-icon={withIcon ? 'true' : undefined}
+      data-icon={fit.icon ? 'true' : undefined}
+      data-short={fit.short ? 'true' : undefined}
     >
-      <span ref={rowRef} className="flex w-full items-center justify-center gap-2 px-3 py-1.5 min-[380px]:gap-2.5 min-[380px]:px-4">
-        {withIcon && <Icon className="h-7 w-7 flex-shrink-0" aria-hidden="true" data-testid="measure-button-icon" />}
-        <span
-          className={`min-w-0 ${textClass} ${long ? 'line-clamp-2 break-words' : ''}`}
-          style={fit.textW !== null ? { width: fit.textW, maxWidth: '100%' } : undefined}
-          data-testid="measure-button-label"
-        >
-          {label}
+      <span ref={rowRef} className="flex w-full items-center justify-center gap-[8px] px-[12px]">
+        {fit.icon && (
+          <Icon
+            className="h-[28px] w-[28px] flex-shrink-0"
+            style={{ marginLeft: cut(insetL), marginRight: cut(insetR) }}
+            aria-hidden="true"
+            data-testid="measure-button-icon"
+          />
+        )}
+        <span className="min-w-0 whitespace-nowrap leading-none" data-testid="measure-button-label">
+          {shown}
         </span>
       </span>
-      {/* The hidden copy the icon's room is measured on (the label as it would wrap beside the icon). */}
-      <span ref={probeRef} aria-hidden="true" className={`pointer-events-none invisible absolute left-0 top-0 ${textClass}`}>
-        {label}
-      </span>
+      {/* The hidden copy the labels are measured on. */}
+      <span ref={probeRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap leading-none" />
     </button>
   );
 }

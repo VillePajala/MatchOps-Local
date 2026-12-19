@@ -5743,7 +5743,9 @@
       "previous": "Previous drill",
       "chipRunning": "Practice running · {{time}}",
       "chipFinished": "Practice over · save it",
-      "chipPaused": "Practice running · paused {{time}}"
+      "chipPaused": "Practice running · paused {{time}}",
+      "addMinute": "+1 min",
+      "chipPausedLate": "Practice running · still paused {{time}}"
     },
     "summary": {
       "title": "Practice done",
@@ -5856,7 +5858,9 @@
       "waitBefore": "Wait before the start {{time}}",
       "vibrateHint": "A short buzz if a break lasts over 3 minutes",
       "openPaused": "Measuring paused · {{time}}",
-      "openWaiting": "Measuring · waiting to start {{time}}"
+      "openWaiting": "Measuring · waiting to start {{time}}",
+      "openWaitingLate": "Measuring · still waiting to start {{time}}",
+      "openPausedLate": "Measuring still paused · {{time}}"
     },
     "measureEdit": {
       "title": "Edit the measurement",
@@ -5960,7 +5964,9 @@
       "setMenu": "{{name}} {{times}}: more",
       "setMenuNoTime": "{{name}}: more",
       "unmarkHint": "The drills stay in the practice",
-      "unmarked": "Stations unmarked."
+      "unmarked": "Stations unmarked.",
+      "startRoundShort": "Round {{n}}",
+      "mineShort": "I lead"
     },
     "select": {
       "startLabel": "Select drills to remove or make stations",

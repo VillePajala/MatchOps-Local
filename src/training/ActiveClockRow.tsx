@@ -47,8 +47,12 @@ export default function ActiveClockRow({ t, onOpen }: { t: T; onOpen: () => void
           <span className={`block break-words text-[13px] leading-tight ${late ? 'font-semibold text-action' : pausedFor ? 'text-sky-300' : 'text-ink-3'}`} data-testid="active-clock-row-state" data-paused={pausedFor ? 'true' : undefined}>
             {pausedFor
               ? kind === 'wait'
-                ? t('training.activeTime.openWaiting', 'Measuring · waiting to start {{time}}', { time: pausedFor })
-                : t('training.activeTime.openPaused', 'Measuring paused · {{time}}', { time: pausedFor })
+                ? late
+                  ? t('training.activeTime.openWaitingLate', 'Measuring · still waiting to start {{time}}', { time: pausedFor })
+                  : t('training.activeTime.openWaiting', 'Measuring · waiting to start {{time}}', { time: pausedFor })
+                : late
+                  ? t('training.activeTime.openPausedLate', 'Measuring still paused · {{time}}', { time: pausedFor })
+                  : t('training.activeTime.openPaused', 'Measuring paused · {{time}}', { time: pausedFor })
               : running
                 ? t('training.activeTime.openRunning', 'Measuring · {{time}}', { time: running })
                 : t('training.activeTime.openSub', 'See how much of the practice the drills are really running.')}

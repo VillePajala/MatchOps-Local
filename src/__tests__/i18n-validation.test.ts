@@ -968,7 +968,9 @@ describe('Translation File Validation', () => {
       // r36 T32 one measurement model: +status.* (8), nextDrill, splitLead/Own/Changes/Planned (7),
       // waitBefore, vibrateHint, openPaused/openWaiting, chipPaused, measureEdit.pause; -pausedLine,
       // rasti.pausedNote, stillPaused, changeTitle, groupsTitle. 5543.
-      expect(enKeys.length).toBe(5543);
+      // r36 owner review: +training.run.addMinute, rasti.startRoundShort, rasti.mineShort. 5546.
+      // r36 verifier: +run.chipPausedLate, activeTime.openPausedLate, openWaitingLate. 5549.
+      expect(enKeys.length).toBe(5549);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1279,7 +1281,8 @@ describe('Translation File Validation', () => {
       // T28/T29 "D": +18 / -7 (see EN). 5514.
       // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
       // r36 T32 (see EN above): 5543.
-      expect(fiKeys.length).toBe(5543);
+      // r36 owner review (see EN above): 5546.
+      expect(fiKeys.length).toBe(5549);
     });
   });
 });
