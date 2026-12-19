@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { HiOutlineChevronRight, HiOutlineClock } from 'react-icons/hi2';
 import { formatSeconds } from './practiceCard';
 import { ACTIVE_CLOCK_SLOT, useLiveActiveTime } from './liveActiveTime';
+import { openPauseKind, pauseOverdue, waitingSince } from './activeTime';
 
 type T = TFunction;
 
@@ -26,6 +27,11 @@ export default function ActiveClockRow({ t, onOpen }: { t: T; onOpen: () => void
   const [live] = useLiveActiveTime(ACTIVE_CLOCK_SLOT);
   const now = useTick(!!live);
   const running = live ? mmss(now - live.startedAt) : null;
+  // r36 T32: the paused state shows here too (the buzz needs the clock open; a phone in a pocket does not get it).
+  const kind = live ? openPauseKind(live) : null;
+  const since = live ? waitingSince(live) : null;
+  const pausedFor = since !== null ? mmss(now - since) : null;
+  const late = pauseOverdue(live, now);
   return (
     <button
       type="button"
@@ -38,10 +44,14 @@ export default function ActiveClockRow({ t, onOpen }: { t: T; onOpen: () => void
       <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4">
         <span className="min-w-0 flex-1">
           <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.activeTime.open', 'Measure active time')}</span>
-          <span className="block break-words text-[13px] leading-tight text-ink-3">
-            {running
-              ? t('training.activeTime.openRunning', 'Measuring · {{time}}', { time: running })
-              : t('training.activeTime.openSub', 'See how much of the practice the drills are really running.')}
+          <span className={`block break-words text-[13px] leading-tight ${late ? 'font-semibold text-action' : pausedFor ? 'text-sky-300' : 'text-ink-3'}`} data-testid="active-clock-row-state" data-paused={pausedFor ? 'true' : undefined}>
+            {pausedFor
+              ? kind === 'wait'
+                ? t('training.activeTime.openWaiting', 'Measuring · waiting to start {{time}}', { time: pausedFor })
+                : t('training.activeTime.openPaused', 'Measuring paused · {{time}}', { time: pausedFor })
+              : running
+                ? t('training.activeTime.openRunning', 'Measuring · {{time}}', { time: running })
+                : t('training.activeTime.openSub', 'See how much of the practice the drills are really running.')}
           </span>
         </span>
         <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />

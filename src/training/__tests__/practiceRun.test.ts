@@ -1,4 +1,6 @@
 import { session } from '../../../tests/fixtures/training';
+import { pauseActive, resumeActive, startActiveTime } from '../activeTime';
+import { writeLiveActiveTime } from '../liveActiveTime';
 import { startTimer } from '../practiceCard';
 import {
   addMinute,
@@ -228,5 +230,21 @@ describe('the live run on this device (Treenit back fix, owner 2026-12-11)', () 
     expect(findLiveRun([{ ...s, status: 'done' }], t0 + 31 * MIN)).toBeNull();
     // Another account's sessions: nothing.
     expect(findLiveRun([], t0 + 31 * MIN)).toBeNull();
+  });
+
+  /** r36 T32: the Home / Treenit "Treeni käynnissä" row shows a measurement waiting for the coach (orange past 3 min). */
+  it('findLiveRun: the paused measurement, and past the 3-minute reminder', () => {
+    writeRunTimer(s.id, startTimer(t0));
+    const live = pauseActive(startActiveTime(t0, { source: 'run', sessionId: s.id }), t0 + MIN);
+    writeLiveActiveTime(s.id, live);
+    try {
+      expect(findLiveRun([s], t0 + 2 * MIN)).toEqual({ kind: 'running', session: s, remainingSeconds: 8 * 60, paused: { seconds: 60, overdue: false } });
+      expect(findLiveRun([s], t0 + 4 * MIN)).toMatchObject({ paused: { seconds: 180, overdue: true } });
+      writeLiveActiveTime(s.id, resumeActive(live, t0 + 4 * MIN));
+      expect(findLiveRun([s], t0 + 5 * MIN)).not.toHaveProperty('paused');
+    } finally {
+      writeLiveActiveTime(s.id, null);
+      writeRunTimer(s.id, null);
+    }
   });
 });

@@ -83,6 +83,15 @@ describe('stopClockForRun', () => {
     expect(readLiveActiveTime(ACTIVE_CLOCK_SLOT, T0 + 20 * MIN)).toBeNull();
   });
 
+  /** r36 (logic review #12): a clock still waiting for its first harjoite measured nothing. */
+  it('a clock that never left its wait is dropped, not saved as 0 %', async () => {
+    const { save } = store([]);
+    writeLiveActiveTime(ACTIVE_CLOCK_SLOT, startActiveTime(T0, { source: 'clock', plannedMinutes: 75 }, true));
+    await expect(stopClockForRun(save, T0 + 5 * MIN)).resolves.toBe('none');
+    expect(save).not.toHaveBeenCalled();
+    expect(readLiveActiveTime(ACTIVE_CLOCK_SLOT, T0 + 5 * MIN)).toBeNull();
+  });
+
   it('a failed save keeps the clock running', async () => {
     const live = startActiveTime(T0, { source: 'clock' });
     const save = jest.fn(async () => null);

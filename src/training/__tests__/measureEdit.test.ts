@@ -238,8 +238,9 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
       ['18.44.40', '18.46.00', 'coach'],
     ]);
     // Overlapping pauses of the same kind (or two editable ones) still merge: nothing counts twice.
+    // r36 (logic review #13): the merged pause keeps the LATER kind - a Tauko dragged over a change stays the change.
     const twice = normalizeActiveTimeRecord({ ...RUN, pauses: [{ from: at(18, 4), to: at(18, 6), kind: 'coach' }, { from: at(18, 5), to: at(18, 7), kind: 'rastiChange' }] })!;
-    expect(twice.pauses).toEqual([{ from: at(18, 4), to: at(18, 7), kind: 'coach' }]);
+    expect(twice.pauses).toEqual([{ from: at(18, 4), to: at(18, 7), kind: 'rastiChange' }]);
   });
 
   /** @edge-case a seam never passes its neighbours, nor the start / end */
@@ -342,8 +343,8 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     expect(moveSeam(d, { edge: 'end' }, at(19, 30)).endedAt).toBe(at(19, 12));
     // Never past the last pause's end.
     expect(moveSeam(d, { edge: 'end' }, at(18, 30)).endedAt).toBe(at(18, 43, 30));
-    // The clock's wait reads as the wait.
-    expect(pauseLabel(CLOCK, livePauses(d)[0]).wait).toBe(true);
+    // Only pauses (owner 2026-12-19): the clock's wait is a pause like any other.
+    expect(pauseLabel(CLOCK, livePauses(d)[0])).toEqual({ kind: 'coach' });
   });
 
   it('a re-edited clock may move its end back up to the recorded end', () => {
@@ -398,8 +399,16 @@ describe('measureEdit - the seam editor (owner 2026-12-18, mock D, seconds preci
     const legacy = normalizeActiveTimeRecord({ ...RUN, pauses: RUN.pauses.map(({ from, to }) => ({ from, to })) })!;
     expect(legacy.pauses.map((p) => pauseKindOf(legacy, p))).toEqual(['coach', 'rastiStart', 'rastiChange', 'rastiChange', 'break', 'coach']);
     const d = draftFromRecord(legacy);
-    expect(pauseLabel(legacy, livePauses(d)[3])).toMatchObject({ kind: 'rastiChange', change: 2 });
+    expect(pauseLabel(legacy, livePauses(d)[3])).toMatchObject({ kind: 'rastiChange', rasti: true });
     expect(pauseLabel(legacy, livePauses(d)[4])).toMatchObject({ kind: 'break', blockName: 'Juomatauko' });
+  });
+
+  /** Verifier (r36): an own pause in a rasti round reads "Rastit 1, oma tauko", not with the rounds. */
+  it('marks a pause inside a rasti round, so the editor names the set alone', () => {
+    const d = draftFromRecord(RUN);
+    const inRound = pauseLabel(RUN, { base: livePauses(d)[2].base, kind: 'coach' });
+    expect(inRound.rasti).toBe(true);
+    expect(pauseLabel(RUN, livePauses(d)[4]).rasti).toBeUndefined();
   });
 
   it('parses hh.mm and hh.mm.ss in their usual forms and finds the nearest day', () => {

@@ -22,8 +22,8 @@ import { blockMinutes, type PracticeTimer } from './practiceCard';
 import { blockEndsAt, isBreakBlock } from './practiceRun';
 import {
   markActiveBlock,
+  openPauseKind,
   pauseActive,
-  pausedSince,
   resumeActive,
   ACTIVE_TIME_LIMITS,
   type ActiveTimeBlockKind,
@@ -365,14 +365,17 @@ export function enteredBlocks(prev: PracticeTimer | null, next: PracticeTimer, b
 }
 
 /**
- * The live measurement after the run entered block `index` at `at`:
- * - a break block pauses the clock (the break's end resumes it, by itself);
- * - in rasti mode, the next round of the same set pauses it for the change,
- *   and so does round 1 of a set (RASTI_SET_START_PAUSES). Such a pause NEVER
- *   ends by itself in place (Q5): only "Aloita kierros N" (or Jatka) ends it -
- *   or the run leaving that change (⏮, a break, the next part), which ends it;
- * - the block is noted for the summary's rows (a rasti with its set's id).
- * A pause the coach made never ends by itself.
+ * The live measurement after the run entered block `index` at `at` (r36 T32: ONE takeover rule).
+ * A plan boundary that has its own pause ends whatever pause is open and opens the plan's own:
+ * - a break block: the break's pause; it ends by itself when the break ends. It takes over an open
+ *   Tauko too (owner Q2, 2026-12-19): the break's end resumes the measurement;
+ * - in rasti mode, the next round of the same set (a change) and round 1 of a set
+ *   (RASTI_SET_START_PAUSES): a change / set-start pause that NEVER ends by itself in place (Q5):
+ *   only "Aloita kierros N" (or Jatka) ends it - or the run leaving that change (⏮, a break, out of
+ *   the set). If it took over the coach's Tauko, leaving it gives the coach's pause back
+ *   (`heldCoach`): a coach's pause never ends by itself.
+ * Into an ordinary drill the coach's Tauko stays (the reminder covers it).
+ * The block is noted for the summary's rows (a rasti with its set's id).
  * `fromIndex` is the block the run left (the timer's own record); without it the last noted block stands in.
  */
 export function liveEnteredBlock(
@@ -397,16 +400,28 @@ export function liveEnteredBlock(
     setStart = index === section.first && !fromSameSet && RASTI_SET_START_PAUSES;
     changePause = forwardInSet || setStart;
   }
-  // Rule 13 (verifier): an unanswered change pause belongs to its own change only. It ends when the run
-  // goes anywhere else - back (⏮), into a break, out of the set - unless this block pauses for a change
-  // again (then the pause runs on, unbroken). A pause the coach made (no autoPause) is never ended here.
-  if (next.autoPause === 'rastiChange' && !changePause) next = resumeActive(next, at);
+  const openKind = openPauseKind(next);
+  const heldCoach = next.heldCoach === true;
   if (kind === 'break') {
-    next = pauseActive(next, at, 'break');
-  } else {
-    if (next.autoPause === 'break') next = resumeActive(next, at);
-    // The editor names it: the set's start (groups formed) or a round change.
-    if (changePause) next = pauseActive(next, at, 'rastiChange', setStart ? 'rastiStart' : 'rastiChange');
+    // The break takes over any open pause (a coach's Tauko, an unanswered change); two breaks in a row: one pause.
+    if (openKind !== 'break') next = pauseActive(resumeActive(next, at), at, 'break');
+  } else if (changePause) {
+    const want = setStart ? 'rastiStart' : 'rastiChange';
+    if (openKind === want || (openKind === 'rastiStart' && want === 'rastiChange')) {
+      // A round after an unanswered change (or set start): the pause runs on, unbroken.
+    } else {
+      // A coach's Tauko is held (given back if the run leaves the change unanswered); a change that
+      // ran into the next set's start is cut and re-opened as the set start (logic review #10).
+      const hold = openKind === 'coach' || (openKind !== null && openKind !== 'break' && heldCoach);
+      next = pauseActive(resumeActive(next, at), at, 'rastiChange', want);
+      if (hold) next = { ...next, heldCoach: true };
+    }
+  } else if (openKind === 'break') {
+    next = resumeActive(next, at);
+  } else if (openKind === 'rastiStart' || openKind === 'rastiChange') {
+    // Rule 13 (verifier): an unanswered change pause belongs to its own change only.
+    next = resumeActive(next, at);
+    if (heldCoach) next = pauseActive(next, at, undefined, 'coach');
   }
   return markActiveBlock(next, { blockIndex: index, at, name, kind, ...(section ? { section: section.id } : {}) });
 }
@@ -428,9 +443,3 @@ export function rastiCue(prev: PracticeTimer, next: PracticeTimer, blocks: reado
   return { kind: 'change', section };
 }
 
-/** The open rasti pause has lasted RASTI_REMIND_MS: "Mittaus on yhä tauolla" (Q5). */
-export function rastiPauseOverdue(live: LiveActiveTime | null, now: number): boolean {
-  if (!live || live.autoPause !== 'rastiChange') return false;
-  const since = pausedSince(live);
-  return since !== null && now - since >= ACTIVE_TIME_LIMITS.RASTI_REMIND_MS;
-}

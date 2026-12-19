@@ -46,9 +46,10 @@ import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './Practice
 import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
 import RastiRun from './RastiRun';
-import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiPauseOverdue, rastiSectionAt, rastiSections, setName, setTitle, type RastiCue } from './rasti';
+import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiSectionAt, rastiSections, roundsText, setName, setTitle, type RastiCue } from './rasti';
+import { VIBRATION, usePauseReminder, useVibrationSetting, vibrate } from './vibration';
 import RastiSetGroup from './RastiSetGroup';
-import { finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
+import { finishActiveTime, isPaused, pauseActive, resumeActive, showsActiveTarget, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
 import { useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
 import MeasureEditor from './MeasureEditor';
 import { detachOthers, stopClockForRun } from './measurementLinks';
@@ -94,7 +95,7 @@ import {
   type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
+import type { ActivityBlock, DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
@@ -233,42 +234,6 @@ function useThumbHint(hasPicture: boolean): boolean {
   return shown;
 }
 
-const VIBRATE_KEY = 'matchops.training.vibrate';
-
-/**
- * Vibration at each station change and block end (owner 2026-12-04): on by
- * default, the coach can turn it off on the card (remembered on this device).
- * navigator.vibrate needs no permission; where it is missing nothing happens.
- */
-function useVibrationSetting(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return typeof window === 'undefined' || window.localStorage.getItem(VIBRATE_KEY) !== 'off';
-    } catch {
-      return true;
-    }
-  });
-  const set = useCallback((next: boolean) => {
-    setOn(next);
-    try {
-      window.localStorage.setItem(VIBRATE_KEY, next ? 'on' : 'off');
-    } catch {
-      // Storage unavailable: the choice holds for this view.
-    }
-  }, []);
-  return [on, set];
-}
-
-const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250], rastiChange: [700, 200, 700], reminder: [200] } as const;
-
-function vibrate(pattern: readonly number[]): void {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([...pattern]);
-  } catch {
-    // Some browsers throw when vibration is blocked: never break the timer for it.
-  }
-}
-
 /** "60 min" never breaks between the number and "min" (C3). */
 const keepTogether = (text: string) => text.replace(/ /g, '\u00a0');
 
@@ -294,7 +259,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // r5: the run is over and the summary is open (not saved yet).
   const [finished, setFinished] = useFinishedRun(session.id);
   // Stop asks first (release review U3): one mis-tap on the field must not end the running practice.
-  const [stopAsk, setStopAsk] = useState(false);
+  // 'finish': ⏭ on the practice's last block asks the same question (r36, logic review #5).
+  const [stopAsk, setStopAsk] = useState<false | 'stop' | 'finish'>(false);
   // Aktiivinen aika of this run (localStorage like the timer) and "VAIHTO!" on a round change.
   const [live, setLive] = useLiveActiveTime(session.id);
   // r35 rules 14-15: "VAIHTO!" or the new-set cue over the rasti view (null: none).
@@ -444,16 +410,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
     [session.blocks, blockLabel, setLive, vibrateOn, saveRunRecord, setFinished, setTimer],
   );
 
-  // Q5 (owner 2026-12-18): a rasti pause never ends by itself. After RASTI_REMIND_MS a short buzz
-  // (once per pause) and "Mittaus on yhä tauolla" in the rasti view remind the coach.
-  const overdue = rastiPauseOverdue(live, now);
-  const remindedFor = useRef<number | null>(null);
-  const openPauseFrom = live && overdue ? live.pauses[live.pauses.length - 1].from : null;
-  useEffect(() => {
-    if (openPauseFrom === null || remindedFor.current === openPauseFrom) return;
-    remindedFor.current = openPauseFrom;
-    if (vibrateOn) vibrate(VIBRATION.reminder);
-  }, [openPauseFrom, vibrateOn]);
+  // ONE reminder (r36 T32): every pause that waits for the coach (their Tauko, a rasti set start or
+  // change) buzzes once at 3 min and turns the status line orange. A plan break never reminds.
+  const overdue = usePauseReminder(live, now, vibrateOn);
 
   // A run that ended while its measurement could not be saved (offline store error, app closed
   // mid-save): try again when the card opens on its summary. Once, on open: a run ending while
@@ -625,7 +584,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
             type="button"
             onClick={() => setVibrateOn(!vibrateOn)}
             aria-pressed={vibrateOn}
-            aria-label={t('training.card.vibrate', 'Vibrate at each change and when a drill ends')}
+            aria-label={t('training.card.vibrate', 'Vibration')}
             className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
             data-testid="timer-vibrate"
           >
@@ -706,15 +665,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
         />
       )}
       <ConfirmationModal
-        isOpen={stopAsk}
+        isOpen={!!stopAsk}
         title={t('training.card.stopTitle', 'Stop the practice session?')}
         message={t('training.card.stopBody', 'After that you see the summary.')}
         confirmLabel={t('training.card.stopConfirm', 'Stop')}
         cancelLabel={t('training.card.stopCancel', 'Keep going')}
         variant="danger"
         onConfirm={() => {
+          const ask = stopAsk;
           setStopAsk(false);
-          if (timer) applyAdvance({ timer: null, finished: stopRun(timer, Date.now()), advanced: 0 });
+          if (!timer) return;
+          if (ask === 'finish') applyAdvance(skipToNext(timer, session.blocks, Date.now()));
+          else applyAdvance({ timer: null, finished: stopRun(timer, Date.now()), advanced: 0 });
         }}
         onCancel={() => setStopAsk(false)}
         hardwareBack
@@ -743,6 +705,13 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
     );
   }
 
+  /** ⏭ (and a break's "Seuraava: <name>"): on the practice's last block it asks first, like ⏹ (r36). */
+  const next = () => {
+    if (!timer) return;
+    if (timer.blockIndex >= session.blocks.length - 1) setStopAsk('finish');
+    else applyAdvance(skipToNext(timer, session.blocks, Date.now()));
+  };
+
   // --- The rasti view (owner 2026-12-18): a rasti section run in rasti mode.
   const runSection = timer && status && rastiMode ? rastiSectionAt(session.blocks, status.blockIndex) : null;
   if (timer && status && runSection) {
@@ -756,18 +725,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           live={live}
           now={now}
           ageGroup={live?.ageGroup ?? ageGroup}
-          covered={covered || stopAsk}
+          covered={covered || !!stopAsk}
           cue={cue && cue.section.id === runSection.id ? cue.kind : null}
           onCueClose={closeCue}
           pauseOverdue={overdue}
           onToggleActive={toggleActive}
           onStartRound={() => live && setLive(resumeActive(live, Date.now()))}
-          onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
+          onNext={next}
           onPrevious={() => {
             const back = backToPrevious(timer, Date.now());
             if (back) applyAdvance({ timer: back, finished: null, advanced: 1 });
           }}
-          onStop={() => setStopAsk(true)}
+          onStop={() => setStopAsk('stop')}
         />
         {overlays}
       </>
@@ -780,19 +749,29 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
     return (
       <>
         <PracticeRun
-          active={live ? { live, now, onToggle: toggleActive } : undefined}
+          active={live ? { live, now, onToggle: toggleActive, overdue, target: showsActiveTarget(live.ageGroup ?? ageGroup) } : undefined}
           nextName={nextSection ? blockLabel(status.blockIndex + 1, true) : undefined}
+          nextShortName={nextSection ? setName(t, session.blocks, nextSection.id) : undefined}
+          nextSet={
+            nextSection
+              ? {
+                  title: setName(t, session.blocks, nextSection.id),
+                  rounds: roundsText(t, session.blocks, nextSection),
+                  stations: session.blocks.slice(nextSection.first, nextSection.last + 1) as ActivityBlock[],
+                }
+              : undefined
+          }
           session={session}
           timer={timer}
           status={status}
-          covered={covered || stopAsk}
-          onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
+          covered={covered || !!stopAsk}
+          onNext={next}
           onPrevious={() => {
             const back = backToPrevious(timer, Date.now());
             if (back) applyAdvance({ timer: back, finished: null, advanced: 1 });
           }}
           onAddMinute={() => setTimer(addMinute(timer))}
-          onStop={() => setStopAsk(true)}
+          onStop={() => setStopAsk('stop')}
         />
         {overlays}
       </>

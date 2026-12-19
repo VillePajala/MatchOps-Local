@@ -9,7 +9,12 @@ import {
   positionsForFormat,
   inferFormat,
   orderPositionIds,
+  positionAbbrevKey,
+  positionLabelKey,
+  positionSportOf,
 } from './positions';
+import fiLocale from '../../public/locales/fi/common.json';
+import enLocale from '../../public/locales/en/common.json';
 
 describe('positions config', () => {
   it('has a fallback abbrev and label for every position id', () => {
@@ -80,5 +85,58 @@ describe('knownPositionIds', () => {
     expect(knownPositionIds([])).toBeUndefined();
     expect(knownPositionIds(undefined)).toBeUndefined();
     expect(knownPositionIds('gk' as unknown as string[])).toBeUndefined();
+  });
+});
+
+/**
+ * T35 (owner 2026-12-19): the FI futsal chips are plain Finnish
+ * (MV · Puolustaja · Laita · Kärki); football keeps the English codes, GK
+ * included; EN is unchanged.
+ */
+describe('position texts per sport (T35)', () => {
+  const fi = fiLocale.playingPositions as Record<string, { label: string; abbrev: string }>;
+  const en = enLocale.playingPositions as Record<string, { label: string; abbrev: string }>;
+  const fiAbbrev = (id: string, sport?: 'soccer' | 'futsal') => {
+    const { key } = positionAbbrevKey(id, sport);
+    const [, textId] = key.split('.');
+    return fi[textId].abbrev;
+  };
+  const fiLabel = (id: string, sport?: 'soccer' | 'futsal') => fi[positionLabelKey(id, sport).key.split('.')[1]].label;
+
+  /** @critical */
+  it('futsal chips read MV · Puolustaja · Laita · Kärki in Finnish', () => {
+    expect(positionsForFormat('futsal').map(p => fiAbbrev(p.id, 'futsal'))).toEqual(['MV', 'Puolustaja', 'Laita', 'Kärki']);
+    expect(['fixo', 'ala', 'pivo'].map(id => fiLabel(id, 'futsal'))).toEqual(['Puolustaja', 'Laita', 'Kärki']);
+    expect(fiLabel('gk', 'futsal')).toBe('Maalivahti');
+  });
+
+  /** @critical */
+  it('football keeps the English codes, GK included', () => {
+    expect(fiAbbrev('gk', 'soccer')).toBe('GK');
+    expect(fiAbbrev('gk')).toBe('GK');
+    expect(positionsForSport('soccer').map(p => fiAbbrev(p.id, 'soccer'))).toEqual(
+      positionsForSport('soccer').map(p => POSITION_ABBREV_FALLBACK[p.id]),
+    );
+  });
+
+  it('EN is unchanged (GK / FIXO / ALA / PIVO)', () => {
+    expect(['gk', 'fixo', 'ala', 'pivo'].map(id => en[positionAbbrevKey(id, 'futsal').key.split('.')[1]].abbrev)).toEqual(['GK', 'FIXO', 'ALA', 'PIVO']);
+  });
+
+  it('every key the helpers can produce exists in both locales', () => {
+    for (const id of POSITION_IDS) for (const sport of ['soccer', 'futsal'] as const) {
+      for (const k of [positionAbbrevKey(id, sport), positionLabelKey(id, sport)]) {
+        const [, textId, field] = k.key.split('.');
+        expect(fi[textId]?.[field as 'label' | 'abbrev']).toBeTruthy();
+        expect(en[textId]?.[field as 'label' | 'abbrev']).toBeTruthy();
+      }
+    }
+  });
+
+  it('a set of games reads as futsal only when every game is futsal', () => {
+    expect(positionSportOf([{ gameType: 'futsal' }, { gameType: 'futsal' }])).toBe('futsal');
+    expect(positionSportOf([{ gameType: 'futsal' }, { gameType: 'soccer' }])).toBe('soccer');
+    expect(positionSportOf([{ gameType: 'futsal' }, {}])).toBe('soccer');
+    expect(positionSportOf([])).toBe('soccer');
   });
 });
