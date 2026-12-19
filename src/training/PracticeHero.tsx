@@ -50,7 +50,8 @@ export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null
         const same =
           prev.kind === next.kind &&
           prev.session === next.session &&
-          (prev.kind !== 'running' || (next.kind === 'running' && prev.remainingSeconds === next.remainingSeconds));
+          (prev.kind !== 'running' ||
+            (next.kind === 'running' && prev.remainingSeconds === next.remainingSeconds && prev.paused?.seconds === next.paused?.seconds && prev.paused?.overdue === next.paused?.overdue));
         return same ? prev : next;
       });
     read();
@@ -79,22 +80,27 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
   if (!live) return null;
   const running = live.kind === 'running';
   const theme = live.session.theme?.trim();
-  const text = running
-    ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
-    : t('training.run.chipFinished', 'Practice over · save it');
+  // r36 T32: a measurement waiting for the coach shows here (blue; orange past 3 min) - the buzz needs the card open.
+  const paused = running ? live.paused : undefined;
+  const text = paused
+    ? t('training.run.chipPaused', 'Practice running · paused {{time}}', { time: countdown(paused.seconds) })
+    : running
+      ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
+      : t('training.run.chipFinished', 'Practice over · save it');
+  const ring = paused ? (paused.overdue ? 'bg-action/15 ring-action' : 'bg-sky-400/15 ring-sky-400/60') : running ? 'bg-action/15 ring-action/50' : 'bg-win/15 ring-win/50';
+  const dotColor = paused ? (paused.overdue ? 'bg-action' : 'bg-sky-400') : running ? 'bg-action' : 'bg-win';
   return (
     <button
       type="button"
       onClick={() => onOpen(live.session.id)}
-      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-1 ring-inset ${
-        running ? 'bg-action/15 ring-action/50' : 'bg-win/15 ring-win/50'
-      } ${HOME_FOCUS}`}
+      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-1 ring-inset ${ring} ${HOME_FOCUS}`}
       data-testid={testId}
       data-kind={live.kind}
+      data-paused={paused ? (paused.overdue ? 'overdue' : 'true') : undefined}
     >
       <span className="relative flex h-3 w-3 flex-shrink-0" aria-hidden="true">
-        {running && <span className="absolute inset-0 animate-ping rounded-full bg-action opacity-60 motion-reduce:animate-none" />}
-        <span className={`relative h-3 w-3 rounded-full ${running ? 'bg-action' : 'bg-win'}`} />
+        {running && !paused && <span className="absolute inset-0 animate-ping rounded-full bg-action opacity-60 motion-reduce:animate-none" />}
+        <span className={`relative h-3 w-3 rounded-full ${dotColor}`} />
       </span>
       <span className="min-w-0 flex-1 truncate">
         <span className="font-display text-[19px] font-bold tabular-nums text-ink">{text}</span>

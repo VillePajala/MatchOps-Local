@@ -229,22 +229,29 @@ describe('PracticeCard: the session at a glance', () => {
 
   /** C2: the timer's main button has a short label (its full name for assistive tech). */
   /**
-   * r29 O9 V3: "+1 min" sits on the clock row; stop, previous and a big Seuraava (the rest of the
-   * width, its text never cut by "+1 min") share the bottom row.
+   * r29 O9 V3: "+1 min" sits on the clock row. r36 T32 (variant A): the bottom row is stop, previous,
+   * the big measurement button (Tauko / Jatka, the rest of the width, its label never cut) and a
+   * small ⏭ (Seuraava).
    */
-  it('the running timer: "+1 min" by the clock; stop, previous and a wide Next on one row', () => {
+  it('the running timer: "+1 min" by the clock; stop, previous, a wide Tauko and ⏭ on one row', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(cardSession());
     fireEvent.click(screen.getByTestId('timer-start'));
     const next = screen.getByTestId('timer-next');
-    expect(next).toHaveTextContent(/^Next$/);
     expect(next).toHaveAccessibleName('Next drill');
-    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-h-14']));
-    // r30: the label is never cut ("Seura..." with a larger text size): no min-w-0, no truncate.
-    expect(next.className.split(' ')).not.toContain('min-w-0');
-    expect(next.querySelector('span')?.className).toContain('whitespace-nowrap');
-    expect(next.querySelector('span')?.className).not.toContain('truncate');
+    expect(next).toHaveTextContent('');
+    const big = screen.getByTestId('active-toggle');
+    expect(big).toHaveTextContent(/^Pause$/);
+    expect(big).toHaveAttribute('data-action', 'pause');
+    expect(big.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-h-14', 's1-primary']));
+    // The label is never cut: one line, no truncate.
+    expect(screen.getByTestId('measure-button-label').className).toContain('whitespace-nowrap');
+    expect(screen.getByTestId('measure-button-label').className).not.toContain('truncate');
+    expect(big.parentElement).toBe(next.parentElement);
     expect(next.parentElement?.contains(screen.getByTestId('timer-stop'))).toBe(true);
+    // The status line sits right above the row.
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
+    expect(screen.getByTestId('measure-line').nextElementSibling).toBe(next.parentElement);
     // "+1 min" is on the clock row, not beside Next.
     const add = screen.getByTestId('timer-add-minute');
     expect(screen.getByTestId('run-clock').contains(add)).toBe(true);
@@ -407,9 +414,12 @@ describe('PracticeCard: run mode (r5)', () => {
     expect(screen.getByTestId('timer-rotation')).toHaveTextContent('Next change 8:00');
     // Its fixed place: in the clock row, by the clock.
     expect(within(screen.getByTestId('run-clock')).getByTestId('timer-rotation')).toBeInTheDocument();
-    expect(screen.getByTestId('timer-next')).toHaveTextContent('Finish');
+    expect(screen.getByTestId('timer-next')).toHaveAccessibleName('Finish');
 
+    // r36 (logic review #5): ⏭ on the last block asks first, like ⏹.
     fireEvent.click(screen.getByTestId('timer-next'));
+    expect(screen.queryByTestId('practice-summary')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
     expect(screen.getByTestId('summary-drills')).toHaveTextContent('3/3');
     expect(window.localStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
@@ -723,14 +733,16 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
       jest.advanceTimersByTime(60_000);
     });
     fireEvent.click(screen.getByTestId('active-toggle'));
-    expect(screen.getByTestId('run-active-paused')).toBeInTheDocument();
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'coach');
+    expect(screen.getByTestId('active-toggle')).toHaveTextContent('Continue');
     act(() => {
       jest.advanceTimersByTime(60_000);
     });
     // The drill countdown kept running through the pause.
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('8:00');
+    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Paused 1:00');
     fireEvent.click(screen.getByTestId('active-toggle'));
-    expect(screen.queryByTestId('run-active-paused')).not.toBeInTheDocument();
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
     act(() => {
       jest.advanceTimersByTime(2 * 60_000);
     });
@@ -771,12 +783,16 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
       jest.advanceTimersByTime(2 * 60_000);
     });
     expect(screen.getByTestId('rasti-start-round')).toBeInTheDocument();
-    expect(screen.getByTestId('rasti-paused-note')).not.toHaveAttribute('data-overdue');
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'rastiStart');
+    expect(screen.getByTestId('measure-line')).not.toHaveAttribute('data-overdue');
+    // r36 T32: the round's countdown is never replaced by the change's count-up.
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('6:00');
     act(() => {
       jest.advanceTimersByTime(60_000);
     });
-    expect(screen.getByTestId('rasti-paused-note')).toHaveAttribute('data-overdue', 'true');
-    expect(screen.getByTestId('rasti-paused-note')).toHaveTextContent('Measuring is still paused');
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
+    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Forming groups · still paused 3:00');
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('5:00');
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
     act(() => {
@@ -877,11 +893,11 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     fireEvent.click(screen.getByTestId('timer-previous'));
     expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '1');
     expect(screen.queryByTestId('rasti-start-round')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('rasti-paused-note')).not.toBeInTheDocument();
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
     // Back again into the warm-up: nothing of the set's pause comes along.
     fireEvent.click(screen.getByTestId('timer-previous'));
     expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('run-active-paused')).not.toBeInTheDocument();
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
   });
 
   /** r35 rule 14: a phone that slept past a change catches up silently (no cue for a change 60 s ago or more). */
@@ -937,7 +953,9 @@ describe('PracticeCard: end of practice (r5)', () => {
     fireEvent.click(screen.getByTestId('timer-start'));
     fireEvent.click(screen.getByTestId('timer-next'));
     fireEvent.click(screen.getByTestId('timer-next'));
+    // ⏭ on the last block asks first (r36).
     fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   };
 
   /** @critical Tallenna: the practice is held, the note kept for the next plan, the run and its rating kept. */
@@ -1004,7 +1022,12 @@ describe('PracticeCard: end of practice (r5)', () => {
   it('back on the summary saves the practice as held and closes the card', async () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
     const { latest, onClose } = renderCard(cardSession());
-    finishRun();
+    // The practice runs to its end by itself (no stop question in between: its history layer would take the back).
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(50 * 60_000);
+    });
+    expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
     await act(async () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
@@ -1765,5 +1788,127 @@ describe('PracticeRun: the clock row and the text give way, never overlap', () =
     expect(runPoints(lists)).toEqual({ shown: ['a', 'b', 'c'], more: 2 });
     expect(runPoints(lists, 1)).toEqual({ shown: ['a'], more: 4 });
     expect(runPoints(lists, 0)).toEqual({ shown: [], more: 5 });
+  });
+});
+
+/**
+ * r36 T32 (owner 2026-12-19, variant A): the big bottom button is the measurement button in every
+ * run view, ONE status line, ONE 3-min reminder, a plan break's "Seuraava: <next>".
+ * @critical
+ */
+describe('PracticeCard: one measurement model (r36 T32)', () => {
+  /** Warm-up 10, a 3-min Juomatauko, a game 20. */
+  const breakSession = () =>
+    session({
+      theme: 'Tauko',
+      attendance: [],
+      blocks: [
+        { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämmittely' },
+        { id: 'br', type: 'activity', phase: 'break', minutes: 3, drillId: null, title: 'Juomatauko' },
+        { id: 'g', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
+      ],
+    });
+
+  it('a drink break takes over an open Tauko; its big button is "Seuraava: <next>" and ends the break early', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(breakSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(9 * 60_000);
+    });
+    fireEvent.click(screen.getByTestId('active-toggle')); // Tauko a minute before the break
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'coach');
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    // The break took the Tauko over: its own state, and the big button names the next drill.
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'break');
+    expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Juomatauko · ends by itself');
+    expect(screen.getByTestId('measure-next')).toHaveTextContent('Next: Peli');
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    fireEvent.click(screen.getByTestId('measure-next'));
+    expect(screen.getByTestId('run-name')).toHaveTextContent('Peli');
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
+    expect(screen.getByTestId('active-toggle')).toHaveTextContent('Pause');
+  });
+
+  it('the break ends on time by itself and the measurement runs again', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(breakSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'break');
+    act(() => {
+      jest.advanceTimersByTime(3 * 60_000);
+    });
+    expect(screen.getByTestId('run-name')).toHaveTextContent('Peli');
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'running');
+  });
+
+  it('ONE reminder: the coach\'s own Tauko buzzes once at 3 min and turns the line orange; a break never does', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const vibrate = jest.fn().mockReturnValue(true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true, writable: true });
+    try {
+      renderCard(breakSession());
+      fireEvent.click(screen.getByTestId('timer-start'));
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      fireEvent.click(screen.getByTestId('active-toggle'));
+      act(() => {
+        jest.advanceTimersByTime(3 * 60_000 - 1000);
+      });
+      expect(vibrate).not.toHaveBeenCalled();
+      expect(screen.getByTestId('measure-line')).not.toHaveAttribute('data-overdue');
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      expect(vibrate).toHaveBeenLastCalledWith([200]);
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
+      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Still paused 3:00');
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(vibrate).toHaveBeenCalledTimes(1); // once per pause
+      fireEvent.click(screen.getByTestId('active-toggle'));
+      // The 3-min break (10:10-10:13) reminds nothing; the block end buzzes as before.
+      act(() => {
+        jest.advanceTimersByTime(6 * 60_000); // 10:11, inside the break
+      });
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'break');
+      act(() => {
+        jest.advanceTimersByTime(2 * 60_000 - 1000); // 10:12:59, the break 2:59 long
+      });
+      expect(screen.getByTestId('measure-line')).not.toHaveAttribute('data-overdue');
+      expect(vibrate.mock.calls.filter((c) => c[0].length === 1 && c[0][0] === 200)).toHaveLength(1);
+    } finally {
+      delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
+    }
+  });
+
+  it('the summary splits the pause count: own / station changes / planned', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(breakSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    fireEvent.click(screen.getByTestId('active-toggle'));
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+    fireEvent.click(screen.getByTestId('active-toggle'));
+    act(() => {
+      jest.advanceTimersByTime(12 * 60_000);
+    });
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    expect(screen.getByTestId('active-split-kinds')).toHaveTextContent('Breaks: 1 your own · 1 planned');
   });
 });

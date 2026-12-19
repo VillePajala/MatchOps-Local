@@ -80,13 +80,16 @@ export function ClockTime({ ms }: { ms: number }) {
 /** A pause's name in the bar ("Rastit, vaihto 2") and its short form on the timeline ("vaihto 2"). */
 function pauseNames(t: T, record: ActiveTimeRecord, p: EditPause): { title: string; short: string } {
   const l = pauseLabel(record, p);
+  // r36 T32: the kinds read as in the run's status line and the summary's split - the set with its
+  // number ("Rastit 2, vaihto 1"), the coach's own pause "oma tauko", the clock's "Odotus alkuun".
+  const set = (l.blockName ?? '').split(' · ')[0] || t('training.rasti.runTitle', 'Stations');
   switch (l.kind) {
     case 'rastiStart':
-      return { title: t('training.measureEdit.rastiStart', 'Stations, forming the groups'), short: t('training.measureEdit.shortRastiStart', 'groups') };
+      return { title: t('training.measureEdit.rastiStart', '{{set}}, forming the groups', { set }), short: t('training.measureEdit.shortRastiStart', 'groups') };
     case 'rastiChange':
       return l.change
-        ? { title: t('training.measureEdit.rastiChangeN', 'Stations, change {{n}}', { n: l.change }), short: t('training.measureEdit.shortChangeN', 'change {{n}}', { n: l.change }) }
-        : { title: t('training.measureEdit.rastiChange', 'Stations, change'), short: t('training.measureEdit.shortChange', 'change') };
+        ? { title: t('training.measureEdit.rastiChangeN', '{{set}}, change {{n}}', { set, n: l.change }), short: t('training.measureEdit.shortChangeN', 'change {{n}}', { n: l.change }) }
+        : { title: t('training.measureEdit.rastiChange', '{{set}}, change', { set }), short: t('training.measureEdit.shortChange', 'change') };
     case 'break': {
       const name = l.blockName ?? t('training.measureEdit.planBreak', 'Planned break');
       return { title: name, short: name };
@@ -96,8 +99,8 @@ function pauseNames(t: T, record: ActiveTimeRecord, p: EditPause): { title: stri
     default:
       if (l.wait) return { title: t('training.measureEdit.wait', 'Wait before the start'), short: t('training.measureEdit.shortWait', 'wait') };
       return {
-        title: l.blockName ? t('training.measureEdit.coachIn', '{{name}}, break', { name: l.blockName }) : t('training.measureEdit.coach', 'Break'),
-        short: t('training.measureEdit.shortCoach', 'break'),
+        title: l.blockName ? t('training.measureEdit.coachIn', '{{name}}, own break', { name: l.blockName }) : t('training.measureEdit.coach', 'Own break'),
+        short: t('training.measureEdit.shortCoach', 'own break'),
       };
   }
 }
@@ -409,7 +412,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     const p = selSeam.edge !== 'end' ? byKey.get(selSeam.key) : undefined;
     const isEnd = selSeam.edge === 'end';
     const label = seamLabel(selSeam);
-    const what = isEnd ? t('training.measureEdit.measurement', 'Measurement') : p?.kind === 'added' ? t('training.measureEdit.added', 'Added break') : t('training.measureEdit.coach', 'Break');
+    const what = isEnd ? t('training.measureEdit.measurement', 'Measurement') : p?.kind === 'added' ? t('training.measureEdit.added', 'Added break') : t('training.measureEdit.pause', 'Break');
     const lengthChanged = Math.round(len.now / 1000) !== Math.round(len.base / 1000);
     const roundBtn = `${iconButtonEditStyle} h-12! w-12! flex-shrink-0 rounded-full! bg-carbon text-ink!`;
     const lastPauseTo = livePauses(draft).reduce((a, x) => Math.max(a, x.to), draft.startedAt);

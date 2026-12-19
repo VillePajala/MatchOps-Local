@@ -13,6 +13,8 @@
 
 import { blockMinutes, type PracticeTimer } from './practiceCard';
 import { TRAINING_LIMITS, type TrainingBlock, type TrainingRunRecord, type TrainingSession } from './types';
+import { pauseOverdue, waitingSince } from './activeTime';
+import { readLiveActiveTime } from './liveActiveTime';
 
 /** The run is over: what the summary shows and the record keeps. */
 export interface RunFinish {
@@ -269,7 +271,16 @@ export const writeRunFinish = (sessionId: string, run: RunFinish | null): void =
 
 /** What the "Treeni käynnissä" chip shows: a live run (with the current drill's time left) or one waiting to be saved. */
 export type LiveRun =
-  | { kind: 'running'; session: TrainingSession; remainingSeconds: number }
+  | {
+      kind: 'running';
+      session: TrainingSession;
+      remainingSeconds: number;
+      /**
+       * r36 T32: its measurement waits for the coach (a Tauko, a rasti change): how long, and whether
+       * past the 3-minute reminder. The buzz needs the card open; the Home / Treenit row shows it anyway.
+       */
+      paused?: { seconds: number; overdue: boolean };
+    }
   | { kind: 'finished'; session: TrainingSession };
 
 /**
@@ -298,6 +309,15 @@ export function findLiveRun(sessions: readonly TrainingSession[], now: number = 
     const run = readRunFinish(session.id, now);
     if (run && (!finished || run.endedAt > finished.at)) finished = { session, at: run.endedAt };
   }
-  if (running) return { kind: 'running', session: running.session, remainingSeconds: running.remainingSeconds };
+  if (running) {
+    const live = readLiveActiveTime(running.session.id, now);
+    const since = live ? waitingSince(live) : null;
+    return {
+      kind: 'running',
+      session: running.session,
+      remainingSeconds: running.remainingSeconds,
+      ...(since !== null ? { paused: { seconds: Math.max(0, Math.floor((now - since) / 1000)), overdue: pauseOverdue(live, now) } } : {}),
+    };
+  }
   return finished ? { kind: 'finished', session: finished.session } : null;
 }

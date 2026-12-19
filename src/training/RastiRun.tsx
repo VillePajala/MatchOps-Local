@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineArrowsPointingOut, HiOutlineUser, HiPlay } from 'react-icons/hi2';
+import { HiOutlineArrowsPointingOut, HiOutlineUser } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { HyphenatedText } from '@/components/HyphenatedText';
@@ -11,8 +11,8 @@ import { DiagramFullscreenViewer, PointListsViewer, fitBoard, useElementSize } f
 import { BREAK_BLUE, ROUND_BTN, RunShell, runBlockName } from './PracticeRun';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, isBreakBlock, sessionEndsAt } from './practiceRun';
-import { activeStats, isPaused, pausedSince, showsActiveTarget, type LiveActiveTime } from './activeTime';
-import { ActiveChip, RunToggle } from './ActiveTimeViews';
+import { isPaused, openPauseKind, showsActiveTarget, type LiveActiveTime } from './activeTime';
+import { MeasureButton, MeasureLine } from './ActiveTimeViews';
 import { rastiSections, roundsText, setName, setNumber, setTitle, type RastiSection } from './rasti';
 import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillDiagram, type TrainingSession } from './types';
 
@@ -62,7 +62,7 @@ export interface RastiRunProps {
   /** The cue on the whole screen: "VAIHTO!" at a round change, the new-set cue at round 1 (rules 14-15). */
   cue: 'change' | 'setStart' | null;
   onCueClose: () => void;
-  /** The rasti pause has lasted 3 min: "Mittaus on yhä tauolla" (Q5). */
+  /** The open pause has waited for the coach 3 min: the status line turns orange (r36: one reminder rule). */
   pauseOverdue: boolean;
   onToggleActive: () => void;
   /** "Aloita kierros N": the change is over, the clock runs again. */
@@ -112,11 +112,11 @@ export default function RastiRun({
   // The section's end: this round's end and the rounds left (fixed, never moved by a pause).
   const afterAt = clockOf(endMs + laterMinutes * 60_000);
   const target = showsActiveTarget(ageGroup);
-  const stats = live ? activeStats(live, now) : null;
   const paused = !!live && isPaused(live);
-  const since = live ? pausedSince(live) : null;
-  const changing = !!live && live.autoPause === 'rastiChange' && since !== null;
-  const changeElapsed = changing ? Math.max(0, Math.floor((now - since!) / 1000)) : 0;
+  const openKind = live ? openPauseKind(live) : null;
+  // A set start or a change waits for "Aloita kierros N" (Q5). The round's countdown stays on screen
+  // all the while (r36 T32: it is never replaced); how long the change has lasted is in the status line.
+  const changing = openKind === 'rastiStart' || openKind === 'rastiChange';
 
   const [mineId, setMineIdState] = useState<string | null>(() => {
     try {
@@ -209,54 +209,35 @@ export default function RastiRun({
     </span>
   );
 
-  const roundLabel = changing
-    ? round === 1
-      ? t('training.rasti.groupsTitle', 'Groups to the stations · round 1 / {{total}}', { total: rounds })
-      : t('training.rasti.changeTitle', 'Change · next round {{n}} / {{total}}', { n: round, total: rounds })
-    : warn
+  const roundLabel = warn
       ? t('training.rasti.roundWarn', 'Round {{n}} / {{total}}', { n: round, total: rounds })
       : t('training.rasti.round', 'Round {{n}} / {{total}} · to the change', { n: round, total: rounds });
 
   const bigClock = (compact: boolean) => (
     <div className={`flex flex-shrink-0 flex-col ${compact ? 'items-start' : 'items-center'} px-4`} data-testid="rasti-clock">
       <span
-        className={`text-[13px] font-bold uppercase tracking-[0.14em] ${compact ? '' : 'text-center'} ${changing ? 'text-sky-300' : warn ? 'text-action' : 'text-ink-2'}`}
+        className={`text-[13px] font-bold uppercase tracking-[0.14em] ${compact ? '' : 'text-center'} ${warn ? 'text-action' : 'text-ink-2'}`}
         data-testid="rasti-round"
       >
         {roundLabel}
       </span>
       <span
-        className={`whitespace-nowrap font-display font-extrabold leading-[0.95] tabular-nums tracking-tight ${changing ? 'text-sky-300' : warn ? 'text-action' : 'text-ink'}`}
+        className={`whitespace-nowrap font-display font-extrabold leading-[0.95] tabular-nums tracking-tight ${warn ? 'text-action' : 'text-ink'}`}
         style={{ fontSize: compact ? 'min(76px, 20vw, 9dvh)' : 'min(132px, 34vw, 15dvh)' }}
         data-testid="timer-remaining"
         data-warning={warn ? 'true' : undefined}
       >
-        {changing ? formatSeconds(changeElapsed) : formatSeconds(remaining)}
+        {formatSeconds(remaining)}
       </span>
       {!compact && (
         <span className="mt-1 flex items-center gap-3 text-[16px] font-medium text-ink-3">
-          {changing ? (
-            <span
-              className={`text-center text-[14px] font-semibold ${pauseOverdue ? 'text-action' : 'text-sky-300/90'}`}
-              role={pauseOverdue ? 'status' : undefined}
-              data-testid="rasti-paused-note"
-              data-overdue={pauseOverdue ? 'true' : undefined}
-            >
-              {pauseOverdue
-                ? t('training.rasti.stillPaused', 'Measuring is still paused')
-                : t('training.rasti.pausedNote', 'Measuring is paused. Press Start round {{n}} when the groups are ready.', { n: round })}
+          {roundDots}
+          <span aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: changeAt })}>
+            <span aria-hidden="true">→ </span>
+            <span className="font-display text-[20px] font-extrabold text-ink" aria-hidden="true">
+              {changeAt}
             </span>
-          ) : (
-            <>
-              {roundDots}
-              <span aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: changeAt })}>
-                <span aria-hidden="true">→ </span>
-                <span className="font-display text-[20px] font-extrabold text-ink" aria-hidden="true">
-                  {changeAt}
-                </span>
-              </span>
-            </>
-          )}
+          </span>
         </span>
       )}
     </div>
@@ -311,7 +292,6 @@ export default function RastiRun({
     </div>
   );
 
-  const chip = <ActiveChip t={t} pct={stats?.pct ?? null} paused={paused} target={target} />;
 
   const controls = (
     <div className="flex flex-shrink-0 items-center gap-2 px-4 pt-2 pb-3" data-testid="card-timer">
@@ -335,30 +315,38 @@ export default function RastiRun({
       >
         <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
       </button>
-      {changing ? (
+      {live ? (
+        <>
+          {/* r36 T32 variant A: the measurement button - "Aloita kierros N" for a set start / change, else Tauko / Jatka. */}
+          <MeasureButton
+            t={t}
+            action={changing ? { kind: 'startRound', round } : paused ? { kind: 'resume' } : { kind: 'pause' }}
+            onClick={changing ? onStartRound : onToggleActive}
+          />
+          <button
+            type="button"
+            onClick={onNext}
+            aria-label={round < rounds ? t('training.rasti.nextRound', 'Next round') : t('training.card.next', 'Next drill')}
+            className={ROUND_BTN}
+            data-testid="timer-next"
+          >
+            <MdSkipNext className="h-7 w-7" aria-hidden="true" />
+          </button>
+        </>
+      ) : (
+        // No live measurement (an old timer): the ordinary run's big Seuraava (logic review #11), never a dead Tauko.
         <button
           type="button"
-          onClick={onStartRound}
-          className="s1-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full px-4 font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          onClick={onNext}
+          aria-label={round < rounds ? t('training.rasti.nextRound', 'Next round') : t('training.card.next', 'Next drill')}
+          className="s1-primary flex min-h-14 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[380px]:gap-2.5 min-[380px]:px-5"
           style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
-          data-testid="rasti-start-round"
+          data-testid="timer-next"
         >
-          {/* A narrow phone with large text: no icon, two lines at most, the round's number never alone on a line. */}
-          <HiPlay className="hidden h-7 w-7 flex-shrink-0 min-[400px]:block" aria-hidden="true" />
-          <span className="text-center leading-[1.05]">{t('training.rasti.startRound', 'Start round {{n}}', { n: round }).replace(/ (\S+)$/, '\u00a0$1')}</span>
+          <span className="whitespace-nowrap text-center">{t('training.card.nextShort', 'Next')}</span>
+          <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
         </button>
-      ) : (
-        <RunToggle t={t} size="big" paused={paused} pausedSeconds={since ? Math.floor((now - since) / 1000) : 0} pct={stats?.pct ?? null} onToggle={onToggleActive} disabled={!live} />
       )}
-      <button
-        type="button"
-        onClick={onNext}
-        aria-label={round < rounds ? t('training.rasti.nextRound', 'Next round') : t('training.card.next', 'Next drill')}
-        className={ROUND_BTN}
-        data-testid="timer-next"
-      >
-        <MdSkipNext className="h-7 w-7" aria-hidden="true" />
-      </button>
     </div>
   );
 
@@ -373,7 +361,6 @@ export default function RastiRun({
               <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.14em] text-action">
                 {t('training.rasti.leading', 'You lead station {{n}}', { n: rastiNo(mine) })}
               </span>
-              {chip}
             </div>
             <div className="relative flex min-h-0 flex-1 flex-col">
               {mine.diagram ? <FitPic diagram={mine.diagram} label={rastiName(mine)} minH={96} /> : <div className="min-h-[96px] flex-1 bg-carbon" />}
@@ -413,15 +400,13 @@ export default function RastiRun({
             <ul className="flex flex-shrink-0 gap-2 px-4">{rastit.map((s) => (s.id === mine.id ? null : rastiRow(s, true)))}</ul>
             <div className="flex flex-shrink-0 items-end justify-between pr-4">
               {bigClock(true)}
-              {!changing && (
-                <span className="flex flex-col items-end gap-1 pb-1 text-[16px] text-ink-3">
-                  {roundDots}
-                  <span>
-                    <span aria-hidden="true">→ </span>
-                    <span className="font-display text-[20px] font-extrabold text-ink">{changeAt}</span>
-                  </span>
+              <span className="flex flex-col items-end gap-1 pb-1 text-[16px] text-ink-3">
+                {roundDots}
+                <span>
+                  <span aria-hidden="true">→ </span>
+                  <span className="font-display text-[20px] font-extrabold text-ink">{changeAt}</span>
                 </span>
-              )}
+              </span>
             </div>
           </div>
         ) : (
@@ -429,10 +414,14 @@ export default function RastiRun({
             <div className="flex flex-shrink-0 flex-col justify-center py-1">{bigClock(false)}</div>
             <div className="flex flex-shrink-0 items-center justify-between gap-2 px-4">
               <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.rasti.all', 'All stations')}</span>
-              {chip}
             </div>
             <ul className="flex min-h-0 flex-1 flex-col gap-2 px-4">{rastit.map((s) => rastiRow(s))}</ul>
             {nextLine}
+          </div>
+        )}
+        {live && (
+          <div className="flex-shrink-0 px-4 pt-2">
+            <MeasureLine t={t} live={live} now={now} target={target} overdue={pauseOverdue} />
           </div>
         )}
         {controls}

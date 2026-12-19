@@ -76,7 +76,8 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     minutes(30);
     fireEvent.click(screen.getByTestId('active-clock-toggle'));
     expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'paused');
-    expect(screen.getByTestId('active-clock-paused')).toBeInTheDocument();
+    // r36 T32: the same status line as the run views.
+    expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'coach');
     minutes(5);
     fireEvent.click(screen.getByTestId('active-clock-toggle'));
     minutes(10);
@@ -94,6 +95,50 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     expect(saved.pauses).toHaveLength(2);
     expect(saved.sessionId).toBeUndefined();
     expect(window.localStorage.getItem('matchops.training.activeTime.clock')).toBeNull();
+  });
+
+  /** r36 T32: ONE reminder - the clock's wait and its pauses buzz once at 3 min (was 2), the same short buzz. */
+  it('reminds at 3 min, not 2, with the orange status line', () => {
+    const vibrate = jest.fn().mockReturnValue(true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true, writable: true });
+    try {
+      render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+      fireEvent.click(screen.getByTestId('active-clock-start'));
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'wait');
+      minutes(2);
+      expect(vibrate).not.toHaveBeenCalled();
+      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Waiting to start 2:00');
+      minutes(1);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      expect(vibrate).toHaveBeenLastCalledWith([200]);
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
+      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Still waiting to start 3:00');
+      fireEvent.click(screen.getByTestId('active-clock-toggle'));
+      minutes(5);
+      fireEvent.click(screen.getByTestId('active-clock-toggle'));
+      minutes(2);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      minutes(1);
+      expect(vibrate).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
+    }
+  });
+
+  /** r36 T32: ONE "Värinä" switch; the clock's old key folds in, and off wins. */
+  it('one vibration switch shared with the practice card; the old clock key migrates, off wins', () => {
+    window.localStorage.setItem('matchops.training.vibrate', 'on');
+    window.localStorage.setItem('matchops.training.activeTime.vibrate', 'off');
+    try {
+      render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+      expect(screen.getByTestId('active-vibrate')).not.toBeChecked();
+      expect(window.localStorage.getItem('matchops.training.vibrate')).toBe('off');
+      expect(window.localStorage.getItem('matchops.training.activeTime.vibrate')).toBeNull();
+      fireEvent.click(screen.getByTestId('active-vibrate'));
+      expect(window.localStorage.getItem('matchops.training.vibrate')).toBe('on');
+    } finally {
+      window.localStorage.removeItem('matchops.training.vibrate');
+    }
   });
 
   it('a failed save keeps the measurement and says so', async () => {

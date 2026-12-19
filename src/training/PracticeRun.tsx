@@ -13,8 +13,8 @@ import { blockName, partDrillName } from './SessionBlocks';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { blockMinutes, courtOf, pointListsOf, type DrillCopy, type DrillDiagram, type PointList, type TrainingBlock, type TrainingSession } from './types';
-import { activeStats, isPaused, pausedSince, type LiveActiveTime } from './activeTime';
-import { RunToggle } from './ActiveTimeViews';
+import { isPaused, openPauseKind, type LiveActiveTime } from './activeTime';
+import { MeasureButton, MeasureLine, type MeasureAction } from './ActiveTimeViews';
 
 /**
  * Run mode of the Practice Card (r5, owner-approved design 2026-12-11; one screen r29 O9 = V3):
@@ -333,11 +333,12 @@ export interface PracticeRunProps {
   onAddMinute: () => void;
   onStop: () => void;
   /**
-   * Aktiivinen aika (owner 2026-12-18): the live measurement and its toggle, the
-   * pill over the picture ("|| Käynnissä · 92 %" / "▶ Tauolla 0:42 · 80 %").
-   * Tauko stops only this clock; the countdown runs on (Q2).
+   * Aktiivinen aika (owner 2026-12-18; r36 T32 variant A): the live measurement. The big bottom
+   * button is the measurement button (Tauko / Jatka; in a plan break "Seuraava: <next>"), Seuraava
+   * is the small ⏭, and the status line sits right above the row. Tauko stops only this clock; the
+   * countdown runs on (Q2). Without it (an old timer) the row is stop, previous and a big Seuraava.
    */
-  active?: { live: LiveActiveTime; now: number; onToggle: () => void };
+  active?: { live: LiveActiveTime; now: number; onToggle: () => void; overdue: boolean; target: boolean };
   /** The next line's name when it is not the next block's own (a rasti section: "Rastit · 3 × 8 min"). */
   nextName?: string;
 }
@@ -519,21 +520,15 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
     </div>
   );
 
-  // Aktiivinen aika: the pill over the picture's top-left corner, and "Tauolla · kello pysäytetty" under the clock.
-  const activePaused = !!active && isPaused(active.live);
-  const activeSince = active ? pausedSince(active.live) : null;
-  const activePill = active ? (
-    <span className="absolute left-2 top-2 z-[1]">
-      <RunToggle
-        t={t}
-        size="pill"
-        paused={activePaused}
-        pausedSeconds={activeSince !== null ? Math.max(0, Math.floor((active.now - activeSince) / 1000)) : 0}
-        pct={activeStats(active.live, active.now).pct}
-        onToggle={active.onToggle}
-      />
-    </span>
-  ) : null;
+  // Aktiivinen aika (r36 T32 variant A): what the big button does now. In the plan's own break it is
+  // "Seuraava: <next>" (= ⏭: the break ends early, the next drill and the measurement start).
+  const measureAction: MeasureAction | null = !active
+    ? null
+    : openPauseKind(active.live) === 'break' && !last && nextRun
+      ? { kind: 'next', name: nextName ?? nextRun.name }
+      : isPaused(active.live)
+        ? { kind: 'resume' }
+        : { kind: 'pause' };
 
   // "→ 19:02": beside the clock, or under it when the clock would get too small (runClockFit).
   const arrowLine = (
@@ -578,12 +573,10 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
         {isBreak && shownItem?.diagram ? (
           <div className="relative flex min-h-0 flex-1 flex-col" data-testid="run-break-next">
             {hero}
-            {activePill}
           </div>
         ) : (
           <div className="relative flex min-h-0 flex-1 flex-col">
             {hero}
-            {activePill}
           </div>
         )}
 
@@ -632,11 +625,6 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
               {clockText}
             </span>
             {stacked && arrowLine}
-            {activePaused && (
-              <p className="mt-0.5 text-[14px] font-bold leading-tight text-sky-300" data-testid="run-active-paused">
-                {t('training.activeTime.pausedLine', 'Paused · clock stopped')}
-              </p>
-            )}
             {rotationText !== null && (
               <p ref={rotationRef} className="mt-0.5 w-max whitespace-nowrap text-[14px] font-bold leading-tight text-action" data-testid="timer-rotation">
                 {rotationText}
@@ -658,8 +646,9 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
             </button>
           </div>
         </div>
-        {/* One row: stop, previous and a big Seuraava. Its label is never cut (r30): the round
-            buttons give way first (to 44 px), then its padding and, on a very narrow screen, its size. */}
+        {active && <MeasureLine t={t} live={active.live} now={active.now} target={active.target} overdue={active.overdue} breakName={isBreak ? name : undefined} />}
+        {/* One row: stop, previous, the big button and (with a measurement) the small ⏭. The big label is
+            never cut (r30): the round buttons give way first (to 44 px), then its padding and size. */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -680,17 +669,32 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
           >
             <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label={last ? undefined : t('training.card.next', 'Next drill')}
-            className="s1-primary flex min-h-14 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[380px]:gap-2.5 min-[380px]:px-5"
-            style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
-            data-testid="timer-next"
-          >
-            <span className="whitespace-nowrap text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
-            <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
-          </button>
+          {active && measureAction ? (
+            <>
+              <MeasureButton t={t} action={measureAction} onClick={measureAction.kind === 'next' ? onNext : active.onToggle} />
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label={last ? t('training.card.finish', 'Finish') : t('training.card.next', 'Next drill')}
+                className={ROUND_BTN}
+                data-testid="timer-next"
+              >
+                <MdSkipNext className="h-7 w-7" aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label={last ? undefined : t('training.card.next', 'Next drill')}
+              className="s1-primary flex min-h-14 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[380px]:gap-2.5 min-[380px]:px-5"
+              style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
+              data-testid="timer-next"
+            >
+              <span className="whitespace-nowrap text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
+              <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </RunShell>

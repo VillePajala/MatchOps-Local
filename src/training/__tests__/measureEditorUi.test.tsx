@@ -72,9 +72,9 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
     expect(screen.getByTestId('editor-pct')).toHaveTextContent('77 %');
     expect(screen.getByTestId('editor-save')).toBeDisabled();
     await act(async () => {
-      fireEvent.click(pauseBody(/Stations, change 2/));
+      fireEvent.click(pauseBody(/Rastit, change 2/));
     });
-    expect(screen.getByTestId('seam-title')).toHaveTextContent('Stations, change 2');
+    expect(screen.getByTestId('seam-title')).toHaveTextContent('Rastit, change 2');
     expect(screen.getByTestId('seam-pick-to')).toHaveAttribute('aria-pressed', 'true');
     for (let i = 0; i < 5; i += 1) {
       await act(async () => {
@@ -99,7 +99,7 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
   it('types a length: the selected seam moves to give it', async () => {
     render(<MeasureEditor record={RUN} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
     await act(async () => {
-      fireEvent.click(pauseBody(/Stations, change 2/));
+      fireEvent.click(pauseBody(/Rastit, change 2/));
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('seam-length'));
@@ -141,7 +141,7 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     onClose.mockClear();
     await act(async () => {
-      fireEvent.click(pauseBody(/Stations, change 2/));
+      fireEvent.click(pauseBody(/Rastit, change 2/));
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('seam-minus'));
@@ -161,7 +161,7 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
     const onClose = jest.fn();
     render(<MeasureEditor record={RUN} onSave={jest.fn(async () => false)} onClose={onClose} />);
     await act(async () => {
-      fireEvent.click(pauseBody(/Stations, change 2/));
+      fireEvent.click(pauseBody(/Rastit, change 2/));
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('seam-minus'));
@@ -177,7 +177,7 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
   it('a typed time or length out of range clamps with a hint and never removes the pause', async () => {
     render(<MeasureEditor record={RUN} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
     await act(async () => {
-      fireEvent.click(pauseBody(/Stations, change 2/));
+      fireEvent.click(pauseBody(/Rastit, change 2/));
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('seam-time'));
@@ -234,7 +234,7 @@ describe('Muokkaa mittausta (seam editor, owner 2026-12-18 / 12-19)', () => {
   it('removes a pause shrunk to 0 and Palauta brings it back', async () => {
     render(<MeasureEditor record={RUN} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
     await act(async () => {
-      fireEvent.click(pauseBody(/Stations, change 1/));
+      fireEvent.click(pauseBody(/Rastit, change 1/));
     });
     for (let i = 0; i < 3; i += 1) {
       await act(async () => {
