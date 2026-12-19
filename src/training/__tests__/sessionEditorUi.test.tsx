@@ -2839,12 +2839,13 @@ describe('Treenit: the device back, one step at a time', () => {
     fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
     fireEvent.change(within(sheet).getByTestId('slot-start'), { target: { value: '18:00' } });
     await deviceBack();
-    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    // Wait for the dialog: the back is a history event, and a loaded machine can take more than one settle.
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
     await deviceBack(); // = Keep editing
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('training-settings')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
     expect(mockUpdateSettings).not.toHaveBeenCalled();

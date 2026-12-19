@@ -8,7 +8,7 @@ import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { HyphenatedText } from '@/components/HyphenatedText';
 import { DisplayBoard, TrainingGrassBacking } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, PointListsViewer, fitBoard, useElementSize } from './DiagramFullscreen';
-import { BREAK_BLUE, ROUND_BTN, RunShell, runBlockName } from './PracticeRun';
+import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RunShell, runBlockName } from './PracticeRun';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { isPaused, openPauseKind, showsActiveTarget, type LiveActiveTime } from './activeTime';
@@ -299,7 +299,7 @@ export default function RastiRun({
         type="button"
         onClick={onStop}
         aria-label={t('training.card.stop', 'Stop the timer')}
-        className="flex aspect-square w-12 min-w-[44px] shrink-0 items-center justify-center rounded-full border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        className={`${ROUND_SHAPE} border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
         data-testid="timer-stop"
       >
         <span className="block h-3.5 w-3.5 rounded-[3px] bg-loss" aria-hidden="true" />

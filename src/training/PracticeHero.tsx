@@ -102,8 +102,9 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
         {running && !paused && <span className="absolute inset-0 animate-ping rounded-full bg-action opacity-60 motion-reduce:animate-none" />}
         <span className={`relative h-3 w-3 rounded-full ${dotColor}`} />
       </span>
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-display text-[19px] font-bold tabular-nums text-ink">{text}</span>
+      {/* The paused state wraps rather than cut its time ("· tauolla 3:12" is the point); the theme may be cut. */}
+      <span className={`min-w-0 flex-1 ${paused ? 'line-clamp-2 leading-tight' : 'truncate'}`}>
+        <span className="font-display text-[19px] font-bold tabular-nums text-ink">{paused ? text.replace(/ (\d+:\d\d)$/, '\u00a0$1') : text}</span>
         {theme && <span className="ml-2 text-[14px] text-ink-2">{theme}</span>}
       </span>
       <HiOutlineChevronRight className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
