@@ -16,11 +16,14 @@ interface Toast {
 }
 
 interface ToastContextValue {
+  /** Shows a toast and returns its id (for dismissToast), or undefined when an identical plain toast is already up. */
   showToast: (
     message: string,
     type?: Toast['type'],
     options?: { action?: ToastAction; durationMs?: number },
-  ) => void;
+  ) => string | undefined;
+  /** Takes a toast down at once (e.g. an Undo that belongs to a view that has closed). Unknown ids are ignored. */
+  dismissToast: (id: string) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
@@ -55,6 +58,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
   const timeoutRefs = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
   const removeToast = useCallback((id: string) => {
+    toastsRef.current = toastsRef.current.filter(toast => toast.id !== id);
     setToasts(prev => prev.filter(toast => toast.id !== id));
     const timeoutId = timeoutRefs.current.get(id);
     if (timeoutId) {
@@ -79,7 +83,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     // with the same name, "Poistettu: Pelit" twice - the second Kumoa must work).
     const same = toastsRef.current.filter(toast => toast.message === message && toast.type === type);
     if (same.length > 0) {
-      if (!options?.action && !same.some(toast => toast.action)) return;
+      if (!options?.action && !same.some(toast => toast.action)) return undefined;
       for (const old of same) {
         const oldTimeout = timeoutRefs.current.get(old.id);
         if (oldTimeout) clearTimeout(oldTimeout);
@@ -117,6 +121,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     }, durationMs);
 
     timeoutRefs.current.set(id, timeoutId);
+    return id;
   }, []);
 
   // Cleanup timeouts on unmount
@@ -131,7 +136,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
-  const contextValue = useMemo(() => ({ showToast }), [showToast]);
+  const contextValue = useMemo(() => ({ showToast, dismissToast: removeToast }), [showToast, removeToast]);
 
   return (
     <ToastContext.Provider value={contextValue}>

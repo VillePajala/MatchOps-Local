@@ -397,8 +397,8 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const captionId = `${uid}-caption`;
   const nameId = `${uid}-name`;
   const editId = `${uid}-edit`;
-  // In the selection the minutes, the handle and the bin keep their room (the rows do not jump)
-  // but are hidden from sight, touch and assistive tech.
+  // In the selection the minutes and the bin keep their room (the rows do not jump) but are hidden
+  // from sight, touch and assistive tech; the handle leaves and its room goes to the name.
   const controlsHidden = !!select;
   const hidden = controlsHidden ? 'invisible' : '';
   const name = blockName(t, block);
@@ -407,7 +407,9 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   // A row with no drill: "18:50 · 5 min jäljellä" over "Ei harjoitetta" (or the name read from a photo).
   const caption = [props.rastiNumber ? t('training.rasti.rastiN', 'Station {{n}}', { n: props.rastiNumber }) : startClock, noDrill ? t('training.session.noDrillMinutes', '{{n}} min to fill', { n: block.minutes }) : isBreak ? undefined : kind]
     .filter(Boolean)
-    .join(' · ');
+    // The dot stays with the word after it (a no-break space): at large text the line wraps as
+    // "17:30" / "· Lämmittely", never "17:30 ·" / "Lämmittely" (verifier S3).
+    .join(' ·\u00a0');
   const shownName = noDrill && !block.title?.trim() ? t('training.aiFunnel.noDrill', 'No drill') : name;
   const libraryButton = noDrill && onPickDrill && (
     <button type="button" className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`} onClick={onPickDrill} data-testid="block-pick-drill">

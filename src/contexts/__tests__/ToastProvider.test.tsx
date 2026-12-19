@@ -306,3 +306,29 @@ test('an identical action toast replaces the visible one, so the newer Undo is k
     jest.useRealTimers();
   }
 });
+
+/** Verifier S2: showToast returns the id; dismissToast takes that toast down at once (and ignores unknown ids). */
+test('dismissToast takes a shown toast down by its id', () => {
+  let api!: ReturnType<typeof useToast>;
+  const Grab = () => {
+    const value = useToast();
+    React.useEffect(() => { api = value; }, [value]);
+    return null;
+  };
+  render(
+    <ToastProvider>
+      <Grab />
+    </ToastProvider>
+  );
+  let id: string | undefined;
+  act(() => { id = api.showToast('Poistettu: Rondo', 'info', { action: { label: 'Kumoa', onClick: jest.fn() } }); });
+  act(() => { api.showToast('Tallennettu', 'success'); });
+  expect(typeof id).toBe('string');
+  act(() => { api.showToast('Tallennettu', 'success'); });
+  act(() => { api.dismissToast(id!); api.dismissToast('no-such-toast'); });
+  expect(screen.queryByText('Poistettu: Rondo')).not.toBeInTheDocument();
+  expect(screen.getByText('Tallennettu')).toBeInTheDocument();
+  // The same words can show again at once (the dedupe sees the dismissal).
+  act(() => { api.showToast('Poistettu: Rondo', 'info'); });
+  expect(screen.getByText('Poistettu: Rondo')).toBeInTheDocument();
+});

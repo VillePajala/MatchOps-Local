@@ -36,7 +36,8 @@ jest.mock('@/utils/logger', () => ({
 }));
 
 const mockShowToast = jest.fn();
-jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
+const mockDismissToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }) }));
 
 const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
@@ -187,7 +188,8 @@ describe('SessionEditor: the harjoitteet', () => {
       }),
     );
     // r5: each row starts with its clock time; a harjoite with no drill reads "… min to fill".
-    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 · Warm-up', '17:40 · Rondo', '17:55 · 20 min to fill']);
+    // The dot is glued to the word after it (a no-break space, verifier S3).
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 ·\u00a0Warm-up', '17:40 ·\u00a0Rondo', '17:55 ·\u00a020 min to fill']);
   });
 
   /** owner r3 2026-12-11: a row whose harjoite has no picture shows the no-picture tile (the name is beside it). */
@@ -2136,6 +2138,55 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(heading()).toHaveTextContent('90 / 90 min');
+  });
+
+  /**
+   * Verifier S1: "Jaa tasan" twice, then Kumoa. The second tap changes nothing, so it shows no toast:
+   * an identical Kumoa toast would replace the first one, whose Kumoa holds the original minutes.
+   * @critical @edge-case
+   */
+  it('a second "Split evenly" that changes nothing shows no toast, so Kumoa still brings the original minutes back', () => {
+    mockShowToast.mockClear();
+    const minutes = () => screen.getAllByTestId('block-minutes').map((m) => (m as HTMLInputElement).value);
+    const blocks = act3([10, 10, 10, 10, 5, 15]);
+    blocks[4] = { ...blocks[4], phase: 'break' as never, title: 'Juomatauko' };
+    renderEditor(blank({ durationMinutes: 70, blocks }), false);
+    const original = minutes();
+    fireEvent.click(screen.getByTestId('session-split'));
+    const afterFirst = minutes();
+    expect(afterFirst).not.toEqual(original);
+    const splitToasts = () => mockShowToast.mock.calls.filter((c) => c[0] === 'Time split evenly.');
+    expect(splitToasts()).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(minutes()).toEqual(afterFirst);
+    expect(splitToasts()).toHaveLength(1);
+    act(() => splitToasts()[0][2].action.onClick());
+    expect(minutes()).toEqual(original);
+  });
+
+  /**
+   * Verifier S2: the editor's Kumoa toasts go when the editor closes (here: Tallenna right after a
+   * removal), so a Kumoa that can no longer do anything never stays up. Plain toasts are left alone.
+   * @critical @edge-case
+   */
+  it('closing the editor takes its Kumoa toasts down', async () => {
+    mockShowToast.mockClear();
+    mockDismissToast.mockClear();
+    let n = 0;
+    mockShowToast.mockImplementation((_m: string, _t: string, o?: { action?: unknown }) => (o?.action ? `undo-${++n}` : `plain-${++n}`));
+    const { onSave, onClose } = renderEditor(blank({ durationMinutes: 70, blocks: act3([10, 10, 10]) }), false);
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.anything() }));
+    expect(mockDismissToast).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    cleanup();
+    expect(mockDismissToast).toHaveBeenCalledWith('undo-1');
+    expect(mockDismissToast.mock.calls.every(([id]) => String(id).startsWith('undo-'))).toBe(true);
+    mockShowToast.mockReset();
   });
 
   /** r25: two practices at the same date and time are allowed; the date row says so, quietly, and saving works. */

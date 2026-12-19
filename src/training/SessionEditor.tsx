@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiCheck,
@@ -211,7 +211,25 @@ interface SaveQuestion {
 
 export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
-  const { showToast } = useToast();
+  const { showToast: showAnyToast, dismissToast } = useToast();
+  // The editor's Kumoa toasts belong to this draft: they go when the editor closes (save, cancel,
+  // delete), so a stale Kumoa never stays up doing nothing (verifier S2).
+  const undoToastIds = useRef(new Set<string>());
+  const showToast = useCallback<typeof showAnyToast>(
+    (message, type, options) => {
+      const id = showAnyToast(message, type, options);
+      if (id && options?.action) undoToastIds.current.add(id);
+      return id;
+    },
+    [showAnyToast],
+  );
+  useEffect(() => {
+    const ids = undoToastIds.current;
+    return () => {
+      for (const id of ids) dismissToast?.(id);
+      ids.clear();
+    };
+  }, [dismissToast]);
   const [draft, setDraft] = useState<TrainingSession>(session);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'discard' | 'delete' | 'empty' | null>(null);
@@ -678,6 +696,10 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   );
   const splitTime = () => {
     const before = new Map(draft.blocks.map((b) => [b.id, b]));
+    // A split that changes nothing shows no toast: an identical Kumoa toast would replace the
+    // earlier one, and its Kumoa would then restore these same minutes (verifier S1).
+    const next = splitBlocksEvenly(draft.blocks, planned ?? 0);
+    if (next.every((b, i) => b.minutes === draft.blocks[i]?.minutes) && next.length === draft.blocks.length) return;
     setBlocks((bs) => splitBlocksEvenly(bs, planned ?? 0));
     showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
       action: {
