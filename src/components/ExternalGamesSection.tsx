@@ -342,18 +342,22 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
     }
   };
 
+  const playerId = player?.id;
   useEffect(() => {
-    if (!player) return;
-    getAdjustmentsForPlayer(player.id, userId).then(setAdjustments).catch(() => setAdjustments([]));
-    // Reset form/UI state when switching away from this player (cleanup runs before next effect)
+    if (!playerId) return;
+    getAdjustmentsForPlayer(playerId, userId).then(setAdjustments).catch(() => setAdjustments([]));
+    // Reset form/UI state when switching away from this player (cleanup runs before next effect).
+    // Back to the INITIAL state, not to closed: keyed on the id (a re-fetched roster hands a new
+    // player object for the same player), and a re-run of the effect (React's dev double run)
+    // must not collapse the always-open modal section, whose toggle is hidden (defaultOpen).
     return () => {
-      setShowAdjForm(false);
+      setShowAdjForm(startWithAdd);
       setEditingAdjId(null);
-      setShowExternalGames(false);
+      setShowExternalGames(defaultOpen);
       setShowDeleteConfirm(null);
       setShowActionsMenu(null);
     };
-  }, [player, userId]);
+  }, [playerId, userId, defaultOpen, startWithAdd]);
 
   // Close actions menu when clicking outside or pressing Escape
   useEffect(() => {

@@ -965,7 +965,7 @@ describe('Translation File Validation', () => {
       // removeFromPracticeNamed, -training.rasti.select / selectHint / mark / rotate (7). 5514.
       // Merged with master (Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode,
       // unsupportedBrowser, full, blocked, slow, corrupted, unavailable)). 5522.
-      expect(enKeys.length).toBe(5522);
+      expect(enKeys.length).toBe(5526);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1275,7 +1275,7 @@ describe('Translation File Validation', () => {
       // r35 batch (see EN above): 5448; the verifier's toast: 5449; Muokkaa mittausta (+51): 5500; +3: 5503.
       // T28/T29 "D": +18 / -7 (see EN). 5514.
       // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
-      expect(fiKeys.length).toBe(5522);
+      expect(fiKeys.length).toBe(5526);
     });
   });
 });
