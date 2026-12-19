@@ -56,10 +56,11 @@ export interface PastSessionViewProps {
   /** The practice's Aktiivinen aika measurement (owner 2026-12-18). */
   activeRecord?: ActiveTimeRecord | null;
   /** The measured practices up to this one, oldest first: the trend. */
-  activeHistory?: ActiveTimeRecord[];
+  activeHistory?: ActiveTimeRecord[];  /** "Muokkaa mittausta" on the measurement's card (the Practice Card opens the editor). */
+  onEditActive?: () => void;
 }
 
-export default function PastSessionView({ session, run, here, onShare, onReopen, onDelete, onClose, covered, activeRecord, activeHistory }: PastSessionViewProps) {
+export default function PastSessionView({ session, run, here, onShare, onReopen, onDelete, onClose, covered, activeRecord, activeHistory, onEditActive }: PastSessionViewProps) {
   const { t, i18n } = useTranslation();
   const [drill, setDrill] = useState<{ title: string; item: DrillCopy; big?: boolean } | null>(null);
   const [reopenAsk, setReopenAsk] = useState(false);
@@ -229,7 +230,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
             <RunStrip t={t} session={session} done={run.done} />
           </>
         )}
-        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} history={activeHistory} locale={i18n?.language} />}
+        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} history={activeHistory} locale={i18n?.language} onEdit={onEditActive} />}
         {!run && here && (
           <p className="text-center text-[15px] font-semibold text-ink-2" data-testid="past-here">
             {t('training.past.here', '{{here}}/{{total}} here', { here: here.present, total: here.total })}

@@ -50,6 +50,7 @@ import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiPauseOver
 import RastiSetGroup from './RastiSetGroup';
 import { finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
 import { useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
+import MeasureEditor from './MeasureEditor';
 import { detachOthers, stopClockForRun } from './measurementLinks';
 import {
   addMinute,
@@ -281,7 +282,12 @@ export const attendanceLabel = (t: T, status: CardAttendance): string =>
 export default function PracticeCard({ session, onChange, onEdit, onClose, onDelete, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<
-    { kind: 'drill'; title: string; item: DrillCopy; big?: boolean } | { kind: 'attendance' } | { kind: 'share' } | null
+    | { kind: 'drill'; title: string; item: DrillCopy; big?: boolean }
+    | { kind: 'attendance' }
+    | { kind: 'share' }
+    // "Muokkaa mittausta" (owner 2026-12-18): the seam editor over the summary / the held practice.
+    | { kind: 'measure'; record: ActiveTimeRecord }
+    | null
   >(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
@@ -354,7 +360,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // The share sheet answers Escape itself (it stays open while the files are made).
   // The picture on the full screen (#21) answers Escape and back itself.
   // The stop question answers Escape itself (ConfirmationModal); the summary answers its own.
-  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), requestClose);
+  // The measurement editor answers Escape and back itself (it asks before dropping changes).
+  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && view?.kind !== 'measure' && !(view?.kind === 'drill' && view.big), requestClose);
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
   const cardSections = useMemo(() => rastiSections(session.blocks), [session.blocks]);
@@ -675,6 +682,17 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           onClose={() => setView(null)}
         />
       )}
+      {view?.kind === 'measure' && (
+        <MeasureEditor
+          record={view.record}
+          onSave={async (record) => {
+            const saved = await saveActive(record);
+            if (saved && runRecord?.id === saved.id) setRunRecord(saved);
+            return !!saved;
+          }}
+          onClose={() => setView(null)}
+        />
+      )}
       {view?.kind === 'attendance' && (
         <AttendanceSheet
           t={t}
@@ -713,8 +731,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           run={finished}
           here={hereSummary}
           onSave={saveHeld}
-          covered={!active}
+          covered={!active || view?.kind === 'measure'}
           activeRecord={runRecord ?? latestRunRecord}
+          onEditActive={() => {
+            const record = runRecord ?? latestRunRecord;
+            if (record) setView({ kind: 'measure', record });
+          }}
         />
         {overlays}
       </>
@@ -786,6 +808,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           run={runs?.[session.id]}
           activeRecord={latestRunRecord}
           activeHistory={activeHistory}
+          onEditActive={latestRunRecord ? () => setView({ kind: 'measure', record: latestRunRecord }) : undefined}
           here={hereSummary}
           onShare={() => setView({ kind: 'share' })}
           onReopen={async () => {

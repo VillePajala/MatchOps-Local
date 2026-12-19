@@ -141,11 +141,13 @@ export interface PracticeSummaryProps {
   covered?: boolean;
   /** The run's Aktiivinen aika measurement (owner 2026-12-18). */
   activeRecord?: ActiveTimeRecord | null;
+  /** "Muokkaa mittausta" on the measurement's card (the Practice Card opens the editor). */
+  onEditActive?: () => void;
 }
 
 const RATING_DOT: Record<TrainingRunRating, string> = { rough: 'bg-loss', ok: 'bg-action', good: 'bg-win' };
 
-export default function PracticeSummary({ session, run, here, onSave, covered, activeRecord }: PracticeSummaryProps) {
+export default function PracticeSummary({ session, run, here, onSave, covered, activeRecord, onEditActive }: PracticeSummaryProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
   const [note, setNote] = useState('');
@@ -221,7 +223,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
 
         <RunTiles t={t} session={session} run={run} here={here} />
         <RunStrip t={t} session={session} done={run.done} />
-        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} />}
+        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} onEdit={onEditActive} />}
 
         <section className="flex flex-col gap-1 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="summary-next-title" data-testid="summary-next">
           <h3 id="summary-next-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">

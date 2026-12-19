@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiCheck,
@@ -16,6 +16,7 @@ import {
   HiOutlineTrash,
   HiOutlineUserGroup,
   HiPlus,
+  HiXMark,
 } from 'react-icons/hi2';
 import { lazyModal } from '@/components/lazyModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -380,6 +381,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     setSelecting(false);
     setPicked([]);
   }, []);
+  /** T27: the count = the ticked rows still in the plan (an id that left the plan never counts). */
+  const pickedCount = picked.filter((id) => draft.blocks.some((b) => b.id === id && pickable(b))).length;
   const togglePick = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= TRAINING_LIMITS.STATIONS_MAX ? p : [...p, id]));
   /** "Merkitse rasteiksi (N)" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
@@ -791,20 +794,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         footer={
           selecting ? (
             // r35 rule 3: the rasti selection's own bar replaces Save while the mode is on.
-            <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="rasti-select-bar">
-              <button type="button" onClick={endSelecting} className={`${secondaryButtonStyle} min-h-14 px-5`} data-testid="rasti-select-cancel">
-                {t('common.cancel', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={markPicked}
-                disabled={picked.length < TRAINING_LIMITS.STATIONS_MIN}
-                className={`${primaryButtonStyle} min-h-14 flex-1 px-4 font-display text-[18px]! font-bold`}
-                data-testid="rasti-select-mark"
-              >
-                {`${t('training.rasti.mark', 'Mark as stations')} (${picked.length})`}
-              </button>
-            </div>
+            <RastiSelectBar
+              cancelLabel={t('common.cancel', 'Cancel')}
+              markLabel={t('training.rasti.mark', 'Mark as stations')}
+              count={pickedCount}
+              disabled={pickedCount < TRAINING_LIMITS.STATIONS_MIN}
+              onCancel={endSelecting}
+              onMark={markPicked}
+            />
           ) : (
           // r5: the drills' total against the length, and the one orange action.
           <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="session-total">
@@ -1444,4 +1441,83 @@ export function useDragHint(): [boolean, () => void] {
     }
   }, []);
   return [open, dismiss];
+}
+
+/**
+ * The rasti selection's bar: Peruuta + "Merkitse rasteiksi (N)", always one line (T27). 16 px and
+ * tighter padding (! - the shared button styles set px-5) keep the full label at 360 px; when even
+ * that does not fit (very large text), Peruuta becomes an ✕ icon so the label stays whole. The count
+ * never wraps; on anything narrower still, the label truncates.
+ */
+function RastiSelectBar({
+  cancelLabel,
+  markLabel,
+  count,
+  disabled,
+  onCancel,
+  onMark,
+}: {
+  cancelLabel: string;
+  markLabel: string;
+  count: number;
+  disabled: boolean;
+  onCancel: () => void;
+  onMark: () => void;
+}) {
+  const barRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  /** The text Peruuta's width, measured while it shows (the room an ✕ gives back). */
+  const textCancelW = useRef(0);
+  const [iconCancel, setIconCancel] = useState(false);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const measure = () => {
+      const label = labelRef.current;
+      const cancel = cancelRef.current;
+      if (!label || !cancel || label.clientWidth === 0) return;
+      if (!iconCancel) {
+        textCancelW.current = cancel.offsetWidth;
+        if (label.scrollWidth > label.clientWidth + 1) setIconCancel(true);
+      } else if (label.scrollWidth <= label.clientWidth - (textCancelW.current - cancel.offsetWidth)) {
+        setIconCancel(false);
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [iconCancel, markLabel, count]);
+  return (
+    <div ref={barRef} className={`${modalStickyBarStyle} flex items-center gap-2`} data-testid="rasti-select-bar">
+      <button
+        ref={cancelRef}
+        type="button"
+        onClick={onCancel}
+        aria-label={iconCancel ? cancelLabel : undefined}
+        className={`${secondaryButtonStyle} min-h-14 flex-shrink-0 ${iconCancel ? 'w-14! px-0!' : 'px-3.5!'}`}
+        data-testid="rasti-select-cancel"
+        data-icon={iconCancel ? 'true' : undefined}
+      >
+        {iconCancel ? <HiXMark className="h-6 w-6" aria-hidden="true" /> : cancelLabel}
+      </button>
+      <button
+        type="button"
+        onClick={onMark}
+        disabled={disabled}
+        className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 flex-nowrap gap-1 px-2.5! font-display text-[16px]! font-bold whitespace-nowrap`}
+        aria-label={`${markLabel} (${count})`}
+        data-testid="rasti-select-mark"
+      >
+        <span ref={labelRef} className="min-w-0 truncate">
+          {markLabel}
+        </span>{' '}
+        <span className="flex-shrink-0 tabular-nums" data-testid="rasti-select-count">
+          ({count})
+        </span>
+      </button>
+    </div>
+  );
 }

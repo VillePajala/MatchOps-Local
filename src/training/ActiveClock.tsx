@@ -16,7 +16,8 @@ import { practiceAgeGroup } from './drillLibrary';
 import { sessionDurationMinutes, type TrainingSession } from './types';
 import { useTrainingSessions } from './useTrainingSessions';
 import { ACTIVE_CLOCK_SLOT, useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
-import { StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
+import { EditMeasureButton, EditedMark, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
+import MeasureEditor from './MeasureEditor';
 import {
   ACTIVE_TARGET_PCT,
   ACTIVE_TIME_LIMITS,
@@ -307,6 +308,7 @@ function ClockSummary({
   sessionName,
   onDone,
   onAttach,
+  onEdit,
 }: {
   t: T;
   locale?: string;
@@ -314,6 +316,8 @@ function ClockSummary({
   sessionName: string | null;
   onDone: () => void;
   onAttach: () => void;
+  /** "Muokkaa mittausta" (owner 2026-12-18: the clock's measurements need it too). */
+  onEdit: () => void;
 }) {
   // An attached measurement (its practice still there): the button changes the practice (r35 rule 27).
   const attached = !!sessionName;
@@ -346,6 +350,11 @@ function ClockSummary({
           </p>
         )}
         <section className="flex flex-col gap-3 rounded-[22px] border border-white/10 bg-surface/80 p-4">
+          {record.original && (
+            <div className="-mb-1 flex">
+              <EditedMark t={t} />
+            </div>
+          )}
           <div className="flex items-end gap-3">
             <span className={`font-display text-[64px] font-extrabold leading-none tabular-nums ${pctColor(s.pct, target)}`} data-testid="active-summary-pct">
               {s.pct ?? 0} %
@@ -362,6 +371,7 @@ function ClockSummary({
               )}
             </span>
           </div>
+          <OriginalLine t={t} record={record} />
           <TargetBar pct={s.pct} h="h-4" target={target} />
           {target && <p className="text-[12px] leading-snug text-ink-3">{palloliittoLine(t)}</p>}
           <div className="grid grid-cols-2 gap-2">
@@ -383,6 +393,7 @@ function ClockSummary({
               ))}
             </div>
           </div>
+          <EditMeasureButton t={t} onClick={onEdit} />
         </section>
         <p className="text-[12px] leading-snug text-ink-3">
           {t('training.activeTime.disclaimerClock', "Based on the breaks you recorded. Players' movement is not measured.")}
@@ -484,7 +495,14 @@ function ClockHistory({
                   )}
                 </span>
                 <span className="flex w-[92px] flex-shrink-0 flex-col items-end gap-1">
-                  <span className={`font-display text-[22px] font-extrabold leading-none tabular-nums ${pctColor(pct, rowTarget)}`}>{pct} %</span>
+                  <span className={`font-display text-[22px] font-extrabold leading-none tabular-nums ${pctColor(pct, rowTarget)}`}>
+                    {pct} %
+                    {r.original && (
+                      <span className="text-amber-300" aria-label={t('training.measureEdit.edited', 'edited')} data-testid="active-history-edited">
+                        *
+                      </span>
+                    )}
+                  </span>
                   <TargetBar pct={pct} h="h-1.5" target={rowTarget} />
                 </span>
               </button>
@@ -492,6 +510,11 @@ function ClockHistory({
           );
         })}
       </ul>
+      {records.some((r) => r.original) && (
+        <p className="text-[12px] text-amber-300" data-testid="active-history-legend">
+          {t('training.measureEdit.trendLegend', '* edited measurement')}
+        </p>
+      )}
     </div>
   );
 }
@@ -509,6 +532,8 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
   const [screen, setScreen] = useState<Screen>({ kind: 'main' });
   const [stopAsk, setStopAsk] = useState(false);
   const [attaching, setAttaching] = useState(false);
+  /** "Muokkaa mittausta" open over the shown measurement (it answers Escape and back itself). */
+  const [editing, setEditing] = useState(false);
   const [length, setLength] = useState(() => {
     const n = Number(readPref(LENGTH_KEY, '75'));
     return ACTIVE_TIME_LIMITS.LENGTHS.includes(n) ? n : 75;
@@ -546,7 +571,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     else if (screen.kind === 'history') setScreen({ kind: 'main' });
     else onClose();
   };
-  useEscapeToClose(!attaching && !stopAsk, back);
+  useEscapeToClose(!attaching && !stopAsk && !editing, back);
   // The device back: one layer per step, so every back has its own entry (never a
   // re-push, Treenit back fix). The clock itself at the bottom closes to Treenit;
   // the history over it goes back to the setup; a measurement over either goes
@@ -618,7 +643,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     // The sheet is a sibling of the hidden shell, not inside it (aria-hidden would hide it too).
     return (
       <>
-        <RunShell label={title} testId="active-clock" covered={attaching} fixed>
+        <RunShell label={title} testId="active-clock" covered={attaching || editing} fixed>
           <Header t={t} title={title} onBack={back} />
           <ClockSummary
             t={t}
@@ -631,8 +656,10 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
               })
             }
             onAttach={() => setAttaching(true)}
+            onEdit={() => setEditing(true)}
           />
         </RunShell>
+        {editing && <MeasureEditor record={shown} onSave={async (r) => !!(await save(r))} onClose={() => setEditing(false)} />}
         {attaching && (
           <AttachSheet
             t={t}

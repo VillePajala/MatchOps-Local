@@ -89,7 +89,7 @@ describe('the live measurement', () => {
     expect(pausedSince(live)).toBe(min(5));
     live = resumeActive(live, min(8));
     expect(resumeActive(live, min(9))).toBe(live);
-    expect(live.pauses).toEqual([{ from: min(5), to: min(8) }]);
+    expect(live.pauses).toEqual([{ from: min(5), to: min(8), kind: 'coach' }]);
   });
 
   it('the stand-alone clock starts waiting: the wait counts as a pause', () => {
@@ -111,7 +111,7 @@ describe('the live measurement', () => {
     live = pauseActive(live, min(60));
     const rec = finishActiveTime(live, min(70));
     expect(rec.endedAt).toBe(min(70));
-    expect(rec.pauses).toEqual([{ from: min(60), to: min(70) }]);
+    expect(rec.pauses).toEqual([{ from: min(60), to: min(70), kind: 'coach' }]);
     expect(rec).toMatchObject({ source: 'run', sessionId: 'ts_1', teamId: 'team_1', ageGroup: 'P10' });
     expect(rec.blocks).toHaveLength(1);
   });
