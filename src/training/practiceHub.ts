@@ -51,8 +51,14 @@ function openSlots(schedule: TrainingSchedule, sessions: readonly TrainingSessio
 const sameOccurrence = (a: SlotOccurrence, b: SlotOccurrence) => a.date === b.date && a.slot.id === b.slot.id;
 
 /** The hero card's item: the next practice or the next unplanned slot, whichever is first; null when neither. */
-export function heroItem(sessions: readonly TrainingSession[], schedule: TrainingSchedule, now: Date = new Date()): HeroItem | null {
-  const next = nextTrainingSession(sessions, now);
+export function heroItem(
+  sessions: readonly TrainingSession[],
+  schedule: TrainingSchedule,
+  now: Date = new Date(),
+  /** A practice running now: it has its own row, so the hero shows the one after it (r36). */
+  runningId?: string | null,
+): HeroItem | null {
+  const next = nextTrainingSession(sessions, now, runningId);
   const slot = openSlots(schedule, sessions, now, HERO_SLOT_HORIZON_DAYS)[0];
   const slotFirst =
     !!slot && (!next || slot.date < next.date || (slot.date === next.date && slot.slot.start < (next.startTime || '99:99')));
@@ -95,6 +101,8 @@ export function agendaItems(
   schedule: TrainingSchedule,
   hero: HeroItem | null,
   now: Date = new Date(),
+  /** A practice running now has its own row: not listed as coming (r36). */
+  runningId?: string | null,
 ): AgendaItem[] {
   const today = localDate(now);
   const until = addDays(today, AGENDA_HORIZON_DAYS - 1);
@@ -102,6 +110,7 @@ export function agendaItems(
   for (const s of sessions) {
     if (s.status === 'cancelled' || s.date < today || sessionOver(s, now)) continue;
     if (hero?.kind === 'session' && hero.session.id === s.id) continue;
+    if (runningId && s.id === runningId) continue;
     out.push({ kind: 'session', date: s.date, time: s.startTime, session: s });
   }
   for (const g of games) {

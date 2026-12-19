@@ -122,6 +122,8 @@ describe('PracticeCard: a re-run replaces the measurement (rule 28)', () => {
     renderCard(session({ status: 'planned' }));
     await act(async () => fireEvent.click(screen.getByTestId('timer-start')));
     for (let i = 0; i < 3; i++) await act(async () => fireEvent.click(screen.getByTestId('timer-next')));
+    // ⏭ on the last block asks first (r36).
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
     expect(screen.queryByRole('dialog', { name: /Replace/ })).not.toBeInTheDocument();
     const byId = new Map(mockStore.records.map((r) => [r.id, r]));
     expect(byId.get('older')?.sessionId).toBeUndefined();

@@ -39,6 +39,28 @@ describe('heroItem', () => {
   });
 });
 
+/**
+ * r36 owner review: while a practice runs, Home showed it twice - its "Treeni käynnissä" row and
+ * the "Seuraava harjoitus, tänään 18:00" card. The running practice is now never the next one.
+ * @edge-case
+ */
+describe('a practice running now is not the next one', () => {
+  const running = session({ id: 'run', date: '2026-12-08', startTime: '11:30', durationMinutes: 60 });
+  const later = session({ id: 'later', date: '2026-12-10', startTime: '18:00' });
+
+  it('the hero is the practice after it (or none)', () => {
+    expect(heroItem([running, later], none, tuesday)).toEqual({ kind: 'session', session: running });
+    expect(heroItem([running, later], none, tuesday, 'run')).toEqual({ kind: 'session', session: later });
+    expect(heroItem([running], none, tuesday, 'run')).toBeNull();
+  });
+
+  it('nor is it listed as coming in the agenda', () => {
+    const hero = heroItem([running, later], none, tuesday, 'run');
+    const items = agendaItems([running, later], [], none, hero, tuesday, 'run');
+    expect(items.map((i) => (i.kind === 'session' ? i.session.id : i.kind))).toEqual([]);
+  });
+});
+
 describe('agendaItems', () => {
   const game: CalendarGame = { id: 'g1', date: '2026-12-12', time: '10:00', opponent: 'FC Vieras' };
   const farGame: CalendarGame = { id: 'g2', date: '2027-02-12', time: '10:00', opponent: 'Far' };

@@ -129,6 +129,10 @@
     "pivo": {
       "label": "Pivot",
       "abbrev": "PIVO"
+    },
+    "gkFutsal": {
+      "label": "Goalkeeper",
+      "abbrev": "GK"
     }
   },
   "setupWizard": {
@@ -2346,7 +2350,9 @@
     "increaseGoals": "Increase goals",
     "fairPlayCard": "Fair Play Card",
     "updateError": "Failed to update the external game entry.",
-    "fairPlayLabel": "Fair play"
+    "fairPlayLabel": "Fair play",
+    "olderCompetitions": "Older",
+    "showOldCompetitions": "Show older"
   },
   "months": {
     "january": "January",
@@ -5130,7 +5136,7 @@
         "present": "Present",
         "absent": "Absent"
       },
-      "vibrate": "Vibrate at each change and when a drill ends",
+      "vibrate": "Vibration",
       "expected": "≈{{n}} players",
       "groupsComing": "Groups coming: {{list}}",
       "ownGroup": "Your group: {{group}}",
@@ -5736,7 +5742,9 @@
       "practiceEnds": "Practice ends {{time}}",
       "previous": "Previous drill",
       "chipRunning": "Practice running · {{time}}",
-      "chipFinished": "Practice over · save it"
+      "chipFinished": "Practice over · save it",
+      "chipPaused": "Practice paused {{time}}",
+      "addMinute": "+1 min"
     },
     "summary": {
       "title": "Practice done",
@@ -5787,7 +5795,6 @@
       "targetLower": "target {{pct}} %",
       "chip": "Active time {{pct}} %",
       "pillPaused": "Paused {{time}}",
-      "pausedLine": "Paused · clock stopped",
       "pause": "Pause",
       "pauseHint": "Press when the practice stops",
       "resume": "Continue",
@@ -5800,7 +5807,7 @@
       "openRunning": "Measuring · {{time}}",
       "intro": "Start the clock when the practice begins. Press each time a drill starts or stops. At the end you see how much of the time the drills were running.",
       "length": "Whole practice length",
-      "vibrate": "Vibrate if a break lasts over 2 minutes",
+      "vibrate": "Vibration",
       "history": "Earlier measurements ({{n}})",
       "historyTitle": "Earlier measurements",
       "start": "Start the clock",
@@ -5828,7 +5835,15 @@
       "replaceTitle": "Replace the measurement?",
       "replaceBody": "This practice session already has a measurement ({{pct}} %). The old one stays in earlier measurements.",
       "replaceConfirm": "Replace",
-      "clockStopped": "The separate clock was stopped. The measurement was saved in earlier measurements."
+      "clockStopped": "The separate clock was stopped. The measurement was saved in earlier measurements.",
+      "status": {
+        "break": "{{name}} · ends by itself",
+        "wait": "Waiting to start {{time}}"
+      },
+      "nextDrill": "Next: {{name}}",
+      "vibrateHint": "A short buzz if a break lasts over 3 minutes",
+      "openPaused": "Measuring paused · {{time}}",
+      "openWaiting": "Measuring · waiting to start {{time}}"
     },
     "measureEdit": {
       "title": "Edit the measurement",
@@ -5840,8 +5855,6 @@
       "pauseStarted": "Break started at",
       "pauseEnded": "Break ended at",
       "measureEnded": "Measurement ended at",
-      "coach": "Break",
-      "added": "Added break",
       "measurement": "Measurement",
       "change": "Change: {{change}}",
       "wasPct": "was {{pct}} %",
@@ -5870,21 +5883,12 @@
       "discard": "Discard",
       "keepEditing": "Keep editing",
       "locked": "A planned break, not editable",
-      "planBreak": "Planned break",
       "runEnd": "Practice end",
       "notCounted": "Not in the measurement",
       "clockMeta": "Clock without a plan · {{min}} min practice",
-      "wait": "Wait before the start",
-      "coachIn": "{{name}}, break",
-      "rastiStart": "Stations, forming the groups",
-      "rastiChange": "Stations, change",
-      "rastiChangeN": "Stations, change {{n}}",
-      "shortRastiStart": "groups",
-      "shortChange": "change",
-      "shortChangeN": "change {{n}}",
-      "shortCoach": "break",
-      "shortAdded": "added",
-      "shortWait": "wait"
+      "pause": "Break",
+      "pauseIn": "Break · {{name}}",
+      "shortPause": "break"
     },
     "rasti": {
       "unmark": "Unmark stations",
@@ -5896,15 +5900,13 @@
       "roundWarn": "Round {{n}} / {{total}}",
       "all": "All stations",
       "mine": "Mine",
-      "mineLabel": "You lead: {{name}}",
+      "mineLabel": "Mark as my station: {{name}}",
       "after": "After the stations {{time}}",
       "flashEnded": "Round {{n}} / {{total}} over",
       "flashChange": "CHANGE!",
       "flashMove": "Groups to the next station",
       "flashNext": "Next round {{n}} / {{total}} · {{min}} min",
-      "changeTitle": "Change · next round {{n}} / {{total}}",
       "startRound": "Start round {{n}}",
-      "leading": "You lead station {{n}}",
       "others": "Other stations",
       "showAll": "Show all",
       "bigTitle": "Station {{n}} · {{name}}",
@@ -5919,9 +5921,6 @@
       "scheduleRound": "{{name}} (round {{k}}/{{n}})",
       "roundOfShort": "Round {{k}} / {{n}}",
       "tilesLabel": "{{n}} × {{min}}",
-      "groupsTitle": "Groups to the stations · round 1 / {{total}}",
-      "pausedNote": "Measuring is paused. Press Start round {{n}} when the groups are ready.",
-      "stillPaused": "Measuring is still paused",
       "previousRound": "Previous round",
       "nextRound": "Next round",
       "cueStart": "STATIONS START",
@@ -5935,7 +5934,9 @@
       "setMenu": "{{name}} {{times}}: more",
       "setMenuNoTime": "{{name}}: more",
       "unmarkHint": "The drills stay in the practice",
-      "unmarked": "Stations unmarked."
+      "unmarked": "Stations unmarked.",
+      "startRoundShort": "Round {{n}}",
+      "mineShort": "My station"
     },
     "select": {
       "startLabel": "Select drills to remove or make stations",

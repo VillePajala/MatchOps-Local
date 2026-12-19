@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiCheck, HiOutlineArrowLeft, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPause, HiPlay, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -16,7 +16,8 @@ import { practiceAgeGroup } from './drillLibrary';
 import { sessionDurationMinutes, type TrainingSession } from './types';
 import { useTrainingSessions } from './useTrainingSessions';
 import { ACTIVE_CLOCK_SLOT, useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
-import { EditMeasureButton, EditedMark, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
+import { EditMeasureButton, EditedMark, MeasureLine, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
+import { useVibrationSetting, usePauseReminder } from './vibration';
 import MeasureEditor from './MeasureEditor';
 import {
   ACTIVE_TARGET_PCT,
@@ -27,7 +28,6 @@ import {
   finishActiveTime,
   isPaused,
   pauseActive,
-  pausedSince,
   resumeActive,
   showsActiveTarget,
   startActiveTime,
@@ -48,7 +48,6 @@ import { detachOthers, measurementPct, measurementsOf } from './measurementLinks
 type T = TFunction;
 
 const mmss = (ms: number) => formatSeconds(Math.round(ms / 1000));
-const VIBRATE_KEY = 'matchops.training.activeTime.vibrate';
 const LENGTH_KEY = 'matchops.training.activeTime.length';
 
 function readPref(key: string, fallback: string): string {
@@ -66,13 +65,6 @@ function writePref(key: string, value: string): void {
   }
 }
 
-function vibrate(pattern: number[]): void {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
-  } catch {
-    // Blocked: never break the clock for it.
-  }
-}
 
 import { useTick } from './ActiveClockRow';
 
@@ -538,7 +530,8 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
     const n = Number(readPref(LENGTH_KEY, '75'));
     return ACTIVE_TIME_LIMITS.LENGTHS.includes(n) ? n : 75;
   });
-  const [vibrateOn, setVibrateOn] = useState(() => readPref(VIBRATE_KEY, 'on') !== 'off');
+  // ONE "Värinä" switch (r36 T32): the same setting as the practice card's bell.
+  const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const now = useTick(!!live);
 
   const sessionName = useCallback(
@@ -552,16 +545,8 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
 
   const shown = screen.kind === 'record' ? (records.find((r) => r.id === screen.id) ?? null) : null;
 
-  // A pause over two minutes buzzes once (the setting on the setup screen).
-  const buzzedFor = useRef<number | null>(null);
-  const since = live ? pausedSince(live) : null;
-  useEffect(() => {
-    if (!vibrateOn || since === null || buzzedFor.current === since) return;
-    if (now - since >= ACTIVE_TIME_LIMITS.LONG_PAUSE_MS) {
-      buzzedFor.current = since;
-      vibrate([400, 150, 400]);
-    }
-  }, [vibrateOn, since, now]);
+  // ONE reminder (r36 T32): the wait or a pause that has lasted 3 min buzzes once and turns the line orange.
+  const overdue = usePauseReminder(live, now, vibrateOn);
 
   /** Back / Escape / ← (r35 T22): the sheet or the question first, then a measurement to where it was opened from, then away. */
   const back = () => {
@@ -735,15 +720,15 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
             </section>
           )}
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-[18px] border border-white/10 bg-surface/80 px-4 py-3">
-            <span className="text-[16px] font-semibold text-ink">{t('training.activeTime.vibrate', 'Vibrate if a break lasts over 2 minutes')}</span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-[16px] font-semibold text-ink">{t('training.activeTime.vibrate', 'Vibration')}</span>
+              <span className="text-[13px] leading-snug text-ink-3">{t('training.activeTime.vibrateHint', 'A short buzz if a break lasts over 3 minutes')}</span>
+            </span>
             <input
               type="checkbox"
               role="switch"
               checked={vibrateOn}
-              onChange={(e) => {
-                setVibrateOn(e.target.checked);
-                writePref(VIBRATE_KEY, e.target.checked ? 'on' : 'off');
-              }}
+              onChange={(e) => setVibrateOn(e.target.checked)}
               className="peer sr-only"
               data-testid="active-vibrate"
             />
@@ -856,14 +841,8 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
           </span>
         </div>
         <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-2 pb-4">
-          {paused && !waiting && since !== null && (
-            <span className="flex items-center justify-center gap-2 text-[15px] font-bold text-sky-300" data-testid="active-clock-paused">
-              <span className="h-2 w-2 rounded-full bg-sky-400" aria-hidden="true" />
-              {t('training.activeTime.pillPaused', 'Paused {{time}}', {
-                time: mmss(now - since),
-              })}
-            </span>
-          )}
+          {/* The status line, the same as in the run views (r36 T32): "● Tauolla 0:40", "● Odotetaan alkua 2:10". */}
+          <MeasureLine t={t} live={live} now={now} target={target} overdue={overdue} showPct={false} />
           <button
             type="button"
             onClick={() => setLive(paused ? resumeActive(live, Date.now()) : pauseActive(live, Date.now()))}

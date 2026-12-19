@@ -658,6 +658,8 @@ const startMinute = (time: string): number | null => {
 export function nextTrainingSession(
   sessions: readonly TrainingSession[],
   now: Date = new Date(),
+  /** A practice running now (its own "Treeni käynnissä" row): never shown again as the next one. */
+  runningId?: string | null,
 ): TrainingSession | null {
   const today = localDate(now);
   const nowMinute = now.getHours() * 60 + now.getMinutes();
@@ -665,6 +667,7 @@ export function nextTrainingSession(
   return (
     upcoming.find((s) => {
       if (s.status === 'cancelled') return false;
+      if (runningId && s.id === runningId) return false;
       if (s.date !== today) return true;
       const start = startMinute(s.startTime);
       if (start === null) return true;

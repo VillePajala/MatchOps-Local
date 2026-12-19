@@ -164,7 +164,7 @@ export const popoverItemStyle =
  * and form semantics; `role="switch"` announces it as a switch.
  */
 export const switchInputStyle =
-  `relative flex-none appearance-none w-[50px] h-[30px] rounded-full cursor-pointer bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)] transition-colors checked:bg-action checked:shadow-none before:content-[''] before:absolute before:top-[3px] before:left-[3px] before:w-6 before:h-6 before:rounded-full before:bg-ink-2 before:shadow-[0_1px_3px_rgb(0_0_0/0.5)] before:transition-transform checked:before:translate-x-5 checked:before:bg-white disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `relative flex-none appearance-none w-[50px] h-[30px] rounded-full cursor-pointer bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)] transition-colors checked:bg-action checked:shadow-none before:content-[''] before:absolute before:top-[3px] before:left-[3px] before:w-[24px] before:h-[24px] before:rounded-full before:bg-ink-2 before:shadow-[0_1px_3px_rgb(0_0_0/0.5)] before:transition-transform checked:before:translate-x-[20px] checked:before:bg-white disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
  * An inline text link: ink, underlined. Not amber - amber is reserved for the
@@ -599,7 +599,8 @@ export const ModalSwitch: React.FC<{
       className={`relative flex-none w-[50px] h-[30px] rounded-full transition-colors ${checked ? 'bg-action' : 'bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)]'}`}
     >
       <span
-        className={`absolute top-[3px] left-[3px] w-6 h-6 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.5)] transition-transform ${checked ? 'translate-x-5 bg-white' : 'bg-ink-2'}`}
+        // px like its 50 x 30 track: rem sizes grew the knob out of the track at a large text size (r36).
+        className={`absolute top-[3px] left-[3px] w-[24px] h-[24px] rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.5)] transition-transform ${checked ? 'translate-x-[20px] bg-white' : 'bg-ink-2'}`}
       />
     </span>
   </button>

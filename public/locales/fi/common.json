@@ -119,16 +119,20 @@
       "abbrev": "ST"
     },
     "fixo": {
-      "label": "Fixo (puolustaja)",
-      "abbrev": "FIXO"
+      "label": "Puolustaja",
+      "abbrev": "Puolustaja"
     },
     "ala": {
-      "label": "Ala (laituri)",
-      "abbrev": "ALA"
+      "label": "Laita",
+      "abbrev": "Laita"
     },
     "pivo": {
-      "label": "Pivot (kärki)",
-      "abbrev": "PIVO"
+      "label": "Kärki",
+      "abbrev": "Kärki"
+    },
+    "gkFutsal": {
+      "label": "Maalivahti",
+      "abbrev": "MV"
     }
   },
   "setupWizard": {
@@ -2346,7 +2350,9 @@
     "increaseGoals": "Lisää maaleja",
     "fairPlayCard": "Fair Play -kortti",
     "updateError": "Ulkoisen ottelun päivitys epäonnistui.",
-    "fairPlayLabel": "Fair play"
+    "fairPlayLabel": "Fair play",
+    "olderCompetitions": "Vanhat",
+    "showOldCompetitions": "Näytä vanhat"
   },
   "months": {
     "january": "Tammikuu",
@@ -5130,7 +5136,7 @@
         "present": "Paikalla",
         "absent": "Poissa"
       },
-      "vibrate": "Värinä vaihdoissa ja harjoitteen lopussa",
+      "vibrate": "Värinä",
       "expected": "≈{{n}} pelaajaa",
       "groupsComing": "Ryhmät tulevat: {{list}}",
       "ownGroup": "Ryhmäsi: {{group}}",
@@ -5736,7 +5742,9 @@
       "practiceEnds": "Treeni loppuu {{time}}",
       "previous": "Edellinen harjoite",
       "chipRunning": "Treeni käynnissä · {{time}}",
-      "chipFinished": "Treeni päättynyt · tallenna"
+      "chipFinished": "Treeni päättynyt · tallenna",
+      "chipPaused": "Treeni tauolla {{time}}",
+      "addMinute": "+1 min"
     },
     "summary": {
       "title": "Harjoitustapahtuma valmis",
@@ -5787,7 +5795,6 @@
       "targetLower": "tavoite {{pct}} %",
       "chip": "Aktiivinen aika {{pct}} %",
       "pillPaused": "Tauolla {{time}}",
-      "pausedLine": "Tauolla · kello pysäytetty",
       "pause": "Tauko",
       "pauseHint": "Paina, kun harjoittelu keskeytyy",
       "resume": "Jatka",
@@ -5800,7 +5807,7 @@
       "openRunning": "Mittaus käynnissä · {{time}}",
       "intro": "Käynnistä kello, kun treeni alkaa. Paina aina, kun harjoite alkaa tai pysähtyy. Lopuksi näet, kuinka suuren osan ajasta harjoitteet olivat käynnissä.",
       "length": "Treenin kokonaispituus",
-      "vibrate": "Värinä, jos tauko venyy yli 2 minuutin",
+      "vibrate": "Värinä",
       "history": "Aiemmat mittaukset ({{n}})",
       "historyTitle": "Aiemmat mittaukset",
       "start": "Käynnistä kello",
@@ -5828,7 +5835,15 @@
       "replaceTitle": "Korvataanko mittaus?",
       "replaceBody": "Harjoitustapahtumalla on jo mittaus ({{pct}} %). Vanha mittaus säilyy aiemmissa mittauksissa.",
       "replaceConfirm": "Korvaa",
-      "clockStopped": "Erillinen kello pysäytettiin. Mittaus tallennettiin aiempiin mittauksiin."
+      "clockStopped": "Erillinen kello pysäytettiin. Mittaus tallennettiin aiempiin mittauksiin.",
+      "status": {
+        "break": "{{name}} · loppuu itsestään",
+        "wait": "Odotetaan alkua {{time}}"
+      },
+      "nextDrill": "Seuraava: {{name}}",
+      "vibrateHint": "Lyhyt värinä, jos tauko venyy yli 3 minuutin",
+      "openPaused": "Mittaus tauolla · {{time}}",
+      "openWaiting": "Mittaus odottaa alkua · {{time}}"
     },
     "measureEdit": {
       "title": "Muokkaa mittausta",
@@ -5840,8 +5855,6 @@
       "pauseStarted": "Tauko alkoi klo",
       "pauseEnded": "Tauko päättyi klo",
       "measureEnded": "Mittaus päättyi klo",
-      "coach": "Tauko",
-      "added": "Lisätty tauko",
       "measurement": "Mittaus",
       "change": "Muutos: {{change}}",
       "wasPct": "oli {{pct}} %",
@@ -5870,21 +5883,12 @@
       "discard": "Hylkää",
       "keepEditing": "Jatka muokkausta",
       "locked": "Suunnitelman tauko, ei muokattavissa",
-      "planBreak": "Suunnitelman tauko",
       "runEnd": "Treenin loppu",
       "notCounted": "Ei mukana mittauksessa",
       "clockMeta": "Kellon mittaus ilman suunnitelmaa · {{min}} min treeni",
-      "wait": "Odotus alkuun",
-      "coachIn": "{{name}}, tauko",
-      "rastiStart": "Rastit, ryhmien jako",
-      "rastiChange": "Rastit, vaihto",
-      "rastiChangeN": "Rastit, vaihto {{n}}",
-      "shortRastiStart": "ryhmien jako",
-      "shortChange": "vaihto",
-      "shortChangeN": "vaihto {{n}}",
-      "shortCoach": "tauko",
-      "shortAdded": "lisätty",
-      "shortWait": "odotus"
+      "pause": "Tauko",
+      "pauseIn": "Tauko · {{name}}",
+      "shortPause": "tauko"
     },
     "rasti": {
       "unmark": "Pura rastit",
@@ -5896,15 +5900,13 @@
       "roundWarn": "Kierros {{n}} / {{total}}",
       "all": "Kaikki rastit",
       "mine": "Oma",
-      "mineLabel": "Vedät itse: {{name}}",
+      "mineLabel": "Merkitse omaksi rastiksi: {{name}}",
       "after": "Rastien jälkeen {{time}}",
       "flashEnded": "Kierros {{n}} / {{total}} päättyi",
       "flashChange": "VAIHTO!",
       "flashMove": "Ryhmät seuraavalle rastille",
       "flashNext": "Seuraavaksi kierros {{n}} / {{total}} · {{min}} min",
-      "changeTitle": "Vaihto · seuraavaksi kierros {{n}} / {{total}}",
       "startRound": "Aloita kierros {{n}}",
-      "leading": "Vedät rastia {{n}}",
       "others": "Muut rastit",
       "showAll": "Näytä kaikki",
       "bigTitle": "Rasti {{n}} · {{name}}",
@@ -5919,9 +5921,6 @@
       "scheduleRound": "{{name}} (kierros {{k}}/{{n}})",
       "roundOfShort": "Kierros {{k}} / {{n}}",
       "tilesLabel": "{{n}} × {{min}}",
-      "groupsTitle": "Ryhmät rasteille · kierros 1 / {{total}}",
-      "pausedNote": "Mittaus on tauolla. Paina Aloita kierros {{n}}, kun ryhmät ovat valmiina.",
-      "stillPaused": "Mittaus on yhä tauolla",
       "previousRound": "Edellinen kierros",
       "nextRound": "Seuraava kierros",
       "cueStart": "RASTIT ALKAVAT",
@@ -5935,7 +5934,9 @@
       "setMenu": "{{name}} {{times}}: lisää toimintoja",
       "setMenuNoTime": "{{name}}: lisää toimintoja",
       "unmarkHint": "Harjoitteet jäävät treeniin",
-      "unmarked": "Rastit purettu."
+      "unmarked": "Rastit purettu.",
+      "startRoundShort": "Kierros {{n}}",
+      "mineShort": "Oma rasti"
     },
     "select": {
       "startLabel": "Valitse harjoitteita poistettaviksi tai rasteiksi",

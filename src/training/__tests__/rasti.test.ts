@@ -9,7 +9,6 @@ import {
   markSelection,
   movePlan,
   rastiCue,
-  rastiPauseOverdue,
   rastiSectionAt,
   rastiSections,
   remarkRastit,
@@ -24,7 +23,20 @@ import {
   withRastiMinutes,
   withSetMinutes,
 } from '../rasti';
-import { ACTIVE_TIME_LIMITS, activeBlockRows, finishActiveTime, isPaused, pauseActive, resumeActive, startActiveTime } from '../activeTime';
+import {
+  ACTIVE_TIME_LIMITS,
+  activeBlockRows,
+  activeStats,
+  finishActiveTime,
+  isPaused,
+  openPauseKind,
+  pauseActive,
+  pauseOverdue,
+  parseLiveActiveTime,
+  resumeActive,
+  startActiveTime,
+  waitingSince,
+} from '../activeTime';
 import { normalizeTrainingSession, type ActivityBlock, type TrainingBlock } from '../types';
 import { startTimer, type PracticeTimer } from '../practiceCard';
 import { advanceTimer } from '../practiceRun';
@@ -298,12 +310,12 @@ describe('the run: Aktiivinen aika follows the plan', () => {
     expect(isPaused(live)).toBe(true);
   });
 
-  it('the 3-minute reminder only for a rasti pause that has lasted 3 min', () => {
+  it('the 3-minute reminder for a rasti pause that has lasted 3 min', () => {
     let live = startActiveTime(min(0), { source: 'run' });
     live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit');
-    expect(rastiPauseOverdue(live, min(10) + ACTIVE_TIME_LIMITS.RASTI_REMIND_MS - 1)).toBe(false);
-    expect(rastiPauseOverdue(live, min(10) + ACTIVE_TIME_LIMITS.RASTI_REMIND_MS)).toBe(true);
-    expect(rastiPauseOverdue(resumeActive(live, min(11)), min(30))).toBe(false);
+    expect(pauseOverdue(live, min(10) + ACTIVE_TIME_LIMITS.PAUSE_REMIND_MS - 1)).toBe(false);
+    expect(pauseOverdue(live, min(10) + ACTIVE_TIME_LIMITS.PAUSE_REMIND_MS)).toBe(true);
+    expect(pauseOverdue(resumeActive(live, min(11)), min(30))).toBe(false);
   });
 
   it('in flow mode the same blocks are drills and do not pause', () => {
@@ -470,5 +482,156 @@ describe('names and uneven rounds (rules 16, 21)', () => {
     const s2 = rastiSections(bs)[1];
     expect(evenRoundMinutes(bs, s2)).toBeNull();
     expect(roundsText(t, bs, s2)).toBe('2 rounds · 15 min');
+  });
+});
+
+/**
+ * r36 T32 (owner 2026-12-19, variant A + the logic review): ONE takeover rule at plan boundaries,
+ * ONE reminder for every pause that waits for the coach, the summary's split.
+ * @critical
+ */
+describe('r36: one measurement model across the run views', () => {
+  const blocks = markRastit(plan(), 1, 3, 'r1');
+  const REMIND = ACTIVE_TIME_LIMITS.PAUSE_REMIND_MS;
+
+  it('a drink break takes over an open Tauko and resumes the measurement by itself at its end', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = pauseActive(live, min(32)); // the coach's Tauko 2 min before the break
+    live = liveEnteredBlock(live, blocks, 4, min(34), false, 'Juomatauko', 3);
+    expect(openPauseKind(live)).toBe('break');
+    expect(live.autoPause).toBe('break');
+    live = liveEnteredBlock(live, blocks, 5, min(39), false, 'Peli', 4);
+    expect(isPaused(live)).toBe(false);
+    expect(live.pauses).toEqual([
+      { from: min(32), to: min(34), kind: 'coach' },
+      { from: min(34), to: min(39), kind: 'break' },
+    ]);
+    // One real stop (touching pauses), of the later kind.
+    const stats = activeStats(live, min(40));
+    expect(stats.pauseCount).toBe(1);
+    expect(stats.longestPauseMs).toBe(7 * 60_000);
+  });
+
+  it('a Tauko pressed inside a break is the coach\'s own: it runs on into the next drill', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 4, min(34), false, 'Juomatauko', 3);
+    live = resumeActive(live, min(35)); // Seuraava / Jatka ends the break's pause early
+    live = pauseActive(live, min(36)); // then the coach's own Tauko
+    live = liveEnteredBlock(live, blocks, 5, min(39), false, 'Peli', 4);
+    expect(openPauseKind(live)).toBe('coach');
+  });
+
+  it('a rasti change takes over an open Tauko; ⏮ out of the unanswered change gives the coach\'s pause back', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
+    live = resumeActive(live, min(11));
+    live = pauseActive(live, min(17)); // Tauko 1 min before the change
+    live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
+    expect(openPauseKind(live)).toBe('rastiChange');
+    expect(live.heldCoach).toBe(true);
+    // The status line's timer and the reminder count from the Tauko (one stop).
+    expect(waitingSince(live)).toBe(min(17));
+    expect(pauseOverdue(live, min(17) + REMIND)).toBe(true);
+    // ⏮ back to round 1: the change ends, the coach's pause comes back (never ends by itself).
+    live = liveEnteredBlock(live, blocks, 1, min(19), true, 'Rastit', 2);
+    expect(openPauseKind(live)).toBe('coach');
+    expect(live.heldCoach).toBeUndefined();
+    expect(live.pauses.slice(1)).toEqual([
+      { from: min(17), to: min(18), kind: 'coach' },
+      { from: min(18), to: min(19), kind: 'rastiChange' },
+      { from: min(19), kind: 'coach' },
+    ]);
+  });
+
+  it('"Aloita kierros N" after a takeover ends the whole stop; it counts once', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
+    live = resumeActive(live, min(11));
+    live = pauseActive(live, min(17));
+    live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
+    live = resumeActive(live, min(19)); // "Aloita kierros 2"
+    expect(isPaused(live)).toBe(false);
+    expect(live.heldCoach).toBeUndefined();
+    const record = finishActiveTime(live, min(20));
+    expect(activeStats(record, record.endedAt).pauseCount).toBe(2); // the set start + the Tauko→change stop
+  });
+
+  it('an unanswered change running into the next set\'s start is cut and re-opened as the set start', () => {
+    const two = markRastit(markRastit([act('a', 8), act('b', 8), act('c', 8), act('d', 8)], 0, 1, 's1'), 2, 3, 's2');
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, two, 0, min(0), true, 'Rastit 1');
+    live = resumeActive(live, min(1));
+    live = liveEnteredBlock(live, two, 1, min(8), true, 'Rastit 1', 0); // change, never answered
+    live = liveEnteredBlock(live, two, 2, min(16), true, 'Rastit 2', 1); // set 2 starts
+    expect(openPauseKind(live)).toBe('rastiStart');
+    expect(live.pauses.slice(1)).toEqual([
+      { from: min(8), to: min(16), kind: 'rastiChange' },
+      { from: min(16), kind: 'rastiStart' },
+    ]);
+  });
+
+  it('a break straight into a set start: one stop, and the reminder counts from the set start (the break was planned)', () => {
+    const b = markRastit([act('w', 10), brk('br', 3), act('a', 8), act('b', 8)], 2, 3, 's');
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, b, 1, min(10), true, 'Juomatauko', 0);
+    expect(pauseOverdue(live, min(10) + REMIND)).toBe(false); // a plan break never reminds
+    live = liveEnteredBlock(live, b, 2, min(13), true, 'Rastit', 1);
+    expect(openPauseKind(live)).toBe('rastiStart');
+    expect(waitingSince(live)).toBe(min(13));
+    expect(pauseOverdue(live, min(13) + REMIND - 1)).toBe(false);
+    expect(pauseOverdue(live, min(13) + REMIND)).toBe(true);
+    expect(activeStats(live, min(17)).pauseCount).toBe(1);
+  });
+
+  it('ONE reminder rule: the coach\'s own Tauko in an ordinary run reminds at 3 min too', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = pauseActive(live, min(5));
+    expect(pauseOverdue(live, min(5) + REMIND - 1)).toBe(false);
+    expect(pauseOverdue(live, min(5) + REMIND)).toBe(true);
+  });
+
+  it('the clock: its wait and its pauses remind at 3 min (was 2 min)', () => {
+    let clock = startActiveTime(min(0), { source: 'clock', plannedMinutes: 60 }, true);
+    expect(openPauseKind(clock)).toBe('wait');
+    expect(pauseOverdue(clock, min(2))).toBe(false);
+    expect(pauseOverdue(clock, min(3))).toBe(true);
+    clock = resumeActive(clock, min(4));
+    clock = pauseActive(clock, min(10));
+    expect(openPauseKind(clock)).toBe('coach');
+    expect(pauseOverdue(clock, min(12))).toBe(false);
+    expect(pauseOverdue(clock, min(13))).toBe(true);
+  });
+
+  /** Owner 2026-12-19: only pauses - the summary counts stops (touching pauses are one), no reasons. */
+  it('the summary counts the stops and the longest, whatever their reason', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = pauseActive(live, min(2));
+    live = resumeActive(live, min(3));
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
+    live = resumeActive(live, min(11));
+    live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
+    live = resumeActive(live, min(19));
+    live = liveEnteredBlock(live, blocks, 3, min(26), true, 'Rastit', 2);
+    live = resumeActive(live, min(27));
+    live = liveEnteredBlock(live, blocks, 4, min(34), true, 'Juomatauko', 3);
+    live = liveEnteredBlock(live, blocks, 5, min(39), true, 'Peli', 4);
+    const record = finishActiveTime(live, min(59));
+    expect(activeStats(record, record.endedAt)).toMatchObject({ pauseCount: 5, longestPauseMs: 5 * 60_000 });
+    let clock = startActiveTime(min(0), { source: 'clock', plannedMinutes: 60 }, true);
+    clock = resumeActive(clock, min(2));
+    clock = pauseActive(clock, min(10));
+    clock = resumeActive(clock, min(11));
+    const done = finishActiveTime(clock, min(60));
+    expect(activeStats(done, done.endedAt)).toMatchObject({ pauseCount: 2, longestPauseMs: 2 * 60_000 });
+  });
+
+  it('the live flag survives a reload (localStorage) only with an open change pause', () => {
+    let live = startActiveTime(min(0), { source: 'run' });
+    live = liveEnteredBlock(live, blocks, 1, min(10), true, 'Rastit', 0);
+    live = resumeActive(live, min(11));
+    live = pauseActive(live, min(17));
+    live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
+    expect(parseLiveActiveTime(JSON.parse(JSON.stringify(live)))?.heldCoach).toBe(true);
+    expect(parseLiveActiveTime({ ...JSON.parse(JSON.stringify(resumeActive(live, min(19)))), heldCoach: true })?.heldCoach).toBeUndefined();
   });
 });

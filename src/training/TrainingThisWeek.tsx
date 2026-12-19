@@ -61,10 +61,12 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
   const { showToast } = useToast();
   const [cardId, setCardId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
-  const next = useMemo(() => nextTrainingSession(sessions, new Date()), [sessions]);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
   // A practice left running (or ended, not saved) on this device: "Treeni käynnissä" (owner 2026-12-11).
   const live = useLiveRun(sessions);
+  // That practice has its own row: the "next practice" is the one after it (r36 owner review).
+  const runningId = live?.session.id ?? null;
+  const next = useMemo(() => nextTrainingSession(sessions, new Date(), runningId), [sessions, runningId]);
   const chip = cardSession ? null : <RunningPracticeChip t={t} live={live} onOpen={setCardId} testId="home-running-practice" />;
 
   const host = (
@@ -121,6 +123,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
     planSlot,
     host,
     chip,
+    runningId,
   };
 }
 
@@ -164,8 +167,9 @@ export function trainingRowState(
   sessions: readonly TrainingSession[],
   schedule: TrainingSchedule,
   now: Date = new Date(),
+  runningId?: string | null,
 ): TrainingRowState {
-  const next = nextTrainingSession(sessions, now);
+  const next = nextTrainingSession(sessions, now, runningId);
   const reminder = slotReminder(schedule, sessions, now);
   if (reminder && reminderComesFirst(reminder, next)) {
     return { kind: 'reminder', reminder, hasPrevious: !!previousPracticeWithDrills(sessions, reminder.date) };
@@ -237,10 +241,10 @@ export function TrainingWeekStrip({
   /** The dashboard's next-match card shows the next game: no game row here. */
   gameOnCard?: boolean;
 }) {
-  const { sessions, schedule, open, edit, startNew, planSlot, host, chip } = useNextTraining(t, true);
+  const { sessions, schedule, open, edit, startNew, planSlot, host, chip, runningId } = useNextTraining(t, true);
   const [choosing, setChoosing] = useState<SlotReminder | null>(null);
   const today = localDate();
-  const state = useMemo(() => trainingRowState(sessions, schedule, new Date()), [sessions, schedule]);
+  const state = useMemo(() => trainingRowState(sessions, schedule, new Date(), runningId), [sessions, schedule, runningId]);
   const text = trainingRowText(t, state, today, locale);
   const short = state.kind === 'reminder' ? reminderShortText(t, state) : null;
   const showGame = !!nextGame && !gameOnCard;
@@ -275,7 +279,7 @@ export function TrainingWeekStrip({
   }
 
   // A practice day (r5 design 4): the practice as a hero card, like the next-match card below it.
-  const hero = heroItem(sessions, schedule, new Date());
+  const hero = heroItem(sessions, schedule, new Date(), runningId);
   if (hero && isPracticeToday(hero)) {
     return (
       <>

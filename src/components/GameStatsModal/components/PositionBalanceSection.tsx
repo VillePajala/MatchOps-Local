@@ -4,7 +4,7 @@ import type { Player } from '@/types';
 import type { TranslationKey } from '@/i18n-types';
 import { LINES, computePositionDiversity } from '@/utils/positionDiversity';
 import { positionIdsForGame, type PositionSourceGame } from '@/utils/playtimePlanner/dayReport';
-import { POSITION_IDS, type PositionCategory } from '@/config/positions';
+import { POSITION_IDS, positionAbbrevKey, positionSportOf, type PositionCategory } from '@/config/positions';
 import { segmentTrackStyle, segmentStyle, segmentSelectedStyle } from '@/styles/modalStyles';
 import { statsPlayerName } from '@/utils/playerDisplayName';
 import type { StatsNameStyle } from '@/types/settings';
@@ -87,6 +87,8 @@ export const PositionBalanceSection: React.FC<PositionBalanceSectionProps> = ({ 
     );
   }
 
+  // Futsal texts only when every game in scope is futsal (T35): the keeper id is shared.
+  const sport = positionSportOf(games);
   const scopeGames = games.length;
   const lowCoverage = scopeGames > 0 && diversity.totalGames / scopeGames < LOW_COVERAGE;
 
@@ -96,10 +98,10 @@ export const PositionBalanceSection: React.FC<PositionBalanceSectionProps> = ({ 
           key: line,
           label: t(`gameStatsModal.positionBalance.line.${line}` as TranslationKey, line.toUpperCase()),
         }))
-      : positionCols.map(id => ({
-          key: id,
-          label: t(`playingPositions.${id}.abbrev` as TranslationKey, id.toUpperCase()),
-        }));
+      : positionCols.map(id => {
+          const text = positionAbbrevKey(id, sport);
+          return { key: id, label: t(text.key as TranslationKey, text.fallback) };
+        });
 
   const cellCount = (row: (typeof rows)[number], key: string) =>
     mode === 'lines' ? row.byLine[key as PositionCategory] : row.byPosition[key] ?? 0;

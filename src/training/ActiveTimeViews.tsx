@@ -3,14 +3,18 @@
 import React from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlinePencilSquare, HiPause, HiPlay } from 'react-icons/hi2';
-import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { MdSkipNext } from 'react-icons/md';
+import { secondaryButtonStyle } from '@/styles/modalStyles';
 import { formatSeconds } from './practiceCard';
 import {
   ACTIVE_TARGET_PCT,
   activeBlockRows,
   activeStats,
+  openPauseKind,
   showsActiveTarget,
+  waitingSince,
   type ActiveTimeRecord,
+  type LiveActiveTime,
 } from './activeTime';
 import { originalPct } from './measureEdit';
 
@@ -49,85 +53,200 @@ export function TargetBar({ pct, h = 'h-3', target = true, testId }: { pct: numb
   );
 }
 
-/** "● Aktiivinen aika 86 %" (the rasti view): green running, blue paused. */
-export function ActiveChip({ t, pct, paused, target }: { t: T; pct: number | null; paused: boolean; target: boolean }) {
-  const dot = paused ? 'bg-sky-400' : !target || pct === null ? 'bg-ink-2' : pct >= ACTIVE_TARGET_PCT ? 'bg-win' : 'bg-action';
+/**
+ * The status line ("mittausrivi", r36 T32 variant A): ONE line in the same place in every run view,
+ * right above the bottom controls. Left: the state of the open pause and how long it has waited
+ * ("● Tauolla 0:42", "● Vaihto 0:40", "● Juomatauko · loppuu itsestään"); right: "Aktiivinen aika
+ * 89 %". It follows the open PAUSE, not the block (Jatka inside a break: "Käynnissä"). A pause that
+ * waits for the coach turns orange at 3 min and keeps its word ("● Vaihto · yhä tauolla 3:30").
+ */
+export function MeasureLine({
+  t,
+  live,
+  now,
+  target,
+  overdue,
+  breakName,
+  showPct = true,
+}: {
+  t: T;
+  live: LiveActiveTime;
+  now: number;
+  target: boolean;
+  overdue: boolean;
+  /** The plan break's own name ("Juomatauko"). */
+  breakName?: string;
+  /** The stand-alone clock shows its % big already: the line leaves it out. */
+  showPct?: boolean;
+}) {
+  const kind = openPauseKind(live);
+  const since = waitingSince(live);
+  const time = formatSeconds(since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000)));
+  const pct = activeStats(live, now).pct;
+  const late = overdue && kind !== null && kind !== 'break';
+  let text: string;
+  switch (kind) {
+    case null:
+      text = t('training.activeTime.running', 'Running');
+      break;
+    case 'break':
+      text = t('training.activeTime.status.break', '{{name}} · ends by itself', { name: breakName || t('training.run.break', 'Break') });
+      break;
+    case 'wait':
+      text = t('training.activeTime.status.wait', 'Waiting to start {{time}}', { time });
+      break;
+    default:
+      // Owner 2026-12-19: only pauses - a rasti start or change reads like any pause ("Tauolla 0:40").
+      // Owner 2026-12-19: paused or not - overdue shows by colour (amber) and the one buzz only.
+      text = t('training.activeTime.pillPaused', 'Paused {{time}}', { time });
+  }
+  const dot = kind === null ? (!target || pct === null ? 'bg-ink-2' : pct >= ACTIVE_TARGET_PCT ? 'bg-win' : 'bg-action') : late ? 'bg-action' : 'bg-sky-400';
+  const tone = kind === null ? 'border-white/10 bg-surface/80 text-ink' : late ? 'border-action/70 bg-action/10 text-action' : 'border-sky-400/50 bg-[#0c2a3d] text-sky-300';
   return (
-    <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-carbon/85 px-2.5 py-1 text-[13px] font-bold leading-none text-ink"
-      data-testid="active-chip"
-      data-paused={paused ? 'true' : undefined}
+    <div
+      className={`flex min-h-11 flex-shrink-0 items-center gap-2.5 rounded-[22px] border px-3.5 py-1.5 text-[15px] font-bold leading-tight ${tone}`}
+      data-testid="measure-line"
+      data-state={kind ?? 'running'}
+      data-overdue={late ? 'true' : undefined}
+      aria-live="off"
     >
-      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
-      {t('training.activeTime.chip', 'Active time {{pct}} %', { pct: pct ?? 0 })}
-    </span>
+      <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+      {/* One row where it fits (the state left, the % right); otherwise a clean stack, both lines
+          left-aligned beside the dot. The state keeps its time on its line ("Yhä tauolla 3:12"). */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <span className="min-w-0 tabular-nums" data-testid="measure-line-text">
+          {text.replace(/ (\d+:\d\d)$/, '\u00a0$1')}
+        </span>
+        {showPct && (
+          <span className="whitespace-nowrap text-ink-2" data-testid="measure-line-pct">
+            {t('training.activeTime.chip', 'Active time {{pct}} %', { pct: pct ?? 0 })}
+          </span>
+        )}
+      </span>
+    </div>
   );
 }
 
+/** What the big bottom button does now (r36 T32 variant A): its label ends the current state. */
+export type MeasureAction =
+  | { kind: 'pause' }
+  | { kind: 'resume' }
+  | { kind: 'startRound'; round: number }
+  /** A plan break: "Seuraava: <next drill>" ends the break early and starts the next drill (= ⏭). */
+  | { kind: 'next'; name: string };
+
 /**
- * The pause toggle. `pill` (the run view, over the picture): "|| Käynnissä · 92 %"
- * / "▶ Tauolla 0:42 · 80 %". `big` (the rasti view's main button): "Tauko" /
- * "Jatka" with its small line.
+ * The icons' empty side room in their 24-unit box (left, right): cut off with negative margins, so
+ * the gap between the glyph and the label is the gap set (8 px), whatever the icon.
  */
-export function RunToggle({
-  t,
-  paused,
-  pausedSeconds,
-  pct,
-  size,
-  onToggle,
-  disabled,
-}: {
-  t: T;
-  paused: boolean;
-  pausedSeconds: number;
-  pct: number | null;
-  size: 'pill' | 'big';
-  onToggle: () => void;
-  disabled?: boolean;
-}) {
-  const label = paused ? t('training.activeTime.resume', 'Continue') : t('training.activeTime.pause', 'Pause');
-  const hint = paused ? t('training.activeTime.resumeHint', 'Press when the drill goes on') : t('training.activeTime.pauseHint', 'Press when the practice stops');
-  if (size === 'pill') {
-    return (
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={disabled}
-        aria-label={`${label}: ${hint}`}
-        aria-pressed={paused}
-        className={`flex min-h-11 items-center gap-2 rounded-full border-2 px-3 text-[14px] font-bold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-          paused ? 'border-sky-400 bg-[#0c2a3d] text-sky-300' : 'border-win/70 bg-carbon/90 text-ink'
-        }`}
-        data-testid="active-toggle"
-        data-paused={paused ? 'true' : undefined}
-      >
-        {paused ? <HiPlay className="h-4 w-4 flex-shrink-0" aria-hidden="true" /> : <HiPause className="h-4 w-4 flex-shrink-0 text-win" aria-hidden="true" />}
-        <span className="whitespace-nowrap">
-          {paused ? t('training.activeTime.pillPaused', 'Paused {{time}}', { time: formatSeconds(pausedSeconds) }) : t('training.activeTime.running', 'Running')}
-        </span>
-        <span className="text-ink-3" aria-hidden="true">
-          ·
-        </span>
-        <span className="whitespace-nowrap tabular-nums text-ink-2">{pct ?? 0} %</span>
-      </button>
-    );
-  }
+const ICON_INSET: Record<'pause' | 'play' | 'next', [number, number]> = { pause: [6.75, 6.75], play: [4.5, 4.2], next: [6, 6] };
+/** The icon box (28 px; the bottom row has fixed px sizes, like its round buttons, at every text size). */
+const MEASURE_ICON_PX = 28;
+
+/**
+ * The measurement button: the big bottom button of every run view (r36 T32 variant A). The same
+ * shape and type as the run views' other big buttons (s1-primary, 56 px, the display face); the
+ * icon and the label are one centred group with an 8 px gap. The label is never cut and never
+ * wraps (the row keeps one height): the first that fits on one line wins - the label with the
+ * icon, the label alone, the short label with the icon ("Kierros 3", "Seuraava"), the short label
+ * alone. The fit is measured on a hidden copy, so the choice never feeds back into its width.
+ */
+export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: MeasureAction; onClick: () => void; disabled?: boolean }) {
+  const label =
+    action.kind === 'pause'
+      ? t('training.activeTime.pause', 'Pause')
+      : action.kind === 'resume'
+        ? t('training.activeTime.resume', 'Continue')
+        : action.kind === 'startRound'
+          ? t('training.rasti.startRound', 'Start round {{n}}', { n: action.round })
+          : t('training.activeTime.nextDrill', 'Next: {{name}}', { name: action.name });
+  const shortLabel =
+    action.kind === 'startRound'
+      ? t('training.rasti.startRoundShort', 'Round {{n}}', { n: action.round })
+      : action.kind === 'next'
+        ? t('training.card.nextShort', 'Next')
+        : label;
+  const hint =
+    action.kind === 'pause'
+      ? t('training.activeTime.pauseHint', 'Press when the practice stops')
+      : action.kind === 'resume'
+        ? t('training.activeTime.resumeHint', 'Press when the drill goes on')
+        : null;
+  const iconKind = action.kind === 'pause' ? 'pause' : action.kind === 'next' ? 'next' : 'play';
+  const Icon = iconKind === 'pause' ? HiPause : iconKind === 'next' ? MdSkipNext : HiPlay;
+  const [insetL, insetR] = ICON_INSET[iconKind];
+  const rowRef = React.useRef<HTMLSpanElement>(null);
+  const probeRef = React.useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = React.useState<{ icon: boolean; short: boolean }>({ icon: true, short: false });
+  React.useLayoutEffect(() => {
+    const row = rowRef.current;
+    const probe = probeRef.current;
+    if (!row || !probe) return;
+    let live = true;
+    const check = () => {
+      if (!live) return;
+      const cs = getComputedStyle(row);
+      const avail = row.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      if (avail <= 0) return; // not laid out (a test DOM): keep the full label and the icon
+      const iconRoom = (MEASURE_ICON_PX * (24 - insetL - insetR)) / 24 + (parseFloat(cs.columnGap) || 0);
+      const widthOf = (text: string) => {
+        probe.textContent = text;
+        return probe.getBoundingClientRect().width;
+      };
+      // A few px of slack: a label that only just fits reads cramped.
+      const full = widthOf(label);
+      const short = widthOf(shortLabel);
+      const next =
+        full + iconRoom <= avail - 4
+          ? { icon: true, short: false }
+          : full <= avail - 4
+            ? { icon: false, short: false }
+            : short + iconRoom <= avail - 4
+              ? { icon: true, short: true }
+              : { icon: false, short: true };
+      setFit((prev) => (prev.icon === next.icon && prev.short === next.short ? prev : next));
+    };
+    check();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(row);
+    void document.fonts?.ready.then(check);
+    return () => {
+      live = false;
+      ro?.disconnect();
+    };
+  }, [label, shortLabel, insetL, insetR]);
+  const shown = fit.short ? shortLabel : label;
+  const cut = (units: number) => `${(-MEASURE_ICON_PX * units) / 24}px`;
   return (
     <button
       type="button"
-      onClick={onToggle}
+      onClick={onClick}
       disabled={disabled}
-      aria-pressed={paused}
-      className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-3 px-4`}
-      data-testid="active-toggle"
-      data-paused={paused ? 'true' : undefined}
+      aria-label={hint ? `${label}: ${hint}` : fit.short ? label : undefined}
+      aria-pressed={action.kind === 'pause' || action.kind === 'resume' ? action.kind === 'resume' : undefined}
+      className="s1-primary relative flex h-[56px] min-w-0 flex-1 overflow-hidden rounded-full font-display font-extrabold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
+      data-testid={action.kind === 'startRound' ? 'rasti-start-round' : action.kind === 'next' ? 'measure-next' : 'active-toggle'}
+      data-action={action.kind}
+      data-paused={action.kind === 'resume' ? 'true' : undefined}
+      data-icon={fit.icon ? 'true' : undefined}
+      data-short={fit.short ? 'true' : undefined}
     >
-      {paused ? <HiPlay className="h-7 w-7 flex-shrink-0" aria-hidden="true" /> : <HiPause className="h-7 w-7 flex-shrink-0" aria-hidden="true" />}
-      <span className="flex min-w-0 flex-col items-start leading-tight">
-        <span className="font-display text-[22px] font-extrabold">{label}</span>
-        <span className="text-left text-[12px] font-semibold opacity-80">{hint}</span>
+      <span ref={rowRef} className="flex w-full items-center justify-center gap-[8px] px-[12px]">
+        {fit.icon && (
+          <Icon
+            className="h-[28px] w-[28px] flex-shrink-0"
+            style={{ marginLeft: cut(insetL), marginRight: cut(insetR) }}
+            aria-hidden="true"
+            data-testid="measure-button-icon"
+          />
+        )}
+        <span className="min-w-0 whitespace-nowrap leading-[1.2]" data-testid="measure-button-label">
+          {shown}
+        </span>
       </span>
+      {/* The hidden copy the labels are measured on. */}
+      <span ref={probeRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap leading-[1.2]" />
     </button>
   );
 }

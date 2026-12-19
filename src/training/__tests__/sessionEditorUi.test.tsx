@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
-import SessionEditor from '../SessionEditor';
+import SessionEditor, { placeSetMenu } from '../SessionEditor';
 import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
 import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
@@ -9,6 +9,7 @@ import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
+import { RunningPracticeChip } from '../PracticeHero';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { setLabsEnabled } from '@/utils/labs';
 
@@ -609,15 +610,33 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(ticked()).toEqual([false, true, false, false]);
       expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
       expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
-      expect(screen.queryByTestId('session-share')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('session-menu')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('session-save')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('session-list-actions')).not.toBeInTheDocument();
-      // The steppers and handles keep their room but are out of sight and reach.
-      for (const c of screen.getAllByTestId('block-controls')) {
-        expect(c.className).toContain('invisible');
-        expect(c).toHaveAttribute('aria-hidden', 'true');
+      // T31: share, ⋯ and the list links step aside but keep their room (faded, out of reach), so
+      // nothing above the list changes height; Save gives way to the selection bar.
+      for (const id of ['session-actions', 'session-list-actions']) {
+        const el = screen.getByTestId(id);
+        expect(el.className).toContain('opacity-0');
+        expect(el).toHaveAttribute('aria-hidden', 'true');
+        expect(el).toHaveAttribute('inert');
       }
+      expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-save')).not.toBeInTheDocument();
+      // The steppers and handles keep their room but are out of sight and reach (T31: faded, not removed).
+      for (const id of ['block-controls', 'block-handle']) {
+        for (const c of screen.getAllByTestId(id)) {
+          expect(c.className).toContain('opacity-0');
+          expect(c).toHaveAttribute('aria-hidden', 'true');
+          expect(c).toHaveAttribute('inert');
+        }
+      }
+      expect(screen.getAllByTestId('block-drag')).toHaveLength(4);
+      // T31: the content slides right by the circle's room with a transform (no reflow), and the
+      // slide and the fades switch off with reduced motion.
+      for (const c of screen.getAllByTestId('block-content')) {
+        expect(c.className).toContain('translate-x-[34px]');
+        expect(c.className).toContain('transition-transform');
+        expect(c.className).toContain('motion-reduce:transition-none');
+      }
+      expect(screen.getAllByTestId('block-handle')[0].className).toContain('motion-reduce:transition-none');
       // The 22 px circle; the row is the target.
       expect(screen.getAllByTestId('rasti-pick-circle')[0].className).toContain('h-[22px]');
       // A break is pressable too (it can be removed), and a tap now toggles rows.
@@ -877,10 +896,16 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
       expect(screen.getAllByTestId('block-minutes')[0]).toHaveValue('25');
 
-      // In the selection the header shows the minutes as text: no stepper, no ⋯.
+      // In the selection the header shows the minutes as text; the stepper and ⋯ keep their room
+      // (T31: the header's height never changes) but are faded and out of reach.
       press(within(rowEl(0)).getByTestId('block-edit'));
-      expect(screen.queryByTestId('rasti-minutes')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('rasti-set-menu')).not.toBeInTheDocument();
+      const controls = screen.getByTestId('rasti-section-controls');
+      expect(controls.className).toContain('opacity-0');
+      expect(controls).toHaveAttribute('aria-hidden', 'true');
+      expect(controls).toHaveAttribute('inert');
+      expect(within(controls).getByTestId('rasti-minutes')).toBeInTheDocument();
+      expect(within(controls).getByTestId('rasti-set-menu')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /: more$/ })).not.toBeInTheDocument();
       expect(screen.getByTestId('rasti-section-minutes')).toHaveTextContent('1 min / round');
       fireEvent.click(screen.getByTestId('selection-delete'));
       expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
@@ -2815,14 +2840,96 @@ describe('Treenit: the device back, one step at a time', () => {
     fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
     fireEvent.change(within(sheet).getByTestId('slot-start'), { target: { value: '18:00' } });
     await deviceBack();
-    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    // Wait for the dialog: the back is a history event, and a loaded machine can take more than one settle.
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
     await deviceBack(); // = Keep editing
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('training-settings')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
     expect(mockUpdateSettings).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * T30 (owner 2026-12-19): a rasti set's ⋯ menu opened off the screen's left edge and was clipped when
+ * the header wrapped (⋯ at the left). It is now right-aligned to ⋯ and clamped inside the screen.
+ * @edge-case
+ */
+describe('placeSetMenu (T30)', () => {
+  const rect = (left: number, top: number, width: number, height: number) =>
+    ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  function place(buttonLeft: number, buttonTop: number, viewport: { w: number; h: number }, menu = { w: 280, h: 64 }) {
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: viewport.w });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewport.h });
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    button.getBoundingClientRect = () => rect(buttonLeft, buttonTop, 44, 44);
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'offsetWidth', { value: menu.w });
+    Object.defineProperty(el, 'offsetHeight', { value: menu.h });
+    const result = placeSetMenu(button, el);
+    button.remove();
+    return { ...result, screenLeft: buttonLeft + result.left };
+  }
+  const innerHeight = window.innerHeight;
+  afterEach(() => {
+    delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
+  });
+
+  it('⋯ at the right: right-aligned to ⋯', () => {
+    const p = place(360, 200, { w: 412, h: 915 });
+    expect(p.screenLeft).toBe(360 + 44 - 280);
+    expect(p.above).toBe(false);
+  });
+
+  it('⋯ at the left (a wrapped header, 360 px, large text): clamped 8 px from the left edge, never off-screen', () => {
+    for (const w of [360, 412]) {
+      const p = place(165, 200, { w, h: 740 });
+      expect(p.screenLeft).toBe(8);
+      expect(p.screenLeft + 280).toBeLessThanOrEqual(w - 8);
+    }
+  });
+
+  it('a narrow screen keeps the right margin too', () => {
+    const p = place(250, 200, { w: 290, h: 740 }, { w: 258, h: 64 });
+    expect(p.screenLeft).toBeGreaterThanOrEqual(8);
+    expect(p.screenLeft + 258).toBeLessThanOrEqual(290 - 8);
+  });
+
+  it('opens above ⋯ when there is no room below', () => {
+    expect(place(300, 700, { w: 412, h: 740 }).above).toBe(true);
+    expect(place(300, 100, { w: 412, h: 740 }).above).toBe(false);
+  });
+});
+
+/**
+ * Verifier (r36): an overdue pause on the Home / Treenit row looked like the ordinary running row
+ * (amber too). It takes the status line's overdue look; the words stay "paused" (owner 2026-12-19:
+ * paused or not, no "still").
+ * @edge-case
+ */
+describe('RunningPracticeChip: the overdue pause is clearly its own state', () => {
+  const t = mockT as unknown as TFunction;
+  const run = (paused?: { seconds: number; overdue: boolean }) => ({ kind: 'running' as const, session: session({ id: 's1' }), remainingSeconds: 300, paused });
+  const chip = () => screen.getByTestId('running-practice-chip');
+
+  it('running, paused and overdue each read and look different', () => {
+    const view = render(<RunningPracticeChip t={t} live={run()} onOpen={jest.fn()} />);
+    const runningClass = chip().className;
+    expect(chip()).toHaveTextContent('Practice running · 5:00');
+    view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 70, overdue: false })} onOpen={jest.fn()} />);
+    expect(chip()).toHaveTextContent('Practice paused 1:10');
+    expect(chip()).toHaveAttribute('data-paused', 'true');
+    view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 200, overdue: true })} onOpen={jest.fn()} />);
+    expect(chip()).toHaveTextContent('Practice paused 3:20');
+    expect(chip()).not.toHaveTextContent(/still|running/);
+    expect(chip()).toHaveAttribute('data-paused', 'overdue');
+    expect(chip().className).not.toBe(runningClass);
+    expect(chip().className).toContain('ring-2');
+    expect(chip().querySelector('.text-action')).not.toBeNull();
   });
 });

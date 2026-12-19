@@ -897,6 +897,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
       gameNotes,
       shootoutKicks,
       playerPositions,
+      gameType: currentGameType,
       playersOnField: savedPlayersOnField,
       selectedPlayerIds,
       numberOfPeriods: numPeriods ?? 2,
@@ -906,7 +907,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     },
     availablePlayers,
     (key, fallback) => t(key, fallback) as string,
-  ), [teamName, opponentName, gameDate, gameLocation, homeScore, awayScore, homeOrAway, gameEvents, gameNotes, shootoutKicks, playerPositions, savedPlayersOnField, selectedPlayerIds, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, availablePlayers, t]);
+  ), [teamName, opponentName, gameDate, gameLocation, homeScore, awayScore, homeOrAway, gameEvents, gameNotes, shootoutKicks, playerPositions, currentGameType, savedPlayersOnField, selectedPlayerIds, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, availablePlayers, t]);
 
   /**
    * Who wore the armband. Captaincy is game metadata rather than live session
@@ -944,13 +945,14 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
         extraTimeMinutes,
         shootoutKicks,
         playerPositions,
+        gameType: currentGameType,
         playersOnField: savedPlayersOnField,
       },
       availablePlayers,
       (key, fallback) => t(key, fallback) as string,
     );
     return r.text;
-  }, [teamName, opponentName, homeOrAway, homeScore, awayScore, gameEvents, selectedPlayerIds, captainId, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, shootoutKicks, playerPositions, savedPlayersOnField, availablePlayers, t]);
+  }, [teamName, opponentName, homeOrAway, homeScore, awayScore, gameEvents, selectedPlayerIds, captainId, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, shootoutKicks, playerPositions, currentGameType, savedPlayersOnField, availablePlayers, t]);
 
   // Completeness for the current game: live-editable fields from props over the
   // saved snapshot (which carries competition/team/assessments).
