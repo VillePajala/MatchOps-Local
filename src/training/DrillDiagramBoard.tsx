@@ -966,6 +966,29 @@ export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
 });
 
 /**
+ * How far in from the board's edges (px, as SHOWN: turned when the display is) its pitch lines run.
+ * Every area with lines keeps them TRAINING_LINE_MARGIN in on all four sides, except the half pitch:
+ * its halfway line is ON the board's bottom edge (trainingPitch's lines rectangle), which turned is
+ * the left edge. Ruutu has no lines (0). The editor fits the lines with it, the thumbnails centre them.
+ */
+export function displayLinesInset(area: AreaSpec): { l: number; r: number; t: number; b: number } {
+  const m = hasPitchLines(areaOf(area)) ? TRAINING_LINE_MARGIN : 0;
+  const own = { t: m, l: m, r: m, b: areaOf(area) === 'half' ? 0 : m };
+  return displayTurn(area) ? { l: own.b, r: own.t, t: own.l, b: own.r } : own;
+}
+
+/**
+ * The shift (px) that puts the pitch lines in the middle of the board's box (T40, owner 2026-12-20):
+ * 0 for every area but the half pitch, whose lines sit half a margin towards the halfway line - a
+ * whole 5 px margin is a lot on a 56 px card, so an own drill on the default half pitch looked
+ * off-centre beside the ready drills.
+ */
+export function linesCentreShift(area: AreaSpec): { x: number; y: number } {
+  const ins = displayLinesInset(area);
+  return { x: (ins.r - ins.l) / 2, y: (ins.b - ins.t) / 2 };
+}
+
+/**
  * The board as every still surface shows it (owner round 2: the ONE display
  * transform, `displayTurn`): `boxWidth` is the width on the screen. A half
  * pitch is turned 90 degrees clockwise (goal on the right) with what is read
@@ -975,6 +998,7 @@ export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
 export const DisplayBoard = memo(function DisplayBoard({
   boxWidth,
   runoff = false,
+  centreLines = false,
   ...props
 }: Omit<DrillDiagramBoardProps, 'width' | 'turn' | 'bleed'> & {
   boxWidth: number;
@@ -983,7 +1007,20 @@ export const DisplayBoard = memo(function DisplayBoard({
    * goal's net and the items on the edge lines are never cut. The board is drawn that much smaller.
    */
   runoff?: boolean;
+  /**
+   * T40: move the board so its pitch LINES sit in the middle of the box (linesCentreShift), for
+   * surfaces that paint their grass behind the board (`grass="lines"` or a backing of their own).
+   */
+  centreLines?: boolean;
 }) {
+  const shift = centreLines ? linesCentreShift(props.diagram) : { x: 0, y: 0 };
+  if (shift.x || shift.y) {
+    return (
+      <div style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }} data-testid="display-board-centred" data-shift={`${shift.x},${shift.y}`}>
+        <DisplayBoard {...props} boxWidth={boxWidth} runoff={runoff} />
+      </div>
+    );
+  }
   const turn = displayTurn(props.diagram);
   // Without a run-off frame a goal on a line still gets room for its net (never cut at the edge).
   const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : goalLineBleed(props.diagram, boxWidth, !!props.still);
@@ -1190,7 +1227,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     >
       {/* A square: the grass fills the whole square (as the match view's pitch), the board's lines on it. */}
       {square && near && <TrainingGrassBacking width={side} height={side} court={courtOf(diagram)} />}
-      <DisplayBoard diagram={first} boxWidth={width} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} />
+      <DisplayBoard diagram={first} boxWidth={width} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} centreLines={square} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span
@@ -1301,7 +1338,7 @@ export const FramedDrillThumb = memo(function FramedDrillThumb({
       <>
         {near && <TrainingGrassBacking width={W} height={H} court={courtOf(first)} />}
         <div className="absolute" style={{ left: Math.round(f.left - b), top: Math.round(f.top - b) }}>
-          <DisplayBoard diagram={first} boxWidth={Math.round(f.dw + 2 * b)} still grass={near ? 'lines' : false} />
+          <DisplayBoard diagram={first} boxWidth={Math.round(f.dw + 2 * b)} still grass={near ? 'lines' : false} centreLines />
         </div>
       </>
     );

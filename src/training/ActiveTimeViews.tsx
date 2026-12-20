@@ -129,6 +129,8 @@ export function MeasureLine({
 
 /** What the big bottom button does now (r36 T32 variant A): its label ends the current state. */
 export type MeasureAction =
+  /** The clock without a plan, before the first real drill (T39): "Aloita treenitapahtuma". */
+  | { kind: 'begin' }
   | { kind: 'pause' }
   | { kind: 'resume' }
   | { kind: 'startRound'; round: number }
@@ -151,9 +153,24 @@ const MEASURE_ICON_PX = 28;
  * icon, the label alone, the short label with the icon ("Kierros 3", "Seuraava"), the short label
  * alone. The fit is measured on a hidden copy, so the choice never feeds back into its width.
  */
-export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: MeasureAction; onClick: () => void; disabled?: boolean }) {
+export function MeasureButton({
+  t,
+  action,
+  onClick,
+  disabled,
+  testId,
+}: {
+  t: T;
+  action: MeasureAction;
+  onClick: () => void;
+  disabled?: boolean;
+  /** The clock without a plan keeps its own id (T39: the same button as the run views). */
+  testId?: string;
+}) {
   const label =
-    action.kind === 'pause'
+    action.kind === 'begin'
+      ? t('training.activeTime.begin', 'Start the practice')
+      : action.kind === 'pause'
       ? t('training.activeTime.pause', 'Pause')
       : action.kind === 'resume'
         ? t('training.activeTime.resume', 'Continue')
@@ -165,9 +182,13 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
       ? t('training.rasti.startRoundShort', 'Round {{n}}', { n: action.round })
       : action.kind === 'next'
         ? t('training.card.nextShort', 'Next')
-        : label;
+        : action.kind === 'begin'
+          ? t('training.activeTime.beginShort', 'Start')
+          : label;
   const hint =
-    action.kind === 'pause'
+    action.kind === 'begin'
+      ? t('training.activeTime.beginHint', 'Press when the first real drill starts')
+      : action.kind === 'pause'
       ? t('training.activeTime.pauseHint', 'Press when the practice stops')
       : action.kind === 'resume'
         ? t('training.activeTime.resumeHint', 'Press when the drill goes on')
@@ -223,10 +244,10 @@ export function MeasureButton({ t, action, onClick, disabled }: { t: T; action: 
       onClick={onClick}
       disabled={disabled}
       aria-label={hint ? `${label}: ${hint}` : fit.short ? label : undefined}
-      aria-pressed={action.kind === 'pause' || action.kind === 'resume' ? action.kind === 'resume' : undefined}
+      aria-pressed={action.kind === 'pause' || action.kind === 'resume' || action.kind === 'begin' ? action.kind !== 'pause' : undefined}
       className="s1-primary relative flex h-[56px] min-w-0 flex-1 overflow-hidden rounded-full font-display font-extrabold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
-      data-testid={action.kind === 'startRound' ? 'rasti-start-round' : action.kind === 'next' ? 'measure-next' : 'active-toggle'}
+      data-testid={testId ?? (action.kind === 'startRound' ? 'rasti-start-round' : action.kind === 'next' ? 'measure-next' : 'active-toggle')}
       data-action={action.kind}
       data-paused={action.kind === 'resume' ? 'true' : undefined}
       data-icon={fit.icon ? 'true' : undefined}

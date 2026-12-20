@@ -71,9 +71,20 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     fireEvent.click(screen.getByTestId('active-clock-start'));
 
     expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'waiting');
+    // T39 (owner 2026-12-20): the run views' measurement button - one 56 px line, the hint only in its name.
+    const toggle = () => screen.getByTestId('active-clock-toggle');
+    expect(toggle()).toHaveAttribute('data-action', 'begin');
+    expect(toggle().className).toContain('h-[56px]');
+    expect(within(toggle()).getByTestId('measure-button-label')).toHaveTextContent('Start the practice');
+    expect(toggle()).toHaveAccessibleName('Start the practice: Press when the first real drill starts');
+    expect(toggle()).not.toHaveTextContent('Press when');
     minutes(5);
     fireEvent.click(screen.getByTestId('active-clock-toggle'));
     expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
+    expect(toggle()).toHaveAttribute('data-action', 'pause');
+    expect(toggle()).toHaveAccessibleName('Pause: Press when the practice stops');
+    // An even 16 px between the status line, the button and the Lopeta row.
+    expect(screen.getByTestId('active-clock-controls').className).toContain('gap-4');
     minutes(30);
     fireEvent.click(screen.getByTestId('active-clock-toggle'));
     expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'paused');

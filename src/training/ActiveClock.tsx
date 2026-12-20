@@ -2,7 +2,7 @@
 
 import React, { useCallback, useId, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiCheck, HiOutlineArrowLeft, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPause, HiPlay, HiXMark } from 'react-icons/hi2';
+import { HiCheck, HiOutlineArrowLeft, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPlay, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -16,7 +16,7 @@ import { practiceAgeGroup } from './drillLibrary';
 import { sessionDurationMinutes, type TrainingSession } from './types';
 import { useTrainingSessions } from './useTrainingSessions';
 import { ACTIVE_CLOCK_SLOT, useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
-import { EditMeasureButton, EditedMark, MeasureLine, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
+import { EditMeasureButton, EditedMark, MeasureButton, MeasureLine, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
 import { useVibrationSetting, usePauseReminder } from './vibration';
 import MeasureEditor from './MeasureEditor';
 import {
@@ -840,38 +840,20 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
                 })}
           </span>
         </div>
-        <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-2 pb-4">
+        {/* T39: an even 16 px between the status line, the button and the Lopeta row. */}
+        <div className="flex flex-shrink-0 flex-col gap-4 px-4 pt-4 pb-4" data-testid="active-clock-controls">
           {/* The status line, the same as in the run views (r36 T32): "● Tauolla 0:40", "● Odotetaan alkua 2:10". */}
           <MeasureLine t={t} live={live} now={now} target={target} overdue={overdue} showPct={false} />
-          <button
-            type="button"
-            onClick={() => setLive(paused ? resumeActive(live, Date.now()) : pauseActive(live, Date.now()))}
-            aria-pressed={paused}
-            className={`${primaryButtonStyle} min-h-[96px] w-full flex-col gap-1.5 rounded-[28px] px-4 py-3`}
-            data-testid="active-clock-toggle"
-          >
-            <span className={`flex items-center gap-3 font-display font-extrabold leading-none ${waiting ? 'text-[28px]' : 'text-[38px]'}`}>
-              {paused ? (
-                <HiPlay className={`${waiting ? 'h-8 w-8' : 'h-10 w-10'} flex-shrink-0`} aria-hidden="true" />
-              ) : (
-                <HiPause className="h-10 w-10 flex-shrink-0" aria-hidden="true" />
-              )}
-              <span className="min-w-0 break-words text-center">
-                {waiting
-                  ? t('training.activeTime.begin', 'Start the practice')
-                  : paused
-                    ? t('training.activeTime.resume', 'Continue')
-                    : t('training.activeTime.pause', 'Pause')}
-              </span>
-            </span>
-            <span className="text-center text-[14px] font-semibold opacity-80">
-              {waiting
-                ? t('training.activeTime.beginHint', 'Press when the first real drill starts')
-                : paused
-                  ? t('training.activeTime.resumeHint', 'Press when the drill goes on')
-                  : t('training.activeTime.pauseHint', 'Press when the practice stops')}
-            </span>
-          </button>
+          {/* T39 (owner 2026-12-20): the run views' own measurement button - one line, 56 px, the hint
+              for screen readers only - so the clock reads and behaves like the run views. */}
+          <div className="flex">
+            <MeasureButton
+              t={t}
+              action={{ kind: waiting ? 'begin' : paused ? 'resume' : 'pause' }}
+              onClick={() => setLive(paused ? resumeActive(live, Date.now()) : pauseActive(live, Date.now()))}
+              testId="active-clock-toggle"
+            />
+          </div>
           <div className="flex items-center gap-3">
             <button
               type="button"
