@@ -13,7 +13,8 @@
  *    the per-caption clips and writes only the joined video;
  *  - --edit edit.json trims the joined video per caption id: { "5.4": { "speed": 1.5, "in": 0.5, "out": 9 }, "2.5": { "drop": true } }
  *    ("in"/"out" are seconds into that caption's own window before the speed-up; dropped ids and their
- *    captions leave the joined video; the per-caption clips stay untouched);
+ *    captions leave the joined video; the per-caption clips stay untouched); an id may also take a list of such parts
+ *    ([{ "out": 6 }, { "in": 6, "speed": 2.5 }]: a moment held at 1x, then the rest faster);
  *  - --caption-hold 3: each caption fades in where its id starts, stays 3 s at full strength and fades out
  *    (0.25 s fades), instead of running to the end of its id's window; the rest of the window plays clean
  *    (feature captions: one caption per group of ids, the group's later ids have none);
@@ -69,10 +70,13 @@ const parts = ['scene00.mp4'];
 recs.forEach((r, ri) => {
   const f2 = (x) => x.toFixed(2);
   // --edit: keep each caption's window (trimmed, sped up) and lay them end to end; t0/t1 bound the source read.
-  const kept = r.segs.filter(sg => !EDIT[String(sg.id)]?.drop); if (!kept.length) return;
+  const kept = r.segs.filter(sg => !(EDIT[String(sg.id)] && !Array.isArray(EDIT[String(sg.id)]) && EDIT[String(sg.id)].drop)); if (!kept.length) return;
   const t0 = kept[0].start, t1 = kept[kept.length - 1].end; let pos = 0; const pieces = [];
-  for (const sg of kept) { const e = EDIT[String(sg.id)] || {}; const sp = e.speed || 1; const a = sg.start + (e.in || 0), b = Math.min(sg.end, e.out != null ? sg.start + e.out : sg.end);
-    pieces.push({ sg, a: a - t0, b: b - t0, sp, at: pos }); sg.wStart = pos; pos += (b - a) / sp; sg.wEnd = pos; }
+  // An id's entry may also be a list of parts, each with its own in / out / speed (a held moment at 1x, the rest sped up).
+  for (const sg of kept) { const ee = EDIT[String(sg.id)] || {}; sg.wStart = pos;
+    for (const e of Array.isArray(ee) ? ee : [ee]) { const sp = e.speed || 1; const a = sg.start + (e.in || 0), b = Math.min(sg.end, e.out != null ? sg.start + e.out : sg.end);
+      if (b > a) { pieces.push({ sg, a: a - t0, b: b - t0, sp, at: pos }); pos += (b - a) / sp; } }
+    sg.wEnd = pos; }
   const D = pos;
   const inputs = ['-ss', f2(t0), '-to', f2(t1), '-i', r.path]; let chain, n = 1;
   const src = pieces.map((p, i) => `[0:v]trim=start=${f2(p.a)}:end=${f2(p.b)},setpts=(PTS-STARTPTS)/${p.sp}[p${i}]`).join(';') + ';' + pieces.map((_, i) => `[p${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0,fps=30[src]`;
@@ -80,11 +84,14 @@ recs.forEach((r, ri) => {
   else chain = `${src};[src]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v]`;
   const fin = ri === 0 ? 0.7 : 0.3, fout = 0.3;
   let cur = '[v]', k = 0;
-  for (const s of kept) {
-    const cap = path.join(OUT, `cap_${style}_${String(s.id).replace('.', '_')}.png`); if (!fs.existsSync(cap)) continue;
+  const capOf = (sg) => path.join(OUT, `cap_${style}_${String(sg.id).replace('.', '_')}.png`);
+  for (const [si, s] of kept.entries()) {
+    const cap = capOf(s); if (!fs.existsSync(cap)) continue;
+    // A held caption never runs into the next caption's band (two captions a few seconds apart, e.g. 9 and 9.2).
+    const nextCap = kept.slice(si + 1).find((x) => fs.existsSync(capOf(x)));
     // Each band is generated only for its own window and shifted into place: looping every band over the
     // whole recording ran ffmpeg out of memory once a recording carried ten or more captions.
-    const a = s.wStart, b = HOLD != null ? Math.min(s.wStart + HOLD + 0.5, D - fout) : s.wEnd; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
+    const a = s.wStart, b = HOLD != null ? Math.min(s.wStart + HOLD + 0.5, D - fout, nextCap ? nextCap.wStart : Infinity) : s.wEnd; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
     chain += `;[${idx}:v]format=rgba,fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st=${f2(b - a - 0.25)}:d=0.25:alpha=1,setpts=PTS+${f2(a)}/TB[c${k}];${cur}[c${k}]overlay=0:0:eof_action=pass[o${k}]`; cur = `[o${k}]`; k++;
   }
   chain += `;${cur}fade=t=in:st=0:d=${fin}:color=0x0b1220,fade=t=out:st=${f2(D - fout)}:d=${fout}:color=0x0b1220,format=yuv420p[out]`;
@@ -120,11 +127,12 @@ if (music) {
  * --wide: a 16:9 copy (1920x1080) of the finished video for YouTube and slides - the phone canvas
  * scaled to full height on the navy ground. Made from the music version when there is one.
  * --wide-name sets the file name's middle part (default 16x9: matchops-<video>-16x9[-en][-music].mp4;
- * the training videos use 'wide': matchops-treenit-wide.mp4).
+ * the training videos use 'wide': matchops-treenit-wide.mp4). --wide-size WxH sets its size (default 1920x1080).
  */
 if (process.argv.includes('--wide')) {
   const src = music ? hero.replace(/\.mp4$/, '-music.mp4') : hero;
   const out = path.join(OUT, `matchops-${NAME}-${arg('--wide-name', '16x9')}${SFX}${music ? '-music' : ''}.mp4`);
-  run(['-i', src, '-vf', 'scale=-2:1080,pad=1920:1080:(ow-iw)/2:0:color=0x0b1220,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-r', '30', '-c:a', 'copy', '-movflags', '+faststart', out]);
+  const [WW, WH] = arg('--wide-size', '1920x1080').split('x').map(Number); // --wide-size 1280x720: the channel's wide copy
+  run(['-i', src, '-vf', `scale=-2:${WH},pad=${WW}:${WH}:(ow-iw)/2:0:color=0x0b1220,format=yuv420p`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-r', '30', '-c:a', 'copy', '-movflags', '+faststart', out]);
   console.log('wide ->', out, (fs.statSync(out).size / 1e6).toFixed(1) + ' MB');
 }

@@ -31,14 +31,21 @@ if args.style == 'phone':
 else:
     size, wrap_w, box_max, bottom, lh, pad = 52, 860, 920, H - 260, 62, 22; top = 120; upper = 200
 font = ImageFont.truetype(os.path.join(ROOT, 'assets', 'Rajdhani-Bold.ttf'), size)
+base_font, base_lh = font, lh
 for k, cap in caps.items():
     text, pos = (cap, 'bottom') if isinstance(cap, str) else (cap['text'], cap.get('pos', 'bottom'))
-    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); lines, cur = [], ''
-    for w in text.split():
-        t = (cur + ' ' + w).strip()
-        if d.textlength(t, font=font) > wrap_w and cur: lines.append(cur); cur = w
-        else: cur = t
-    lines.append(cur); h = lh * len(lines) + 2 * pad; y0 = top if pos == 'top' else upper if pos == 'upper' else bottom - h
+    # Optional per caption: 'size' (px; a long two-line caption) and hard line breaks ('\n') where the line must break.
+    csize = None if isinstance(cap, str) else cap.get('size')
+    font = ImageFont.truetype(os.path.join(ROOT, 'assets', 'Rajdhani-Bold.ttf'), csize) if csize else base_font; lh = round(base_lh * csize / size) if csize else base_lh
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); lines = []
+    for para in text.split('\n'):
+        cur = ''
+        for w in para.split():
+            t = (cur + ' ' + w).strip()
+            if d.textlength(t, font=font) > max(wrap_w, box_max - 64 if '\n' in text else 0) and cur: lines.append(cur); cur = w
+            else: cur = t
+        lines.append(cur)
+    h = lh * len(lines) + 2 * pad; y0 = top if pos == 'top' else upper if pos == 'upper' else bottom - h
     bw = min(box_max, max(d.textlength(l, font=font) for l in lines) + 64); x0 = (W - bw) / 2
     d.rounded_rectangle((x0, y0, x0 + bw, y0 + h), radius=18, fill=(11, 18, 32, 200))
     for i, l in enumerate(lines):

@@ -17,7 +17,7 @@ const players = [
 ];
 const teamId = 'team_demo_mepa', seasonId = 'season_demo_2026';
 const opponents = ['Rantakylän FC','Kuusiston Kiri','Joen Pallo','Lahdenpohjan Tarmo','Pihlajaveden Veikot','Harjun Haukat'];
-const season = { id: seasonId, name: `P12 Harrastesarja ${FIXTURE_DATE.slice(0, 4)}`, startDate: iso(-120), endDate: iso(30), periodCount: 2, periodDuration: 25,
+const season = { id: seasonId, name: 'Syysliiga', startDate: iso(-120), endDate: iso(30), periodCount: 2, periodDuration: 25,
   ageGroup: 'U12', leagueId: 'harrastesarja', gameType: 'soccer', gender: 'boys', opponents, location: 'Metsäkylän kenttä', archived: false };
 const team = { id: teamId, name: 'MePa', boundSeasonId: seasonId, gameType: 'soccer', ageGroup: 'U12', color: '#f59e0b', createdAt: now, updatedAt: now };
 const teamRoster = players.map(({ id, name, nickname, jerseyNumber, isGoalie }) => ({ id, name, nickname, jerseyNumber, isGoalie }));
@@ -94,7 +94,7 @@ const planGame = (id, label) => ({ id, label, formationId: '8v8-2-1-2-1-1', numb
 const plan = { id: 'plan_demo_syksy', name: `Turnaus ${fixtureLabel}`, version: 1, createdAt: now, updatedAt: now, teamId, players: planPlayers,
   games: [planGame('pg1', 'Rantakylän FC'), planGame('pg2', 'Kuusiston Kiri'), planGame('pg3', 'Joen Pallo')] };
 // Treenit (the Treenit videos): two weekly practice slots round the fixture (Wednesday and Friday
-// after it when the anchor is a Monday), 17:30-18:15 at the home ground, and three held practices
+// after it when the anchor is a Monday), 17:30-18:30 at the home ground, and three held practices
 // in the last two weeks on slot days. The next slot has nothing planned, so Home's Treenit hero
 // offers "Suunnittele". Attendance stays off: no player name appears anywhere in the Treenit films.
 // Stored free texts (theme, note, block titles) are Finnish here; lib/seeds.mjs localises them.
@@ -117,8 +117,8 @@ held.forEach((h, i) => {
 });
 settings.training = {
   slots: [
-    { id: 'slot_demo_a', weekday: SLOT_A, start: '17:30', end: '18:15', location: 'Metsäkylän kenttä' },
-    { id: 'slot_demo_b', weekday: SLOT_B, start: '17:30', end: '18:15', location: 'Metsäkylän kenttä' },
+    { id: 'slot_demo_a', weekday: SLOT_A, start: '17:30', end: '18:30', location: 'Metsäkylän kenttä' },
+    { id: 'slot_demo_b', weekday: SLOT_B, start: '17:30', end: '18:30', location: 'Metsäkylän kenttä' },
   ],
   slotPeriod: { from: iso(-120), to: iso(30) }, daysOff: [], runs,
 };

@@ -1,9 +1,9 @@
 [
- { "key": "a", "id": 3, "in": 1.8, "out": 5.4, "fi": "45 valmista harjoitetta", "en": "45 ready-made drills" },
- { "key": "b", "id": 3.6, "in": 3.0, "out": 6.2 },
+ { "key": "a", "id": 3, "in": 1.8, "out": 5.2, "fi": "45 valmista harjoitetta", "en": "45 ready-made drills" },
+ { "key": "b", "id": 3.6, "in": 0.2, "out": 6.0, "speed": 1.5 },
  { "key": "c", "id": 5.2, "in": 1.0, "out": 7.4, "speed": 1.6, "fi": "Piirrä oma harjoite", "en": "Draw your own drill", "pos": "upper" },
  { "key": "d", "id": 5.4, "in": 0.0, "out": 8.2, "speed": 2.3 },
  { "key": "e", "id": 5.8, "in": 0.0, "out": 6.6, "speed": 1.8 },
  { "key": "f", "id": 5.9, "in": 7.0, "out": 18.0, "speed": 2.0, "fi": "Liike animaationa", "en": "The movement as an animation", "pos": "upper" },
- { "key": "g", "id": 7, "in": 3.5, "out": 14.5, "speed": 2.2, "fi": "Kentällä ajastin kuljettaa eteenpäin", "en": "On the pitch, the timer moves you along", "pos": "top" }
+ { "key": "g", "id": 8, "in": 14.6, "out": 25.6, "speed": 1.8, "fi": "Ajastin kertoo, milloin rastia vaihdetaan", "en": "The timer tells you when to change stations", "pos": "top" }
 ]

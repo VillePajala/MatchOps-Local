@@ -5,6 +5,7 @@
  * recording left in the app.
  */
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { LANG } from './ui.mjs';
 export const pid = (n) => `player_demo_${String(n).padStart(2, '0')}`;
 export const FIXTURE = 'game_demo_07';
@@ -104,6 +105,9 @@ const en = (s) => (LANG === 'en' && s && TREENIT_EN[s]) || s;
 export const TREENIT_LOCAL = {
   'matchops.training.tabSeen': '1', 'matchops.training.introDismissed': '1', 'matchops.training.segment': 'sessions', 'matchops.training.calendarView': 'month',
   'matchops.training.thumbHintSeen': '1', 'matchops.training.dragHintSeen': '1', 'matchops.training.diagramSnap': 'guides',
+  // The "Uutta: Treenit" launch sheet answered; the library starts on the cards (r36 E1). No rastiMine.* key:
+  // the rasti run shows "Kaikki rastit", not the Oma rasti view.
+  'matchops.training.intro': 'seen', 'matchops.training.drillLayout': 'grid',
 };
 /** The demo club with its practice slots and three held practices (demo/make-demo.mjs), localised. */
 export function treenitBase(backupPath) {
@@ -115,7 +119,7 @@ export function treenitBase(backupPath) {
 export const NEXT_SESSION = 'session_demo_next';
 export function treenitPlanned(backupPath, date) {
   const d = treenitBase(backupPath); const now = new Date().toISOString();
-  d.trainingSessions[NEXT_SESSION] = { id: NEXT_SESSION, date, startTime: '17:30', durationMinutes: 45, location: 'Metsäkylän kenttä', theme: en('Syöttäminen'), coachIds: [], status: 'planned', attendance: [], blocks: [], createdAt: now, updatedAt: now };
+  d.trainingSessions[NEXT_SESSION] = { id: NEXT_SESSION, date, startTime: '17:30', location: 'Metsäkylän kenttä', theme: en('Syöttäminen'), coachIds: [], status: 'planned', attendance: [], blocks: [], durationMinutes: 60, createdAt: now, updatedAt: now };
   return d;
 }
 /** A state a previous recording left (`dump`), as the next one's seed. */
@@ -124,5 +128,35 @@ export const fromTreenitDump = (dumpPath) => JSON.parse(fs.readFileSync(dumpPath
 export function withDrills(d, drills) {
   const now = new Date().toISOString();
   for (const x of drills) d.trainingDrills[x.id] = { category: 'small_sided_game', durationMinutes: 10, description: '', coachingPoints: [], equipment: [], gameType: 'soccer', isFavorite: false, source: 'own', createdAt: now, updatedAt: now, ...x };
+  return d;
+}
+
+/**
+ * The app's own starter drills (src/training/starterDrills.ts, type-only imports, so Node reads it with
+ * type stripping) in the video's language, as the session blocks the app makes when a drill is added
+ * (sessionBuilder.activityFromDrill / drillCopy).
+ */
+let STARTERS = null;
+const starters = () => {
+  if (STARTERS) return STARTERS;
+  const file = new URL('../../../src/training/starterDrills.ts', import.meta.url).pathname;
+  const js = `import(${JSON.stringify(file)}).then((m) => process.stdout.write(JSON.stringify(m.getStarterDrills(${JSON.stringify(LANG)}))))`;
+  STARTERS = JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', js], { encoding: 'utf8', maxBuffer: 64e6 }));
+  return STARTERS;
+};
+export const starterBlock = (id, drillId, minutes) => {
+  const d = starters().find((x) => x.id === drillId); if (!d) throw new Error(`no starter drill ${drillId}`);
+  return { id, type: 'activity', phase: d.category === 'warmup' ? 'warmup' : d.category === 'cooldown' ? 'cooldown' : 'main', minutes,
+    drillId: d.id, title: d.name, diagram: d.diagram,
+    ...(d.coachingPoints?.length ? { coachingPoints: [...d.coachingPoints] } : {}), ...(d.technicalPoints?.length ? { technicalPoints: [...d.technicalPoints] } : {}),
+    ...(d.tacticalPoints?.length ? { tacticalPoints: [...d.tacticalPoints] } : {}), ...(d.description?.trim() ? { description: d.description } : {}),
+    ...(d.easier?.trim() ? { easier: d.easier } : {}), ...(d.harder?.trim() ? { harder: d.harder } : {}) };
+};
+/** A drinks break as "+ Tauko" makes it (phase break, no title: the app names it Juomatauko). */
+export const breakBlock = (id, minutes) => ({ id, type: 'activity', phase: 'break', minutes, drillId: null });
+/** The next practice in a dump with `blocks` appended (script v2 1.1: the plan before the timeline scene). */
+export function withSessionBlocks(d, blocks, sessionId = NEXT_SESSION) {
+  const s = d.trainingSessions?.[sessionId]; if (!s) throw new Error(`withSessionBlocks: no session ${sessionId}`);
+  s.blocks = [...(s.blocks || []), ...blocks];
   return d;
 }
