@@ -53,6 +53,7 @@ import {
 import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import { SelectionBar, SelectionHead, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
+import { slotText } from './PracticeSlotsSection';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
 import { AiDetails } from './AiCostInfo';
@@ -335,7 +336,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // r5: a NEW practice starts with the switch off, also on a slot day (it used to show on there,
   // so a practice planned from a slot read as if this one practice made the slot). An existing
   // practice on a slot shows on.
-  const repeat = repeatChoice ?? (!isNew && !!matchingSlot(schedule.slots, draft));
+  const draftSlot = matchingSlot(schedule.slots, draft);
+  const repeat = repeatChoice ?? (!isNew && !!draftSlot);
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
   // Every change of the order keeps the rasti sections whole (a section is adjacent rastit, tidyRastit).
@@ -1423,6 +1425,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           setNewPlace={setNewPlace}
           repeat={repeat}
           onToggleRepeat={() => setRepeatChoice(!repeat)}
+          onSlot={draftSlot && repeatChoice === null ? slotText(draftSlot, i18n?.language) : null}
           onClose={() => setSettingsOpen(false)}
         />
       )}

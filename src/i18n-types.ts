@@ -5229,6 +5229,8 @@ export type TranslationKey =
   | 'training.slots.end'
   | 'training.slots.endAfterStart'
   | 'training.slots.hint'
+  | 'training.slots.onSlot'
+  | 'training.slots.onSlotHint'
   | 'training.slots.period'
   | 'training.slots.periodAlways'
   | 'training.slots.periodFrom'

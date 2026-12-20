@@ -5395,7 +5395,9 @@
       "periodToOnly": "{{date}} asti",
       "daysOffNone": "Ei vapaapäiviä",
       "daysOffCount_one": "{{count}} vapaapäivä",
-      "daysOffCount_other": "{{count}} vapaapäivää"
+      "daysOffCount_other": "{{count}} vapaapäivää",
+      "onSlot": "Viikoittainen harjoitusvuoro: {{slot}}",
+      "onSlotHint": "Muuta tai poista vuoro treenien asetuksissa."
     },
     "reminder": {
       "tomorrow": "Huomenna {{day}} {{time}} – harjoitustapahtumaa ei ole vielä suunniteltu · Suunnittele",

@@ -5395,7 +5395,9 @@
       "periodToOnly": "until {{date}}",
       "daysOffNone": "None",
       "daysOffCount_one": "{{count}} day off",
-      "daysOffCount_other": "{{count}} days off"
+      "daysOffCount_other": "{{count}} days off",
+      "onSlot": "Weekly practice slot: {{slot}}",
+      "onSlotHint": "Change or remove it in the training settings."
     },
     "reminder": {
       "tomorrow": "Tomorrow {{day}} {{time}} – no practice session planned yet · Plan",
