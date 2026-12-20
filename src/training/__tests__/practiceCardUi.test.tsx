@@ -1025,25 +1025,39 @@ describe('PracticeCard: end of practice (r5)', () => {
   });
 
   /**
-   * Owner 2026-12-11 (data safety): the summary's X and Escape are Ohita - the
-   * practice is saved as held without the note or the rating; never dropped.
+   * Owner 2026-12-11 (data safety): the summary's X and Escape save the practice as held; never dropped.
+   * r38 A26: a note and rating already given are saved with it (they were dropped silently).
    * @critical
    */
-  it.each(['x', 'escape'] as const)('%s on the summary = Ohita: held, no note, no rating', async (how) => {
+  it.each(['x', 'escape'] as const)('%s on the summary: held, with the note and rating already given', async (how) => {
     jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
     const { latest, onClose } = renderCard(cardSession());
     finishRun();
-    fireEvent.change(screen.getByTestId('summary-note'), { target: { value: 'not kept' } });
+    fireEvent.change(screen.getByTestId('summary-note'), { target: { value: 'kept' } });
     fireEvent.click(screen.getByTestId('summary-rating-good'));
     await act(async () => {
       if (how === 'x') fireEvent.click(screen.getByTestId('summary-close'));
       else fireEvent.keyDown(document, { key: 'Escape' });
     });
     expect(latest().status).toBe('done');
-    expect(latest().nextNote).toBeUndefined();
-    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.not.objectContaining({ rating: expect.anything() }));
+    expect(latest().nextNote).toBe('kept');
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.objectContaining({ rating: 'good' }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByTestId('past-session')).toBeInTheDocument();
+  });
+
+  /** r38 D7: "Tallenna ilman arviota" leaves the note and the rating out on purpose. */
+  it('Save without a rating leaves out what was typed', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
+    const { latest } = renderCard(cardSession());
+    finishRun();
+    fireEvent.change(screen.getByTestId('summary-note'), { target: { value: 'not kept' } });
+    fireEvent.click(screen.getByTestId('summary-rating-good'));
+    expect(screen.getByTestId('summary-skip')).toHaveTextContent('Save without a rating');
+    await act(async () => fireEvent.click(screen.getByTestId('summary-skip')));
+    expect(latest().status).toBe('done');
+    expect(latest().nextNote).toBeUndefined();
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.not.objectContaining({ rating: expect.anything() }));
   });
 
   /**
@@ -1067,6 +1081,25 @@ describe('PracticeCard: end of practice (r5)', () => {
     expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.objectContaining({ done: [0, 1, 2] }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem('matchops.training.finished.ts_1')).toBeNull();
+  });
+
+  /** r38 A26: back on the summary keeps a note and rating already typed. @critical */
+  it('back on the summary keeps the note and rating already given', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
+    const { latest, onClose } = renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(50 * 60_000);
+    });
+    fireEvent.change(screen.getByTestId('summary-note'), { target: { value: 'first touch' } });
+    fireEvent.click(screen.getByTestId('summary-rating-ok'));
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(latest().status).toBe('done');
+    expect(latest().nextNote).toBe('first touch');
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.objectContaining({ rating: 'ok' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('shows who was here only when attendance was marked', () => {

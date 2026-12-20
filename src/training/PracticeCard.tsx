@@ -549,8 +549,10 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // "Treeni käynnissä". On the end summary, back = Ohita: the practice is saved
   // as held (no note, no rating), then the card closes; a failed save keeps the
   // run stored, so the summary comes back when the card opens again.
+  // r38 A26: back keeps a note or rating already typed on the summary (it was dropped silently).
+  const summaryInput = useRef<{ note?: string; rating?: TrainingRunRating }>({});
   useModalHardwareBack(true, () => {
-    if (finished) void saveHeld({});
+    if (finished) void saveHeld(summaryInput.current);
     onClose();
   });
 
@@ -693,6 +695,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           run={finished}
           here={hereSummary}
           onSave={saveHeld}
+          inputRef={summaryInput}
           covered={!active || view?.kind === 'measure'}
           activeRecord={runRecord ?? latestRunRecord}
           onEditActive={() => {
