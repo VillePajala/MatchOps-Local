@@ -2997,7 +2997,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }
 
   // ---- the full screen (match view style, owner r6c): the solid navy bar, the grass band, the magnet sheet ----
-  const roundBtn = `${matchCapsuleButtonStyle} ${FLAT_DISABLED}`;
+  // r38 A28: the bar has a fixed px height, so its controls are px too - with a large system text
+  // (rem-sized) they grew past the bar and the round Valmis ran off its top edge.
+  const roundBtn = `${matchCapsuleButtonStyle} ${FLAT_DISABLED} h-[44px]! w-[44px]!`;
   const doneLabel = t('training.diagram.fullscreenDone', 'Done');
   const capsuleProps = {
     t,
@@ -3071,7 +3073,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         onClick={closeFullscreen}
         aria-label={barMode === 'tight' ? doneLabel : undefined}
         title={barMode === 'tight' ? doneLabel : undefined}
-        className={barMode === 'tight' ? `s1-primary flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}` : `${DONE_CLASS} ${BTN_FOCUS}`}
+        className={barMode === 'tight' ? `s1-primary flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}` : `${DONE_CLASS} ${BTN_FOCUS}`}
         data-testid="diagram-fullscreen-done"
       >
         <HiCheck className={barMode === 'tight' ? 'h-5 w-5' : 'h-[18px] w-[18px]'} aria-hidden="true" />
@@ -3849,7 +3851,7 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
 }
 
 /** Valmis in the bar: the orange pill with its word (DONE_CLASS); in the tightest bar a round ✓ instead. */
-const DONE_CLASS = 's1-primary flex h-11 flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-full pl-[11px] pr-[14px] text-[15px] font-bold';
+const DONE_CLASS = 's1-primary flex h-[44px] flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-full pl-[11px] pr-[14px] text-[15px] font-bold';
 
 /** How the bar fits (owner r6d): the phases as numbers, the inactive ones as dots, or dots and a round Valmis. */
 export type CapsuleMode = 'numbers' | 'dots' | 'tight';
@@ -3968,7 +3970,7 @@ function PhaseCapsule({
       role={measure ? undefined : 'group'}
       aria-label={measure ? undefined : t('training.phases.label', 'Phases')}
       // U15: a drag on the board that slides over the capsule never selects its text.
-      className="flex h-11 min-w-0 max-w-full flex-shrink select-none items-center rounded-full bg-white/[0.07] p-[3px]"
+      className="flex h-[44px] min-w-0 max-w-full flex-shrink select-none items-center rounded-full bg-white/[0.07] p-[3px]"
       data-testid={id('diagram-frames')}
       data-compact={compact ? 'true' : undefined}
     >
@@ -3982,7 +3984,7 @@ function PhaseCapsule({
             aria-label={playLabel}
             aria-pressed={previewing}
             title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
-            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink ${FLAT_DISABLED} ${BTN_FOCUS}`}
+            className={`flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full text-ink ${FLAT_DISABLED} ${BTN_FOCUS}`}
             data-testid={id('diagram-frame-play')}
           >
             {previewing ? <HiPause className="h-[18px] w-[18px]" aria-hidden="true" /> : <HiPlay className="h-[18px] w-[18px]" aria-hidden="true" />}
@@ -4038,7 +4040,7 @@ function PhaseCapsule({
           onClick={onAdd}
           aria-label={addLabel}
           title={addLabel}
-          className={`ml-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${BTN_FOCUS}`}
+          className={`ml-[2px] flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${BTN_FOCUS}`}
           data-testid={id('diagram-frame-add')}
         >
           <HiPlus className="h-[18px] w-[18px]" aria-hidden="true" />

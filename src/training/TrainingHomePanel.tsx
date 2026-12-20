@@ -282,11 +282,15 @@ export default function TrainingHomePanel({
             id={`training-segment-${id}`}
             aria-selected={segment === id}
             aria-controls={`training-panel-${id}`}
+            // r38 A4: with large text the two labels touched or ran into each other; the font stops
+            // growing at 3.9 % of the screen width (14 px at 360 px), the padding stays 6 px, and a
+            // label still too long ends in "…".
             className={`${tab(segment === id)} min-h-11`}
+            style={{ fontSize: 'min(0.875rem, 3.9vw)', paddingInline: 6 }}
             onClick={() => chooseSegment(id)}
             data-testid={`training-segment-${id}`}
           >
-            {id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}
+            <span className="block truncate">{id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}</span>
           </button>
         ))}
       </div>

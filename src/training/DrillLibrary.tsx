@@ -332,6 +332,29 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const view = libraryViewOf(filters.views);
   const showOwn = view.showOwn;
   const showStarters = view.showStarters;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const viewsRef = useRef<HTMLDivElement>(null);
+  const [chipsBelow, setChipsBelow] = useState(false);
+  // The chips' own width (each chip keeps its width) against the room the icons leave in the row.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const GAP = 6;
+    const check = () => {
+      const views = viewsRef.current;
+      if (!views) return;
+      const chips = [...views.children] as HTMLElement[];
+      const need = chips.reduce((w, c) => w + c.offsetWidth, 0) + GAP * Math.max(0, chips.length - 1);
+      const others = ([...row.children] as HTMLElement[]).filter((c) => c !== views && c.getAttribute('aria-hidden') !== 'true');
+      const room = row.clientWidth - others.reduce((w, c) => w + c.offsetWidth, 0) - GAP * others.length;
+      setChipsBelow(need > room + 1);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(row);
+    if (viewsRef.current) ro.observe(viewsRef.current);
+    return () => ro.disconnect();
+  }, [searchOpen, chipsBelow]);
   const noOwnYet = !isLoading && !isError && drills.length === 0;
   // T26 (owner 2026-12-18): the own-drills card only with no own drills at all, in "Kaikki" with no
   // search and no filter (the starter drills are then right below it). Anything narrower that finds
@@ -437,6 +460,36 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     </h3>
   );
 
+  // r38 A5: with large text the view chips no longer fit beside the icons ("Valmiit" was cut off or
+  // scrolled out of sight): then they take a row of their own under the icons.
+  const viewsGroup = (
+          <div role="group" aria-label={t('training.library.show', 'Show')} ref={viewsRef}
+            className={`no-scrollbar flex min-w-0 items-center gap-1.5 ${chipsBelow ? 'flex-wrap' : 'flex-1 overflow-x-auto'}`}
+            data-testid="drill-views"
+            data-below={chipsBelow ? 'true' : undefined}
+          >
+            {viewChips.map((v) => {
+              const on = filters.views.includes(v);
+              const label = viewLabel(t, v);
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => changeFilters({ ...filters, views: toggleView(filters.views, v) })}
+                  // Suosikit is a star alone under 380 px: the name stays its accessible name.
+                  aria-label={v === 'favorites' ? label : undefined}
+                  className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3! ${v === 'favorites' ? 'max-[379px]:w-10 max-[379px]:justify-center max-[379px]:px-0!' : ''}`}
+                  data-testid={`drill-view-${v}`}
+                >
+                  {v === 'favorites' && <HiStar className="h-[18px] w-[18px] min-[380px]:hidden" aria-hidden="true" />}
+                  <span className={v === 'favorites' ? 'max-[379px]:hidden' : undefined}>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+  );
+
   return (
     <>
       <div className="flex flex-col gap-3" data-testid="drill-library">
@@ -444,7 +497,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           One row (r13 option A2): the magnifier, the view chips, "Suodata" and (without the host's
           "+") "+" (a new drill). The open search takes the row; its x brings the chips back.
         */}
-        <div className="flex items-center gap-1.5" data-testid="drill-library-row">
+        <div ref={rowRef} className="flex items-center gap-1.5" data-testid="drill-library-row">
           {searchOpen ? (
             <SearchField ref={searchRef} t={t} value={query} onChange={setQuery} onClose={closeSearch} testId="drill-search" />
           ) : (
@@ -459,27 +512,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
               >
                 <HiMagnifyingGlass className="h-[22px] w-[22px]" aria-hidden="true" />
               </button>
-              <div role="group" aria-label={t('training.library.show', 'Show')} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" data-testid="drill-views">
-                {viewChips.map((v) => {
-                  const on = filters.views.includes(v);
-                  const label = viewLabel(t, v);
-                  return (
-                    <button
-                      key={v}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => changeFilters({ ...filters, views: toggleView(filters.views, v) })}
-                      // Suosikit is a star alone under 380 px: the name stays its accessible name.
-                      aria-label={v === 'favorites' ? label : undefined}
-                      className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3! ${v === 'favorites' ? 'max-[379px]:w-10 max-[379px]:justify-center max-[379px]:px-0!' : ''}`}
-                      data-testid={`drill-view-${v}`}
-                    >
-                      {v === 'favorites' && <HiStar className="h-[18px] w-[18px] min-[380px]:hidden" aria-hidden="true" />}
-                      <span className={v === 'favorites' ? 'max-[379px]:hidden' : undefined}>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {chipsBelow ? <div className="min-w-0 flex-1" aria-hidden="true" /> : viewsGroup}
             </>
           )}
           {/* Kortit / Lista (r33 T5): the icon shows the layout a press switches to. */}
@@ -527,6 +560,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           </button>
           )}
         </div>
+
+        {chipsBelow && !searchOpen && viewsGroup}
 
         {/* "Laji" (owner r19): every coach, in view under the row - the starter drills follow it (futsal: the indoor ones). */}
         <SportChoice<SportFilter>

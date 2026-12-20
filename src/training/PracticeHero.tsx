@@ -240,11 +240,12 @@ export default function PracticeHero({
 
   return (
     <section className="s1-hero p-5 text-ink" data-testid={testId} data-kind={item.kind} aria-labelledby={`${testId}-title`}>
-      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA"). */}
-      <div className="flex min-h-7 items-center justify-between gap-2">
+      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA").
+          r38 A13: with a large system text the badge moves under the label rather than cut it to "SEURAAVA…". */}
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-[3px] text-[11px] font-bold uppercase tracking-[0.1em] text-ink-2 min-[400px]:text-xs min-[400px]:tracking-[0.16em]">
           <i className="s1-live-dot flex-shrink-0" aria-hidden="true" />
-          <span id={`${testId}-title`} className="truncate" data-testid="practice-hero-label">
+          <span id={`${testId}-title`} className="min-w-0 truncate" data-testid="practice-hero-label">
             {t('training.hub.nextPractice', 'Next practice')}
           </span>
         </span>
