@@ -38,7 +38,7 @@ import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalH
 import type { GameType } from '@/types/game';
 import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import { chipSelectedStyle, chipStyle, inlineFieldStyle, matchCapsuleButtonStyle } from '@/styles/modalStyles';
-import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, displayLinesInset, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
   DIAGRAM_SIZE_STEPS,
@@ -95,7 +95,6 @@ import {
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
 import {
   TRAINING_FRAME_NAVY,
-  TRAINING_LINE_MARGIN,
   hasGoals,
   hasPitchLines,
   metresPerPx,
@@ -488,11 +487,8 @@ export function fitEditorPitch(
     const fit = fitBoard(room, area, fallbackW);
     return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH, top: 0 } };
   }
-  // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
-  const m = hasPitchLines(areaOf(area)) ? TRAINING_LINE_MARGIN : 0;
-  const own = { t: m, l: m, r: m, b: areaOf(area) === 'half' ? 0 : m };
-  const turned = displayTurned(area);
-  const ins = turned ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
+  // The lines' inset from the board's edges on the screen (turned: the goal line is on the right).
+  const ins = displayLinesInset(area);
   const { run, sides } = editorMargins(room, area, fallbackW);
   const bandTop = barBottom;
   const bandBottom = room.h - sheetPx;
