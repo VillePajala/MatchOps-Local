@@ -137,6 +137,8 @@ type T = ReturnType<typeof useTranslation>['t'];
 
 /** "Jaa" (#8): loaded when the coach opens it; the file making is loaded only on a format tap. */
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
+/** r38 A22: the share sheet ahead of its first "Jaa" (called by the Treenit panel when idle). */
+export const preloadPracticeCardViews = (): Promise<void> => PracticeShareSheet.preload();
 
 /**
  * The block timer of one session, kept in localStorage (Treenit back fix: it

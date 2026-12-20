@@ -109,8 +109,7 @@ const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('.
   () => import('./PracticePhotoSheet').then((m) => ({ default: m.PracticePhotoFromLibrary })),
   { warm: false },
 );
-const loadPracticeCard = () => import('./PracticeCard');
-const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
+const PracticeCard = lazyModal(() => import('./PracticeCard'), { warm: false });
 /** The stand-alone Aktiivinen aika clock (owner Q4): loaded when opened. */
 const ActiveClock = lazyModal(() => import('./ActiveClock'), { warm: false });
 
@@ -193,10 +192,19 @@ export default function TrainingHomePanel({
 
   // The Practice Card is opened on the field, often with no connection: fetch
   // its code now (the service worker keeps it), only for accounts that see this tab.
+  // r38 A22: the views opened from here (Harjoitteet, the card, Muokkaa, Jaa) are fetched once the tab
+  // is idle, so their first open renders at once instead of a blank moment.
   useEffect(() => {
-    loadPracticeCard().catch(() => {
-      // Offline now: lazyModal retries when the card is opened.
+    void PracticeCard.preload();
+    const idle = (cb: () => void) =>
+      typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 2000 }) : window.setTimeout(cb, 300);
+    const cancel = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+    const id = idle(() => {
+      void DrillLibrary.preload();
+      void SessionEditor.preload();
+      void import('./PracticeCard').then((m) => m.preloadPracticeCardViews());
     });
+    return () => cancel(id);
   }, []);
 
   const today = localDate();
