@@ -11,8 +11,8 @@ interface MusicVideoProps {
   poster: string;
   /** Video title: the start button's accessible name. */
   title: string;
-  /** The same video on YouTube, linked under the player. */
-  youtubeUrl: string;
+  /** The same video on YouTube, linked under the player; null = not on YouTube yet (no link). */
+  youtubeUrl: string | null;
   /**
    * Try to start playing when the player mounts. Only for a player that appears because the
    * visitor pressed a button; if the browser blocks it, the poster's play button stays.
@@ -424,11 +424,13 @@ export default function MusicVideo({
           CC BY 4.0
         </a>
       </p>
-      <p className="mt-1 text-center text-xs">
-        <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-slate-400 underline hover:text-primary">
-          {t('home.player.youtube')}
-        </a>
-      </p>
+      {youtubeUrl && (
+        <p className="mt-1 text-center text-xs">
+          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-slate-400 underline hover:text-primary">
+            {t('home.player.youtube')}
+          </a>
+        </p>
+      )}
     </div>
   );
 }

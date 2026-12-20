@@ -73,7 +73,7 @@
     "home": {
       "title": "MatchOps – Suunnittele ja hallinnoi sekä treenit että ottelut",
       "description": "Ilmainen sovellus jalkapallon ja futsalin valmentajille. Kokoa treeni valmiista harjoitteista tai suunnittele omasi. Luo kokoonpanot ja ottelusuunnitelma etukäteen.",
-      "featureList": "Treenien suunnittelu, 45 valmista harjoitetta, harjoitteiden piirtäminen, kokoonpanot ja vaihdot, pelikello, pöytäkirja, tilastot"
+      "featureList": "Treenien suunnittelu, 45 valmista harjoitetta, harjoitteiden piirtäminen, rastit, aktiivisen ajan mittaus, kokoonpanot ja vaihdot, pelikello, pöytäkirja, tilastot"
     },
     "technical": {
       "title": "Tekniset tiedot - MatchOps",
@@ -276,7 +276,7 @@
       "powerLine1": "Taktiikkataulu, sekuntikello, muistivihko ja tilastot",
       "powerLine2": "yhdessä sovelluksessa.",
       "memorable": "Yksikään peli ei unohdu.",
-      "toolkit": "Ottelupäivän työkalut",
+      "toolkit": "Treenit ja pelit samassa sovelluksessa",
       "threePillars": "Suunnittele • Peluuta • Kirjaa"
     },
     "badges": {
@@ -931,12 +931,14 @@
       "playerStats": "Pelaajatilastot: ottelut, maalit, syötöt ja pelipaikat",
       "videoPoster": "Kuva sovelluksesta",
       "trainingLibrary": "Valmiit harjoitteet: harjoitteiden kuvat, kestot ja pelaajamäärät",
-      "trainingSession": "Treenin aikajana: lämmittely, rondo, juomatauko ja pienpeli, yhteensä 45 minuuttia",
+      "trainingSession": "Harjoitustapahtuman aikajana: lämmittely, kolme rastia ja pienpeli, yhteensä 60 minuuttia",
       "trainingDraw": "Harjoitteen piirto neljänneskentälle: pelaajat, kartiot, pieni maali ja syöttö, jonka pituus näkyy metreinä",
-      "trainingRun": "Treeni käynnissä: harjoite 1/3, jäljellä oleva aika ja seuraava harjoite",
+      "trainingRun": "Treeni käynnissä: harjoite 1/5, ajastin, Tauko-painike ja aktiivinen aika",
       "trainingShare": "Jaa harjoitustapahtuma: PDF-tiedosto tai kuvat puhelimeen",
       "trainingCalendar": "Kalenteri: treenivuorot, ottelu ja pidetyt treenit samassa kuukausinäkymässä",
-      "trainingAttendance": "Läsnäolo: 12/14 paikalla, poissaolijat merkitty"
+      "trainingAttendance": "Läsnäolo: 12/14 paikalla, poissaolijat merkitty",
+      "trainingStations": "Rastit käynnissä: kierros 1/3, ajastin ja kolme rastia",
+      "trainingActiveTime": "Treeni pidetty: aktiivisen ajan osuus treenistä, käynnissä ja tauot"
     },
     "video": {
       "heroTitle": "MatchOps: suunnitelmasta otteluraporttiin",
@@ -948,12 +950,12 @@
         "library": {
           "eyebrow": "Harjoitteet",
           "title": "45 valmista harjoitetta",
-          "desc": "Lämmittelyt, tekniikka, pienpelit ja rondot sekä maalinteko. Jokaisessa harjoitteessa on kuva, kesto, pelaajamäärä ja painopisteet. Suodata esimerkiksi pelaajamäärän, keston tai ikäryhmän mukaan ja merkitse suosikit talteen. Valmiita harjoitteita voi käyttää pohjana ja muokata haluamaansa muotoon."
+          "desc": "Lämmittelyt, tekniikka, pienpelit ja rondot sekä maalinteko. Jokaisessa harjoitteessa on kuva, kesto, pelaajamäärä ja painopisteet. Suodata esimerkiksi pelaajamäärän, keston tai iän mukaan ja merkitse suosikit talteen. Valmiita harjoitteita voi käyttää pohjana ja muokata haluamaansa muotoon."
         },
         "build": {
           "eyebrow": "Ennen treenejä",
-          "title": "Kasaa treenitapahtuma nopeasti",
-          "desc": "Valitse treenille teema ja saat ehdotukset sopivista harjoitteista. Järjestä harjoitteet aikajanalle ja muokkaa kokonaisuutta. Sovellus seuraa treenikelloa ja näyttää, milloin harjoite vaihtuu seuraavaan."
+          "title": "Kasaa harjoitustapahtuma nopeasti",
+          "desc": "Valitse treenille teema ja saat ehdotukset sopivista harjoitteista. Järjestä harjoitteet aikajanalle ja muokkaa kokonaisuutta. Kentällä ajastin näyttää, milloin seuraava harjoite alkaa."
         },
         "draw": {
           "eyebrow": "Omat harjoitteesi",
@@ -965,6 +967,16 @@
           "eyebrow": "Kentällä",
           "title": "Treeni mukaan kentälle",
           "desc": "Treenin aikana puhelin näyttää harjoitteen kerrallaan ja paljonko aikaa on jäljellä. Kun aika loppuu, seuraava harjoite tulee esiin automaattisesti. Sovellus toimii myös ilman verkkoa, joten paperilaput voi jättää kotiin."
+        },
+        "stations": {
+          "eyebrow": "Ryhmissä",
+          "title": "Rastit ryhmille",
+          "desc": "Paina harjoitetta pitkään ja tee valituista harjoitteista rastit. Ryhmät kiertävät rastit, ja jokaisella rastilla voi olla oma valmentaja. Kentällä ajastin kertoo, milloin ryhmät vaihtavat rastia, ja seuraava kierros alkaa, kun painat Aloita kierros."
+        },
+        "activeTime": {
+          "eyebrow": "Treenin jälkeen",
+          "title": "Aktiivinen aika",
+          "desc": "Paina Tauko, kun harjoittelu pysähtyy, ja Jatka, kun se jatkuu. Lopuksi näet, kuinka suuri osa treenistä oli aktiivista. Arvio perustuu kirjattuihin taukoihin. Pelaajien liikettä ei mitata. Aktiivisen ajan voi mitata myös ilman suunnitelmaa."
         }
       },
       "cards": {
@@ -1125,7 +1137,7 @@
         },
         {
           "q": "Voiko MatchOpsilla suunnitella treenejä?",
-          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan."
+          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan. Harjoitteista voi tehdä myös rastit, joita ryhmät kiertävät."
         },
         {
           "q": "Tarvitaanko tili?",
@@ -1220,6 +1232,12 @@
         "attendance": {
           "title": "Läsnäolo, jos haluat",
           "line": "Merkitse paikan päällä, ketkä ovat treeneissä."
+        },
+        "stations": {
+          "line": "Tee harjoitteista rastit. Ajastin kertoo, milloin ryhmät vaihtavat rastia."
+        },
+        "activeTime": {
+          "line": "Paina Tauko, kun harjoittelu pysähtyy. Lopuksi näet, kuinka suuri osa treenistä oli aktiivista."
         }
       },
       "matchDay": {

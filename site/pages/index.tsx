@@ -15,7 +15,7 @@ import {
   ogImage,
   playBadge,
   playStoreUrl,
-  youtubeId,
+  youtubeUrl,
 } from '@/lib/site';
 
 // Language-aware screenshot paths (matches marketing-assets.tsx).
@@ -24,6 +24,7 @@ import {
 const getScreenshots = (locale: string | undefined) => {
   const lang = locale === 'en' ? 'en' : 'fi';
   const shot = (name: string) => `/screenshots/MatchOps_v3_${name}_${lang}.jpg`;
+  const r38 = (name: string) => `/screenshots/MatchOps_v3c_${name}_${lang}.jpg`;
   return {
     timer: shot('timer'), // big match clock, Maali meille / Vastustaja +1, next sub
     planner: shot('planner'), // Ottelusuunnittelu: minutes per player, colour-coded
@@ -40,10 +41,13 @@ const getScreenshots = (locale: string | undefined) => {
     futsal: shot('futsal'),
     playerStats: shot('playerstats'),
     // Treenit (2026-12, the Treenit beta, demo club)
-    trainingLibrary: shot('trainingLibrary'), // Harjoitteet > Valmiit
-    trainingSession: shot('trainingSession'), // the practice's timeline, 45 / 45 min
     trainingDraw: shot('trainingDraw'), // drawing a drill on a quarter, a pass in metres
-    trainingRun: shot('trainingRun'), // the practice running: drill 1/3, time left, next
+    // Reshot 2026-12-21 on the release app (r38, 15a9f2ee2): new names, the old files stay.
+    trainingLibrary: r38('trainingLibrary'), // Harjoitteet > Valmiit harjoitteet 45, cards
+    trainingSession: r38('trainingSession'), // the timeline 60 / 60 with a rasti section 3 x 10 min
+    trainingRun: r38('trainingRun'), // the run: drill 1/5, the timer, Tauko, active time
+    trainingStations: r38('trainingStations'), // the rasti round 1/3, Kaikki rastit
+    trainingActiveTime: r38('trainingActiveTime'), // Treeni pidetty: Aktiivinen aika
     trainingCalendar: shot('trainingCalendar'), // the month calendar with slots and the match
     trainingAttendance: shot('trainingAttendance'), // Läsnäolo
     trainingOwnDrills: shot('trainingOwnDrills'), // a drill of the coach's own, on the pitch
@@ -59,11 +63,14 @@ const SHARE_EXAMPLE = {
 const SHARE_PICTURE_SIZE = { width: 1200, height: 1280 };
 
 // The collapsed "all features" cards: one screenshot per item (same naming as above).
-const allFeatureShot = (locale: string | undefined, item: string) =>
-  `/screenshots/MatchOps_v3_${ALL_FEATURE_SHOTS[item]}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
+const allFeatureShot = (locale: string | undefined, item: string) => {
+  const name = ALL_FEATURE_SHOTS[item];
+  const version = name.startsWith('v3c:') ? 'v3c' : 'v3';
+  return `/screenshots/MatchOps_${version}_${name.replace('v3c:', '')}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
+};
 const ALL_FEATURE_SHOTS: Record<string, string> = {
   ownDrills: 'trainingOwnDrills', // Harjoitteet > Omat: the coach's own drills
-  nextNote: 'trainingNextNote', // the practice summary: Mitä seuraavaksi? with a note
+  nextNote: 'v3c:trainingNextNote', // the summary (r38): Mitä seuraavalla kerralla? with a note
   futsalTraining: 'trainingFutsal', // starter drills filtered to futsal, on the futsal court
   goalTimeline: 'goallog', // Ottelutapahtumat on Viimeistele ottelu
   overtime: 'overtime', // full time level: the Jatkoaika panel with Rangaistuspotkut
@@ -126,7 +133,8 @@ type Chapter = {
   accent: Accent;
   title: string;
   promise: string;
-  video: { src: string; music: string; poster: string; title: string; yt: string };
+  /** `yt` is null while the video is a placeholder (not on YouTube yet): no link is shown. */
+  video: { src: string; music: string; poster: string; title: string; yt: string | null };
   /** The first slide is the large row on wider screens. */
   slides: Slide[];
 };
@@ -248,6 +256,10 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
   const trackRef = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(0);
   const slideCount = ch.slides.length;
+  // Large screens: the lead row, then the video beside two rows of three, then rows of four.
+  // A last row of two is centred (starts in the second column).
+  const afterVideo = slideCount - 1 - 6;
+  const lastRowStart = afterVideo > 0 && afterVideo % 4 === 2 ? slideCount - 2 : -1;
 
   const onScroll = useCallback(() => {
     const track = trackRef.current;
@@ -294,7 +306,7 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
               id={sl.anchor}
               className={`snap-center shrink-0 w-[78%] max-w-[320px] md:w-auto md:max-w-none scroll-mt-20 ${
                 i === 0 ? 'md:col-span-2 lg:col-span-4' : ''
-              }`}
+              } ${i === lastRowStart ? 'lg:col-start-2' : ''}`}
               {...(isPhone
                 ? {
                     role: 'group',
@@ -507,7 +519,8 @@ export default function HomePage() {
         music: `/videos/treenit-${locale}-music.mp3`,
         poster: s.trainingDraw,
         title: t('home.hero.videoTitle'),
-        yt: `https://www.youtube.com/shorts/${youtubeId('training', locale)}`,
+        // The 15 Dec short stays as the site's own copy until the r38 cut is final (lib/site.ts).
+        yt: youtubeUrl('trainingFull', locale) ?? youtubeUrl('training', locale),
       },
       slides: [
         { key: 'library', shot: s.trainingLibrary, alt: t('home.alt.trainingLibrary'), title: tr('library'), line: sl('training', 'library'), full: t('home.training.spotlights.library.desc') },
@@ -521,7 +534,7 @@ export default function HomePage() {
           full: t('home.training.spotlights.draw.desc'),
           extra: (
             <a
-              href={`https://www.youtube.com/shorts/${youtubeId('drawing', locale)}`}
+              href={youtubeUrl('drawing', locale) ?? undefined}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-2 inline-flex items-center gap-2 text-primary hover:text-primary-light underline underline-offset-4"
@@ -532,6 +545,8 @@ export default function HomePage() {
           ),
         },
         { key: 'run', shot: s.trainingRun, alt: t('home.alt.trainingRun'), title: tr('run'), line: sl('training', 'run'), full: t('home.training.spotlights.run.desc') },
+        { key: 'stations', shot: s.trainingStations, alt: t('home.alt.trainingStations'), title: tr('stations'), line: sl('training', 'stations'), full: t('home.training.spotlights.stations.desc') },
+        { key: 'activeTime', shot: s.trainingActiveTime, alt: t('home.alt.trainingActiveTime'), title: tr('activeTime'), line: sl('training', 'activeTime'), full: t('home.training.spotlights.activeTime.desc') },
         {
           key: 'share',
           title: t('home.training.cards.share.title'),
@@ -580,7 +595,7 @@ export default function HomePage() {
         music: `/videos/match-${locale}-music.mp3`,
         poster: s.nextMatch,
         title: t('home.video.heroTitle'),
-        yt: `https://www.youtube.com/shorts/${youtubeId('hero', locale)}`,
+        yt: youtubeUrl('hero', locale),
       },
       slides: [
         { key: 'planner', shot: s.planner, alt: t('home.alt.planner'), title: t('home.spotlights.planner.title'), line: sl('matchDay', 'planner'), full: t('home.spotlights.planner.desc') },

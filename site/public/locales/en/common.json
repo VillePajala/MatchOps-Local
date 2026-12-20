@@ -73,7 +73,7 @@
     "home": {
       "title": "MatchOps – Plan and manage both practices and matches",
       "description": "Free app for football (soccer) and futsal coaches. Build a practice from ready-made drills or design your own. Create line-ups and a match plan in advance.",
-      "featureList": "Practice planning, 45 ready-made drills, drill drawing, line-ups and substitutions, match clock, match sheet, statistics"
+      "featureList": "Practice planning, 45 ready-made drills, drill drawing, stations, active time measurement, line-ups and substitutions, match clock, match sheet, statistics"
     },
     "technical": {
       "title": "Technical Specifications - MatchOps",
@@ -276,7 +276,7 @@
       "powerLine1": "Your clipboard, stopwatch, notebook, and stats",
       "powerLine2": "— in one app.",
       "memorable": "Every game remembered.",
-      "toolkit": "Your game day toolkit",
+      "toolkit": "Practices and matches in one app",
       "threePillars": "Plan • Rotate • Record"
     },
     "badges": {
@@ -931,12 +931,14 @@
       "playerStats": "Player stats: games, goals, assists and positions",
       "videoPoster": "Screenshot of the app",
       "trainingLibrary": "Ready-made drills: pictures, lengths and player counts",
-      "trainingSession": "Practice timeline: warm-up, rondo, drinks break and a small-sided game, 45 minutes in total",
+      "trainingSession": "Practice timeline: a warm-up, three stations and a small-sided game, 60 minutes in total",
       "trainingDraw": "Drawing a drill on a quarter pitch: players, cones, a small goal and a pass with its length in metres",
-      "trainingRun": "Practice running: drill 1 of 3, the time left and the next drill",
+      "trainingRun": "Practice running: drill 1 of 5, the timer, the Pause button and the active time",
       "trainingShare": "Share the practice: a PDF file or images for phones",
       "trainingCalendar": "Calendar: practice slots, a match and past practices in one month view",
-      "trainingAttendance": "Attendance: 12 of 14 here, the absent players marked"
+      "trainingAttendance": "Attendance: 12 of 14 here, the absent players marked",
+      "trainingStations": "Stations running: round 1 of 3, the timer and three stations",
+      "trainingActiveTime": "Practice over: the share of active time, running and breaks"
     },
     "video": {
       "heroTitle": "MatchOps: from game plan to match report",
@@ -953,7 +955,7 @@
         "build": {
           "eyebrow": "Before practice",
           "title": "Put a practice together fast",
-          "desc": "Pick a theme for the practice and get suggestions for suitable drills. Arrange the drills on a timeline and adjust the whole. The app keeps the practice clock and shows when it's time for the next drill."
+          "desc": "Pick a theme for the practice and get suggestions for suitable drills. Arrange the drills on a timeline and adjust the whole. On the pitch, the timer shows when the next drill starts."
         },
         "draw": {
           "eyebrow": "Your own drills",
@@ -965,6 +967,16 @@
           "eyebrow": "On the pitch",
           "title": "Take the practice to the pitch",
           "desc": "During practice, your phone shows one drill at a time and how much time is left. When the time runs out, the next drill comes up by itself. The app also works offline, so you can leave the paper notes at home."
+        },
+        "stations": {
+          "eyebrow": "In groups",
+          "title": "Stations for groups",
+          "desc": "Long-press a drill and turn the selected drills into stations. The groups rotate through the stations, and each station can have its own coach. On the pitch the timer tells you when the groups change stations, and the next round starts when you press Start round."
+        },
+        "activeTime": {
+          "eyebrow": "After practice",
+          "title": "Active time",
+          "desc": "Press Pause when the practice stops and Continue when it goes on. At the end you see how much of the practice was active. It's an estimate from the breaks you record. Players' movement is not measured. You can also measure active time without a plan."
         }
       },
       "cards": {
@@ -1125,7 +1137,7 @@
         },
         {
           "q": "Can I plan practices with MatchOps?",
-          "a": "Yes. In the Training tab you build a practice from 45 ready-made drills or drills you design yourself. You share the practice with the other coaches as images or a PDF. On the pitch your phone shows one drill at a time and the time left."
+          "a": "Yes. In the Training tab you build a practice from 45 ready-made drills or drills you design yourself. You share the practice with the other coaches as images or a PDF. On the pitch your phone shows one drill at a time and the time left. You can also turn drills into stations the groups rotate through."
         },
         {
           "q": "Do I need an account?",
@@ -1220,6 +1232,12 @@
         "attendance": {
           "title": "Attendance, if you want",
           "line": "Mark on the spot who is at practice."
+        },
+        "stations": {
+          "line": "Turn drills into stations. The timer tells you when the groups change stations."
+        },
+        "activeTime": {
+          "line": "Press Pause when the practice stops. At the end you see how much of it was active."
         }
       },
       "matchDay": {
