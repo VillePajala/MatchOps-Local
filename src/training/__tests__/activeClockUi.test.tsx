@@ -61,28 +61,29 @@ afterEach(() => {
 });
 
 describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
-  /** @critical setup → waiting → running → paused → Lopeta asks → summary; the wait and every Tauko count (Q3). */
+  /** @critical setup → running at once (r38 D6: one press, no waiting phase) → paused → Lopeta asks → summary; every Tauko counts (Q3). */
   it('measures from the setup to the summary', async () => {
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
     expect(screen.getByTestId('active-clock-setup')).toBeInTheDocument();
     // No age group: the 80 % target with the Palloliitto line.
     expect(screen.getByTestId('active-palloliitto')).toBeInTheDocument();
     fireEvent.click(screen.getAllByTestId('active-length')[0]);
+    expect(screen.getByTestId('active-clock-start')).toHaveTextContent('Start the practice');
     fireEvent.click(screen.getByTestId('active-clock-start'));
 
-    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'waiting');
+    // r38 D6: one press - measuring starts at once, there is no second "start".
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
     // T39 (owner 2026-12-20): the run views' measurement button - one 56 px line, the hint only in its name.
     const toggle = () => screen.getByTestId('active-clock-toggle');
-    expect(toggle()).toHaveAttribute('data-action', 'begin');
-    expect(toggle().className).toContain('h-[56px]');
-    expect(within(toggle()).getByTestId('measure-button-label')).toHaveTextContent('Start the practice');
-    expect(toggle()).toHaveAccessibleName('Start the practice: Press when the first real drill starts');
-    expect(toggle()).not.toHaveTextContent('Press when');
-    minutes(5);
-    fireEvent.click(screen.getByTestId('active-clock-toggle'));
-    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
     expect(toggle()).toHaveAttribute('data-action', 'pause');
+    expect(toggle().className).toContain('h-[56px]');
     expect(toggle()).toHaveAccessibleName('Pause: Press when the practice stops');
+    expect(toggle()).not.toHaveTextContent('Press when');
+    minutes(1);
+    fireEvent.click(toggle());
+    minutes(5);
+    fireEvent.click(toggle());
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
     // An even 16 px between the status line, the button and the Lopeta row.
     expect(screen.getByTestId('active-clock-controls').className).toContain('gap-4');
     minutes(30);
@@ -99,7 +100,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
 
     expect(screen.getByTestId('active-clock-summary')).toBeInTheDocument();
-    // 50 min measured; 5 waiting + 5 paused: 80 %.
+    // 51 min measured; 5 + 5 paused: 80 %.
     expect(screen.getByTestId('active-summary-pct')).toHaveTextContent('80');
     expect(mockSave).toHaveBeenCalledTimes(1);
     const saved = mockSave.mock.calls[0][0];
@@ -109,22 +110,22 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     expect(window.localStorage.getItem('matchops.training.activeTime.clock')).toBeNull();
   });
 
-  /** r36 T32: ONE reminder - the clock's wait and its pauses buzz once at 3 min (was 2), the same short buzz. */
+  /** r36 T32: ONE reminder - the clock's pauses buzz once at 3 min (was 2), the same short buzz. */
   it('reminds at 3 min, not 2, with the orange status line', () => {
     const vibrate = jest.fn().mockReturnValue(true);
     Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true, writable: true });
     try {
       render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
       fireEvent.click(screen.getByTestId('active-clock-start'));
-      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'wait');
+      minutes(1);
+      fireEvent.click(screen.getByTestId('active-clock-toggle'));
+      expect(screen.getByTestId('measure-line')).toHaveAttribute('data-state', 'coach');
       minutes(2);
       expect(vibrate).not.toHaveBeenCalled();
-      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Waiting to start 2:00');
       minutes(1);
       expect(vibrate).toHaveBeenCalledTimes(1);
       expect(vibrate).toHaveBeenLastCalledWith([200]);
       expect(screen.getByTestId('measure-line')).toHaveAttribute('data-overdue', 'true');
-      expect(screen.getByTestId('measure-line-text')).toHaveTextContent('Waiting to start 3:00');
       fireEvent.click(screen.getByTestId('active-clock-toggle'));
       minutes(5);
       fireEvent.click(screen.getByTestId('active-clock-toggle'));
@@ -138,17 +139,31 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
   });
 
   /** Verifier (r36): the Treenit row says when the clock's pause is overdue, in the overdue look. */
-  it('the Treenit clock row: waiting, then the same words in amber past 3 min', () => {
+  it('the Treenit clock row: paused, then the same words in amber past 3 min', () => {
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
     fireEvent.click(screen.getByTestId('active-clock-start'));
+    minutes(1);
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
     render(<ActiveClockRow t={mockT} onOpen={jest.fn()} />);
     minutes(2);
     const state = () => screen.getByTestId('active-clock-row-state');
-    expect(state()).toHaveTextContent('Measuring · waiting to start 2:00');
+    expect(state()).toHaveTextContent('Measuring paused · 2:00');
     expect(state().className).not.toContain('text-action');
     minutes(1);
-    expect(state()).toHaveTextContent('Measuring · waiting to start 3:00');
+    expect(state()).toHaveTextContent('Measuring paused · 3:00');
     expect(state().className).toContain('text-action');
+  });
+
+  /** r38 D6: a clock started in the old two-step flow (persisted waiting phase) still begins with one press. */
+  it('a clock persisted in the old waiting phase begins measuring on its first press', () => {
+    const at = Date.now();
+    window.localStorage.setItem('matchops.training.activeTime.clock', JSON.stringify(startActiveTime(at, { source: 'clock', plannedMinutes: 45 }, true)));
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'waiting');
+    expect(screen.getByTestId('active-clock-toggle')).toHaveAttribute('data-action', 'begin');
+    expect(within(screen.getByTestId('active-clock-toggle')).getByTestId('measure-button-label')).toHaveTextContent('Start the practice');
+    fireEvent.click(screen.getByTestId('active-clock-toggle'));
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
   });
 
   /** r36 T32: ONE "Värinä" switch; the clock's old key folds in, and off wins. */
@@ -170,7 +185,6 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
   it('a failed save keeps the measurement and says so', async () => {
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
     fireEvent.click(screen.getByTestId('active-clock-start'));
-    fireEvent.click(screen.getByTestId('active-clock-toggle'));
     minutes(10);
     mockStore.fail = true;
     fireEvent.click(screen.getByTestId('active-clock-stop'));
@@ -183,7 +197,6 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
   it('the measurement can be attached to a practice; the same day is chosen first', async () => {
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
     fireEvent.click(screen.getByTestId('active-clock-start'));
-    fireEvent.click(screen.getByTestId('active-clock-toggle'));
     minutes(20);
     fireEvent.click(screen.getByTestId('active-clock-stop'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
@@ -199,7 +212,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     fireEvent.click(screen.getByTestId('active-clock-start'));
     unmount();
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
-    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'waiting');
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
   });
 });
 
@@ -324,7 +337,6 @@ describe('ActiveClock: attaching to a practice that has a measurement (T23)', ()
     mockStore.records = [saved('old', 'ts_today', new Date(2026, 11, 18, 12, 0).getTime())];
     render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
     fireEvent.click(screen.getByTestId('active-clock-start'));
-    fireEvent.click(screen.getByTestId('active-clock-toggle'));
     minutes(20);
     fireEvent.click(screen.getByTestId('active-clock-stop'));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));

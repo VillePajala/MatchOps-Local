@@ -169,7 +169,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
                       >
                         <HiArrowUturnLeft className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                         <span className="min-w-0">
-                          <span className="block">{t('training.past.reopen', 'Mark as not held')}</span>
+                          <span className="block">{t('training.past.reopen', 'Back to planned')}</span>
                           <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
                         </span>
                       </button>
@@ -297,16 +297,16 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
       {onReopen && (
         <ConfirmationModal
           isOpen={reopenAsk}
-          title={t('training.past.reopenTitle', 'Mark the practice as not held?')}
+          title={t('training.past.reopenTitle', 'Back to planned?')}
           message={
             // Owner Q4 (r35): marking it not held detaches its measurement (it stays in the earlier measurements).
             activeRecord
-              ? t('training.past.reopenBodyMeasured', 'It shows as planned again. Its note stays. The measurement ({{pct}} %) is detached from the practice session, but it stays in earlier measurements.', {
+              ? t('training.past.reopenBodyMeasured', 'The practice session shows as planned again. Its note stays. The measurement ({{pct}} %) is detached from the practice session, but it stays in earlier measurements.', {
                   pct: measurementPct(activeRecord),
                 })
-              : t('training.past.reopenBody', 'It shows as planned again. Its note stays.')
+              : t('training.past.reopenBody', 'The practice session shows as planned again. Its note stays.')
           }
-          confirmLabel={t('training.past.reopenConfirm', 'Mark')}
+          confirmLabel={t('training.past.reopenConfirm', 'Restore')}
           cancelLabel={t('common.cancel', 'Cancel')}
           onConfirm={() => {
             setReopenAsk(false);

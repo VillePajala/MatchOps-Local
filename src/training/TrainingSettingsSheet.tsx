@@ -212,7 +212,7 @@ export default function TrainingSettingsSheet({ onClose, initialSection }: { onC
                       addLevel();
                     }
                   }}
-                  placeholder={t('training.levels.placeholder', 'e.g. Kilpa')}
+                  placeholder={t('training.levels.placeholder', 'e.g. Advanced')}
                   aria-label={t('training.levels.new', 'New level')}
                   className={`${inlineFieldStyle} min-w-0 flex-1`}
                   data-testid="settings-level-new"

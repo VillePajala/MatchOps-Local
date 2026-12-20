@@ -58,7 +58,19 @@ export const HOLD_MS = 220;
 export const HOLD_SLOP_PX = 8;
 
 const EDGE_PX = 56;
-const EDGE_SPEED = 14;
+/**
+ * r38 A27: the edge scroll ramps up. The speed grows with how deep the finger is in the edge zone and
+ * with how long it has been there, capped per frame - a finger resting on the bottom bar carried a
+ * row six places in half a second at the old flat 14 px a frame.
+ */
+const EDGE_SPEED_MAX = 7;
+const EDGE_RAMP_MS = 600;
+export function edgeScrollStep(distanceIntoZone: number, msInZone: number): number {
+  if (distanceIntoZone <= 0) return 0;
+  const depth = Math.min(1, distanceIntoZone / EDGE_PX);
+  const time = Math.min(1, msInZone / EDGE_RAMP_MS);
+  return Math.max(1, Math.round(EDGE_SPEED_MAX * depth * depth * time));
+}
 
 /** The nearest scrolling ancestor (the modal's body), or null for the page. */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
@@ -81,6 +93,8 @@ interface Drag {
   scroller: HTMLElement | null;
   startScroll: number;
   raf: number | null;
+  /** When the finger entered the edge zone (the ramp's start), or null outside it. */
+  edgeSince: number | null;
 }
 
 /** Styles of the row being dragged (it floats over the others). */
@@ -190,8 +204,17 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
         d.raf = null;
         if (drag.current !== d) return;
         const box = d.scroller ? d.scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-        const dy = d.lastY < box.top + EDGE_PX ? -EDGE_SPEED : d.lastY > box.bottom - EDGE_PX ? EDGE_SPEED : 0;
-        if (dy === 0) return;
+        const intoTop = box.top + EDGE_PX - d.lastY;
+        const intoBottom = d.lastY - (box.bottom - EDGE_PX);
+        const into = Math.max(intoTop, intoBottom);
+        if (into <= 0) {
+          d.edgeSince = null;
+          return;
+        }
+        const now = performance.now();
+        if (d.edgeSince === null) d.edgeSince = now;
+        const speed = edgeScrollStep(into, now - d.edgeSince);
+        const dy = intoTop > 0 ? -speed : speed;
         if (d.scroller) d.scroller.scrollTop += dy;
         else window.scrollBy(0, dy);
         layout(d);
@@ -234,6 +257,7 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
         scroller,
         startScroll: scroller ? scroller.scrollTop : window.scrollY,
         raf: null,
+        edgeSince: null,
       };
       items.forEach((item, i) => {
         if (i === index) Object.assign(item.style, LIFTED);

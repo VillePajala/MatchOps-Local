@@ -408,14 +408,13 @@ export default function ThemePracticeSheet({
               })}
             </div>
           </div>
-          <p className={`${subtextStyle} text-[13px]!`}>{t('training.suggest.countHint', 'Ticks that many from the top of the list and splits the time evenly.')}</p>
         </div>
       )}
 
       {/* The tick list */}
       {!theme.trim() ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-hint">
-          {t('training.suggest.pickTheme', 'Choose a theme to see the drills that suit it, your own and the basic drills.')}
+          {t('training.suggest.pickTheme', 'Choose a theme to see the drills that suit it, your own and the starter drills.')}
         </p>
       ) : shown.length === 0 ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-empty">

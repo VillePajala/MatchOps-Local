@@ -352,8 +352,10 @@ export function ActiveTimeCard({
         </span>
       </div>
       <div className="flex items-end gap-3">
-        <span className={`font-display text-[52px] font-extrabold leading-none tabular-nums ${pctColor(stats.pct, target)}`} data-testid="active-card-pct">
-          {pct} %
+        {/* r38 A19: never wraps ("%" dropped to its own line at 360 px); the sign a size smaller. */}
+        <span className={`flex-shrink-0 whitespace-nowrap font-display text-[52px] font-extrabold leading-none tabular-nums ${pctColor(stats.pct, target)}`} data-testid="active-card-pct">
+          {pct}
+          <span className="text-[34px]">{'\u00a0%'}</span>
         </span>
         <span className="min-w-0 pb-1.5 text-[14px] font-medium leading-snug text-ink-2">
           {t('training.activeTime.ofTime', 'of the time drills running')}

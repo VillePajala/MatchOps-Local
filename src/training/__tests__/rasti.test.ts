@@ -1,3 +1,4 @@
+import { edgeScrollStep } from '../useDragReorder';
 import {
   endedSets,
   enteredBlocks,
@@ -372,12 +373,13 @@ describe('choosing the rastit (rules 3-6)', () => {
     expect(isRastiEligible(act('d', 10, { title: undefined, drillId: 'd1' }))).toBe(true);
   });
 
-  it('non-adjacent picks with a break and a set between them move to the topmost pick, with its minutes', () => {
+  it('non-adjacent picks with a break and a set between them move to the topmost pick, at their average minutes', () => {
     // a(8) br [s1: x, y] c(12) -> pick a and c.
     const bs = tidyRastit([act('a', 8), brk('br'), act('x', 6, { rasti: { section: 's1', groups: 2 } }), act('y', 6, { rasti: { section: 's1', groups: 2 } }), act('c', 12)]);
     const out = markSelection(bs, ['c', 'a'], 'new');
     expect(out.map((b) => b.id)).toEqual(['a', 'c', 'br', 'x', 'y']);
-    expect(out.slice(0, 2).map((b) => b.minutes)).toEqual([8, 8]);
+    // r38 A16: (8 + 12) / 2 = 10 - the set lasts as long as the drills it replaced.
+    expect(out.slice(0, 2).map((b) => b.minutes)).toEqual([10, 10]);
     expect(rastiSections(out).map((s) => [s.id, s.first, s.last, s.groups])).toEqual([
       ['new', 0, 1, 2],
       ['s1', 3, 4, 2],
@@ -393,7 +395,7 @@ describe('choosing the rastit (rules 3-6)', () => {
       ['s1', 2],
       ['new', 2],
     ]);
-    expect(split.slice(2).map((b) => b.minutes)).toEqual([6, 6]);
+    expect(split.slice(2).map((b) => b.minutes)).toEqual([8, 8]); // (6 + 9) / 2 = 7.5 -> 8
     // Merge: tick the three and the new drill -> one set of four.
     const merged = markSelection(three, ['x', 'y', 'z', 'n'], 'big');
     expect(rastiSections(merged)).toEqual([{ id: 'big', first: 0, last: 3, groups: 4 }]);
@@ -411,8 +413,9 @@ describe('choosing the rastit (rules 3-6)', () => {
     expect(markSelection(bs, ['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toBe(bs);
   });
 
-  it('the 1-minute floor: a 0-minute topmost pick gives every rasti 1 min; the set stepper never goes under 1', () => {
-    const out = markSelection([act('a', 0), act('b', 10)], ['a', 'b'], 's');
+  it('the 1-minute floor: 0-minute picks give every rasti 1 min; the set stepper never goes under 1', () => {
+    expect(markSelection([act('a', 0), act('b', 10)], ['a', 'b'], 's').map((b) => b.minutes)).toEqual([5, 5]);
+    const out = markSelection([act('a', 0), act('b', 0)], ['a', 'b'], 's');
     expect(out.map((b) => b.minutes)).toEqual([1, 1]);
     expect(withSetMinutes(out, 's', 0).map((b) => b.minutes)).toEqual([1, 1]);
     expect(withRastiMinutes(out, 1, 7).map((b) => b.minutes)).toEqual([7, 7]);
@@ -633,5 +636,16 @@ describe('r36: one measurement model across the run views', () => {
     live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
     expect(parseLiveActiveTime(JSON.parse(JSON.stringify(live)))?.heldCoach).toBe(true);
     expect(parseLiveActiveTime({ ...JSON.parse(JSON.stringify(resumeActive(live, min(19)))), heldCoach: true })?.heldCoach).toBeUndefined();
+  });
+});
+
+/** r38 A27: the edge scroll ramps with the depth into the edge zone and the time spent there, capped. */
+describe('edgeScrollStep', () => {
+  it('is 0 outside the zone, small at first, at most 7 px a frame', () => {
+    expect(edgeScrollStep(0, 1000)).toBe(0);
+    expect(edgeScrollStep(10, 0)).toBe(1);
+    expect(edgeScrollStep(56, 100)).toBeLessThan(edgeScrollStep(56, 600));
+    expect(edgeScrollStep(20, 600)).toBeLessThan(edgeScrollStep(56, 600));
+    expect(edgeScrollStep(500, 5000)).toBe(7);
   });
 });

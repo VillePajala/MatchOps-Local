@@ -2005,7 +2005,17 @@ export default function Home() {
     if (!userId && mode === 'cloud') return;
     let cancelled = false;
     void (async () => {
-      const games = await getSavedGames(userId);
+      // The read sits inside the try too: at start-up the store for the first
+      // user scope can close under it (userId settling), and an uncaught
+      // NotInitializedError here was an unhandled rejection on every boot with
+      // data. The effect runs again for the settled scope.
+      let games: SavedGamesCollection;
+      try {
+        games = await getSavedGames(userId);
+      } catch (err) {
+        if (!cancelled) logger.warn('Could not read games for the venue address tidy-up', { error: err });
+        return;
+      }
       if (!cancelled) await healVenueAddressesOnce(games);
     })();
     return () => { cancelled = true; };

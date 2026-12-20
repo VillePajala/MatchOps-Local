@@ -109,8 +109,7 @@ const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('.
   () => import('./PracticePhotoSheet').then((m) => ({ default: m.PracticePhotoFromLibrary })),
   { warm: false },
 );
-const loadPracticeCard = () => import('./PracticeCard');
-const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
+const PracticeCard = lazyModal(() => import('./PracticeCard'), { warm: false });
 /** The stand-alone Aktiivinen aika clock (owner Q4): loaded when opened. */
 const ActiveClock = lazyModal(() => import('./ActiveClock'), { warm: false });
 
@@ -193,10 +192,19 @@ export default function TrainingHomePanel({
 
   // The Practice Card is opened on the field, often with no connection: fetch
   // its code now (the service worker keeps it), only for accounts that see this tab.
+  // r38 A22: the views opened from here (Harjoitteet, the card, Muokkaa, Jaa) are fetched once the tab
+  // is idle, so their first open renders at once instead of a blank moment.
   useEffect(() => {
-    loadPracticeCard().catch(() => {
-      // Offline now: lazyModal retries when the card is opened.
+    void PracticeCard.preload();
+    const idle = (cb: () => void) =>
+      typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 2000 }) : window.setTimeout(cb, 300);
+    const cancel = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+    const id = idle(() => {
+      void DrillLibrary.preload();
+      void SessionEditor.preload();
+      void import('./PracticeCard').then((m) => m.preloadPracticeCardViews());
     });
+    return () => cancel(id);
   }, []);
 
   const today = localDate();
@@ -274,11 +282,15 @@ export default function TrainingHomePanel({
             id={`training-segment-${id}`}
             aria-selected={segment === id}
             aria-controls={`training-panel-${id}`}
+            // r38 A4: with large text the two labels touched or ran into each other; the font stops
+            // growing at 3.9 % of the screen width (14 px at 360 px), the padding stays 6 px, and a
+            // label still too long ends in "…".
             className={`${tab(segment === id)} min-h-11`}
+            style={{ fontSize: 'min(0.875rem, 3.9vw)', paddingInline: 6 }}
             onClick={() => chooseSegment(id)}
             data-testid={`training-segment-${id}`}
           >
-            {id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}
+            <span className="block truncate">{id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}</span>
           </button>
         ))}
       </div>
@@ -753,7 +765,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
     {
       n: 2,
       title: t('training.intro.step2', 'Get the drills'),
-      body: t('training.intro.step2Body', 'Suggested from {{count}} ready-made starter drills', { count: STARTER_DRILL_COUNT }),
+      body: t('training.intro.step2Body', 'Suggested from {{count}} starter drills', { count: STARTER_DRILL_COUNT }),
     },
     { n: 3, title: t('training.intro.step3', 'Open it on the pitch'), body: t('training.intro.step3Body', 'A timer and the next drill on the practice card') },
   ];
@@ -771,7 +783,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
       <div className="pr-10">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
         <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
-          {t('training.intro.title', 'Build a practice session in minutes')}
+          {t('training.intro.title', 'A practice session ready in minutes')}
         </h2>
       </div>
       <ol className="relative flex flex-col gap-3.5" data-testid="training-intro-steps">
