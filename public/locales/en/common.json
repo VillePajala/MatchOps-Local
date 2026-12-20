@@ -5944,7 +5944,7 @@
       "end": "End the selection",
       "delete": "Remove",
       "toStations": "Make stations",
-      "reasonNone": "Tap the drills you want to select.",
+      "reasonNone": "Press the drills you want to select.",
       "reasonBreak": "A break can't be a station.",
       "reasonEmpty": "An empty row can't be a station.",
       "reasonMin": "Stations need at least 2.",

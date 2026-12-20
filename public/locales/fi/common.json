@@ -5944,7 +5944,7 @@
       "end": "Lopeta valinta",
       "delete": "Poista",
       "toStations": "Rasteiksi",
-      "reasonNone": "Napauta harjoitteita, jotka haluat valita.",
+      "reasonNone": "Paina harjoitteita, jotka haluat valita.",
       "reasonBreak": "Taukoa ei voi tehdä rastiksi.",
       "reasonEmpty": "Tyhjää riviä ei voi tehdä rastiksi.",
       "reasonMin": "Rasteiksi tarvitaan vähintään 2.",
