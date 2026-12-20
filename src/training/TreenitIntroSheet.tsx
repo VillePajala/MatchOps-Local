@@ -67,9 +67,9 @@ export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => v
     return false;
   });
   const points = [
-    { title: t('treenitIntro.point1Title', 'Ready-made drills'), body: t('treenitIntro.point1Body', 'Pick from 45 drills, copy and edit.') },
+    { title: t('treenitIntro.point1Title', 'Starter drills'), body: t('treenitIntro.point1Body', 'Pick from 45 drills, copy and edit.') },
     { title: t('treenitIntro.point2Title', 'Your own drills'), body: t('treenitIntro.point2Body', 'Draw players, equipment and passes step by step.') },
-    { title: t('treenitIntro.point3Title', 'Practice on the pitch'), body: t('treenitIntro.point3Body', 'Run the practice one drill at a time with the clock.') },
+    { title: t('treenitIntro.point3Title', 'Practice on the pitch'), body: t('treenitIntro.point3Body', 'Run the practice one drill at a time.') },
   ];
   return (
     <BodyLayer>

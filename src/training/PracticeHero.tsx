@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
 import DrillPicture from './DrillPicture';
-import { daysAway, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
+import { daysAway, drillCount, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
 import { RUN_CHANGED_EVENT, findLiveRun, type LiveRun } from './practiceRun';
 import type { TrainingSession } from './types';
@@ -126,7 +126,8 @@ function Tile({ t, tile, bare = false }: { t: TFunction; tile: SessionTile; bare
         </span>
       ) : (
         <>
-          <DrillPicture diagram={tile.diagram} label={tile.title} kind={tile.phase} className="h-[54px] w-[72px]" phaseBadge={false} />
+          {/* r38 A15: the library cards' contain framing (the whole drawing, even inset), never cropped at the tile edge. */}
+          <DrillPicture diagram={tile.diagram} shape="frame" aspect={72 / 54} fallbackWidth={72} label={tile.title} kind={tile.phase} className="h-[54px] w-[72px]" phaseBadge={false} />
           {tile.title && <span className="sr-only">{tile.title}</span>}
         </>
       )}
@@ -239,12 +240,13 @@ export default function PracticeHero({
 
   return (
     <section className="s1-hero p-5 text-ink" data-testid={testId} data-kind={item.kind} aria-labelledby={`${testId}-title`}>
-      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA"). */}
-      <div className="flex min-h-7 items-center justify-between gap-2">
+      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA").
+          r38 A13: with a large system text the badge moves under the label rather than cut it to "SEURAAVA…". */}
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-[3px] text-[11px] font-bold uppercase tracking-[0.1em] text-ink-2 min-[400px]:text-xs min-[400px]:tracking-[0.16em]">
           <i className="s1-live-dot flex-shrink-0" aria-hidden="true" />
-          <span id={`${testId}-title`} className="truncate" data-testid="practice-hero-label">
-            {t('training.hub.nextPractice', 'Next practice session')}
+          <span id={`${testId}-title`} className="min-w-0 truncate" data-testid="practice-hero-label">
+            {t('training.hub.nextPractice', 'Next practice')}
           </span>
         </span>
         <span
@@ -279,9 +281,13 @@ export default function PracticeHero({
             className={`min-w-0 break-words font-display text-[32px] font-bold leading-[1.1] tracking-[0.005em] ${theme ? 'text-ink' : 'text-ink-2'}`}
             data-testid="practice-hero-theme"
           >
+            {/* r38 A14: no theme is not an error - the drill count (or "no drills yet") instead of "Ei teemaa". */}
             {item.kind === 'slot'
               ? t('training.hub.notPlanned', 'Not planned yet')
-              : theme || t('training.sessions.noTheme', 'No theme')}
+              : theme ||
+                (drillCount(session.blocks) > 0
+                  ? t('training.sessions.drillCount', '{{count}} drills', { count: drillCount(session.blocks) })
+                  : t('training.sessions.noDrillsYet', 'No drills yet'))}
           </span>
           {sub && (
             <span className="text-[15px] font-medium text-ink-3" data-testid="practice-hero-sub">

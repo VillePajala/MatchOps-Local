@@ -238,6 +238,8 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     expect(ticks()).toEqual([true, true, true, false]);
     expect(screen.getByTestId('theme-practice-count-3')).toHaveAttribute('aria-pressed', 'true');
     expect(total()).toBe('3 drills · 75 / 75 min');
+    // r38 A8 (owner): no hint under the chips (it sat behind the bottom bar, which already shows the count).
+    expect(screen.queryByTestId('theme-practice-count-hint')).toBeNull();
     expect(within(rowOf('pass2')).getByTestId('theme-practice-meta')).toHaveTextContent(/^25 min/);
 
     // A fourth ticked at its own 12 min, then split evenly: 75 over 4 in fives, the leftover to the longest.

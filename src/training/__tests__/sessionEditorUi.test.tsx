@@ -217,14 +217,16 @@ describe('SessionEditor: the harjoitteet', () => {
     // No team choice: a practice is for the whole age group (#2).
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
 
-    // A library drill: "Add a drill" (on the warm-up shelf for the first one, #18), all shelves, one tap on the drill.
+    // A library drill: "Add a drill" (r38 A23: on "All", also for the first one), one tap on the drill.
     fireEvent.click(screen.getByTestId('add-drill'));
     const picker = screen.getByTestId('drill-picker');
-    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(picker).getByTestId('drill-picker-shelf-all'));
+    expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     // Favourites first.
     expect(within(picker).getAllByTestId('drill-picker-item')[0]).toHaveTextContent('Passing square');
     fireEvent.click(within(picker).getAllByTestId('drill-picker-item')[1]);
+    // r38 B1: the picker stays open with "1 added · Done".
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('1 added · Done');
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
     expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('add-groups'));
@@ -233,6 +235,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(screen.getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['2']);
 
@@ -305,6 +308,15 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.pointerUp(handle(0), { pointerId: 7, clientY: 900 });
       expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
       expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+      // r38 A27: a drag says what moved, with Kumoa (it puts the order back).
+      expect(mockShowToast).toHaveBeenLastCalledWith('Moved: Alpha', 'info', expect.objectContaining({ durationMs: 6000 }));
+      act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      layRows();
+      fireEvent.pointerDown(handle(0), { button: 0, pointerType: 'mouse', pointerId: 8, clientY: 50 });
+      fireEvent.pointerMove(handle(0), { pointerId: 8, clientY: 900 });
+      fireEvent.pointerUp(handle(0), { pointerId: 8, clientY: 900 });
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
       await act(async () => {
         fireEvent.click(screen.getByTestId('session-save'));
       });
@@ -792,10 +804,12 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.click(screen.getAllByTestId('rasti-pick')[3], { detail: 1 });
       fireEvent.click(mark());
       expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations');
-      expect(screen.getByTestId('rasti-minutes')).toHaveValue('8');
+      // r38 A16: the set lasts as long as the drills it replaced (8 + 15 = 23 -> 2 × 12); the toast says so.
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('12');
+      expect(screen.getByTestId('rasti-rounds-prefix')).toHaveTextContent('2 ×');
       expect(names()).toEqual(['A', 'C', 'B', 'Tauko']);
       expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
-      expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked.', 'info', expect.objectContaining({ durationMs: 6000 }));
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations: 2 × 12 min. Length changed by +1 min.', 'info', expect.objectContaining({ durationMs: 6000 }));
       act(() => lastToastAction().onClick());
       expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
       expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
@@ -817,7 +831,7 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.click(screen.getByTestId('session-select'));
       for (const i of [1, 2, 3]) fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
       fireEvent.click(mark());
-      expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked. The earlier stations were taken apart.', 'info', expect.anything());
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations: 3 × 8 min. The earlier stations were taken apart.', 'info', expect.anything());
       act(() => lastToastAction().onClick());
       expect(screen.getAllByTestId('rasti-section')).toHaveLength(1);
       expect(screen.getAllByTestId('session-block')).toHaveLength(5);
@@ -885,9 +899,10 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(within(head).getByTestId('rasti-section-times')).toHaveTextContent('17:30–17:46');
       expect(head).not.toHaveTextContent('groups rotate');
       expect(screen.getAllByTestId('block-minutes')).toHaveLength(1); // only G's
+      // r38 D8: one press is one minute per round.
       fireEvent.click(screen.getByTestId('rasti-minutes-more'));
-      expect(screen.getByTestId('rasti-minutes')).toHaveValue('13');
-      for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('9');
+      for (let i = 0; i < 8; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
       expect(screen.getByTestId('rasti-minutes')).toHaveValue('1');
       expect(screen.getByTestId('rasti-minutes-less')).toBeDisabled();
 
@@ -1000,26 +1015,33 @@ describe('SessionEditor: the harjoitteet', () => {
 describe('SessionEditor: the warm-up and starter drills', () => {
   /**
    * #18: no "Warm-up" button (it copied the match warm-up plan as text only);
-   * the first harjoite of an empty practice opens the picker on the warm-up shelf.
+   * (r38 A23: the picker no longer opens on the warm-up shelf; a first-time coach took it for all drills.)
    * @critical
    */
-  it('an empty practice opens the picker on the warm-up shelf; later ones on all shelves', () => {
+  it('the picker opens on all shelves, also for an empty practice (r38 A23); it stays open to add several (r38 B1)', () => {
     renderEditor(blank());
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('add-drill'));
-    let picker = screen.getByTestId('drill-picker');
-    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
-    // Only warm-up / ball routines are listed (the own drills are on other shelves).
-    expect(within(picker).queryAllByTestId('drill-picker-item')).toHaveLength(0);
-    const starters = within(picker).getAllByTestId('drill-picker-starter');
-    expect(starters.length).toBeGreaterThan(0);
-    fireEvent.click(starters[0]);
-    expect(blockTypes()).toEqual(['activity']);
-
-    fireEvent.click(screen.getByTestId('add-drill'));
-    picker = screen.getByTestId('drill-picker');
+    const picker = screen.getByTestId('drill-picker');
     expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'false');
+    const starters = within(picker).getAllByTestId('drill-picker-starter');
+    expect(starters.length).toBeGreaterThan(1);
+    expect(screen.queryByTestId('drill-picker-done')).not.toBeInTheDocument();
+    fireEvent.click(starters[0]);
+    fireEvent.click(starters[1]);
+    expect(blockTypes()).toEqual(['activity', 'activity']);
+    expect(starters[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(within(starters[0]).getByTestId('drill-picker-added')).toHaveTextContent('Added');
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('2 added · Done');
+    // A second tap takes it out again.
+    fireEvent.click(starters[0]);
+    expect(blockTypes()).toEqual(['activity']);
+    expect(starters[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('1 added · Done');
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
+    expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
+    expect(blockTypes()).toEqual(['activity']);
   });
 
   /** A6c: a starter drill can go straight into a session (the harjoite keeps a copy). */
@@ -1367,9 +1389,9 @@ describe('TrainingHomePanel', () => {
     it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       const card = screen.getByTestId('training-intro');
-      expect(within(card).getByRole('heading', { name: 'Build a practice session in minutes' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { name: 'A practice session ready in minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
-      expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
+      expect(card).toHaveTextContent(/from \d+ starter drills/);
       fireEvent.click(within(card).getByTestId('training-intro-close'));
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
       unmount();
@@ -1882,7 +1904,7 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
-    expect(row).toHaveTextContent('Next practice session');
+    expect(row).toHaveTextContent('Next practice');
     expect(row).toHaveTextContent('Tomorrow · Syötöt');
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
@@ -2064,7 +2086,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
-    expect(row).toHaveAccessibleName('Next practice session: Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next practice: Tomorrow 18:00 · Syötöt');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiCheck, HiXMark } from 'react-icons/hi2';
 import { errorBoxStyle } from '@/styles/modalStyles';
@@ -143,11 +143,16 @@ export interface PracticeSummaryProps {
   activeRecord?: ActiveTimeRecord | null;
   /** "Muokkaa mittausta" on the measurement's card (the Practice Card opens the editor). */
   onEditActive?: () => void;
+  /**
+   * r38 A26: the note and rating typed so far, for the device back (handled by the Practice Card):
+   * back saves them with the held practice instead of dropping them silently.
+   */
+  inputRef?: React.MutableRefObject<{ note?: string; rating?: TrainingRunRating }>;
 }
 
 const RATING_DOT: Record<TrainingRunRating, string> = { rough: 'bg-loss', ok: 'bg-action', good: 'bg-win' };
 
-export default function PracticeSummary({ session, run, here, onSave, covered, activeRecord, onEditActive }: PracticeSummaryProps) {
+export default function PracticeSummary({ session, run, here, onSave, covered, activeRecord, onEditActive, inputRef }: PracticeSummaryProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
   const [note, setNote] = useState('');
@@ -156,22 +161,28 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
   const [dictating, setDictating] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const input = { ...(note.trim() ? { note: note.trim() } : {}), ...(rating ? { rating } : {}) };
+  const trimmed = note.trim();
+  useEffect(() => {
+    if (inputRef) inputRef.current = { ...(trimmed ? { note: trimmed } : {}), ...(rating ? { rating } : {}) };
+  }, [inputRef, trimmed, rating]);
   const finish = async (withInput: boolean) => {
     if (busy) return;
     setBusy(true);
-    const ok = await onSave(withInput ? { ...(note.trim() ? { note: note.trim() } : {}), ...(rating ? { rating } : {}) } : {});
+    const ok = await onSave(withInput ? input : {});
     setBusy(false);
     setFailed(!ok);
   };
 
-  // Escape = Ohita (owner 2026-12-11), like the device back on the card: the
-  // practice is saved as held, without the note or the rating. Never dropped.
-  useEscapeToClose(!covered && !busy && !dictating, () => void finish(false));
+  // Escape and ✕, like the device back on the card: the practice is saved as held (owner
+  // 2026-12-11), never dropped. r38 A26: a note or rating already given is saved with it, not lost
+  // silently; only "Tallenna ilman arviota" leaves them out on purpose.
+  useEscapeToClose(!covered && !busy && !dictating, () => void finish(true));
 
   const line = [shortDay(session.date, i18n?.language), session.theme?.trim() || null, `${clockOf(run.startedAt)}–${clockOf(run.endedAt)}`]
     .filter(Boolean)
     .join(' · ');
-  const title = t('training.summary.title', 'Practice done');
+  const title = t('training.summary.title', 'Practice over');
 
   return (
     <RunShell
@@ -187,7 +198,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
             className="flex h-14 flex-1 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-[18px] font-bold text-ink-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
             data-testid="summary-skip"
           >
-            {t('training.summary.skip', 'Skip')}
+            {t('training.summary.skip', 'Save without a rating')}
           </button>
           <button
             type="button"
@@ -204,8 +215,8 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
       <div className="relative flex flex-col gap-4 px-4 pt-4 pb-4">
         <button
           type="button"
-          // X = Ohita (owner 2026-12-11): the practice is saved as held, never dropped.
-          onClick={() => void finish(false)}
+          // X (owner 2026-12-11): the practice is saved as held, never dropped; r38 A26: with what was typed.
+          onClick={() => void finish(true)}
           disabled={busy || dictating}
           aria-label={t('common.close', 'Close')}
           className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"

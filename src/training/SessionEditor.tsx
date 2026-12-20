@@ -53,6 +53,7 @@ import {
 import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import { SelectionBar, SelectionHead, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
+import { slotText } from './PracticeSlotsSection';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
 import { AiDetails } from './AiCostInfo';
@@ -335,7 +336,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // r5: a NEW practice starts with the switch off, also on a slot day (it used to show on there,
   // so a practice planned from a slot read as if this one practice made the slot). An existing
   // practice on a slot shows on.
-  const repeat = repeatChoice ?? (!isNew && !!matchingSlot(schedule.slots, draft));
+  const draftSlot = matchingSlot(schedule.slots, draft);
+  const repeat = repeatChoice ?? (!isNew && !!draftSlot);
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
   // Every change of the order keeps the rasti sections whole (a section is adjacent rastit, tidyRastit).
@@ -410,6 +412,12 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     if (after === before) return;
     setDraft((d) => ({ ...d, blocks: after }));
     if (endedSets(before, after).length > 0) showSetEnded(before, after);
+    // r38 A27: a drag can carry a row further than meant (the list scrolls along): Kumoa puts it back.
+    else if (move.kind === 'drag')
+      showToast(t('training.session.movedRow', 'Moved: {{name}}', { name: blockName(t, before[move.from]) }), 'info', {
+        durationMs: UNDO_TOAST_MS,
+        action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => restoreIfUnchanged(before, after) },
+      });
   };
   /** The ticked rows still in the plan, in plan order (an id that left the plan never counts). */
   const pickedBlocks = draft.blocks.filter((b) => selection.picked.includes(b.id));
@@ -450,9 +458,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const dissolved = endedSets(before, after).some((id) =>
       before.some((b) => b.type === 'activity' && b.rasti?.section === id && !pickedSet.has(b.id)),
     );
-    const message = dissolved
-      ? t('training.rasti.markedEnded', 'Stations marked. The earlier stations were taken apart.')
-      : t('training.rasti.marked', 'Stations marked.');
+    // r38 A16: the toast says the set's rounds, and any minute the even split had to round away.
+    const marked = after.filter((b) => b.type === 'activity' && newId && b.rasti?.section === newId);
+    const roundMin = marked[0]?.minutes ?? 0;
+    const diff = marked.length * roundMin - pickedBlocks.reduce((sum, b) => sum + b.minutes, 0);
+    const rounds = diff === 0
+      ? t('training.rasti.markedRounds', 'Stations: {{n}} × {{min}} min.', { n: marked.length, min: roundMin })
+      : t('training.rasti.markedRoundsDiff', 'Stations: {{n}} × {{min}} min. Length changed by {{diff}} min.', {
+          n: marked.length,
+          min: roundMin,
+          diff: diff > 0 ? `+${diff}` : `\u2212${-diff}`,
+        });
+    const message = dissolved ? `${rounds} ${t('training.rasti.markedEndedTail', 'The earlier stations were taken apart.')}` : rounds;
     showToast(message, 'info', {
       durationMs: UNDO_TOAST_MS,
       action: {
@@ -570,10 +587,25 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     );
   };
 
+  // r38 B1: adding drills keeps the picker open; each one added in this visit can be taken out again.
+  const pickedBlockIds = useRef(new Map<string, string>());
   const pick = (drill: Drill) => {
     const target = picking;
+    if (target?.kind === 'block') {
+      if (draft.blocks.length >= TRAINING_LIMITS.BLOCKS_MAX) return;
+      const block = activityFromDrill(drill);
+      pickedBlockIds.current.set(drill.id, block.id);
+      addBlock(block);
+      return;
+    }
     setPicking(null);
     if (target) place(target, drill);
+  };
+  const unpick = (drill: Drill) => {
+    const id = pickedBlockIds.current.get(drill.id);
+    if (!id) return;
+    pickedBlockIds.current.delete(drill.id);
+    setBlocks((bs) => tidyRastit(bs.filter((b) => b.id !== id)));
   };
 
   /** "New drill" (#16): the drill editor in place; saving puts it in the library and here. */
@@ -1215,11 +1247,16 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                           inert={selecting || undefined}
                           data-testid="rasti-section-controls"
                         >
+                          {/* r38 A17: "3 × [5] min" says the minutes are per round; D8: one press = 1 min per round. */}
+                          <span aria-hidden="true" className="whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2" data-testid="rasti-rounds-prefix">
+                            {t('training.rasti.roundsPrefix', '{{n}} ×', { n: section.last - section.first + 1 })}
+                          </span>
                           <Stepper
                             value={b.minutes}
                             onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
                             label={t('training.rasti.perRound', 'min / round')}
                             min={1}
+                            step={1}
                             testId="rasti-minutes"
                             compact
                           />
@@ -1394,6 +1431,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           setNewPlace={setNewPlace}
           repeat={repeat}
           onToggleRepeat={() => setRepeatChoice(!repeat)}
+          onSlot={draftSlot && repeatChoice === null ? slotText(draftSlot, i18n?.language) : null}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -1418,13 +1456,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           theme={draft.theme}
           sessionId={draft.id}
           title={picking.kind !== 'part' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
-          // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
-          initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
+          // r38 A23: the picker always opens on "Kaikki" (it opened on the warm-up shelf for an empty
+          // practice, and a first-time coach took that shelf for all the drills).
           practiceAge={practiceAge}
           sport={gameType}
+          keepOpen={picking.kind === 'block'}
           onPick={pick}
+          onUnpick={unpick}
           onNew={() => startNewDrill(picking)}
-          onClose={() => setPicking(null)}
+          onClose={() => {
+            pickedBlockIds.current.clear();
+            setPicking(null);
+          }}
         />
       )}
 

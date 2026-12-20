@@ -225,7 +225,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
             <div>
               <ul className={list}>
                 <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Practice time repeats weekly" saves a practice slot.')}</li>
-                <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
+                <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
                 <li>{t('appGuide.trainingSport', 'Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.')}</li>
                 <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>

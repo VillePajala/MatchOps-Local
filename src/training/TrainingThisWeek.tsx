@@ -326,7 +326,7 @@ export function TrainingWeekStrip({
         <button
           type="button"
           onClick={tap}
-          aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next practice session')}: ${text}` : text}
+          aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next practice')}: ${text}` : text}
           className={`${SLIM_ROW} rounded-[22px]`}
           data-testid="week-training-row"
           data-state={state.kind === 'reminder' ? `reminder-${state.reminder.kind}` : state.kind}
@@ -515,7 +515,7 @@ export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string 
         >
           <HiOutlineClipboardDocumentList className="h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
           <span className="min-w-0 flex-1 py-2.5">
-            <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next practice session')}</span>
+            <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next practice')}</span>
             <span className="block truncate text-base font-semibold leading-snug text-ink">
               {[sessionWhen(t, next, today, locale), next.theme].filter(Boolean).join(' · ')}
             </span>

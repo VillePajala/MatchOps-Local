@@ -122,6 +122,8 @@ export default function RastiRun({
     }
   };
   const mine = rastit.find((s) => s.id === mineId);
+  // r38 A21: Oma rasti's coaching points show two lines each; a tap opens them whole.
+  const [minePointsOpen, setMinePointsOpen] = useState(false);
   const [bigId, setBigId] = useState<string | null>(null);
   const big = rastit.find((s) => s.id === bigId);
 
@@ -200,33 +202,31 @@ export default function RastiRun({
       ? t('training.rasti.roundWarn', 'Round {{n}} / {{total}}', { n: round, total: rounds })
       : t('training.rasti.round', 'Round {{n}} / {{total}} · to the change', { n: round, total: rounds });
 
-  const bigClock = (compact: boolean) => (
-    <div className={`flex flex-shrink-0 flex-col ${compact ? 'items-start' : 'items-center'} px-4`} data-testid="rasti-clock">
+  const bigClock = (
+    <div className="flex flex-shrink-0 flex-col items-center px-4" data-testid="rasti-clock">
       <span
-        className={`text-[13px] font-bold uppercase tracking-[0.14em] ${compact ? '' : 'text-center'} ${warn ? 'text-action' : 'text-ink-2'}`}
+        className={`text-center text-[13px] font-bold uppercase tracking-[0.14em] ${warn ? 'text-action' : 'text-ink-2'}`}
         data-testid="rasti-round"
       >
         {roundLabel}
       </span>
       <span
         className={`whitespace-nowrap font-display font-extrabold leading-[0.95] tabular-nums tracking-tight ${warn ? 'text-action' : 'text-ink'}`}
-        style={{ fontSize: compact ? 'min(76px, 20vw, 9dvh)' : RUN_CLOCK_FONT }}
+        style={{ fontSize: RUN_CLOCK_FONT }}
         data-testid="timer-remaining"
         data-warning={warn ? 'true' : undefined}
       >
         {formatSeconds(remaining)}
       </span>
-      {!compact && (
-        <span className="mt-1.5 flex items-center gap-3 text-[16px] font-medium leading-none text-ink-3">
-          {roundDots}
-          <span aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: changeAt })}>
-            <span aria-hidden="true">→ </span>
-            <span className="font-display text-[20px] font-extrabold text-ink" aria-hidden="true">
-              {changeAt}
-            </span>
+      <span className="mt-1.5 flex items-center gap-3 text-[16px] font-medium leading-none text-ink-3">
+        {roundDots}
+        <span aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: changeAt })}>
+          <span aria-hidden="true">→ </span>
+          <span className="font-display text-[20px] font-extrabold text-ink" aria-hidden="true">
+            {changeAt}
           </span>
         </span>
-      )}
+      </span>
     </div>
   );
 
@@ -262,12 +262,13 @@ export default function RastiRun({
   // Straight into another set: "Rastit 2 · 4 × 8 min" (rule 16).
   const afterSection = rastiSections(blocks).find((s) => s.first === section.last + 1) ?? null;
   const nextLine = after && (
-    <div className="mx-4 flex flex-shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
-      <span className={`whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.06em] ${isBreakBlock(after) ? 'text-sky-400' : 'text-action'}`}>
+    // r38 A18: the same readable next line as the drill view (20 px name, 13 px label).
+    <div className="mx-4 flex flex-shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2" data-testid="run-next">
+      <span className={`whitespace-nowrap text-[13px] font-bold uppercase tracking-[0.06em] ${isBreakBlock(after) ? 'text-sky-400' : 'text-action'}`}>
         {t('training.rasti.after', 'After the stations {{time}}', { time: afterAt })}
       </span>
       {/* The name keeps a readable width: it moves under the label rather than shrink to "Juomat…". */}
-      <span className="line-clamp-2 min-w-0 flex-[1_1_7rem] break-words font-bold text-ink" data-testid="run-next-text">
+      <span className="line-clamp-2 min-w-0 flex-[1_1_7rem] break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink" data-testid="run-next-text">
         {afterSection ? setTitle(t, blocks, afterSection) : runBlockName(t, after)}
       </span>
     </div>
@@ -279,7 +280,7 @@ export default function RastiRun({
       <button
         type="button"
         onClick={onStop}
-        aria-label={t('training.card.stop', 'Stop the timer')}
+        aria-label={t('training.card.stop', 'End the practice')}
         className={`${ROUND_SHAPE} border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
         data-testid="timer-stop"
       >
@@ -360,16 +361,24 @@ export default function RastiRun({
             </div>
             <div className="flex flex-shrink-0 flex-col gap-1 px-4">
               <h3 className="line-clamp-2 break-words font-display text-[24px] font-extrabold leading-[1.08] text-ink">{rastiName(mine)}</h3>
-              <ol className="flex flex-col gap-1">
-                {(pointListsOf(mine).find((l) => l.kind === 'goals')?.points ?? []).slice(0, 2).map((p, i) => (
-                  <li key={i} className="flex items-start gap-2 text-[15px] font-medium leading-[1.3] text-ink">
-                    <span aria-hidden="true" className="mt-px flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[12px] font-extrabold text-on-action">
-                      {i + 1}
-                    </span>
-                    <span className="line-clamp-1 min-w-0 flex-1">{p}</span>
-                  </li>
-                ))}
-              </ol>
+              <button
+                type="button"
+                onClick={() => setMinePointsOpen((o) => !o)}
+                aria-expanded={minePointsOpen}
+                className="rounded-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="rasti-mine-points"
+              >
+                <ol className="flex flex-col gap-1">
+                  {(pointListsOf(mine).find((l) => l.kind === 'goals')?.points ?? []).slice(0, 2).map((p, i) => (
+                    <li key={i} className="flex items-start gap-2 text-[15px] font-medium leading-[1.3] text-ink">
+                      <span aria-hidden="true" className="mt-px flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[12px] font-extrabold text-on-action">
+                        {i + 1}
+                      </span>
+                      <span className={`${minePointsOpen ? '' : 'line-clamp-2'} min-w-0 flex-1 break-words`}>{p}</span>
+                    </li>
+                  ))}
+                </ol>
+              </button>
             </div>
             <div className="flex flex-shrink-0 items-center justify-between px-4">
               <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.rasti.others', 'Other stations')}</span>
@@ -384,20 +393,12 @@ export default function RastiRun({
             </div>
             {/* T37: two boxes a row at most (the strip wraps), so each name has room to read whole. */}
             <ul className="flex flex-shrink-0 flex-wrap gap-2 px-4" data-testid="rasti-others">{rastit.map((s) => (s.id === mine.id ? null : rastiRow(s, true)))}</ul>
-            <div className="flex flex-shrink-0 items-end justify-between pr-4">
-              {bigClock(true)}
-              <span className="flex flex-col items-end gap-1 pb-1 text-[16px] text-ink-3">
-                {roundDots}
-                <span>
-                  <span aria-hidden="true">→ </span>
-                  <span className="font-display text-[20px] font-extrabold text-ink">{changeAt}</span>
-                </span>
-              </span>
-            </div>
+            {/* r38 A21: the same centred clock as every other run view (it sat on the left here). */}
+            <div className="flex flex-shrink-0 flex-col justify-center">{bigClock}</div>
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
-            <div className="flex flex-shrink-0 flex-col justify-center py-1">{bigClock(false)}</div>
+            <div className="flex flex-shrink-0 flex-col justify-center py-1">{bigClock}</div>
             <div className="flex flex-shrink-0 items-center justify-between gap-2 px-4">
               <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.rasti.all', 'All stations')}</span>
             </div>

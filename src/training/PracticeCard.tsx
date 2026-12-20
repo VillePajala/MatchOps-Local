@@ -137,6 +137,8 @@ type T = ReturnType<typeof useTranslation>['t'];
 
 /** "Jaa" (#8): loaded when the coach opens it; the file making is loaded only on a format tap. */
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
+/** r38 A22: the share sheet ahead of its first "Jaa" (called by the Treenit panel when idle). */
+export const preloadPracticeCardViews = (): Promise<void> => PracticeShareSheet.preload();
 
 /**
  * The block timer of one session, kept in localStorage (Treenit back fix: it
@@ -549,8 +551,10 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // "Treeni käynnissä". On the end summary, back = Ohita: the practice is saved
   // as held (no note, no rating), then the card closes; a failed save keeps the
   // run stored, so the summary comes back when the card opens again.
+  // r38 A26: back keeps a note or rating already typed on the summary (it was dropped silently).
+  const summaryInput = useRef<{ note?: string; rating?: TrainingRunRating }>({});
   useModalHardwareBack(true, () => {
-    if (finished) void saveHeld({});
+    if (finished) void saveHeld(summaryInput.current);
     onClose();
   });
 
@@ -693,6 +697,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           run={finished}
           here={hereSummary}
           onSave={saveHeld}
+          inputRef={summaryInput}
           covered={!active || view?.kind === 'measure'}
           activeRecord={runRecord ?? latestRunRecord}
           onEditActive={() => {
@@ -1342,11 +1347,11 @@ function GroupsPartCard({
       ) : (
         /* B / C: a column per piste (number, picture, name, B: its coach), a row per turn. */
         <table className="w-full table-fixed border-separate border-spacing-1 text-center" data-testid="card-rotation">
-          <caption className="sr-only">{t('training.card.rotationCaption', 'Which group is at each station, turn by turn')}</caption>
+          <caption className="sr-only">{t('training.card.rotationCaption', 'Which group is at each station, round by round')}</caption>
           <thead>
             <tr>
               <th scope="col" className="w-[52px] align-bottom text-left text-[13px] font-semibold text-ink-2">
-                {t('training.card.turn', 'Turn')}
+                {t('training.card.turn', 'Round')}
               </th>
               {block.drills.map((s, i) => {
                 const title = dName(i);

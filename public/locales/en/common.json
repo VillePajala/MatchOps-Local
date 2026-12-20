@@ -4008,7 +4008,7 @@
     "homeBasicTraining": "Training row: opens the training planner - practice sessions, drills and the calendar.",
     "trainingTitle": "Training",
     "trainingNew": "Sessions: \"New practice session\" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; \"Practice time repeats weekly\" saves a practice slot.",
-    "trainingDrills": "Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - \"Copy to my drills\" makes an editable copy. \"New drill\" adds your own.",
+    "trainingDrills": "Drills: your own drills with a picture of the pitch, key points and themes, and the starter drills - \"Copy to my drills\" makes an editable copy. \"New drill\" adds your own.",
     "trainingCard": "On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.",
     "trainingAttendance": "Attendance (optional, in Training settings): only present or absent is stored for a player.",
     "trainingShare": "Share: share a practice session as a PDF or images.",
@@ -5031,11 +5031,11 @@
       "placePlaceholder": "e.g. the club pitch",
       "planned": "Session length",
       "removeBlock": "Remove: {{name}}",
-      "rotation": "Rotation (min)",
+      "rotation": "Round (min)",
       "rotationLabel": "Minutes per station",
       "saveFailed": "Could not save the practice session. Try again.",
-      "schedule": "Rotation",
-      "scheduleCaption": "Which station each group is at, turn by turn",
+      "schedule": "Rounds",
+      "scheduleCaption": "Which station each group is at, round by round",
       "splitEvenly": "Split evenly",
       "stationCoaches": "Coaches at station {{label}}",
       "stationCount": "Stations",
@@ -5087,7 +5087,8 @@
       "menuDeleteHint": "Asks you first",
       "removedDrill": "Drill removed",
       "removedBreak": "Break removed",
-      "sameTime": "Another practice at the same time"
+      "sameTime": "Another practice at the same time",
+      "movedRow": "Moved: {{name}}"
     },
     "sessions": {
       "emptyBody": "Build a practice session: pick drills from your library or make new ones.",
@@ -5118,14 +5119,14 @@
       "saveFailed": "Could not save the change. Try again.",
       "noBlocks": "This practice session has no drills yet. Add them with Edit.",
       "nextRotation": "Next change {{time}}",
-      "stop": "Stop the timer",
+      "stop": "End the practice",
       "next": "Next drill",
       "finish": "Finish",
       "start": "Start",
       "now": "Now",
       "openDrill": "Open the drill: {{name}}",
-      "rotationCaption": "Which group is at each station, turn by turn",
-      "turn": "Turn",
+      "rotationCaption": "Which group is at each station, round by round",
+      "turn": "Round",
       "groupShort": "G{{n}}",
       "regroup": "Re-split from the players here",
       "done": "Done",
@@ -5165,9 +5166,9 @@
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your practice sessions",
     "starter": {
-      "title": "MatchOps starter drills",
+      "title": "Starter drills",
       "tab": "Starter drills",
-      "intro": "MatchOps' own basic drills. Read-only: copy one to your drills to change it.",
+      "intro": "MatchOps' own starter drills. Read-only: copy one to your drills to change it.",
       "ageGroup": "{{range}} yrs",
       "ageFilter": "Age group",
       "open": "Open: {{name}}",
@@ -5186,7 +5187,7 @@
       "vs": "vs {{opponent}}",
       "today": "Today",
       "tomorrow": "Tomorrow",
-      "nextTraining": "Next practice session",
+      "nextTraining": "Next practice",
       "planTraining": "Plan a practice session"
     },
     "groups": {
@@ -5200,7 +5201,7 @@
       "help": {
         "coachMoves": "Each coach goes round the stations with their own group.",
         "rotate": "Each drill is a station with its coach. The groups move on every rotation.",
-        "same": "Every coach runs these drills with their own group. Nobody moves."
+        "same": "Every coach does the same drills with their own group."
       },
       "levelLabel": "Level of {{group}}",
       "mixed": "Mixed (levels evenly)",
@@ -5224,7 +5225,7 @@
       "hint": "Optional. Only you see them: they make level groups and level variants of a drill.",
       "nameLabel": "Level {{n}}",
       "new": "New level",
-      "placeholder": "e.g. Kilpa",
+      "placeholder": "e.g. Advanced",
       "playerLevel": "Level of {{name}}",
       "players": "Players",
       "remove": "Remove level {{name}}",
@@ -5275,7 +5276,7 @@
       "usedTimes_one": "Used once",
       "usedTimes_other": "Used {{count}} times",
       "neverUsed": "Not used yet",
-      "starter": "Starter",
+      "starter": "Starter drill",
       "searchPlaceholder": "Search by name or theme…",
       "categories": "Categories",
       "own": "Mine",
@@ -5283,12 +5284,15 @@
       "ageAll": "Ages: all",
       "agePractice": "{{group}} ({{ages}})",
       "ageNone": "No drills for {{ages}} – showing all.",
-      "preview": "Show the drill: {{name}}"
+      "preview": "Show the drill: {{name}}",
+      "addedRow": "Added",
+      "addedDone_one": "{{count}} added · Done",
+      "addedDone_other": "{{count}} added · Done"
     },
     "suggest": {
       "title": "New practice session from a theme",
       "fromTheme": "Pick drills for the theme",
-      "pickTheme": "Choose a theme to see the drills that suit it, your own and the basic drills.",
+      "pickTheme": "Choose a theme to see the drills that suit it, your own and the starter drills.",
       "none": "Your library has no drills to suggest yet.",
       "matching": "Drills that suit the theme",
       "noMatches": "None of your drills suits this theme yet.",
@@ -5298,7 +5302,6 @@
       "tickedCount_other": "{{count}} drills",
       "apply": "Add to the practice session",
       "countQuestion": "How many drills?",
-      "countHint": "Ticks that many from the top of the list and splits the time evenly.",
       "chosenTheme": "Chosen theme:",
       "clearTheme": "Clear the theme",
       "ownTheme": "Or write your own theme",
@@ -5393,7 +5396,9 @@
       "periodToOnly": "until {{date}}",
       "daysOffNone": "None",
       "daysOffCount_one": "{{count}} day off",
-      "daysOffCount_other": "{{count}} days off"
+      "daysOffCount_other": "{{count}} days off",
+      "onSlot": "Weekly practice slot: {{slot}}",
+      "onSlotHint": "Change or remove it in the training settings."
     },
     "reminder": {
       "tomorrow": "Tomorrow {{day}} {{time}} – no practice session planned yet · Plan",
@@ -5506,13 +5511,13 @@
       "dictateCostShort": "Up to {{minutes}} min · {{cost}}"
     },
     "intro": {
-      "title": "Build a practice session in minutes",
+      "title": "A practice session ready in minutes",
       "dismissLabel": "Hide the introduction",
       "eyebrow": "How to start",
       "step1": "Pick a theme",
       "step1Body": "Passing, finishing, 1v1 ...",
       "step2": "Get the drills",
-      "step2Body": "Suggested from {{count}} ready-made starter drills",
+      "step2Body": "Suggested from {{count}} starter drills",
       "step3": "Open it on the pitch",
       "step3Body": "A timer and the next drill on the practice card"
     },
@@ -5645,7 +5650,7 @@
       "addShort": "More…"
     },
     "hub": {
-      "nextPractice": "Next practice session",
+      "nextPractice": "Next practice",
       "notPlanned": "Not planned yet",
       "playersWord_one": "player",
       "playersWord_other": "players",
@@ -5721,13 +5726,13 @@
       "held": "Held",
       "here": "{{here}}/{{total}} here",
       "plan": "The plan",
-      "reopen": "Mark as not held",
-      "reopenTitle": "Mark the practice as not held?",
-      "reopenBody": "It shows as planned again. Its note stays.",
-      "reopenConfirm": "Mark",
+      "reopen": "Back to planned",
+      "reopenTitle": "Back to planned?",
+      "reopenBody": "The practice session shows as planned again. Its note stays.",
+      "reopenConfirm": "Restore",
       "deleteBody": "The practice session and its note are removed.",
       "deleteBodyMeasured": "The practice session and its note are removed. Its active-time measurement stays in the measurements.",
-      "reopenBodyMeasured": "It shows as planned again. Its note stays. The measurement ({{pct}} %) is detached from the practice session, but it stays in earlier measurements."
+      "reopenBodyMeasured": "The practice session shows as planned again. Its note stays. The measurement ({{pct}} %) is detached from the practice session, but it stays in earlier measurements."
     },
     "run": {
       "addMinuteLabel": "One more minute for this drill",
@@ -5747,7 +5752,7 @@
       "addMinute": "+1 min"
     },
     "summary": {
-      "title": "Practice done",
+      "title": "Practice over",
       "minUnit": "min",
       "planned": "planned {{n}}",
       "drillsDone": "drills done",
@@ -5764,7 +5769,7 @@
         "ok": "Okay",
         "good": "Went well"
       },
-      "skip": "Skip",
+      "skip": "Save without a rating",
       "save": "Save"
     },
     "sport": {
@@ -5787,7 +5792,7 @@
       "breaks": "Breaks",
       "breaksValue": "{{pct}} % ({{min}} min)",
       "palloliitto": "Finnish FA recommendation: players active at least 80 % of the practice time (Coaching guidelines 2023)",
-      "disclaimerRun": "An estimate from the breaks you recorded and the drill changes. Players' movement is not measured.",
+      "disclaimerRun": "Based on the breaks you recorded. Players' movement is not measured.",
       "disclaimerClock": "Based on the breaks you recorded. Players' movement is not measured.",
       "rowPaused": "breaks {{time}}",
       "trendTitle": "Last {{n}} practices",
@@ -5805,12 +5810,12 @@
       "open": "Measure active time",
       "openSub": "See how much of the practice the drills are really running.",
       "openRunning": "Measuring · {{time}}",
-      "intro": "Start the clock when the practice begins. Press each time a drill starts or stops. At the end you see how much of the time the drills were running.",
+      "intro": "Press Start the practice when the first drill begins. Then press each time a drill stops or goes on. At the end you see how much of the time the drills were running.",
       "length": "Whole practice length",
       "vibrate": "Vibration",
       "history": "Earlier measurements ({{n}})",
       "historyTitle": "Earlier measurements",
-      "start": "Start the clock",
+      "start": "Start the practice",
       "span": "Practice {{from}}–{{to}}",
       "elapsed": "Elapsed",
       "waiting": "The clock is running. Press when the practice begins.",
@@ -5912,7 +5917,6 @@
       "showAll": "Show all",
       "bigTitle": "Station {{n}} · {{name}}",
       "selectMax": "6 stations at most.",
-      "marked": "Stations marked.",
       "ended": "Stations removed: only one was left.",
       "perRound": "min / round",
       "setN": "Stations {{n}}",
@@ -5929,7 +5933,6 @@
       "cueGroups": "{{n}} groups",
       "cueNewGroups": "New groups: {{n}} groups",
       "cueLine": "{{n}} stations · {{min}} min a round · groups rotate",
-      "markedEnded": "Stations marked. The earlier stations were taken apart.",
       "perRoundValue": "{{n}} min / round",
       "minShort": "min",
       "setMenu": "{{name}} {{times}}: more",
@@ -5937,7 +5940,11 @@
       "unmarkHint": "The drills stay in the practice",
       "unmarked": "Stations unmarked.",
       "startRoundShort": "Round {{n}}",
-      "mineShort": "My station"
+      "mineShort": "My station",
+      "roundsPrefix": "{{n}} ×",
+      "markedRounds": "Stations: {{n}} × {{min}} min.",
+      "markedRoundsDiff": "Stations: {{n}} × {{min}} min. Length changed by {{diff}} min.",
+      "markedEndedTail": "The earlier stations were taken apart."
     },
     "select": {
       "startLabel": "Select drills to remove or make stations",
@@ -6257,12 +6264,12 @@
     "eyebrow": "New",
     "title": "Training",
     "subline": "Practices and games in the same app.",
-    "point1Title": "Ready-made drills",
+    "point1Title": "Starter drills",
     "point1Body": "Pick from 45 drills, copy and edit.",
     "point2Title": "Your own drills",
     "point2Body": "Draw players, equipment and passes step by step.",
     "point3Title": "Practice on the pitch",
-    "point3Body": "Run the practice one drill at a time with the clock.",
+    "point3Body": "Run the practice one drill at a time.",
     "open": "Open Training",
     "later": "Later",
     "video": "Watch the video ({{length}})"
