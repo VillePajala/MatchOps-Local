@@ -182,7 +182,9 @@ export function setsChanged(before: readonly TrainingBlock[], after: readonly Tr
  *   A place inside a set that keeps 2+ rastit moves to just after that set.
  * - A pick that was in another set leaves it; that set keeps the rest if 2 or
  *   more remain, otherwise it ends.
- * - Every pick takes the topmost pick's minutes (at least 1).
+ * - Every pick takes the picks' average minutes, rounded (at least 1): the set lasts as long as
+ *   the drills it replaces (r38 A16; it was the topmost pick's minutes, which silently changed the
+ *   practice length).
  * Fewer than STATIONS_MIN or more than STATIONS_MAX eligible picks: unchanged.
  */
 export function markSelection<B extends TrainingBlock>(blocks: B[], pickedIds: readonly string[], id: string = newRastiId()): B[] {
@@ -191,7 +193,7 @@ export function markSelection<B extends TrainingBlock>(blocks: B[], pickedIds: r
   if (picked.length < TRAINING_LIMITS.STATIONS_MIN || picked.length > TRAINING_LIMITS.STATIONS_MAX) return blocks;
   const pickedSet = new Set(picked.map((b) => b.id));
   const topIndex = blocks.findIndex((b) => pickedSet.has(b.id));
-  const minutes = Math.max(1, picked[0].minutes);
+  const minutes = Math.max(1, Math.round(picked.reduce((sum, b) => sum + b.minutes, 0) / picked.length));
   const groups = Math.min(TRAINING_LIMITS.GROUPS_MAX, Math.max(TRAINING_LIMITS.GROUPS_MIN, picked.length));
   // The rest with the picks taken out; the old sets keep their remaining rows (tidied below).
   const rest = blocks.filter((b) => !pickedSet.has(b.id));

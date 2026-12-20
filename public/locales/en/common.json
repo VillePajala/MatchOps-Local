@@ -5911,7 +5911,6 @@
       "showAll": "Show all",
       "bigTitle": "Station {{n}} · {{name}}",
       "selectMax": "6 stations at most.",
-      "marked": "Stations marked.",
       "ended": "Stations removed: only one was left.",
       "perRound": "min / round",
       "setN": "Stations {{n}}",
@@ -5928,7 +5927,6 @@
       "cueGroups": "{{n}} groups",
       "cueNewGroups": "New groups: {{n}} groups",
       "cueLine": "{{n}} stations · {{min}} min a round · groups rotate",
-      "markedEnded": "Stations marked. The earlier stations were taken apart.",
       "perRoundValue": "{{n}} min / round",
       "minShort": "min",
       "setMenu": "{{name}} {{times}}: more",
@@ -5936,7 +5934,11 @@
       "unmarkHint": "The drills stay in the practice",
       "unmarked": "Stations unmarked.",
       "startRoundShort": "Round {{n}}",
-      "mineShort": "My station"
+      "mineShort": "My station",
+      "roundsPrefix": "{{n}} ×",
+      "markedRounds": "Stations: {{n}} × {{min}} min.",
+      "markedRoundsDiff": "Stations: {{n}} × {{min}} min. Length changed by {{diff}} min.",
+      "markedEndedTail": "The earlier stations were taken apart."
     },
     "select": {
       "startLabel": "Select drills to remove or make stations",

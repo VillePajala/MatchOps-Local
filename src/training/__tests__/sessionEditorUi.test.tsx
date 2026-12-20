@@ -792,10 +792,12 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.click(screen.getAllByTestId('rasti-pick')[3], { detail: 1 });
       fireEvent.click(mark());
       expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations');
-      expect(screen.getByTestId('rasti-minutes')).toHaveValue('8');
+      // r38 A16: the set lasts as long as the drills it replaced (8 + 15 = 23 -> 2 × 12); the toast says so.
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('12');
+      expect(screen.getByTestId('rasti-rounds-prefix')).toHaveTextContent('2 ×');
       expect(names()).toEqual(['A', 'C', 'B', 'Tauko']);
       expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
-      expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked.', 'info', expect.objectContaining({ durationMs: 6000 }));
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations: 2 × 12 min. Length changed by +1 min.', 'info', expect.objectContaining({ durationMs: 6000 }));
       act(() => lastToastAction().onClick());
       expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
       expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
@@ -817,7 +819,7 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.click(screen.getByTestId('session-select'));
       for (const i of [1, 2, 3]) fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
       fireEvent.click(mark());
-      expect(mockShowToast).toHaveBeenLastCalledWith('Stations marked. The earlier stations were taken apart.', 'info', expect.anything());
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations: 3 × 8 min. The earlier stations were taken apart.', 'info', expect.anything());
       act(() => lastToastAction().onClick());
       expect(screen.getAllByTestId('rasti-section')).toHaveLength(1);
       expect(screen.getAllByTestId('session-block')).toHaveLength(5);
@@ -885,9 +887,10 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(within(head).getByTestId('rasti-section-times')).toHaveTextContent('17:30–17:46');
       expect(head).not.toHaveTextContent('groups rotate');
       expect(screen.getAllByTestId('block-minutes')).toHaveLength(1); // only G's
+      // r38 D8: one press is one minute per round.
       fireEvent.click(screen.getByTestId('rasti-minutes-more'));
-      expect(screen.getByTestId('rasti-minutes')).toHaveValue('13');
-      for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('9');
+      for (let i = 0; i < 8; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
       expect(screen.getByTestId('rasti-minutes')).toHaveValue('1');
       expect(screen.getByTestId('rasti-minutes-less')).toBeDisabled();
 

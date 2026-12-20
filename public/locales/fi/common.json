@@ -5911,7 +5911,6 @@
       "showAll": "Näytä kaikki",
       "bigTitle": "Rasti {{n}} · {{name}}",
       "selectMax": "Enintään 6 rastia.",
-      "marked": "Rastit merkitty.",
       "ended": "Rastit purettiin: jäljellä oli vain yksi rasti.",
       "perRound": "min / kierros",
       "setN": "Rastit {{n}}",
@@ -5928,7 +5927,6 @@
       "cueGroups": "{{n}} ryhmää",
       "cueNewGroups": "Uudet ryhmät: {{n}} ryhmää",
       "cueLine": "{{n}} rastia · {{min}} min kierros · ryhmät kiertävät",
-      "markedEnded": "Rastit merkitty. Aiemmat rastit purettiin.",
       "perRoundValue": "{{n}} min / kierros",
       "minShort": "min",
       "setMenu": "{{name}} {{times}}: lisää toimintoja",
@@ -5936,7 +5934,11 @@
       "unmarkHint": "Harjoitteet jäävät treeniin",
       "unmarked": "Rastit purettu.",
       "startRoundShort": "Kierros {{n}}",
-      "mineShort": "Oma rasti"
+      "mineShort": "Oma rasti",
+      "roundsPrefix": "{{n}} ×",
+      "markedRounds": "Rastit: {{n}} × {{min}} min.",
+      "markedRoundsDiff": "Rastit: {{n}} × {{min}} min. Kesto muuttui {{diff}} min.",
+      "markedEndedTail": "Aiemmat rastit purettiin."
     },
     "select": {
       "startLabel": "Valitse harjoitteita poistettaviksi tai rasteiksi",

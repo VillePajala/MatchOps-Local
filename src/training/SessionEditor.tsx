@@ -450,9 +450,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const dissolved = endedSets(before, after).some((id) =>
       before.some((b) => b.type === 'activity' && b.rasti?.section === id && !pickedSet.has(b.id)),
     );
-    const message = dissolved
-      ? t('training.rasti.markedEnded', 'Stations marked. The earlier stations were taken apart.')
-      : t('training.rasti.marked', 'Stations marked.');
+    // r38 A16: the toast says the set's rounds, and any minute the even split had to round away.
+    const marked = after.filter((b) => b.type === 'activity' && newId && b.rasti?.section === newId);
+    const roundMin = marked[0]?.minutes ?? 0;
+    const diff = marked.length * roundMin - pickedBlocks.reduce((sum, b) => sum + b.minutes, 0);
+    const rounds = diff === 0
+      ? t('training.rasti.markedRounds', 'Stations: {{n}} × {{min}} min.', { n: marked.length, min: roundMin })
+      : t('training.rasti.markedRoundsDiff', 'Stations: {{n}} × {{min}} min. Length changed by {{diff}} min.', {
+          n: marked.length,
+          min: roundMin,
+          diff: diff > 0 ? `+${diff}` : `\u2212${-diff}`,
+        });
+    const message = dissolved ? `${rounds} ${t('training.rasti.markedEndedTail', 'The earlier stations were taken apart.')}` : rounds;
     showToast(message, 'info', {
       durationMs: UNDO_TOAST_MS,
       action: {
@@ -1215,11 +1224,16 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                           inert={selecting || undefined}
                           data-testid="rasti-section-controls"
                         >
+                          {/* r38 A17: "3 × [5] min" says the minutes are per round; D8: one press = 1 min per round. */}
+                          <span aria-hidden="true" className="whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2" data-testid="rasti-rounds-prefix">
+                            {t('training.rasti.roundsPrefix', '{{n}} ×', { n: section.last - section.first + 1 })}
+                          </span>
                           <Stepper
                             value={b.minutes}
                             onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
                             label={t('training.rasti.perRound', 'min / round')}
                             min={1}
+                            step={1}
                             testId="rasti-minutes"
                             compact
                           />
