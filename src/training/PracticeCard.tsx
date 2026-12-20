@@ -210,7 +210,7 @@ function useViewer(): [string | null, (id: string | null) => void] {
 const THUMB_HINT_KEY = 'matchops.training.thumbHintSeen';
 
 /**
- * "Napauta suurentaaksesi" (phase 1 P): shown once on this device, under the
+ * "Suurenna painamalla" (phase 1 P): shown once on this device, under the
  * first drill picture of the first Practice Card that has one; remembered as
  * seen as soon as it shows. Storage unavailable: shown, never remembered.
  */
@@ -331,7 +331,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
   const cardSections = useMemo(() => rastiSections(session.blocks), [session.blocks]);
-  // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
+  // P: the one-time "Suurenna painamalla" under the first single drill's picture.
   const hintIndex = timeline.findIndex((e) => e.block.type === 'activity' && !!e.block.diagram);
   const tapHint = useThumbHint(hintIndex >= 0);
   const status = timer ? timerStatus(timer, session.blocks, now) : null;
@@ -1084,7 +1084,7 @@ interface CardBlockProps {
   /** The coach whose own view is shown; null = everyone. */
   viewer: string | null;
   onOpenDrill: (title: string, item: DrillCopy) => void;
-  /** P: this block's picture carries the one-time "Napauta suurentaaksesi" hint. */
+  /** P: this block's picture carries the one-time "Suurenna painamalla" hint. */
   tapHint?: boolean;
   /** Only with name-by-name attendance on: without it the groups already hold everyone (#3). */
   onRegroup?: (block: GroupsBlock) => void;

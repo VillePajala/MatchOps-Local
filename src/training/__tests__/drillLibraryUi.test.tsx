@@ -23,7 +23,7 @@ import DrillDiagramEditor, {
   SNAP_MODE_KEY,
   readSnapMode,
 } from '../DrillDiagramEditor';
-import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, boardDiscRadius } from '../DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, FramedDrillThumb, boardDiscRadius, displayLinesInset, framedBoardBox, linesCentreShift } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
 import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
@@ -3695,6 +3695,50 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const tall = fitEditorPitch({ w: 360, h: 1e6 }, 'full', 60, 340, 0);
     expect(tall.left + LM).toBe(12);
     expect(tall.fit.boxW - 2 * LM).toBe(336);
+  });
+
+  /**
+   * T40 (owner 2026-12-20): an own drill drawn on the default half pitch sat off-centre in its library
+   * card (the halfway line on the board's edge, a 5 px line margin only at the goal end - a lot on a
+   * 56 px card). The framed thumbnail centres the pitch's LINES, like the ready drills and the editor.
+   * @edge-case
+   */
+  it('T40: a framed card thumbnail puts the pitch lines in the middle for every area', () => {
+    const on = (spec: Partial<DrillDiagram>): DrillDiagram => ({ v: 2, sizes: 2, area: 'half', players: [{ id: 'p1', x: 34, y: 40, side: 'A' }], objects: [], arrows: [], zones: [], texts: [], ...spec }) as DrillDiagram;
+    const areas: DrillDiagram[] = [
+      on({ area: 'half' }),
+      on({ area: 'full' }),
+      on({ area: 'quarter' }),
+      on({ area: 'grid', gridSize: { w: 30, h: 20 } }),
+      on({ area: 'half', court: 'futsal' }),
+    ];
+    for (const d of areas) {
+      for (const w of [56, 64, 184]) {
+        const h = Math.round(w / (2 / 3));
+        const f = framedBoardBox(d, w, h);
+        const ins = displayLinesInset(d);
+        const s = linesCentreShift(d);
+        // The lines' rectangle in the frame, as drawn (the board moved by the shift).
+        const l = f.left + s.x + ins.l;
+        const r = w - (f.left + s.x + f.dw - ins.r);
+        const t = f.top + s.y + ins.t;
+        const b = h - (f.top + s.y + f.dw / displayAspect(d) - ins.b);
+        expect(Math.abs(l - r)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(t - b)).toBeLessThanOrEqual(0.5);
+        // The board stays inside the frame.
+        expect(f.left + s.x).toBeGreaterThanOrEqual(0);
+        expect(f.left + s.x + f.dw).toBeLessThanOrEqual(w);
+      }
+    }
+    // Only the half pitch moves: half a margin towards its goal (turned: the goal is on the right).
+    expect(linesCentreShift(on({ area: 'half' }))).toEqual({ x: 2.5, y: 0 });
+    for (const d of areas.slice(1, 4)) expect(linesCentreShift(d)).toEqual({ x: 0, y: 0 });
+    // Rendered: the half pitch's board carries the shift; a full pitch has none.
+    const { unmount } = render(<FramedDrillThumb diagram={on({ area: 'half' })} fallbackWidth={56} />);
+    expect(screen.getByTestId('display-board-centred')).toHaveAttribute('data-shift', '2.5,0');
+    unmount();
+    render(<FramedDrillThumb diagram={on({ area: 'full' })} fallbackWidth={56} />);
+    expect(screen.queryByTestId('display-board-centred')).not.toBeInTheDocument();
   });
 
   it('a player low on the pitch: the pitch slides up while it is selected; one high up: nothing moves', () => {

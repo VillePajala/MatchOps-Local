@@ -382,7 +382,8 @@ export default function RastiRun({
                 {t('training.rasti.showAll', 'Show all')}
               </button>
             </div>
-            <ul className="flex flex-shrink-0 gap-2 px-4">{rastit.map((s) => (s.id === mine.id ? null : rastiRow(s, true)))}</ul>
+            {/* T37: two boxes a row at most (the strip wraps), so each name has room to read whole. */}
+            <ul className="flex flex-shrink-0 flex-wrap gap-2 px-4" data-testid="rasti-others">{rastit.map((s) => (s.id === mine.id ? null : rastiRow(s, true)))}</ul>
             <div className="flex flex-shrink-0 items-end justify-between pr-4">
               {bigClock(true)}
               <span className="flex flex-col items-end gap-1 pb-1 text-[16px] text-ink-3">

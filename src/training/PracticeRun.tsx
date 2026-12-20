@@ -177,7 +177,7 @@ export function RunHero({
       {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} court={courtOf(diagram)} />}
       {/* Drawn once the slot is measured: a first frame at a guessed size would jump. */}
       {slot.h > 0 && (
-        <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+        <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={title} arrowOpacity={playback.arrowOpacity} centreLines />
       )}
       {count > 1 && (
         // Owner r24: a small chip in the bottom-left corner (it was a big pill over the moving items).

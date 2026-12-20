@@ -4139,6 +4139,7 @@ export type TranslationKey =
   | 'training.activeTime.average'
   | 'training.activeTime.begin'
   | 'training.activeTime.beginHint'
+  | 'training.activeTime.beginShort'
   | 'training.activeTime.breaks'
   | 'training.activeTime.breaksValue'
   | 'training.activeTime.changeSession'

@@ -311,7 +311,7 @@ describe('SessionEditor: the harjoitteet', () => {
       expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
     });
 
-    /** Owner round 2: a clear grip and "Raahaa tästä järjestystä" once, by the first row's handle. */
+    /** Owner round 2: a clear grip and "Järjestä vetämällä tästä" once, by the first row's handle. */
     it('the one-time drag hint: by the first handle; the first drag puts it away for good, a tap on it too', () => {
       window.localStorage.removeItem('matchops.training.dragHintSeen');
       renderEditor(three());
@@ -610,6 +610,14 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(ticked()).toEqual([false, true, false, false]);
       expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
       expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+      // T36: "✕ 1 selected" sits in the time card's link row (the same grid cell as the faded links),
+      // and the bottom bar is one row of actions with the Save bar's 56 px buttons.
+      expect(within(screen.getByTestId('session-list-row')).getByTestId('selection-count')).toBeInTheDocument();
+      expect(within(screen.getByTestId('session-list-row')).getByTestId('selection-end')).toBeInTheDocument();
+      const bar = screen.getByTestId('selection-bar');
+      expect(within(bar).queryByTestId('selection-count')).not.toBeInTheDocument();
+      expect(within(bar).getByTestId('selection-delete').className).toContain('min-h-14');
+      expect(within(bar).getByTestId('selection-rasti').className).toContain('min-h-14');
       // T31: share, ⋯ and the list links step aside but keep their room (faded, out of reach), so
       // nothing above the list changes height; Save gives way to the selection bar.
       for (const id of ['session-actions', 'session-list-actions']) {
@@ -719,7 +727,7 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(ticked()).toEqual([false, false, false, false]);
       expect(screen.getByTestId('selection-count')).toHaveTextContent('0 selected');
       expect(screen.getByTestId('selection-live-count')).toHaveTextContent('0 selected');
-      expect(screen.getByTestId('selection-reason')).toHaveTextContent('Tap the drills you want to select.');
+      expect(screen.getByTestId('selection-reason')).toHaveTextContent('Press the drills you want to select.');
       expect(screen.getByTestId('selection-delete')).toBeDisabled();
       fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
       expect(screen.getByTestId('selection-live-count')).toHaveTextContent('1 selected');
@@ -753,8 +761,11 @@ describe('SessionEditor: the harjoitteet', () => {
       };
       pick(0);
       off('Stations need at least 2.');
-      // Pressing it while off changes nothing.
+      // T36: no standing hint line - pressing it while off says why in a short note and changes nothing.
+      expect(screen.getByTestId('selection-reason')).toHaveClass('sr-only');
+      mockShowToast.mockClear();
       fireEvent.click(mark());
+      expect(mockShowToast.mock.calls.map((c) => c.slice(0, 2))).toEqual([['Stations need at least 2.', 'info']]);
       expect(screen.getByTestId('selection-bar')).toBeInTheDocument();
       expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
       pick(1);

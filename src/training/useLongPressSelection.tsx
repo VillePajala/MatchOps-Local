@@ -12,7 +12,8 @@
  *   press area (`pressSelector`): drag handles, steppers and bins sit outside it, so they never
  *   start the mode. A move over `slop` px is a scroll and cancels the press. The click that follows
  *   a long press is swallowed, and only that click (see `onClickCapture`).
- * - SelectionBar: "✕ N valittu" + the caller's actions + the reason line when an action is off.
+ * - SelectionHead: "✕ N valittu" (in the place of the list's own links, T36).
+ * - SelectionBar: the caller's actions in one row; why an action is off is said when it is pressed.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HiXMark } from 'react-icons/hi2';
@@ -179,23 +180,41 @@ export function useLongPress({
 }
 
 /**
- * The selection's bottom bar: ✕ and "N valittu" on the left, the caller's actions on the right; the
- * reason line above them while an action is off. The actions wrap under the count when the row is
- * too narrow (360 px at 150 % text), so nothing is ever cut. Not a live region: the caller keeps
- * its live regions mounted all the time, so the first count is read out too.
+ * The selection's "✕ N valittu" (T36, owner 2026-12-20): it sits in the place of the list's own links
+ * (the time card's "⚖ Jaa tasan · Valitse" row) while the mode is on, so nothing above the list
+ * changes height. Not a live region: the caller keeps its live regions mounted all the time, so
+ * the first count is read out too.
+ */
+export function SelectionHead({ countText, onEnd, endLabel }: { countText: string; onEnd: () => void; endLabel: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1 whitespace-nowrap" data-testid="selection-head">
+      <button
+        type="button"
+        onClick={onEnd}
+        aria-label={endLabel}
+        className="-ml-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        data-testid="selection-end"
+      >
+        <HiXMark className="h-6 w-6" aria-hidden="true" />
+      </button>
+      <span className="truncate font-display text-[19px] font-bold tabular-nums text-ink" data-testid="selection-count">
+        {countText}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The selection's bottom bar (T36): ONE row of the caller's actions, the same height as the bar it
+ * replaces. Why an action is off is not a line here: the caller says it when the action is pressed
+ * (a short note) and keeps it for screen readers (`reason`, `reasonId`: aria-describedby).
  */
 export function SelectionBar({
-  countText,
-  onEnd,
-  endLabel,
   reason,
   reasonId,
   children,
   className = '',
 }: {
-  countText: string;
-  onEnd: () => void;
-  endLabel: string;
   reason?: string | null;
   /** The id an action that is off points at with aria-describedby. */
   reasonId: string;
@@ -203,29 +222,13 @@ export function SelectionBar({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-col gap-1.5 ${className}`} data-testid="selection-bar">
+    <div className={`flex items-center gap-2 ${className}`} data-testid="selection-bar">
       {reason && (
-        <p id={reasonId} className="text-[14px] font-semibold leading-snug text-ink-3" data-testid="selection-reason">
+        <span id={reasonId} className="sr-only" data-testid="selection-reason">
           {reason}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="flex flex-shrink-0 items-center gap-1 whitespace-nowrap">
-          <button
-            type="button"
-            onClick={onEnd}
-            aria-label={endLabel}
-            className="-ml-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="selection-end"
-          >
-            <HiXMark className="h-6 w-6" aria-hidden="true" />
-          </button>
-          <span className="font-display text-[19px] font-bold tabular-nums text-ink" data-testid="selection-count">
-            {countText}
-          </span>
         </span>
-        <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">{children}</span>
-      </div>
+      )}
+      {children}
     </div>
   );
 }

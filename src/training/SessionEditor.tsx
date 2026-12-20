@@ -51,7 +51,7 @@ import {
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
 import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
-import { SelectionBar, useLongPress, useSelection } from './useLongPressSelection';
+import { SelectionBar, SelectionHead, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
@@ -348,7 +348,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     count: draft.blocks.length,
     onMove: (from, to) => movePlanRows({ kind: 'drag', from, to }),
   });
-  // Round 2: "Raahaa tästä järjestystä" once on this device, by the first row's handle; the first
+  // Round 2: "Järjestä vetämällä tästä" once on this device, by the first row's handle; the first
   // drag (or a tap on a handle or on the hint) puts it away for good.
   const [dragHintOpen, dismissDragHint] = useDragHint();
   const dragHandle = useMemo(
@@ -420,7 +420,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
    */
   const rastiReason =
     pickedBlocks.length === 0
-      ? t('training.select.reasonNone', 'Tap the drills you want to select.')
+      ? t('training.select.reasonNone', 'Press the drills you want to select.')
       : pickedBlocks.some((b) => b.type === 'activity' && b.phase === 'break')
         ? t('training.select.reasonBreak', "A break can't be a station.")
         : pickedBlocks.some((b) => !isRastiEligible(b))
@@ -433,7 +433,11 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const canMark = rastiReason === null;
   /** "Rasteiksi" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
   const markPicked = () => {
-    if (!canMark) return;
+    if (!canMark) {
+      // T36: the reason as a short note, only when the coach presses the button that is off.
+      if (rastiReason) showToast(rastiReason, 'info');
+      return;
+    }
     const before = draft.blocks;
     const after = markSelection(before, pickedIds);
     endSelecting();
@@ -900,35 +904,30 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         }
         footer={
           selecting ? (
-            // T28 "D": the selection's own bar replaces Save while the mode is on.
-            <SelectionBar
-              className={modalStickyBarStyle}
-              countText={t('training.select.count', '{{n}} selected', { n: pickedBlocks.length })}
-              onEnd={endSelecting}
-              endLabel={t('training.select.end', 'End the selection')}
-              reason={rastiReason}
-              reasonId="session-select-reason"
-            >
+            // T28 "D": the selection's own bar replaces Save while the mode is on. T36 (owner 2026-12-20): ONE
+            // row, the same height as the Save bar (56 px buttons); "✕ N valittu" sits in the time card.
+            <SelectionBar className={modalStickyBarStyle} reason={rastiReason} reasonId="session-select-reason">
               <button
                 type="button"
                 onClick={deletePicked}
                 disabled={pickedBlocks.length === 0}
-                className={`${secondaryButtonStyle} min-h-12! gap-1.5! px-3.5! whitespace-nowrap`}
+                className={`${secondaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap`}
                 data-testid="selection-delete"
               >
-                <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+                <HiOutlineTrash className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                 {t('training.select.delete', 'Remove')}
               </button>
-              {/* Off = aria-disabled (still focusable; the reason above says why), never a dead grey button. */}
+              {/* Off = aria-disabled (still focusable), never a dead grey button: a press says why in a short
+                  note (T36: no standing hint line), and screen readers get the reason as its description. */}
               <button
                 type="button"
                 onClick={markPicked}
                 aria-disabled={!canMark}
                 aria-describedby={canMark ? undefined : 'session-select-reason'}
-                className={`${primaryButtonStyle} min-h-12! gap-1.5! px-3.5! whitespace-nowrap font-bold ${canMark ? '' : 'opacity-45'}`}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap font-bold ${canMark ? '' : 'opacity-45'}`}
                 data-testid="selection-rasti"
               >
-                <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
+                <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                 {t('training.select.toStations', 'Make stations')}
               </button>
             </SelectionBar>
@@ -1103,33 +1102,44 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           </div>
           {/* T28 "D" (owner 2026-12-19): "⚖ Jaa tasan" and "Valitse" as two small links under the total. Valitse
               starts the same selection as a long press on a row (the visible way in, also for the keyboard
-              and screen readers). Hidden while the selection is on (one thing at a time). */}
-          {/* T31: in the selection the links fade but keep their room, so the list below does not move. */}
+              and screen readers). T36 (owner 2026-12-20): while the selection is on, "✕ N valittu" takes this
+              row's place - both are laid in the same grid cell, so the card keeps its exact height. */}
           {draft.blocks.length > 0 && (
-            <div
-              className={`-my-1 flex flex-wrap items-center justify-between gap-x-3 ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
-              aria-hidden={selecting || undefined}
-              inert={selecting || undefined}
-              data-testid="session-list-actions"
-            >
-              {offerSplit ? (
-                <button type="button" onClick={splitTime} className={`${LIST_LINK} text-action decoration-action/40`} data-testid="session-split">
-                  <HiOutlineScale className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                  {t('training.session.splitEvenly', 'Split evenly')}
-                </button>
-              ) : (
-                <span />
-              )}
-              <button
-                type="button"
-                onClick={() => selection.start()}
-                aria-label={t('training.select.startLabel', 'Select drills to remove or make stations')}
-                className={`${LIST_LINK} text-ink decoration-white/30`}
-                data-testid="session-select"
+            <div className="-my-1 grid" data-testid="session-list-row">
+              <div
+                className={`col-start-1 row-start-1 flex flex-wrap items-center justify-between gap-x-3 ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+                aria-hidden={selecting || undefined}
+                inert={selecting || undefined}
+                data-testid="session-list-actions"
               >
-                <HiOutlineCheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                {t('common.select', 'Select')}
-              </button>
+                {offerSplit ? (
+                  <button type="button" onClick={splitTime} className={`${LIST_LINK} text-action decoration-action/40`} data-testid="session-split">
+                    <HiOutlineScale className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                    {t('training.session.splitEvenly', 'Split evenly')}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  onClick={() => selection.start()}
+                  aria-label={t('training.select.startLabel', 'Select drills to remove or make stations')}
+                  className={`${LIST_LINK} text-ink decoration-white/30`}
+                  data-testid="session-select"
+                >
+                  <HiOutlineCheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                  {t('common.select', 'Select')}
+                </button>
+              </div>
+              {selecting && (
+                <div className="col-start-1 row-start-1 flex min-w-0 items-center">
+                  <SelectionHead
+                    countText={t('training.select.count', '{{n}} selected', { n: pickedBlocks.length })}
+                    onEnd={endSelecting}
+                    endLabel={t('training.select.end', 'End the selection')}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
