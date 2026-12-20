@@ -977,7 +977,8 @@ describe('Translation File Validation', () => {
       // r37 T39: +activeTime.beginShort (the clock's one-line start button). 5520.
       // r38 A8 (owner): -suggest.countHint (hidden behind the theme sheet's bottom bar). 5519.
       // r38 A16/A17: +rasti.roundsPrefix, markedRounds, markedRoundsDiff, markedEndedTail; -rasti.marked, markedEnded. 5521.
-      expect(enKeys.length).toBe(5521);
+      // r38 B1: +picker.addedRow, addedDone_one, addedDone_other (the picker stays open). 5524.
+      expect(enKeys.length).toBe(5524);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1289,8 +1290,8 @@ describe('Translation File Validation', () => {
       // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
       // r36 T32 (see EN above): 5543.
       // r36 owner review (see EN above): 5546.
-      // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521.
-      expect(fiKeys.length).toBe(5521);
+      // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524.
+      expect(fiKeys.length).toBe(5524);
     });
   });
 });

@@ -5283,7 +5283,10 @@
       "ageAll": "Ikä: kaikki",
       "agePractice": "{{group}} ({{ages}})",
       "ageNone": "Ikään {{ages}} sopivia harjoitteita ei ole. Näytetään kaikki.",
-      "preview": "Näytä harjoite: {{name}}"
+      "preview": "Näytä harjoite: {{name}}",
+      "addedRow": "Lisätty",
+      "addedDone_one": "{{count}} lisätty · Valmis",
+      "addedDone_other": "{{count}} lisätty · Valmis"
     },
     "suggest": {
       "title": "Uusi harjoitustapahtuma teemasta",

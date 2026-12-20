@@ -217,14 +217,16 @@ describe('SessionEditor: the harjoitteet', () => {
     // No team choice: a practice is for the whole age group (#2).
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
 
-    // A library drill: "Add a drill" (on the warm-up shelf for the first one, #18), all shelves, one tap on the drill.
+    // A library drill: "Add a drill" (r38 A23: on "All", also for the first one), one tap on the drill.
     fireEvent.click(screen.getByTestId('add-drill'));
     const picker = screen.getByTestId('drill-picker');
-    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(picker).getByTestId('drill-picker-shelf-all'));
+    expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     // Favourites first.
     expect(within(picker).getAllByTestId('drill-picker-item')[0]).toHaveTextContent('Passing square');
     fireEvent.click(within(picker).getAllByTestId('drill-picker-item')[1]);
+    // r38 B1: the picker stays open with "1 added · Done".
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('1 added · Done');
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
     expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('add-groups'));
@@ -233,6 +235,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(screen.getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['2']);
 
@@ -1003,26 +1006,33 @@ describe('SessionEditor: the harjoitteet', () => {
 describe('SessionEditor: the warm-up and starter drills', () => {
   /**
    * #18: no "Warm-up" button (it copied the match warm-up plan as text only);
-   * the first harjoite of an empty practice opens the picker on the warm-up shelf.
+   * (r38 A23: the picker no longer opens on the warm-up shelf; a first-time coach took it for all drills.)
    * @critical
    */
-  it('an empty practice opens the picker on the warm-up shelf; later ones on all shelves', () => {
+  it('the picker opens on all shelves, also for an empty practice (r38 A23); it stays open to add several (r38 B1)', () => {
     renderEditor(blank());
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('add-drill'));
-    let picker = screen.getByTestId('drill-picker');
-    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
-    // Only warm-up / ball routines are listed (the own drills are on other shelves).
-    expect(within(picker).queryAllByTestId('drill-picker-item')).toHaveLength(0);
-    const starters = within(picker).getAllByTestId('drill-picker-starter');
-    expect(starters.length).toBeGreaterThan(0);
-    fireEvent.click(starters[0]);
-    expect(blockTypes()).toEqual(['activity']);
-
-    fireEvent.click(screen.getByTestId('add-drill'));
-    picker = screen.getByTestId('drill-picker');
+    const picker = screen.getByTestId('drill-picker');
     expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'false');
+    const starters = within(picker).getAllByTestId('drill-picker-starter');
+    expect(starters.length).toBeGreaterThan(1);
+    expect(screen.queryByTestId('drill-picker-done')).not.toBeInTheDocument();
+    fireEvent.click(starters[0]);
+    fireEvent.click(starters[1]);
+    expect(blockTypes()).toEqual(['activity', 'activity']);
+    expect(starters[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(within(starters[0]).getByTestId('drill-picker-added')).toHaveTextContent('Added');
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('2 added · Done');
+    // A second tap takes it out again.
+    fireEvent.click(starters[0]);
+    expect(blockTypes()).toEqual(['activity']);
+    expect(starters[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('1 added · Done');
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
+    expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
+    expect(blockTypes()).toEqual(['activity']);
   });
 
   /** A6c: a starter drill can go straight into a session (the harjoite keeps a copy). */

@@ -579,10 +579,25 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     );
   };
 
+  // r38 B1: adding drills keeps the picker open; each one added in this visit can be taken out again.
+  const pickedBlockIds = useRef(new Map<string, string>());
   const pick = (drill: Drill) => {
     const target = picking;
+    if (target?.kind === 'block') {
+      if (draft.blocks.length >= TRAINING_LIMITS.BLOCKS_MAX) return;
+      const block = activityFromDrill(drill);
+      pickedBlockIds.current.set(drill.id, block.id);
+      addBlock(block);
+      return;
+    }
     setPicking(null);
     if (target) place(target, drill);
+  };
+  const unpick = (drill: Drill) => {
+    const id = pickedBlockIds.current.get(drill.id);
+    if (!id) return;
+    pickedBlockIds.current.delete(drill.id);
+    setBlocks((bs) => tidyRastit(bs.filter((b) => b.id !== id)));
   };
 
   /** "New drill" (#16): the drill editor in place; saving puts it in the library and here. */
@@ -1432,13 +1447,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           theme={draft.theme}
           sessionId={draft.id}
           title={picking.kind !== 'part' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
-          // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
-          initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
+          // r38 A23: the picker always opens on "Kaikki" (it opened on the warm-up shelf for an empty
+          // practice, and a first-time coach took that shelf for all the drills).
           practiceAge={practiceAge}
           sport={gameType}
+          keepOpen={picking.kind === 'block'}
           onPick={pick}
+          onUnpick={unpick}
           onNew={() => startNewDrill(picking)}
-          onClose={() => setPicking(null)}
+          onClose={() => {
+            pickedBlockIds.current.clear();
+            setPicking(null);
+          }}
         />
       )}
 

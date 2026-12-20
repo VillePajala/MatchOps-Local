@@ -5283,7 +5283,10 @@
       "ageAll": "Ages: all",
       "agePractice": "{{group}} ({{ages}})",
       "ageNone": "No drills for {{ages}} – showing all.",
-      "preview": "Show the drill: {{name}}"
+      "preview": "Show the drill: {{name}}",
+      "addedRow": "Added",
+      "addedDone_one": "{{count}} added · Done",
+      "addedDone_other": "{{count}} added · Done"
     },
     "suggest": {
       "title": "New practice session from a theme",
