@@ -1,3 +1,4 @@
+import { edgeScrollStep } from '../useDragReorder';
 import {
   endedSets,
   enteredBlocks,
@@ -635,5 +636,16 @@ describe('r36: one measurement model across the run views', () => {
     live = liveEnteredBlock(live, blocks, 2, min(18), true, 'Rastit', 1);
     expect(parseLiveActiveTime(JSON.parse(JSON.stringify(live)))?.heldCoach).toBe(true);
     expect(parseLiveActiveTime({ ...JSON.parse(JSON.stringify(resumeActive(live, min(19)))), heldCoach: true })?.heldCoach).toBeUndefined();
+  });
+});
+
+/** r38 A27: the edge scroll ramps with the depth into the edge zone and the time spent there, capped. */
+describe('edgeScrollStep', () => {
+  it('is 0 outside the zone, small at first, at most 7 px a frame', () => {
+    expect(edgeScrollStep(0, 1000)).toBe(0);
+    expect(edgeScrollStep(10, 0)).toBe(1);
+    expect(edgeScrollStep(56, 100)).toBeLessThan(edgeScrollStep(56, 600));
+    expect(edgeScrollStep(20, 600)).toBeLessThan(edgeScrollStep(56, 600));
+    expect(edgeScrollStep(500, 5000)).toBe(7);
   });
 });

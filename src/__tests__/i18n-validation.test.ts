@@ -979,7 +979,8 @@ describe('Translation File Validation', () => {
       // r38 A16/A17: +rasti.roundsPrefix, markedRounds, markedRoundsDiff, markedEndedTail; -rasti.marked, markedEnded. 5521.
       // r38 B1: +picker.addedRow, addedDone_one, addedDone_other (the picker stays open). 5524.
       // r38 A25: +slots.onSlot, onSlotHint (a slot practice says so instead of the switch). 5526.
-      expect(enKeys.length).toBe(5526);
+      // r38 A27: +session.movedRow (Kumoa after a drag). 5527.
+      expect(enKeys.length).toBe(5527);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1291,8 +1292,8 @@ describe('Translation File Validation', () => {
       // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
       // r36 T32 (see EN above): 5543.
       // r36 owner review (see EN above): 5546.
-      // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526.
-      expect(fiKeys.length).toBe(5526);
+      // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
+      expect(fiKeys.length).toBe(5527);
     });
   });
 });

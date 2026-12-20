@@ -5087,7 +5087,8 @@
       "menuDeleteHint": "Kysyy ensin varmistuksen",
       "removedDrill": "Harjoite poistettu",
       "removedBreak": "Tauko poistettu",
-      "sameTime": "Samaan aikaan on jo treeni"
+      "sameTime": "Samaan aikaan on jo treeni",
+      "movedRow": "Siirretty: {{name}}"
     },
     "sessions": {
       "emptyBody": "Kokoa harjoitustapahtuma: valitse harjoitteet kirjastosta tai tee uusia.",

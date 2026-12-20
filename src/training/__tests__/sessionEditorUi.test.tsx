@@ -308,6 +308,15 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.pointerUp(handle(0), { pointerId: 7, clientY: 900 });
       expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
       expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+      // r38 A27: a drag says what moved, with Kumoa (it puts the order back).
+      expect(mockShowToast).toHaveBeenLastCalledWith('Moved: Alpha', 'info', expect.objectContaining({ durationMs: 6000 }));
+      act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      layRows();
+      fireEvent.pointerDown(handle(0), { button: 0, pointerType: 'mouse', pointerId: 8, clientY: 50 });
+      fireEvent.pointerMove(handle(0), { pointerId: 8, clientY: 900 });
+      fireEvent.pointerUp(handle(0), { pointerId: 8, clientY: 900 });
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
       await act(async () => {
         fireEvent.click(screen.getByTestId('session-save'));
       });

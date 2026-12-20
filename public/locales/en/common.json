@@ -5087,7 +5087,8 @@
       "menuDeleteHint": "Asks you first",
       "removedDrill": "Drill removed",
       "removedBreak": "Break removed",
-      "sameTime": "Another practice at the same time"
+      "sameTime": "Another practice at the same time",
+      "movedRow": "Moved: {{name}}"
     },
     "sessions": {
       "emptyBody": "Build a practice session: pick drills from your library or make new ones.",

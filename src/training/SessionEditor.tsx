@@ -412,6 +412,12 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     if (after === before) return;
     setDraft((d) => ({ ...d, blocks: after }));
     if (endedSets(before, after).length > 0) showSetEnded(before, after);
+    // r38 A27: a drag can carry a row further than meant (the list scrolls along): Kumoa puts it back.
+    else if (move.kind === 'drag')
+      showToast(t('training.session.movedRow', 'Moved: {{name}}', { name: blockName(t, before[move.from]) }), 'info', {
+        durationMs: UNDO_TOAST_MS,
+        action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => restoreIfUnchanged(before, after) },
+      });
   };
   /** The ticked rows still in the plan, in plan order (an id that left the plan never counts). */
   const pickedBlocks = draft.blocks.filter((b) => selection.picked.includes(b.id));

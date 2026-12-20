@@ -5096,6 +5096,7 @@ export type TranslationKey =
   | 'training.session.moveDown'
   | 'training.session.moveToGroup'
   | 'training.session.moveUp'
+  | 'training.session.movedRow'
   | 'training.session.newDrill'
   | 'training.session.noBlocks'
   | 'training.session.noDrillMinutes'
