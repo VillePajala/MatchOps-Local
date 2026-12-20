@@ -1356,3 +1356,18 @@ describe('Keys used in code', () => {
     expect([...missing].sort()).toEqual([]);
   });
 });
+
+/**
+ * House rule (owner): Finnish UI copy says "Paina" / "vedä", never "napauta" or "raahaa".
+ * @edge-case
+ */
+describe('FI copy wording', () => {
+  it('has no "napauta" or "raahata" forms', () => {
+    const fiAll = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/locales/fi/common.json'), 'utf8')) as Record<string, unknown>;
+    const offending = getAllKeys(fiAll).filter((k) => {
+      const v = getValueAtPath(fiAll, k);
+      return typeof v === 'string' && /napaut|raaha/i.test(v);
+    });
+    expect(offending).toEqual([]);
+  });
+});

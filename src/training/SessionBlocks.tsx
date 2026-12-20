@@ -205,7 +205,7 @@ export interface BlockCardProps {
   onMove: (direction: -1 | 1) => void;
   /** The drag handle's handlers (P: reorder by ⋮⋮); without them no handle shows. */
   dragHandle?: DragHandleProps;
-  /** The one-time "Raahaa tästä järjestystä" hint by this row's handle (owner round 2); a tap puts it away. */
+  /** The one-time "Järjestä vetämällä tästä" hint by this row's handle (owner round 2); a tap puts it away. */
   dragHint?: () => void;
   onRemove: () => void;
   /** Pick a library drill for a harjoite of a part (an existing one, or a new one when itemId is null). */
@@ -340,7 +340,7 @@ function ReorderControls({
   );
 }
 
-/** The one-time "Raahaa tästä järjestystä" hint under the first row's handle (owner round 2); a tap puts it away. */
+/** The one-time "Järjestä vetämällä tästä" hint under the first row's handle (owner round 2); a tap puts it away. */
 function DragHintBubble({ onDismiss }: { onDismiss: () => void }) {
   const { t } = useTranslation();
   return (

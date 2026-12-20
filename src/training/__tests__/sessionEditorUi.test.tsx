@@ -311,7 +311,7 @@ describe('SessionEditor: the harjoitteet', () => {
       expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
     });
 
-    /** Owner round 2: a clear grip and "Raahaa tästä järjestystä" once, by the first row's handle. */
+    /** Owner round 2: a clear grip and "Järjestä vetämällä tästä" once, by the first row's handle. */
     it('the one-time drag hint: by the first handle; the first drag puts it away for good, a tap on it too', () => {
       window.localStorage.removeItem('matchops.training.dragHintSeen');
       renderEditor(three());

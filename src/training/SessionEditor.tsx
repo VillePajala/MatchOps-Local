@@ -348,7 +348,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     count: draft.blocks.length,
     onMove: (from, to) => movePlanRows({ kind: 'drag', from, to }),
   });
-  // Round 2: "Raahaa tästä järjestystä" once on this device, by the first row's handle; the first
+  // Round 2: "Järjestä vetämällä tästä" once on this device, by the first row's handle; the first
   // drag (or a tap on a handle or on the hint) puts it away for good.
   const [dragHintOpen, dismissDragHint] = useDragHint();
   const dragHandle = useMemo(
