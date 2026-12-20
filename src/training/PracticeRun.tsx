@@ -610,7 +610,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
           <button
             type="button"
             onClick={onStop}
-            aria-label={t('training.card.stop', 'Stop the timer')}
+            aria-label={t('training.card.stop', 'End the practice')}
             className={`${ROUND_SHAPE} border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
             data-testid="timer-stop"
           >

@@ -2132,7 +2132,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     fireEvent.click(screen.getByTestId('drill-view-starter'));
     expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /MatchOps starter drills/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Starter drills/ })).toBeInTheDocument();
     const all = screen.getAllByTestId('starter-card').length;
     expect(all).toBeGreaterThanOrEqual(15);
     // Cards hold no actions: a tap opens the drill.

@@ -1342,11 +1342,11 @@ function GroupsPartCard({
       ) : (
         /* B / C: a column per piste (number, picture, name, B: its coach), a row per turn. */
         <table className="w-full table-fixed border-separate border-spacing-1 text-center" data-testid="card-rotation">
-          <caption className="sr-only">{t('training.card.rotationCaption', 'Which group is at each station, turn by turn')}</caption>
+          <caption className="sr-only">{t('training.card.rotationCaption', 'Which group is at each station, round by round')}</caption>
           <thead>
             <tr>
               <th scope="col" className="w-[52px] align-bottom text-left text-[13px] font-semibold text-ink-2">
-                {t('training.card.turn', 'Turn')}
+                {t('training.card.turn', 'Round')}
               </th>
               {block.drills.map((s, i) => {
                 const title = dName(i);

@@ -599,8 +599,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         {/* MatchOps starter drills */}
         {showStarters && shown.starters.length > 0 && (
           <section className="flex flex-col gap-2" data-testid="starter-drills">
-            {sectionTitle(t('training.starter.title', 'MatchOps starter drills'), shown.starters.length)}
-            <ul className={layout === 'grid' ? GRID_CLASS : LIST_CLASS} aria-label={t('training.starter.title', 'MatchOps starter drills')}>
+            {sectionTitle(t('training.starter.title', 'Starter drills'), shown.starters.length)}
+            <ul className={layout === 'grid' ? GRID_CLASS : LIST_CLASS} aria-label={t('training.starter.title', 'Starter drills')}>
               {shown.starters.map((d) =>
                 layout === 'grid' ? (
                   <DrillCard key={d.id} drill={d} starter onOpen={() => setOpen({ id: d.id, starter: true })} />

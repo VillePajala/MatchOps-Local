@@ -975,7 +975,8 @@ describe('Translation File Validation', () => {
       // Owner 2026-12-19 "paused or not": -run.chipPausedLate, activeTime.openPausedLate, openWaitingLate,
       // status.waitLate, status.coachLate (5520). Owner "Oma rasti": -rasti.leading (the marked chip). 5519.
       // r37 T39: +activeTime.beginShort (the clock's one-line start button). 5520.
-      expect(enKeys.length).toBe(5520);
+      // r38 A8 (owner): -suggest.countHint (hidden behind the theme sheet's bottom bar). 5519.
+      expect(enKeys.length).toBe(5519);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1287,8 +1288,8 @@ describe('Translation File Validation', () => {
       // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
       // r36 T32 (see EN above): 5543.
       // r36 owner review (see EN above): 5546.
-      // r37 T39 (see EN above): 5520.
-      expect(fiKeys.length).toBe(5520);
+      // r37 T39 (see EN above): 5520. r38 A8: 5519.
+      expect(fiKeys.length).toBe(5519);
     });
   });
 });

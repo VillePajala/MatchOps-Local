@@ -1367,9 +1367,9 @@ describe('TrainingHomePanel', () => {
     it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       const card = screen.getByTestId('training-intro');
-      expect(within(card).getByRole('heading', { name: 'Build a practice session in minutes' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { name: 'A practice session ready in minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
-      expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
+      expect(card).toHaveTextContent(/from \d+ starter drills/);
       fireEvent.click(within(card).getByTestId('training-intro-close'));
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
       unmount();
@@ -1882,7 +1882,7 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
-    expect(row).toHaveTextContent('Next practice session');
+    expect(row).toHaveTextContent('Next practice');
     expect(row).toHaveTextContent('Tomorrow · Syötöt');
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
@@ -2064,7 +2064,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
-    expect(row).toHaveAccessibleName('Next practice session: Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next practice: Tomorrow 18:00 · Syötöt');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();

@@ -1105,7 +1105,7 @@ describe('PracticeCard: a held practice (r5)', () => {
       fireEvent.click(screen.getByTestId('past-menu'));
       fireEvent.click(screen.getByTestId('past-reopen'));
       expect(latest().status).toBe('done');
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mark' })));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Restore' })));
       expect(latest().status).toBe('planned');
       expect(latest().nextNote).toBe('Heikompi jalka');
     } finally {

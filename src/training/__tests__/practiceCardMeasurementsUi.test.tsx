@@ -140,9 +140,9 @@ describe('PracticeCard: Mark as not held detaches the measurement (Q4)', () => {
     const { latest } = renderCard(session({ status: 'done' }));
     fireEvent.click(screen.getByTestId('past-menu'));
     fireEvent.click(screen.getByTestId('past-reopen'));
-    const dialog = screen.getByRole('dialog', { name: 'Mark the practice as not held?' });
+    const dialog = screen.getByRole('dialog', { name: 'Back to planned?' });
     expect(dialog).toHaveTextContent('The measurement (78 %) is detached from the practice session, but it stays in earlier measurements.');
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Mark' })));
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' })));
     expect(latest().status).toBe('planned');
     expect(mockStore.records).toHaveLength(1);
     expect(mockStore.records[0].sessionId).toBeUndefined();
@@ -152,6 +152,6 @@ describe('PracticeCard: Mark as not held detaches the measurement (Q4)', () => {
     renderCard(session({ status: 'done' }));
     fireEvent.click(screen.getByTestId('past-menu'));
     fireEvent.click(screen.getByTestId('past-reopen'));
-    expect(screen.getByRole('dialog', { name: 'Mark the practice as not held?' })).not.toHaveTextContent('measurement');
+    expect(screen.getByRole('dialog', { name: 'Back to planned?' })).not.toHaveTextContent('measurement');
   });
 });

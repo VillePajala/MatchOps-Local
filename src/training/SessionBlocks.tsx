@@ -699,7 +699,7 @@ function GroupsBody({
         </div>
         <p className="text-[13px] leading-snug text-ink-3" data-testid="group-model-help">
           {isA
-            ? t('training.groups.help.same', 'Every coach runs these drills with their own group. Nobody moves.')
+            ? t('training.groups.help.same', 'Every coach does the same drills with their own group. Nobody moves.')
             : block.model === 'rotate'
               ? t('training.groups.help.rotate', 'Each drill is a station with its coach. The groups move on every rotation.')
               : t('training.groups.help.coachMoves', 'Each coach goes round the stations with their own group.')}
@@ -740,7 +740,7 @@ function GroupsBody({
             </div>
             )}
             <div className="flex flex-col gap-1.5">
-              <span className={labelStyle}>{t('training.session.rotation', 'Rotation (min)')}</span>
+              <span className={labelStyle}>{t('training.session.rotation', 'Round (min)')}</span>
               <Stepper
                 value={block.rotationMinutes}
                 onChange={(n) => onChange(setRotationMinutes(block, n))}
@@ -943,10 +943,10 @@ function GroupsBody({
       {/* Rotation (B / C): group by group, which piste in which turn. */}
       {full && !isA && (
         <div className="flex flex-col gap-2">
-          <span className={labelStyle}>{t('training.session.schedule', 'Rotation')}</span>
+          <span className={labelStyle}>{t('training.session.schedule', 'Rounds')}</span>
           <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-1 text-center text-[14px]" data-testid="rotation-table">
-              <caption className="sr-only">{t('training.session.scheduleCaption', 'Which station each group is at, turn by turn')}</caption>
+              <caption className="sr-only">{t('training.session.scheduleCaption', 'Which station each group is at, round by round')}</caption>
               <thead>
                 <tr>
                   <th scope="col" className="text-left text-[12px] font-semibold text-ink-3">

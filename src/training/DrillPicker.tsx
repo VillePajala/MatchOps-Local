@@ -268,7 +268,7 @@ export default function DrillPicker({
                       range,
                     })
                   : null,
-                drillAgeLabel(t, d) || (d.source === 'starter' ? t('training.picker.starter', 'Starter') : null),
+                drillAgeLabel(t, d) || (d.source === 'starter' ? t('training.picker.starter', 'Starter drill') : null),
               ]
                 .filter(Boolean)
                 .join(' · ')}

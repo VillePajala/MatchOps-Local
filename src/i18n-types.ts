@@ -5262,7 +5262,6 @@ export type TranslationKey =
   | 'training.suggest.apply'
   | 'training.suggest.chosenTheme'
   | 'training.suggest.clearTheme'
-  | 'training.suggest.countHint'
   | 'training.suggest.countQuestion'
   | 'training.suggest.fromTheme'
   | 'training.suggest.inPractice'

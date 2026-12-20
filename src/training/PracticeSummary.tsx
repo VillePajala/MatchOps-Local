@@ -171,7 +171,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
   const line = [shortDay(session.date, i18n?.language), session.theme?.trim() || null, `${clockOf(run.startedAt)}–${clockOf(run.endedAt)}`]
     .filter(Boolean)
     .join(' · ');
-  const title = t('training.summary.title', 'Practice done');
+  const title = t('training.summary.title', 'Practice over');
 
   return (
     <RunShell
@@ -187,7 +187,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
             className="flex h-14 flex-1 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-[18px] font-bold text-ink-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
             data-testid="summary-skip"
           >
-            {t('training.summary.skip', 'Skip')}
+            {t('training.summary.skip', 'Save without a rating')}
           </button>
           <button
             type="button"

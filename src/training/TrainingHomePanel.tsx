@@ -753,7 +753,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
     {
       n: 2,
       title: t('training.intro.step2', 'Get the drills'),
-      body: t('training.intro.step2Body', 'Suggested from {{count}} ready-made starter drills', { count: STARTER_DRILL_COUNT }),
+      body: t('training.intro.step2Body', 'Suggested from {{count}} starter drills', { count: STARTER_DRILL_COUNT }),
     },
     { n: 3, title: t('training.intro.step3', 'Open it on the pitch'), body: t('training.intro.step3Body', 'A timer and the next drill on the practice card') },
   ];
@@ -771,7 +771,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
       <div className="pr-10">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
         <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
-          {t('training.intro.title', 'Build a practice session in minutes')}
+          {t('training.intro.title', 'A practice session ready in minutes')}
         </h2>
       </div>
       <ol className="relative flex flex-col gap-3.5" data-testid="training-intro-steps">

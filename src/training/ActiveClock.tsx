@@ -38,7 +38,7 @@ import { detachOthers, measurementPct, measurementsOf } from './measurementLinks
 /**
  * The stand-alone Aktiivinen aika clock (owner Q4 = A, 2026-12-18): opened
  * from Treenit > Tapahtumat with no plan needed. Set the practice's length ->
- * "Käynnistä kello" (it runs, waiting for the first harjoite) -> Tauko / Jatka
+ * "Aloita treeni" (measuring starts at once, r38 D6: one press, no waiting phase) -> Tauko / Jatka
  * -> Lopeta (asks "Lopetetaanko mittaus?") -> the summary, saved at once; the
  * coach may attach it to a practice session now or later ("Aiemmat
  * mittaukset"). The running clock lives in localStorage: closing this view,
@@ -585,7 +585,6 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
           plannedMinutes: length,
           ...(ageGroup ? { ageGroup } : {}),
         },
-        true,
       ),
     );
   };
@@ -685,7 +684,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
           <p className="text-[16px] leading-snug text-ink-2">
             {t(
               'training.activeTime.intro',
-              'Start the clock when the practice begins. Press each time a drill starts or stops. At the end you see how much of the time the drills were running.',
+              'Press Start the practice when the first drill begins. Then press each time a drill stops or goes on. At the end you see how much of the time the drills were running.',
             )}
           </p>
           <section className="flex flex-col gap-2.5" aria-labelledby="active-length-title">
@@ -754,14 +753,15 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
         <div className="flex-shrink-0 px-4 pt-2 pb-4">
           <button type="button" onClick={startClock} className={`${primaryButtonStyle} min-h-14 w-full text-[22px]`} data-testid="active-clock-start">
             <HiPlay className="h-7 w-7" aria-hidden="true" />
-            {t('training.activeTime.start', 'Start the clock')}
+            {t('training.activeTime.start', 'Start the practice')}
           </button>
         </div>
       </RunShell>
     );
   }
 
-  // --- Running / paused / waiting for the first harjoite (pictures 16-18).
+  // --- Running / paused (pictures 16-18). `waiting` remains only for a clock started
+  // before r38 D6 (a persisted waiting phase): its first press then starts measuring.
   const stats = activeStats(live, now);
   const paused = isPaused(live);
   const waiting = paused && live.pauses.length === 1 && live.pauses[0].from === live.startedAt;
