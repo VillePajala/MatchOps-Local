@@ -30,6 +30,7 @@ import {
   lengthBounds,
   livePauses,
   moveSeam,
+  timelineScale,
   originalPct,
   parseClock,
   parseDuration,
@@ -46,11 +47,14 @@ import {
   type EditPause,
   type MeasureDraft,
   type Seam,
+  type TimelineGap,
 } from './measureEdit';
 
 /**
  * "Muokkaa mittausta" (owner 2026-12-18, mock D): the measurement as a
- * vertical timeline (13 px a minute, top = the start). Green = running, blue
+ * vertical timeline (top = the start) that fills the free height whatever
+ * the session's length (T38: timelineScale - each seam's handle and each
+ * label kept clear of the next, time even in between). Green = running, blue
  * = a pause. Every pause has two seams - its start (handle on the left of the
  * bar) and its end (on the right) - so even a short pause has two separate
  * 44 px targets on a 360 px phone. A selected seam moves with −/+ (30 s), a
@@ -63,12 +67,20 @@ import {
 type T = TFunction;
 type Sel = { kind: 'seam'; seam: Seam } | { kind: 'removed'; key: string } | { kind: 'active'; at: number } | null;
 
+/** The scale before the free height is measured (and the old fixed scale). */
 const PX_PER_MIN = 13;
 const BAR_L = 58;
 const BAR_W = 56;
 const HANDLE = 44;
 const LABEL_L = BAR_L + BAR_W + 40;
 const TOP = 10;
+/** Room under the end for its labels ("Treenin loppu", "Ei mukana mittauksessa"). */
+const BOTTOM = 40;
+/** A side label's line (12 px text, tight leading) plus 2 px. */
+const LABEL_GAP = 17;
+/** The 5-minute marks' steps (min): the first at least TICK_MIN_PX apart. */
+const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60];
+const TICK_MIN_PX = 28;
 
 const sameSeam = (a: Seam, b: Seam) => a.edge === b.edge && (a.edge === 'end' || (b.edge !== 'end' && a.key === b.key));
 
@@ -110,6 +122,10 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
   const [typed, setTyped] = useState('');
   const [hint, setHint] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** The draft a drag started from: the scale stays put under the finger while it moves (T38). */
+  const [dragBase, setDragBase] = useState<MeasureDraft | null>(null);
+  /** The free height the timeline fills (px; 0 before it is measured). */
+  const [room, setRoom] = useState(0);
   const [cancelAsk, setCancelAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -162,20 +178,46 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
   const selSeam = effective?.kind === 'seam' ? effective.seam : null;
   const selPauseKey = effective?.kind === 'seam' && effective.seam.edge !== 'end' ? effective.seam.key : effective?.kind === 'removed' ? effective.key : null;
 
-  // --- The timeline geometry.
-  const H = ((draft.endMax - draft.startedAt) / MINUTE_MS) * PX_PER_MIN;
-  const y = (ms: number) => TOP + ((ms - draft.startedAt) / MINUTE_MS) * PX_PER_MIN;
+  // --- The timeline geometry (T38): the whole time fills the free height; each seam's handle and each
+  // side label stays clear of the next one (timelineScale). While a drag moves, the scale of the draft
+  // it started from stays, so the seam stays under the finger.
+  const marks = useMemo(
+    () => (record.blocks ?? []).filter((m, i, all) => m.kind !== 'rasti' || all.findIndex((x) => x.kind === 'rasti' && (x.section ?? x.name) === (m.section ?? m.name)) === i),
+    [record.blocks],
+  );
+  const geo = dragBase ?? draft;
+  const scale = useMemo(() => {
+    const gaps: TimelineGap[] = [];
+    const keepApart = (times: number[], px: number) => {
+      const sorted = [...times].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i++) gaps.push({ a: sorted[i - 1], b: sorted[i], px });
+    };
+    const open = livePauses(geo).filter((p) => !isLockedPause(p));
+    // The handles: a pause's start on the left of the bar, its end (and the measurement's end) on the right.
+    keepApart(open.map((p) => p.from), HANDLE);
+    keepApart([...open.map((p) => p.to), ...(endEditable(geo) ? [geo.endedAt] : [])], HANDLE);
+    // The side labels: the drills' starts, the pauses (at their middle) and a locked end.
+    keepApart(
+      [...marks.map((m) => m.at), ...open.map((p) => (p.from + p.to) / 2), ...(endEditable(geo) ? [] : [geo.endedAt])],
+      LABEL_GAP,
+    );
+    return timelineScale(geo.startedAt, geo.endMax, room > 0 ? Math.max(1, room - TOP - BOTTOM) : 0, gaps, 2, PX_PER_MIN);
+  }, [geo, marks, room]);
+  const H = scale.height;
+  const y = (ms: number) => TOP + scale.y(ms);
   /** The pointer's time (epoch ms, unsnapped). */
   const msAt = (clientY: number) => {
     const top = boxRef.current?.getBoundingClientRect().top ?? 0;
-    return draft.startedAt + ((clientY - top - TOP) / PX_PER_MIN) * MINUTE_MS;
+    return scale.ms(clientY - top - TOP);
   };
+  const tickStep = (TICK_STEPS.find((m) => m * scale.pxPerMin >= TICK_MIN_PX) ?? 60) * MINUTE_MS;
   const ticks: number[] = [];
-  const FIVE = 5 * MINUTE_MS;
-  for (let m = Math.ceil(draft.startedAt / FIVE) * FIVE; m <= draft.endMax; m += FIVE) ticks.push(m);
+  for (let m = Math.ceil(draft.startedAt / tickStep) * tickStep; m <= draft.endMax; m += tickStep) {
+    // A mark too close to the one before (a kept gap squeezed the time) is left out.
+    if (ticks.length === 0 || y(m) - y(ticks[ticks.length - 1]) >= 16) ticks.push(m);
+  }
 
-  // The side labels (drill names, pause names) pushed apart so none overlaps.
-  const marks = (record.blocks ?? []).filter((m, i, all) => m.kind !== 'rasti' || all.findIndex((x) => x.kind === 'rasti' && (x.section ?? x.name) === (m.section ?? m.name)) === i);
+  // The side labels (drill names, pause names, the locked end) pushed apart so none overlaps.
   const live = livePauses(draft);
   const side: { key: string; y: number; node: React.ReactNode }[] = [
     ...marks.map((m) => ({
@@ -183,7 +225,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
       y: y(m.at),
       node: (
         <span className="flex min-w-0 items-center gap-1 font-bold text-ink-2">
-          {m.kind === 'break' && <HiLockClosed className="h-3 w-3 flex-shrink-0" aria-hidden="true" />}
+          {m.kind === 'break' && <HiLockClosed className="h-[12px] w-[12px] flex-shrink-0" aria-hidden="true" />}
           <span className="truncate">{m.kind === 'rasti' ? t('training.rasti.runTitle', 'Stations') : m.name}</span>
         </span>
       ),
@@ -199,28 +241,79 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
           </span>
         ),
       })),
+    // The run's end (locked) and the clock's cut-off: labels like the others, so they never overlap them (T38).
+    ...(endEditable(draft)
+      ? []
+      : [
+          {
+            key: 'end',
+            y: y(draft.endedAt) + 4,
+            node: (
+              <span className="flex min-w-0 items-center gap-1 text-ink-3" data-testid="seam-end-locked">
+                <HiLockClosed className="h-[12px] w-[12px] flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {t('training.measureEdit.runEnd', 'Practice end')} {clockText(draft.endedAt, false)}
+                </span>
+              </span>
+            ),
+          },
+        ]),
+    ...(draft.endedAt < draft.endMax
+      ? [{ key: 'cut', y: y(draft.endedAt) + 22, node: <span className="truncate text-ink-3">{t('training.measureEdit.notCounted', 'Not in the measurement')}</span> }]
+      : []),
   ].sort((a, b) => a.y - b.y);
   let lastY = -Infinity;
   for (const s of side) {
-    s.y = Math.max(s.y, lastY + 17);
+    s.y = Math.max(s.y, lastY + LABEL_GAP);
     lastY = s.y;
   }
+  const boxH = Math.max(room, H + TOP + BOTTOM, lastY + LABEL_GAP + 8);
+
+  // The free height (T38): the scroll body's height less everything in it but the timeline.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    let scroller: HTMLElement | null = box.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    const inner = scroller?.firstElementChild as HTMLElement | null | undefined;
+    if (!scroller || !inner) return;
+    const body = scroller;
+    let seen = { other: -1, view: '' };
+    const measure = () => {
+      const other = inner.offsetHeight - box.offsetHeight;
+      const view = `${window.innerWidth}x${window.innerHeight}`;
+      const next = Math.max(0, Math.floor(body.clientHeight - other));
+      // The bar below grows while a seam is selected: the timeline keeps its scale then (the body scrolls
+      // the seam into view, B4), so nothing on it moves under the finger. A new screen size, or a change
+      // above or below the timeline (the reset link), fits it again.
+      const refit = other !== seen.other || view !== seen.view;
+      seen = { other, view };
+      setRoom((r) => (refit ? next : Math.max(r, next)));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(body);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, []);
 
   // B4 (verifier r35): the selected seam stays in view above the bar (large text: the bar is tall).
   const selValue = selSeam ? seamValue(draft, selSeam) : null;
   const selKey = selSeam ? (selSeam.edge === 'end' ? 'end' : `${selSeam.key}-${selSeam.edge}`) : null;
+  const selY = selValue === null ? null : TOP + scale.y(selValue);
   useLayoutEffect(() => {
     const box = boxRef.current;
-    if (!box || selValue === null || dragging) return;
+    if (!box || selY === null || dragging) return;
     let scroller: HTMLElement | null = box.parentElement;
     while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
     if (!scroller) return;
     const view = scroller.getBoundingClientRect();
-    const at = box.getBoundingClientRect().top + TOP + ((selValue - draft.startedAt) / MINUTE_MS) * PX_PER_MIN;
+    const at = box.getBoundingClientRect().top + selY;
     const margin = Math.min(64, view.height / 3);
-    if (at < view.top + margin) scroller.scrollTop -= view.top + margin - at;
-    else if (at > view.bottom - margin) scroller.scrollTop += at - (view.bottom - margin);
-  }, [selKey, selValue, dragging, draft.startedAt]);
+    if (at < view.top + margin) scroller.scrollBy?.({ top: -(view.top + margin - at) });
+    else if (at > view.bottom - margin) scroller.scrollBy?.({ top: at - (view.bottom - margin) });
+  }, [selKey, selY, dragging]);
 
   // --- Seams: tap selects, a drag from the handle moves (30 s snap).
   const startDrag = (seam: Seam) => (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -235,6 +328,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     if (!dr.moved) {
       dr.moved = true;
       setDragging(true);
+      setDragBase(dr.base);
       select({ kind: 'seam', seam: dr.seam });
     }
     setDraft(moveSeam(dr.base, dr.seam, snapStep(msAt(e.clientY))));
@@ -245,6 +339,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     if (dr?.moved) {
       suppressClick.current = true;
       setDragging(false);
+      setDragBase(null);
     }
   };
 
@@ -612,7 +707,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
               {t('training.measureEdit.originalPct', 'Original measurement {{pct}} %', { pct: origPct })}
             </p>
           )}
-          <div ref={boxRef} className="relative select-none" style={{ height: H + TOP * 2 + 24 }} data-testid="seam-timeline">
+          <div ref={boxRef} className="relative select-none" style={{ height: boxH }} data-testid="seam-timeline" data-px-per-min={Math.round(scale.pxPerMin * 10) / 10}>
             {ticks.map((tk) => (
               <span key={tk} className="absolute left-0 -translate-y-1/2 text-[12px] tabular-nums text-ink-3" style={{ top: y(tk) }} aria-hidden="true">
                 {clockText(tk, false)}
@@ -635,9 +730,6 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
                   data-testid="seam-cut"
                   aria-hidden="true"
                 />
-                <span className="absolute text-[12px] text-ink-3" style={{ top: y(draft.endedAt) + 22, left: LABEL_L, right: 0 }}>
-                  {t('training.measureEdit.notCounted', 'Not in the measurement')}
-                </span>
               </>
             )}
             {draft.pauses.map((p) => {
@@ -675,8 +767,10 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
               <span
                 key={s.key}
                 className="pointer-events-none absolute flex min-w-0 text-[12px] leading-tight"
-                style={{ top: s.y, left: LABEL_L, right: selSeam || dragging ? 96 : 0 }}
+                // Only a label level with the selected seam's time bubble gives it room (the rest stay whole).
+                style={{ top: s.y, left: LABEL_L, right: selY !== null && Math.abs(s.y + 7 - selY) < 24 ? 96 : 0 }}
                 aria-hidden="true"
+                data-testid="seam-label"
               >
                 {s.node}
               </span>
@@ -687,14 +781,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
                 const title = pauseNames(t, record, p).title;
                 return [seamNodes({ key: p.key, edge: 'from' }, p.from, title), seamNodes({ key: p.key, edge: 'to' }, p.to, title)];
               })}
-            {endEditable(draft) ? (
-              seamNodes({ edge: 'end' }, draft.endedAt, '')
-            ) : (
-              <span className="absolute flex items-center gap-1 text-[12px] text-ink-3" style={{ top: y(draft.endedAt) + 4, left: LABEL_L }}>
-                <HiLockClosed className="h-3 w-3" aria-hidden="true" />
-                {t('training.measureEdit.runEnd', 'Practice end')} {clockText(draft.endedAt, false)}
-              </span>
-            )}
+            {endEditable(draft) && seamNodes({ edge: 'end' }, draft.endedAt, '')}
           </div>
           {canReset && (
             <button

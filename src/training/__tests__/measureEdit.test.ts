@@ -1,5 +1,6 @@
 import {
   addPauseAt,
+  timelineScale,
   canStep,
   changeText,
   clockText,
@@ -484,5 +485,52 @@ describe('measureEdit - storing and syncing original (migration 087)', () => {
     expect(normalizeActiveTimeRecord({ ...edited, original: { startedAt: 1, endedAt: 2, pauses: [] } })!.original).toBeUndefined();
     expect(normalizeActiveTimeRecord({ ...RUN, measureEditedAt: '2026-12-18T10:00:00.000Z' })!.measureEditedAt).toBeUndefined();
     expect(normalizeActiveTimeRecord({ ...edited, pauses: [{ from: at(18, 1), to: at(18, 2), kind: 'bogus' }] })!.pauses[0].kind).toBeUndefined();
+  });
+});
+
+describe('timelineScale (T38: the timeline fills the free height)', () => {
+  const MIN = 60_000;
+  const t0 = Date.UTC(2026, 11, 17, 16, 0, 0);
+
+  it('fills the room exactly for any length when nothing needs a kept gap', () => {
+    for (const minutes of [3, 20, 90]) {
+      const s = timelineScale(t0, t0 + minutes * MIN, 500, []);
+      expect(s.height).toBeCloseTo(500, 3);
+      expect(s.y(t0)).toBe(0);
+      expect(s.y(t0 + minutes * MIN)).toBeCloseTo(500, 3);
+      expect(s.pxPerMin).toBeCloseTo(500 / minutes, 3);
+    }
+  });
+
+  it('keeps every gap, still fits the room, and the inverse matches', () => {
+    // Five pause starts 10 s apart on a 60-min timeline: each kept 44 px from the next.
+    const froms = [0, 1, 2, 3, 4].map((i) => t0 + 30 * MIN + i * 10_000);
+    const gaps = froms.slice(1).map((b, i) => ({ a: froms[i], b, px: 44 }));
+    const s = timelineScale(t0, t0 + 60 * MIN, 400, gaps);
+    for (let i = 1; i < froms.length; i++) expect(s.y(froms[i]) - s.y(froms[i - 1])).toBeGreaterThanOrEqual(44 - 1e-6);
+    expect(s.height).toBeLessThanOrEqual(400 + 1e-6);
+    expect(s.height).toBeGreaterThan(399);
+    for (const ms of [t0, t0 + 7 * MIN, froms[2] + 3000, t0 + 59 * MIN]) expect(s.ms(s.y(ms))).toBeCloseTo(ms, 0);
+    // Monotonic: a later moment is never above an earlier one.
+    let last = -Infinity;
+    for (let m = 0; m <= 60; m += 0.5) {
+      const y = s.y(t0 + m * MIN);
+      expect(y).toBeGreaterThanOrEqual(last);
+      last = y;
+    }
+  });
+
+  it('never goes under the floor scale: too many gaps make it taller than the room (it scrolls)', () => {
+    const froms = Array.from({ length: 12 }, (_, i) => t0 + i * 5 * MIN);
+    const gaps = froms.slice(1).map((b, i) => ({ a: froms[i], b, px: 44 }));
+    const s = timelineScale(t0, t0 + 60 * MIN, 300, gaps, 2);
+    expect(s.pxPerMin).toBe(2);
+    expect(s.height).toBeGreaterThanOrEqual(11 * 44);
+  });
+
+  it('uses the fallback scale before the room is measured', () => {
+    const s = timelineScale(t0, t0 + 20 * MIN, 0, [], 2, 13);
+    expect(s.pxPerMin).toBe(13);
+    expect(s.height).toBeCloseTo(260, 6);
   });
 });

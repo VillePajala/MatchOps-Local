@@ -432,3 +432,93 @@ export function draftChanged(record: ActiveTimeRecord, d: MeasureDraft): boolean
 export function originalPct(record: Pick<ActiveTimeRecord, 'original'>): number | null {
   return record.original ? (activeStats(record.original, record.original.endedAt).pct ?? 0) : null;
 }
+
+// --- The timeline's scale (T38, owner 2026-12-20).
+
+/** Two moments on the timeline that must be at least `px` apart on the screen (`a` < `b`). */
+export interface TimelineGap {
+  a: number;
+  b: number;
+  px: number;
+}
+
+/** Time -> px on the timeline and back. */
+export interface TimelineScale {
+  /** px from the timeline's top for a moment (epoch ms). */
+  y: (ms: number) => number;
+  /** The moment (epoch ms) at px `y` from the top: the inverse of `y`. */
+  ms: (y: number) => number;
+  /** The timeline's height (px), start to end. */
+  height: number;
+  /** The plain time scale between the kept gaps (px a minute). */
+  pxPerMin: number;
+}
+
+/**
+ * The measurement editor's timeline scale (T38): a short session (3 min) drew 120 px in the corner
+ * with the labels on top of each other, a long one scrolled. Now the whole time fills `room` px,
+ * whatever its length, and `gaps` are kept on top of the time scale - every seam's 44 px handle
+ * clear of the next on its side, every label clear of the next - so the scale is piecewise linear:
+ * time runs evenly between the kept gaps, which take what they need. The plain scale is the largest
+ * that still fits in `room` (never under `minPxPerMin`; past that the timeline is taller than the
+ * room and scrolls). `room` 0 (not measured yet): `fallbackPxPerMin`, the gaps still kept.
+ */
+export function timelineScale(start: number, end: number, room: number, gaps: TimelineGap[], minPxPerMin = 2, fallbackPxPerMin = 13): TimelineScale {
+  const lo = Math.min(start, end);
+  const hi = Math.max(start, end, lo + 1);
+  const clamp = (t: number) => Math.min(hi, Math.max(lo, t));
+  const knots = [...new Set([lo, hi, ...gaps.flatMap((g) => [clamp(g.a), clamp(g.b)])])].sort((p, q) => p - q);
+  const index = new Map(knots.map((k, i) => [k, i]));
+  // The gaps by their later end, both ends as knot indexes (a gap of no time keeps nothing).
+  const needs: { from: number; px: number }[][] = knots.map(() => []);
+  for (const g of gaps) {
+    const a = index.get(clamp(Math.min(g.a, g.b)))!;
+    const b = index.get(clamp(Math.max(g.a, g.b)))!;
+    if (b > a && g.px > 0) needs[b].push({ from: a, px: g.px });
+  }
+  const layout = (pxPerMin: number): number[] => {
+    const ys = [0];
+    for (let i = 1; i < knots.length; i++) {
+      let yi = ys[i - 1] + ((knots[i] - knots[i - 1]) / MINUTE_MS) * pxPerMin;
+      for (const n of needs[i]) yi = Math.max(yi, ys[n.from] + n.px);
+      ys.push(yi);
+    }
+    return ys;
+  };
+  const minutes = (hi - lo) / MINUTE_MS;
+  let pxPerMin = fallbackPxPerMin;
+  if (room > 0) {
+    pxPerMin = minPxPerMin;
+    let top = Math.max(minPxPerMin, room / minutes);
+    if (layout(minPxPerMin)[knots.length - 1] <= room) {
+      // The plain scale that fills the room (the total grows with it): halve the bracket 40 times.
+      let low = minPxPerMin;
+      for (let i = 0; i < 40; i++) {
+        const mid = (low + top) / 2;
+        if (layout(mid)[knots.length - 1] <= room) low = mid;
+        else top = mid;
+      }
+      pxPerMin = low;
+    }
+  }
+  const ys = layout(pxPerMin);
+  const perMs = pxPerMin / MINUTE_MS;
+  const y = (ms: number): number => {
+    if (ms <= lo) return (ms - lo) * perMs;
+    if (ms >= hi) return ys[ys.length - 1] + (ms - hi) * perMs;
+    let i = 1;
+    while (knots[i] < ms) i++;
+    const f = (ms - knots[i - 1]) / (knots[i] - knots[i - 1]);
+    return ys[i - 1] + f * (ys[i] - ys[i - 1]);
+  };
+  const ms = (py: number): number => {
+    if (py <= 0) return lo + py / perMs;
+    const last = ys[ys.length - 1];
+    if (py >= last) return hi + (py - last) / perMs;
+    let i = 1;
+    while (ys[i] < py) i++;
+    const span = ys[i] - ys[i - 1];
+    return span > 0 ? knots[i - 1] + ((py - ys[i - 1]) / span) * (knots[i] - knots[i - 1]) : knots[i];
+  };
+  return { y, ms, height: ys[ys.length - 1], pxPerMin };
+}
