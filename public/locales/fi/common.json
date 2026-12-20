@@ -5815,6 +5815,7 @@
       "elapsed": "Kulunut",
       "waiting": "Kello käy. Paina, kun treenaaminen alkaa.",
       "begin": "Aloita treenitapahtuma",
+      "beginShort": "Aloita",
       "beginHint": "Paina, kun varsinainen harjoite alkaa",
       "stopHint": "Lopeta-painike päättää mittauksen ja näyttää yhteenvedon.",
       "left": "Jäljellä {{left}} · loppuu {{end}}",

@@ -5815,6 +5815,7 @@
       "elapsed": "Elapsed",
       "waiting": "The clock is running. Press when the practice begins.",
       "begin": "Start the practice",
+      "beginShort": "Start",
       "beginHint": "Press when the first real drill starts",
       "stopHint": "The Stop button ends the measurement and shows the summary.",
       "left": "{{left}} left · ends {{end}}",
