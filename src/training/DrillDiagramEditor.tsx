@@ -2080,6 +2080,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     switch (g.target.kind) {
       case 'item':
         dispatch({ type: 'dragEnd' });
+        // r38 A24: a moved item is not left selected - the tool row (Syöttö, Kuljetus…) comes straight
+        // back. A plain tap still selects; "select several" (a long press, or the mode) keeps its picks.
+        if (!g.held && !multi) dispatch({ type: 'deselect' });
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });

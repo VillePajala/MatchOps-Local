@@ -2878,8 +2878,11 @@ describe('DrillDiagramEditor: full screen', () => {
       expect(moved.x).toBeCloseTo(placed.x, 1);
       expect(moved.y).toBeCloseTo(placed.y - (100 / 353) * 100, 0);
 
+      // r38 A24: a drag leaves nothing selected (the tool row comes back); a tap selects.
+      expect(screen.queryByTestId('diagram-selection-count')).not.toBeInTheDocument();
+      fireEvent.pointerDown(surfaceEl, { clientX: 200, clientY: 225, pointerId: 1 });
+      fireEvent.pointerUp(surfaceEl, { clientX: 200, clientY: 225, pointerId: 1 });
       // The keyboard follows the screen too: Right = up the board, Down = right on the board.
-      // (The dragged player is selected.)
       expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('1 selected');
       fireEvent.keyDown(surfaceEl, { key: 'ArrowRight', shiftKey: true });
       const up = lastDiagram(onChange).players[0];
