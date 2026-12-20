@@ -982,7 +982,7 @@
       "cards": {
         "share": {
           "title": "Share the practice with the other coaches",
-          "desc": "Send the practice as images or a PDF to WhatsApp or email. Every coach knows beforehand what's on."
+          "desc": "Send the practice as images or a PDF to your group chat or by email. Every coach knows beforehand what's on."
         },
         "calendar": {
           "title": "Practice slots and matches in one calendar",
@@ -1227,7 +1227,7 @@
           "line": "Your phone shows the drill and the time left. Works offline."
         },
         "share": {
-          "line": "Send the practice as images or a PDF to WhatsApp or email."
+          "line": "Send the practice as images or a PDF to your group chat or by email."
         },
         "attendance": {
           "title": "Attendance, if you want",

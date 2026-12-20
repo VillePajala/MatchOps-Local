@@ -57,8 +57,8 @@ const getScreenshots = (locale: string | undefined) => {
 // The real share output of the Treenit beta (local mode, fictional demo team): a chat with the
 // practice sent as images, a PDF page behind it, and the PDF itself.
 const SHARE_EXAMPLE = {
-  fi: { picture: '/samples/share-example-fi.webp', pdf: '/samples/matchops-esimerkkitreeni.pdf', pages: 4 },
-  en: { picture: '/samples/share-example-en.webp', pdf: '/samples/matchops-sample-practice.pdf', pages: 4 },
+  fi: { picture: '/samples/share-example-fi.webp', pdf: '/samples/matchops-esimerkkitreeni.pdf', pages: 7 },
+  en: { picture: '/samples/share-example-en.webp', pdf: '/samples/matchops-sample-practice.pdf', pages: 7 },
 } as const;
 const SHARE_PICTURE_SIZE = { width: 1200, height: 1280 };
 

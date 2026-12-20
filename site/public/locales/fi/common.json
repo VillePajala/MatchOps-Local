@@ -982,7 +982,7 @@
       "cards": {
         "share": {
           "title": "Jaa treeni muille valmentajille",
-          "desc": "Lähetä treeni kuvina tai PDF:nä WhatsAppiin tai sähköpostiin. Kaikki valmentajat tietävät etukäteen, mitä tehdään."
+          "desc": "Lähetä treeni kuvina tai PDF:nä viestiryhmään tai sähköpostiin. Kaikki valmentajat tietävät etukäteen, mitä tehdään."
         },
         "calendar": {
           "title": "Treenivuorot ja pelit samassa kalenterissa",
@@ -1227,7 +1227,7 @@
           "line": "Puhelin näyttää harjoitteen ja jäljellä olevan ajan. Toimii ilman verkkoa."
         },
         "share": {
-          "line": "Lähetä treeni kuvina tai PDF:nä WhatsAppiin tai sähköpostiin."
+          "line": "Lähetä treeni kuvina tai PDF:nä viestiryhmään tai sähköpostiin."
         },
         "attendance": {
           "title": "Läsnäolo, jos haluat",
