@@ -61,6 +61,26 @@ describe('a practice running now is not the next one', () => {
   });
 });
 
+/**
+ * r38 A1 (owner): right after Lopeta -> Tallenna the hero still said "Seuraava · TÄNÄÄN 18:00 ·
+ * Avaa treenikortti" for the practice just held, until its planned end. A held practice leaves the
+ * hero and Tulossa at once and shows under Menneet.
+ * @critical
+ */
+describe('a practice held today is not the next one', () => {
+  const held = session({ id: 'held', date: '2026-12-08', startTime: '11:30', durationMinutes: 60, status: 'done' });
+  const later = session({ id: 'later', date: '2026-12-10', startTime: '18:00' });
+
+  it('the hero skips it before its planned end; it is past, not coming', () => {
+    expect(heroItem([held, later], none, tuesday)).toEqual({ kind: 'session', session: later });
+    expect(heroItem([held], none, tuesday)).toBeNull();
+    expect(sessionOver(held, tuesday)).toBe(true);
+    expect(pastSessions([held, later], tuesday).map((s) => s.id)).toEqual(['held']);
+    const items = agendaItems([held, later], [], none, heroItem([held, later], none, tuesday), tuesday);
+    expect(items).toEqual([]);
+  });
+});
+
 describe('agendaItems', () => {
   const game: CalendarGame = { id: 'g1', date: '2026-12-12', time: '10:00', opponent: 'FC Vieras' };
   const farGame: CalendarGame = { id: 'g2', date: '2027-02-12', time: '10:00', opponent: 'Far' };

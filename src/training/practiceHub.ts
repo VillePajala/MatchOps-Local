@@ -4,7 +4,7 @@
  * tiles. Pure functions; the components are in PracticeHero.tsx and
  * TrainingHomePanel.tsx.
  *
- * - The hero: the next practice (until its planned end, as
+ * - The hero: the next practice (until its planned end or until it is held, as
  *   nextTrainingSession) or the next practice slot with nothing planned,
  *   whichever comes first.
  * - The agenda ("Tulossa"): the practices from today on, the games and the
@@ -29,8 +29,12 @@ export type HeroItem =
 
 const minuteOfDay = (now: Date) => now.getHours() * 60 + now.getMinutes();
 
-/** Whether today's practice is over (its start + length passed). A practice with no time lasts the day. */
+/**
+ * Whether today's practice is over (its start + length passed). A practice with no time lasts the day.
+ * A held practice (r38 A1) is over at once: it leaves the hero and Tulossa and shows under Menneet.
+ */
 export function sessionOver(session: TrainingSession, now: Date = new Date()): boolean {
+  if (session.status === 'done') return true;
   const today = localDate(now);
   if (session.date !== today) return session.date < today;
   const start = clockMinute(session.startTime);

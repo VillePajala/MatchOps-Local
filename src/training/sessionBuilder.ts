@@ -667,6 +667,8 @@ export function nextTrainingSession(
   return (
     upcoming.find((s) => {
       if (s.status === 'cancelled') return false;
+      // r38 A1: a practice already held is never "next", even before its planned end.
+      if (s.status === 'done') return false;
       if (runningId && s.id === runningId) return false;
       if (s.date !== today) return true;
       const start = startMinute(s.startTime);
