@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openRecorder } from '../lib/recorder.mjs';
 import { LANG, ui, outDirFor } from '../lib/ui.mjs';
-import { treenitBase, treenitPlanned, fromTreenitDump, withSessionBlocks, starterBlock, breakBlock, TREENIT_LOCAL } from '../lib/seeds.mjs';
+import { treenitBase, treenitPlanned, fromTreenitDump, withSessionBlocks, starterBlock, TREENIT_LOCAL } from '../lib/seeds.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = outDirFor(ROOT.replace(/\/$/, ''), 'treenit');
@@ -123,7 +123,7 @@ await rec.scene('library', treenitPlanned(BACKUP, PRACTICE_DAY), { only, local: 
 // (60 / 60), then a long press and two taps turn Rondo, Syöttökolmio and 1v1 into a rasti section (3 x 10 min).
 const S4 = () => withSessionBlocks(fromTreenitDump(AFTER_LIBRARY), [
   starterBlock('blk_demo_triangle', 'starter_passing_triangle', 10), starterBlock('blk_demo_gates', 'starter_1v1_four_gates', 10),
-  breakBlock('blk_demo_drinks', 5), starterBlock('blk_demo_game', 'starter_4v4_with_keepers', 15)]);
+  starterBlock('blk_demo_game', 'starter_4v4_with_keepers', 20)]);
 await rec.scene('session', only && !only.includes('session') ? null : S4(), { only, local: TREENIT_LOCAL, now: MONDAY, toasts: true, startCur: [250, 640] }, async ({ page, arm, tap, glide, glideTo, drag, press, hold, mark, veiled, dump, shot }) => {
   await veiled(async () => { await tab(page).click(); await page.getByTestId('practice-hero-edit').waitFor({ timeout: 60000 }); await page.getByTestId('practice-hero-edit').click(); await page.getByTestId('session-total').waitFor({ timeout: 60000 }); await hold(700); });
   mark(4); await snap(shot, 'ses-1'); await glide(page.getByTestId('session-block').first(), 1100); await glide(page.getByTestId('session-total'), 1000);
@@ -150,7 +150,7 @@ await rec.scene('session', only && !only.includes('session') ? null : S4(), { on
 });
 
 // 5-5.95: draw an own drill on a quarter: an area in metres, players, equipment, a pass, phase 2, play.
-// The 15 Dec take is reused (script v2: the editor is unchanged); this recording runs only when asked for by name.
+// Re-recorded on 15a9f2ee2 (r38: the area hint now reads "Paina kohtaa", a drawn area opens its sheet); runs only when asked for by name.
 await rec.scene('draw', only && only.includes('draw') ? treenitBase(BACKUP) : null, { only: only || ['-'], local: drillsLocal, now: MONDAY, fast: true, startCur: [250, 640] }, async ({ page, arm, tap, glide, glideTo, tapAt, drag, hold, mark, veiled, boardPoint }) => {
   await veiled(async () => { await tab(page).click(); await page.getByTestId('drill-new-first').waitFor({ timeout: 60000 }); await page.getByTestId('drill-new-first').click();
     await page.getByTestId('drill-editor-diagram').waitFor({ timeout: 60000 }); await page.getByTestId('drill-editor-diagram').locator('button').first().click(); await page.getByTestId('diagram-start-area-quarter').waitFor({ timeout: 60000 }); await hold(600); });
@@ -195,40 +195,48 @@ await rec.scene('share', only && !only.includes('share') ? null : fromTreenitDum
   await glide(page.getByTestId('share-make-pdf'), 900); await glide(page.getByTestId('share-make-images'), 900);
   mark(6.5); await tap(page.getByTestId('share-make-images'), 600); await page.getByTestId('share-send').waitFor({ timeout: 60000 }); await hold(1500); await arm();
   await tap(page.getByTestId('share-send'), 600); await hold(500);
-  await showShared(3000);
+  // The overview, then one item large (the Rondo page): each drill gets its own clean page.
+  await showShared(2600, 0, { keep: true }); await showShared(2800, 2);
 });
 
 // 7-9.8: the practice day; the clock is pinned at 17:29:56, so Aloita lands at about 17:30:00. Aloita; Tauko / Jatka in the warm-up; the rasti set (cue, Aloita kierros 1, VAIHTO!,
 // Aloita kierros 2); the rest under dips; Lopeta; the summary's active time, its edit, the rating and the note.
-// The pauses (script v2 1.1): 1:20 warm-up, about 0:40 at the set start, about 0:25 at each change, the 5 min drinks break.
-await rec.scene('run', only && !only.includes('run') ? null : fromTreenitDump(AFTER_SESSION), { only, local: TREENIT_LOCAL, now: `${PRACTICE_DAY}T17:29:56+02:00`, startCur: [250, 640] }, async ({ page, arm, tap, glide, glideTo, type, hold, mark, veiled, fastForward, shot, scrollToSelector }) => {
+// The pauses (script v2 1.1): 1:20 warm-up, about 0:40 at the set start, about 0:20 at the second change; no drinks break (owner r38: coaches rarely plan one).
+await rec.scene('run', only && !only.includes('run') ? null : fromTreenitDump(AFTER_SESSION), { only, local: TREENIT_LOCAL, now: `${PRACTICE_DAY}T17:29:56+02:00`, startCur: [250, 640] }, async ({ page, arm, tap, glide, glideTo, type, hold, mark, veiled, fastForward, ffBadge, shot, scrollToSelector }) => {
   await veiled(async () => { await tab(page).click(); await page.getByTestId('practice-hero-primary').waitFor({ timeout: 60000 }); await page.getByTestId('practice-hero-primary').click(); await page.getByTestId('timer-start').waitFor({ timeout: 60000 }); await hold(600); });
   let jumped = 0; // the app clock since Aloita = real time + the jumps
   mark(7); await tap(page.getByTestId('timer-start'), 700); const tStart = Date.now(); await page.getByTestId('timer-remaining').waitFor({ timeout: 30000 }); await hold(1500); await arm();
   const since = () => Date.now() - tStart + jumped;
-  const ffAt = async (ms, dip = true) => { const d = ms - since(); if (d > 0) { jumped += d; await fastForward(d, { dip }); } };
+  const ff = async (t) => { const d = t - since(); if (d > 0) { jumped += d; await fastForward(d, { dip: false }); } };
+  // Time passes ON SCREEN (owner r38: no black dips): the clock races in ~2 s steps under a "+N min" pill;
+  // `at` runs taps at app times on the way (they read as part of the sped-up footage).
+  const skipTo = async (target, at = []) => { const from = since(); const m = Math.round((target - from) / 60_000);
+    await ffBadge(true, m >= 1 ? `+${m} min` : `+${Math.round((target - from) / 1000)} s`); const steps = 30;
+    for (let i = 1; i <= steps; i++) { const t = from + (target - from) * i / steps; while (at.length && at[0].t <= t) { const c = at.shift(); await ff(c.t); await c.fn(); } await ff(t); }
+    await hold(500); await ffBadge(false); };
   await snap(shot, 'run-1'); await glide(page.getByTestId('measure-line'), 1600);
-  await ffAt(7 * 60_000); await hold(800);
-  mark(7.3); await tap(bigButton(page), 700); await hold(2600); await snap(shot, 'run-2');
-  await ffAt(8 * 60_000 + 18_000); await hold(1200);
-  await tap(bigButton(page), 700); await hold(2200); await snap(shot, 'run-3');
-  await ffAt(9 * 60_000 + 55_000); await hold(6500);
-  mark(8); await page.getByTestId('rasti-set-cue').waitFor({ timeout: 20000 }); await arm(); await hold(1500); await snap(shot, 'run-4');
-  await tap(page.getByTestId('rasti-set-cue'), 300); await hold(1500); await snap(shot, 'run-5');
-  await ffAt(10 * 60_000 + 36_000); await hold(1200); await snap(shot, 'run-6');
-  await tap(page.getByTestId('rasti-start-round'), 600); await hold(1600); await snap(shot, 'run-7');
-  // The last 5 s of round 1 (the amber frame), then VAIHTO! (it closes by itself after 8 s; a tap closes it sooner).
-  await ffAt(20 * 60_000 - 6_000); await page.getByTestId('rasti-flash').waitFor({ timeout: 15000 }); await hold(2600); await snap(shot, 'run-8');
-  await tap(page.getByTestId('rasti-flash'), 300); await page.getByTestId('rasti-flash').waitFor({ state: 'detached', timeout: 10000 }); await hold(600);
-  mark(8.5); await ffAt(20 * 60_000 + 22_000); await hold(1200); await snap(shot, 'run-9');
+  await skipTo(8 * 60_000 + 30_000); await hold(900);
+  mark(7.3); await tap(bigButton(page), 700); await hold(2200); await snap(shot, 'run-2');
+  await skipTo(9 * 60_000 + 48_000); await hold(700);
+  await tap(bigButton(page), 700); await hold(1500); await snap(shot, 'run-3');
+  // The warm-up runs out on screen (about 10 s), then the set-start cue.
+  await page.getByTestId('rasti-set-cue').waitFor({ timeout: 30000 });
+  mark(8); await arm(); await hold(2200); await snap(shot, 'run-4');
+  await tap(page.getByTestId('rasti-set-cue'), 300); await hold(1200); await snap(shot, 'run-5');
+  await tap(page.getByTestId('rasti-start-round'), 600); await hold(1800); await snap(shot, 'run-7');
+  // To the last seconds of round 1 (the amber frame), then VAIHTO! (it closes by itself after 8 s; a tap closes it sooner).
+  await skipTo(20 * 60_000 - 7_000); await page.getByTestId('rasti-flash').waitFor({ timeout: 15000 }); await hold(2600); await snap(shot, 'run-8');
+  await tap(page.getByTestId('rasti-flash'), 300); await page.getByTestId('rasti-flash').waitFor({ state: 'detached', timeout: 10000 });
+  mark(8.5); await hold(1800); await snap(shot, 'run-9');
   await tap(page.getByTestId('rasti-start-round'), 600); await hold(1800); await snap(shot, 'run-10');
-  // Round 2 runs out; round 3 starts 25 s after the change, off film; the drinks break; 4v4 runs out and the summary opens.
-  await veiled(async () => { await ffAt(30 * 60_000 + 1_000, false); await page.getByTestId('rasti-flash').waitFor({ timeout: 15000 }); await page.getByTestId('rasti-flash').click();
-    await ffAt(30 * 60_000 + 25_000, false); await page.getByTestId('rasti-start-round').click(); await hold(600); });
-  await snap(shot, 'run-10b');
-  await ffAt(40 * 60_000 + 30_000); await hold(2200); await snap(shot, 'run-11');
-  await ffAt(45 * 60_000 + 30_000); await hold(1500); await snap(shot, 'run-12');
-  await ffAt(60 * 60_000 - 6_000); await hold(7500); await snap(shot, 'run-13');
+  // One fast-forward through round 2, the change and round 3 into the closing game; a stop there; on to the end.
+  const r30 = 30 * 60_000;
+  const closeFlash = async () => { const f = page.getByTestId('rasti-flash'); if (await f.isVisible().catch(() => false)) { await f.click().catch(() => {}); await hold(150); } };
+  await skipTo(40 * 60_000 + 40_000, [{ t: r30 + 1_000, fn: async () => { await page.getByTestId('rasti-flash').waitFor({ timeout: 15000 }); await hold(250); await page.getByTestId('rasti-flash').click(); await hold(150); } },
+    { t: r30 + 20_000, fn: async () => { await page.getByTestId('rasti-start-round').click(); await hold(200); } },
+    { t: 40 * 60_000 + 2_000, fn: async () => { await hold(300); await closeFlash(); } }]);
+  await closeFlash(); await hold(3000); await snap(shot, 'run-11');
+  await skipTo(60 * 60_000 - 4_000); await hold(6000); await snap(shot, 'run-13');
   if (await page.getByTestId('timer-stop').isVisible().catch(() => false)) {
     await tap(page.getByTestId('timer-stop'), 700); await hold(900); await arm(); await snap(shot, 'run-14');
     await tap(page.getByRole('button', { name: T.stop, exact: true }).last(), 500); await hold(1000); await arm(); }

@@ -152,7 +152,7 @@ export const starterBlock = (id, drillId, minutes) => {
     ...(d.tacticalPoints?.length ? { tacticalPoints: [...d.tacticalPoints] } : {}), ...(d.description?.trim() ? { description: d.description } : {}),
     ...(d.easier?.trim() ? { easier: d.easier } : {}), ...(d.harder?.trim() ? { harder: d.harder } : {}) };
 };
-/** A drinks break as "+ Tauko" makes it (phase break, no title: the app names it Juomatauko). */
+/** A break block as "+ Tauko" makes it (phase break, untitled: the run shows "Tauko"). */
 export const breakBlock = (id, minutes) => ({ id, type: 'activity', phase: 'break', minutes, drillId: null });
 /** The next practice in a dump with `blocks` appended (script v2 1.1: the plan before the timeline scene). */
 export function withSessionBlocks(d, blocks, sessionId = NEXT_SESSION) {
