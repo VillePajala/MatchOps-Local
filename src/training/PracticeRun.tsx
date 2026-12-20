@@ -443,12 +443,13 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   );
 
   const nextLine = (
-    <div className="flex flex-shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
-      <span className={`whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.06em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
+    // r38 A18: read at arm's length on the pitch - the next name 20 px bold, its label 13 px (were 15 / 12).
+    <div className="flex flex-shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2" data-testid="run-next">
+      <span className={`whitespace-nowrap text-[13px] font-bold uppercase tracking-[0.06em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
         {next ? t('training.run.nextAt', 'Next {{time}}', { time: blockEnd }) : t('training.run.endsAt', 'Practice ends {{time}}', { time: blockEnd })}
       </span>
       {/* The name keeps a readable width: it moves under the label (2 lines) rather than shrink to "Juomat…". */}
-      <span className="line-clamp-2 min-w-0 flex-[1_1_7rem] break-words font-bold text-ink" data-testid="run-next-text">
+      <span className="line-clamp-2 min-w-0 flex-[1_1_7rem] break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink" data-testid="run-next-text">
         {next && nextRun ? (nextName ?? nextRun.name) : t('training.run.lastDrill', 'Last drill')}
       </span>
     </div>
@@ -485,11 +486,10 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
       {/* overflow-hidden: the last guard - whatever still does not fit is cut, never drawn over the clock. */}
       <div
         ref={nowRef}
-        // A break before a rasti set (r36: no dead band between the preview and the clock on a tall
-        // phone): the break row stays on top; the preview and the clock sit together, the free room
-        // split evenly above the preview (its label's mt-auto) and under the clock (card-timer grows,
-        // the clock's mb-auto). The preview still gives way (its rows scroll) when the room is short.
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        // A break before a rasti set: the preview still gives way (its rows scroll) when the room is short.
+        // r38 A20: before a rasti set the break row and the preview sit together at the top (16 px
+        // apart), and the clock is centred in the room left under them (card-timer grows).
+        className={`flex min-h-0 flex-col overflow-hidden ${setNext ? 'flex-[0_1_auto]' : 'flex-1'}`}
         data-testid="run-now"
         data-break={isBreak ? 'true' : undefined}
         data-index={index}
@@ -509,7 +509,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
         )}
         {isBreak && next && (
           // What comes after the break, with its start time: the set-up while the players drink.
-          <p className={`mx-4 mb-1.5 flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.14em] text-action ${setNext ? 'mt-auto' : ''}`} data-testid="run-break-next-label">
+          <p className={`mx-4 mb-1.5 flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.14em] text-action ${setNext ? 'mt-2' : ''}`} data-testid="run-break-next-label">
             {t('training.run.nextAt', 'Next {{time}}', { time: blockEnd })}
           </p>
         )}
@@ -542,7 +542,9 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
                 {hero}
               </div>
             ) : (
-              <div className="relative flex min-h-0 flex-1 flex-col">
+              // r38 A2: the slot never shrinks under the picture's own least height, so the name below
+              // can never slide over it (at 360 px with 150 % text it did by 16 px).
+              <div className="relative flex min-h-0 flex-1 flex-col" style={{ minHeight: shownItem?.diagram ? RUN_HERO_MIN_H : undefined }}>
                 {hero}
               </div>
             )}
@@ -576,7 +578,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
       <div className={`flex flex-col gap-2 px-4 pt-1.5 pb-3 ${setNext ? 'flex-1' : 'flex-shrink-0'}`} aria-hidden={covered ? true : undefined} data-testid="card-timer">
         {/* The clock (r36: one layout in every run view): the big countdown centred, "→ 19:02" and a
             small "+1 min" centred under it; a groups part's "Vaihtoon 2:10" under those. */}
-        <div className={`flex flex-col items-center ${setNext ? 'mb-auto pt-3' : ''}`} aria-live="off" data-testid="run-clock">
+        <div className={`flex flex-col items-center ${setNext ? 'my-auto' : ''}`} aria-live="off" data-testid="run-clock">
           <p
             className={`whitespace-nowrap text-center font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
             style={{ fontSize: RUN_CLOCK_FONT }}
