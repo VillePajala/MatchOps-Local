@@ -798,6 +798,13 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     fireEvent.click(marks[1]);
     expect(screen.getByTestId('rasti-mine-marked')).toHaveTextContent('My station');
     expect(screen.getByTestId('rasti-mine-view')).toHaveTextContent('Station 2');
+    // T37 (owner 2026-12-20): the other rastit's small boxes wrap two a row and their names break only
+    // between words - no hyphen, no break inside a word - with "…" past two lines.
+    expect(screen.getByTestId('rasti-others')).toHaveClass('flex-wrap');
+    for (const n of within(screen.getByTestId('rasti-others')).getAllByTestId('rasti-row-name')) {
+      expect(n).toHaveClass('line-clamp-2', '[hyphens:none]', '[overflow-wrap:normal]', '[word-break:normal]');
+      expect(n).not.toHaveClass('break-words');
+    }
     expect(screen.queryAllByTestId('rasti-mine')).toHaveLength(0);
     fireEvent.click(screen.getByTestId('rasti-show-all'));
     expect(screen.queryByTestId('rasti-mine-marked')).not.toBeInTheDocument();

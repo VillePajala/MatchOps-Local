@@ -453,9 +453,12 @@ export function FitPic({ diagram, label, minH }: { diagram: DrillDiagram; label:
   );
 }
 
+/** A rasti's name wraps between words only: no hyphen, no break inside a word (T37). */
+const NAME_NO_BREAK = '[overflow-wrap:normal] [word-break:normal] [hyphens:none]';
+
 /**
  * One rasti as a row: its picture on the left, "RASTI N" (+ an optional control) and the name on the
- * right, up to two lines, never cut mid-word. The rasti run's list and the break's preview of the
+ * right, up to two lines, never cut mid-word or hyphenated (T37). The rasti run's list and the break's preview of the
  * next set use the same row (r36 owner review). `size`: 'list' fills its share of the run list,
  * 'preview' is a fixed compact row, 'small' is the mine view's strip of the other rastit.
  */
@@ -479,25 +482,28 @@ export function StationRow({
   testId?: string;
 }) {
   const small = size === 'small';
-  const box = small ? 'h-[64px] min-w-0 flex-1' : size === 'preview' ? 'h-[76px] flex-shrink-0' : 'flex-1';
+  // T37 (owner 2026-12-20): a small box is at least half the strip wide (the strip wraps into two
+  // columns past two boxes), so its name has room to read whole.
+  const box = small ? 'h-[64px] min-w-[calc(50%-4px)] flex-1' : size === 'preview' ? 'h-[76px] flex-shrink-0' : 'flex-1';
   const pic = diagram ? <FitPic diagram={diagram} label={name} minH={small ? 40 : 56} /> : <span className="flex-1 bg-carbon" />;
   const nameText = (
-    <span className={`line-clamp-2 break-words font-display font-extrabold leading-[1.08] text-ink ${small ? 'text-[13px]' : 'text-[17px]'}`} data-testid="rasti-row-name">
+    // T37: the name breaks only between words, never with a hyphen or inside a word; past two lines "…".
+    <span className={`line-clamp-2 min-w-0 ${NAME_NO_BREAK} font-display font-extrabold leading-[1.08] text-ink ${small ? 'text-[13px]' : 'text-[17px]'}`} data-testid="rasti-row-name">
       {name}
     </span>
   );
   return (
     <li className={`drill-card flex min-h-0 overflow-hidden border border-white/10 bg-surface/80 ${box}`} data-testid={testId}>
       {onOpen ? (
-        <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden="true" className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[34%]'}`}>
+        <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden="true" className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[48px]' : 'w-[34%]'}`}>
           {pic}
         </button>
       ) : (
-        <span className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[56px]' : 'w-[34%]'}`}>{pic}</span>
+        <span className={`flex min-h-0 flex-shrink-0 ${small ? 'w-[48px]' : 'w-[34%]'}`}>{pic}</span>
       )}
-      <span className={`flex min-w-0 flex-1 flex-col justify-center gap-1 py-1.5 ${small ? 'px-2' : 'pl-3 pr-2'}`}>
+      <span className={`flex min-w-0 flex-1 flex-col justify-center gap-1 py-1.5 ${small ? 'pl-2 pr-1.5' : 'pl-3 pr-2'}`}>
         <span className="flex min-h-[24px] items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-action">{kicker}</span>
+          <span className="min-w-0 truncate whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.14em] text-action">{kicker}</span>
           {control}
         </span>
         {onOpen ? (
