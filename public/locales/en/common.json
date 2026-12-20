@@ -5201,7 +5201,7 @@
       "help": {
         "coachMoves": "Each coach goes round the stations with their own group.",
         "rotate": "Each drill is a station with its coach. The groups move on every rotation.",
-        "same": "Every coach does the same drills with their own group. Nobody moves."
+        "same": "Every coach does the same drills with their own group."
       },
       "levelLabel": "Level of {{group}}",
       "mixed": "Mixed (levels evenly)",

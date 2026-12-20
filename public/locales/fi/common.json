@@ -5201,7 +5201,7 @@
       "help": {
         "coachMoves": "Jokainen valmentaja kiertää rastit oman ryhmänsä kanssa.",
         "rotate": "Jokainen harjoite on rasti, jolla on oma valmentaja. Ryhmät vaihtavat rastia joka kierroksen jälkeen.",
-        "same": "Jokainen valmentaja tekee samat harjoitteet oman ryhmänsä kanssa. Kukaan ei vaihda paikkaa."
+        "same": "Jokainen valmentaja tekee samat harjoitteet oman ryhmänsä kanssa."
       },
       "levelLabel": "Ryhmän {{group}} taso",
       "mixed": "Sekaryhmät (tasot tasan)",

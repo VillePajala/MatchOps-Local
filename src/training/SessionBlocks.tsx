@@ -699,7 +699,7 @@ function GroupsBody({
         </div>
         <p className="text-[13px] leading-snug text-ink-3" data-testid="group-model-help">
           {isA
-            ? t('training.groups.help.same', 'Every coach does the same drills with their own group. Nobody moves.')
+            ? t('training.groups.help.same', 'Every coach does the same drills with their own group.')
             : block.model === 'rotate'
               ? t('training.groups.help.rotate', 'Each drill is a station with its coach. The groups move on every rotation.')
               : t('training.groups.help.coachMoves', 'Each coach goes round the stations with their own group.')}
