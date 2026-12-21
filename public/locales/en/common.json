@@ -1413,6 +1413,7 @@
     "gearAccount": "Cloud account",
     "tasoLink": "Taso",
     "tasoSubtitle": "lineups & results",
+    "matchDayVideo": "Watch the Match day video ({{length}})",
     "rowCompetitions": "Leagues & Tournaments",
     "gearSignOut": "Sign out",
     "statsSeason": "League stats",
@@ -4060,6 +4061,7 @@
     },
     "trainingSport": "Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.",
     "videosTitle": "Videos",
+    "matchDayTitle": "Match day",
     "videoSub": "Video · {{length}}"
   },
   "aiSettings": {
