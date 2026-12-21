@@ -938,7 +938,7 @@
       "trainingCalendar": "Kalenteri: treenivuorot, ottelu ja pidetyt treenit samassa kuukausinäkymässä",
       "trainingAttendance": "Läsnäolo: 12/14 paikalla, poissaolijat merkitty",
       "trainingStations": "Rastit käynnissä: kierros 1/3, ajastin ja kolme rastia",
-      "trainingActiveTime": "Treeni pidetty: aktiivisen ajan osuus treenistä, käynnissä ja tauot"
+      "trainingActiveTime": "Treeni pidetty: aktiivisen ajan osuus treenistä, käynnissäoloaika ja tauot"
     },
     "video": {
       "heroTitle": "MatchOps: suunnitelmasta otteluraporttiin",
@@ -971,12 +971,12 @@
         "stations": {
           "eyebrow": "Ryhmissä",
           "title": "Rastit ryhmille",
-          "desc": "Paina harjoitetta pitkään ja tee valituista harjoitteista rastit. Ryhmät kiertävät rastit, ja jokaisella rastilla voi olla oma valmentaja. Kentällä ajastin kertoo, milloin ryhmät vaihtavat rastia, ja seuraava kierros alkaa, kun painat Aloita kierros."
+          "desc": "Paina harjoitetta pitkään ja tee valituista harjoitteista rastit. Ryhmät kiertävät rastit, ja jokaisella rastilla voi olla oma valmentaja. Kentällä ajastin kertoo, milloin ryhmät vaihtavat rastia. Seuraava kierros alkaa, kun painat Aloita kierros."
         },
         "activeTime": {
           "eyebrow": "Treenin jälkeen",
           "title": "Aktiivinen aika",
-          "desc": "Paina Tauko, kun harjoittelu pysähtyy, ja Jatka, kun se jatkuu. Lopuksi näet, kuinka suuri osa treenistä oli aktiivista. Arvio perustuu kirjattuihin taukoihin. Pelaajien liikettä ei mitata. Aktiivisen ajan voi mitata myös ilman suunnitelmaa."
+          "desc": "Paina Tauko, kun harjoittelu pysähtyy, ja Jatka, kun se jatkuu. Lopuksi näet, kuinka suuri osa treenistä oli aktiivista. Arvio perustuu kirjattuihin taukoihin. Pelaajien liikettä ei mitata. Aktiivisen ajan voi mitata myös ilman treenisuunnitelmaa."
         }
       },
       "cards": {
@@ -1137,7 +1137,7 @@
         },
         {
           "q": "Voiko MatchOpsilla suunnitella treenejä?",
-          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan. Harjoitteista voi tehdä myös rastit, joita ryhmät kiertävät."
+          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan. Harjoitteet voi suunnitella myös rasteiksi, joita ryhmät kiertävät."
         },
         {
           "q": "Tarvitaanko tili?",
@@ -1237,7 +1237,7 @@
           "line": "Tee harjoitteista rastit. Ajastin kertoo, milloin ryhmät vaihtavat rastia."
         },
         "activeTime": {
-          "line": "Paina Tauko, kun harjoittelu pysähtyy. Lopuksi näet, kuinka suuri osa treenistä oli aktiivista."
+          "line": "Paina Tauko aina, kun harjoittelu pysähtyy. Lopuksi näet, kuinka suuri osa treenistä oli aktiivista."
         }
       },
       "matchDay": {

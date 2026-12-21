@@ -938,7 +938,7 @@
       "trainingCalendar": "Calendar: practice slots, a match and past practices in one month view",
       "trainingAttendance": "Attendance: 12 of 14 here, the absent players marked",
       "trainingStations": "Stations running: round 1 of 3, the timer and three stations",
-      "trainingActiveTime": "Practice over: the share of active time, running and breaks"
+      "trainingActiveTime": "Practice over: the share of active time, the running time and breaks"
     },
     "video": {
       "heroTitle": "MatchOps: from game plan to match report",
@@ -971,12 +971,12 @@
         "stations": {
           "eyebrow": "In groups",
           "title": "Stations for groups",
-          "desc": "Long-press a drill and turn the selected drills into stations. The groups rotate through the stations, and each station can have its own coach. On the pitch the timer tells you when the groups change stations, and the next round starts when you press Start round."
+          "desc": "Long-press a drill and turn the selected drills into stations. The groups rotate through the stations, and each station can have its own coach. On the pitch the timer tells you when the groups change stations. The next round starts when you press Start round."
         },
         "activeTime": {
           "eyebrow": "After practice",
           "title": "Active time",
-          "desc": "Press Pause when the practice stops and Continue when it goes on. At the end you see how much of the practice was active. It's an estimate from the breaks you record. Players' movement is not measured. You can also measure active time without a plan."
+          "desc": "Press Pause when the practice stops and Continue when it goes on. At the end you see how much of the practice was active. It's an estimate from the breaks you record. Players' movement is not measured. You can also measure active time without a practice plan."
         }
       },
       "cards": {
@@ -1137,7 +1137,7 @@
         },
         {
           "q": "Can I plan practices with MatchOps?",
-          "a": "Yes. In the Training tab you build a practice from 45 ready-made drills or drills you design yourself. You share the practice with the other coaches as images or a PDF. On the pitch your phone shows one drill at a time and the time left. You can also turn drills into stations the groups rotate through."
+          "a": "Yes. In the Training tab you build a practice from 45 ready-made drills or drills you design yourself. You share the practice with the other coaches as images or a PDF. On the pitch your phone shows one drill at a time and the time left. You can also plan the drills as stations the groups rotate through."
         },
         {
           "q": "Do I need an account?",
@@ -1237,7 +1237,7 @@
           "line": "Turn drills into stations. The timer tells you when the groups change stations."
         },
         "activeTime": {
-          "line": "Press Pause when the practice stops. At the end you see how much of it was active."
+          "line": "Press Pause every time the practice stops. At the end you see how much of it was active."
         }
       },
       "matchDay": {
