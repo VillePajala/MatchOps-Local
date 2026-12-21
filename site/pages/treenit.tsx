@@ -153,7 +153,7 @@ export default function TreenitPage() {
               <MusicVideo
                 src={`/videos/treenit-${locale}.mp4`}
                 music={`/videos/treenit-${locale}-music.mp3`}
-                poster={s.trainingDraw}
+                poster={`/thumbs/treenit-short-${locale}.jpg`}
                 title={t('home.hero.videoTitle')}
                 youtubeUrl={youtubeUrl('training', locale)}
               />
@@ -173,15 +173,15 @@ export default function TreenitPage() {
               aria-label={`${t('home.hero.videoTitle')} (${FULL_VIDEO_LENGTH[locale]}): ${t('home.player.youtube')}`}
               className="group mx-auto block max-w-4xl overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-950 hover:border-slate-500/70"
             >
-              <div className="relative aspect-video" aria-hidden="true">
-                <div className="absolute inset-0 flex items-center justify-center gap-[4%] px-[8%] pt-[6%]">
-                  {[s.trainingSession, s.trainingRun, s.trainingActiveTime].map((shot, i) => (
-                    <div key={shot} className={`w-[22%] ${i === 1 ? '' : 'translate-y-[6%] opacity-70'}`}>
-                      <PhoneMockup screenshot={shot} alt="" size="lg" className="!w-full" sizes="(min-width: 896px) 200px, 22vw" />
-                    </div>
-                  ))}
-                </div>
-                <span className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
+              <div className="relative aspect-video">
+                {/* The video's own YouTube thumbnail (owner 2026-12-21: the site's videos show the YouTube thumbnails). */}
+                <Image
+                  src={`/thumbs/treenit-${locale}.jpg`}
+                  alt={t('home.player.thumbAlt')}
+                  fill
+                  sizes="(min-width: 896px) 896px, 100vw"
+                  className="object-cover"
+                />
                 <span className="absolute left-1/2 top-1/2 flex h-14 w-14 md:h-20 md:w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-slate-950 shadow-xl transition-transform group-hover:scale-105 motion-reduce:transition-none">
                   <TbPlayerPlayFilled className="h-6 w-6 md:h-9 md:w-9 translate-x-[2px]" />
                 </span>

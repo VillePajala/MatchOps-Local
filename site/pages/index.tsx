@@ -449,7 +449,7 @@ export default function HomePage() {
       video: {
         src: `/videos/treenit-${locale}.mp4`,
         music: `/videos/treenit-${locale}-music.mp3`,
-        poster: s.trainingDraw,
+        poster: `/thumbs/treenit-short-${locale}.jpg`, // the short's YouTube thumbnail
         title: t('home.hero.videoTitle'),
         // The site plays its own short copy; the link opens the full r38 video on YouTube (lib/site.ts).
         yt: youtubeUrl('trainingFull', locale) ?? youtubeUrl('training', locale),
@@ -525,7 +525,7 @@ export default function HomePage() {
       video: {
         src: `/videos/match-${locale}.mp4`,
         music: `/videos/match-${locale}-music.mp3`,
-        poster: s.nextMatch,
+        poster: `/thumbs/match-${locale}.jpg`, // the Ottelupäivä YouTube thumbnail
         title: t('home.video.heroTitle'),
         yt: youtubeUrl('hero', locale),
       },
