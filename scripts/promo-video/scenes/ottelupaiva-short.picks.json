@@ -1,0 +1,7 @@
+[
+ {"key": "a", "id": 3, "in": 9.0, "out": 21.0, "speed": 2.2, "fi": "Kokoonpanot ja vaihdot koko turnauspäivälle", "en": "Line-ups and subs for the whole tournament day", "pos": "top"},
+ {"key": "b", "id": 6, "in": 3.0, "out": 12.0, "speed": 1.8, "fi": "Joku poissa? Suunnitelma rakentuu uudelleen", "en": "Someone away? The plan is redone", "pos": "top"},
+ {"key": "c", "id": 10, "in": 2.0, "out": 15.0, "speed": 1.6, "fi": "Kello kertoo, milloin vaihdetaan", "en": "The clock tells you when to change"},
+ {"key": "d", "id": 9, "in": 1.0, "out": 8.0, "speed": 1.6},
+ {"key": "e", "id": 13, "in": 2.0, "out": 10.0, "speed": 1.5, "fi": "Otteluraportti joukkueen chattiin", "en": "A match report for the team chat"}
+]

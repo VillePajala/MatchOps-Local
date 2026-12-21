@@ -160,3 +160,39 @@ export function withSessionBlocks(d, blocks, sessionId = NEXT_SESSION) {
   s.blocks = [...(s.blocks || []), ...blocks];
   return d;
 }
+
+// ---------------------------------------------------------------------------
+// Match-side videos v2 (scenes/ottelupaiva.mjs, scenes/aloitus.mjs; plan ~/matchops-design/video-match/plan.md)
+// ---------------------------------------------------------------------------
+
+/** Treenit is in the tab bar on the filmed build: its UUSI badge, intro card and "Uutta: Treenit" sheet already seen. */
+export const MATCH_LOCAL = { 'matchops.training.tabSeen': '1', 'matchops.training.introDismissed': '1', 'matchops.training.intro': 'seen' };
+export const TOURNAMENT_ID = 'tournament_demo_syksy';
+/** The tournament day's name (the plan and the tournament): a proper name, the same in both languages. */
+export const TOURNAMENT_NAME = 'Syksyn turnaus';
+/**
+ * Home the day before the tournament: the fixture tied to "Syksyn turnaus" (A-sarja, U12) and to the plan's
+ * first game; the plan "Syksyn turnaus" with three games and NO lineups yet, so Ehdota kokoonpanot fills them on film.
+ */
+export function ottelupaivaFront(backupPath, day) {
+  const d = localise(clone(JSON.parse(fs.readFileSync(backupPath, 'utf8')).localStorage));
+  const now = new Date().toISOString();
+  d.soccerTournaments = [{ id: TOURNAMENT_ID, name: TOURNAMENT_NAME, startDate: day, endDate: day, gameType: 'soccer', ageGroup: 'U12', gender: 'boys',
+    series: [{ id: 'series_demo_a', level: 'A-sarja' }], location: 'Rantakylän tekonurmi', archived: false, createdAt: now, updatedAt: now }];
+  const g = d.savedSoccerGames[FIXTURE];
+  Object.assign(g, { tournamentId: TOURNAMENT_ID, tournamentSeriesId: 'series_demo_a', tournamentLevel: 'A-sarja', seasonId: '', playersOnField: [] });
+  for (const p of Object.values(d.soccerPlaytimePlans)) { p.name = TOURNAMENT_NAME; p.competition = { kind: 'tournament', id: TOURNAMENT_ID, seriesId: 'series_demo_a' }; for (const pg of p.games) { pg.startingSlots = []; pg.subs = []; } }
+  d.soccerPlaytimePlanLinks = LINKS;
+  return d;
+}
+
+/** "Aloitus": an empty local app (no players, team, league, games or plans), only the settings a new coach has
+ *  after choosing local mode; the starting point "Koti" is kept so the last scene's card can show the departure. */
+export function aloitusState(backupPath) {
+  const b = localise(clone(JSON.parse(fs.readFileSync(backupPath, 'utf8')).localStorage));
+  const s = b.soccerAppSettings;
+  const settings = { language: s.language, hasSeenAppGuide: true, useDemandCorrection: false, clubSeasonStartDate: s.clubSeasonStartDate, clubSeasonEndDate: s.clubSeasonEndDate,
+    hasConfiguredSeasonDates: true, homeView: 'dashboard', appLayout: 'full', startingPoint: s.startingPoint, arrivalBufferMinutes: 30, assessmentsEnabled: false };
+  return { soccerAppSettings: settings, savedSoccerGames: {}, soccerSeasons: [], soccerTournaments: [], soccerMasterRoster: [], soccerTeamsIndex: {}, soccerTeamRosters: {},
+    soccerPlaytimePlans: {}, soccerPlaytimeGameSubs: {}, soccerPlaytimePlanLinks: {}, trainingSessions: {}, trainingDrills: {} };
+}

@@ -31,6 +31,10 @@ const durationOf = (p) => { try { execFileSync(ffmpeg, ['-hide_banner', '-i', p]
 const enc = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-r', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'];
 const EDIT = arg('--edit', null) ? JSON.parse(fs.readFileSync(path.resolve(ROOT, arg('--edit')), 'utf8')) : {};
 const HOLD = arg('--caption-hold', null) != null ? Number(arg('--caption-hold')) : null;
+// --join xfade (default): recordings, the intro and the end card cross-fade into each other (0.3 s; 0.5 s out of the
+// intro), and a gap the edit list cuts inside a recording (a dropped loading screen) cross-fades too, so nothing ever
+// dips to navy mid-video (owner r38: the dips read as black flicker). --join dip keeps the old navy dips.
+const JOIN = arg('--join', 'xfade'); const XF = Number(arg('--xfade', '0.3')); const XF_INTRO = 0.5;
 const PHONE = style === 'phone' || style === 'wide'; const INTRO = arg('--intro-name', 'intro'); const WIDE_X = 180;
 const G = PHONE ? JSON.parse(fs.readFileSync(path.join(ASSETS, 'phone-geom.json'), 'utf8')) : null;
 const segs = [];
@@ -44,6 +48,8 @@ fs.mkdirSync(CLIPS, { recursive: true });
 const fileId = (id) => { const s = String(id); return s.includes('.') ? s.split('.')[0].padStart(2, '0') + '_' + s.split('.')[1] : s.padStart(2, '0'); };
 const card = style === 'wide' ? 'scale=-2:1080,pad=1920:1080:(ow-iw)/2:0:color=0x0b1220,' : '';
 run(['-loop', '1', '-i', path.join(ASSETS, `${INTRO}${SFX}.png`), '-t', '3.2', '-vf', `${card}fade=t=in:st=0:d=0.5:color=0x0b1220,fade=t=out:st=2.5:d=0.7:color=0x0b1220,format=yuv420p`, ...enc, path.join(CLIPS, 'scene00.mp4')]);
+if (JOIN === 'xfade') { run(['-loop', '1', '-i', path.join(ASSETS, `${INTRO}${SFX}.png`), '-t', '3.2', '-vf', `${card}fade=t=in:st=0:d=0.5:color=0x0b1220,format=yuv420p`, ...enc, path.join(CLIPS, 'intro-x.mp4')]);
+  run(['-loop', '1', '-i', path.join(ASSETS, `end${SFX}.png`), '-t', '3', '-vf', `${card}format=yuv420p`, ...enc, path.join(CLIPS, 'end-x.mp4')]); }
 const list = ['scene00.mp4'];
 for (const s of process.argv.includes('--no-clips') ? [] : segs) {
   const out = `scene${fileId(s.id)}.mp4`; const cap = path.join(OUT, `cap_${style}_${String(s.id).replace('.', '_')}.png`); const fade = s.id === 1 ? ',fade=t=in:st=0:d=0.7' : '';
@@ -73,16 +79,25 @@ recs.forEach((r, ri) => {
   const kept = r.segs.filter(sg => !(EDIT[String(sg.id)] && !Array.isArray(EDIT[String(sg.id)]) && EDIT[String(sg.id)].drop)); if (!kept.length) return;
   const t0 = kept[0].start, t1 = kept[kept.length - 1].end; let pos = 0; const pieces = [];
   // An id's entry may also be a list of parts, each with its own in / out / speed (a held moment at 1x, the rest sped up).
-  for (const sg of kept) { const ee = EDIT[String(sg.id)] || {}; sg.wStart = pos;
+  let prevB = null;
+  for (const sg of kept) { const ee = EDIT[String(sg.id)] || {}; sg.wStart = null;
     for (const e of Array.isArray(ee) ? ee : [ee]) { const sp = e.speed || 1; const a = sg.start + (e.in || 0), b = Math.min(sg.end, e.out != null ? sg.start + e.out : sg.end);
-      if (b > a) { pieces.push({ sg, a: a - t0, b: b - t0, sp, at: pos }); pos += (b - a) / sp; } }
-    sg.wEnd = pos; }
+      if (b > a) { const xf = JOIN === 'xfade' && prevB != null && a - t0 > prevB + 0.05; const at = xf ? pos - XF : pos; if (sg.wStart == null) sg.wStart = at;
+        pieces.push({ sg, a: a - t0, b: b - t0, sp, at, xf }); pos = at + (b - a) / sp; prevB = b - t0; } }
+    if (sg.wStart == null) sg.wStart = pos; sg.wEnd = pos; }
   const D = pos;
   const inputs = ['-ss', f2(t0), '-to', f2(t1), '-i', r.path]; let chain, n = 1;
-  const src = pieces.map((p, i) => `[0:v]trim=start=${f2(p.a)}:end=${f2(p.b)},setpts=(PTS-STARTPTS)/${p.sp}[p${i}]`).join(';') + ';' + pieces.map((_, i) => `[p${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0,fps=30[src]`;
+  // Contiguous pieces are concatenated; a piece after a gap (a dropped id) cross-fades over the one before it.
+  let src = pieces.map((p, i) => `[0:v]trim=start=${f2(p.a)}:end=${f2(p.b)},setpts=(PTS-STARTPTS)/${p.sp},fps=30,settb=AVTB[p${i}]`).join(';');
+  { let curL = '[p0]', curD = (pieces[0].b - pieces[0].a) / pieces[0].sp;
+    for (let i = 1; i < pieces.length; i++) { const d = (pieces[i].b - pieces[i].a) / pieces[i].sp;
+      if (pieces[i].xf) { src += `;${curL}[p${i}]xfade=transition=fade:duration=${XF}:offset=${f2(curD - XF)}[j${i}]`; curD += d - XF; }
+      else { src += `;${curL}[p${i}]concat=n=2:v=1:a=0[j${i}]`; curD += d; }
+      curL = `[j${i}]`; }
+    src += `;${curL}fps=30[src]`; }
   if (PHONE) { inputs.push('-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `${src};[src]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v]`; n = 3; }
   else chain = `${src};[src]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v]`;
-  const fin = ri === 0 ? 0.7 : 0.3, fout = 0.3;
+  const fin = JOIN === 'xfade' ? 0 : ri === 0 ? 0.7 : 0.3, fout = JOIN === 'xfade' ? 0 : 0.3;
   let cur = '[v]', k = 0;
   const capOf = (sg) => path.join(OUT, `cap_${style}_${String(sg.id).replace('.', '_')}.png`);
   for (const [si, s] of kept.entries()) {
@@ -94,14 +109,21 @@ recs.forEach((r, ri) => {
     const a = s.wStart, b = HOLD != null ? Math.min(s.wStart + HOLD + 0.5, D - fout, nextCap ? nextCap.wStart : Infinity) : s.wEnd; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
     chain += `;[${idx}:v]format=rgba,fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st=${f2(b - a - 0.25)}:d=0.25:alpha=1,setpts=PTS+${f2(a)}/TB[c${k}];${cur}[c${k}]overlay=0:0:eof_action=pass[o${k}]`; cur = `[o${k}]`; k++;
   }
-  chain += `;${cur}fade=t=in:st=0:d=${fin}:color=0x0b1220,fade=t=out:st=${f2(D - fout)}:d=${fout}:color=0x0b1220,format=yuv420p[out]`;
+  chain += fin || fout ? `;${cur}fade=t=in:st=0:d=${fin}:color=0x0b1220,fade=t=out:st=${f2(D - fout)}:d=${fout}:color=0x0b1220,format=yuv420p[out]` : `;${cur}format=yuv420p[out]`;
   run([...inputs, '-filter_complex', chain, '-map', '[out]', '-t', f2(D), ...enc, path.join(CLIPS, `part${ri}.mp4`)]); parts.push(`part${ri}.mp4`);
   console.log('part', ri, path.basename(r.path), f2(D) + ' s', k + ' captions');
 });
 parts.push('scene99.mp4');
 fs.writeFileSync(path.join(CLIPS, 'list.txt'), parts.map(p => `file '${p}'`).join('\n'));
 const hero = path.join(OUT, `matchops-${NAME}-${style}${SFX}.mp4`);
-run(['-f', 'concat', '-safe', '0', '-i', path.join(CLIPS, 'list.txt'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-tune', 'film', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', hero]);
+const fin = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-tune', 'film', '-pix_fmt', 'yuv420p', '-r', '30', '-movflags', '+faststart', hero];
+if (JOIN === 'xfade') {
+  // intro -> part0 -> ... -> end, each join a cross-fade (no navy between them).
+  const files = ['intro-x.mp4', ...parts.slice(1, -1), 'end-x.mp4'].map((f) => path.join(CLIPS, f)); const ins = files.flatMap((f) => ['-i', f]);
+  let chain = files.map((_, i) => `[${i}:v]fps=30,settb=AVTB,format=yuv420p[s${i}]`).join(';'); let curL = '[s0]', curD = durationOf(files[0]);
+  for (let i = 1; i < files.length; i++) { const x = i === 1 ? XF_INTRO : XF; chain += `;${curL}[s${i}]xfade=transition=fade:duration=${x}:offset=${(curD - x).toFixed(3)}[x${i}]`; curD += durationOf(files[i]) - x; curL = `[x${i}]`; }
+  run([...ins, '-filter_complex', chain, '-map', curL, ...fin]);
+} else run(['-f', 'concat', '-safe', '0', '-i', path.join(CLIPS, 'list.txt'), ...fin]);
 console.log('clips', list.length, '->', hero, (fs.statSync(hero).size / 1e6).toFixed(1) + ' MB', durationOf(hero)?.toFixed(1) + ' s');
 
 /**
