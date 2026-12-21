@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiCheck, HiXMark } from 'react-icons/hi2';
-import { errorBoxStyle } from '@/styles/modalStyles';
+import { errorBoxStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useAiProviderState } from '@/utils/aiProvider';
 import DrillPicture from './DrillPicture';
@@ -190,24 +190,26 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
       testId="practice-summary"
       covered={covered}
       footer={
-        <div className="flex gap-2.5">
-          <button
-            type="button"
-            onClick={() => void finish(false)}
-            disabled={busy || dictating}
-            className="flex h-14 flex-1 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-[18px] font-bold text-ink-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="summary-skip"
-          >
-            {t('training.summary.skip', 'Save without a rating')}
-          </button>
+        // Stacked (r38 owner video): "Tallenna ilman arviota" wrapped onto three lines beside the
+        // primary. The primary takes the full width, the secondary sits below it on one line.
+        <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => void finish(true)}
             disabled={busy || dictating}
-            className="s1-primary flex h-14 flex-[2.3] items-center justify-center rounded-full font-display text-[22px] font-extrabold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="s1-primary flex h-14 w-full items-center justify-center rounded-full font-display text-[22px] font-extrabold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             data-testid="summary-save"
           >
             {t('training.summary.save', 'Save')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void finish(false)}
+            disabled={busy || dictating}
+            className={`${secondaryButtonStyle} min-h-12 w-full text-center leading-tight`}
+            data-testid="summary-skip"
+          >
+            {t('training.summary.skip', 'Save without a rating')}
           </button>
         </div>
       }
@@ -273,7 +275,8 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
             <span className="font-display text-[22px] font-extrabold text-ink">{t('training.summary.ratingTitle', 'How did the practice go?')}</span>
             <span className="text-[15px] font-medium text-ink-3">({t('training.summary.optional', 'optional')})</span>
           </h3>
-          <div className="flex gap-2">
+          {/* Equal widths while the three fit; with large text a chip that no longer fits moves to the next row rather than clipping. */}
+          <div className="flex flex-wrap gap-2">
             {TRAINING_RUN_RATINGS.map((r) => {
               const on = rating === r;
               return (
@@ -282,13 +285,13 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
                   type="button"
                   aria-pressed={on}
                   onClick={() => setRating(on ? null : r)}
-                  className={`flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full border text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                  className={`flex min-h-12 min-w-fit flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-2.5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
                     on ? 'border-action bg-action/15 text-ink' : 'border-white/10 bg-surface/80 text-ink'
                   }`}
                   data-testid={`summary-rating-${r}`}
                 >
                   <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${RATING_DOT[r]}`} aria-hidden="true" />
-                  <span className="truncate">{ratingLabel(t, r)}</span>
+                  <span>{ratingLabel(t, r)}</span>
                 </button>
               );
             })}
