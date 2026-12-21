@@ -1188,6 +1188,9 @@
       "unmute": "Unmute music",
       "music": "Music",
       "youtube": "Watch on YouTube",
+      "short": "In short",
+      "full": "Full video",
+      "drawing": "Draw a drill",
       "fullscreen": "Full screen",
       "exitFullscreen": "Exit full screen"
     },

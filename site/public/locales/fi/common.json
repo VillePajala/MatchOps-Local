@@ -1188,6 +1188,9 @@
       "unmute": "Musiikki päälle",
       "music": "Musiikki",
       "youtube": "Katso YouTubessa",
+      "short": "Lyhyesti",
+      "full": "Koko video",
+      "drawing": "Piirrä harjoite",
       "fullscreen": "Koko näyttö",
       "exitFullscreen": "Poistu koko näytöstä"
     },

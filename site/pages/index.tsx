@@ -8,7 +8,7 @@ import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import type { GetStaticProps } from 'next';
-import { FaArrowUp, FaCheck, FaChevronDown, FaGlobeEurope, FaYoutube } from 'react-icons/fa';
+import { FaArrowUp, FaCheck, FaChevronDown, FaGlobeEurope } from 'react-icons/fa';
 import { TbArrowRight, TbFileTypePdf, TbPlayerPlayFilled } from 'react-icons/tb';
 import {
   SITE_URL,
@@ -465,15 +465,14 @@ export default function HomePage() {
           line: sl('training', 'draw'),
           full: t('home.training.spotlights.draw.desc'),
           extra: (
-            <a
-              href={youtubeUrl('drawing', locale) ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
+            // Plays on the Treenit page (owner 2026-12-21: videos open on the site, not on YouTube).
+            <Link
+              href="/treenit#video-drawing"
               className="mt-2 inline-flex items-center gap-2 text-primary hover:text-primary-light underline underline-offset-4"
             >
-              <FaYoutube className="h-4 w-4 text-red-500" aria-hidden="true" />
+              <TbPlayerPlayFilled className="h-4 w-4" aria-hidden="true" />
               {t('home.training.spotlights.draw.video')}
-            </a>
+            </Link>
           ),
         },
         { key: 'run', shot: s.trainingRun, alt: t('home.alt.trainingRun'), title: tr('run'), line: sl('training', 'run'), full: t('home.training.spotlights.run.desc') },

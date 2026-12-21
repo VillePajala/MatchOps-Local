@@ -11,6 +11,8 @@ interface MusicVideoProps {
   poster: string;
   /** Video title: the start button's accessible name. */
   title: string;
+  /** Short text on the poster in place of the title, e.g. "Lyhyesti · 0:37". */
+  label?: string;
   /** The same video on YouTube, linked under the player; null = not on YouTube yet (no link). */
   youtubeUrl: string | null;
   /**
@@ -66,6 +68,7 @@ export default function MusicVideo({
   music,
   poster,
   title,
+  label,
   youtubeUrl,
   autoStart = false,
   className = '',
@@ -310,7 +313,7 @@ export default function MusicVideo({
                 {t('home.video.play')}
               </span>
             </span>
-            <span className="absolute inset-x-0 bottom-0 p-4 text-left text-sm font-semibold text-white">{title}</span>
+            <span className="absolute inset-x-0 bottom-0 p-4 text-left text-sm font-semibold text-white">{label ?? title}</span>
           </button>
         ) : (
           <div

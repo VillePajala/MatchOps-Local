@@ -41,6 +41,7 @@ export default function TreenitPage() {
       music: `/videos/treenit-full-${locale}-music.mp3`,
       poster: `/thumbs/treenit-full-${locale}.jpg`,
       title: t('home.hero.videoTitle'),
+      label: `${t('home.player.full')} · ${locale === 'en' ? '3:00' : '2:57'}`,
       youtube: youtubeWatchUrl('trainingPortrait', locale),
     },
     {
@@ -49,6 +50,7 @@ export default function TreenitPage() {
       music: `/videos/drawing-${locale}-music.mp3`,
       poster: `/thumbs/drawing-${locale}.jpg`,
       title: t('home.training.spotlights.draw.title'),
+      label: `${t('home.player.drawing')} · ${locale === 'en' ? '1:50' : '1:51'}`,
       youtube: youtubeWatchUrl('drawing', locale),
     },
   ];
@@ -170,6 +172,7 @@ export default function TreenitPage() {
                 music={`/videos/treenit-${locale}-music.mp3`}
                 poster={`/thumbs/treenit-short-${locale}.jpg`}
                 title={t('home.hero.videoTitle')}
+                label={`${t('home.player.short')} · 0:37`}
                 youtubeUrl={youtubeUrl('training', locale)}
               />
             </div>
@@ -183,7 +186,7 @@ export default function TreenitPage() {
           <ul className="mx-auto grid max-w-[680px] grid-cols-1 justify-items-center gap-10 md:grid-cols-2 md:gap-10">
             {videoCards.map((v) => (
               <li key={v.key} id={`video-${v.key}`} className="flex w-full scroll-mt-20 justify-center">
-                <MusicVideo src={v.src} music={v.music} poster={v.poster} title={v.title} youtubeUrl={v.youtube} />
+                <MusicVideo src={v.src} music={v.music} poster={v.poster} title={v.title} label={v.label} youtubeUrl={v.youtube} />
               </li>
             ))}
           </ul>
