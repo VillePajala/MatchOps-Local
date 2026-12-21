@@ -85,7 +85,7 @@ const cspDirectives = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required by Next.js - see note above
   "style-src 'self' 'unsafe-inline'", // Required for CSS-in-JS and Next.js styles
-  "img-src 'self'", // Strict: no data: or blob: URIs needed for images
+  "img-src 'self' blob:", // blob: for local photo decoding (photoImage.ts <img> fallback); still no data: URIs
   "font-src 'self'",
   // api.openai.com: the coach's OWN AI provider (Kirjuri BYOK) - called only
   // with the coach's key, only on an explicit action. Allow-listed per provider.
