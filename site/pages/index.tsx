@@ -124,7 +124,7 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
   const fullId = useId();
   return (
     <article
-      className={`h-full rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex flex-col items-center text-center ${
+      className={`h-full rounded-card border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex flex-col items-center text-center ${
         lead ? 'md:flex-row md:items-center md:gap-10 md:p-8 md:text-left lg:gap-14 lg:px-14' : ''
       }`}
     >
@@ -251,7 +251,7 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
             </li>
             {i === 0 && (
               // Wider screens: the chapter video heads the grid (phones get it behind a button).
-              <li className="hidden md:flex md:row-span-2 flex-col items-center justify-center rounded-xl border border-slate-700/50 bg-slate-900/60 p-4">
+              <li className="hidden md:flex md:row-span-2 flex-col items-center justify-center rounded-card border border-slate-700/50 bg-slate-900/60 p-4">
                 <div className="w-full max-w-[240px]">
                   <MusicVideo
                     src={ch.video.src}
@@ -662,7 +662,7 @@ export default function HomePage() {
                 <li key={ch.id}>
                   <a
                     href={`#${ch.id}`}
-                    className="group h-full relative overflow-hidden flex items-center gap-4 md:gap-6 rounded-2xl border border-slate-700/60 bg-slate-900/70 p-4 md:p-6 hover:border-slate-500/70 hover:bg-slate-900 transition-colors"
+                    className="group h-full relative overflow-hidden flex items-center gap-4 md:gap-6 rounded-card border border-slate-700/60 bg-slate-900/70 p-4 md:p-6 hover:border-slate-500/70 hover:bg-slate-900 transition-colors"
                   >
                     <div className="w-[92px] md:w-[150px] flex-shrink-0">
                       <PhoneMockup screenshot={shot} alt={alt} size="lg" className="!w-full" sizes="150px" />
@@ -755,7 +755,7 @@ export default function HomePage() {
               ].map((c) => (
                 <div
                   key={c.key}
-                  className="col-span-2 lg:col-span-1 rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex lg:flex-col items-center gap-4 text-left lg:text-center"
+                  className="col-span-2 lg:col-span-1 rounded-card border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex lg:flex-col items-center gap-4 text-left lg:text-center"
                 >
                   <div className="w-[80px] lg:w-[150px] flex-shrink-0">
                     <PhoneMockup screenshot={c.shot} alt={c.alt} size="lg" className="!w-full" sizes="150px" />
@@ -766,12 +766,12 @@ export default function HomePage() {
                   </div>
                 </div>
               ))}
-              <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
+              <div className="rounded-card border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
                 <FaGlobeEurope className="mx-auto h-8 w-8 text-primary mb-2" aria-hidden="true" />
                 <h3 className="text-white text-base md:text-lg font-bold mb-1">{t('home.shared.eu.title')}</h3>
                 <p className="text-slate-400 text-sm text-pretty">{t('home.shared.eu.desc')}</p>
               </div>
-              <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
+              <div className="rounded-card border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
                 <div className="text-3xl font-black text-primary mb-2" aria-hidden="true">
                   0 €
                 </div>

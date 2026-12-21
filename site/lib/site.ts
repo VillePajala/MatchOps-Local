@@ -32,7 +32,7 @@ export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@MatchOps-soccer';
 // The videos on YouTube. Shorts are vertical (9:16); `trainingFull` is a normal video.
 // `null` = a placeholder: the video is not on YouTube yet, so the site shows no link to it.
 type VideoIds = { fi: string | null; en: string | null };
-export const YOUTUBE_VIDEOS: Record<'hero' | 'matchDay' | 'training' | 'trainingFull' | 'drawing', VideoIds> = {
+export const YOUTUBE_VIDEOS: Record<'hero' | 'matchDay' | 'training' | 'trainingFull' | 'trainingPortrait' | 'drawing', VideoIds> = {
   /**
    * "Ottelupäivä" / "Match day" (uploaded 2026-12-21), the PORTRAIT cut (FI 1:59, EN 2:00): it is a
    * Short, so youtubeUrl links it as /shorts/. Linked under the Ottelupäivä chapter video.
@@ -49,6 +49,8 @@ export const YOUTUBE_VIDEOS: Record<'hero' | 'matchDay' | 'training' | 'training
    * (Portrait cut, used in the app: InOWiYa52iw / 41OXRZMVqdw.)
    */
   trainingFull: { fi: 'uStu_bc8qZo', en: 'NNEYztJKfSE' },
+  /** The same full Treenit video, PORTRAIT cut (FI 2:57, EN 3:00): the /treenit video card links it. */
+  trainingPortrait: { fi: 'InOWiYa52iw', en: '41OXRZMVqdw' },
   /** "Piirrä harjoite" / "Draw a drill" (vertical): the drill editor. Linked under the drawing spotlight. */
   drawing: { fi: '5P5DokPMBV8', en: 'gTiKtH0BNyU' },
 };
@@ -64,6 +66,12 @@ export function youtubeUrl(video: YouTubeVideo, locale: string | undefined): str
   const id = youtubeId(video, locale);
   if (!id) return null;
   return video === 'trainingFull' ? `https://www.youtube.com/watch?v=${id}` : `https://www.youtube.com/shorts/${id}`;
+}
+
+/** The video's normal YouTube watch page (any format), or null while it is a placeholder. */
+export function youtubeWatchUrl(video: YouTubeVideo, locale: string | undefined): string | null {
+  const id = youtubeId(video, locale);
+  return id ? `https://www.youtube.com/watch?v=${id}` : null;
 }
 
 /** Absolute URL of a page path ('/' or '/guide/faq') in a locale (fi is the default, unprefixed). */

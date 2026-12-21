@@ -252,7 +252,7 @@ export default function MusicVideo({
         className={
           isFs
             ? `relative h-full w-full bg-black ${controlsShown ? '' : 'cursor-none'}`
-            : 'relative aspect-[9/16] w-full overflow-hidden rounded-xl border border-slate-700/60 bg-black shadow-2xl shadow-black/50'
+            : 'relative aspect-[9/16] w-full overflow-hidden rounded-card border border-slate-700/60 bg-black shadow-2xl shadow-black/50'
         }
       >
         <video

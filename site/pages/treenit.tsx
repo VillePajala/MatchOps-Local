@@ -9,7 +9,7 @@ import type { GetStaticProps } from 'next';
 import type { ReactNode } from 'react';
 import { FaCheck, FaChevronDown, FaYoutube } from 'react-icons/fa';
 import { TbFileTypePdf, TbPlayerPlayFilled } from 'react-icons/tb';
-import { absoluteUrl, ogImage, youtubeUrl } from '@/lib/site';
+import { absoluteUrl, ogImage, youtubeUrl, youtubeWatchUrl } from '@/lib/site';
 import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screenshots';
 
 /**
@@ -18,7 +18,7 @@ import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screens
  * both Treenit videos, the training questions of the FAQ and the Google Play button.
  */
 
-// The full Treenit video on YouTube (lib/site.ts `trainingFull`), its running time per language.
+// The full Treenit video on YouTube (lib/site.ts `trainingPortrait`), its running time per language.
 const FULL_VIDEO_LENGTH = { fi: '2:57', en: '3:00' } as const;
 // The drawing video on YouTube (lib/site.ts `drawing`), its running time per language.
 const DRAWING_VIDEO_LENGTH = { fi: '1:51', en: '1:50' } as const;
@@ -37,15 +37,16 @@ export default function TreenitPage() {
   const s = getScreenshots(locale);
   const share = SHARE_EXAMPLE[locale];
   const playAlt = t('info.cta.googlePlayAlt');
-  const fullVideo = youtubeUrl('trainingFull', locale);
-  const drawingVideo = youtubeUrl('drawing', locale);
+  // Portrait cuts, so the cards look like the site's other videos (owner 2026-12-21).
+  const fullVideo = youtubeWatchUrl('trainingPortrait', locale);
+  const drawingVideo = youtubeWatchUrl('drawing', locale);
   const videoCards = [
     fullVideo && {
       key: 'full',
       href: fullVideo,
       title: t('home.hero.videoTitle'),
       length: FULL_VIDEO_LENGTH[locale],
-      thumb: `/thumbs/treenit-${locale}.jpg`,
+      thumb: `/thumbs/treenit-full-${locale}.jpg`,
       alt: t('home.player.thumbAlt'),
     },
     drawingVideo && {
@@ -183,11 +184,11 @@ export default function TreenitPage() {
         </div>
       </section>
 
-      {/* ===== THE VIDEOS ON YOUTUBE (16:9 cards: links, so the page loads nothing from YouTube) ===== */}
+      {/* ===== THE VIDEOS ON YOUTUBE: vertical 9:16 cards like the site's own videos, links (nothing loads from YouTube) ===== */}
       {videoCards.length > 0 && (
         <section className="section-divider bg-slate-800/40 py-10 md:py-16">
           <div className="container-custom">
-            <ul className="mx-auto grid max-w-6xl gap-6 md:grid-cols-2">
+            <ul className="mx-auto grid max-w-[640px] grid-cols-2 gap-3 md:gap-8">
               {videoCards.map((v) => (
                 <li key={v.key}>
                   <a
@@ -195,24 +196,25 @@ export default function TreenitPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`${v.title} (${v.length}): ${t('home.player.youtube')}`}
-                    className="group block h-full overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-950 hover:border-slate-500/70"
+                    className="group relative block aspect-[9/16] w-full overflow-hidden rounded-card border border-slate-700/60 bg-black shadow-2xl shadow-black/50 hover:border-slate-500/70"
                   >
-                    <div className="relative aspect-video">
-                      {/* The video's own YouTube thumbnail (owner 2026-12-21: the site's videos show the YouTube thumbnails). */}
-                      <Image src={v.thumb} alt={v.alt} fill sizes="(min-width: 768px) 576px, 100vw" className="object-cover" />
-                      {/* Bottom left, under the thumbnail's own text: centred it would cover the title. */}
-                      <span className="absolute left-[9%] bottom-[5%] md:bottom-[9%] flex h-10 w-10 md:h-14 md:w-14 items-center justify-center rounded-full bg-primary text-slate-950 shadow-xl transition-transform group-hover:scale-105 motion-reduce:transition-none">
-                        <TbPlayerPlayFilled className="h-4 w-4 md:h-6 md:w-6 translate-x-[2px]" />
+                    {/* The video's own YouTube thumbnail (owner 2026-12-21: the site's videos show the YouTube thumbnails). */}
+                    <Image src={v.thumb} alt={v.alt} fill sizes="(min-width: 768px) 304px, 50vw" className="object-cover" />
+                    {/* The same start overlay as MusicVideo's poster. */}
+                    <span className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-slate-950/10" aria-hidden="true" />
+                    <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 md:gap-3" aria-hidden="true">
+                      <span className="flex h-12 w-12 md:h-16 md:w-16 items-center justify-center rounded-full bg-primary text-slate-900 shadow-lg transition-transform group-hover:scale-110 motion-reduce:transition-none">
+                        <TbPlayerPlayFilled className="h-5 w-5 md:h-7 md:w-7 translate-x-[2px]" />
                       </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800 px-4 py-3 md:px-5 md:py-4 text-left" aria-hidden="true">
-                      <span className="text-base md:text-xl font-bold text-white">{v.title}</span>
-                      <span className="text-sm md:text-base text-slate-300">{v.length}</span>
-                      <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-slate-200 underline underline-offset-4 group-hover:text-primary">
-                        <FaYoutube className="h-4 w-4 text-red-500" />
+                      <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-slate-950/70 px-2.5 py-1 text-sm font-semibold text-white">
+                        <FaYoutube className="h-3.5 w-3.5 md:h-4 md:w-4 text-red-500" />
                         {t('home.player.youtube')}
                       </span>
-                    </div>
+                    </span>
+                    <span className="absolute inset-x-0 bottom-0 p-3 md:p-4 text-left text-xs md:text-sm font-semibold text-white" aria-hidden="true">
+                      <FaYoutube className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-red-500 md:hidden" />
+                      {v.title} <span className="font-normal text-slate-300">{v.length}</span>
+                    </span>
                   </a>
                 </li>
               ))}
@@ -227,7 +229,7 @@ export default function TreenitPage() {
           <ul className="mx-auto grid max-w-6xl gap-4 md:grid-cols-2 lg:grid-cols-3 md:gap-6">
             {highlights.map((h) => (
               <li key={h.key} id={h.key} className="scroll-mt-20">
-                <article className="flex h-full flex-col items-center rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-5 text-center">
+                <article className="flex h-full flex-col items-center rounded-card border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-5 text-center">
                   <div className={h.picture ? 'w-full max-w-[220px]' : 'w-[150px] md:w-[170px]'}>
                     {h.picture ?? (
                       <PhoneMockup screenshot={h.shot ?? ''} alt={h.alt ?? ''} size="lg" className="!w-full" sizes="170px" />
