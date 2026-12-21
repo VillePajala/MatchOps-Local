@@ -35,5 +35,7 @@ over = Image.new('RGBA', (W, H), (0, 0, 0, 0)); over.paste(grad, (0, 0), ring); 
 d.rounded_rectangle((SX - BZ, SY - BZ, SX + SW + BZ, SY + SH + BZ), radius=RO, outline=(255, 255, 255, 28), width=2)
 d.ellipse((W // 2 - 6, SY - BZ + 4, W // 2 + 6, SY - BZ + 16), fill=(31, 41, 55, 255)); d.ellipse((W // 2 - 3, SY - BZ + 6, W // 2 + 3, SY - BZ + 12), fill=(70, 80, 95, 255))
 over.save(os.path.join(OUT, 'phone-over.png'))
+# The screen's rounded-corner mask: encode.mjs / cut.mjs clip the recording to it (a square corner shows past the bezel's curve).
+mk = Image.new('L', (SW, SH), 0); ImageDraw.Draw(mk).rounded_rectangle((0, 0, SW - 1, SH - 1), radius=RI, fill=255); mk.save(os.path.join(OUT, 'phone-screen-mask.png'))
 json.dump({'SW': SW, 'SH': SH, 'SX': SX, 'SY': SY}, open(os.path.join(OUT, 'phone-geom.json'), 'w'))
 print('frame assets ok', SW, SH, SX, SY)
