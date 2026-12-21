@@ -260,7 +260,7 @@ export default function MusicVideo({
           src={src}
           poster={posterUrl}
           playsInline
-          preload="metadata"
+          preload="none"
           className={`absolute inset-0 h-full w-full ${isFs ? 'object-contain' : 'object-cover object-top'}`}
           onClick={onVideoClick}
           onDoubleClick={onVideoDoubleClick}

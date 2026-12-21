@@ -7,7 +7,7 @@ import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import type { GetStaticProps } from 'next';
 import type { ReactNode } from 'react';
-import { FaCheck, FaChevronDown, FaYoutube } from 'react-icons/fa';
+import { FaCheck, FaChevronDown } from 'react-icons/fa';
 import { TbFileTypePdf, TbPlayerPlayFilled } from 'react-icons/tb';
 import { absoluteUrl, ogImage, youtubeUrl, youtubeWatchUrl } from '@/lib/site';
 import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screenshots';
@@ -17,11 +17,6 @@ import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screens
  * links from Google Play, social posts and clubs. Same pictures and approved texts as the chapter,
  * both Treenit videos, the training questions of the FAQ and the Google Play button.
  */
-
-// The full Treenit video on YouTube (lib/site.ts `trainingPortrait`), its running time per language.
-const FULL_VIDEO_LENGTH = { fi: '2:57', en: '3:00' } as const;
-// The drawing video on YouTube (lib/site.ts `drawing`), its running time per language.
-const DRAWING_VIDEO_LENGTH = { fi: '1:51', en: '1:50' } as const;
 
 // The home FAQ's questions that are about training (by position in home.faq.items):
 // planning practices, the price, and working without a connection on the pitch.
@@ -37,27 +32,26 @@ export default function TreenitPage() {
   const s = getScreenshots(locale);
   const share = SHARE_EXAMPLE[locale];
   const playAlt = t('info.cta.googlePlayAlt');
-  // Portrait cuts, so the cards look like the site's other videos (owner 2026-12-21).
-  const fullVideo = youtubeWatchUrl('trainingPortrait', locale);
-  const drawingVideo = youtubeWatchUrl('drawing', locale);
+  // The full Treenit video and the drawing video, portrait cuts played on the page (owner 2026-12-21);
+  // the link under each opens the same portrait upload on YouTube.
   const videoCards = [
-    fullVideo && {
+    {
       key: 'full',
-      href: fullVideo,
+      src: `/videos/treenit-full-${locale}.mp4`,
+      music: `/videos/treenit-full-${locale}-music.mp3`,
+      poster: `/thumbs/treenit-full-${locale}.jpg`,
       title: t('home.hero.videoTitle'),
-      length: FULL_VIDEO_LENGTH[locale],
-      thumb: `/thumbs/treenit-full-${locale}.jpg`,
-      alt: t('home.player.thumbAlt'),
+      youtube: youtubeWatchUrl('trainingPortrait', locale),
     },
-    drawingVideo && {
+    {
       key: 'drawing',
-      href: drawingVideo,
+      src: `/videos/drawing-${locale}.mp4`,
+      music: `/videos/drawing-${locale}-music.mp3`,
+      poster: `/thumbs/drawing-${locale}.jpg`,
       title: t('home.training.spotlights.draw.title'),
-      length: DRAWING_VIDEO_LENGTH[locale],
-      thumb: `/thumbs/drawing-${locale}.jpg`,
-      alt: t('home.player.thumbAltDrawing'),
+      youtube: youtubeWatchUrl('drawing', locale),
     },
-  ].filter((v): v is Exclude<typeof v, null | false | ''> => Boolean(v));
+  ];
   const faqAll = t('home.faq.items', { returnObjects: true }) as FaqItem[];
   const faqItems = TRAINING_FAQ.map((i) => faqAll[i]).filter(Boolean);
   const sp = (key: string) => ({ title: t(`home.training.spotlights.${key}.title`), text: t(`home.training.spotlights.${key}.desc`) });
@@ -70,17 +64,16 @@ export default function TreenitPage() {
       shot: s.trainingDraw,
       alt: t('home.alt.trainingDraw'),
       ...sp('draw'),
-      after: youtubeUrl('drawing', locale) ? (
+      // The drawing video plays further down this page: jump there instead of leaving for YouTube.
+      after: (
         <a
-          href={youtubeUrl('drawing', locale) ?? undefined}
-          target="_blank"
-          rel="noopener noreferrer"
+          href="#video-drawing"
           className="mt-3 inline-flex min-h-[44px] items-center gap-2 text-sm text-primary hover:text-primary-light underline underline-offset-4"
         >
-          <FaYoutube className="h-4 w-4 text-red-500" aria-hidden="true" />
+          <TbPlayerPlayFilled className="h-4 w-4" aria-hidden="true" />
           {t('home.training.spotlights.draw.video')}
         </a>
-      ) : null,
+      ),
     },
     { key: 'run', shot: s.trainingRun, alt: t('home.alt.trainingRun'), ...sp('run') },
     { key: 'stations', shot: s.trainingStations, alt: t('home.alt.trainingStations'), ...sp('stations') },
@@ -184,44 +177,18 @@ export default function TreenitPage() {
         </div>
       </section>
 
-      {/* ===== THE VIDEOS ON YOUTUBE: vertical 9:16 cards like the site's own videos, links (nothing loads from YouTube) ===== */}
-      {videoCards.length > 0 && (
-        <section className="section-divider bg-slate-800/40 py-10 md:py-16">
-          <div className="container-custom">
-            <ul className="mx-auto grid max-w-[640px] grid-cols-2 gap-3 md:gap-8">
-              {videoCards.map((v) => (
-                <li key={v.key}>
-                  <a
-                    href={v.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${v.title} (${v.length}): ${t('home.player.youtube')}`}
-                    className="group relative block aspect-[9/16] w-full overflow-hidden rounded-card border border-slate-700/60 bg-black shadow-2xl shadow-black/50 hover:border-slate-500/70"
-                  >
-                    {/* The video's own YouTube thumbnail (owner 2026-12-21: the site's videos show the YouTube thumbnails). */}
-                    <Image src={v.thumb} alt={v.alt} fill sizes="(min-width: 768px) 304px, 50vw" className="object-cover" />
-                    {/* The same start overlay as MusicVideo's poster. */}
-                    <span className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-slate-950/10" aria-hidden="true" />
-                    <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 md:gap-3" aria-hidden="true">
-                      <span className="flex h-12 w-12 md:h-16 md:w-16 items-center justify-center rounded-full bg-primary text-slate-900 shadow-lg transition-transform group-hover:scale-110 motion-reduce:transition-none">
-                        <TbPlayerPlayFilled className="h-5 w-5 md:h-7 md:w-7 translate-x-[2px]" />
-                      </span>
-                      <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-slate-950/70 px-2.5 py-1 text-sm font-semibold text-white">
-                        <FaYoutube className="h-3.5 w-3.5 md:h-4 md:w-4 text-red-500" />
-                        {t('home.player.youtube')}
-                      </span>
-                    </span>
-                    <span className="absolute inset-x-0 bottom-0 p-3 md:p-4 text-left text-xs md:text-sm font-semibold text-white" aria-hidden="true">
-                      <FaYoutube className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-red-500 md:hidden" />
-                      {v.title} <span className="font-normal text-slate-300">{v.length}</span>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
+      {/* ===== THE LONGER VIDEOS: played on the page like the site's other videos (own mp4 + music) ===== */}
+      <section className="section-divider bg-slate-800/40 py-10 md:py-16">
+        <div className="container-custom">
+          <ul className="mx-auto grid max-w-[680px] grid-cols-1 justify-items-center gap-10 md:grid-cols-2 md:gap-10">
+            {videoCards.map((v) => (
+              <li key={v.key} id={`video-${v.key}`} className="flex w-full scroll-mt-20 justify-center">
+                <MusicVideo src={v.src} music={v.music} poster={v.poster} title={v.title} youtubeUrl={v.youtube} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       {/* ===== WHAT IT DOES: the chapter's cards, every text open ===== */}
       <section className="section-divider bg-slate-900 py-12 md:py-20">
