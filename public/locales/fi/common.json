@@ -1266,6 +1266,7 @@
     "gearAccount": "Pilvitili",
     "tasoLink": "Taso",
     "tasoSubtitle": "kokoonpanot ja tulokset",
+    "matchDayVideo": "Katso video ottelupäivästä ({{length}})",
     "rowCompetitions": "Sarjat ja turnaukset",
     "gearSignOut": "Kirjaudu ulos",
     "statsSeason": "Sarjatilastot",
@@ -4060,6 +4061,7 @@
     },
     "trainingSport": "Laji: valitse harjoitteelle tai treeneille jalkapallo tai futsal. Harjoitteissa ja harjoitetta lisätessä Laji-napeilla näet yhden lajin harjoitteet.",
     "videosTitle": "Videot",
+    "matchDayTitle": "Ottelupäivä",
     "videoSub": "Video · {{length}}"
   },
   "aiSettings": {

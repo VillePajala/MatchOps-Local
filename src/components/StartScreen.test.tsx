@@ -6,6 +6,7 @@ import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testi
 import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
 import { TREENIT_INTRO_CHECK_MS } from '@/training/TreenitIntroSheet';
 import '@testing-library/jest-dom';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 
 jest.mock('@/i18n', () => ({
   __esModule: true,
@@ -1138,6 +1139,17 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(taso).toHaveTextContent('lineups & results');
     expect(taso).toHaveAttribute('href', 'https://taso.palloliitto.fi');
     expect(taso).toHaveAttribute('target', '_blank');
+  });
+
+  /** D4 (owner 2026-12-21): the Pelit tab ends with the Ottelupäivä video, like Treenit ends with its own. */
+  it('the Match day video link sits at the end of the games front page and plays in the app', () => {
+    render(<StartScreen {...shellProps()} />);
+    // This suite's i18n mock has no app language, so the link takes the default (Finnish) upload.
+    const link = screen.getByTestId('home-match-video');
+    expect(link).toHaveAttribute('href', FEATURE_VIDEOS.ottelupaiva.fi.url);
+    expect(link).toHaveTextContent(`Watch the Match day video (${FEATURE_VIDEOS.ottelupaiva.fi.length})`);
+    fireEvent.click(link);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.ottelupaiva.fi));
   });
 
   it('the Coaching Materials link sits on the Team panel (training scope)', () => {

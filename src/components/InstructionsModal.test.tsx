@@ -155,14 +155,17 @@ describe('InstructionsModal: the Videos section', () => {
   });
 
   /** r33 T10: the videos play in the app's own full-screen player. */
-  it('is the first section, closed; open, it lists both videos, which play in the app', () => {
+  it('is the first section, closed; open, it lists the videos, which play in the app', () => {
     renderModal();
     const section = screen.getByTestId('guide-videos');
     expect(screen.getByTestId('instructions-modal').querySelector('section')).toBe(section);
     expect(section).not.toHaveAttribute('data-open');
     expand(i18n.t('appGuide.videosTitle'));
+    const match = screen.getByTestId('guide-video-ottelupaiva');
     const treenit = screen.getByTestId('guide-video-treenit');
     const draw = screen.getByTestId('guide-video-drawDrill');
+    expect(match).toHaveAttribute('href', FEATURE_VIDEOS.ottelupaiva.en.url);
+    expect(match).toHaveTextContent(`Match dayVideo · ${FEATURE_VIDEOS.ottelupaiva.en.length}`);
     expect(treenit).toHaveAttribute('href', FEATURE_VIDEOS.treenit.en.url);
     expect(treenit).not.toHaveAttribute('target');
     expect(treenit).toHaveTextContent(`TrainingVideo · ${FEATURE_VIDEOS.treenit.en.length}`);
@@ -179,6 +182,8 @@ describe('InstructionsModal: the Videos section', () => {
     await i18n.changeLanguage('fi');
     renderModal();
     expand('Videot');
+    expect(screen.getByTestId('guide-video-ottelupaiva')).toHaveAttribute('href', FEATURE_VIDEOS.ottelupaiva.fi.url);
+    expect(screen.getByTestId('guide-video-ottelupaiva')).toHaveTextContent(`OttelupäiväVideo · ${FEATURE_VIDEOS.ottelupaiva.fi.length}`);
     expect(screen.getByTestId('guide-video-treenit')).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
     expect(screen.getByTestId('guide-video-treenit')).toHaveTextContent(`TreenitVideo · ${FEATURE_VIDEOS.treenit.fi.length}`);
     expect(screen.getByTestId('guide-video-drawDrill')).toHaveAttribute('href', FEATURE_VIDEOS.drawDrill.fi.url);
