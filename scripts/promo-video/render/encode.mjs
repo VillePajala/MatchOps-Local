@@ -37,6 +37,10 @@ const HOLD = arg('--caption-hold', null) != null ? Number(arg('--caption-hold'))
 const JOIN = arg('--join', 'xfade'); const XF = Number(arg('--xfade', '0.3')); const XF_INTRO = 0.5;
 const PHONE = style === 'phone' || style === 'wide'; const INTRO = arg('--intro-name', 'intro'); const WIDE_X = 180;
 const G = PHONE ? JSON.parse(fs.readFileSync(path.join(ASSETS, 'phone-geom.json'), 'utf8')) : null;
+// The screen layer (the app's own full-screen flashes included) is clipped to the phone screen's rounded corners:
+// a square screen corner otherwise shows past the bezel's outer curve (owner r38). Mask from frame-assets.py.
+const MASK_PNG = path.join(ASSETS, 'phone-screen-mask.png');
+const SCREEN_MASK = fs.existsSync(MASK_PNG) ? `,format=rgba[phm];movie='${MASK_PNG}',format=gray[mk];[phm][mk]alphamerge` : '';
 const segs = [];
 for (const f of fs.readdirSync(OUT).filter(f => f.startsWith('rec-') && f.endsWith('.json'))) {
   const r = JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8')); const D = durationOf(r.path); const wall = r.segs[r.segs.length - 1].end; const k = D && wall ? D / wall : 1;
@@ -54,7 +58,7 @@ const list = ['scene00.mp4'];
 for (const s of process.argv.includes('--no-clips') ? [] : segs) {
   const out = `scene${fileId(s.id)}.mp4`; const cap = path.join(OUT, `cap_${style}_${String(s.id).replace('.', '_')}.png`); const fade = s.id === 1 ? ',fade=t=in:st=0:d=0.7' : '';
   const inputs = ['-ss', s.start.toFixed(2), '-to', s.end.toFixed(2), '-i', s.path]; let chain;
-  if (PHONE) { inputs.push('-loop', '1', '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `[0:v]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v2]`; }
+  if (PHONE) { inputs.push('-loop', '1', '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `[0:v]scale=${G.SW}:${G.SH}${SCREEN_MASK}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v2]`; }
   else chain = `[0:v]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v2]`;
   const capIdx = inputs.filter(a => a === '-i').length;
   if (fs.existsSync(cap)) { inputs.push('-i', cap); chain += `;[v2][${capIdx}:v]overlay=0:0[v3]`; } else chain += `;[v2]null[v3]`;
@@ -95,7 +99,7 @@ recs.forEach((r, ri) => {
       else { src += `;${curL}[p${i}]concat=n=2:v=1:a=0[j${i}]`; curD += d; }
       curL = `[j${i}]`; }
     src += `;${curL}fps=30[src]`; }
-  if (PHONE) { inputs.push('-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `${src};[src]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v]`; n = 3; }
+  if (PHONE) { inputs.push('-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `${src};[src]scale=${G.SW}:${G.SH}${SCREEN_MASK}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v]`; n = 3; }
   else chain = `${src};[src]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v]`;
   const fin = JOIN === 'xfade' ? 0 : ri === 0 ? 0.7 : 0.3, fout = JOIN === 'xfade' ? 0 : 0.3;
   let cur = '[v]', k = 0;
