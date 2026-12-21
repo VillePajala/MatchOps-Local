@@ -20,6 +20,8 @@ import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screens
 
 // The full Treenit video on YouTube (lib/site.ts `trainingFull`), its running time per language.
 const FULL_VIDEO_LENGTH = { fi: '2:57', en: '3:00' } as const;
+// The drawing video on YouTube (lib/site.ts `drawing`), its running time per language.
+const DRAWING_VIDEO_LENGTH = { fi: '1:51', en: '1:50' } as const;
 
 // The home FAQ's questions that are about training (by position in home.faq.items):
 // planning practices, the price, and working without a connection on the pitch.
@@ -36,6 +38,25 @@ export default function TreenitPage() {
   const share = SHARE_EXAMPLE[locale];
   const playAlt = t('info.cta.googlePlayAlt');
   const fullVideo = youtubeUrl('trainingFull', locale);
+  const drawingVideo = youtubeUrl('drawing', locale);
+  const videoCards = [
+    fullVideo && {
+      key: 'full',
+      href: fullVideo,
+      title: t('home.hero.videoTitle'),
+      length: FULL_VIDEO_LENGTH[locale],
+      thumb: `/thumbs/treenit-${locale}.jpg`,
+      alt: t('home.player.thumbAlt'),
+    },
+    drawingVideo && {
+      key: 'drawing',
+      href: drawingVideo,
+      title: t('home.training.spotlights.draw.title'),
+      length: DRAWING_VIDEO_LENGTH[locale],
+      thumb: `/thumbs/drawing-${locale}.jpg`,
+      alt: t('home.player.thumbAltDrawing'),
+    },
+  ].filter((v): v is Exclude<typeof v, null | false | ''> => Boolean(v));
   const faqAll = t('home.faq.items', { returnObjects: true }) as FaqItem[];
   const faqItems = TRAINING_FAQ.map((i) => faqAll[i]).filter(Boolean);
   const sp = (key: string) => ({ title: t(`home.training.spotlights.${key}.title`), text: t(`home.training.spotlights.${key}.desc`) });
@@ -162,39 +183,40 @@ export default function TreenitPage() {
         </div>
       </section>
 
-      {/* ===== THE FULL VIDEO (16:9, on YouTube: a link, so the page loads nothing from YouTube) ===== */}
-      {fullVideo && (
+      {/* ===== THE VIDEOS ON YOUTUBE (16:9 cards: links, so the page loads nothing from YouTube) ===== */}
+      {videoCards.length > 0 && (
         <section className="section-divider bg-slate-800/40 py-10 md:py-16">
           <div className="container-custom">
-            <a
-              href={fullVideo}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${t('home.hero.videoTitle')} (${FULL_VIDEO_LENGTH[locale]}): ${t('home.player.youtube')}`}
-              className="group mx-auto block max-w-4xl overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-950 hover:border-slate-500/70"
-            >
-              <div className="relative aspect-video">
-                {/* The video's own YouTube thumbnail (owner 2026-12-21: the site's videos show the YouTube thumbnails). */}
-                <Image
-                  src={`/thumbs/treenit-${locale}.jpg`}
-                  alt={t('home.player.thumbAlt')}
-                  fill
-                  sizes="(min-width: 896px) 896px, 100vw"
-                  className="object-cover"
-                />
-                <span className="absolute left-1/2 top-1/2 flex h-14 w-14 md:h-20 md:w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-slate-950 shadow-xl transition-transform group-hover:scale-105 motion-reduce:transition-none">
-                  <TbPlayerPlayFilled className="h-6 w-6 md:h-9 md:w-9 translate-x-[2px]" />
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800 px-4 py-3 md:px-6 md:py-4 text-left" aria-hidden="true">
-                <span className="text-base md:text-2xl font-bold text-white">{t('home.hero.videoTitle')}</span>
-                <span className="text-sm md:text-base text-slate-300">{FULL_VIDEO_LENGTH[locale]}</span>
-                <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-slate-200 underline underline-offset-4 group-hover:text-primary">
-                  <FaYoutube className="h-4 w-4 text-red-500" />
-                  {t('home.player.youtube')}
-                </span>
-              </div>
-            </a>
+            <ul className="mx-auto grid max-w-6xl gap-6 md:grid-cols-2">
+              {videoCards.map((v) => (
+                <li key={v.key}>
+                  <a
+                    href={v.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${v.title} (${v.length}): ${t('home.player.youtube')}`}
+                    className="group block h-full overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-950 hover:border-slate-500/70"
+                  >
+                    <div className="relative aspect-video">
+                      {/* The video's own YouTube thumbnail (owner 2026-12-21: the site's videos show the YouTube thumbnails). */}
+                      <Image src={v.thumb} alt={v.alt} fill sizes="(min-width: 768px) 576px, 100vw" className="object-cover" />
+                      {/* Bottom left, under the thumbnail's own text: centred it would cover the title. */}
+                      <span className="absolute left-[9%] bottom-[5%] md:bottom-[9%] flex h-10 w-10 md:h-14 md:w-14 items-center justify-center rounded-full bg-primary text-slate-950 shadow-xl transition-transform group-hover:scale-105 motion-reduce:transition-none">
+                        <TbPlayerPlayFilled className="h-4 w-4 md:h-6 md:w-6 translate-x-[2px]" />
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800 px-4 py-3 md:px-5 md:py-4 text-left" aria-hidden="true">
+                      <span className="text-base md:text-xl font-bold text-white">{v.title}</span>
+                      <span className="text-sm md:text-base text-slate-300">{v.length}</span>
+                      <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-slate-200 underline underline-offset-4 group-hover:text-primary">
+                        <FaYoutube className="h-4 w-4 text-red-500" />
+                        {t('home.player.youtube')}
+                      </span>
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       )}
