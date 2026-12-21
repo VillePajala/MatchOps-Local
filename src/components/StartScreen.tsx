@@ -62,6 +62,7 @@ import BodyLayer from '@/training/BodyLayer';
 import TreenitIntroSheet, { useTreenitIntro } from '@/training/TreenitIntroSheet';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
 import { lazyModal } from '@/components/lazyModal';
+import FeatureVideoLink from '@/components/FeatureVideoLink';
 
 /**
  * Playbook (hidden behind the server-side playbook account flag): its own
@@ -1202,6 +1203,16 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   )}
                 </HomeGroup>
               )}
+
+              {/* D4 (owner 2026-12-21): the Ottelupäivä video, a quiet link at the end of the Pelit
+                  tab, the same way the Treenit tab ends with its video. */}
+              <div className="flex justify-center">
+                <FeatureVideoLink
+                  id="ottelupaiva"
+                  text={(length) => t('startScreen.matchDayVideo', 'Watch the Match day video ({{length}})', { length })}
+                  testId="home-match-video"
+                />
+              </div>
             </>
           )}
           </>)}

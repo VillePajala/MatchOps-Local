@@ -151,6 +151,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
           <GuideSection title={t('appGuide.videosTitle', 'Videos')} testId="guide-videos">
             <ul className="-mx-2 -my-1">
               {([
+                ['ottelupaiva', t('appGuide.matchDayTitle', 'Match day')],
                 ['treenit', t('appGuide.trainingTitle', 'Training')],
                 ['drawDrill', t('appGuide.drawTitle', 'Draw a drill')],
               ] as [FeatureVideoId, string][]).map(([id, name], i) => {

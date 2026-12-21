@@ -1,10 +1,13 @@
 /**
  * The how-to videos on the MatchOps YouTube channel, one per feature and app
  * language. The single place for their links: the Treenit intro sheet, the
- * Treenit tab, the drill form, the drawing editor's "…" menu and the guide
- * ("Näin se toimii") all read them from here (r28 O2, owner 2026-12-17).
+ * Treenit tab, the Pelit tab, the drill form, the drawing editor's "…" menu and
+ * the guide ("Näin se toimii") all read them from here (r28 O2, owner 2026-12-17).
  *
- * `length` is the video's running time as YouTube shows it (checked 2026-12-17).
+ * The app plays them in a phone sheet, so `treenit` and `ottelupaiva` are the
+ * PORTRAIT (9:16) uploads; the wide and short cuts are for the site and the channel.
+ *
+ * `length` is the video's running time as YouTube shows it (checked 2026-12-21).
  * A new upload means a new id here AND a new length.
  *
  * The videos play inside the app (r33 T10, VideoPlayerSheet) in YouTube's
@@ -15,7 +18,7 @@
  * @category Config
  */
 
-export type FeatureVideoId = 'treenit' | 'drawDrill';
+export type FeatureVideoId = 'treenit' | 'ottelupaiva' | 'drawDrill';
 
 export interface FeatureVideo {
   url: string;
@@ -23,10 +26,15 @@ export interface FeatureVideo {
 }
 
 export const FEATURE_VIDEOS: Record<FeatureVideoId, Record<'fi' | 'en', FeatureVideo>> = {
-  /** Treenit: plan and run practices. */
+  /** Treenit: plan and run practices (r38 remake, uploaded 2026-12-21). */
   treenit: {
-    fi: { url: 'https://www.youtube.com/watch?v=K02E4n9qhdU', length: '1:45' },
-    en: { url: 'https://www.youtube.com/watch?v=lx3NWjKW8g4', length: '1:46' },
+    fi: { url: 'https://www.youtube.com/watch?v=InOWiYa52iw', length: '2:57' },
+    en: { url: 'https://www.youtube.com/watch?v=41OXRZMVqdw', length: '3:00' },
+  },
+  /** Ottelupäivä: plan the match, run it and finish it (uploaded 2026-12-21). */
+  ottelupaiva: {
+    fi: { url: 'https://www.youtube.com/watch?v=2goA18LvMos', length: '1:59' },
+    en: { url: 'https://www.youtube.com/watch?v=AnbLR-mnMbY', length: '2:00' },
   },
   /** Piirrä harjoite: the drill drawing editor. */
   drawDrill: {
