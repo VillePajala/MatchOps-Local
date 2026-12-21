@@ -1054,6 +1054,9 @@ describe('PracticeCard: end of practice (r5)', () => {
     fireEvent.change(screen.getByTestId('summary-note'), { target: { value: 'not kept' } });
     fireEvent.click(screen.getByTestId('summary-rating-good'));
     expect(screen.getByTestId('summary-skip')).toHaveTextContent('Save without a rating');
+    // r38: stacked below the full-width Tallenna (beside it, the long label wrapped onto three lines).
+    expect(screen.getByTestId('summary-save').compareDocumentPosition(screen.getByTestId('summary-skip')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('summary-skip')).toHaveClass('w-full');
     await act(async () => fireEvent.click(screen.getByTestId('summary-skip')));
     expect(latest().status).toBe('done');
     expect(latest().nextNote).toBeUndefined();
