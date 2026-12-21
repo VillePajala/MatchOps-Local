@@ -1,5 +1,6 @@
 import Layout from '@/components/Layout';
-import { PhoneMockup, GlowBg, MusicVideo } from '@/components/marketing';
+import { PhoneMockup, GlowBg, MusicVideo, PlayBadge } from '@/components/marketing';
+import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screenshots';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -17,50 +18,6 @@ import {
   playStoreUrl,
   youtubeUrl,
 } from '@/lib/site';
-
-// Language-aware screenshot paths (matches marketing-assets.tsx).
-// All captured 2026-11 from the redesigned app with the fictional demo club
-// (MatchOps_v3_<name>_<fi|en>.jpg, 1080x2340).
-const getScreenshots = (locale: string | undefined) => {
-  const lang = locale === 'en' ? 'en' : 'fi';
-  const shot = (name: string) => `/screenshots/MatchOps_v3_${name}_${lang}.jpg`;
-  const r38 = (name: string) => `/screenshots/MatchOps_v3c_${name}_${lang}.jpg`;
-  return {
-    timer: shot('timer'), // big match clock, Maali meille / Vastustaja +1, next sub
-    planner: shot('planner'), // Ottelusuunnittelu: minutes per player, colour-coded
-    matchview: shot('matchview'), // match view with players in position
-    quickgoal: shot('quickgoal'), // Kuka teki? sheet after Maali meille, Seuraavaksi: kuka syötti?
-    finish: shot('finish'), // Viimeistele ottelu
-    attendance: `/screenshots/MatchOps_v3b_attendance_${lang}.jpg`, // Ketkä ovat paikalla?
-    // Reshot 2026-12 on the Treenit beta (five Home tabs), new names so the old files stay.
-    nextMatch: `/screenshots/MatchOps_v3b_nextmatch_${lang}.jpg`,
-    tacticalBoard: shot('tacticalboard'),
-    matchReport: shot('matchreport'),
-    positionBalance: shot('positionbalance'),
-    officialRules: shot('rules'),
-    futsal: shot('futsal'),
-    playerStats: shot('playerstats'),
-    // Treenit (2026-12, the Treenit beta, demo club)
-    trainingDraw: shot('trainingDraw'), // drawing a drill on a quarter, a pass in metres
-    // Reshot 2026-12-21 on the release app (r38, 15a9f2ee2): new names, the old files stay.
-    trainingLibrary: r38('trainingLibrary'), // Harjoitteet > Valmiit harjoitteet 45, cards
-    trainingSession: r38('trainingSession'), // the timeline 60 / 60 with a rasti section 3 x 10 min
-    trainingRun: r38('trainingRun'), // the run: drill 1/5, the timer, Tauko, active time
-    trainingStations: r38('trainingStations'), // the rasti round 1/3, Kaikki rastit
-    trainingActiveTime: r38('trainingActiveTime'), // Treeni pidetty: Aktiivinen aika
-    trainingCalendar: shot('trainingCalendar'), // the month calendar with slots and the match
-    trainingAttendance: shot('trainingAttendance'), // Läsnäolo
-    trainingOwnDrills: shot('trainingOwnDrills'), // a drill of the coach's own, on the pitch
-  };
-};
-
-// The real share output of the Treenit beta (local mode, fictional demo team): a chat with the
-// practice sent as images, a PDF page behind it, and the PDF itself.
-const SHARE_EXAMPLE = {
-  fi: { picture: '/samples/share-example-fi.webp', pdf: '/samples/matchops-esimerkkitreeni.pdf', pages: 7 },
-  en: { picture: '/samples/share-example-en.webp', pdf: '/samples/matchops-sample-practice.pdf', pages: 7 },
-} as const;
-const SHARE_PICTURE_SIZE = { width: 1200, height: 1280 };
 
 // The collapsed "all features" cards: one screenshot per item (same naming as above).
 const allFeatureShot = (locale: string | undefined, item: string) => {
@@ -141,31 +98,6 @@ type Chapter = {
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function PlayBadge({
-  placement,
-  locale,
-  alt,
-  className,
-  priority = false,
-}: {
-  placement: string;
-  locale: string;
-  alt: string;
-  className: string;
-  priority?: boolean;
-}) {
-  return (
-    <a
-      href={playStoreUrl(placement, locale)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-block hover:scale-105 transition-transform drop-shadow-lg"
-    >
-      <Image src={playBadge(locale)} alt={alt} width={646} height={250} className={className} priority={priority} />
-    </a>
-  );
-}
 
 /** The A2 numeral: a solid rounded square in the chapter colour with a navy number. */
 function NumBadge({ n, accent, size, active = true }: { n: number; accent: Accent; size: 'fork' | 'eyebrow' | 'bar'; active?: boolean }) {
@@ -519,7 +451,7 @@ export default function HomePage() {
         music: `/videos/treenit-${locale}-music.mp3`,
         poster: s.trainingDraw,
         title: t('home.hero.videoTitle'),
-        // The 15 Dec short stays as the site's own copy until the r38 cut is final (lib/site.ts).
+        // The site plays its own short copy; the link opens the full r38 video on YouTube (lib/site.ts).
         yt: youtubeUrl('trainingFull', locale) ?? youtubeUrl('training', locale),
       },
       slides: [
@@ -786,6 +718,21 @@ export default function HomePage() {
                 </h2>
                 <p className="mt-3 text-slate-300 text-base md:text-lg text-pretty">{ch.promise}</p>
                 <ChapterVideoToggle ch={ch} />
+                {/* c30: the Treenit chapter leads on to its own page. */}
+                {ch.id === 'treenit' && (
+                  <p className="mt-3 md:mt-5">
+                    <Link
+                      href="/treenit"
+                      className="group inline-flex min-h-[44px] items-center gap-1 text-sm md:text-base font-semibold text-white hover:underline underline-offset-4"
+                    >
+                      {t('home.training.more')}
+                      <TbArrowRight
+                        className={`h-4 w-4 ${ACCENT[ch.accent].text} transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none`}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </p>
+                )}
               </div>
               <ChapterSlides ch={ch} isPhone={isPhone} />
             </div>

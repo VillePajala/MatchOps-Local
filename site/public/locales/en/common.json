@@ -1,5 +1,6 @@
 {
   "nav": {
+    "training": "Training",
     "technical": "Technical",
     "guide": "Guide",
     "backToTop": "Back to top",
@@ -74,6 +75,10 @@
       "title": "MatchOps – Plan and manage both practices and matches",
       "description": "Free app for football (soccer) and futsal coaches. Build a practice from ready-made drills or design your own. Create line-ups and a match plan in advance.",
       "featureList": "Practice planning, 45 ready-made drills, drill drawing, stations, active time measurement, line-ups and substitutions, match clock, match sheet, statistics"
+    },
+    "training": {
+      "title": "Training – MatchOps",
+      "description": "Build a practice from 45 ready-made drills or draw your own. Share it with the other coaches as images or a PDF, and on the pitch your phone shows one drill at a time."
     },
     "technical": {
       "title": "Technical Specifications - MatchOps",
@@ -946,6 +951,7 @@
     },
     "training": {
       "title": "What's on at tomorrow's practice?",
+      "more": "More about training",
       "spotlights": {
         "library": {
           "eyebrow": "Drills",

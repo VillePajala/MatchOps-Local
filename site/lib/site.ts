@@ -33,20 +33,22 @@ export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@MatchOps-soccer';
 // `null` = a placeholder: the video is not on YouTube yet, so the site shows no link to it.
 type VideoIds = { fi: string | null; en: string | null };
 export const YOUTUBE_VIDEOS: Record<'hero' | 'matchDay' | 'training' | 'trainingFull' | 'drawing', VideoIds> = {
-  /** "MatchOps: suunnitelmasta otteluraporttiin" / "MatchOps: from game plan to match report" */
-  hero: { fi: 'LdlFPWpYdTQ', en: 'mPytHzX4Sqg' },
-  /** "Ottelupäivä MatchOpsilla..." / "Match day with MatchOps..." */
-  matchDay: { fi: 'iIC5COidnwI', en: '6Itxy4bZ-y0' },
   /**
-   * "Treenit" short (vertical, ~0:33), re-recorded on the r38 app (rastit, active time).
-   * PLACEHOLDER: the owner uploads it; put the new ids here. (The 15 Dec ids were K02E4n9qhdU / lx3NWjKW8g4.)
+   * "Ottelupäivä" / "Match day" (uploaded 2026-12-21), the PORTRAIT cut (FI 1:59, EN 2:00): it is a
+   * Short, so youtubeUrl links it as /shorts/. Linked under the Ottelupäivä chapter video.
+   * (Wide: cePH6Id851U / MW-8NXjdHmI; 30 s clip: C-1AbK6hrn0 / w1D65RJrvNg.)
    */
-  training: { fi: null, en: null },
+  hero: { fi: '2goA18LvMos', en: 'AnbLR-mnMbY' },
+  /** The same Ottelupäivä portrait cut (no page renders this key at present). */
+  matchDay: { fi: '2goA18LvMos', en: 'AnbLR-mnMbY' },
+  /** "Treenit" short clip (vertical, 0:37), recorded on the r38 app (rastit, active time). Uploaded 2026-12-21. */
+  training: { fi: 'vcon8Z6SY8U', en: '0EMsU9micDg' },
   /**
-   * "MatchOps Treenit" full video (~2:41): planning, rastit, sharing, the run and active time.
-   * PLACEHOLDER: the owner uploads it; put the new ids here. Linked under the Treenit chapter video.
+   * "MatchOps Treenit" full video, WIDE 16:9 (FI 2:57, EN 3:00): planning, rastit, sharing, the run and
+   * active time. Uploaded 2026-12-21; opens as a watch page. Linked under the Treenit chapter video.
+   * (Portrait cut, used in the app: InOWiYa52iw / 41OXRZMVqdw.)
    */
-  trainingFull: { fi: null, en: null },
+  trainingFull: { fi: 'uStu_bc8qZo', en: 'NNEYztJKfSE' },
   /** "Piirrä harjoite" / "Draw a drill" (vertical): the drill editor. Linked under the drawing spotlight. */
   drawing: { fi: '5P5DokPMBV8', en: 'gTiKtH0BNyU' },
 };

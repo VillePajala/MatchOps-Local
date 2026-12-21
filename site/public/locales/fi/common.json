@@ -1,5 +1,6 @@
 {
   "nav": {
+    "training": "Treenit",
     "technical": "Tekniset tiedot",
     "guide": "Opas",
     "backToTop": "Takaisin ylös",
@@ -74,6 +75,10 @@
       "title": "MatchOps – Suunnittele ja hallinnoi sekä treenit että ottelut",
       "description": "Ilmainen sovellus jalkapallon ja futsalin valmentajille. Kokoa treeni valmiista harjoitteista tai suunnittele omasi. Luo kokoonpanot ja ottelusuunnitelma etukäteen.",
       "featureList": "Treenien suunnittelu, 45 valmista harjoitetta, harjoitteiden piirtäminen, rastit, aktiivisen ajan mittaus, kokoonpanot ja vaihdot, pelikello, pöytäkirja, tilastot"
+    },
+    "training": {
+      "title": "Treenit – MatchOps",
+      "description": "Kokoa treeni 45 valmiista harjoitteesta tai piirrä itse. Jaa treeni muille valmentajille kuvina tai PDF:nä, ja kentällä puhelin näyttää harjoitteen kerrallaan."
     },
     "technical": {
       "title": "Tekniset tiedot - MatchOps",
@@ -946,6 +951,7 @@
     },
     "training": {
       "title": "Mitä huomenna treenataan?",
+      "more": "Lue lisää treeneistä",
       "spotlights": {
         "library": {
           "eyebrow": "Harjoitteet",
