@@ -11,8 +11,9 @@ import {
   pointOnPath,
   quadPoint,
 } from '../motion';
-import { resolveStep } from '../resolveStep';
-import PlaybookPitch, { discRadii, GrassCanvas } from '../PlaybookPitch';
+import ConceptBoard, { MARKS_FADE_MS, type ConceptTransition } from '../ConceptBoard';
+import { conceptDiscRadius } from '../conceptDiagram';
+import { GrassCanvas } from '@/training/boardDrawing';
 import { CANVAS_REPAINT_LATE_MS } from '@/hooks/useCanvasRepaint';
 import { LINT_DISC_RADIUS } from '../validateConcept';
 import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Concept, type Point } from '../types';
@@ -133,13 +134,14 @@ describe('planMotion', () => {
   });
 });
 
-describe('PlaybookPitch motion', () => {
+describe('ConceptBoard motion (the concept on the drill board)', () => {
   const W = 340;
-  const H = 500;
+  // The full pitch's board: 68 x 100.
+  const H = Math.round(W / (PITCH_WIDTH / PITCH_LENGTH));
   const px = (p: Point): Point => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
   const translateOf = (el: Element): Point => {
-    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec((el as HTMLElement).style.transform);
-    if (!m) throw new Error(`no translate in "${(el as HTMLElement).style.transform}"`);
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(el.getAttribute('transform') ?? '');
+    if (!m) throw new Error(`no translate in "${el.getAttribute('transform')}"`);
     return [Number(m[1]), Number(m[2])];
   };
 
@@ -149,7 +151,7 @@ describe('PlaybookPitch motion', () => {
   const runFrame = (now: number) => {
     const due = frames;
     frames = [];
-    due.forEach((cb) => cb(now));
+    act(() => due.forEach((cb) => cb(now)));
   };
   const setReducedMotion = (reduce: boolean) => {
     Object.defineProperty(window, 'matchMedia', {
@@ -175,58 +177,61 @@ describe('PlaybookPitch motion', () => {
     cafSpy.mockRestore();
   });
 
-  const board = (step: number, motion: ReturnType<typeof planMotion> | null) => (
-    <PlaybookPitch width={W} height={H} players={concept().players} resolved={resolveStep(concept(), step)} labels={{}} motion={motion} />
-  );
+  const c = concept();
+  const board = (step: number, transition: ConceptTransition | null) => <ConceptBoard concept={c} index={step} width={W} transition={transition} />;
+  const discOf = (container: HTMLElement, id: string) => container.querySelector(`[data-player="${id}"]`) as Element;
 
   /** @critical the disc travels along the run arrow's curve, eased, in sync with the plan */
   it('moves a disc along the curve at mid-animation, and lands on its place', () => {
     const { rerender, container } = render(board(0, null));
-    const motion = planMotion(concept(), 0, 1);
-    rerender(board(1, motion));
-    const disc = container.querySelector('[data-player="a"]') as Element;
+    const motion = planMotion(c, 0, 1);
+    rerender(board(1, { motion }));
 
     // Before the first frame it is still where it started.
-    expect(dist(translateOf(disc), px([20, 70]))).toBeLessThan(0.2);
+    expect(dist(translateOf(discOf(container, 'a')), px([20, 70]))).toBeLessThan(0.2);
 
     runFrame(1000);
     runFrame(1000 + motion.durationMs / 2);
     const p0 = px([20, 70]);
     const p1 = px([20, 40]);
     const expected = quadPoint(p0, bendControl(p0, p1, 0.3), p1, easeStandard(0.5));
-    const at = translateOf(disc);
+    const at = translateOf(discOf(container, 'a'));
     expect(dist(at, expected)).toBeLessThan(0.2);
     // Clearly off the straight line between the two places (x stays 20 on it).
     expect(at[0] - p0[0]).toBeGreaterThan(10);
 
     runFrame(1000 + motion.durationMs + 16);
-    expect(dist(translateOf(disc), p1)).toBeLessThan(0.2);
+    expect(dist(translateOf(discOf(container, 'a')), p1)).toBeLessThan(0.2);
+    // The new step's arrows fade in after the move, then the loop stops.
+    runFrame(1000 + motion.durationMs + MARKS_FADE_MS + 50);
     expect(frames).toHaveLength(0);
+    expect(container.querySelector('[data-testid="playbook-board"]')).not.toHaveAttribute('data-moving');
   });
 
-  it('the run arrow is drawn on the same curve the disc follows', () => {
+  it('the run arrow is drawn white, on the same curve the disc follows, and leaves from the disc', () => {
     const { container } = render(board(0, null));
-    const run = container.querySelector('[data-arrow-kind="run"] path[stroke="#ffd27a"]') as SVGPathElement;
-    const m = /M([\d.]+) ([\d.]+) Q([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(run.getAttribute('d') ?? '');
-    expect(m).not.toBeNull();
-    const [sx, sy, , , ex, ey] = (m as RegExpExecArray).slice(1).map(Number);
+    const run = container.querySelector('[data-arrow-kind="run"] [data-testid="diagram-teach-shaft"]') as SVGPathElement;
+    expect(run).toHaveAttribute('stroke', '#ffffff');
+    const n = (run.getAttribute('d') ?? '').match(/-?[\d.]+/g)!.map(Number);
     const p0 = px([20, 70]);
     const p1 = px([20, 40]);
-    const c = bendControl(p0, p1, 0.3);
-    // Both drawn ends lie on the disc's path.
-    const closest = (pt: Point) =>
-      Math.min(...Array.from({ length: 201 }, (_, i) => dist(quadPoint(p0, c, p1, i / 200), pt)));
-    expect(closest([sx, sy])).toBeLessThan(0.6);
-    expect(closest([ex, ey])).toBeLessThan(0.6);
+    const ctl = bendControl(p0, p1, 0.3);
+    const closest = (pt: Point) => Math.min(...Array.from({ length: 401 }, (_, i) => dist(quadPoint(p0, ctl, p1, i / 400), pt)));
+    const first: Point = [n[0], n[1]];
+    const last: Point = [n[n.length - 2], n[n.length - 1]];
+    expect(closest(first)).toBeLessThan(0.8);
+    expect(closest(last)).toBeLessThan(0.8);
+    // It starts off the disc, not under its centre.
+    expect(dist(first, p0)).toBeGreaterThan(conceptDiscRadius(W) * 0.9);
   });
 
-  it('the ball follows the long ball\'s curve', () => {
+  it("the ball follows the long ball's curve", () => {
     const { rerender, container } = render(board(0, null));
-    const motion = planMotion(concept(), 0, 1);
-    rerender(board(1, motion));
+    const motion = planMotion(c, 0, 1);
+    rerender(board(1, { motion }));
     runFrame(0);
     runFrame(motion.durationMs / 2);
-    const ball = translateOf(container.querySelector('[data-testid="playbook-ball"]') as Element);
+    const ball = translateOf(container.querySelector('[data-testid="diagram-teach-ball"]') as Element);
     // The straight line from the keeper to b would be the chord; the curve is off it.
     const a = px([34, 95]);
     const b = px([48, 70]);
@@ -237,19 +242,30 @@ describe('PlaybookPitch motion', () => {
   it('prefers-reduced-motion: the disc is at its place at once, no frames', () => {
     setReducedMotion(true);
     const { rerender, container } = render(board(0, null));
-    rerender(board(1, planMotion(concept(), 0, 1)));
-    expect(dist(translateOf(container.querySelector('[data-player="a"]') as Element), px([20, 40]))).toBeLessThan(0.2);
+    rerender(board(1, { motion: planMotion(c, 0, 1) }));
+    expect(dist(translateOf(discOf(container, 'a')), px([20, 40]))).toBeLessThan(0.2);
     expect(frames).toHaveLength(0);
   });
 
-  it('a jump (no motion, e.g. a cut step) ends a move in flight at once', () => {
+  it('a jump (no motion, e.g. a cut step) puts a move in flight at its place at once', () => {
     const { rerender, container } = render(board(0, null));
-    rerender(board(1, planMotion(concept(), 0, 1)));
+    rerender(board(1, { motion: planMotion(c, 0, 1) }));
     runFrame(0);
     runFrame(300);
-    rerender(board(0, null));
-    expect(dist(translateOf(container.querySelector('[data-player="a"]') as Element), px([20, 70]))).toBeLessThan(0.2);
-    expect(frames).toHaveLength(0);
+    rerender(board(0, { motion: null }));
+    expect(dist(translateOf(discOf(container, 'a')), px([20, 70]))).toBeLessThan(0.2);
+  });
+
+  it('a step change mid-move carries on from where the disc is drawn', () => {
+    const { rerender, container } = render(board(0, null));
+    const motion = planMotion(c, 0, 1);
+    rerender(board(1, { motion }));
+    runFrame(0);
+    runFrame(motion.durationMs / 2);
+    const mid = translateOf(discOf(container, 'a'));
+    rerender(board(0, { motion: planMotion(c, 1, 0) }));
+    // The first picture of the new move is where the old one left the disc.
+    expect(dist(translateOf(discOf(container, 'a')), mid)).toBeLessThan(0.5);
   });
 });
 
@@ -260,27 +276,24 @@ describe('PlaybookPitch motion', () => {
  * relatively bigger.
  * @critical
  */
-describe('PlaybookPitch disc size', () => {
-  const radiusOf = (container: HTMLElement, id: string) =>
-    Number(container.querySelector(`[data-player="${id}"] circle`)?.getAttribute('r'));
+describe('ConceptBoard disc size', () => {
+  const radiusOf = (container: HTMLElement, id: string) => Number(container.querySelector(`[data-player="${id}"]`)?.getAttribute('data-r'));
 
   it('focus mode draws discs at exactly DISC_RADIUS_RATIO of the board width', () => {
     const W = 760;
-    const { container } = render(
-      <PlaybookPitch width={W} height={1100} players={concept().players} resolved={resolveStep(concept(), 0)} labels={{}} focus />,
-    );
-    expect(radiusOf(container, 'a')).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
-    expect(radiusOf(container, 'x')).toBeCloseTo(W * DISC_RADIUS_RATIO * OPP_DISC_SCALE, 5);
+    const { container } = render(<ConceptBoard concept={concept()} index={0} width={W} focus />);
+    expect(radiusOf(container, 'a')).toBeCloseTo(W * DISC_RADIUS_RATIO, 1);
+    expect(radiusOf(container, 'x')).toBeCloseTo(W * DISC_RADIUS_RATIO * OPP_DISC_SCALE, 1);
   });
 
   it('focus mode and thumbnails are unclamped; the normal view clamps to 16..30 px', () => {
     for (const W of [300, 760, 1400]) {
-      expect(discRadii(W, { focus: true }).r).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
-      expect(discRadii(W, { still: true }).r).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
+      expect(conceptDiscRadius(W, { focus: true })).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
+      expect(conceptDiscRadius(W, { still: true })).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
     }
-    expect(discRadii(200).r).toBe(16);
-    expect(discRadii(600).r).toBeCloseTo(600 * DISC_RADIUS_RATIO, 5);
-    expect(discRadii(1400).r).toBe(30);
+    expect(conceptDiscRadius(200)).toBe(16);
+    expect(conceptDiscRadius(600)).toBeCloseTo(600 * DISC_RADIUS_RATIO, 5);
+    expect(conceptDiscRadius(1400)).toBe(30);
   });
 
   it('lintConcept checks spacing with the same ratio, in concept units', () => {

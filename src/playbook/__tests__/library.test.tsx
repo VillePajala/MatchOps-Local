@@ -125,7 +125,8 @@ describe('PlaybookLibrary', () => {
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: '8v8' }));
     });
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+    // The drill library's section titles: the phase, then its count.
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.childNodes[0].textContent)).toEqual([
       'Basics',
       'Attacking',
       'Defending',
@@ -135,7 +136,9 @@ describe('PlaybookLibrary', () => {
     expect(cardTitles()).toEqual(['Title b1', 'Title a1', 'Title d1', 'Title t1', 'Title x1']);
     const a1 = screen.getAllByTestId('playbook-card')[1];
     expect(a1).toHaveTextContent('1 steps · Think about it');
-    expect(within(a1).getByTestId('playbook-board')).toBeInTheDocument();
+    // The drill card's frame, drawn by the drill board.
+    expect(within(a1).getByTestId('drill-frame')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Basics1');
   });
 
   it('phase chips and search filter; "Show all" clears them', () => {
@@ -150,6 +153,9 @@ describe('PlaybookLibrary', () => {
     expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
 
     act(() => {
+      fireEvent.click(screen.getByTestId('playbook-search-open'));
+    });
+    act(() => {
       fireEvent.change(screen.getByTestId('playbook-search'), { target: { value: 'kolmio' } });
     });
     expect(screen.getByTestId('playbook-empty')).toBeInTheDocument();
@@ -159,10 +165,34 @@ describe('PlaybookLibrary', () => {
     expect(cardTitles()).toHaveLength(5);
   });
 
+  it('the magnifier opens the search in the row; its x clears it and brings the phase chips back', () => {
+    render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '8v8' }));
+    });
+    expect(screen.queryByTestId('playbook-search')).toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-search-open'));
+    });
+    act(() => {
+      fireEvent.change(screen.getByTestId('playbook-search'), { target: { value: 'kolmio' } });
+    });
+    expect(screen.queryByRole('button', { name: 'Defending' })).toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-search-close'));
+    });
+    expect(screen.queryByTestId('playbook-search')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Defending' })).toBeInTheDocument();
+    expect(cardTitles()).toHaveLength(5);
+  });
+
   it('a card opens the presentation; closing it returns with the filters kept', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: '8v8' }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-search-open'));
     });
     act(() => {
       fireEvent.change(screen.getByTestId('playbook-search'), { target: { value: 'kolmio' } });

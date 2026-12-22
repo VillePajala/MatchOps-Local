@@ -15,7 +15,8 @@ import { validateConcept } from './validateConcept';
 import { crossesCut, resolveStep } from './resolveStep';
 import { planMotion } from './motion';
 import { assignPlayers, discName } from './assignNames';
-import PlaybookPitch, { PITCH_ASPECT, type DiscLabel } from './PlaybookPitch';
+import ConceptBoard, { type ConceptTransition } from './ConceptBoard';
+import { PITCH_ASPECT } from './conceptDiagram';
 import type { Concept } from './types';
 
 /**
@@ -117,17 +118,10 @@ function writeFocusPreference(on: boolean): void {
 const FOCUS_STRIP_HEIGHT = 'calc(1.2 * clamp(20px, 3.6vw, 32px) + 22px + env(safe-area-inset-bottom))';
 
 const MOTION_CSS = `
-.pt-draw { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: pt-draw var(--pt-draw, 650ms) cubic-bezier(.3,0,.2,1) var(--pt-delay, 0ms) forwards; }
-.pt-head { opacity: 0; animation: pt-fade 180ms ease-out calc(var(--pt-delay, 0ms) + var(--pt-draw, 650ms) - 120ms) forwards; }
-.pt-zone { opacity: 0; animation: pt-fade 450ms ease-out var(--pt-delay, 0ms) forwards; }
-.pt-ring { animation: pt-fade 300ms ease-out; }
 .pt-text { animation: pt-rise 320ms ease-out; }
-@keyframes pt-draw { to { stroke-dashoffset: 0; } }
-@keyframes pt-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pt-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .pt-draw { animation: none; stroke-dashoffset: 0; }
-  .pt-head, .pt-zone, .pt-ring, .pt-text { animation: none; opacity: 1; }
+  .pt-text { animation: none; opacity: 1; }
 }
 `;
 
@@ -236,7 +230,6 @@ export default function PlaybookPresentation({
   const boardW = Math.floor(
     area.w > 0 && area.h > 0 ? Math.min(area.w, area.h * PITCH_ASPECT) : FALLBACK_W,
   );
-  const boardH = Math.floor(boardW / PITCH_ASPECT);
 
   // --- Navigation.
   const steps = validation.ok ? validation.concept.steps : [];
@@ -335,22 +328,24 @@ export default function PlaybookPresentation({
     for (const [cid, pid] of Object.entries(overrides)) merged[cid] = pid ?? undefined;
     return merged;
   }, [validation, roster, fieldPlayers, overrides]);
-  const labels = useMemo(() => {
-    const out: Record<string, DiscLabel> = {};
+  const names = useMemo(() => {
+    const out: Record<string, string> = {};
     if (!validation.ok) return out;
     for (const p of validation.concept.players) {
       if (p.side !== 'us') continue;
       const player = assignment[p.id] ? rosterById.get(assignment[p.id] as string) : undefined;
       const name = player ? discName(player) : '';
-      out[p.id] = {
-        name,
-        ariaLabel: name
-          ? t('playbook.changePlayerNamed', 'Change player: {{name}}', { name })
-          : t('playbook.changePlayer', 'Choose a player'),
-      };
+      if (name) out[p.id] = name;
     }
     return out;
-  }, [validation, assignment, rosterById, t]);
+  }, [validation, assignment, rosterById]);
+  const discTapLabel = useCallback(
+    (id: string) =>
+      names[id]
+        ? t('playbook.changePlayerNamed', 'Change player: {{name}}', { name: names[id] })
+        : t('playbook.changePlayer', 'Choose a player'),
+    [names, t],
+  );
 
   const choose = (playerId: string | null) => {
     if (!picking) return;
@@ -369,8 +364,12 @@ export default function PlaybookPresentation({
   // How the players get to the step on screen.
   const fromIndex = nav.from === 'question' ? last : nav.from;
   const instant = validation.ok && crossesCut(validation.concept, fromIndex, index);
-  const motion = useMemo(
-    () => (validation.ok && !instant ? planMotion(validation.concept, fromIndex, index) : null),
+  // A new object per step change (none when the step stays, e.g. the last step -> the question).
+  const transition = useMemo<ConceptTransition | null>(
+    () =>
+      validation.ok && fromIndex !== index
+        ? { motion: instant ? null : planMotion(validation.concept, fromIndex, index) }
+        : null,
     [validation, instant, fromIndex, index],
   );
 
@@ -403,15 +402,15 @@ export default function PlaybookPresentation({
   const pickable = roster.filter((p) => !p.archived);
 
   const pitch = (
-    <PlaybookPitch
+    <ConceptBoard
+      key={c.id}
+      concept={c}
+      index={index}
       width={boardW}
-      height={boardH}
-      players={c.players}
-      resolved={resolved}
-      labels={labels}
+      transition={transition}
+      names={names}
       onDiscTap={pickable.length > 0 ? setPicking : undefined}
-      instant={instant}
-      motion={motion}
+      discTapLabel={discTapLabel}
       focus={focus}
     />
   );

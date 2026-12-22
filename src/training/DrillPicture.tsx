@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { GameType } from '@/types/game';
-import { DRILL_CARD_ASPECT, DrillDiagramThumb, FramedDrillThumb, NoDiagramThumb, type ThumbKind } from './DrillDiagramBoard';
+import { DRILL_CARD_ASPECT, DrillDiagramThumb, FramedDrillThumb, NoDiagramThumb, type BoardTeaching, type ThumbKind } from './DrillDiagramBoard';
 import { isDiagramEmpty } from './diagram';
 import type { DrillDiagram } from './types';
 
@@ -50,6 +50,8 @@ export interface DrillPictureProps {
   /** The phased-drill badge (▶ N). Hidden on pictures too small for it. */
   phaseBadge?: boolean;
   testId?: string;
+  /** `frame` only: the Pelikirja's marks on a concept card's picture (BoardTeaching); absent for every drill. */
+  teaching?: BoardTeaching;
 }
 
 /**
@@ -72,13 +74,14 @@ export default function DrillPicture({
   fallbackWidth,
   phaseBadge = true,
   testId,
+  teaching,
 }: DrillPictureProps) {
   const sizing = sharpClassName(className);
   const hideBadge = phaseBadge ? '' : '[&_[data-testid=diagram-phases-badge]]:hidden';
   let inner: React.ReactNode;
   let box = 'block';
   if (shape === 'frame') {
-    inner = <FramedDrillThumb diagram={diagram} court={court} label={label} kind={kind} aspect={aspect} fallbackWidth={fallbackWidth ?? 160} />;
+    inner = <FramedDrillThumb diagram={diagram} court={court} label={label} kind={kind} aspect={aspect} fallbackWidth={fallbackWidth ?? 160} teaching={teaching} />;
   } else if (shape === 'square') {
     inner = <DrillDiagramThumb diagram={diagram} fallbackWidth={fallbackWidth ?? 84} square label={label} kind={kind} />;
   } else if (shape === 'pitch') {

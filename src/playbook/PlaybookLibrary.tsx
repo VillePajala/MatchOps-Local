@@ -1,15 +1,24 @@
 'use client';
 
-import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineKey } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { useModalCloseVisible } from '@/styles/modalStyles';
-import PlaybookPitch, { PITCH_ASPECT } from './PlaybookPitch';
+import {
+  chipSelectedStyle,
+  chipStyle,
+  iconButtonCancelStyle,
+  searchInputStyle,
+  segmentSelectedStyle,
+  segmentStyle,
+  segmentTrackStyle,
+  useModalCloseVisible,
+} from '@/styles/modalStyles';
+import DrillPicture from '@/training/DrillPicture';
+import { conceptThumb } from './conceptDiagram';
 import PlaybookPresentation from './PlaybookPresentation';
 import PlaybookCodeSheet from './PlaybookCodeSheet';
-import { resolveStep } from './resolveStep';
 import { filterConcepts, formatsIn, groupByPhase, knownPhase, phasesIn, samePhase } from './library';
 import { usePlaybooks, type Playbook } from './usePlaybooks';
 import type { Concept, ConceptFormat } from './types';
@@ -48,35 +57,20 @@ interface PlaybookLibraryProps {
   selection?: LibrarySelection;
 }
 
-/** Thumbnail width before the first measurement (and in tests). */
-const FALLBACK_THUMB_W = 160;
+/**
+ * The library looks like the Treenit drill library (owner 2026-12-22): the same card (the picture in
+ * the drill card's frame, drawn by the drill board; the title, then the steps), the same grid, the
+ * row of a magnifier and chips over a segmented choice, and the section titles with a count.
+ */
+const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4';
+/** The row's round icon buttons (as the drill library's): 52 px, 44 px under 380 px. */
+const ROW_ICON_BUTTON =
+  'relative flex h-[52px] w-[52px] max-[379px]:h-11 max-[379px]:w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
 
-const chip = (on: boolean) =>
-  `h-11 flex-shrink-0 rounded-full px-[18px] text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35 ${
-    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
-  }`;
-
-/** A still first step, sized to the card. */
+/** A still first step in the drill card's frame. */
 const ConceptThumb = memo(function ConceptThumb({ concept }: { concept: Concept }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setW(el.clientWidth);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const width = Math.floor(w > 0 ? w : FALLBACK_THUMB_W);
-  const resolved = useMemo(() => resolveStep(concept, 0), [concept]);
-  return (
-    <div ref={ref} className="w-full overflow-hidden rounded-[10px]" style={{ aspectRatio: `${PITCH_ASPECT}` }} aria-hidden="true">
-      <PlaybookPitch width={width} height={Math.floor(width / PITCH_ASPECT)} players={concept.players} resolved={resolved} labels={{}} still />
-    </div>
-  );
+  const thumb = useMemo(() => conceptThumb(concept), [concept]);
+  return <DrillPicture shape="frame" className="w-full" diagram={thumb.diagram} teaching={thumb.teaching} />;
 });
 
 /** In selection mode: this card's place in the pick order (1-based), or 0 when not picked. */
@@ -88,70 +82,77 @@ interface CardPick {
 function ConceptCard({ concept, onOpen, pick }: { concept: Concept; onOpen: (c: Concept) => void; pick?: CardPick }) {
   const { t } = useTranslation();
   const picked = !!pick && pick.order > 0;
-  const card = (
-    <button
-      type="button"
-      onClick={() => onOpen(concept)}
-      data-testid="playbook-card"
-      aria-pressed={pick ? picked : undefined}
-      className={`s1-raised group flex w-full min-w-0 flex-col gap-2.5 rounded-[20px] p-2.5 text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action sm:p-3 ${
-        picked ? 'ring-2 ring-action' : ''
-      }`}
-    >
-      <ConceptThumb concept={concept} />
-      <span className="px-1 pb-1">
-        <span className="block font-display text-[19px] font-extrabold leading-[1.1] text-ink sm:text-[21px]">
-          {/* "2-1-3-1" stays on one line. */}
-          {concept.title.replace(/(\d)-(?=\d)/g, '$1\u2011')}
-        </span>
-        <span className="mt-1 block text-[13px] text-ink-3">
-          {t('playbook.library.steps', '{{count}} steps', { count: concept.steps.length })}
-          {concept.question?.trim() ? ` · ${t('playbook.toQuestion', 'Think about it')}` : ''}
-        </span>
-      </span>
-    </button>
-  );
-  if (!pick) return card;
-  // Selection mode: the pick mark (order number) and a preview button over the picture.
+  const meta = [
+    t('playbook.library.steps', '{{count}} steps', { count: concept.steps.length }),
+    concept.question?.trim() ? t('playbook.toQuestion', 'Think about it') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <div className="relative min-w-0">
-      {card}
-      <span
-        aria-hidden="true"
-        data-testid="playbook-pick-mark"
-        className={`pointer-events-none absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-extrabold tabular-nums shadow-[0_2px_8px_rgb(0_0_0/0.35)] ${
-          picked ? 'bg-action text-on-action' : 'border-2 border-white/70 bg-[rgb(15_23_42/0.45)]'
-        }`}
-      >
-        {picked ? pick.order : ''}
-      </span>
+    <li className={`drill-card s1-raised relative min-w-0 overflow-hidden ${picked ? 'ring-2 ring-action' : ''}`}>
       <button
         type="button"
-        onClick={() => pick.onPreview(concept)}
-        aria-label={t('playbook.themes.preview', 'Preview: {{title}}', { title: concept.title })}
-        data-testid="playbook-preview"
-        className="absolute left-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-[rgb(15_23_42/0.62)] text-ink backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        onClick={() => onOpen(concept)}
+        data-testid="playbook-card"
+        aria-pressed={pick ? picked : undefined}
+        className="flex h-full w-full min-w-0 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
       >
-        <HiOutlineEye className="h-5 w-5" aria-hidden="true" />
+        <span className="relative block w-full">
+          <ConceptThumb concept={concept} />
+        </span>
+        <span className="flex min-w-0 flex-col px-3 pt-2 pb-3">
+          <span className="line-clamp-2 break-words font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="playbook-card-title">
+            {/* "2-1-3-1" stays on one line. */}
+            {concept.title.replace(/(\d)-(?=\d)/g, '$1\u2011')}
+          </span>
+          <span className="mt-0.5 line-clamp-2 min-h-[2.6em] break-words text-[13px] leading-[1.3] text-ink-3">{meta}</span>
+        </span>
       </button>
-    </div>
+      {pick && (
+        <>
+          {/* Selection mode: the pick mark (order number) and a preview button over the picture. */}
+          <span
+            aria-hidden="true"
+            data-testid="playbook-pick-mark"
+            className={`pointer-events-none absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-extrabold tabular-nums shadow-[0_2px_8px_rgb(0_0_0/0.35)] ${
+              picked ? 'bg-action text-on-action' : 'border-2 border-white/70 bg-[rgb(15_23_42/0.45)]'
+            }`}
+          >
+            {picked ? pick.order : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => pick.onPreview(concept)}
+            aria-label={t('playbook.themes.preview', 'Preview: {{title}}', { title: concept.title })}
+            data-testid="playbook-preview"
+            className="absolute left-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-[rgb(15_23_42/0.62)] text-ink backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          >
+            <HiOutlineEye className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </>
+      )}
+    </li>
   );
 }
 
 function Grid({ concepts, onOpen, pickOf }: { concepts: Concept[]; onOpen: (c: Concept) => void; pickOf?: (c: Concept) => CardPick }) {
   return (
-    <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-3 md:gap-3.5">
+    <ul className={GRID_CLASS}>
       {concepts.map((c) => (
         <ConceptCard key={c.id} concept={c} onOpen={onOpen} pick={pickOf?.(c)} />
       ))}
-    </div>
+    </ul>
   );
 }
 
-function SectionHead({ children }: { children: React.ReactNode }) {
+/** A section's title with its count, as the drill library's. */
+function SectionHead({ children, count }: { children: React.ReactNode; count: number }) {
   return (
-    <h3 className="mb-3 mt-1 flex items-center gap-2.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3 before:h-0.5 before:w-4 before:bg-current before:content-['']">
+    <h3 className="mb-2 flex items-baseline gap-2 px-1 font-display text-[20px] font-extrabold leading-tight text-ink">
       {children}
+      <span className="font-ui text-[13px] font-semibold text-ink-3" aria-hidden="true">
+        {count}
+      </span>
     </h3>
   );
 }
@@ -168,6 +169,17 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
   const [format, setFormat] = useState<ConceptFormat | null>(null);
   const [phase, setPhase] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  // An open search, or one that still filters (it stays open with its words).
+  const searching = searchOpen || !!query;
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchOpen) searchRef.current?.focus();
+  }, [searchOpen]);
+  const closeSearch = useCallback(() => {
+    setQuery('');
+    setSearchOpen(false);
+  }, []);
   const [open, setOpen] = useState<Concept | null>(null);
 
   // The chosen playbook, else the first (club playbooks come before our examples).
@@ -257,9 +269,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
         aria-hidden={open || codeOpen ? true : undefined}
       >
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-4 px-4 sm:px-7">
-          {/* Header: playbook name + title, formats. Back = the phone's back button, as everywhere in the app;
+          {/* Header: playbook name + title. Back = the phone's back button, as everywhere in the app;
               the X shows where there is none (useModalCloseVisible). */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+          <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-playbook-name">
                 {playbook ? playbookName(playbook) : ''}
@@ -274,28 +286,12 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
                 onClick={onClose}
                 aria-label={selecting ? t('common.cancel', 'Cancel') : t('common.close', 'Close')}
                 data-testid={selecting ? 'playbook-pick-cancel' : 'playbook-library-close'}
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action sm:order-last"
+                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
               >
                 <HiXMark className="h-5 w-5" aria-hidden="true" />
               </button>
             )}
-            {/* Own row on a phone, beside the title from sm up. */}
-            <div role="group" aria-label={t('playbook.library.formats', 'Format')} className="flex basis-full gap-2 sm:basis-auto">
-              {(['5v5', '8v8', '11v11'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={chip(f === activeFormat)}
-                  aria-pressed={f === activeFormat}
-                  disabled={!formats.includes(f)}
-                  onClick={() => setFormat(f)}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
           </div>
-
           {/* Playbooks, when there is more than one. */}
           {playbooks.length > 1 && (
             <div
@@ -337,51 +333,84 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
             </button>
           )}
 
-          {/* Search. */}
-          <label className="relative block">
-            <span className="sr-only">{t('playbook.library.searchLabel', 'Search situations')}</span>
-            <HiMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('playbook.library.searchPlaceholder', 'Search situations…')}
-              className="h-12 w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] pl-11 pr-12 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-              data-testid="playbook-search"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label={t('playbook.library.clearSearch', 'Clear search')}
-                className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              >
-                <HiXMark className="h-5 w-5" aria-hidden="true" />
-              </button>
+          {/* The drill library's row: the magnifier (a tap opens the search, which then takes the row)
+              and the phases as chips; the formats under it as a segmented choice. */}
+          <div className="flex items-center gap-1.5" data-testid="playbook-library-row">
+            {searching ? (
+              <label className="relative block min-w-0 flex-1">
+                <span className="sr-only">{t('playbook.library.searchLabel', 'Search situations')}</span>
+                <HiMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      // Closes the search only (not the library).
+                      e.stopPropagation();
+                      closeSearch();
+                    }
+                  }}
+                  placeholder={t('playbook.library.searchPlaceholder', 'Search situations…')}
+                  className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
+                  data-testid="playbook-search"
+                />
+                <button
+                  type="button"
+                  onClick={closeSearch}
+                  aria-label={t('playbook.library.clearSearch', 'Clear search')}
+                  className={`${iconButtonCancelStyle} absolute right-1 top-1/2 -translate-y-1/2`}
+                  data-testid="playbook-search-close"
+                >
+                  <HiXMark className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </label>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label={t('playbook.library.searchLabel', 'Search situations')}
+                  className={`s1-raised ${ROW_ICON_BUTTON}`}
+                  data-testid="playbook-search-open"
+                >
+                  <HiMagnifyingGlass className="h-[22px] w-[22px]" aria-hidden="true" />
+                </button>
+                {/* Phases present in this format. */}
+                {phases.length > 1 && (
+                  <div role="group" aria-label={t('playbook.library.phases', 'Phase of play')} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                    <button type="button" className={`${!activePhase ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3!`} aria-pressed={!activePhase} onClick={() => setPhase(null)}>
+                      {t('playbook.library.all', 'All')}
+                    </button>
+                    {phases.map((p) => {
+                      const on = !!activePhase && samePhase(p, activePhase);
+                      return (
+                        <button key={p} type="button" className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3!`} aria-pressed={on} onClick={() => setPhase(p)}>
+                          {phaseLabel(p)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
-          </label>
+          </div>
 
-          {/* Phases present in this format. */}
-          {phases.length > 1 && (
-            <div
-              role="group"
-              aria-label={t('playbook.library.phases', 'Phase of play')}
-              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-            >
-              <button type="button" className={chip(!activePhase)} aria-pressed={!activePhase} onClick={() => setPhase(null)}>
-                {t('playbook.library.all', 'All')}
+          <div role="group" aria-label={t('playbook.library.formats', 'Format')} className={segmentTrackStyle}>
+            {(['5v5', '8v8', '11v11'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={f === activeFormat ? segmentSelectedStyle : segmentStyle}
+                aria-pressed={f === activeFormat}
+                disabled={!formats.includes(f)}
+                onClick={() => setFormat(f)}
+              >
+                {f}
               </button>
-              {phases.map((p) => {
-                const on = !!activePhase && samePhase(p, activePhase);
-                return (
-                  <button key={p} type="button" className={chip(on)} aria-pressed={on} onClick={() => setPhase(p)}>
-                    {phaseLabel(p)}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
+            ))}
+          </div>
           {/* Selection: picked concepts that can no longer be shown. */}
           {unavailable.length > 0 && (
             <div role="status" className="rounded-2xl bg-surface px-4 py-3" data-testid="playbook-unavailable">
@@ -445,7 +474,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
           ) : groups ? (
             groups.map((g) => (
               <section key={g.phase} aria-label={phaseLabel(g.phase)}>
-                <SectionHead>{phaseLabel(g.phase)}</SectionHead>
+                <SectionHead count={g.concepts.length}>{phaseLabel(g.phase)}</SectionHead>
                 <Grid concepts={g.concepts} onOpen={selecting ? togglePick : setOpen} pickOf={selecting ? pickOf : undefined} />
               </section>
             ))

@@ -92,7 +92,7 @@ import {
   routePoints,
   zoneBounds,
 } from './diagram';
-import { GrassCanvas } from '@/playbook/PlaybookPitch';
+import { GrassCanvas } from './boardDrawing';
 import {
   TRAINING_FRAME_NAVY,
   hasGoals,

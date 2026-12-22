@@ -711,8 +711,8 @@ describe('the training look only on training renders', () => {
     expect(Number(sel.getAttribute('y')) + Number(sel.getAttribute('height'))).toBeCloseTo(depth / 2 + GOAL_SELECTION_PAD_R * r, 1);
   });
 
-  it("Pelikirja's grass (GrassCanvas with no painter) is the match grass, unchanged", async () => {
-    const { GrassCanvas } = await import('@/playbook/PlaybookPitch');
+  it('GrassCanvas with no painter is the match grass, unchanged', async () => {
+    const { GrassCanvas } = await import('../boardDrawing');
     render(<GrassCanvas width={200} height={300} />);
     expect(fieldDrawing.drawFieldBackground).toHaveBeenCalledWith(expect.anything(), 200, 300, SOCCER_FIELD_CONFIG);
     expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledWith(expect.anything(), 200, 300, SOCCER_FIELD_CONFIG);
@@ -720,7 +720,7 @@ describe('the training look only on training renders', () => {
   });
 
   it('the match field and the match planner do not use the training look', () => {
-    for (const file of ['src/components/SoccerField.tsx', 'src/components/PlanFieldBackdrop.tsx', 'src/playbook/PlaybookPitch.tsx']) {
+    for (const file of ['src/components/SoccerField.tsx', 'src/components/PlanFieldBackdrop.tsx']) {
       const source = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
       expect(source).not.toMatch(/from ['"][^'"]*trainingPitch['"]/);
       expect(source).not.toMatch(/paintTrainingPitch|painter=/);

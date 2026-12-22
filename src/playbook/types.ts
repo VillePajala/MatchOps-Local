@@ -16,8 +16,9 @@ export const PITCH_LENGTH = 100;
 
 /**
  * Our disc's radius as a fraction of the pitch width, and an opponent disc's
- * radius as a fraction of ours. The ONE source for disc size: PlaybookPitch
- * draws with it (normal view, thumbnails and focus mode alike) and
+ * radius as a fraction of ours. The ONE source for disc size: the concept
+ * board (conceptDiscRadius, drawn by DrillDiagramBoard) uses it in the normal
+ * view, the thumbnails and focus mode alike, and
  * lintConcept checks spacing with it, so what the lint passes is what the
  * board shows.
  */

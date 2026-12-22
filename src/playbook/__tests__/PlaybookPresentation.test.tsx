@@ -198,11 +198,11 @@ describe('PlaybookPresentation', () => {
     for (const id of steps[1].highlights ?? []) {
       expect(document.querySelector(`[data-player="${id}"]`)).toHaveAttribute('data-highlighted', 'true');
     }
-    const arrows = screen.getByTestId('playbook-arrows').querySelectorAll('[data-arrow-kind]');
+    const arrows = screen.getByTestId('diagram-teach-arrows').querySelectorAll('[data-arrow-kind]');
     expect([...arrows].map((a) => a.getAttribute('data-arrow-kind'))).toEqual(
       (steps[1].arrows ?? []).map((a) => a.kind),
     );
-    expect(screen.getByTestId('playbook-ball')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-teach-ball')).toBeInTheDocument();
   });
 
   it('keeps the screen awake while open, has no on-screen back arrow, and closes with the phone back button and Escape', async () => {
@@ -272,15 +272,15 @@ describe('PlaybookPresentation', () => {
     };
     render(<PlaybookPresentation isOpen onClose={jest.fn()} concept={concept} />);
     await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
-    const moveMs = () => (document.querySelector('.pt-pitch') as HTMLElement).style.getPropertyValue('--pt-move');
+    const moveMs = () => `${screen.getByTestId('playbook-board').getAttribute('data-move-ms')}ms`;
 
     // Without a durationMs the move takes longer the further the players go.
     const into1 = `${planMotion(concept, 0, 1).durationMs}ms`;
     expect(into1).not.toBe('700ms');
-    expect(screen.getByTestId('playbook-arrow-label')).toHaveTextContent('1');
+    expect(screen.getByTestId('diagram-teach-arrow-label')).toHaveTextContent('1');
     fireEvent.click(screen.getByTestId('playbook-next'));
     expect(moveMs()).toBe(into1);
-    expect(screen.getByTestId('playbook-board').querySelector('.pt-zone line')).toBeInTheDocument();
+    expect(screen.getByTestId('playbook-board').querySelector('[data-testid="diagram-teach-zone"][data-zone-kind="link"]')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('playbook-next'));
     expect(moveMs()).toBe('0ms');
     fireEvent.click(screen.getByRole('button', { name: 'Previous step' }));
@@ -320,9 +320,8 @@ describe('PlaybookPresentation focus mode', () => {
     expect(screen.queryByTestId('playbook-next')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Previous step' })).toBeNull();
     expect(screen.queryByText(steps[1].text)).toBeNull();
-    // Bigger discs on a frameless board.
-    const board = document.querySelector('.pt-pitch') as HTMLElement;
-    expect(board.style.borderRadius).toBe('0');
+    // The drill board, edge to edge.
+    expect(screen.getByTestId('drill-diagram-board')).toBeInTheDocument();
     expect(mockSyncWakeLock).toHaveBeenCalledWith(true);
     expect(mockSyncWakeLock).not.toHaveBeenCalledWith(false);
   });
@@ -495,10 +494,10 @@ describe('PlaybookPresentation focus mode', () => {
     try {
       await renderView();
       enterFocus();
-      const board = document.querySelector('.pt-pitch') as HTMLElement;
+      const board = screen.getByTestId('drill-diagram-board');
       // Width-limited on a tall screen: full width, height at 100 : 68.
       expect(board.style.width).toBe('400px');
-      expect(board.style.height).toBe(`${Math.floor(400 / (68 / 100))}px`);
+      expect(board.style.height).toBe(`${Math.round(400 / (68 / 100))}px`);
     } finally {
       w.mockRestore();
       h.mockRestore();

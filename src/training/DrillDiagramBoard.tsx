@@ -4,7 +4,7 @@ import React, { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, u
 import { useTranslation } from 'react-i18next';
 import { HiChevronLeft, HiChevronRight, HiPause, HiPlay } from 'react-icons/hi2';
 import { getFieldConfig } from '@/config/fieldConfigs';
-import { ARROW_STYLE, GrassCanvas, arrowGeometry, headPath } from '@/playbook/PlaybookPitch';
+import { GrassCanvas, arrowGeometry, headPath } from './boardDrawing';
 import { bendControl, quadPoint } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import type { GameType } from '@/types/game';
@@ -75,7 +75,7 @@ export { TEAM_A, TEAM_B } from './diagramShapes';
 
 /**
  * A drill diagram drawn on the match view's grass (the Pelikirja board's
- * canvas and arrow drawing, src/playbook/PlaybookPitch.tsx - no third pitch
+ * canvas and arrow drawing, now in ./boardDrawing.tsx - no third pitch
  * renderer): players of two teams (numbers, goalkeepers, team colours),
  * the things on the field (turned as stored), straight or curved numbered
  * arrows (one bend, or a route through waypoints), rectangle / circle zones
@@ -98,6 +98,58 @@ export type BoardPreview =
   | { kind: 'lasso'; from: DiagramPoint; to: DiagramPoint }
   /** The pen's stroke while the finger draws it (the raw path). */
   | { kind: 'stroke'; points: DiagramPoint[]; color: PenColor; w: PenWidth };
+
+/** The Pelikirja's arrow kinds: the drill's three and a long ball, a shot and a press (all white). */
+export type TeachArrowKind = 'pass' | 'long' | 'run' | 'drib' | 'shot' | 'press';
+
+/** A Pelikirja arrow, its ends already points; `fromPlayer` / `toPlayer` = it leaves / meets that player's disc. */
+export interface TeachArrow {
+  kind: TeachArrowKind;
+  from: DiagramPoint;
+  to: DiagramPoint;
+  bend?: number;
+  fromPlayer?: string;
+  toPlayer?: string;
+  /** A short badge on the arrow's middle (1-3 characters). */
+  label?: string;
+}
+
+/** A Pelikirja zone in diagram units; a poly / link already resolved through its players' places. */
+export type TeachZone =
+  | { kind: 'rect'; x: number; y: number; w: number; h: number; label?: string }
+  | { kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number; label?: string }
+  | { kind: 'band'; y: number; h?: number; label?: string }
+  | { kind: 'poly'; points: DiagramPoint[]; label?: string }
+  | { kind: 'link'; points: [DiagramPoint, DiagramPoint]; label?: string };
+
+/**
+ * The Pelikirja's teaching marks (src/playbook/conceptDiagram.ts), drawn on the drill board so a
+ * concept and a drill share one look (owner 2026-12-22). Only the Pelikirja passes it: a drill draws
+ * exactly as without it.
+ */
+export interface BoardTeaching {
+  arrows?: readonly TeachArrow[];
+  zones?: readonly TeachZone[];
+  /** Player ids with a highlight ring. */
+  highlights?: readonly string[];
+  /** Names on the discs (the team's own players), by player id. */
+  names?: Readonly<Record<string, string>>;
+  /**
+   * The ball. With a `holder` it sits at that player's feet (off the disc, top right); `blend` moves
+   * that offset towards another holder's (or none) while the ball travels.
+   */
+  ball?: { at: DiagramPoint; holder?: string; blend?: { holder?: string; t: number } } | null;
+  /** The arrows' and the zones' visibility (0..1): they fade in after a move. */
+  marksOpacity?: number;
+  /** The disc radius (px) at the normal size for a board this wide, instead of the board's own (the Pelikirja's sizes). */
+  discRadius?: (width: number) => number;
+  /** Team B's discs this much of team A's. */
+  oppScale?: number;
+  /** A tap on a team A disc (the name picker). */
+  onPlayerTap?: (id: string) => void;
+  /** The tappable disc's accessible name. */
+  playerTapLabel?: (id: string) => string;
+}
 
 interface DrillDiagramBoardProps {
   /** The drawing; its own court (`court`, owner r18) says whether it is drawn on grass or the futsal court. */
@@ -165,6 +217,8 @@ interface DrillDiagramBoardProps {
    * outside the pitch; the grass round the board is painted by the editor's band.
    */
   spill?: boolean;
+  /** The Pelikirja's marks (BoardTeaching); absent for every drill. */
+  teaching?: BoardTeaching;
 }
 
 /** Still pictures paint the grass at no more than this pixel ratio (T11). */
@@ -196,7 +250,31 @@ const TRAINING_ARROW: Record<'pass' | 'run' | 'drib', { width: number; dash?: st
   run: { width: 1.05, dash: '2.6 1.9' },
   drib: { width: 0.95 },
 };
-const arrowStyleOf = (kind: string) => TRAINING_ARROW[kind as keyof typeof TRAINING_ARROW] ?? { width: ARROW_STYLE[kind as keyof typeof ARROW_STYLE]?.width ?? 1, dash: ARROW_STYLE[kind as keyof typeof ARROW_STYLE]?.dash };
+const arrowStyleOf = (kind: string) => TRAINING_ARROW[kind as keyof typeof TRAINING_ARROW] ?? { width: 1 };
+/**
+ * The Pelikirja's arrows in the same match style (owner 2026-12-22): white, the line tells the kind.
+ * A long ball solid (and curved: its default bend), a shot thick, a press a short thick arrow with a
+ * bar across its tip.
+ */
+const TEACH_ARROW: Record<TeachArrowKind, { width: number; dash?: string }> = {
+  ...TRAINING_ARROW,
+  long: { width: 1.15 },
+  shot: { width: 2 },
+  press: { width: 1.7 },
+};
+/** The highlight ring's amber (the Pelikirja's). */
+const HIGHLIGHT = '#ffb224';
+/** A press arrow's least shaft, in disc radii (plus its head). */
+const PRESS_MIN_R = 1.1;
+const NO_TEACHING: BoardTeaching = {};
+
+/** A name inside a disc of radius `r`, Barlow Condensed; a long name shrinks to fit. */
+function discNameFont(name: string, r: number): number {
+  const chars = Array.from(name).length;
+  // Barlow Condensed 700 averages ~0.5em per character.
+  const fit = (r * 2 - 6) / (Math.max(chars, 1) * 0.5);
+  return Math.max(9, Math.min(r * 0.78, fit));
+}
 const ARROW_WHITE = '#ffffff';
 /** The dribble's wave: a tighter, smoother wave than the old zigzag (the routes' sine, at this share of the unit). */
 const DRIB_WAVE_UNIT = 0.6;
@@ -243,6 +321,7 @@ function DrillDiagramBoard({
   grass = true,
   bleed = 0,
   spill = false,
+  teaching,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -251,7 +330,7 @@ function DrillDiagramBoard({
   /** The drawing's size for every mark ("Merkkien koko"). */
   const k = itemScaleOf(diagram);
   /** The disc radius at the normal size (labels show by it); `rk` = at the drawing's size. */
-  const r = boardDiscRadius(W, still, diagram.area);
+  const r = teaching?.discRadius ? teaching.discRadius(W) : boardDiscRadius(W, still, diagram.area);
   const rk = r * k;
   /** A player's drawn radius at its own size (the r16 default sizes draw players smaller: drawFactor). */
   const playerPx = (p: { scale?: number }) => rk * ownScale(p) * drawFactor(diagram, 'player');
@@ -693,6 +772,180 @@ function DrillDiagramBoard({
     );
   };
 
+  // --- The Pelikirja's teaching marks (only with `teaching`).
+  const teach = teaching ?? NO_TEACHING;
+  const lit = new Set(teach.highlights ?? []);
+  /** A player's own size factor; team B smaller by `oppScale` with teaching. */
+  const playerScale = (p: DrillDiagram['players'][number]) => k * ownScale(p) * drawFactor(diagram, 'player') * (teaching && p.side === 'B' ? (teach.oppScale ?? 1) : 1);
+  const teachRadius = (id: string | undefined): number => {
+    const p = id === undefined ? undefined : diagram.players.find((q) => q.id === id);
+    return p ? r * playerScale(p) : 0;
+  };
+  const unpx = (q: DiagramPoint): DiagramPoint => [(q[0] / W) * PITCH_WIDTH, (q[1] / H) * PITCH_LENGTH];
+  const teachGeom = (a: TeachArrow, head = 0) => {
+    const endGap = a.toPlayer ? teachRadius(a.toPlayer) + Math.max(2, 4 * k * (still ? 0.5 : 1)) : rk * 0.35;
+    const startGap = a.fromPlayer ? teachRadius(a.fromPlayer) + (still ? 0.5 : 2) : 0;
+    const bend = a.bend ?? 0;
+    if (a.kind === 'press' && bend === 0) {
+      // A press is a short move by nature (closing a player down): it leaves the presser's disc and
+      // is never shorter than PRESS_MIN_R disc radii plus its head, so it stays readable at phone size
+      // (drawn over the discs, see the layer below). Too short a gap: it runs on past its end point,
+      // or (ending on a player) starts inside the presser's disc.
+      const p0 = px(a.from);
+      const p1 = px(a.to);
+      const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+      const ux = (p1[0] - p0[0]) / len;
+      const uy = (p1[1] - p0[1]) / len;
+      const minLen = rk * PRESS_MIN_R + head;
+      let s0 = a.fromPlayer ? teachRadius(a.fromPlayer) + 1 : 0;
+      let s1 = len - (a.toPlayer ? teachRadius(a.toPlayer) + 2 : 0);
+      if (s1 - s0 < minLen) {
+        if (a.toPlayer) s0 = Math.max(0, s1 - minLen);
+        else s1 = s0 + minLen;
+      }
+      const start: DiagramPoint = [p0[0] + ux * s0, p0[1] + uy * s0];
+      const end: DiagramPoint = [p0[0] + ux * s1, p0[1] + uy * s1];
+      return {
+        d: `M${start[0].toFixed(1)} ${start[1].toFixed(1)} L${end[0].toFixed(1)} ${end[1].toFixed(1)}`,
+        end,
+        dir: [ux, uy] as DiagramPoint,
+        mid: [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2] as DiagramPoint,
+      };
+    }
+    if (a.kind === 'drib') {
+      // The wave leaves from the disc's edge: its start moved along the chord.
+      let from = a.from;
+      if (startGap) {
+        const p0 = px(a.from);
+        const p1 = px(a.to);
+        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+        const off = Math.min(startGap, len * 0.3);
+        from = unpx([p0[0] + ((p1[0] - p0[0]) / len) * off, p0[1] + ((p1[1] - p0[1]) / len) * off]);
+      }
+      return wavyDribble({ kind: 'drib', from, to: a.to, bend }, px, arrowUnit, endGap, head);
+    }
+    return arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend, fromId: a.fromPlayer }, px, arrowUnit, endGap, startGap);
+  };
+  const teachArrowShape = (a: TeachArrow, i: number) => {
+    const style = TEACH_ARROW[a.kind] ?? TEACH_ARROW.pass;
+    const sw = lineBase * k * style.width;
+    const press = a.kind === 'press';
+    const head = (still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1)) * (press ? 0.72 : 1);
+    const g = teachGeom(a, head);
+    const shaft = arrowShaft(g.d, g.end, g.dir, head);
+    const dashes = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw) : null;
+    const dash = dashes ? dashes.join(' ') : undefined;
+    const dashOffset = dashes ? dashEndOffset(shaft.len, dashes) : undefined;
+    const shadowGrow = still ? 1 : 1.6;
+    // A press: a bar across the tip (⊣), as wide as the head is long and a half.
+    const half = head * 0.85;
+    const [ex, ey] = g.end;
+    const [dx, dy] = g.dir;
+    const bar = press ? `M${(ex - dy * half).toFixed(1)} ${(ey + dx * half).toFixed(1)} L${(ex + dy * half).toFixed(1)} ${(ey - dx * half).toFixed(1)}` : null;
+    const barW = Math.max(1.5, sw * 0.8);
+    return (
+      <g key={`ta${i}`} data-arrow-kind={a.kind} data-testid="diagram-teach-arrow">
+        <g transform={`translate(0 ${still ? 0.6 : 1})`} opacity={0.36}>
+          {shaft.d && <path d={shaft.d} fill="none" stroke="#000" strokeWidth={sw + shadowGrow} strokeDasharray={dash} strokeDashoffset={dashOffset} strokeLinecap="round" strokeLinejoin="round" />}
+          <path d={headPath(g.end, g.dir, head)} fill="#000" stroke="#000" strokeWidth={shadowGrow} strokeLinejoin="round" />
+          {bar && <path d={bar} stroke="#000" strokeWidth={barW + shadowGrow} strokeLinecap="round" />}
+        </g>
+        {shaft.d && <path d={shaft.d} fill="none" stroke={ARROW_WHITE} strokeWidth={sw} strokeDasharray={dash} strokeDashoffset={dashOffset} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-teach-shaft" />}
+        <path d={headPath(g.end, g.dir, head)} fill={ARROW_WHITE} />
+        {bar && <path d={bar} stroke={ARROW_WHITE} strokeWidth={barW} strokeLinecap="round" data-testid="diagram-press-bar" />}
+      </g>
+    );
+  };
+  const teachArrowBadge = (a: TeachArrow, i: number) => {
+    if (!a.label || still) return null;
+    const g = teachGeom(a);
+    const badge = Math.max(9 * k, rk * 0.55);
+    return (
+      <g key={`tn${i}`} transform={`translate(${g.mid[0].toFixed(1)} ${g.mid[1].toFixed(1)})`} data-testid="diagram-teach-arrow-label">
+        <circle r={badge} fill={NAVY} stroke="#fff" strokeWidth={1.5} />
+        <text textAnchor="middle" dominantBaseline="central" y={0.5} fill="#fff" transform={upright} style={{ font: font(badge * (a.label.length > 1 ? 0.95 : 1.25)) }}>
+          {a.label}
+        </text>
+      </g>
+    );
+  };
+  const teachZoneShape = (z: TeachZone, i: number) => {
+    const gold = COLOR_HEX.gold;
+    const common = {
+      fill: withAlpha(gold, 0.14),
+      stroke: withAlpha(gold, 0.75),
+      strokeWidth: Math.max(1.2, unit * 0.32),
+      strokeDasharray: `${unit * 1.2} ${unit * 0.9}`,
+    };
+    let shape: React.ReactNode;
+    let labelAt: DiagramPoint;
+    switch (z.kind) {
+      case 'rect': {
+        const [x, y] = px([z.x, z.y]);
+        const [x2, y2] = px([z.x + z.w, z.y + z.h]);
+        shape = <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />;
+        labelAt = [(x + x2) / 2, y + unit * 2.6];
+        break;
+      }
+      case 'ellipse': {
+        const [cx, cy] = px([z.cx, z.cy]);
+        const [ex, ey] = px([z.cx + z.rx, z.cy + z.ry]);
+        shape = <ellipse cx={cx} cy={cy} rx={ex - cx} ry={ey - cy} {...common} />;
+        labelAt = [cx, cy];
+        break;
+      }
+      case 'band': {
+        const h = z.h ?? 8;
+        const [, y] = px([0, z.y - h / 2]);
+        const [, y2] = px([0, z.y + h / 2]);
+        shape = <rect x={0} y={y} width={W} height={y2 - y} {...common} />;
+        labelAt = [W / 2, (y + y2) / 2];
+        break;
+      }
+      case 'poly': {
+        const pts = z.points.map(px);
+        shape = <polygon points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} {...common} strokeLinejoin="round" />;
+        labelAt = [pts.reduce((sum, q) => sum + q[0], 0) / pts.length, pts.reduce((sum, q) => sum + q[1], 0) / pts.length];
+        break;
+      }
+      case 'link': {
+        const [[x1, y1], [x2, y2]] = z.points.map(px);
+        // The drill's dividing line: white, dashed.
+        shape = <path d={`M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}`} stroke="rgba(255,255,255,0.9)" strokeWidth={Math.max(1.5, unit * 0.45)} strokeDasharray={`${unit * 2} ${unit * 1.2}`} strokeLinecap="round" />;
+        labelAt = [(x1 + x2) / 2, (y1 + y2) / 2];
+        break;
+      }
+    }
+    return (
+      <g key={`tz${i}`} data-testid="diagram-teach-zone" data-zone-kind={z.kind}>
+        {shape}
+        {z.label && !still && (
+          <text x={labelAt[0]} y={labelAt[1]} textAnchor="middle" dominantBaseline="central" fill="#fff" stroke="rgba(15,23,42,0.85)" strokeWidth={3.5} paintOrder="stroke" style={{ font: font(Math.max(12, unit * 2.4)) }}>
+            {z.label}
+          </text>
+        )}
+      </g>
+    );
+  };
+  const teachBall = () => {
+    const b = teach.ball;
+    if (!b) return null;
+    const off = (holder: string | undefined): DiagramPoint => {
+      const hr = teachRadius(holder);
+      return [hr * 0.72, -hr * 0.72];
+    };
+    const o0 = off(b.holder);
+    const o1 = b.blend ? off(b.blend.holder) : o0;
+    const t = b.blend ? b.blend.t : 0;
+    const [x, y] = px(b.at);
+    return (
+      <g transform={`translate(${(x + o0[0] + (o1[0] - o0[0]) * t).toFixed(1)} ${(y + o0[1] + (o1[1] - o0[1]) * t).toFixed(1)})`} data-testid="diagram-teach-ball" data-holder={b.holder}>
+        <ObjectShape type="ball" r={rk} still={still} netId={netId} />
+      </g>
+    );
+  };
+  const marksOpacity = teach.marksOpacity !== undefined && teach.marksOpacity < 1 ? teach.marksOpacity : undefined;
+
   return (
     <div
       className={spill ? 'relative' : 'relative overflow-hidden'}
@@ -713,7 +966,7 @@ function DrillDiagramBoard({
         viewBox={`0 0 ${W} ${H}`}
         // With a run-off the items may reach past the board into it (overflow), never cut at the board's edge.
         style={{ position: 'absolute', left: b, top: b, overflow: b || spill ? 'visible' : undefined, touchAction: still ? undefined : 'none' }}
-        role={still ? undefined : 'img'}
+        role={still ? undefined : teaching?.onPlayerTap ? 'group' : 'img'}
         aria-label={still ? undefined : ariaLabel}
         aria-hidden={still ? true : undefined}
       >
@@ -721,11 +974,23 @@ function DrillDiagramBoard({
 
         {diagram.zones.map((z, i) => zoneShape(z, i, isSel({ list: 'zones', index: i })))}
 
+        {teaching?.zones && teaching.zones.length > 0 && (
+          <g opacity={marksOpacity} data-testid="diagram-teach-zones">
+            {teaching.zones.map(teachZoneShape)}
+          </g>
+        )}
+
         {(diagram.drawings ?? []).map(drawingShape)}
 
         <g opacity={arrowOpacity < 1 ? arrowOpacity : undefined} data-testid="diagram-arrows">
           {diagram.arrows.map(arrowShape)}
         </g>
+
+        {teaching?.arrows && teaching.arrows.length > 0 && (
+          <g opacity={marksOpacity} data-testid="diagram-teach-arrows">
+            {teaching.arrows.map((a, i) => (a.kind === 'press' ? null : teachArrowShape(a, i)))}
+          </g>
+        )}
 
         {diagram.objects.map((o, i) => {
           const sel = isSel({ list: 'objects', index: i });
@@ -801,8 +1066,27 @@ function DrillDiagramBoard({
         {diagram.players.map((p, i) => {
           const [x, y] = px([p.x, p.y]);
           const fill = teamHex(diagram, p.side);
-          const ps = k * ownScale(p) * drawFactor(diagram, 'player');
+          const ps = playerScale(p);
           const pr = r * ps;
+          // The Pelikirja's marks (teaching only): a highlight ring, the name, a tap for the name picker.
+          const name = teaching && !still ? teach.names?.[p.id] : undefined;
+          const tap = teaching && p.side === 'A' ? teach.onPlayerTap : undefined;
+          const tapProps = tap
+            ? {
+                role: 'button',
+                tabIndex: 0,
+                'aria-label': teach.playerTapLabel?.(p.id),
+                cursor: 'pointer',
+                onClick: () => tap(p.id),
+                onKeyDown: (e: React.KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    tap(p.id);
+                  }
+                },
+              }
+            : {};
           return (
             <g
               key={p.id}
@@ -811,10 +1095,37 @@ function DrillDiagramBoard({
               data-gk={p.gk ? 'true' : undefined}
               data-r={pr.toFixed(1)}
               data-testid="diagram-player"
+              data-player={teaching ? p.id : undefined}
+              data-highlighted={teaching && lit.has(p.id) ? 'true' : undefined}
+              {...tapProps}
             >
               {isSel({ list: 'players', index: i }) && ring('sel', pr)}
+              {teaching && lit.has(p.id) && (
+                <circle
+                  r={pr + (still ? pr * 0.35 : Math.max(4, pr * 0.2))}
+                  fill="rgba(255,178,36,0.18)"
+                  stroke={HIGHLIGHT}
+                  strokeOpacity={0.9}
+                  strokeWidth={still ? Math.max(1, pr * 0.16) : Math.max(2.5, pr * 0.13)}
+                  data-testid="diagram-highlight"
+                />
+              )}
               <g transform={ps !== 1 ? `scale(${ps})` : undefined}>
               <PlayerShape r={r} fill={fill} gk={p.gk} neutral={p.side === 'N'} still={still} />
+              {name && (
+                <text
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  y={0.5}
+                  transform={upright}
+                  fill={p.gk ? NAVY : labelInk(fill)}
+                  textRendering="geometricPrecision"
+                  style={{ font: font(discNameFont(name, r)) }}
+                  data-testid="diagram-player-name"
+                >
+                  {name}
+                </text>
+              )}
               {p.label && showLabels && (
                 <text
                   textAnchor="middle"
@@ -829,9 +1140,19 @@ function DrillDiagramBoard({
                 </text>
               )}
               </g>
+              {tap && <circle r={pr + 4} fill="transparent" />}
             </g>
           );
         })}
+
+        {/* A press is drawn over the discs: it is short and runs between two players close together. */}
+        {teaching?.arrows?.some((a) => a.kind === 'press') && (
+          <g opacity={marksOpacity} data-testid="diagram-teach-press">
+            {teaching.arrows.map((a, i) => (a.kind === 'press' ? teachArrowShape(a, i) : null))}
+          </g>
+        )}
+
+        {teaching && teachBall()}
 
         {texts.map((t, i) => {
           const [x, y] = px([t.x, t.y]);
@@ -863,6 +1184,11 @@ function DrillDiagramBoard({
         <g data-testid="diagram-arrow-numbers" opacity={arrowOpacity < 1 ? arrowOpacity : undefined}>
           {diagram.arrows.map(arrowBadge)}
         </g>
+        {teaching?.arrows && teaching.arrows.some((a) => a.label) && !still && (
+          <g opacity={marksOpacity} data-testid="diagram-teach-arrow-labels">
+            {teaching.arrows.map(teachArrowBadge)}
+          </g>
+        )}
 
         {lockBadgeList()}
 
@@ -1273,6 +1599,7 @@ export const FramedDrillThumb = memo(function FramedDrillThumb({
   kind,
   aspect = DRILL_CARD_ASPECT,
   fallbackWidth = 160,
+  teaching,
 }: {
   diagram: DrillDiagram | null | undefined;
   /** The drill's sport: the empty frame's surface (a drawn picture follows its own drawing). */
@@ -1283,6 +1610,8 @@ export const FramedDrillThumb = memo(function FramedDrillThumb({
   kind?: ThumbKind;
   aspect?: number;
   fallbackWidth?: number;
+  /** The Pelikirja's marks on the picture (its concept cards); absent for every drill. */
+  teaching?: BoardTeaching;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -1338,7 +1667,7 @@ export const FramedDrillThumb = memo(function FramedDrillThumb({
       <>
         {near && <TrainingGrassBacking width={W} height={H} court={courtOf(first)} />}
         <div className="absolute" style={{ left: Math.round(f.left - b), top: Math.round(f.top - b) }}>
-          <DisplayBoard diagram={first} boxWidth={Math.round(f.dw + 2 * b)} still grass={near ? 'lines' : false} centreLines />
+          <DisplayBoard diagram={first} boxWidth={Math.round(f.dw + 2 * b)} still grass={near ? 'lines' : false} centreLines teaching={teaching} />
         </div>
       </>
     );
