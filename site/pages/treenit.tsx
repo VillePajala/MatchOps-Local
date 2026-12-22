@@ -50,7 +50,7 @@ export default function TreenitPage() {
       music: `/videos/drawing-${locale}-music.mp3`,
       poster: `/thumbs/drawing-${locale}.jpg`,
       title: t('home.training.spotlights.draw.title'),
-      label: `${t('home.player.drawing')} · ${locale === 'en' ? '1:50' : '1:51'}`,
+      label: `${t('home.player.drawing')} · ${locale === 'en' ? '2:55' : '2:54'}`,
       youtube: youtubeWatchUrl('drawing', locale),
     },
   ];

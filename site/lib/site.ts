@@ -51,8 +51,12 @@ export const YOUTUBE_VIDEOS: Record<'hero' | 'matchDay' | 'training' | 'training
   trainingFull: { fi: 'uStu_bc8qZo', en: 'NNEYztJKfSE' },
   /** The same full Treenit video, PORTRAIT cut (FI 2:57, EN 3:00): the /treenit video card links it. */
   trainingPortrait: { fi: 'InOWiYa52iw', en: '41OXRZMVqdw' },
-  /** "Piirrä harjoite" / "Draw a drill" (vertical): the drill editor. Linked under the drawing spotlight. */
-  drawing: { fi: '5P5DokPMBV8', en: 'gTiKtH0BNyU' },
+  /**
+   * "Piirrä harjoite" / "Draw a drill" v4, PORTRAIT main (FI 2:54, EN 2:55): the drill editor. Uploaded
+   * 2026-12-22; the /treenit drawing card links it. (Wide cut: mL3NNF-BHEo / zNi_Fz4wIhI;
+   * Short: pUA426IEhYI / IKHlYKbym4A.)
+   */
+  drawing: { fi: 'xD9BKzCA-As', en: 'HD-IyPGdwbw' },
 };
 
 export type YouTubeVideo = keyof typeof YOUTUBE_VIDEOS;
