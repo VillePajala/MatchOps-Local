@@ -36,10 +36,13 @@ export const FEATURE_VIDEOS: Record<FeatureVideoId, Record<'fi' | 'en', FeatureV
     fi: { url: 'https://www.youtube.com/watch?v=2goA18LvMos', length: '1:59' },
     en: { url: 'https://www.youtube.com/watch?v=AnbLR-mnMbY', length: '2:00' },
   },
-  /** Piirrä harjoite: the drill drawing editor. */
+  /**
+   * Piirrä harjoite: the drill drawing editor (v4 remake, portrait mains, uploaded and
+   * checked 2026-12-22). Wide cuts: FI mL3NNF-BHEo / EN zNi_Fz4wIhI; Shorts: FI pUA426IEhYI / EN IKHlYKbym4A.
+   */
   drawDrill: {
-    fi: { url: 'https://www.youtube.com/watch?v=5P5DokPMBV8', length: '1:51' },
-    en: { url: 'https://www.youtube.com/watch?v=gTiKtH0BNyU', length: '1:50' },
+    fi: { url: 'https://www.youtube.com/watch?v=xD9BKzCA-As', length: '2:54' },
+    en: { url: 'https://www.youtube.com/watch?v=HD-IyPGdwbw', length: '2:55' },
   },
 };
 
