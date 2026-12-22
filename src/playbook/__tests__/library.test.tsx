@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { filterConcepts, formatsIn, groupByPhase, knownPhase, matchesQuery, phasesIn } from '../library';
+import { builtInIdForTeam, filterConcepts, formatLabel, formatsIn, groupByPhase, knownPhase, matchesQuery, phasesIn } from '../library';
 import PlaybookLibrary from '../PlaybookLibrary';
 import type { Concept } from '../types';
 import type { Playbook, PlaybooksStatus } from '../usePlaybooks';
@@ -11,6 +11,9 @@ const mockPhaseNames: Record<string, string> = {
   'playbook.library.phase.attacking': 'Attacking',
   'playbook.library.phase.defending': 'Defending',
   'playbook.library.phase.transitionMinus': 'Transition: ball lost',
+  // Our collections are named by the app: the full name in the header, a short one on the pill.
+  'playbook.library.builtIn.matchops-examples': 'MatchOps: 8v8 basics',
+  'playbook.library.builtInShort.matchops-examples': 'Basics 8v8',
 };
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -97,6 +100,11 @@ describe('library helpers', () => {
       ['Oma vaihe', ['x1']],
     ]);
   });
+});
+
+it('a futsal concept is labelled Futsal, not by its 5v5 format', () => {
+  expect(formatLabel({ format: '5v5', sport: 'futsal' })).toBe('Futsal');
+  expect(formatLabel({ format: '5v5' })).toBe('5v5');
 });
 
 describe('PlaybookLibrary', () => {
@@ -213,7 +221,7 @@ describe('PlaybookLibrary', () => {
   it('switches playbooks; the built-in one is named by the app', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'MatchOps: 8v8 basics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Basics 8v8' }));
     });
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 basics');
     expect(cardTitles()).toEqual(['Title demo']);
@@ -281,5 +289,87 @@ describe('PlaybookLibrary', () => {
     } finally {
       Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
     }
+  });
+});
+
+/**
+ * Age-group pre-filter: the library opens on our collection for Home's team (futsal teams the futsal
+ * basics, football by the age group's format) and narrows ours to it until "Show all".
+ * @critical
+ */
+describe('age-group pre-filter', () => {
+  it('picks the built-in collection by sport and age group; unknown = none', () => {
+    expect(builtInIdForTeam({ ageGroup: 'U7' })).toBe('matchops-5v5');
+    expect(builtInIdForTeam({ ageGroup: 'U10', gameType: 'soccer' })).toBe('matchops-5v5');
+    expect(builtInIdForTeam({ ageGroup: 'u11' })).toBe('matchops-8v8');
+    expect(builtInIdForTeam({ ageGroup: 'U13' })).toBe('matchops-8v8');
+    expect(builtInIdForTeam({ ageGroup: 'U14' })).toBe('matchops-11v11');
+    expect(builtInIdForTeam({ ageGroup: 'U19' })).toBe('matchops-11v11');
+    expect(builtInIdForTeam({ ageGroup: 'U9', gameType: 'futsal' })).toBe('matchops-futsal');
+    expect(builtInIdForTeam({ gameType: 'futsal' })).toBe('matchops-futsal');
+    expect(builtInIdForTeam({ ageGroup: 'P12' })).toBeNull();
+    expect(builtInIdForTeam({})).toBeNull();
+    expect(builtInIdForTeam(null)).toBeNull();
+  });
+
+  const builtIns: Playbook[] = [
+    { id: 'matchops-5v5', name: 'MatchOps: 5v5 perusteet', builtIn: true, concepts: [c('f1', 'Hyökkääminen', '5v5')] },
+    { id: 'matchops-8v8', name: 'MatchOps: 8v8 perusteet', builtIn: true, concepts: [c('e1', 'Hyökkääminen', '8v8')] },
+    { id: 'matchops-11v11', name: 'MatchOps: 11v11 perusteet', builtIn: true, concepts: [c('l1', 'Hyökkääminen', '11v11')] },
+    { id: 'matchops-futsal', name: 'MatchOps: futsal perusteet', builtIn: true, concepts: [c('fu1', 'Hyökkääminen', '5v5', { sport: 'futsal' })] },
+  ];
+  const pills = () =>
+    within(screen.getByRole('group', { name: 'Collection' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+  const titles = () => screen.queryAllByTestId('playbook-card').map((el) => within(el).getByText(/^Title /).textContent);
+
+  beforeEach(() => {
+    mockStatus = 'ready';
+    mockPlaybooks = [{ id: 'club', name: 'Club book', builtIn: false, concepts: BOOK }, ...builtIns];
+  });
+
+  it("opens on the team's collection with only that one of ours listed (club collections stay); Show all brings the rest", () => {
+    render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'soccer' }} />);
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 perusteet');
+    expect(titles()).toEqual(['Title e1']);
+    expect(pills()).toEqual(['Club book', 'MatchOps: 8v8 perusteet', 'Show all']);
+    // One format in the collection: no format choice.
+    expect(screen.queryByRole('group', { name: 'Format' })).not.toBeInTheDocument();
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-show-all'));
+    });
+    expect(pills()).toEqual([
+      'Club book',
+      'MatchOps: 5v5 perusteet',
+      'MatchOps: 8v8 perusteet',
+      'MatchOps: 11v11 perusteet',
+      'MatchOps: futsal perusteet',
+    ]);
+    // Still on the team's collection.
+    expect(titles()).toEqual(['Title e1']);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'MatchOps: 11v11 perusteet' }));
+    });
+    expect(titles()).toEqual(['Title l1']);
+  });
+
+  it('a futsal team opens on the futsal basics', () => {
+    mockPlaybooks = builtIns;
+    render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'futsal' }} />);
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: futsal perusteet');
+    expect(titles()).toEqual(['Title fu1']);
+    expect(pills()).toEqual(['MatchOps: futsal perusteet', 'Show all']);
+  });
+
+  it('no team, or no known age group: every collection, opened on the first', () => {
+    const { unmount } = render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+    expect(screen.queryByTestId('playbook-show-all')).not.toBeInTheDocument();
+    expect(pills()).toHaveLength(5);
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
+    unmount();
+    render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: '' }} />);
+    expect(screen.queryByTestId('playbook-show-all')).not.toBeInTheDocument();
+    expect(pills()).toHaveLength(5);
   });
 });

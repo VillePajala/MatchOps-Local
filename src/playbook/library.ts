@@ -107,3 +107,29 @@ export function groupByPhase(concepts: readonly Concept[]): Array<{ phase: strin
     concepts: concepts.filter((c) => samePhase(c.phase, phase)),
   }));
 }
+
+/** What the library knows of the coach's current team (Home's chosen team): its sport and age group. */
+export interface LibraryTeam {
+  gameType?: 'soccer' | 'futsal';
+  /** "U10" etc.; anything else reads as unknown. */
+  ageGroup?: string;
+}
+
+/**
+ * The built-in collection for a team (owner 2026-12-22): futsal teams the futsal basics; football by
+ * the age group's format (Palloliitto 2027) - U10 and younger 5v5, U11-U13 8v8, U14 and older 11v11.
+ * Null when there is no team or its age group is unknown: the library then shows every collection.
+ */
+export function builtInIdForTeam(team: LibraryTeam | null | undefined): string | null {
+  if (!team) return null;
+  if (team.gameType === 'futsal') return 'matchops-futsal';
+  const m = /^U(\d{1,2})$/i.exec(team.ageGroup?.trim() ?? '');
+  if (!m) return null;
+  const age = Number(m[1]);
+  return age <= 10 ? 'matchops-5v5' : age <= 13 ? 'matchops-8v8' : 'matchops-11v11';
+}
+
+/** The format as shown next to a concept's phase: "Futsal" for a futsal concept (its format is 5v5), else the format. */
+export function formatLabel(concept: Pick<Concept, 'format' | 'sport'>): string {
+  return concept.sport === 'futsal' ? 'Futsal' : concept.format;
+}

@@ -40,6 +40,7 @@ export function validateConcept(input: unknown): ConceptValidation {
   if (!isText(input.title)) err('title', 'missing');
   if (!isText(input.phase)) err('phase', 'missing');
   if (!FORMATS.includes(input.format as ConceptFormat)) err('format', `must be one of ${FORMATS.join(', ')}`);
+  if (input.sport !== undefined && input.sport !== 'futsal') err('sport', "must be 'futsal' or absent (football)");
   if (input.question !== undefined && typeof input.question !== 'string') err('question', 'must be text');
   if (input.tags !== undefined && (!Array.isArray(input.tags) || !input.tags.every((t) => typeof t === 'string'))) {
     err('tags', 'must be a list of text');

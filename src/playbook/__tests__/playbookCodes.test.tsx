@@ -207,7 +207,7 @@ describe('the library with club codes', () => {
     players: [{ id: 'p', side: 'us', start: [30, 60] }],
     steps: [{ title: 'First', text: 'Text', ball: 'p' }],
   });
-  const examples: Playbook = { id: 'matchops-examples', name: 'x', builtIn: true, concepts: [concept('demo')] };
+  const examples: Playbook = { id: 'matchops-examples', name: 'MatchOps: 8v8 basics', builtIn: true, concepts: [concept('demo')] };
   const club: Playbook = { id: 'club', name: 'Club book', builtIn: false, concepts: [concept('club-a')] };
 
   beforeEach(() => {

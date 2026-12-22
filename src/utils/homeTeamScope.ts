@@ -27,6 +27,9 @@ export interface HomeTeamScopeOption {
   label: string;
   /** The team's kit colour, when set - the Tilastot "Joukkueet" card's swatch. */
   color?: string;
+  /** The team's sport and age group, when set - the Pelikirja opens on the matching collection. */
+  gameType?: Team['gameType'];
+  ageGroup?: string;
 }
 
 /**
@@ -50,6 +53,8 @@ export function buildHomeTeamScopeOptions(
       seriesLabel: labels.level,
     }),
     ...(team.color ? { color: team.color } : {}),
+    ...(team.gameType ? { gameType: team.gameType } : {}),
+    ...(team.ageGroup ? { ageGroup: team.ageGroup } : {}),
   }));
 }
 

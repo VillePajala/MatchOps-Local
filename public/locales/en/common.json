@@ -4443,7 +4443,18 @@
       "formats": "Format",
       "phases": "Phase of play",
       "playbooks": "Collection",
-      "builtInName": "MatchOps: 8v8 basics",
+      "builtIn": {
+        "matchops-5v5": "MatchOps: 5v5 basics",
+        "matchops-8v8": "MatchOps: 8v8 basics",
+        "matchops-11v11": "MatchOps: 11v11 basics",
+        "matchops-futsal": "MatchOps: futsal basics"
+      },
+      "builtInShort": {
+        "matchops-5v5": "5v5",
+        "matchops-8v8": "8v8",
+        "matchops-11v11": "11v11",
+        "matchops-futsal": "Futsal"
+      },
       "steps_one": "{{count}} step",
       "steps_other": "{{count}} steps",
       "loading": "Loading your club's collections…",

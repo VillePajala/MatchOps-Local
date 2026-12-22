@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { HiOutlinePlay, HiOutlinePencilSquare, HiPlus } from 'react-icons/hi2';
+import { formatLabel } from './library';
 import PlaybookLibrary from './PlaybookLibrary';
 import PlaybookPresentation from './PlaybookPresentation';
 import { usePlaybooks } from './usePlaybooks';
@@ -115,7 +116,7 @@ export default function GameThemesControl({ themes, onChange }: GameThemesContro
                 </span>
                 {r.concept && (
                   <span className="block truncate text-[13px] text-ink-3">
-                    {r.concept.phase} · {r.concept.format}
+                    {r.concept.phase} · {formatLabel(r.concept)}
                   </span>
                 )}
               </span>

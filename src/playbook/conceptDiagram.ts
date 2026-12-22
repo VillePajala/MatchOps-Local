@@ -1,5 +1,5 @@
 import type { BoardTeaching, TeachArrow, TeachZone } from '@/training/DrillDiagramBoard';
-import { DRILL_DIAGRAM_VERSION, type DrillDiagram, type DrillDiagramPlayer } from '@/training/types';
+import { DRILL_DIAGRAM_VERSION, type DrillDiagram, type DrillDiagramPlayer, type GridSize } from '@/training/types';
 import { resolveStep, type ResolvedStep } from './resolveStep';
 import { pointOnPath, type StepMotion } from './motion';
 import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Concept, type ConceptStep, type Point } from './types';
@@ -9,7 +9,8 @@ import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Conc
  * and drills share one look). Render-time only: the concept's data, its ids and the stored format do
  * not change.
  *
- * One step becomes a full-pitch drill diagram (the same 68 x 100 coordinates, no transform) with the
+ * One step becomes a full-pitch drill diagram (the same 68 x 100 coordinates, no transform; a futsal
+ * concept's diagram is on the futsal court, FUTSAL_CONCEPT_COURT) with the
  * players at their places - team A = us (white), team B = the opponents (filled navy), the goalkeeper
  * magenta - and the step's teaching marks as the board's `teaching` prop: the arrows (white, the line
  * tells the kind; their ends on a player's disc), the zones (a poly or link through its players'
@@ -20,8 +21,26 @@ import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Conc
  * at any point of a move.
  */
 
-/** Width : length of a concept's board (the full pitch). */
+/** Width : length of a football concept's board (the full pitch). */
 export const PITCH_ASPECT = PITCH_WIDTH / PITCH_LENGTH;
+
+/**
+ * The court a futsal concept is drawn on (`sport: 'futsal'`): 20 m wide x 40 m long, the size the
+ * futsal collection was authored for (one grid unit 0.29 m across, 0.4 m along). The drill board paints
+ * it as a Treenit futsal drawing of the same size does (trainingFieldConfig -> futsalCourtConfig: the
+ * blue floor, the 6 m arcs, the 6 m and 10 m marks, the substitution zones, the 3 m goals). The
+ * concept's 68 x 100 grid spans the court, so the board is taller than a football one.
+ */
+export const FUTSAL_CONCEPT_COURT: GridSize = { w: 20, h: 40 };
+
+/** Width : length of a concept's board: the futsal court or the football pitch. */
+export function conceptAspect(concept: Pick<Concept, 'sport'>): number {
+  return concept.sport === 'futsal' ? FUTSAL_CONCEPT_COURT.w / FUTSAL_CONCEPT_COURT.h : PITCH_ASPECT;
+}
+
+/** The drawing's court fields for a concept: the futsal court, or nothing (grass). */
+const courtFields = (concept: Pick<Concept, 'sport'>): Pick<DrillDiagram, 'court' | 'courtSize'> =>
+  concept.sport === 'futsal' ? { court: 'futsal', courtSize: FUTSAL_CONCEPT_COURT } : {};
 
 /**
  * Our disc radius (px) on a board `width` wide. Thumbnails and focus mode use exactly
@@ -89,7 +108,7 @@ export function conceptBoard(
     ...(a.label ? { label: a.label } : {}),
   }));
   return {
-    diagram: { v: DRILL_DIAGRAM_VERSION, area: 'full', players, objects: [], arrows: [], zones: [], texts: [] },
+    diagram: { v: DRILL_DIAGRAM_VERSION, area: 'full', players, objects: [], arrows: [], zones: [], texts: [], ...courtFields(concept) },
     teaching: {
       arrows,
       zones: stepZones(resolved.step, places.positions),

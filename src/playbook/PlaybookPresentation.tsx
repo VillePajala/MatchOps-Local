@@ -11,12 +11,13 @@ import { useModalHardwareBack, useHardwareBackSubLevel } from '@/hooks/useModalH
 import { getCurrentGameIdSetting } from '@/utils/appSettings';
 import { useModalCloseVisible } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
+import { formatLabel } from './library';
 import { validateConcept } from './validateConcept';
 import { crossesCut, resolveStep } from './resolveStep';
 import { planMotion } from './motion';
 import { assignPlayers, discName } from './assignNames';
 import ConceptBoard, { type ConceptTransition } from './ConceptBoard';
-import { PITCH_ASPECT } from './conceptDiagram';
+import { conceptAspect } from './conceptDiagram';
 import type { Concept } from './types';
 
 /**
@@ -226,9 +227,11 @@ export default function PlaybookPresentation({
   }, [isOpen, focus]);
   // The pitch keeps its true aspect in both views (a stretched pitch would
   // distort the distances and angles the animations teach): the largest that
-  // fits the space - in focus mode the whole screen above the title strip.
+  // fits the space - in focus mode the whole screen above the title strip. A
+  // futsal concept's court is longer for its width than a football pitch.
+  const aspect = conceptAspect(concept);
   const boardW = Math.floor(
-    area.w > 0 && area.h > 0 ? Math.min(area.w, area.h * PITCH_ASPECT) : FALLBACK_W,
+    area.w > 0 && area.h > 0 ? Math.min(area.w, area.h * aspect) : FALLBACK_W,
   );
 
   // --- Navigation.
@@ -571,7 +574,7 @@ export default function PlaybookPresentation({
                 {t('playbook.themeOf', 'Theme {{n}}/{{total}}', { n: sequence.index + 1, total: sequence.total })} ·{' '}
               </span>
             )}
-            {c.phase} · {c.format}
+            {c.phase} · {formatLabel(c)}
           </p>
           <h2 id="playbook-title" className="truncate font-display text-[clamp(24px,4vw,32px)] font-extrabold leading-[1.05]">
             {c.title}

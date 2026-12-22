@@ -2,8 +2,20 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import DrillDiagramBoard, { type BoardTeaching } from '@/training/DrillDiagramBoard';
 import { normalizeDrillDiagram } from '@/training/types';
-import { conceptBoard, conceptDiscRadius, conceptThumb, motionTrack, stepPlaces, stepZones } from '../conceptDiagram';
-import { MATCHOPS_8V8 } from '../builtInPlaybooks';
+import { trainingFieldConfig } from '@/training/trainingPitch';
+import ConceptBoard from '../ConceptBoard';
+import {
+  FUTSAL_CONCEPT_COURT,
+  PITCH_ASPECT,
+  conceptAspect,
+  conceptBoard,
+  conceptDiscRadius,
+  conceptThumb,
+  motionTrack,
+  stepPlaces,
+  stepZones,
+} from '../conceptDiagram';
+import { BUILT_IN_COLLECTIONS, MATCHOPS_FUTSAL } from '../builtInPlaybooks';
 import { planMotion, pointOnPath } from '../motion';
 import { resolveStep } from '../resolveStep';
 import { OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Concept, type Point } from '../types';
@@ -101,8 +113,8 @@ describe('conceptBoard (a concept step as a drill diagram)', () => {
   });
 
   /** @critical every built-in concept draws through the converter */
-  it('converts every step of the built-in collection into a valid full-pitch diagram', () => {
-    for (const c of MATCHOPS_8V8.concepts) {
+  it('converts every step of every built-in collection into a valid full-pitch diagram', () => {
+    for (const c of BUILT_IN_COLLECTIONS.flatMap((b) => b.concepts)) {
       c.steps.forEach((_, i) => {
         const { diagram, teaching } = conceptBoard(c, resolveStep(c, i));
         expect(normalizeDrillDiagram(diagram)?.players).toHaveLength(c.players.length);
@@ -115,6 +127,48 @@ describe('conceptBoard (a concept step as a drill diagram)', () => {
         expect(teaching.arrows).toHaveLength(c.steps[i].arrows?.length ?? 0);
       });
     }
+  });
+});
+
+/**
+ * A futsal concept (sport 'futsal', stamped from its collection) is drawn on the futsal court: the same
+ * court a Treenit futsal drawing gets, 20 x 40 m, so its board is twice as long as wide.
+ * @critical
+ */
+describe('the court a concept is drawn on', () => {
+  it('a football concept is on grass with football lines; a futsal one on the 20 x 40 m futsal court', () => {
+    const football = conceptBoard(concept(), resolveStep(concept(), 0)).diagram;
+    expect(football.court).toBeUndefined();
+    expect(trainingFieldConfig(football).gameType).toBe('soccer');
+    expect(conceptAspect(concept())).toBe(PITCH_ASPECT);
+
+    const futsal = { ...concept(), sport: 'futsal' as const };
+    const diagram = conceptBoard(futsal, resolveStep(futsal, 0)).diagram;
+    expect(diagram).toMatchObject({ area: 'full', court: 'futsal', courtSize: FUTSAL_CONCEPT_COURT });
+    // The drill board's own reading keeps it (normalize does not drop the court or its size).
+    expect(normalizeDrillDiagram(diagram)).toMatchObject({ court: 'futsal', courtSize: { w: 20, h: 40 } });
+    const lines = trainingFieldConfig(diagram);
+    expect(lines.gameType).toBe('futsal');
+    expect(lines.penaltyArea.type).toBe('arc');
+    expect(lines.secondPenaltySpot?.enabled).toBe(true);
+    expect(conceptAspect(futsal)).toBe(0.5);
+    expect(conceptThumb(futsal).diagram.court).toBe('futsal');
+  });
+
+  it('every concept of the futsal collection carries the futsal sport; the others none', () => {
+    expect(MATCHOPS_FUTSAL.sport).toBe('futsal');
+    expect(MATCHOPS_FUTSAL.concepts.every((c) => c.sport === 'futsal')).toBe(true);
+    for (const b of BUILT_IN_COLLECTIONS.filter((x) => x !== MATCHOPS_FUTSAL)) {
+      expect(b.concepts.every((c) => c.sport === undefined)).toBe(true);
+    }
+  });
+
+  it('the board is the court\'s shape: a futsal board twice as long as wide', () => {
+    const futsal = MATCHOPS_FUTSAL.concepts[0];
+    const { rerender } = render(<ConceptBoard concept={futsal} index={0} width={300} />);
+    expect(screen.getByTestId('drill-diagram-board').style.height).toBe('600px');
+    rerender(<ConceptBoard concept={concept()} index={0} width={340} />);
+    expect(screen.getByTestId('drill-diagram-board').style.height).toBe('500px');
   });
 });
 

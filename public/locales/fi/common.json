@@ -4443,7 +4443,18 @@
       "formats": "Pelimuoto",
       "phases": "Pelin vaihe",
       "playbooks": "Kokoelma",
-      "builtInName": "MatchOps: 8v8 perusteet",
+      "builtIn": {
+        "matchops-5v5": "MatchOps: 5v5 perusteet",
+        "matchops-8v8": "MatchOps: 8v8 perusteet",
+        "matchops-11v11": "MatchOps: 11v11 perusteet",
+        "matchops-futsal": "MatchOps: futsal perusteet"
+      },
+      "builtInShort": {
+        "matchops-5v5": "5v5",
+        "matchops-8v8": "8v8",
+        "matchops-11v11": "11v11",
+        "matchops-futsal": "Futsal"
+      },
       "steps_one": "{{count}} vaihe",
       "steps_other": "{{count}} vaihetta",
       "loading": "Ladataan seuran kokoelmia…",

@@ -29,6 +29,13 @@ export type Point = [number, number];
 
 export type ConceptFormat = '5v5' | '8v8' | '11v11';
 
+/**
+ * The sport a concept is played in: `futsal` = drawn on the futsal court (FUTSAL_CONCEPT_COURT in
+ * conceptDiagram.ts); absent = football on grass, so every concept written before it reads as before.
+ * The same 68 x 100 grid either way: on the court it spans the court's width and length.
+ */
+export type ConceptSport = 'futsal';
+
 export type ArrowKind = 'pass' | 'long' | 'run' | 'drib' | 'press' | 'shot';
 
 export interface ConceptPlayer {
@@ -90,6 +97,8 @@ export interface Concept {
   /** Phase of play, e.g. 'Hyökkääminen'. Free text (the library filters on it). */
   phase: string;
   format: ConceptFormat;
+  /** Futsal (the court); absent = football. A built-in collection's `sport` is stamped on its concepts. */
+  sport?: ConceptSport;
   players: ConceptPlayer[];
   steps: ConceptStep[];
   /** The "Pohdittavaksi" question for the kids, shown after the last step. */

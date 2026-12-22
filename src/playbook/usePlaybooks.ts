@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthProvider';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import logger from '@/utils/logger';
-import { MATCHOPS_8V8 } from './builtInPlaybooks';
+import { BUILT_IN_COLLECTIONS } from './builtInPlaybooks';
 import { validateConcept } from './validateConcept';
 import { redeemPlaybookCode, type RedeemCodeResult } from './playbookCodes';
 import type { Concept } from './types';
@@ -24,11 +24,10 @@ import type { Concept } from './types';
  * - A club code unlocks a playbook (`redeemCode`, cloud mode only); on success
  *   the playbooks are fetched again so the new one is there.
  * - Local mode: no club playbooks.
- * - Always (for flagged accounts) our own universal collection "MatchOps: 8v8
- *   perusteet", built into the app (builtInPlaybooks.ts), last in the list.
+ * - Always (for flagged accounts) our own universal collections "MatchOps:
+ *   <format> perusteet" (5v5, 8v8, 11v11, futsal), built into the app
+ *   (builtInPlaybooks.ts), last in the list.
  */
-
-export const BUILT_IN_PLAYBOOK_ID = MATCHOPS_8V8.id;
 
 export interface Playbook {
   id: string;
@@ -64,12 +63,14 @@ export interface PlaybookRows {
 // offline caches stay readable after the rename to Playbook.
 const CACHE_KEY = 'pelitapa_playbooks_v1';
 
-export const BUILT_IN_PLAYBOOK: Playbook = {
-  id: BUILT_IN_PLAYBOOK_ID,
-  name: MATCHOPS_8V8.name,
+/** Our own collections as playbooks, in the library's order. */
+export const BUILT_IN_PLAYBOOKS: readonly Playbook[] = BUILT_IN_COLLECTIONS.map((b) => ({
+  id: b.id,
+  name: b.name,
   builtIn: true,
-  concepts: MATCHOPS_8V8.concepts,
-};
+  concepts: b.concepts,
+}));
+export const BUILT_IN_PLAYBOOK_IDS: readonly string[] = BUILT_IN_PLAYBOOKS.map((p) => p.id);
 
 /**
  * Rows -> playbooks: concepts validated (invalid ones skipped with a warning),
@@ -226,7 +227,7 @@ export function __resetPlaybooksForTests(): void {
 }
 
 const NONE: Playbook[] = [];
-const ONLY_BUILT_IN: Playbook[] = [BUILT_IN_PLAYBOOK];
+const ONLY_BUILT_IN: Playbook[] = [...BUILT_IN_PLAYBOOKS];
 const noop = () => {};
 
 export function usePlaybooks(): PlaybooksResult {
@@ -265,7 +266,7 @@ export function usePlaybooks(): PlaybooksResult {
   );
 
   const playbooks = useMemo(
-    () => (!enabled ? NONE : userId ? [...state.remote, BUILT_IN_PLAYBOOK] : ONLY_BUILT_IN),
+    () => (!enabled ? NONE : userId ? [...state.remote, ...BUILT_IN_PLAYBOOKS] : ONLY_BUILT_IN),
     [enabled, userId, state.remote],
   );
 

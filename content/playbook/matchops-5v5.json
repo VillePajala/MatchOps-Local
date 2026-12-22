@@ -1,0 +1,2079 @@
+{
+  "playbook": {
+    "id": "matchops-5v5",
+    "name": "MatchOps: 5v5 perusteet",
+    "ownerNote": "Our own universal collection for 5v5 football (U8-U10): one idea per concept, 3-4 steps. General football in a neutral diamond (1-2-1); see matchops-basics.notes.md."
+  },
+  "concepts": [
+    {
+      "id": "kuljeta-ja-laukaise",
+      "title": "Tilaa edessä? Kuljeta ja laukaise!",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            72
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            12,
+            52
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            56,
+            40
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            30,
+            50
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            50,
+            28
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            16,
+            40
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            44,
+            56
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            25,
+            66
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Saat pallon",
+          "text": "Saat pallon, eikä edessäsi ole ketään.",
+          "ball": "p",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "p",
+              "to": "h"
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        },
+        {
+          "title": "Kuljeta tyhjään tilaan",
+          "text": "Kuljeta pallo vauhdilla eteenpäin.",
+          "ball": "h",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "h",
+              "to": [
+                32,
+                24
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "ellipse",
+              "cx": 32,
+              "cy": 30,
+              "rx": 9,
+              "ry": 10,
+              "label": "Tilaa"
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        },
+        {
+          "title": "Kun lähestyt maalia, laukaise!",
+          "text": "Kun lähestyt maalia, älä odota. Laukaise!",
+          "positions": {
+            "h": [
+              32,
+              24
+            ],
+            "a2": [
+              43,
+              21
+            ],
+            "a1": [
+              34.5,
+              7
+            ],
+            "a4": [
+              38,
+              40
+            ],
+            "ol": [
+              54,
+              28
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "h",
+              "to": [
+                30,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        }
+      ],
+      "question": "Mitä teet, jos edessäsi ei ole ketään?",
+      "tags": [
+        "U8–U10",
+        "kuljettaminen ja laukaiseminen",
+        "att.dribble-space",
+        "att.shoot"
+      ],
+      "version": 1
+    },
+    {
+      "id": "ohita-puolustaja",
+      "title": "Ohita puolustaja",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            74
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            10,
+            48
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            58,
+            52
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            34,
+            48
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            34,
+            28
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            14,
+            40
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            54,
+            42
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            30,
+            64
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Kuljeta kohti puolustajaa",
+          "text": "Kuljeta suoraan puolustajaa kohti. Hän joutuu pysähtymään.",
+          "ball": "h",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "h",
+              "to": [
+                34,
+                36
+              ]
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        },
+        {
+          "title": "Vaihda suuntaa",
+          "text": "Kun puolustaja pysähtyy, käännä pallo sivuun ja kiihdytä ohi.",
+          "positions": {
+            "h": [
+              34,
+              36
+            ],
+            "a2": [
+              34,
+              30
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "h",
+              "to": [
+                44,
+                26
+              ]
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        },
+        {
+          "title": "Ohi ja maalille",
+          "text": "Puolustaja jäi taakse. Nyt tie maalille on auki!",
+          "positions": {
+            "h": [
+              44,
+              26
+            ],
+            "a2": [
+              37,
+              27
+            ],
+            "a1": [
+              38,
+              7
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "h",
+              "to": [
+                31,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        }
+      ],
+      "question": "Milloin on paras hetki vaihtaa suuntaa?",
+      "tags": [
+        "U8–U10",
+        "harhautus ja ohitus",
+        "att.1v1"
+      ],
+      "version": 1
+    },
+    {
+      "id": "irrottaudu",
+      "title": "Irrottaudu pelattavaksi",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            74
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            18,
+            56
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            54,
+            58
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            34,
+            32
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            34,
+            24
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            22,
+            62
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            48,
+            50
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            36,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Olet piilossa",
+          "text": "Vastustaja on sinun ja pallon välissä. Sinulle ei voi syöttää.",
+          "ball": "p",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                9,
+                66
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "link",
+              "ids": [
+                "p",
+                "vl"
+              ]
+            }
+          ],
+          "highlights": [
+            "vl"
+          ]
+        },
+        {
+          "title": "Liiku pelattavaksi",
+          "text": "Liiku sivuun, niin että näet pallon. Nyt sinulle voi syöttää.",
+          "positions": {
+            "vl": [
+              9,
+              66
+            ],
+            "a3": [
+              19,
+              63
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "p",
+              "to": "vl"
+            }
+          ],
+          "zones": [
+            {
+              "kind": "link",
+              "ids": [
+                "p",
+                "vl"
+              ]
+            }
+          ],
+          "highlights": [
+            "p",
+            "vl"
+          ]
+        },
+        {
+          "title": "Syöttö tulee",
+          "text": "Sait pallon ja aikaa. Katso heti eteenpäin.",
+          "ball": "vl",
+          "highlights": [
+            "vl"
+          ]
+        }
+      ],
+      "question": "Miksi syöttö ei päässyt sinulle, kun olit vastustajan takana?",
+      "tags": [
+        "U8–U10",
+        "pelattavaksi liikkuminen",
+        "att.get-open"
+      ],
+      "version": 1
+    },
+    {
+      "id": "kaksi-yhta-vastaan",
+      "title": "Kaksi yhtä vastaan",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            70
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            12,
+            56
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            50,
+            44
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            30,
+            46
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            38,
+            26
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            18,
+            60
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            52,
+            62
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            30,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Meitä on kaksi",
+          "text": "Meitä on kaksi ja puolustajia yksi. Kuljeta kohti puolustajaa.",
+          "ball": "h",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "h",
+              "to": [
+                32,
+                34
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                50,
+                32
+              ]
+            }
+          ],
+          "highlights": [
+            "h",
+            "ol"
+          ]
+        },
+        {
+          "title": "Puolustaja tulee sinua kohti",
+          "text": "Puolustaja tulee sinua kohti. Syötä silloin kaverille, joka on vapaa.",
+          "positions": {
+            "h": [
+              32,
+              34
+            ],
+            "ol": [
+              50,
+              32
+            ],
+            "a2": [
+              35,
+              29
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "h",
+              "to": [
+                48,
+                24
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                48,
+                24
+              ]
+            }
+          ],
+          "highlights": [
+            "h",
+            "ol"
+          ]
+        },
+        {
+          "title": "Kaveri laukoo",
+          "text": "Kaveri sai pallon. Laukaus!",
+          "positions": {
+            "ol": [
+              48,
+              24
+            ],
+            "a1": [
+              36,
+              8
+            ],
+            "a2": [
+              38,
+              27
+            ]
+          },
+          "ball": "ol",
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "ol",
+              "to": [
+                38,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "ol"
+          ]
+        }
+      ],
+      "question": "Mitä teet, jos puolustaja ei tule kohti?",
+      "tags": [
+        "U8–U10",
+        "ylivoima",
+        "att.2v1"
+      ],
+      "version": 1
+    },
+    {
+      "id": "seinasyotto",
+      "title": "Seinäsyöttö",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            70
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            16,
+            34
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            56,
+            48
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            30,
+            40
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            32,
+            30
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            14,
+            48
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            50,
+            40
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            34,
+            58
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Puolustaja edessä",
+          "text": "Puolustaja on edessä. Syötä kaverille ja lähde heti juoksuun.",
+          "ball": "h",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "h",
+              "to": "vl"
+            }
+          ],
+          "highlights": [
+            "h",
+            "vl"
+          ]
+        },
+        {
+          "title": "Syötä ja juokse",
+          "text": "Kaveri pelaa pallon takaisin juoksuradallesi.",
+          "ball": "vl",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "vl",
+              "to": [
+                38,
+                20
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "h",
+              "to": [
+                38,
+                20
+              ],
+              "bend": 0.3
+            }
+          ],
+          "highlights": [
+            "h",
+            "vl"
+          ]
+        },
+        {
+          "title": "Sait pallon takaisin",
+          "text": "Puolustaja jäi kyydistä. Laukaise!",
+          "positions": {
+            "h": [
+              38,
+              20
+            ],
+            "a2": [
+              33,
+              25
+            ],
+            "a1": [
+              35,
+              7
+            ]
+          },
+          "ball": "h",
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "h",
+              "to": [
+                38.5,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        }
+      ],
+      "question": "Miksi sinun piti lähteä juoksuun heti syötön jälkeen?",
+      "tags": [
+        "U8–U10",
+        "syötä ja liiku",
+        "att.wall-pass"
+      ],
+      "version": 1
+    },
+    {
+      "id": "tee-kentasta-iso",
+      "title": "Levitä muodostelma isoksi",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            72
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            27,
+            62
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            41,
+            62
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            34,
+            54
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            40,
+            40
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            24,
+            52
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            44,
+            52
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            34,
+            64
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Kaikki pallon lähellä",
+          "text": "Kaikki ovat pallon ympärillä ja on ahdasta.",
+          "ball": "p",
+          "zones": [
+            {
+              "kind": "rect",
+              "x": 16,
+              "y": 46,
+              "w": 36,
+              "h": 24,
+              "label": "Ahdasta"
+            }
+          ],
+          "highlights": [
+            "p"
+          ]
+        },
+        {
+          "title": "Levitä joka suuntaan",
+          "text": "Laidat menevät sivurajoille ja hyökkääjä ylös.",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                8,
+                58
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                60,
+                58
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "h",
+              "to": [
+                34,
+                28
+              ]
+            }
+          ],
+          "highlights": [
+            "vl",
+            "ol",
+            "h"
+          ]
+        },
+        {
+          "title": "Nyt syöttölinja löytyy",
+          "text": "Vastustajankin on pakko levittäytyä, ja tällöin syötölle avautuu mahdollisuus.",
+          "positions": {
+            "vl": [
+              8,
+              58
+            ],
+            "ol": [
+              60,
+              58
+            ],
+            "h": [
+              34,
+              28
+            ],
+            "a3": [
+              17,
+              50
+            ],
+            "a4": [
+              51,
+              50
+            ],
+            "a2": [
+              34,
+              22
+            ],
+            "a5": [
+              34,
+              65
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "p",
+              "to": "vl"
+            }
+          ],
+          "highlights": [
+            "vl"
+          ]
+        },
+        {
+          "title": "Tilaa edetä",
+          "text": "Laidalla on tilaa kuljettaa eteenpäin.",
+          "ball": "vl",
+          "highlights": [
+            "vl"
+          ]
+        }
+      ],
+      "question": "Miksi pallon ympärille kerääntyminen tekee pelaamisesta vaikeaa?",
+      "tags": [
+        "U8–U10",
+        "leveys ja syvyys",
+        "att.make-big"
+      ],
+      "version": 1
+    },
+    {
+      "id": "avaus-maalivahdilta",
+      "title": "Avaus maalivahdilta",
+      "phase": "Hyökkääminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            76
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            22,
+            70
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            46,
+            70
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            34,
+            40
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            34,
+            30
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            18,
+            54
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            50,
+            54
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            36,
+            66
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Leveälle!",
+          "text": "Maalivahdilla on pallo. Laidat laskevat ja levittäytyvät leveälle.",
+          "ball": "mv",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                8,
+                82
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                60,
+                82
+              ]
+            }
+          ],
+          "highlights": [
+            "mv"
+          ]
+        },
+        {
+          "title": "Syötä vapaalle pelaajalle",
+          "text": "Yksi vastustaja ei ehdi kaikkien luo. Maalivahti syöttää vapaalle pelaajalle.",
+          "positions": {
+            "vl": [
+              8,
+              82
+            ],
+            "ol": [
+              60,
+              82
+            ],
+            "a3": [
+              14,
+              66
+            ],
+            "a4": [
+              54,
+              66
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "mv",
+              "to": "ol"
+            }
+          ],
+          "highlights": [
+            "mv",
+            "ol"
+          ]
+        },
+        {
+          "title": "Kuljeta eteenpäin",
+          "text": "Laitapelaaja sai pallon ja tilaa edetä. Nyt mennään eteenpäin.",
+          "positions": {
+            "a4": [
+              54,
+              70
+            ]
+          },
+          "ball": "ol",
+          "highlights": [
+            "ol"
+          ]
+        }
+      ],
+      "question": "Miksi laitapelaajien kannatti juosta leveälle?",
+      "tags": [
+        "U8–U10",
+        "pelin avaaminen",
+        "att.buildup-gk"
+      ],
+      "version": 1
+    },
+    {
+      "id": "heti-takaisin",
+      "title": "Heti takaisin!",
+      "phase": "Tilanteenvaihto −",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            90
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            62
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            14,
+            40
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            52,
+            30
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            30,
+            36
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            38,
+            20
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            20,
+            28
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            46,
+            40
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            30,
+            56
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Pallo menetetään",
+          "text": "Syöttö katkaistaan. Vastustaja riistää pallon.",
+          "ball": "h",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "h",
+              "to": "ol"
+            },
+            {
+              "kind": "run",
+              "from": "a4",
+              "to": [
+                44,
+                32.5
+              ]
+            }
+          ],
+          "highlights": [
+            "a4"
+          ]
+        },
+        {
+          "title": "Heti kiinni!",
+          "text": "Lähin menee heti pallolliseen kiinni. Älä jää harmittelemaan!",
+          "positions": {
+            "a4": [
+              44,
+              32.5
+            ]
+          },
+          "ball": "a4",
+          "arrows": [
+            {
+              "kind": "press",
+              "from": "h",
+              "to": [
+                39,
+                35.5
+              ]
+            },
+            {
+              "kind": "press",
+              "from": "ol",
+              "to": [
+                49,
+                28
+              ]
+            }
+          ],
+          "highlights": [
+            "h",
+            "ol"
+          ]
+        },
+        {
+          "title": "Pallollisella on kiire",
+          "text": "Hän yrittää syöttää, mutta syöttö on huono.",
+          "positions": {
+            "h": [
+              39,
+              35.5
+            ],
+            "ol": [
+              49,
+              28
+            ],
+            "a3": [
+              20,
+              30
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "a4",
+              "to": "a3"
+            }
+          ],
+          "highlights": [
+            "h"
+          ]
+        },
+        {
+          "title": "Pallo on taas meillä",
+          "text": "Lähin ehti väliin. Pallo on taas meillä ja lähellä maalia.",
+          "positions": {
+            "h": [
+              36,
+              32
+            ]
+          },
+          "ball": "h",
+          "highlights": [
+            "h"
+          ]
+        }
+      ],
+      "question": "Miksi kannattaa lähteä heti pallon perään, kun se menetetään?",
+      "tags": [
+        "U8–U10",
+        "välitön reagointi pallonmenetykseen",
+        "lose.win-back"
+      ],
+      "version": 1
+    },
+    {
+      "id": "juokse-maalin-puolelle",
+      "title": "Juokse maalille",
+      "phase": "Tilanteenvaihto −",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            90
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            52
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            20,
+            42
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            54,
+            40
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            30,
+            28
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            34,
+            18
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            10,
+            36
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            44,
+            46
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            20,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Pallo menetettiin, ja se on kaukana",
+          "text": "Vastustaja sai pallon, eikä kukaan ehdi saada häntä kiinni.",
+          "ball": "a4",
+          "zones": [
+            {
+              "kind": "ellipse",
+              "cx": 44,
+              "cy": 47,
+              "rx": 7,
+              "ry": 7
+            }
+          ],
+          "highlights": [
+            "a4"
+          ]
+        },
+        {
+          "title": "Juokse omaa maalia kohti",
+          "text": "Älä juokse pallon perässä. Juokse pallon ja oman maalin väliin.",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "a4",
+              "to": [
+                42,
+                58
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                48,
+                64
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                28,
+                66
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "p",
+              "to": [
+                37,
+                70
+              ]
+            }
+          ],
+          "highlights": [
+            "ol",
+            "vl",
+            "p"
+          ]
+        },
+        {
+          "title": "Olemme taas pallon alla",
+          "text": "Nyt olemme pallon ja maalin välissä. Lähin voi prässätä.",
+          "positions": {
+            "a4": [
+              42,
+              58
+            ],
+            "ol": [
+              48,
+              64
+            ],
+            "vl": [
+              28,
+              66
+            ],
+            "p": [
+              37,
+              70
+            ],
+            "a5": [
+              22,
+              72
+            ],
+            "a3": [
+              18,
+              54
+            ],
+            "h": [
+              32,
+              40
+            ]
+          },
+          "zones": [
+            {
+              "kind": "poly",
+              "ids": [
+                "vl",
+                "p",
+                "ol"
+              ]
+            }
+          ],
+          "highlights": [
+            "ol",
+            "vl",
+            "p"
+          ]
+        }
+      ],
+      "question": "Miksi et juokse suoraan palloa kohti?",
+      "tags": [
+        "U8–U10",
+        "paluu pallon ja maalin väliin",
+        "lose.recover"
+      ],
+      "version": 1
+    },
+    {
+      "id": "puolusta-1v1",
+      "title": "Puolusta 1v1",
+      "phase": "Puolustaminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            74
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            14,
+            58
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            58,
+            64
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            34,
+            30
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            34,
+            20
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            16,
+            44
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            34,
+            46
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            52,
+            44
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Mene vastaan",
+          "text": "Vastustaja kuljettaa kohti maalia. Mene nopeasti vastaan.",
+          "ball": "a4",
+          "arrows": [
+            {
+              "kind": "press",
+              "from": "p",
+              "to": [
+                34,
+                63
+              ]
+            },
+            {
+              "kind": "drib",
+              "from": "a4",
+              "to": [
+                34,
+                54
+              ]
+            }
+          ],
+          "highlights": [
+            "p"
+          ]
+        },
+        {
+          "title": "Hidasta ja ohjaa sivuun",
+          "text": "Hidasta hyökkääjää ja pysy lähellä. Seiso kylki kohti hyökkääjää ja sulje tie keskeltä.",
+          "positions": {
+            "p": [
+              34,
+              63
+            ],
+            "a4": [
+              34,
+              54
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "a4",
+              "to": [
+                48,
+                58
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "p",
+              "to": [
+                43,
+                63.5
+              ]
+            }
+          ],
+          "highlights": [
+            "p"
+          ]
+        },
+        {
+          "title": "Riistä pallo",
+          "text": "Pallo karkasi liian kauas vastustajan jalasta. Riistä se!",
+          "positions": {
+            "a4": [
+              48,
+              58
+            ],
+            "p": [
+              43,
+              63.5
+            ]
+          },
+          "ball": "p",
+          "highlights": [
+            "p"
+          ]
+        }
+      ],
+      "question": "Miksi kannatti hidastaa hyökkääjää eikä syöksyä heti palloon?",
+      "tags": [
+        "U8–U10",
+        "yksi vastaan yksi puolustaminen",
+        "def.1v1"
+      ],
+      "version": 1
+    },
+    {
+      "id": "prassi-ja-tuki",
+      "title": "Prässi ja tuki",
+      "phase": "Puolustaminen",
+      "format": "5v5",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            92
+          ]
+        },
+        {
+          "id": "p",
+          "side": "us",
+          "start": [
+            34,
+            72
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            18,
+            60
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            50,
+            54
+          ]
+        },
+        {
+          "id": "h",
+          "side": "us",
+          "start": [
+            34,
+            36
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            7
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            34,
+            24
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            14,
+            50
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            44,
+            44
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            30,
+            58
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Lähin prässää",
+          "text": "Lähin menee pallolliseen kiinni. Toinen tulee viistoon taakse tueksi.",
+          "ball": "a3",
+          "arrows": [
+            {
+              "kind": "press",
+              "from": "vl",
+              "to": [
+                15,
+                56
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "p",
+              "to": [
+                24,
+                66
+              ]
+            }
+          ],
+          "highlights": [
+            "vl",
+            "p"
+          ]
+        },
+        {
+          "title": "Tuki on valmiina",
+          "text": "Pallollinen yrittää ohi laitaa pitkin.",
+          "positions": {
+            "vl": [
+              15,
+              56
+            ],
+            "p": [
+              24,
+              66
+            ],
+            "a5": [
+              32,
+              63
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "a3",
+              "to": [
+                8,
+                64
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                16,
+                61
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "p",
+              "to": [
+                13,
+                70
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "link",
+              "ids": [
+                "vl",
+                "p"
+              ]
+            }
+          ],
+          "highlights": [
+            "p"
+          ]
+        },
+        {
+          "title": "Tuki on vastassa",
+          "text": "Pallollinen pääsi ohi, mutta tuki on jo vastassa.",
+          "positions": {
+            "a3": [
+              8,
+              64
+            ],
+            "vl": [
+              16,
+              61
+            ],
+            "p": [
+              13,
+              70
+            ]
+          },
+          "zones": [
+            {
+              "kind": "link",
+              "ids": [
+                "vl",
+                "p"
+              ]
+            }
+          ],
+          "highlights": [
+            "p",
+            "vl"
+          ]
+        }
+      ],
+      "question": "Mitä olisi tapahtunut, jos tukea ei olisi ollut?",
+      "tags": [
+        "U8–U10",
+        "paine ja tuki",
+        "def.press-cover"
+      ],
+      "version": 1
+    }
+  ]
+}

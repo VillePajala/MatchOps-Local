@@ -122,6 +122,11 @@ describe('buildHomeTeamScopeOptions', () => {
       { id: 'a', label: 'PePo Lila' },
     ]);
   });
+
+  it("carries the team's sport and age group (the Pelikirja opens on the matching collection)", () => {
+    const teams = [{ id: 'a', name: 'PePo Lila', gameType: 'futsal', ageGroup: 'U11' }] as unknown as Team[];
+    expect(buildHomeTeamScopeOptions(teams, seasons, tournaments, labels)[0]).toMatchObject({ gameType: 'futsal', ageGroup: 'U11' });
+  });
 });
 
 /**

@@ -2,17 +2,17 @@
   "playbook": {
     "id": "matchops-8v8",
     "name": "MatchOps: 8v8 perusteet",
-    "ownerNote": "Our own universal collection, shipped built-in with the app (src/playbook/builtInPlaybooks.ts), not seeded into the database. General football in a neutral 2-3-2; see content/playbook/matchops-8v8.notes.md."
+    "ownerNote": "Our own universal collection, shipped built-in with the app (src/playbook/builtInPlaybooks.ts), not seeded into the database. General football in a neutral 2-3-2; see content/playbook/matchops-basics.notes.md."
   },
   "concepts": [
     {
       "id": "tee-kentasta-iso",
-      "title": "Tee kentästä iso",
+      "title": "Levitä muodostelma isoksi",
       "phase": "Hyökkääminen",
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "leveys ja syvyys",
         "att.make-big"
       ],
@@ -151,7 +151,7 @@
       "steps": [
         {
           "title": "Kaikki pallon lähellä",
-          "text": "Koko joukkue on kerääntynyt pallon lähelle. On ahdasta, eikä syötölle ole tilaa.",
+          "text": "Kaikki ovat pallon ympärillä ja on ahdasta. Syöttölinjoja ei ole.",
           "ball": "kk",
           "highlights": [
             "kk"
@@ -160,16 +160,16 @@
             {
               "kind": "rect",
               "x": 14,
-              "y": 43,
+              "y": 46,
               "w": 40,
-              "h": 37,
+              "h": 34,
               "label": "Ahdasta"
             }
           ]
         },
         {
-          "title": "Levittäydy!",
-          "text": "Laidat juoksevat sivurajoille ja hyökkääjät ylös. Topparit ottavat tilaa takaa.",
+          "title": "Levitä joka suuntaan",
+          "text": "Laitapelaajat levittäytyvät sivurajoille ja hyökkääjät ylös.",
           "arrows": [
             {
               "kind": "run",
@@ -206,8 +206,8 @@
           ]
         },
         {
-          "title": "Kenttä on iso",
-          "text": "Vastustajan on pakko levittäytyä perässä. Pelaajien väliin aukeaa tilaa.",
+          "title": "Vastustajan on pakko levittäytyä",
+          "text": "Vastustajankin on pakko levittäytyä. Topparit levittäytyvät, ja keskelle aukeaa syöttölinja.",
           "positions": {
             "vl": [
               6,
@@ -224,14 +224,6 @@
             "oh": [
               45,
               33
-            ],
-            "vt": [
-              17,
-              78
-            ],
-            "ot": [
-              51,
-              78
             ],
             "a2": [
               25,
@@ -250,12 +242,12 @@
               52
             ],
             "a7": [
-              24,
-              71
+              22,
+              70
             ],
             "a8": [
-              44,
-              71
+              46,
+              70
             ]
           },
           "zones": [
@@ -276,6 +268,22 @@
           ],
           "arrows": [
             {
+              "kind": "run",
+              "from": "vt",
+              "to": [
+                17,
+                78
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ot",
+              "to": [
+                51,
+                78
+              ]
+            },
+            {
               "kind": "pass",
               "from": "kk",
               "to": "vh"
@@ -284,15 +292,25 @@
           "durationMs": 2000
         },
         {
-          "title": "Nyt syöttö löytyy",
-          "text": "Pallo pääsee välistä hyökkääjälle. Topparit jäävät taakse tueksi, jos eteen ei pääse.",
+          "title": "Nyt syöttölinja löytyy",
+          "text": "Pallo pääsee välistä hyökkääjälle. Topparit jäävät taakse tueksi.",
           "ball": "vh",
           "highlights": [
             "vh"
-          ]
+          ],
+          "positions": {
+            "vt": [
+              17,
+              78
+            ],
+            "ot": [
+              51,
+              78
+            ]
+          }
         }
       ],
-      "question": "Miksi tilaa tuli lisää, kun levittäydyimme?"
+      "question": "Miksi syöttölinja aukesi, kun levittäydyimme?"
     },
     {
       "id": "tee-kolmio",
@@ -301,7 +319,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "tuki ja syöttösuunnat",
         "att.triangle"
       ],
@@ -439,8 +457,8 @@
       ],
       "steps": [
         {
-          "title": "Syötöt ovat tukossa",
-          "text": "Topparilla on pallo. Vastustajat seisovat molempien syöttöjen tiellä.",
+          "title": "Syöttölinjat ovat kiinni",
+          "text": "Topparilla on pallo. Vastustajat seisovat molempien syöttölinjojen edessä.",
           "ball": "vt",
           "highlights": [
             "vt"
@@ -463,8 +481,8 @@
           ]
         },
         {
-          "title": "Liiku näkyviin",
-          "text": "Älä jää piiloon vastustajan taakse. Liiku paikkaan, jossa pallollinen näkee sinut.",
+          "title": "Liiku pelattavaksi",
+          "text": "Älä jää vastustajan varjoon. Liiku sivuun, niin että näet pallon.",
           "highlights": [
             "kk",
             "vl"
@@ -490,7 +508,7 @@
         },
         {
           "title": "Kolmio syntyy",
-          "text": "Nyt pallollisella on kaksi syöttösuuntaa. Yksi vastustaja ei ehdi sulkea molempia.",
+          "text": "Nyt pallollisella on kaksi syöttölinjaa. Yksi vastustaja ei ehdi sulkea molempia.",
           "positions": {
             "kk": [
               25,
@@ -501,8 +519,8 @@
               60
             ],
             "a7": [
-              24,
-              73
+              27,
+              71
             ],
             "a5": [
               33,
@@ -540,8 +558,8 @@
           ]
         },
         {
-          "title": "Syötä vapaalle",
-          "text": "Vastustaja sulkee syötön laitaan. Silloin keskikenttäpelaaja on vapaa.",
+          "title": "Syötä vapaalle pelaajalle",
+          "text": "Vastustaja sulkee syöttölinjan laitaan. Silloin keskikenttäpelaaja on vapaa.",
           "positions": {
             "a4": [
               10,
@@ -579,7 +597,7 @@
         },
         {
           "title": "Pallo pääsee eteenpäin",
-          "text": "Kolmion kautta pallo kiertää vastustajan ohi. Laitapelaaja on jo vauhdissa.",
+          "text": "Kolmion kautta pallo kiertää vastustajan ohi. Laitapelaaja on jo juoksussa.",
           "ball": "kk",
           "positions": {
             "vl": [
@@ -603,7 +621,7 @@
           ]
         }
       ],
-      "question": "Montako syöttösuuntaa pallollisella oli, kun kolmio syntyi?"
+      "question": "Miksi sinulle ei voi syöttää, jos jäät vastustajan varjoon?"
     },
     {
       "id": "vilkaise-olan-yli",
@@ -612,7 +630,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "havainnointi",
         "att.scan"
       ],
@@ -751,7 +769,7 @@
       "steps": [
         {
           "title": "Pallo on tulossa",
-          "text": "Toppari syöttää kohta sinulle. Vilkaise olan yli ennen kuin pallo tulee: missä vastustaja on?",
+          "text": "Toppari syöttää sinulle. Vilkaise olan yli jo ennen syöttöä: missä vastustaja on?",
           "ball": "vt",
           "highlights": [
             "kk",
@@ -775,7 +793,7 @@
           ]
         },
         {
-          "title": "Tilaa takana: käänny",
+          "title": "Tilaa on, joten käänny",
           "text": "Vastustaja on kaukana. Ota pallo vastaan ja käänny kohti maalia.",
           "ball": "kk",
           "highlights": [
@@ -784,7 +802,7 @@
           "zones": [
             {
               "kind": "ellipse",
-              "cx": 34,
+              "cx": 29,
               "cy": 53,
               "rx": 8,
               "ry": 4.5
@@ -795,23 +813,23 @@
               "kind": "drib",
               "from": "kk",
               "to": [
-                33,
-                52
+                29,
+                53
               ]
             }
           ]
         },
         {
           "title": "Hyökkäys jatkuu",
-          "text": "Käännyit, koska tiesit että ehdit. Nyt näet koko kentän ja voit syöttää eteenpäin.",
+          "text": "Käännyit, koska tiesit ehtiväsi. Nyt näet koko kentän ja voit syöttää eteenpäin.",
           "positions": {
             "kk": [
-              33,
-              52
+              29,
+              53
             ],
             "a5": [
               36,
-              45
+              48
             ]
           },
           "highlights": [
@@ -826,7 +844,7 @@
           ]
         },
         {
-          "title": "Vastustaja selässä",
+          "title": "Vastustaja on selässä",
           "text": "Sama tilanne uudestaan. Nyt vilkaisu kertoo, että vastustaja on aivan selässäsi.",
           "cut": true,
           "positions": {
@@ -837,6 +855,10 @@
             "a5": [
               35,
               55.4
+            ],
+            "a7": [
+              19,
+              71
             ]
           },
           "ball": "vt",
@@ -863,7 +885,7 @@
         },
         {
           "title": "Älä käänny, pelaa takaisin",
-          "text": "Jos käännyt, menetät pallon. Pelaa yhdellä kosketuksella vapaalle topparille.",
+          "text": "Olet prässin alla. Pelaa yhdellä kosketuksella toiselle topparille.",
           "ball": "kk",
           "highlights": [
             "kk",
@@ -882,21 +904,12 @@
           "text": "Pallo on turvassa. Liiku uuteen paikkaan ja pyydä palloa uudestaan.",
           "ball": "ot",
           "highlights": [
+            "ot",
             "kk"
-          ],
-          "arrows": [
-            {
-              "kind": "run",
-              "from": "kk",
-              "to": [
-                25,
-                62
-              ]
-            }
           ]
         }
       ],
-      "question": "Mitä näit, kun vilkaisit olan yli?"
+      "question": "Mistä tiedät, voitko kääntyä vai pelaatko pallon takaisin?"
     },
     {
       "id": "kolme-kahta-vastaan",
@@ -905,7 +918,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "ylivoima",
         "att.3v2"
       ],
@@ -1044,7 +1057,7 @@
       "steps": [
         {
           "title": "Meitä on kolme",
-          "text": "Hyökkäämme kolmella, ja puolustajia on vain kaksi. Yksi meistä on aina vapaana.",
+          "text": "Hyökkäämme kolmella, ja puolustajia on kaksi. Yksi meistä on aina vapaa.",
           "ball": "kk",
           "highlights": [
             "vh",
@@ -1079,8 +1092,8 @@
           ]
         },
         {
-          "title": "Kuljeta kohti puolustajaa",
-          "text": "Kuljeta suoraan päin. Puolustajan on pakko tulla vastaan, ja silloin kaveri vapautuu.",
+          "title": "Kuljeta puolustajaa kohti",
+          "text": "Kuljeta suoraan puolustajaa kohti. Kun hän tulee vastaan, kaveri vapautuu pelattavaksi.",
           "positions": {
             "kk": [
               34,
@@ -1137,28 +1150,29 @@
               "kind": "pass",
               "from": "kk",
               "to": [
-                52,
-                19
-              ]
+                47,
+                20
+              ],
+              "bend": 0.25
             },
             {
               "kind": "run",
               "from": "oh",
               "to": [
-                52,
-                19
+                47,
+                20
               ]
             }
           ]
         },
         {
-          "title": "Syötä vapaalle",
-          "text": "Puolustaja tuli pallolliseen. Syöttö vapaalle kaverille, ja hän pääsee laukomaan.",
+          "title": "Syötä vapaalle pelaajalle",
+          "text": "Puolustaja tuli sinua kohti. Syötä silloin vapaalle pelaajalle, joka laukoo heti.",
           "ball": "oh",
           "positions": {
             "oh": [
-              52,
-              19
+              47,
+              20
             ],
             "a3": [
               40,
@@ -1169,8 +1183,8 @@
               18
             ],
             "a1": [
-              34.5,
-              5.5
+              39.5,
+              6.5
             ],
             "vh": [
               22,
@@ -1185,15 +1199,15 @@
               "kind": "shot",
               "from": "oh",
               "to": [
-                36.8,
+                30.5,
                 1
               ]
             }
           ]
         },
         {
-          "title": "Puolustajat seuraavat laitoja",
-          "text": "Sama hyökkäys, mutta nyt puolustajat lähtevät laitojen mukaan. Keskelle jää tie auki.",
+          "title": "Puolustajat seuraavat juoksijoita",
+          "text": "Sama hyökkäys, mutta nyt puolustajat seuraavat laitojen juoksijoita. Keskelle jää tilaa.",
           "cut": true,
           "ball": "kk",
           "positions": {
@@ -1244,7 +1258,7 @@
         },
         {
           "title": "Kuljeta itse maalille",
-          "text": "Kukaan ei tullut vastaan. Silloin et syötä, vaan jatkat itse ja laukot.",
+          "text": "Kukaan ei tullut sinua kohti. Älä syötä, vaan jatka itse ja laukaise.",
           "positions": {
             "kk": [
               34,
@@ -1278,19 +1292,13 @@
           ]
         }
       ],
-      "question": "Kuka oli vapaana ja miksi?"
+      "question": "Miksi syötit vasta, kun puolustaja tuli sinua kohti?"
     },
     {
       "id": "ohita-ulkokautta",
       "title": "Ohita ulkokautta",
       "phase": "Hyökkääminen",
       "format": "8v8",
-      "version": 1,
-      "tags": [
-        "U10–U11",
-        "kaksi yhtä vastaan laidalla",
-        "att.overlap"
-      ],
       "players": [
         {
           "id": "mv",
@@ -1313,7 +1321,7 @@
           "id": "ot",
           "side": "us",
           "start": [
-            46,
+            44,
             74
           ]
         },
@@ -1322,14 +1330,14 @@
           "side": "us",
           "start": [
             10,
-            48
+            50
           ]
         },
         {
           "id": "kk",
           "side": "us",
           "start": [
-            36,
+            34,
             54
           ]
         },
@@ -1337,8 +1345,8 @@
           "id": "ol",
           "side": "us",
           "start": [
-            57,
-            52
+            50,
+            54
           ]
         },
         {
@@ -1353,8 +1361,8 @@
           "id": "oh",
           "side": "us",
           "start": [
-            51,
-            39
+            57,
+            40
           ]
         },
         {
@@ -1378,8 +1386,8 @@
           "id": "a3",
           "side": "opp",
           "start": [
-            49.5,
-            30
+            55,
+            32
           ]
         },
         {
@@ -1402,7 +1410,7 @@
           "id": "a6",
           "side": "opp",
           "start": [
-            44,
+            46,
             47
           ]
         },
@@ -1425,45 +1433,100 @@
       ],
       "steps": [
         {
-          "title": "Kaveri kiertää ulkokautta",
-          "text": "Pallollisen edessä on puolustaja. Kaveri lähtee takaa juoksuun ulkokautta.",
+          "title": "Laitapelaaja lähtee takaa",
+          "text": "Hyökkääjällä on pallo laidalla, ja edessä on puolustaja. Laitapelaaja lähtee takaa juoksuun.",
           "ball": "oh",
-          "highlights": [
-            "oh",
-            "ol"
-          ],
           "arrows": [
             {
               "kind": "run",
               "from": "ol",
               "to": [
-                62,
-                31
-              ],
-              "bend": 0.15
+                61,
+                47
+              ]
             }
+          ],
+          "highlights": [
+            "oh",
+            "ol"
+          ]
+        },
+        {
+          "title": "Kuljeta vähän sisään",
+          "text": "Pallollinen kuljettaa sisäänpäin, ja puolustaja seuraa. Laitapelaaja kiertää ulkokautta.",
+          "positions": {
+            "ol": [
+              61,
+              47
+            ],
+            "a6": [
+              50,
+              44
+            ],
+            "a3": [
+              55,
+              33.5
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "oh",
+              "to": [
+                52,
+                35
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                63,
+                30
+              ]
+            }
+          ],
+          "highlights": [
+            "oh",
+            "ol"
           ]
         },
         {
           "title": "Kaksi yhtä vastaan",
-          "text": "Puolustaja ei ehdi molempien luo. Hän jää pallollisen eteen, joten juoksija on vapaa.",
+          "text": "Puolustaja jää pallollisen eteen eikä ehdi juoksijan mukaan. Syötä juoksuun!",
           "positions": {
+            "oh": [
+              52,
+              35
+            ],
             "ol": [
-              62,
-              31
+              63,
+              30
+            ],
+            "a3": [
+              51,
+              29.5
+            ],
+            "a6": [
+              57,
+              41
+            ],
+            "kk": [
+              36,
+              48
+            ],
+            "a5": [
+              37,
+              41
             ]
           },
-          "highlights": [
-            "ol",
-            "a3"
-          ],
           "arrows": [
             {
               "kind": "pass",
               "from": "oh",
               "to": [
                 62,
-                21
+                19
               ]
             },
             {
@@ -1471,129 +1534,498 @@
               "from": "ol",
               "to": [
                 62,
-                21
+                19
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                44,
+                27
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vh",
+              "to": [
+                29,
+                24
               ]
             }
+          ],
+          "highlights": [
+            "ol",
+            "a3"
           ]
         },
         {
-          "title": "Syötä juoksuun",
-          "text": "Kaveri saa pallon vauhdissa ja pääsee laitaa pitkin kohti päätyä.",
-          "ball": "ol",
+          "title": "Vie pallo päätyyn",
+          "text": "Laitapelaaja kuljettaa kohti päätyrajaa. Kaksi muuta juoksee maalin eteen.",
           "positions": {
             "ol": [
               62,
-              21
+              19
+            ],
+            "oh": [
+              44,
+              27
+            ],
+            "vh": [
+              29,
+              24
             ],
             "a3": [
-              55,
-              26
+              57,
+              25
             ],
             "a2": [
-              36,
-              20
+              37,
+              19
+            ],
+            "a6": [
+              55,
+              32
+            ],
+            "a5": [
+              39,
+              36
+            ],
+            "kk": [
+              38,
+              46
             ]
           },
-          "highlights": [
-            "ol"
+          "ball": "ol",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "ol",
+              "to": [
+                58,
+                6
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                44,
+                4
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vh",
+              "to": [
+                34,
+                14
+              ]
+            }
           ],
+          "highlights": [
+            "ol",
+            "vh",
+            "oh"
+          ]
+        },
+        {
+          "title": "Syötä takaviistoon",
+          "text": "Puolustajat perääntyvät maalille. Syötä takaviistoon rangaistuspisteen kohdalle.",
+          "positions": {
+            "ol": [
+              58,
+              6
+            ],
+            "oh": [
+              44,
+              4
+            ],
+            "vh": [
+              34,
+              14
+            ],
+            "a3": [
+              59.5,
+              11.5
+            ],
+            "a2": [
+              40,
+              9
+            ],
+            "a1": [
+              37,
+              4
+            ],
+            "a6": [
+              52,
+              20
+            ],
+            "a5": [
+              40,
+              27
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ol",
+              "to": "vh"
+            }
+          ],
+          "highlights": [
+            "ol",
+            "vh"
+          ]
+        },
+        {
+          "title": "Laukaus vapaana",
+          "text": "Takaa tullut pelaaja on vapaa ja näkee maalin. Laukaise heti!",
+          "ball": "vh",
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "vh",
+              "to": [
+                31.5,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "vh"
+          ]
+        }
+      ],
+      "question": "Miksi syöttö takaviistoon oli parempi kuin syöttö maalin eteen?",
+      "tags": [
+        "U11–U13",
+        "kaksi yhtä vastaan laidalla",
+        "att.overlap",
+        "att.cutback"
+      ],
+      "version": 1
+    },
+    {
+      "id": "tayta-maalin-edusta",
+      "title": "Täytä maalin edusta",
+      "phase": "Hyökkääminen",
+      "format": "8v8",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            93
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            26,
+            70
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            42,
+            70
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            10,
+            42
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            36,
+            36
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            60,
+            20
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            44,
+            28
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            26,
+            27
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            36,
+            5
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            40,
+            20
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            54,
+            16
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            16,
+            34
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            31,
+            31
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            50,
+            32
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            30,
+            54
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            42,
+            54
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Kolme eri juoksua",
+          "text": "Laitapelaaja vie pallon päätyyn. Yksi juoksee lähitolpalle, toinen takatolpalle ja kolmas jää taakse.",
+          "ball": "ol",
           "arrows": [
             {
               "kind": "drib",
               "from": "ol",
               "to": [
                 60,
-                10
+                9
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vh",
+              "to": [
+                45,
+                6
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                27,
+                8
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "kk",
+              "to": [
+                33,
+                18
               ]
             }
+          ],
+          "highlights": [
+            "vh",
+            "oh",
+            "kk"
           ]
         },
         {
-          "title": "Puolustaja lähtee mukaan",
-          "text": "Sama tilanne, mutta nyt puolustaja seuraa juoksijaa. Sisälle aukeaa tilaa.",
-          "cut": true,
-          "ball": "oh",
+          "title": "Lähitolppa on vapaa",
+          "text": "Puolustaja jäi katsomaan palloa. Syötä lähitolpan juoksijalle.",
           "positions": {
             "ol": [
-              62,
-              31
+              60,
+              9
+            ],
+            "vh": [
+              45,
+              6
+            ],
+            "oh": [
+              27,
+              8
+            ],
+            "kk": [
+              33,
+              18
             ],
             "a3": [
               56.5,
-              28.5
+              14
+            ],
+            "a1": [
+              37,
+              6.5
             ],
             "a2": [
-              32,
+              39,
+              12
+            ],
+            "a5": [
+              28,
+              23
+            ],
+            "a4": [
+              22,
+              17
+            ],
+            "a6": [
+              50,
               24
             ]
           },
-          "zones": [
+          "arrows": [
             {
-              "kind": "rect",
-              "x": 37,
-              "y": 20,
-              "w": 14,
-              "h": 17,
-              "label": "Tilaa"
+              "kind": "pass",
+              "from": "ol",
+              "to": "vh"
             }
           ],
           "highlights": [
-            "oh",
-            "a3"
-          ],
-          "arrows": [
-            {
-              "kind": "drib",
-              "from": "oh",
-              "to": [
-                44,
-                27
-              ]
-            }
+            "ol",
+            "vh"
           ]
         },
         {
-          "title": "Kuljeta sisään ja lauko",
-          "text": "Juoksu vei puolustajan pois. Se auttoi, vaikka pallo ei tullut juoksijalle.",
-          "positions": {
-            "oh": [
-              44,
-              27
-            ],
-            "a2": [
-              35,
-              20
-            ],
-            "a1": [
-              36.5,
-              5
-            ]
-          },
-          "highlights": [
-            "oh"
-          ],
+          "title": "Laukaus lähitolpalta",
+          "text": "Lähitolpan juoksija ehti ensin ja ohjaa pallon maaliin.",
+          "ball": "vh",
           "arrows": [
             {
               "kind": "shot",
-              "from": "oh",
+              "from": "vh",
               "to": [
                 31,
                 1
               ]
             }
+          ],
+          "highlights": [
+            "vh"
+          ]
+        },
+        {
+          "title": "Puolustaja seuraa lähitolpalle",
+          "text": "Sama tilanne, mutta nyt puolustaja seuraa lähitolpalle. Syötä silloin takaviistoon.",
+          "cut": true,
+          "positions": {
+            "a2": [
+              41,
+              10.5
+            ],
+            "a1": [
+              39,
+              4
+            ]
+          },
+          "ball": "ol",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ol",
+              "to": "kk"
+            }
+          ],
+          "highlights": [
+            "ol",
+            "kk"
+          ]
+        },
+        {
+          "title": "Laukaus takaa",
+          "text": "Takana odottanut pelaaja on vapaa. Laukaise heti!",
+          "ball": "kk",
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "kk",
+              "to": [
+                31,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "kk"
           ]
         }
       ],
-      "question": "Mitä puolustaja teki, kun kaveri juoksi ohi?"
+      "question": "Miksi jokainen juoksi eri paikkaan?",
+      "tags": [
+        "U11–U13",
+        "viimeistely laidalta",
+        "att.box-runs",
+        "att.cutback"
+      ],
+      "version": 1
     },
     {
       "id": "vaihda-puolta",
-      "title": "Vaihda puolta",
+      "title": "Käännä peli toiselle laidalle",
       "phase": "Hyökkääminen",
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "pelin kääntö",
         "att.switch"
       ],
@@ -1732,7 +2164,7 @@
       "steps": [
         {
           "title": "Tämä laita on tukossa",
-          "text": "Vasemmalla on paljon vastustajia. Eteenpäin ei pääse, joten pelaa pallo taakse.",
+          "text": "Vasemmalla on paljon vastustajia, eikä eteenpäin pääse. Pelaa pallo taakse topparille.",
           "ball": "vl",
           "highlights": [
             "vl"
@@ -1756,8 +2188,8 @@
           ]
         },
         {
-          "title": "Pallo taakse topparille",
-          "text": "Vastustaja painaa heti. Toppari pelaa nopeasti toiselle topparille.",
+          "title": "Toppari pelaa toiselle topparille",
+          "text": "Vastustaja prässää heti. Toppari syöttää nopeasti toiselle topparille.",
           "ball": "vt",
           "positions": {
             "a7": [
@@ -1787,7 +2219,7 @@
           ]
         },
         {
-          "title": "Ja siitä vapaalle laidalle",
+          "title": "Pallo vapaalle laidalle",
           "text": "Kolmas syöttö vie pallon toiselle laidalle. Siellä laitapelaaja odottaa vapaana.",
           "ball": "ot",
           "positions": {
@@ -1823,7 +2255,7 @@
         },
         {
           "title": "Täällä on tilaa",
-          "text": "Vastustajat eivät ehtineet mukaan. Nyt hyökätään sieltä, missä on tilaa.",
+          "text": "Vastustajat eivät ehtineet siirtyä. Nyt hyökätään sieltä, missä on tilaa.",
           "ball": "ol",
           "positions": {
             "a6": [
@@ -1854,65 +2286,307 @@
           ]
         },
         {
-          "title": "Onko aikaa? Yksi pitkä",
-          "text": "Sama tilanne, mutta kukaan ei paina topparia. Silloin hän ehtii pelata yhden pitkän syötön laidalle.",
-          "cut": true,
-          "ball": "vt",
+          "title": "Kolme lyhyttä syöttöä",
+          "text": "Laitapelaaja pääsee etenemään vapaana. Lyhyet syötöt veivät pallon ahtaasta tilaan.",
           "positions": {
-            "a7": [
-              26,
-              62
-            ],
-            "a8": [
-              37,
-              58
+            "ol": [
+              61,
+              34
             ],
             "a6": [
-              40,
-              50
+              56,
+              40
             ],
-            "a5": [
-              22,
-              50
-            ],
-            "a4": [
-              11,
-              42
+            "a3": [
+              44,
+              26
             ]
           },
           "highlights": [
-            "vt",
             "ol"
-          ],
-          "arrows": [
-            {
-              "kind": "long",
-              "from": "vt",
-              "to": "ol",
-              "bend": 0.12
-            }
+          ]
+        }
+      ],
+      "question": "Mistä huomasit, että peli kannatti kääntää?"
+    },
+    {
+      "id": "maalivahti-mukana",
+      "title": "Maalivahti mukana pelissä",
+      "phase": "Hyökkääminen",
+      "format": "8v8",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            93
           ]
         },
         {
-          "title": "Kaksi tapaa kääntää",
-          "text": "Pitkä syöttö on nopein, kun on aikaa. Lyhyet syötöt ovat varmempia, kun vastustaja painaa.",
-          "ball": "ol",
-          "highlights": [
-            "ol"
-          ],
-          "durationMs": 1900
+          "id": "vt",
+          "side": "us",
+          "start": [
+            16,
+            76
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            46,
+            78
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            7,
+            58
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            30,
+            62
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            60,
+            58
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            24,
+            42
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            42,
+            42
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            5
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            26,
+            30
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            42,
+            30
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            12,
+            52
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            26,
+            56
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            52,
+            52
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            22,
+            70
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            38,
+            68
+          ]
         }
       ],
-      "question": "Kummalla laidalla oli vähemmän vastustajia?"
+      "steps": [
+        {
+          "title": "Tällä puolella on ahdasta",
+          "text": "Topparilla on pallo, ja vastustaja prässää. Eteen ja sivulle ei ole syöttölinjaa.",
+          "ball": "vt",
+          "arrows": [
+            {
+              "kind": "press",
+              "from": "a7",
+              "to": "vt"
+            },
+            {
+              "kind": "run",
+              "from": "mv",
+              "to": [
+                28,
+                90
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "rect",
+              "x": 2,
+              "y": 48,
+              "w": 32,
+              "h": 34,
+              "label": "Ahdasta"
+            }
+          ],
+          "highlights": [
+            "vt"
+          ]
+        },
+        {
+          "title": "Maalivahti tarjoutuu",
+          "text": "Maalivahti liikkuu sivuun ja pyytää palloa. Hän on joukkueen kahdeksas syöttäjä.",
+          "positions": {
+            "a7": [
+              20,
+              71
+            ],
+            "mv": [
+              28,
+              90
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "vt",
+              "to": "mv"
+            },
+            {
+              "kind": "run",
+              "from": "ot",
+              "to": [
+                56,
+                80
+              ]
+            }
+          ],
+          "highlights": [
+            "mv"
+          ]
+        },
+        {
+          "title": "Pelaa toiselle puolelle",
+          "text": "Maalivahti pelaa pallon heti toiselle topparille. Vastustaja ei ehdi siirtyä.",
+          "positions": {
+            "ot": [
+              56,
+              80
+            ],
+            "a7": [
+              24,
+              80
+            ],
+            "a8": [
+              40,
+              74
+            ]
+          },
+          "ball": "mv",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "mv",
+              "to": "ot"
+            }
+          ],
+          "highlights": [
+            "mv",
+            "ot"
+          ]
+        },
+        {
+          "title": "Toppari on vapaa",
+          "text": "Vastustajat jäivät väärälle puolelle. Toppari pääsee etenemään vapaana.",
+          "positions": {
+            "a8": [
+              46,
+              74
+            ],
+            "a6": [
+              54,
+              62
+            ]
+          },
+          "ball": "ot",
+          "zones": [
+            {
+              "kind": "ellipse",
+              "cx": 56,
+              "cy": 66,
+              "rx": 8,
+              "ry": 8,
+              "label": "Tilaa"
+            }
+          ],
+          "highlights": [
+            "ot"
+          ]
+        }
+      ],
+      "question": "Miksi syöttö maalivahdin kautta avasi toisen puolen?",
+      "tags": [
+        "U11–U13",
+        "maalivahti kahdeksantena pelaajana",
+        "gk.extra-player"
+      ],
+      "version": 1
     },
     {
       "id": "avaa-maalivahdilta",
-      "title": "Avaa peli maalivahdilta",
+      "title": "Avaus maalivahdilta",
       "phase": "Hyökkääminen",
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "pelin avaaminen",
         "att.buildup-gk",
         "att.split-cbs"
@@ -2052,7 +2726,7 @@
       "steps": [
         {
           "title": "Topparit leveälle",
-          "text": "Maalivahdilla on pallo. Topparit juoksevat heti leveälle, lähelle sivurajoja.",
+          "text": "Maalivahdilla on pallo. Topparit levittäytyvät heti leveälle, lähelle sivurajoja.",
           "ball": "mv",
           "highlights": [
             "mv"
@@ -2077,8 +2751,8 @@
           ]
         },
         {
-          "title": "Kolme vastaan kaksi",
-          "text": "Kaksi hyökkääjää ei ehdi kolmen pelaajan luo. Maalivahti syöttää sille, joka on vapaana.",
+          "title": "Kolme kahta vastaan",
+          "text": "Kaksi hyökkääjää ei ehdi kolmen luo. Maalivahti syöttää vapaalle pelaajalle.",
           "positions": {
             "vt": [
               11,
@@ -2116,7 +2790,7 @@
         },
         {
           "title": "Toppari saa pallon vapaana",
-          "text": "Edessä on tilaa, eikä kukaan tule vastaan. Silloin toppari kuljettaa itse eteenpäin.",
+          "text": "Edessä on tilaa, eikä kukaan tule vastaan. Toppari kuljettaa itse eteenpäin.",
           "ball": "ot",
           "positions": {
             "a8": [
@@ -2140,7 +2814,7 @@
         },
         {
           "title": "Kuljeta, kunnes joku tulee",
-          "text": "Nyt laitapelaajan vartija tulee topparia vastaan. Laitapelaaja jää vapaaksi.",
+          "text": "Laitapelaajan vartija tulee topparia kohti. Syötä laitapelaajalle, joka jäi vapaaksi.",
           "positions": {
             "ot": [
               58,
@@ -2151,8 +2825,8 @@
               74
             ],
             "a6": [
-              55.5,
-              62
+              54,
+              63
             ],
             "ol": [
               62,
@@ -2177,14 +2851,14 @@
         },
         {
           "title": "Avaus onnistui",
-          "text": "Pallo on jo keskikentällä ja meillä. Monta vastustajaa jäi pallon taakse.",
+          "text": "Pallo on meillä keskikentällä. Moni vastustaja jäi pallon taakse.",
           "ball": "ol",
           "highlights": [
             "ol"
           ]
         }
       ],
-      "question": "Kuka oli vapaana, kun maalivahti sai pallon?"
+      "question": "Miksi topparien kannatti levittäytyä leveälle?"
     },
     {
       "id": "pelaa-prassin-yli",
@@ -2193,7 +2867,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "pelin avaaminen prässin alla",
         "att.buildup-gk"
       ],
@@ -2331,16 +3005,16 @@
       ],
       "steps": [
         {
-          "title": "Vastustaja prässää ylhäältä",
-          "text": "Maalivahdilla on pallo, mutta jokaisella lähellä olevalla on vartija. Lyhyt syöttö olisi nyt vaarallinen.",
+          "title": "Vastustaja prässää korkealla",
+          "text": "Maalivahdilla on pallo, ja jokainen lähellä on vartioitu. Lyhyt syöttö olisi nyt vaarallinen.",
           "ball": "mv",
           "highlights": [
             "mv"
           ]
         },
         {
-          "title": "Tilaa on kaukana",
-          "text": "Kun vastustaja tulee ylös, sen taakse jää tilaa. Hyökkääjä tulee vastaan ja pyytää pitkää syöttöä.",
+          "title": "Tilaa on prässin takana",
+          "text": "Prässin taakse jää tilaa. Hyökkääjä tulee vastaan ja pyytää pitkää palloa.",
           "zones": [
             {
               "kind": "ellipse",
@@ -2376,8 +3050,8 @@
               "kind": "run",
               "from": "kk",
               "to": [
-                25,
-                63
+                22,
+                60
               ]
             },
             {
@@ -2391,8 +3065,8 @@
           ]
         },
         {
-          "title": "Pitkä syöttö hyökkääjälle",
-          "text": "Hyökkääjä suojaa pallon vartijaltaan. Lähimmät kaverit ovat jo juosseet avuksi.",
+          "title": "Pitkä pallo hyökkääjälle",
+          "text": "Hyökkääjä suojaa pallon ja pelaa sen kaverille. Prässänneet vastustajat kääntyvät takaisin.",
           "ball": "vh",
           "positions": {
             "vh": [
@@ -2404,12 +3078,12 @@
               47
             ],
             "kk": [
-              25,
-              63
+              22,
+              60
             ],
             "a5": [
-              32,
-              65
+              33.5,
+              66.5
             ],
             "oh": [
               38,
@@ -2429,20 +3103,46 @@
               "kind": "pass",
               "from": "vh",
               "to": "kk"
+            },
+            {
+              "kind": "run",
+              "from": "a7",
+              "to": [
+                18,
+                73
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "a8",
+              "to": [
+                46,
+                74
+              ]
             }
           ],
           "durationMs": 2200
         },
         {
           "title": "Prässi on ohitettu",
-          "text": "Pallo on meillä keskellä kenttää. Prässänneet vastustajat jäivät taakse.",
+          "text": "Pallo on meillä keskellä kenttää, ja prässi jäi taakse.",
           "ball": "kk",
           "highlights": [
             "kk"
-          ]
+          ],
+          "positions": {
+            "a7": [
+              18,
+              73
+            ],
+            "a8": [
+              46,
+              74
+            ]
+          }
         }
       ],
-      "question": "Mistä maalivahti tiesi, että nyt kannattaa pelata pitkä?"
+      "question": "Mistä maalivahti tiesi, että nyt kannattaa pelata pitkä pallo?"
     },
     {
       "id": "lapi-ympari-vai-yli",
@@ -2451,7 +3151,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "eteneminen",
         "att.through-around-over"
       ],
@@ -2627,7 +3327,7 @@
         },
         {
           "title": "Pallo meni läpi",
-          "text": "Yksi syöttö ohitti koko keskikentän. Tämä on nopein reitti, kun väli on auki.",
+          "text": "Yksi syöttö ohitti koko keskikentän. Se on nopein reitti, kun väli on auki.",
           "ball": "oh",
           "positions": {
             "oh": [
@@ -2653,7 +3353,7 @@
         },
         {
           "title": "Ympäri: keskusta on kiinni",
-          "text": "Nyt vastustaja on tiiviinä keskellä, eikä läpi pääse. Tilaa on laidalla, joten kierrä ympäri.",
+          "text": "Vastustaja on tiivis keskellä, eikä läpi pääse. Laidalla on tilaa, joten kierrä ympäri.",
           "cut": true,
           "ball": "kk",
           "positions": {
@@ -2666,8 +3366,8 @@
               27
             ],
             "a4": [
-              24,
-              52
+              26,
+              51
             ],
             "a5": [
               34,
@@ -2731,7 +3431,7 @@
         },
         {
           "title": "Yli: puolustus on ylhäällä",
-          "text": "Nyt puolustajat ovat nousseet ylös, ja heidän takanaan on tyhjää. Syötä yli hyökkääjän juoksuun.",
+          "text": "Vastustajan puolustajat ovat nousseet ylös, ja taakse jää tyhjää. Syötä yli hyökkääjän juoksuun.",
           "cut": true,
           "ball": "kk",
           "positions": {
@@ -2770,6 +3470,10 @@
             "a6": [
               52,
               56
+            ],
+            "kk": [
+              34,
+              50
             ]
           },
           "highlights": [
@@ -2843,7 +3547,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "välitön reagointi pallonmenetykseen",
         "lose.win-back",
         "lose.nearest-press"
@@ -2983,7 +3687,7 @@
       "steps": [
         {
           "title": "Syöttö katkeaa",
-          "text": "Yritämme syöttää hyökkääjälle. Vastustaja lukee syötön ja ehtii väliin.",
+          "text": "Yritämme syöttää hyökkääjälle. Vastustaja lukee syötön ja katkaisee sen.",
           "ball": "kk",
           "highlights": [
             "a5"
@@ -2995,7 +3699,7 @@
               "to": "oh"
             },
             {
-              "kind": "press",
+              "kind": "run",
               "from": "a5",
               "to": [
                 39.5,
@@ -3005,8 +3709,8 @@
           ]
         },
         {
-          "title": "Lähin heti kiinni!",
-          "text": "Pallo meni. Lähin pelaaja juoksee heti pallolliseen kiinni, eikä jää harmittelemaan.",
+          "title": "Lähin prässää heti",
+          "text": "Lähin lähtee heti prässäämään pallollista. Älä jää harmittelemaan!",
           "ball": "a5",
           "positions": {
             "a5": [
@@ -3030,35 +3734,35 @@
               "kind": "press",
               "from": "ol",
               "to": [
-                51,
-                33.5
+                49,
+                36
               ]
             },
             {
-              "kind": "press",
-              "from": "ot",
+              "kind": "run",
+              "from": "vh",
               "to": [
-                43,
-                63.5
+                33,
+                27
               ]
             }
           ]
         },
         {
-          "title": "Muut sulkevat syötöt",
-          "text": "Kaverit sulkevat helpot syötöt. Pallollisella on kiire, ja hän syöttää hätäisesti.",
+          "title": "Muut sulkevat syöttölinjat",
+          "text": "Muut sulkevat helpot syöttölinjat. Pallollisella on kiire, ja hän yrittää syöttää laitaan.",
           "positions": {
             "kk": [
               38,
               40.5
             ],
             "ol": [
-              51,
-              33.5
+              49,
+              36
             ],
-            "ot": [
-              43,
-              63.5
+            "vh": [
+              33,
+              27
             ],
             "oh": [
               44,
@@ -3068,35 +3772,41 @@
           "highlights": [
             "kk",
             "ol",
-            "ot"
+            "vh"
           ],
           "arrows": [
             {
               "kind": "pass",
               "from": "a5",
-              "to": "ol"
+              "to": "a6"
             }
           ]
         },
         {
-          "title": "Pallo takaisin!",
-          "text": "Hätäinen syöttö osuu meidän pelaajalle. Pallo on taas meillä, lähellä vastustajan maalia.",
+          "title": "Pallo takaisin",
+          "text": "Laitapelaaja ehti syötön väliin. Pallo on taas meillä ja lähellä vastustajan maalia.",
           "ball": "ol",
           "highlights": [
             "ol"
-          ]
+          ],
+          "positions": {
+            "ol": [
+              50,
+              32
+            ]
+          }
         }
       ],
       "question": "Mitä sinä teet heti, kun pallo menetetään lähelläsi?"
     },
     {
       "id": "juokse-maalin-puolelle",
-      "title": "Juokse maalin puolelle",
+      "title": "Juokse pallon alle",
       "phase": "Tilanteenvaihto −",
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "paluu pallon ja maalin väliin",
         "lose.recover",
         "lose.delay"
@@ -3235,8 +3945,8 @@
       ],
       "steps": [
         {
-          "title": "Pallo meni, ja se on kaukana",
-          "text": "Vastustaja sai pallon vapaaseen tilaan. Kukaan meistä ei ole lähellä, joten heti kiinni ei ehdi.",
+          "title": "Pallo menetettiin kauas",
+          "text": "Vastustaja sai pallon vapaaseen tilaan. Kukaan meistä ei ehdi prässäämään heti.",
           "ball": "a4",
           "highlights": [
             "a4"
@@ -3252,36 +3962,31 @@
           ]
         },
         {
-          "title": "Älä juokse pallon perässä",
-          "text": "Juokse suorinta tietä pallon ja oman maalin väliin. Se on tärkeämpää kuin pallo.",
-          "highlights": [
-            "vl",
-            "kk",
-            "ol"
-          ],
+          "title": "Juokse omaa maalia kohti",
+          "text": "Älä juokse pallon perässä. Juokse suorinta tietä pallon ja oman maalin väliin.",
           "arrows": [
             {
               "kind": "run",
               "from": "vl",
               "to": [
-                21,
-                65
+                18,
+                47
               ]
             },
             {
               "kind": "run",
               "from": "kk",
               "to": [
-                34,
-                66
+                35,
+                52
               ]
             },
             {
               "kind": "run",
               "from": "ol",
               "to": [
-                50,
-                64
+                52,
+                52
               ]
             },
             {
@@ -3289,95 +3994,152 @@
               "from": "a4",
               "to": [
                 13,
-                58
+                57
               ]
             }
+          ],
+          "highlights": [
+            "vl",
+            "kk",
+            "ol"
           ]
         },
         {
           "title": "Toppari hidastaa",
-          "text": "Toppari ei yritä riistoa yksin, vaan hidastaa. Sillä aikaa muut ehtivät maalin puolelle.",
+          "text": "Toppari ei yritä riistää yksin vaan perääntyy ja hidastaa. Sillä aikaa muut ehtivät pallon alle.",
           "positions": {
             "vl": [
-              21,
-              65
+              18,
+              47
             ],
             "kk": [
-              34,
-              66
+              35,
+              52
             ],
             "ol": [
-              50,
-              64
+              52,
+              52
             ],
             "a4": [
               13,
-              58
+              57
+            ],
+            "a5": [
+              29,
+              52
+            ],
+            "a6": [
+              59,
+              51
+            ],
+            "vh": [
+              26,
+              30
+            ],
+            "oh": [
+              43,
+              28
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "a4",
+              "to": [
+                15,
+                63
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vt",
+              "to": [
+                16,
+                70
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                22,
+                62
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "kk",
+              "to": [
+                32,
+                67
+              ]
+            }
+          ],
+          "highlights": [
+            "vt"
+          ],
+          "durationMs": 1800
+        },
+        {
+          "title": "Olemme taas pallon alla",
+          "text": "Nyt meitä on tarpeeksi pallon ja maalin välissä. Toppari voi prässätä, koska tuki on lähellä.",
+          "positions": {
+            "vl": [
+              22,
+              62
+            ],
+            "kk": [
+              32,
+              67
             ],
             "vt": [
-              14,
-              67
+              16,
+              70
+            ],
+            "a4": [
+              15,
+              63
+            ],
+            "a5": [
+              29,
+              56
+            ],
+            "a6": [
+              58,
+              55
+            ],
+            "vh": [
+              26,
+              36
+            ],
+            "oh": [
+              42,
+              34
             ],
             "ot": [
               38,
               74
-            ],
-            "a5": [
-              29,
-              55
-            ],
-            "a6": [
-              60,
-              52
-            ],
-            "a7": [
-              27.5,
-              62
-            ],
-            "a8": [
-              42,
-              63
-            ],
-            "vh": [
-              26,
-              34
-            ],
-            "oh": [
-              42,
-              32
             ]
           },
-          "highlights": [
-            "vt"
-          ],
-          "arrows": [
+          "zones": [
             {
-              "kind": "press",
-              "from": "vl",
-              "to": [
-                18,
-                61.5
+              "kind": "poly",
+              "ids": [
+                "vt",
+                "vl",
+                "kk"
               ]
             }
           ],
-          "durationMs": 2200
-        },
-        {
-          "title": "Olemme taas pallon takana",
-          "text": "Nyt meitä on tarpeeksi maalin puolella. Lähin voi painaa, ja kaveri tukee takana.",
-          "positions": {
-            "vl": [
-              18,
-              61.5
-            ]
-          },
           "highlights": [
+            "vt",
             "vl",
-            "vt"
-          ]
+            "kk"
+          ],
+          "durationMs": 1800
         }
       ],
-      "question": "Miksi et juossut suoraan palloa kohti?"
+      "question": "Miksi et juokse suoraan palloa kohti?"
     },
     {
       "id": "tiiviina-ja-yhdessa",
@@ -3386,7 +4148,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "tiiviys ja siirtyminen",
         "def.compact",
         "def.shift"
@@ -3526,7 +4288,7 @@
       "steps": [
         {
           "title": "Liian kaukana toisistaan",
-          "text": "Vastustajalla on pallo, ja me olemme levällään. Välistämme mahtuu syöttö suoraan hyökkääjälle.",
+          "text": "Vastustajalla on pallo, ja olemme levällään. Välistämme menee syöttö suoraan hyökkääjälle.",
           "ball": "a5",
           "zones": [
             {
@@ -3556,7 +4318,7 @@
         },
         {
           "title": "Tiiviiksi kuin nyrkki",
-          "text": "Tulemme lähemmäs toisiamme, tiiviiksi kuin nyrkki. Keskeltä ei mahdu enää syöttöä läpi.",
+          "text": "Tulemme lähemmäs toisiamme. Keskeltä ei mahdu enää syöttöä läpi.",
           "positions": {
             "vl": [
               19,
@@ -3610,7 +4372,7 @@
         },
         {
           "title": "Pallo pelataan laitaan",
-          "text": "Keskeltä ei pääse, joten vastustaja pelaa laitaan. Koko joukkue lähtee liikkeelle pallon suuntaan.",
+          "text": "Keskeltä ei pääse, joten vastustaja pelaa laitaan. Koko joukkue siirtyy pallon puolelle.",
           "ball": "a4",
           "zones": [
             {
@@ -3653,8 +4415,8 @@
           ]
         },
         {
-          "title": "Liiku pallon mukana",
-          "text": "Lähin painaa pallollista. Muut siirtyvät samaan suuntaan, ja välit pysyvät pieninä.",
+          "title": "Siirry pallon mukana",
+          "text": "Lähin prässää pallollista. Muut siirtyvät samaan suuntaan, ja välit pysyvät pieninä.",
           "positions": {
             "vl": [
               12,
@@ -3736,7 +4498,7 @@
         },
         {
           "title": "Pallo vaihtaa puolta, me myös",
-          "text": "Kun pallo vaihtaa puolta, koko nyrkki siirtyy mukana. Kukaan ei jää yksin toiselle laidalle.",
+          "text": "Kun pallo vaihtaa puolta, koko nyrkki siirtyy mukana. Kukaan ei jää yksin.",
           "ball": "a6",
           "positions": {
             "ol": [
@@ -3811,7 +4573,7 @@
           "durationMs": 2200
         }
       ],
-      "question": "Mitä joukkue teki, kun pallo vaihtoi puolta?"
+      "question": "Miksi koko joukkue siirtyy, vaikka pallo on kaukana sinusta?"
     },
     {
       "id": "paine-tuki-tasapaino",
@@ -3820,7 +4582,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "kolmen pelaajan puolustaminen",
         "def.press-cover-balance"
       ],
@@ -3959,7 +4721,7 @@
       "steps": [
         {
           "title": "Vastustaja hyökkää laidalta",
-          "text": "Vastustajalla on pallo laidalla. Kolme lähintä pelaajaamme saa jokainen oman tehtävän.",
+          "text": "Vastustajalla on pallo laidalla. Jokaisella kolmella keskikenttäpelaajalla on oma tehtävä.",
           "ball": "a4",
           "highlights": [
             "vl",
@@ -3979,7 +4741,7 @@
         },
         {
           "title": "1 · Paine",
-          "text": "Lähin menee pallollisen eteen ja hidastaa. Hän seisoo niin, että tie keskelle on kiinni.",
+          "text": "Lähin menee pallollisen eteen ja hidastaa. Hän seisoo vinossa ja ohjaa pallollisen pois keskeltä.",
           "positions": {
             "vl": [
               12.5,
@@ -4002,7 +4764,7 @@
         },
         {
           "title": "2 · Tuki",
-          "text": "Toinen tulee viistoon painajan taakse. Jos painaja ohitetaan, tuki on heti vastassa.",
+          "text": "Toinen tulee viistoon prässääjän taakse. Jos prässääjä ohitetaan, tuki on heti vastassa.",
           "positions": {
             "kk": [
               22,
@@ -4034,7 +4796,7 @@
         },
         {
           "title": "3 · Tasapaino",
-          "text": "Kaukaisin tulee keskemmälle. Hän vartioi tilaa, jos pallo pelataan toiselle laidalle.",
+          "text": "Kaukaisin siirtyy keskemmälle. Hän vartioi tilaa, jos pallo pelataan toiselle laidalle.",
           "positions": {
             "ol": [
               42,
@@ -4070,12 +4832,20 @@
                 13.5,
                 62.5
               ]
+            },
+            {
+              "kind": "run",
+              "from": "vl",
+              "to": [
+                14,
+                54
+              ]
             }
           ]
         },
         {
-          "title": "Painaja ohitetaan",
-          "text": "Pallollinen pääsee painajan ohi laidan puolelta. Tuki on jo tulossa vastaan.",
+          "title": "Prässääjä ohitetaan",
+          "text": "Pallollinen pääsee prässääjän ohi laitaa pitkin. Tuki on jo vastassa.",
           "positions": {
             "a4": [
               7,
@@ -4084,6 +4854,10 @@
             "kk": [
               13.5,
               62.5
+            ],
+            "vl": [
+              14,
+              54
             ]
           },
           "highlights": [
@@ -4099,12 +4873,16 @@
         },
         {
           "title": "Tuki riistää pallon",
-          "text": "Tuki oli valmiina ja vei pallon. Tasapaino piti samalla keskustan kiinni.",
+          "text": "Tuki oli valmiina ja riisti pallon. Tasapaino piti keskustan kiinni.",
           "ball": "kk",
           "positions": {
             "kk": [
               11.5,
               60.5
+            ],
+            "vl": [
+              17,
+              56
             ]
           },
           "highlights": [
@@ -4112,7 +4890,7 @@
           ]
         }
       ],
-      "question": "Mitä kaukaisin pelaaja teki, ja miksi?"
+      "question": "Mitä kaukaisin pelaaja teki ja miksi?"
     },
     {
       "id": "hyokkaa-vai-turvaa",
@@ -4121,7 +4899,7 @@
       "format": "8v8",
       "version": 1,
       "tags": [
-        "U10–U11",
+        "U11–U13",
         "päätös riiston jälkeen",
         "win.counter",
         "win.secure"
@@ -4271,20 +5049,24 @@
               "kind": "press",
               "from": "kk",
               "to": [
-                39,
-                54
+                37,
+                53
               ]
             }
           ]
         },
         {
-          "title": "Edessä on tilaa: hyökkää!",
+          "title": "Edessä on tilaa, hyökkää!",
           "text": "Vastustajan puolustajat ovat kaukana toisistaan. Syötä heti eteen juoksuun!",
           "ball": "kk",
           "positions": {
             "kk": [
-              39,
-              54
+              37,
+              53
+            ],
+            "a5": [
+              31,
+              48
             ]
           },
           "highlights": [
@@ -4330,7 +5112,7 @@
         },
         {
           "title": "Nopeasti maalille",
-          "text": "Yksi syöttö, ja olemme maalilla ennen kuin puolustus ehtii takaisin.",
+          "text": "Yksi syöttö, ja olemme maalilla, ennen kuin puolustus ehtii takaisin.",
           "ball": "oh",
           "positions": {
             "oh": [
@@ -4369,8 +5151,8 @@
           ]
         },
         {
-          "title": "Edessä on ahdasta: turvaa",
-          "text": "Sama riisto, mutta nyt edessä on monta vastustajaa lähellä. Älä pakota syöttöä eteen.",
+          "title": "Edessä on ahdasta, turvaa",
+          "text": "Sama riisto, mutta nyt edessä on monta vastustajaa. Älä pakota syöttöä eteen.",
           "cut": true,
           "ball": "kk",
           "positions": {
@@ -4439,7 +5221,7 @@
         },
         {
           "title": "Pallo pois ahtaasta",
-          "text": "Syöttö vapaalle kaverille sivulle. Pallo pysyy meillä, ja hyökkäys rakennetaan rauhassa.",
+          "text": "Syötä vapaalle pelaajalle sivulle. Pallo pysyy meillä, ja hyökkäys rakennetaan rauhassa.",
           "ball": "ol",
           "highlights": [
             "ol"
@@ -4447,6 +5229,280 @@
         }
       ],
       "question": "Mistä tiesit, kannattaako hyökätä heti vai turvata pallo?"
+    },
+    {
+      "id": "heitto",
+      "title": "Rajaheitto: pois ja vastaan",
+      "phase": "Erikoistilanteet",
+      "format": "8v8",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            93
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            24,
+            76
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            44,
+            76
+          ]
+        },
+        {
+          "id": "vl",
+          "side": "us",
+          "start": [
+            10,
+            52
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            36,
+            56
+          ]
+        },
+        {
+          "id": "ol",
+          "side": "us",
+          "start": [
+            65,
+            48
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            28,
+            34
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            58,
+            38
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            5
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            30,
+            24
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            56,
+            32.5
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            16,
+            46
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            38,
+            50
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            52,
+            52
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            28,
+            64
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            44,
+            64
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Rajaheitto meille",
+          "text": "Pallo meni sivurajan yli, ja rajaheitto on meidän. Lähimmät pelaajat ovat vartioituja.",
+          "ball": "ol",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                60,
+                26
+              ]
+            }
+          ],
+          "highlights": [
+            "ol",
+            "oh"
+          ]
+        },
+        {
+          "title": "Juokse ensin poispäin",
+          "text": "Hyökkääjä juoksee ylös, ja vartija seuraa. Heittäjän lähelle jää tyhjää tilaa.",
+          "positions": {
+            "oh": [
+              60,
+              26
+            ],
+            "a3": [
+              57,
+              21.5
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                61,
+                38
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "ellipse",
+              "cx": 60,
+              "cy": 39,
+              "rx": 6,
+              "ry": 6,
+              "label": "Tilaa"
+            }
+          ],
+          "highlights": [
+            "oh"
+          ]
+        },
+        {
+          "title": "Liiku vastaan",
+          "text": "Hyökkääjä kääntyy nopeasti takaisin, ja vartija jää jälkeen. Heitä jalkoihin!",
+          "positions": {
+            "oh": [
+              61,
+              38
+            ],
+            "a3": [
+              58,
+              30
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ol",
+              "to": "oh"
+            },
+            {
+              "kind": "run",
+              "from": "ol",
+              "to": [
+                60,
+                47
+              ]
+            }
+          ],
+          "highlights": [
+            "ol",
+            "oh"
+          ]
+        },
+        {
+          "title": "Heti takaisin heittäjälle",
+          "text": "Kukaan ei vartioi heittäjää. Pallo takaisin hänelle, ja hänellä on aikaa.",
+          "positions": {
+            "ol": [
+              60,
+              47
+            ],
+            "a3": [
+              58.5,
+              32.5
+            ],
+            "a6": [
+              52,
+              54
+            ]
+          },
+          "ball": "oh",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "oh",
+              "to": "ol"
+            }
+          ],
+          "highlights": [
+            "oh",
+            "ol"
+          ]
+        },
+        {
+          "title": "Heittäjä on vapaa",
+          "text": "Pallo pysyi meillä. Heittäjä pääsee kuljettamaan eteenpäin.",
+          "ball": "ol",
+          "highlights": [
+            "ol"
+          ]
+        }
+      ],
+      "question": "Miksi hyökkääjän kannatti juosta ensin pois ja vasta sitten vastaan?",
+      "tags": [
+        "U11–U13",
+        "rajaheitto",
+        "sp.throw-in"
+      ],
+      "version": 1
     }
   ]
 }

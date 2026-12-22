@@ -19,7 +19,7 @@ import DrillPicture from '@/training/DrillPicture';
 import { conceptThumb } from './conceptDiagram';
 import PlaybookPresentation from './PlaybookPresentation';
 import PlaybookCodeSheet from './PlaybookCodeSheet';
-import { filterConcepts, formatsIn, groupByPhase, knownPhase, phasesIn, samePhase } from './library';
+import { builtInIdForTeam, filterConcepts, formatsIn, groupByPhase, knownPhase, phasesIn, samePhase, type LibraryTeam } from './library';
 import { usePlaybooks, type Playbook } from './usePlaybooks';
 import type { Concept, ConceptFormat } from './types';
 import { gameThemeKey, sameGameTheme, MAX_GAME_THEMES, type GameTheme } from './gameThemeTypes';
@@ -41,6 +41,12 @@ import { resolveGameThemes } from './resolveGameThemes';
  * "Enter a club code" (browsing, cloud accounts) opens a small sheet; a code
  * that works unlocks the club's playbook and the view switches to it.
  *
+ * Age-group pre-filter (`team`, Home's chosen team): the library opens on our
+ * built-in collection for the team's sport and age (builtInIdForTeam) and
+ * lists only that one of ours (club collections stay); "Show all" brings the
+ * other built-in ones back. No team, or one with no known age group: every
+ * collection, opened on the first.
+ *
  * Lazily loaded from the home screen and only for accounts with the
  * playbook flag (lazyModal with warm: false): nobody else downloads it.
  */
@@ -55,6 +61,8 @@ interface PlaybookLibraryProps {
   isOpen: boolean;
   onClose: () => void;
   selection?: LibrarySelection;
+  /** The coach's current team: opens on (and narrows to) its built-in collection. */
+  team?: LibraryTeam | null;
 }
 
 /**
@@ -157,7 +165,7 @@ function SectionHead({ children, count }: { children: React.ReactNode; count: nu
   );
 }
 
-export default function PlaybookLibrary({ isOpen, onClose, selection }: PlaybookLibraryProps) {
+export default function PlaybookLibrary({ isOpen, onClose, selection, team }: PlaybookLibraryProps) {
   const { t } = useTranslation();
   const { playbooks, status, redeemCode } = usePlaybooks();
   const [codeOpen, setCodeOpen] = useState(false);
@@ -182,8 +190,18 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
   }, []);
   const [open, setOpen] = useState<Concept | null>(null);
 
-  // The chosen playbook, else the first (club playbooks come before our examples).
-  const playbook: Playbook | undefined = playbooks.find((p) => p.id === playbookId) ?? playbooks[0];
+  // The team's built-in collection, when the account has it; until "Show all", ours are narrowed to it.
+  const teamBuiltInId = builtInIdForTeam(team);
+  const preferred = teamBuiltInId ? playbooks.find((p) => p.builtIn && p.id === teamBuiltInId) : undefined;
+  const [showAll, setShowAll] = useState(false);
+  const narrowed = !!preferred && !showAll;
+  const visible = useMemo(
+    () => (narrowed ? playbooks.filter((p) => !p.builtIn || p.id === preferred?.id) : playbooks),
+    [narrowed, playbooks, preferred],
+  );
+  // The chosen playbook, else the team's, else the first (club playbooks come before ours).
+  const playbook: Playbook | undefined =
+    visible.find((p) => p.id === playbookId) ?? preferred ?? visible[0];
   const all = useMemo(() => playbook?.concepts ?? [], [playbook]);
   const formats = useMemo(() => formatsIn(all), [all]);
   // The chosen format if this playbook has it, else its first.
@@ -204,7 +222,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
     },
     [t],
   );
-  const playbookName = (p: Playbook) => (p.builtIn ? t('playbook.library.builtInName', 'MatchOps: 8v8 basics') : p.name);
+  // Ours by their translated name (the header) and a short one (the collection pills).
+  const playbookName = (p: Playbook) => (p.builtIn ? t(`playbook.library.builtIn.${p.id}`, p.name) : p.name);
+  const pillName = (p: Playbook) => (p.builtIn ? t(`playbook.library.builtInShort.${p.id}`, p.name) : p.name);
 
   const closePresentation = useCallback(() => setOpen(null), []);
   // A code just unlocked a playbook: show it, unfiltered.
@@ -292,15 +312,15 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
               </button>
             )}
           </div>
-          {/* Playbooks, when there is more than one. */}
-          {playbooks.length > 1 && (
+          {/* Playbooks, when there is more than one (or more behind "Show all"). */}
+          {(visible.length > 1 || narrowed) && (
             <div
               role="group"
               aria-label={t('playbook.library.playbooks', 'Collection')}
-              className="-mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+              className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
             >
               <div className="flex gap-1 rounded-full bg-surface p-1">
-                {playbooks.map((p) => {
+                {visible.map((p) => {
                   const on = p.id === playbook?.id;
                   return (
                     <button
@@ -312,11 +332,21 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
                         on ? 's1-seg-on text-ink' : 'text-ink-3 hover:text-ink-2'
                       }`}
                     >
-                      {playbookName(p)}
+                      {pillName(p)}
                     </button>
                   );
                 })}
               </div>
+              {narrowed && (
+                <button
+                  type="button"
+                  onClick={() => setShowAll(true)}
+                  data-testid="playbook-show-all"
+                  className="h-11 flex-shrink-0 whitespace-nowrap rounded-full px-3 text-[14px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                >
+                  {t('playbook.library.showAll', 'Show all')}
+                </button>
+              )}
             </div>
           )}
 
@@ -397,20 +427,23 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
             )}
           </div>
 
-          <div role="group" aria-label={t('playbook.library.formats', 'Format')} className={segmentTrackStyle}>
-            {(['5v5', '8v8', '11v11'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={f === activeFormat ? segmentSelectedStyle : segmentStyle}
-                aria-pressed={f === activeFormat}
-                disabled={!formats.includes(f)}
-                onClick={() => setFormat(f)}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
+          {/* Formats, when the collection has more than one (each of ours is one format). */}
+          {formats.length > 1 && (
+            <div role="group" aria-label={t('playbook.library.formats', 'Format')} className={segmentTrackStyle}>
+              {(['5v5', '8v8', '11v11'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={f === activeFormat ? segmentSelectedStyle : segmentStyle}
+                  aria-pressed={f === activeFormat}
+                  disabled={!formats.includes(f)}
+                  onClick={() => setFormat(f)}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          )}
           {/* Selection: picked concepts that can no longer be shown. */}
           {unavailable.length > 0 && (
             <div role="status" className="rounded-2xl bg-surface px-4 py-3" data-testid="playbook-unavailable">

@@ -13,7 +13,7 @@ import PlanDayReportLauncher from '@/components/PlanDayReportLauncher';
 import type { HomeCompetition } from '@/utils/homeSummary';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { APP_VERSION } from '@/config/constants';
-import { commonClubName } from '@/utils/homeTeamScope';
+import { commonClubName, type HomeTeamScopeOption } from '@/utils/homeTeamScope';
 import { useAuth } from '@/contexts/AuthProvider';
 import HomeBasic from '@/components/HomeBasic';
 import { useNextGamePlan } from '@/hooks/useNextGamePlan';
@@ -260,7 +260,7 @@ interface StartScreenProps {
   /** Home tab: seasons & tournaments (opens the existing modal). */
   onManageSeasons?: () => void;
   /** Teams the coach can scope Home to, and the current choice. */
-  teamScopeOptions?: Array<{ id: string; label: string; color?: string }>;
+  teamScopeOptions?: HomeTeamScopeOption[];
   teamScope?: string;
   onTeamScopeChange?: (scope: string) => void;
   onManageTournaments?: () => void;
@@ -1432,7 +1432,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
       )}
 
       {playbookOn && playbookOpen && (
-        <PlaybookLibrary isOpen onClose={() => setPlaybookOpen(false)} />
+        <PlaybookLibrary isOpen onClose={() => setPlaybookOpen(false)} team={teamScopeOptions?.find((o) => o.id === teamScope) ?? null} />
       )}
     </div>
   );

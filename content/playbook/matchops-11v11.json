@@ -1,0 +1,2643 @@
+{
+  "playbook": {
+    "id": "matchops-11v11",
+    "name": "MatchOps: 11v11 perusteet",
+    "ownerNote": "Our own universal collection for 11v11 football (U14+): core team concepts, basic, not tactics-heavy. General football in a neutral 4-3-3 against a 4-4-2; see matchops-basics.notes.md."
+  },
+  "concepts": [
+    {
+      "id": "takalinja-tue-ja-peita",
+      "title": "Tue ja peitä takalinjassa",
+      "phase": "Puolustaminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            12,
+            78
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            26,
+            80
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            42,
+            80
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            56,
+            78
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            64
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            22,
+            60
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            44,
+            58
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            10,
+            46
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            34,
+            44
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            56,
+            46
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            6
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            14,
+            40
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            28,
+            34
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            40,
+            34
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            54,
+            36
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            12,
+            56
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            28,
+            52
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            38,
+            50
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            57,
+            60
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            28,
+            70
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            38,
+            70
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Pallo laidalla",
+          "text": "Vastustajalla on pallo laidalla. Takalinja seisoo suorassa rivissä.",
+          "ball": "a9",
+          "zones": [
+            {
+              "kind": "link",
+              "ids": [
+                "vp",
+                "op"
+              ]
+            }
+          ],
+          "highlights": [
+            "op",
+            "ot",
+            "vt",
+            "vp"
+          ]
+        },
+        {
+          "title": "Prässää ja tue",
+          "text": "Laitapuolustaja prässää pallollista. Muut siirtyvät viistoon toistensa taakse.",
+          "arrows": [
+            {
+              "kind": "press",
+              "from": "op",
+              "to": [
+                57,
+                66
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ot",
+              "to": [
+                48,
+                74
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vt",
+              "to": [
+                36,
+                80
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vp",
+              "to": [
+                22,
+                80
+              ]
+            }
+          ],
+          "highlights": [
+            "op",
+            "ot"
+          ]
+        },
+        {
+          "title": "Jokainen peittää edellistä",
+          "text": "Jos joku ohitetaan, seuraava on heti vastassa.",
+          "positions": {
+            "op": [
+              57,
+              66
+            ],
+            "ot": [
+              48,
+              74
+            ],
+            "vt": [
+              36,
+              80
+            ],
+            "vp": [
+              22,
+              80
+            ],
+            "a11": [
+              42,
+              70
+            ],
+            "a10": [
+              30,
+              72
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "a9",
+              "to": [
+                51,
+                68
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ot",
+              "to": [
+                48.5,
+                74.5
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "poly",
+              "ids": [
+                "op",
+                "ot",
+                "vt",
+                "vp"
+              ]
+            }
+          ],
+          "highlights": [
+            "ot"
+          ]
+        },
+        {
+          "title": "Toppari on vastassa",
+          "text": "Pallollinen pääsi ohi, mutta toppari oli valmiina. Hyökkäys pysähtyy.",
+          "positions": {
+            "a9": [
+              51,
+              68
+            ],
+            "op": [
+              56,
+              72
+            ]
+          },
+          "highlights": [
+            "ot",
+            "op"
+          ]
+        }
+      ],
+      "question": "Mitä tapahtuisi, jos koko takalinja seisoisi samalla viivalla?",
+      "tags": [
+        "U14–U17",
+        "takalinjan tuki ja peitto",
+        "def.cover-line"
+      ],
+      "version": 1
+    },
+    {
+      "id": "vaihda-puolta",
+      "title": "Käännä peli toiselle laidalle",
+      "phase": "Hyökkääminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            8,
+            50
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            24,
+            74
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            44,
+            76
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            62,
+            54
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            62
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            18,
+            46
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            46,
+            48
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            8,
+            30
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            30,
+            26
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            58,
+            28
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            12,
+            22
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            25,
+            16
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            38,
+            16
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            50,
+            20
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            12,
+            42
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            24,
+            40
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            36,
+            44
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            50,
+            40
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            20,
+            60
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            32,
+            54
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Tämä laita on tukossa",
+          "text": "Vasemmalla on paljon vastustajia. Pelaa pallo taakse topparille.",
+          "ball": "vp",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "vp",
+              "to": "vt"
+            }
+          ],
+          "zones": [
+            {
+              "kind": "rect",
+              "x": 1,
+              "y": 26,
+              "w": 32,
+              "h": 40,
+              "label": "Ahdasta"
+            }
+          ],
+          "highlights": [
+            "vp"
+          ]
+        },
+        {
+          "title": "Toppari kääntää pelin",
+          "text": "Toppari pelaa heti toiselle topparille. Vastustaja ei ehdi siirtyä.",
+          "positions": {
+            "a10": [
+              22,
+              66
+            ]
+          },
+          "ball": "vt",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "vt",
+              "to": "ot"
+            }
+          ],
+          "highlights": [
+            "vt"
+          ]
+        },
+        {
+          "title": "Laitaan vapaalle pelaajalle",
+          "text": "Kolmas syöttö vie pallon vapaalle laitapuolustajalle.",
+          "positions": {
+            "a11": [
+              38,
+              58
+            ],
+            "a9": [
+              52,
+              44
+            ]
+          },
+          "ball": "ot",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ot",
+              "to": "op"
+            }
+          ],
+          "zones": [
+            {
+              "kind": "ellipse",
+              "cx": 60,
+              "cy": 46,
+              "rx": 7,
+              "ry": 12,
+              "label": "Tilaa"
+            }
+          ],
+          "highlights": [
+            "op"
+          ]
+        },
+        {
+          "title": "Toinen laita on vapaa",
+          "text": "Vastustajat ovat vielä väärällä puolella. Nyt hyökätään sieltä, missä on tilaa.",
+          "positions": {
+            "a9": [
+              54,
+              48
+            ],
+            "a8": [
+              40,
+              44
+            ],
+            "a5": [
+              54,
+              24
+            ]
+          },
+          "ball": "op",
+          "highlights": [
+            "op",
+            "oh"
+          ]
+        }
+      ],
+      "question": "Mistä huomasit, että peli kannatti kääntää?",
+      "tags": [
+        "U14–U17",
+        "pelin kääntö",
+        "att.switch"
+      ],
+      "version": 1
+    },
+    {
+      "id": "linjojen-lapi",
+      "title": "Pelaa linjojen läpi",
+      "phase": "Hyökkääminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            10,
+            72
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            25,
+            80
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            43,
+            80
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            58,
+            72
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            66
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            22,
+            54
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            48,
+            56
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            8,
+            30
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            34,
+            30
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            60,
+            30
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            12,
+            22
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            27,
+            18
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            41,
+            18
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            56,
+            22
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            12,
+            40
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            25,
+            44
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            38,
+            44
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            54,
+            42
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            28,
+            60
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            42,
+            61
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Etsi tilaa linjojen välistä",
+          "text": "Keskikenttäpelaaja hakeutuu vastustajan linjojen väliin. Siellä on tilaa.",
+          "ball": "kk",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "ok",
+              "to": [
+                46,
+                32
+              ]
+            }
+          ],
+          "zones": [
+            {
+              "kind": "band",
+              "y": 31,
+              "h": 10,
+              "label": "Väli"
+            }
+          ],
+          "highlights": [
+            "ok"
+          ]
+        },
+        {
+          "title": "Syöttö linjojen väliin",
+          "text": "Yksi syöttö ohittaa kaksi vastustajan linjaa.",
+          "positions": {
+            "ok": [
+              46,
+              32
+            ],
+            "a8": [
+              37,
+              41
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "kk",
+              "to": "ok"
+            }
+          ],
+          "zones": [
+            {
+              "kind": "band",
+              "y": 31,
+              "h": 10,
+              "label": "Väli"
+            }
+          ],
+          "highlights": [
+            "kk",
+            "ok"
+          ]
+        },
+        {
+          "title": "Käänny kohti maalia",
+          "text": "Väliin syötetty pelaaja kääntyy. Nyt edessä on vain puolustuslinja.",
+          "positions": {
+            "a4": [
+              43,
+              22
+            ],
+            "a8": [
+              40,
+              38
+            ],
+            "a5": [
+              51,
+              22
+            ]
+          },
+          "ball": "ok",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ok",
+              "to": [
+                60,
+                18
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                60,
+                18
+              ]
+            }
+          ],
+          "highlights": [
+            "ok",
+            "oh"
+          ]
+        },
+        {
+          "title": "Laitahyökkääjä pääsee läpi",
+          "text": "Puolustaja tuli väliin syötettyä pelaajaa kohti. Laitahyökkääjä jäi vapaaksi.",
+          "positions": {
+            "oh": [
+              60,
+              18
+            ],
+            "a5": [
+              54,
+              20.5
+            ]
+          },
+          "ball": "oh",
+          "highlights": [
+            "oh"
+          ]
+        }
+      ],
+      "question": "Miksi syöttö linjojen väliin on vaarallisempi kuin syöttö sivulle?",
+      "tags": [
+        "U14–U17",
+        "linjojen välissä pelaaminen",
+        "att.between-lines"
+      ],
+      "version": 1
+    },
+    {
+      "id": "laitapuolustaja-ohi",
+      "title": "Laitapuolustaja kiertää ulkokautta",
+      "phase": "Hyökkääminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            10,
+            72
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            25,
+            80
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            43,
+            80
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            58,
+            58
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            66
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            22,
+            54
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            46,
+            50
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            8,
+            30
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            34,
+            28
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            58,
+            36
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            12,
+            22
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            27,
+            18
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            41,
+            18
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            56,
+            27
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            12,
+            40
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            27,
+            44
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            38,
+            42
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            50,
+            46
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            28,
+            60
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            40,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Laitapuolustaja lähtee takaa",
+          "text": "Laitahyökkääjällä on pallo, ja edessä on puolustaja. Laitapuolustaja lähtee takaa juoksuun.",
+          "ball": "oh",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "op",
+              "to": [
+                62,
+                45
+              ]
+            }
+          ],
+          "highlights": [
+            "oh",
+            "op"
+          ]
+        },
+        {
+          "title": "Kuljeta sisäänpäin",
+          "text": "Pallollinen kuljettaa sisään, ja puolustaja seuraa. Laidalle aukeaa tilaa.",
+          "positions": {
+            "op": [
+              62,
+              45
+            ],
+            "a9": [
+              54,
+              48
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "oh",
+              "to": [
+                52,
+                31
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "op",
+              "to": [
+                64,
+                28
+              ]
+            }
+          ],
+          "highlights": [
+            "oh",
+            "op"
+          ]
+        },
+        {
+          "title": "Syötä juoksuun",
+          "text": "Puolustaja ei voi vartioida kahta. Syötä juoksijan eteen.",
+          "positions": {
+            "oh": [
+              52,
+              31
+            ],
+            "op": [
+              64,
+              28
+            ],
+            "a5": [
+              52,
+              24.5
+            ],
+            "a9": [
+              58,
+              40
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "oh",
+              "to": [
+                63,
+                16
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "op",
+              "to": [
+                63,
+                16
+              ]
+            }
+          ],
+          "highlights": [
+            "op"
+          ]
+        },
+        {
+          "title": "Laitapuolustaja keskittää",
+          "text": "Laitapuolustaja pääsee keskittämään vapaana.",
+          "positions": {
+            "op": [
+              63,
+              16
+            ],
+            "a5": [
+              57,
+              19
+            ],
+            "a9": [
+              60,
+              30
+            ]
+          },
+          "ball": "op",
+          "highlights": [
+            "op"
+          ]
+        }
+      ],
+      "question": "Miksi laitapuolustajan juoksu auttoi, vaikka pallo ei olisi tullut hänelle?",
+      "tags": [
+        "U14–U17",
+        "laitapuolustajan ohitusjuoksu",
+        "att.overlap"
+      ],
+      "version": 1
+    },
+    {
+      "id": "vastaprassi",
+      "title": "Vastaprässi",
+      "phase": "Tilanteenvaihto −",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            10,
+            56
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            26,
+            66
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            42,
+            66
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            58,
+            56
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            50
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            22,
+            38
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            44,
+            36
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            8,
+            24
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            34,
+            22
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            60,
+            24
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            12,
+            16
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            27,
+            12
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            41,
+            12
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            56,
+            16
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            14,
+            30
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            28,
+            30
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            44,
+            28
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            54,
+            32
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            28,
+            46
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            40,
+            46
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Pallo menetetään",
+          "text": "Syöttö katkeaa vastustajan puolella.",
+          "ball": "ok",
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ok",
+              "to": "kh"
+            },
+            {
+              "kind": "run",
+              "from": "a8",
+              "to": [
+                39,
+                29
+              ]
+            }
+          ],
+          "highlights": [
+            "a8"
+          ]
+        },
+        {
+          "title": "Kolme lähintä prässää heti",
+          "text": "Lähin prässää pallollista, ja kaksi muuta sulkee helpot syöttölinjat.",
+          "positions": {
+            "a8": [
+              39,
+              29
+            ]
+          },
+          "ball": "a8",
+          "arrows": [
+            {
+              "kind": "press",
+              "from": "ok",
+              "to": [
+                43,
+                34
+              ]
+            },
+            {
+              "kind": "press",
+              "from": "kh",
+              "to": [
+                36,
+                24
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vk",
+              "to": [
+                31,
+                34
+              ]
+            }
+          ],
+          "highlights": [
+            "ok",
+            "kh",
+            "vk"
+          ]
+        },
+        {
+          "title": "Pallollisella on kiire",
+          "text": "Hän yrittää syöttää ahtaasta, mutta syöttö on huono.",
+          "positions": {
+            "ok": [
+              43,
+              34
+            ],
+            "kh": [
+              36,
+              24
+            ],
+            "vk": [
+              31,
+              34
+            ],
+            "a7": [
+              24,
+              30
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "a8",
+              "to": "a7"
+            }
+          ],
+          "highlights": [
+            "vk"
+          ]
+        },
+        {
+          "title": "Pallo takaisin",
+          "text": "Pallo on taas meillä ja lähellä vastustajan maalia.",
+          "positions": {
+            "vk": [
+              31,
+              29.5
+            ]
+          },
+          "ball": "vk",
+          "highlights": [
+            "vk"
+          ]
+        }
+      ],
+      "question": "Mitä tapahtuu, jos vain yksi pelaaja lähtee prässäämään?",
+      "tags": [
+        "U14–U17",
+        "välitön reagointi pallonmenetykseen",
+        "lose.counter-press"
+      ],
+      "version": 1
+    },
+    {
+      "id": "tiivis-lohko",
+      "title": "Tiivis puolustus",
+      "phase": "Puolustaminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            10,
+            82
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            26,
+            84
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            42,
+            84
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            58,
+            82
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            66
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            22,
+            58
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            46,
+            58
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            10,
+            46
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            34,
+            36
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            58,
+            46
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            10,
+            30
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            27,
+            24
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            41,
+            24
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            58,
+            30
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            14,
+            51
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            28,
+            40
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            40,
+            46
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            54,
+            52
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            30,
+            72
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            42,
+            74
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Joukkue on liian pitkä",
+          "text": "Linjojen väliin jää paljon tilaa. Vastustaja voi syöttää sinne.",
+          "ball": "a3",
+          "zones": [
+            {
+              "kind": "band",
+              "y": 75,
+              "h": 12,
+              "label": "Tilaa"
+            }
+          ],
+          "highlights": [
+            "vt",
+            "ot",
+            "kk"
+          ]
+        },
+        {
+          "title": "Tiivistä",
+          "text": "Takalinja nousee ja keskikenttä tulee lähemmäs. Välit pienenevät.",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "vt",
+              "to": [
+                26,
+                74
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ot",
+              "to": [
+                42,
+                74
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vp",
+              "to": [
+                10,
+                72
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "op",
+              "to": [
+                58,
+                72
+              ]
+            }
+          ],
+          "highlights": [
+            "vt",
+            "ot",
+            "vp",
+            "op"
+          ]
+        },
+        {
+          "title": "Pallo menee laitaan",
+          "text": "Keskeltä ei pääse läpi, joten vastustaja pelaa laitaan.",
+          "positions": {
+            "vt": [
+              26,
+              74
+            ],
+            "ot": [
+              42,
+              74
+            ],
+            "vp": [
+              10,
+              72
+            ],
+            "op": [
+              58,
+              72
+            ],
+            "a10": [
+              28,
+              62
+            ],
+            "a11": [
+              42,
+              64
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "a3",
+              "to": "a2"
+            }
+          ],
+          "highlights": [
+            "vh",
+            "vk"
+          ]
+        },
+        {
+          "title": "Koko joukkue siirtyy",
+          "text": "Lähin prässää, ja muut siirtyvät pallon puolelle. Kaukana pallosta saa olla tilaa.",
+          "positions": {
+            "vh": [
+              12,
+              38
+            ],
+            "vk": [
+              18,
+              52
+            ],
+            "kk": [
+              30,
+              64
+            ],
+            "ok": [
+              40,
+              58
+            ],
+            "oh": [
+              50,
+              48
+            ],
+            "kh": [
+              28,
+              44
+            ],
+            "vp": [
+              12,
+              68
+            ],
+            "vt": [
+              22,
+              72
+            ],
+            "ot": [
+              36,
+              74
+            ],
+            "op": [
+              50,
+              72
+            ],
+            "mv": [
+              30,
+              94
+            ],
+            "a6": [
+              14,
+              44
+            ],
+            "a7": [
+              24,
+              38
+            ],
+            "a8": [
+              38,
+              46
+            ],
+            "a9": [
+              54,
+              54
+            ],
+            "a10": [
+              24,
+              58
+            ],
+            "a11": [
+              38,
+              66
+            ]
+          },
+          "ball": "a2",
+          "zones": [
+            {
+              "kind": "poly",
+              "ids": [
+                "vh",
+                "oh",
+                "op",
+                "vp"
+              ]
+            }
+          ],
+          "highlights": [
+            "vh"
+          ],
+          "durationMs": 2000
+        }
+      ],
+      "question": "Miksi koko joukkue siirtyy, vaikka pallo on toisella laidalla?",
+      "tags": [
+        "U14–U17",
+        "tiiviys ja siirtyminen",
+        "def.compact"
+      ],
+      "version": 1
+    },
+    {
+      "id": "keskitys-ja-juoksut",
+      "title": "Keskitys ja juoksut maalille",
+      "phase": "Hyökkääminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            12,
+            52
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            26,
+            66
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            42,
+            66
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            62,
+            24
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            54
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            26,
+            42
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            44,
+            40
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            16,
+            28
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            38,
+            30
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            52,
+            30
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            35,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            14,
+            18
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            28,
+            16
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            40,
+            16
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            58,
+            18
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            18,
+            36
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            30,
+            38
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            40,
+            36
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            54,
+            38
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            28,
+            50
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            40,
+            54
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Pallo laidalla",
+          "text": "Laitapuolustaja vie pallon kohti päätyrajaa. Maalin eteen tarvitaan juoksijoita.",
+          "ball": "op",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "op",
+              "to": [
+                63,
+                11
+              ]
+            }
+          ],
+          "highlights": [
+            "op"
+          ]
+        },
+        {
+          "title": "Kolme eri juoksua",
+          "text": "Yksi lähitolpalle, toinen takatolpalle ja kolmas jää taakse.",
+          "positions": {
+            "op": [
+              63,
+              11
+            ],
+            "a5": [
+              58,
+              14
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "oh",
+              "to": [
+                44,
+                7
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vh",
+              "to": [
+                24,
+                8
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "kh",
+              "to": [
+                35,
+                17
+              ]
+            }
+          ],
+          "highlights": [
+            "oh",
+            "vh",
+            "kh"
+          ]
+        },
+        {
+          "title": "Keskitys takatolpalle",
+          "text": "Puolustajat vartioivat lähitolppaa ja maalin edustaa. Takatolppa jää vapaaksi.",
+          "positions": {
+            "oh": [
+              44,
+              7
+            ],
+            "vh": [
+              24,
+              8
+            ],
+            "kh": [
+              35,
+              17
+            ],
+            "a4": [
+              39.5,
+              10.5
+            ],
+            "a3": [
+              32,
+              12
+            ],
+            "a2": [
+              18,
+              14
+            ],
+            "a8": [
+              40,
+              26
+            ],
+            "a1": [
+              37,
+              4
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "long",
+              "from": "op",
+              "to": "vh",
+              "bend": 0.2
+            }
+          ],
+          "highlights": [
+            "op",
+            "vh"
+          ]
+        },
+        {
+          "title": "Viimeistely",
+          "text": "Takatolpalla on tilaa ja aikaa. Pusku tai laukaus maaliin!",
+          "ball": "vh",
+          "arrows": [
+            {
+              "kind": "shot",
+              "from": "vh",
+              "to": [
+                31,
+                1
+              ]
+            }
+          ],
+          "highlights": [
+            "vh"
+          ]
+        }
+      ],
+      "question": "Miksi jokainen juoksi eri paikkaan?",
+      "tags": [
+        "U14–U17",
+        "viimeistely laidalta",
+        "att.box-runs",
+        "att.cross"
+      ],
+      "version": 1
+    },
+    {
+      "id": "avaus-maalivahdilta",
+      "title": "Avaus maalivahdilta",
+      "phase": "Hyökkääminen",
+      "format": "11v11",
+      "players": [
+        {
+          "id": "mv",
+          "side": "us",
+          "role": "gk",
+          "start": [
+            34,
+            95
+          ]
+        },
+        {
+          "id": "vp",
+          "side": "us",
+          "start": [
+            10,
+            70
+          ]
+        },
+        {
+          "id": "vt",
+          "side": "us",
+          "start": [
+            27,
+            84
+          ]
+        },
+        {
+          "id": "ot",
+          "side": "us",
+          "start": [
+            41,
+            84
+          ]
+        },
+        {
+          "id": "op",
+          "side": "us",
+          "start": [
+            58,
+            70
+          ]
+        },
+        {
+          "id": "kk",
+          "side": "us",
+          "start": [
+            34,
+            70
+          ]
+        },
+        {
+          "id": "vk",
+          "side": "us",
+          "start": [
+            22,
+            56
+          ]
+        },
+        {
+          "id": "ok",
+          "side": "us",
+          "start": [
+            46,
+            56
+          ]
+        },
+        {
+          "id": "vh",
+          "side": "us",
+          "start": [
+            8,
+            36
+          ]
+        },
+        {
+          "id": "kh",
+          "side": "us",
+          "start": [
+            34,
+            32
+          ]
+        },
+        {
+          "id": "oh",
+          "side": "us",
+          "start": [
+            60,
+            36
+          ]
+        },
+        {
+          "id": "a1",
+          "side": "opp",
+          "role": "gk",
+          "start": [
+            34,
+            4
+          ]
+        },
+        {
+          "id": "a2",
+          "side": "opp",
+          "start": [
+            12,
+            24
+          ]
+        },
+        {
+          "id": "a3",
+          "side": "opp",
+          "start": [
+            27,
+            20
+          ]
+        },
+        {
+          "id": "a4",
+          "side": "opp",
+          "start": [
+            41,
+            20
+          ]
+        },
+        {
+          "id": "a5",
+          "side": "opp",
+          "start": [
+            56,
+            24
+          ]
+        },
+        {
+          "id": "a6",
+          "side": "opp",
+          "start": [
+            12,
+            46
+          ]
+        },
+        {
+          "id": "a7",
+          "side": "opp",
+          "start": [
+            27,
+            50
+          ]
+        },
+        {
+          "id": "a8",
+          "side": "opp",
+          "start": [
+            41,
+            50
+          ]
+        },
+        {
+          "id": "a9",
+          "side": "opp",
+          "start": [
+            56,
+            46
+          ]
+        },
+        {
+          "id": "a10",
+          "side": "opp",
+          "start": [
+            29,
+            76
+          ]
+        },
+        {
+          "id": "a11",
+          "side": "opp",
+          "start": [
+            39,
+            76
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Topparit leveälle",
+          "text": "Maalivahdilla on pallo. Topparit levittäytyvät ja laitapuolustajat nousevat ylös.",
+          "ball": "mv",
+          "arrows": [
+            {
+              "kind": "run",
+              "from": "vt",
+              "to": [
+                15,
+                86
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "ot",
+              "to": [
+                53,
+                86
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "vp",
+              "to": [
+                8,
+                58
+              ]
+            },
+            {
+              "kind": "run",
+              "from": "op",
+              "to": [
+                60,
+                58
+              ]
+            }
+          ],
+          "highlights": [
+            "vt",
+            "ot"
+          ]
+        },
+        {
+          "title": "Kolme kahta vastaan",
+          "text": "Kaksi hyökkääjää ei ehdi kolmen luo. Maalivahti syöttää vapaalle pelaajalle.",
+          "positions": {
+            "vt": [
+              15,
+              86
+            ],
+            "ot": [
+              53,
+              86
+            ],
+            "vp": [
+              8,
+              58
+            ],
+            "op": [
+              60,
+              58
+            ],
+            "a10": [
+              24,
+              82
+            ],
+            "a11": [
+              40,
+              80
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "mv",
+              "to": "ot"
+            }
+          ],
+          "zones": [
+            {
+              "kind": "poly",
+              "ids": [
+                "mv",
+                "vt",
+                "ot"
+              ]
+            }
+          ],
+          "highlights": [
+            "ot"
+          ]
+        },
+        {
+          "title": "Kuljeta, kunnes joku tulee",
+          "text": "Edessä on tilaa, joten toppari kuljettaa. Kun joku tulee vastaan, syötä vapaalle pelaajalle.",
+          "positions": {
+            "a11": [
+              46,
+              82
+            ]
+          },
+          "ball": "ot",
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": "ot",
+              "to": [
+                54,
+                74
+              ]
+            }
+          ],
+          "highlights": [
+            "ot"
+          ]
+        },
+        {
+          "title": "Laitapuolustaja on vapaa",
+          "text": "Laitapuolustajan vartija tuli topparia kohti. Pallo laitaan vapaalle pelaajalle.",
+          "positions": {
+            "ot": [
+              54,
+              74
+            ],
+            "a9": [
+              52,
+              68
+            ],
+            "a11": [
+              48,
+              78
+            ]
+          },
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": "ot",
+              "to": "op"
+            }
+          ],
+          "highlights": [
+            "op"
+          ]
+        },
+        {
+          "title": "Avaus onnistui",
+          "text": "Pallo on keskikentällä ja meillä. Kaksi vastustajaa jäi pallon taakse.",
+          "ball": "op",
+          "highlights": [
+            "op"
+          ]
+        }
+      ],
+      "question": "Miksi topparien kannattaa levittäytyä, kun maalivahdilla on pallo?",
+      "tags": [
+        "U14–U17",
+        "pelin avaaminen",
+        "att.buildup-gk",
+        "att.split-cbs"
+      ],
+      "version": 1
+    }
+  ]
+}

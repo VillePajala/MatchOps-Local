@@ -4,7 +4,7 @@ import {
   buildPlaybooks,
   refreshPlaybooks,
   __resetPlaybooksForTests,
-  BUILT_IN_PLAYBOOK_ID,
+  BUILT_IN_PLAYBOOK_IDS,
   type PlaybookRows,
 } from '../usePlaybooks';
 import type { Concept } from '../types';
@@ -148,7 +148,7 @@ describe('usePlaybooks', () => {
   it('local mode: only the built-in examples, nothing fetched', async () => {
     mockAuth = { user: null, mode: 'local' };
     const { result } = renderHook(() => usePlaybooks());
-    expect(result.current.playbooks.map((p) => p.id)).toEqual([BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual([...BUILT_IN_PLAYBOOK_IDS]);
     expect(result.current.status).toBe('ready');
     await act(async () => {});
     expect(mockSelect.playbooks).not.toHaveBeenCalled();
@@ -158,9 +158,9 @@ describe('usePlaybooks', () => {
     serve(rows());
     const { result } = renderHook(() => usePlaybooks());
     expect(result.current.status).toBe('loading');
-    expect(result.current.playbooks.map((p) => p.id)).toEqual([BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual([...BUILT_IN_PLAYBOOK_IDS]);
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', ...BUILT_IN_PLAYBOOK_IDS]);
     expect(mockSelect.playbook_concepts).toHaveBeenCalledWith('playbook_id, id, sort, data');
     await waitFor(() => expect(mockSetItem).toHaveBeenCalledWith(CACHE_KEY, expect.any(String)));
     expect(JSON.parse(mockDb.get(USER)?.get(CACHE_KEY) as string)).toEqual(rows());
@@ -173,7 +173,7 @@ describe('usePlaybooks', () => {
     mockSelect.playbook_concepts.mockRejectedValue(new Error('Failed to fetch'));
     const { result } = renderHook(() => usePlaybooks());
     await waitFor(() => expect(result.current.status).toBe('offline'));
-    await waitFor(() => expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', BUILT_IN_PLAYBOOK_ID]));
+    await waitFor(() => expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', ...BUILT_IN_PLAYBOOK_IDS]));
     expect(mockSetItem).not.toHaveBeenCalled();
   });
 
@@ -183,7 +183,7 @@ describe('usePlaybooks', () => {
     mockSelect.playbook_concepts.mockRejectedValue(new Error('Failed to fetch'));
     const { result } = renderHook(() => usePlaybooks());
     await waitFor(() => expect(result.current.status).toBe('offline'));
-    expect(result.current.playbooks.map((p) => p.id)).toEqual([BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual([...BUILT_IN_PLAYBOOK_IDS]);
   });
 
   it('access removed on the server: the answer replaces the cache', async () => {
@@ -191,7 +191,7 @@ describe('usePlaybooks', () => {
     serve({ playbooks: [], concepts: [] });
     const { result } = renderHook(() => usePlaybooks());
     await waitFor(() => expect(mockSetItem).toHaveBeenCalled());
-    expect(result.current.playbooks.map((p) => p.id)).toEqual([BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual([...BUILT_IN_PLAYBOOK_IDS]);
     expect(JSON.parse(mockDb.get(USER)?.get(CACHE_KEY) as string)).toEqual({ playbooks: [], concepts: [] });
   });
 
@@ -202,7 +202,7 @@ describe('usePlaybooks', () => {
     const { result } = renderHook(() => usePlaybooks());
     await waitFor(() => expect(result.current.status).toBe('offline'));
     expect(mockSelect.playbooks).not.toHaveBeenCalled();
-    expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', ...BUILT_IN_PLAYBOOK_IDS]);
   });
 
   it('refetches when the app resumes; concurrent refreshes share one request', async () => {
@@ -250,7 +250,7 @@ describe('usePlaybooks: unlocking with a club code', () => {
     serve({ playbooks: [], concepts: [] });
     const { result } = renderHook(() => usePlaybooks());
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.playbooks.map((p) => p.id)).toEqual([BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual([...BUILT_IN_PLAYBOOK_IDS]);
 
     serve(rows());
     mockRpc.mockResolvedValue({ data: { ok: true, playbook_id: 'club', playbook_name: 'Club book' }, error: null });
@@ -260,7 +260,7 @@ describe('usePlaybooks: unlocking with a club code', () => {
     });
     expect(mockRpc).toHaveBeenCalledWith('redeem_playbook_code', { p_code: 'CLUB1234' });
     expect(answer).toEqual({ ok: true, playbookId: 'club', playbookName: 'Club book', already: false });
-    expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', BUILT_IN_PLAYBOOK_ID]);
+    expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', ...BUILT_IN_PLAYBOOK_IDS]);
   });
 
   it('a code that does not work fetches nothing', async () => {
