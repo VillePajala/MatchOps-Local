@@ -27,7 +27,7 @@
  * Every change is one undo step (a drag is one step, not one per frame).
  */
 
-import { easeStandard } from '@/playbook/motion';
+import { bendControl, easeStandard, quadPoint } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import type { GameType } from '@/types/game';
 import {
@@ -2632,12 +2632,136 @@ export interface FrameTween {
   arrowOpacity: number;
 }
 
+// ---------------------------------------------------------------------------
+// Moving along the drawn arrows (owner 2026-12-22, "not as the crow flies"):
+// a frame's arrows announce the move into the next frame, so a player whose
+// run or dribble arrow starts where they stand and ends where they stand in
+// the next frame follows that arrow's curve (its bend or its route), and the
+// ball follows its pass (or the dribble it is carried on). Anything without
+// such an arrow still moves in a straight line.
+// ---------------------------------------------------------------------------
+
+/**
+ * How near an arrow end must be to a player's spot (in the player's disc radii, even units) for the
+ * arrow to be that player's move. The editor snaps an arrow's start onto the player's middle; its end
+ * is usually open grass the coach then moves the player onto in the next frame, by eye, so the disc
+ * covering the arrow's end (one radius) is the rule. A ball sits at the feet, beside the disc, so it
+ * uses the "at the feet" reach (ATTACH_REACH) instead.
+ */
+export const FOLLOW_PLAYER_REACH = 1;
+
+/** A sampled arrow path in even units (y scaled as on screen), so equal steps along it look equal. */
+interface FollowPath {
+  poly: DiagramPoint[];
+  total: number;
+  /** The item's own offset from the arrow's start / end (diagram units): blended along the way, so it lands exactly. */
+  offFrom: DiagramPoint;
+  offTo: DiagramPoint;
+  /** Going back a frame: the path is run from its end. */
+  reverse: boolean;
+}
+
+/** The arrow's centre line as drawn, in even units: straight, its one bend (quadratic) or its route (smooth curve). */
+export function arrowPathEven(a: Pick<DrillDiagramArrow, 'from' | 'to' | 'bend' | 'via'>, k: number): DiagramPoint[] {
+  if (hasVia(a)) return smoothPolyline(routePoints(a).map((p) => toEven(p, k)), 1.5);
+  const p0 = toEven(a.from, k);
+  const p1 = toEven(a.to, k);
+  const bend = a.bend ?? 0;
+  if (bend === 0) return [p0, p1];
+  // The board's curve (DrillDiagramBoard / arrowGeometry): bendControl in pixels, which are even units scaled.
+  const c = bendControl(p0, p1, bend);
+  return Array.from({ length: 49 }, (_, i) => quadPoint(p0, c, p1, i / 48) as DiagramPoint);
+}
+
+const evenDist = (a: DiagramPoint, b: DiagramPoint, k: number): number => Math.hypot(a[0] - b[0], (a[1] - b[1]) * k);
+
+/**
+ * The arrow (of `kinds`) that carries an item from `start` to `end`: both its ends within `reach`
+ * (even units) of those spots; of several, the one whose ends are nearest. Null when none does.
+ */
+function matchArrow(arrows: readonly DrillDiagramArrow[], kinds: readonly ArrowTool[], start: DiagramPoint, end: DiagramPoint, reach: number, k: number): DrillDiagramArrow | null {
+  let best: DrillDiagramArrow | null = null;
+  let bestD = Infinity;
+  for (const a of arrows) {
+    if (!kinds.includes(a.kind)) continue;
+    const ds = evenDist(a.from, start, k);
+    const de = evenDist(a.to, end, k);
+    if (ds > reach || de > reach) continue;
+    if (ds + de < bestD) {
+      best = a;
+      bestD = ds + de;
+    }
+  }
+  return best;
+}
+
+function followPath(a: DrillDiagramArrow, start: DiagramPoint, end: DiagramPoint, k: number, reverse: boolean): FollowPath {
+  const poly = arrowPathEven(a, k);
+  return { poly, total: polylineLength(poly), offFrom: [start[0] - a.from[0], start[1] - a.from[1]], offTo: [end[0] - a.to[0], end[1] - a.to[1]], reverse };
+}
+
+/** The point at eased share `e` (0..1) of the way along the path (by length, so the speed is even), in diagram units. */
+export function pointOnFollowPath(f: FollowPath, e: number, k: number): DiagramPoint {
+  const s = f.reverse ? 1 - e : e;
+  const [x, y] = pointAlong(f.poly, s * f.total).p;
+  return [x + lerp(f.offFrom[0], f.offTo[0], s), y / k + lerp(f.offFrom[1], f.offTo[1], s)];
+}
+
+interface FollowPlan {
+  players: Map<string, FollowPath>;
+  /** By the object's index (things are tweened by index). */
+  objects: Map<number, FollowPath>;
+}
+
+/** Plans per drill and frame pair: tweenFrames runs every animation frame, the paths only once. */
+const followPlans = new WeakMap<DrillDiagram, Map<string, FollowPlan>>();
+
+/**
+ * Who follows which arrow between two NEIGHBOURING frames (another jump moves straight). The arrows
+ * are the earlier frame's (shown while the move starts); going back retraces the same curve.
+ */
+function followPlan(d: DrillDiagram, a: DrillDiagram, b: DrillDiagram, from: number, to: number): FollowPlan {
+  const key = `${from}>${to}`;
+  const cached = followPlans.get(d)?.get(key);
+  if (cached) return cached;
+  const plan: FollowPlan = { players: new Map(), objects: new Map() };
+  if (Math.abs(from - to) === 1) {
+    const reverse = from > to;
+    const [early, late] = reverse ? [b, a] : [a, b];
+    const k = evenK(d);
+    const disc = PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d);
+    const lateById = new Map(late.players.map((p) => [p.id, p]));
+    for (const p of early.players) {
+      const q = lateById.get(p.id);
+      if (!q || (q.x === p.x && q.y === p.y)) continue;
+      const start: DiagramPoint = [p.x, p.y];
+      const end: DiagramPoint = [q.x, q.y];
+      const arrow = matchArrow(early.arrows, ['run', 'drib'], start, end, disc * ownScale(p) * FOLLOW_PLAYER_REACH, k);
+      if (arrow) plan.players.set(p.id, followPath(arrow, start, end, k, reverse));
+    }
+    early.objects.forEach((o, i) => {
+      const q = late.objects[i];
+      if (o.type !== 'ball' || !q || (q.x === o.x && q.y === o.y)) return;
+      const start: DiagramPoint = [o.x, o.y];
+      const end: DiagramPoint = [q.x, q.y];
+      const arrow = matchArrow(early.arrows, ['pass', 'drib'], start, end, disc * ATTACH_REACH, k);
+      if (arrow) plan.objects.set(i, followPath(arrow, start, end, k, reverse));
+    });
+  }
+  const byPair = followPlans.get(d) ?? new Map<string, FollowPlan>();
+  byPair.set(key, plan);
+  followPlans.set(d, byPair);
+  return plan;
+}
+
 /**
  * The picture `t` (0..1) of the way from frame `from` to frame `to`: every
- * player and thing (the ball included) moves along a straight line, eased
- * (the Pelikirja's standard curve); a thing turns the short way. The arrows
- * of `from` fade out over the first half, those of `to` fade in over the
- * second. Pure: the player calls it once per animation frame.
+ * player and thing (the ball included) moves eased (the Pelikirja's standard
+ * curve) - along its run, dribble or pass arrow when the earlier frame has one
+ * from its spot to its next spot (followPlan), else in a straight line; a thing
+ * turns the short way. The arrows of `from` fade out over the first half, those
+ * of `to` fade in over the second. Pure: the player calls it once per animation
+ * frame (the arrow paths are worked out once per drill and frame pair).
  */
 export function tweenFrames(d: DrillDiagram, from: number, to: number, t: number): FrameTween {
   const a = diagramAtFrame(d, from);
@@ -2647,18 +2771,28 @@ export function tweenFrames(d: DrillDiagram, from: number, to: number, t: number
   if (k >= 1) return { diagram: b, arrowOpacity: 1 };
   const e = easeStandard(k);
   const r1 = (n: number) => Math.round(n * 100) / 100;
+  const plan = followPlan(d, a, b, clampFrame(d, from), clampFrame(d, to));
+  const ek = evenK(d);
   const diagram: DrillDiagram = {
     ...b,
     players: b.players.map((p, i) => {
       const s = a.players[i];
-      return s && s.id === p.id ? { ...p, x: r1(lerp(s.x, p.x, e)), y: r1(lerp(s.y, p.y, e)) } : p;
+      if (!s || s.id !== p.id) return p;
+      const path = plan.players.get(p.id);
+      if (path) {
+        const [x, y] = pointOnFollowPath(path, e, ek);
+        return { ...p, x: r1(x), y: r1(y) };
+      }
+      return { ...p, x: r1(lerp(s.x, p.x, e)), y: r1(lerp(s.y, p.y, e)) };
     }),
     objects: b.objects.map((o, i) => {
       const s = a.objects[i];
       if (!s) return o;
       const rot = lerpDeg(s.rot ?? 0, o.rot ?? 0, e);
       const { rot: _r, ...rest } = o;
-      return { ...rest, x: r1(lerp(s.x, o.x, e)), y: r1(lerp(s.y, o.y, e)), ...(rot ? { rot } : {}) };
+      const path = plan.objects.get(i);
+      const [x, y] = path ? pointOnFollowPath(path, e, ek) : [lerp(s.x, o.x, e), lerp(s.y, o.y, e)];
+      return { ...rest, x: r1(x), y: r1(y), ...(rot ? { rot } : {}) };
     }),
     arrows: k < 0.5 ? a.arrows : b.arrows,
   };

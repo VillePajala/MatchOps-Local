@@ -1,3 +1,4 @@
+import { easeStandard } from '@/playbook/motion';
 import { boardToBox, boxToBoard, fitBoard, turnedNudge } from '../DiagramFullscreen';
 import {
   DIAGRAM_UNDO_MAX,
@@ -54,6 +55,8 @@ import {
   newGoalSize,
   removeFrame,
   tweenFrames,
+  FOLLOW_PLAYER_REACH,
+  DISC_SHARE,
   withObjectIds,
   bendToVia,
   insertVia,
@@ -1396,6 +1399,139 @@ describe('phases: frames of a drill (#33)', () => {
       const d = phased();
       expect(tweenFrames(d, 1, 0, 1).diagram).toEqual(diagramAtFrame(d, 0));
       expect(PHASE_TWEEN_MS).toBe(1200);
+    });
+
+    describe('following the drawn arrows (not as the crow flies)', () => {
+      type Arrow = DrillDiagram['arrows'][number];
+      /** p1 from 10,10 to `end`; the ball (o1) from `ball[0]` to `ball[1]`; `arrows` drawn in frame 1. */
+      const run = (arrows: Arrow[], end: [number, number] = [10, 50], ball: [[number, number], [number, number]] = [[60, 90], [60, 90]]): DrillDiagram => ({
+        v: 2,
+        area: 'grid',
+        players: [{ id: 'p1', x: 10, y: 10, side: 'A' }],
+        objects: [{ id: 'o1', type: 'ball', x: ball[0][0], y: ball[0][1] }],
+        arrows,
+        zones: [],
+        texts: [],
+        phases: [{ at: { p1: { x: end[0], y: end[1] }, o1: { x: ball[1][0], y: ball[1][1] } }, arrows: [] }],
+      });
+      const at = (d: DrillDiagram, t: number, back = false) => {
+        const m = tweenFrames(d, back ? 1 : 0, back ? 0 : 1, t).diagram;
+        return { p: [m.players[0].x, m.players[0].y] as const, ball: [m.objects[0].x, m.objects[0].y] as const };
+      };
+      /** The grid's disc radius at the normal size (diagram units across). */
+      const DISC = 68 * DISC_SHARE.grid;
+      /** The time at which the (asymmetric) standard easing has gone the share `e` of the way. */
+      const timeFor = (e: number) => {
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 40; i++) {
+          const m = (lo + hi) / 2;
+          if (easeStandard(m) < e) lo = m;
+          else hi = m;
+        }
+        return (lo + hi) / 2;
+      };
+      const HALF = timeFor(0.5);
+
+      it('a bent run: the player is on the curve halfway, not on the straight line', () => {
+        const arrow: Arrow = { kind: 'run', from: [10, 10], to: [10, 50], bend: 0.5 };
+        const d = run([arrow]);
+        const { p } = at(d, HALF);
+        // Half the eased way is half the length (arc-length): the curve's middle.
+        const mid = arrowMiddle(arrow, d);
+        expect(p[0]).toBeCloseTo(mid[0], 0);
+        expect(p[1]).toBeCloseTo(mid[1], 0);
+        expect(Math.abs(p[0] - 10)).toBeGreaterThan(5);
+        // It starts and ends exactly on its spots.
+        expect(at(d, 0.001).p[0]).toBeCloseTo(10, 0);
+        expect(at(d, 0.999).p[1]).toBeCloseTo(50, 0);
+      });
+
+      it('stays on the drawn curve all the way', () => {
+        const arrow: Arrow = { kind: 'run', from: [10, 10], to: [10, 50], bend: 0.5 };
+        const d = run([arrow]);
+        const k = evenK(d);
+        const c = [10 - 0.5 * 40 * k, 30 * k]; // bendControl in even units
+        const onCurve = ([x, y]: readonly [number, number]) => {
+          // Solve the quadratic's t from y (y is linear in t here, the chord being vertical).
+          const tt = (y * k - 10 * k) / (40 * k);
+          const u = 1 - tt;
+          return Math.abs(u * u * 10 + 2 * u * tt * c[0] + tt * tt * 10 - x);
+        };
+        for (const t of [0.15, 0.3, 0.7, 0.85]) expect(onCurve(at(d, t).p)).toBeLessThan(0.15);
+      });
+
+      it('a route through waypoints: halfway is the (symmetric) waypoint', () => {
+        const d = run([{ kind: 'run', from: [10, 10], via: [[30, 30]], to: [10, 50] }]);
+        const { p } = at(d, HALF);
+        expect(p[0]).toBeCloseTo(30, 0);
+        expect(p[1]).toBeCloseTo(30, 0);
+      });
+
+      it('no arrow to where the player ends up: the straight line, as before', () => {
+        // The run ends elsewhere (40,50): the player never follows an arrow that ends somewhere else.
+        const d = run([{ kind: 'run', from: [10, 10], to: [40, 50], bend: 0.5 }]);
+        expect(at(d, HALF).p[0]).toBe(10);
+        // A pass does not carry a player either.
+        expect(at(run([{ kind: 'pass', from: [10, 10], to: [10, 50], bend: 0.5 }]), HALF).p[0]).toBe(10);
+      });
+
+      it('a pass: the ball follows the bent pass from the feet to its end', () => {
+        const pass: Arrow = { kind: 'pass', from: [10, 10], to: [10, 50], bend: 0.4 };
+        // The ball at the feet (beside the disc), passed onto the arrow's end; p1 stays put.
+        const d = run([pass], [10, 10], [[12.5, 10], [10, 50]]);
+        const { ball, p } = at(d, HALF);
+        const mid = arrowMiddle(pass, d);
+        // Halfway along the curve, half of its start offset (2.5 across) still applied.
+        expect(ball[0]).toBeCloseTo(mid[0] + 1.25, 0);
+        expect(ball[1]).toBeCloseTo(mid[1], 0);
+        expect(p).toEqual([10, 10]);
+        expect(at(d, 0.999).ball[0]).toBeCloseTo(10, 0);
+      });
+
+      it('a dribble: the player and the ball at the feet bow the same way together', () => {
+        const drib: Arrow = { kind: 'drib', from: [10, 10], to: [10, 50], bend: -0.5 };
+        const d = run([drib], [10, 50], [[11, 11], [11, 51]]);
+        const { p, ball } = at(d, HALF);
+        const mid = arrowMiddle(drib, d);
+        expect(p[0]).toBeCloseTo(mid[0], 0);
+        expect(p[0]).toBeGreaterThan(15);
+        expect(ball[0]).toBeCloseTo(p[0] + 1, 1);
+        expect(ball[1]).toBeCloseTo(p[1] + 1, 1);
+      });
+
+      it('tolerance: an end within one disc radius of the spot counts, beyond it does not', () => {
+        const arrow: Arrow = { kind: 'run', from: [10, 10], to: [10, 50], bend: 0.5 };
+        expect(FOLLOW_PLAYER_REACH).toBe(1);
+        // The player dropped just inside the disc's reach of the arrow's end: it follows the curve.
+        expect(Math.abs(at(run([arrow], [10 + DISC - 0.1, 50]), HALF).p[0] - 10)).toBeGreaterThan(5);
+        // Just outside: straight.
+        const out = at(run([arrow], [10 + DISC + 0.1, 50]), HALF).p[0];
+        expect(out).toBeGreaterThan(10);
+        expect(out).toBeLessThan(10 + DISC + 0.1);
+        // The start too: an arrow drawn from elsewhere is not this player's.
+        expect(at(run([{ ...arrow, from: [10 + DISC + 0.1, 10] }]), HALF).p[0]).toBe(10);
+      });
+
+      it('several candidates: the arrow with the nearest ends wins', () => {
+        const a1: Arrow = { kind: 'run', from: [10, 10], to: [10, 50], bend: 0.5 };
+        const a2: Arrow = { kind: 'run', from: [10, 10], to: [11, 50], bend: -0.5 };
+        // Both within reach; p1 ends on a2's end, so it bows a2's way (right), not a1's (left).
+        expect(at(run([a1, a2], [11, 50]), HALF).p[0]).toBeGreaterThan(15);
+        expect(at(run([a2, a1], [10, 50]), HALF).p[0]).toBeLessThan(5);
+      });
+
+      it('a step back retraces the same curve; a jump over frames moves straight', () => {
+        const arrow: Arrow = { kind: 'run', from: [10, 10], to: [10, 50], bend: 0.5 };
+        const d = run([arrow]);
+        const fwd = at(d, 0.3).p;
+        // Back from frame 2: at the moment the eased share is 1 - ease(0.3), it stands where it stood at 0.3.
+        const back = at(d, timeFor(1 - easeStandard(0.3)), true).p;
+        expect(back[0]).toBeCloseTo(fwd[0], 1);
+        expect(back[1]).toBeCloseTo(fwd[1], 1);
+        const three: DrillDiagram = { ...d, phases: [...d.phases!, { at: { p1: { x: 10, y: 90 } }, arrows: [] }] };
+        expect(tweenFrames(three, 0, 2, 0.5).diagram.players[0].x).toBe(10);
+      });
     });
   });
 
