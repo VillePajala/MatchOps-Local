@@ -2,7 +2,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal, HiOutlineKey } from 'react-icons/hi2';
 import type { TFunction } from 'i18next';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -66,9 +66,10 @@ import { resolveGameThemes } from './resolveGameThemes';
  * No team, or one with no known age group: "Kaikki". Either way the view opens
  * on MatchOps (club collections load later and must not swap the view).
  *
- * "Saitko seuralta koodin? Syötä koodi" (browsing, cloud accounts) is a quiet
- * line under the list; it opens a small sheet, and a code that works unlocks
- * the club's playbook and the view switches to it.
+ * "Seuran koodi" (browsing, cloud accounts) is a small outlined pill at the
+ * right of the title (owner 2026-12-23: nobody found it under the list); it
+ * opens a small sheet, and a code that works unlocks the club's playbook and
+ * the view switches to it.
  *
  * Lazily loaded from the home screen and only for accounts with the
  * playbook flag (lazyModal with warm: false): nobody else downloads it.
@@ -473,26 +474,40 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-4 px-4 sm:px-7">
           {/* Header: playbook name + title. Back = the phone's back button, as everywhere in the app;
               the X shows where there is none (useModalCloseVisible). */}
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-playbook-name">
-                {source ? sourceName(source) : ''}
-              </p>
-              <h2 id="playbook-library-title" className="font-display text-[clamp(32px,6vw,40px)] font-extrabold leading-none">
+          <div>
+            <p className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-playbook-name">
+              {source ? sourceName(source) : ''}
+            </p>
+            {/* The title's line: the title, then (right) the club code pill and the X, centred on the title. */}
+            <div className="flex items-center gap-3">
+              <h2 id="playbook-library-title" className="min-w-0 flex-1 font-display text-[clamp(32px,6vw,40px)] font-extrabold leading-none">
                 {selecting ? t('playbook.themes.pickTitle', 'Choose themes') : t('playbook.library.title', 'Playbook')}
               </h2>
+              {/* Unlock a club's playbook with the code the club gave: a small pill beside the title. */}
+              {redeemCode && !selecting && (
+                <button
+                  type="button"
+                  onClick={() => setCodeOpen(true)}
+                  aria-label={t('playbook.code.title', 'Enter a club code')}
+                  className="flex h-11 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 px-3.5 text-[14px] font-semibold text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  data-testid="playbook-code-open"
+                >
+                  <HiOutlineKey className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+                  {t('playbook.code.label', 'Club code')}
+                </button>
+              )}
+              {(selecting || showClose) && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={selecting ? t('common.cancel', 'Cancel') : t('common.close', 'Close')}
+                  data-testid={selecting ? 'playbook-pick-cancel' : 'playbook-library-close'}
+                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                >
+                  <HiXMark className="h-5 w-5" aria-hidden="true" />
+                </button>
+              )}
             </div>
-            {(selecting || showClose) && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={selecting ? t('common.cancel', 'Cancel') : t('common.close', 'Close')}
-                data-testid={selecting ? 'playbook-pick-cancel' : 'playbook-library-close'}
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              >
-                <HiXMark className="h-5 w-5" aria-hidden="true" />
-              </button>
-            )}
           </div>
           {/* The drill library's row: the magnifier (a tap opens the search, which then takes the row
               but "Suodata"), the phases as chips, and "Suodata" (the format). */}
@@ -673,20 +688,6 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             })
           ) : (
             <Grid entries={shown} onOpen={selecting ? togglePick : setOpen} pickOf={selecting ? pickOf : undefined} />
-          )}
-          {/* Unlock a club's playbook with the code the club gave: used once, so quietly under the list. */}
-          {redeemCode && !selecting && (
-            <p className="flex flex-wrap items-center justify-center gap-x-1 pt-2 text-center text-[14px] text-ink-3" data-testid="playbook-code-line">
-              {t('playbook.code.prompt', 'Got a code from your club?')}
-              <button
-                type="button"
-                onClick={() => setCodeOpen(true)}
-                className="h-11 rounded-full px-2 text-[14px] font-semibold text-ink-2 underline underline-offset-4 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                data-testid="playbook-code-open"
-              >
-                {t('playbook.code.openShort', 'Enter the code')}
-              </button>
-            </p>
           )}
           {/* Room for the Done bar. */}
           {selecting && <div aria-hidden="true" className="h-20" />}

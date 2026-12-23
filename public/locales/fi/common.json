@@ -4518,9 +4518,7 @@
         "rateLimited": "Liian monta yritystä. Yritä uudelleen tunnin päästä.",
         "offline": "Tarvitaan verkkoyhteys.",
         "failed": "Jokin meni vikaan. Yritä uudelleen."
-      },
-      "prompt": "Saitko seuralta koodin?",
-      "openShort": "Syötä koodi"
+      }
     },
     "playersView": "Pelaajille",
     "coachView": "Valmentajalle",

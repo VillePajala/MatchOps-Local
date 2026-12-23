@@ -4518,9 +4518,7 @@
         "rateLimited": "Too many attempts. Try again in an hour.",
         "offline": "A network connection is needed.",
         "failed": "Something went wrong. Try again."
-      },
-      "prompt": "Got a code from your club?",
-      "openShort": "Enter the code"
+      }
     },
     "playersView": "For the players",
     "coachView": "Coach view",

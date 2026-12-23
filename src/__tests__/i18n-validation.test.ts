@@ -988,8 +988,8 @@ describe('Translation File Validation', () => {
       // -playbook.focusMode, exitFocusMode (the icon became "Pelaajille"). 5553.
       // Pelikirja header fix round 1 (owner 2026-12-23): +library.builtInAll, matchopsFormat, futsal,
       // teamFormat, showN, filter, filterFormat, code.prompt, openShort; -library.builtInShort.* (4),
-      // code.open; then +themes.chosenCountHidden, -library.showAll. 5557.
-      expect(enKeys.length).toBe(5557);
+      // code.open; then +themes.chosenCountHidden, -library.showAll. 5557. Then -code.prompt, -code.openShort (the header pill reuses code.label + code.title). 5555.
+      expect(enKeys.length).toBe(5555);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1304,7 +1304,7 @@ describe('Translation File Validation', () => {
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529.
       // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553.
-      expect(fiKeys.length).toBe(5557);
+      expect(fiKeys.length).toBe(5555);
     });
   });
 });
