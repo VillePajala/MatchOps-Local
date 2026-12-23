@@ -1,5 +1,5 @@
 import type { BoardTeaching, TeachArrow, TeachZone } from '@/training/DrillDiagramBoard';
-import { DRILL_DIAGRAM_VERSION, type DrillDiagram, type DrillDiagramPlayer, type GridSize } from '@/training/types';
+import { DRILL_DIAGRAM_VERSION, courtSizeOf, type DrillDiagram, type DrillDiagramPlayer, type GridSize } from '@/training/types';
 import { resolveStep, type ResolvedStep } from './resolveStep';
 import { pointOnPath, type StepMotion } from './motion';
 import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Concept, type ConceptStep, type Point } from './types';
@@ -25,13 +25,15 @@ import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Conc
 export const PITCH_ASPECT = PITCH_WIDTH / PITCH_LENGTH;
 
 /**
- * The court a futsal concept is drawn on (`sport: 'futsal'`): 20 m wide x 40 m long, the size the
- * futsal collection was authored for (one grid unit 0.29 m across, 0.4 m along). The drill board paints
- * it as a Treenit futsal drawing of the same size does (trainingFieldConfig -> futsalCourtConfig: the
- * blue floor, the 6 m arcs, the 6 m and 10 m marks, the substitution zones, the 3 m goals). The
- * concept's 68 x 100 grid spans the court, so the board is taller than a football one.
+ * The court a futsal concept is drawn on (`sport: 'futsal'`): the court a new Treenit futsal drawing
+ * gets by default (courtSizeOf with no size = FUTSAL_COURT_DEFAULT, 25 m wide x 38 m long; owner
+ * 2026-12-23: Pelikirja and the drill editor show the same court). Not a second constant: change the
+ * editor's default and the concepts follow. The drill board paints it as a Treenit futsal drawing of
+ * the same size does (trainingFieldConfig -> futsalCourtConfig: the blue floor, the 6 m arcs, the 6 m
+ * and 10 m marks, the substitution zones, the 3 m goals). The concept's 68 x 100 grid spans the court
+ * (one grid unit about 0.37 m across, 0.38 m along), so the board is a little taller than a football one.
  */
-export const FUTSAL_CONCEPT_COURT: GridSize = { w: 20, h: 40 };
+export const FUTSAL_CONCEPT_COURT: GridSize = courtSizeOf(undefined);
 
 /** Width : length of a concept's board: the futsal court or the football pitch. */
 export function conceptAspect(concept: Pick<Concept, 'sport'>): number {
