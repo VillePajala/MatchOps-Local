@@ -1208,6 +1208,26 @@ describe('reverseMigrationService', () => {
       expect(mockLocalDataStore.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ language: 'en', currentGameId: 'game-on-this-device' }));
     });
 
+    /**
+     * Final review S4 (verifier): the pull keeps the practice results of both devices, whichever
+     * settings copy is newer.
+     * @critical
+     */
+    it('settings: practice runs from both devices survive the pull, either way round', async () => {
+      const T = 1_765_000_000_000;
+      const here = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const there = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0, 1] };
+      mockLocalDataStore.getSettings.mockResolvedValue({ language: 'fi', currentGameId: null, updatedAt: '2026-06-01T00:00:00Z', training: { runs: { s_here: here } } } as never);
+      // Newer cloud copy: adopted, with this device's run kept.
+      (mockSupabaseDataStore.getSettings as jest.Mock).mockResolvedValue({ language: 'en', currentGameId: null, updatedAt: '2026-07-01T00:00:00Z', training: { runs: { s_there: there } } });
+      await hydrateLocalFromCloudWithRetry('test-user-id');
+      expect(mockLocalDataStore.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'en', training: { runs: { s_there: there, s_here: here } } }));
+      // Older cloud copy: this device's settings stay, the other device's run comes in.
+      (mockSupabaseDataStore.getSettings as jest.Mock).mockResolvedValue({ language: 'en', currentGameId: null, updatedAt: '2026-05-01T00:00:00Z', training: { runs: { s_there: there } } });
+      await hydrateLocalFromCloudWithRetry('test-user-id');
+      expect(mockLocalDataStore.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'fi', training: { runs: { s_here: here, s_there: there } } }));
+    });
+
     it('a cloud settings copy without a date does not replace a dated device copy', async () => {
       mockLocalDataStore.getSettings.mockResolvedValue({ language: 'fi', currentGameId: null, updatedAt: '2026-06-01T00:00:00Z' } as never);
       (mockSupabaseDataStore.getSettings as jest.Mock).mockResolvedValue({ language: 'en', currentGameId: 'game-1' });

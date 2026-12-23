@@ -509,6 +509,43 @@ describe('createSyncExecutor', () => {
       expect(pushed.training.runs).toEqual({ s_tablet: tabletRun, s_phone: phoneRun });
     });
 
+    /**
+     * Final review S4 (verifier): an ACCEPTED settings write replaces the whole cloud row, so the
+     * runs another device put there are merged in first; this device gets them too.
+     * @critical
+     */
+    it('an accepted settings write keeps the practice runs another device put in the cloud', async () => {
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1] };
+      const tabletRun = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0], rating: 'good' };
+      mockStore.getSettings = jest.fn().mockResolvedValue({
+        currentGameId: 'game_there',
+        language: 'en',
+        training: { attendanceEnabled: true, runs: { s_tablet: tabletRun } },
+      });
+      local.getSettings.mockResolvedValue({ currentGameId: 'game_here', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({
+        entityType: 'settings',
+        entityId: 'settings',
+        data: { currentGameId: 'game_here', language: 'fi', training: { attendanceEnabled: false, runs: { s_phone: phoneRun } } },
+      }));
+
+      // This device's settings win (the newer edit); the tablet's run is kept.
+      const written = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      expect(written.language).toBe('fi');
+      expect(written.training).toEqual({ attendanceEnabled: false, runs: { s_phone: phoneRun, s_tablet: tabletRun } });
+      // ... and shows on this device too.
+      expect(local.saveSettings.mock.calls[0][0].training.runs).toEqual({ s_phone: phoneRun, s_tablet: tabletRun });
+    });
+
+    it('an accepted settings write is sent as it is when the cloud has no other runs', async () => {
+      mockStore.getSettings = jest.fn().mockResolvedValue({ language: 'en', training: { runs: {} } });
+      const data = { language: 'fi', training: { runs: {} } };
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data }));
+      expect((mockStore.saveSettings as jest.Mock).mock.calls[0][0]).toEqual(data);
+      expect(local.saveSettings).not.toHaveBeenCalled();
+    });
+
     it('stale settings: a run the cloud holds newer wins, and nothing is pushed back when the cloud has it all', async () => {
       checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
       const T = 1_765_000_000_000;

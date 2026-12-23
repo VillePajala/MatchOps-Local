@@ -619,7 +619,7 @@ async function executeSyncOperation(
       break;
 
     case 'settings':
-      await syncSettings(cloudStore, operation, data);
+      await syncSettings(cloudStore, operation, await withCloudRuns(cloudStore, operation, data, localStore));
       break;
 
     case 'playerAdjustment':
@@ -787,6 +787,39 @@ async function syncGame(
       await store.saveGame(entityId, data as AppState);
     }
   }
+}
+
+/**
+ * Final review S4: settings are written as a whole row, and the practice results (training.runs)
+ * live in it. Before an accepted settings write, the runs already in the cloud copy (another
+ * device's practices) are merged in, so this write does not drop them; this device then gets them
+ * too. This device's other settings still win (it is the newer edit), and so does its copy of a
+ * practice both have at the same end time. A failed read throws: the op is retried like any write.
+ */
+async function withCloudRuns(
+  cloudStore: DataStore,
+  operation: SyncOperation['operation'],
+  data: unknown,
+  localStore?: DataStore,
+): Promise<unknown> {
+  if (operation === 'delete' || !data || typeof data !== 'object') return data;
+  const settings = data as AppSettings;
+  const cloud = await cloudStore.getSettings();
+  const runs = mergeRunsAfterRefusedWrite(settings.training, cloud?.training);
+  if (!runs.changed) return data;
+  const training = runs.training as AppSettings['training'];
+  if (localStore) {
+    try {
+      const local = await localStore.getSettings();
+      const mine = mergeRunsAfterRefusedWrite(local.training, cloud?.training);
+      if (mine.changed) await localStore.saveSettings({ ...local, training: mine.training as AppSettings['training'] });
+    } catch (error) {
+      logger.warn('[SyncExecutor] Could not add the cloud\'s practice results on this device', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ...settings, training };
 }
 
 /**

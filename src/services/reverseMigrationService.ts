@@ -20,7 +20,7 @@ import { LocalDataStore } from '@/datastore/LocalDataStore';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
-import type { Drill, TrainingSession } from '@/training/types';
+import { mergeRunsAfterRefusedWrite, type Drill, type TrainingSession } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
 import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
@@ -2555,12 +2555,19 @@ export async function hydrateLocalFromCloud(
           // clock for this device's game was discarded). Decided by whether this device
           // HAS an open game - not by its settings' updatedAt, which settings saved by
           // older versions lack. A device with no open game starts from the cloud's.
+          // Final review S4: the practice results in the row are kept from both devices - a
+          // practice finished here and not yet in the cloud copy is not dropped by the pull.
+          const runs = mergeRunsAfterRefusedWrite(cloudData.settings.training, localSettings.training);
           await localStore.saveSettings({
             ...cloudData.settings,
+            ...(runs.changed ? { training: runs.training as AppSettings['training'] } : {}),
             currentGameId: localSettings.currentGameId || cloudData.settings.currentGameId,
           });
           counts.settings = true;
         } else {
+          // This device's settings are newer, but another device's practice results still come in.
+          const runs = mergeRunsAfterRefusedWrite(localSettings.training, cloudData.settings.training);
+          if (runs.changed) await localStore.saveSettings({ ...localSettings, training: runs.training as AppSettings['training'] });
           skipped.settings = true;
         }
       } catch (err) {
