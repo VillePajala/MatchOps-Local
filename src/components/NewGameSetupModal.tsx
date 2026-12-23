@@ -2103,7 +2103,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                   {t('playbook.themes.sectionTitle', 'Playbook themes')}
                 </h3>
                 <div className={cardStyle}>
-                  <LazyGameThemeField value={gameThemes} onChange={setGameThemes} />
+                  <LazyGameThemeField value={gameThemes} onChange={setGameThemes} team={{ gameType, ageGroup }} />
                 </div>
               </section>
             )}

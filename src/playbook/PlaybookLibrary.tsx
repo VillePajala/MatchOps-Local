@@ -61,7 +61,10 @@ interface PlaybookLibraryProps {
   isOpen: boolean;
   onClose: () => void;
   selection?: LibrarySelection;
-  /** The coach's current team: opens on (and narrows to) its built-in collection. */
+  /**
+   * The coach's current team (Home's chosen team; when picking themes, the game's sport and age group):
+   * opens on (and narrows to) its built-in collection.
+   */
   team?: LibraryTeam | null;
 }
 

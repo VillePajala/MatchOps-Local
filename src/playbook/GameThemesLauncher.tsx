@@ -8,6 +8,7 @@ import { useGameThemes } from './useGameThemes';
 import { usePlaybooks } from './usePlaybooks';
 import { availableConcepts, resolveGameThemes } from './resolveGameThemes';
 import type { GameTheme } from './gameThemeTypes';
+import type { LibraryTeam } from './library';
 
 /**
  * Opens a saved game's themes from the match view's menu ("Ottelun teemat"):
@@ -24,9 +25,11 @@ export interface GameThemesLauncherProps {
   gameId: string;
   isOpen: boolean;
   onClose: () => void;
+  /** The game's sport and age group, for the picker's age-group pre-filter. */
+  team?: LibraryTeam | null;
 }
 
-export default function GameThemesLauncher({ gameId, isOpen, onClose }: GameThemesLauncherProps) {
+export default function GameThemesLauncher({ gameId, isOpen, onClose, team }: GameThemesLauncherProps) {
   const { themes, isLoading, save } = useGameThemes(gameId);
   const { playbooks, status } = usePlaybooks();
   /** What the coach picked here, which then plays instead of the stored themes. */
@@ -56,7 +59,7 @@ export default function GameThemesLauncher({ gameId, isOpen, onClose }: GameThem
     ) : (
       // None picked, or none of the picked can be shown any more (access
       // withdrawn): the picker.
-      <PlaybookLibrary isOpen onClose={onClose} selection={{ initial: themes, onDone: done }} />
+      <PlaybookLibrary isOpen onClose={onClose} selection={{ initial: themes, onDone: done }} team={team} />
     ),
     document.body,
   );

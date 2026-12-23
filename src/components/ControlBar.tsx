@@ -33,6 +33,7 @@ import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useFeatureEnabled } from '@/contexts/AccountFeaturesProvider';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import { LazyGameThemesMenuRow, LazyGameThemesLauncher } from '@/playbook/lazyEntryPoints';
+import type { GameType } from '@/types/game';
 import { matchCapsuleStyle, matchCapsuleButtonStyle, sectionLabelStyle, dialogTitleStyle } from '@/styles/modalStyles';
 
 // Design tokens for consistent sizing and spacing
@@ -145,6 +146,9 @@ interface ControlBarProps {
    * flag; nobody else loads any of its code.
    */
   themesGameId?: string;
+  /** That game's sport and age group: the theme picker opens on the matching built-in collection. */
+  themesGameType?: GameType;
+  themesAgeGroup?: string;
   /** R6: game-day reference material stays reachable mid-match. */
   onOpenTraining?: () => void;
   onOpenRules?: () => void;
@@ -200,6 +204,8 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   onOpenThisGamePlan,
   onOpenAttendance,
   themesGameId: themesGameIdProp,
+  themesGameType,
+  themesAgeGroup,
   onOpenTraining,
   onOpenRules,
   onOpenAppSettings,
@@ -612,7 +618,13 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
 
       {/* Outside the side panel: its drag handlers must not see the overlays' touches. */}
       {themesGameId && themesOpen && (
-        <LazyGameThemesLauncher key={themesGameId} gameId={themesGameId} isOpen onClose={closeThemes} />
+        <LazyGameThemesLauncher
+          key={themesGameId}
+          gameId={themesGameId}
+          isOpen
+          onClose={closeThemes}
+          team={{ gameType: themesGameType, ageGroup: themesAgeGroup }}
+        />
       )}
 
       {/* Settings Menu Overlay */}
@@ -839,7 +851,8 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   // MAINTAINER NOTE: If you add a new DATA prop (not a callback), add it here!
   // Current data props: timeElapsedInSeconds, isTimerRunning, canUndo, canRedo,
   // canTacticalUndo, canTacticalRedo, isTacticsBoardView, isDrawingEnabled, isGameLoaded,
-  // selectedPlayerCount, onGoToStartScreen (truthiness), onOpenTeamStats (truthiness), themesGameId
+  // selectedPlayerCount, onGoToStartScreen (truthiness), onOpenTeamStats (truthiness), themesGameId,
+  // themesGameType, themesAgeGroup
   //
   // Return true = props equal (skip re-render), false = props changed (re-render)
   return (
@@ -855,7 +868,9 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
     prevProps.selectedPlayerCount === nextProps.selectedPlayerCount &&
     !!prevProps.onGoToStartScreen === !!nextProps.onGoToStartScreen &&
     !!prevProps.onOpenTeamStats === !!nextProps.onOpenTeamStats &&
-    prevProps.themesGameId === nextProps.themesGameId
+    prevProps.themesGameId === nextProps.themesGameId &&
+    prevProps.themesGameType === nextProps.themesGameType &&
+    prevProps.themesAgeGroup === nextProps.themesAgeGroup
   );
 });
 

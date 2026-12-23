@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { HiOutlinePlay, HiOutlinePencilSquare, HiPlus } from 'react-icons/hi2';
-import { formatLabel } from './library';
+import { formatLabel, type LibraryTeam } from './library';
 import PlaybookLibrary from './PlaybookLibrary';
 import PlaybookPresentation from './PlaybookPresentation';
 import { usePlaybooks } from './usePlaybooks';
@@ -29,6 +29,11 @@ import type { Concept } from './types';
 export interface GameThemesControlProps {
   themes: GameTheme[];
   onChange: (themes: GameTheme[]) => void | Promise<unknown>;
+  /**
+   * The game's sport and age group: the picker opens on (and narrows to) the matching built-in
+   * collection, with "Show all" - the library's own pre-filter (builtInIdForTeam).
+   */
+  team?: LibraryTeam | null;
 }
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
@@ -69,7 +74,7 @@ function themeTitle(r: ResolvedGameTheme, pending: boolean, t: TFunction): strin
   return pending ? '…' : t('playbook.themes.unavailable', 'Not available');
 }
 
-export default function GameThemesControl({ themes, onChange }: GameThemesControlProps) {
+export default function GameThemesControl({ themes, onChange, team }: GameThemesControlProps) {
   const { t } = useTranslation();
   const { playbooks, status } = usePlaybooks();
   const [picking, setPicking] = useState(false);
@@ -95,7 +100,7 @@ export default function GameThemesControl({ themes, onChange }: GameThemesContro
       ? null
       : createPortal(
           <>
-            {picking && <PlaybookLibrary isOpen onClose={closePicker} selection={{ initial: themes, onDone: done }} />}
+            {picking && <PlaybookLibrary isOpen onClose={closePicker} selection={{ initial: themes, onDone: done }} team={team} />}
             {presenting && canShow && <GameThemePresentation concepts={concepts} onClose={closePresentation} />}
           </>,
           document.body,

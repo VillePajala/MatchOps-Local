@@ -260,3 +260,72 @@ describe('themes in the game forms', () => {
     expect(screen.queryByTestId('playbook-library')).toBeNull();
   });
 });
+
+/**
+ * The theme picker narrows by the game's sport and age group exactly as the library does for Home's
+ * team (builtInIdForTeam): the matching built-in collection, club collections always, "Show all".
+ * @integration
+ */
+describe("picker: the game's age-group pre-filter", () => {
+  const ours = (id: string, concept: string): Playbook => ({ id, name: id, builtIn: true, concepts: [c(concept)] });
+  const BUILT_INS = [
+    ours('matchops-5v5', 'v5'),
+    ours('matchops-8v8', 'v8'),
+    ours('matchops-11v11', 'v11'),
+    ours('matchops-futsal', 'fu'),
+  ];
+  const pills = () =>
+    within(screen.getByRole('group', { name: 'Collection' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  beforeEach(() => {
+    mockPlaybooks = [CLUB, ...BUILT_INS];
+  });
+
+  it('a U9 football game: the 5v5 basics and the club collection, with Show all', () => {
+    render(<GameThemesControl themes={[]} onChange={jest.fn()} team={{ gameType: 'soccer', ageGroup: 'U9' }} />);
+    fireEvent.click(screen.getByTestId('game-theme-choose'));
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-5v5');
+    expect(pills()).toEqual(['Club', 'matchops-5v5', 'Show all']);
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-show-all'));
+    });
+    expect(pills()).toEqual(['Club', 'matchops-5v5', 'matchops-8v8', 'matchops-11v11', 'matchops-futsal']);
+  });
+
+  it('a futsal game: the futsal basics', () => {
+    render(<GameThemesControl themes={[]} onChange={jest.fn()} team={{ gameType: 'futsal', ageGroup: 'U12' }} />);
+    fireEvent.click(screen.getByTestId('game-theme-choose'));
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-futsal');
+    expect(pills()).toEqual(['Club', 'matchops-futsal', 'Show all']);
+  });
+
+  it('no age group on the game: every collection', () => {
+    render(<GameThemesControl themes={[]} onChange={jest.fn()} team={{ gameType: 'soccer', ageGroup: '' }} />);
+    fireEvent.click(screen.getByTestId('game-theme-choose'));
+    expect(screen.queryByTestId('playbook-show-all')).toBeNull();
+    expect(pills()).toHaveLength(5);
+  });
+
+  it('a theme already picked from a hidden collection stays picked and is handed back on Done', async () => {
+    const onChange = jest.fn();
+    render(
+      <GameThemesControl
+        themes={[{ playbookId: 'matchops-11v11', conceptId: 'v11' }]}
+        onChange={onChange}
+        team={{ gameType: 'soccer', ageGroup: 'U12' }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('game-theme-edit'));
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-8v8');
+    fireEvent.click(screen.getAllByTestId('playbook-card')[0]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('playbook-pick-done'));
+    });
+    expect(onChange).toHaveBeenCalledWith([
+      { playbookId: 'matchops-11v11', conceptId: 'v11' },
+      { playbookId: 'matchops-8v8', conceptId: 'v8' },
+    ]);
+  });
+});

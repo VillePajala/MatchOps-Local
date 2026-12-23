@@ -2128,7 +2128,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                   {t('playbook.themes.sectionTitle', 'Playbook themes')}
                 </h3>
                 <div className={cardStyle}>
-                  <LazyGameThemeRow gameId={currentGameId} />
+                  <LazyGameThemeRow gameId={currentGameId} team={{ gameType, ageGroup }} />
                 </div>
               </section>
             )}

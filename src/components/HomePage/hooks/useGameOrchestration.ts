@@ -2778,6 +2778,9 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     isGameLoaded: Boolean(currentGameId && currentGameId !== DEFAULT_GAME_ID),
     // Playbook "Match themes" (ControlBar shows it to flagged accounts only).
     themesGameId: currentGameId && currentGameId !== DEFAULT_GAME_ID ? currentGameId : undefined,
+    // ...and its sport and age group, for the theme picker's age-group pre-filter.
+    themesGameType: gameSessionState.gameType,
+    themesAgeGroup: gameSessionState.ageGroup,
     onOpenPlayerAssessmentModal: openPlayerAssessmentModal,
     finishProgress,
     // W10: quick planner access from the match (host planner over the pitch).

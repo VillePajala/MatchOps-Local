@@ -18,6 +18,7 @@ import type { GameTheme } from '@/playbook/gameThemeTypes';
 import type { Playbook } from '@/playbook/usePlaybooks';
 import type { PresentationSequence } from '@/playbook/PlaybookPresentation';
 import type { LibrarySelection } from '@/playbook/PlaybookLibrary';
+import type { LibraryTeam } from '@/playbook/library';
 
 let mockPlaybookOn = true;
 jest.mock('@/contexts/AccountFeaturesProvider', () => ({
@@ -61,8 +62,8 @@ jest.mock('@/playbook/PlaybookPresentation', () => ({
 }));
 jest.mock('@/playbook/PlaybookLibrary', () => ({
   __esModule: true,
-  default: ({ selection }: { selection?: LibrarySelection }) => (
-    <div data-testid="picker">
+  default: ({ selection, team }: { selection?: LibrarySelection; team?: LibraryTeam | null }) => (
+    <div data-testid="picker" data-team={JSON.stringify(team ?? null)}>
       <button onClick={() => selection?.onDone([{ playbookId: 'club', conceptId: 'c' }, { playbookId: 'club', conceptId: 'a' }])}>
         pick-done
       </button>
@@ -193,5 +194,12 @@ describe('ControlBar - Match themes (Playbook)', () => {
     fireEvent.click(await screen.findByTestId('menu-game-themes'));
     expect(await screen.findByTestId('picker')).toBeInTheDocument();
     expect(screen.queryByTestId('presentation')).not.toBeInTheDocument();
+  });
+
+  it("hands the picker the game's sport and age group (the library's age-group pre-filter)", async () => {
+    renderBar({ themesGameType: 'futsal', themesAgeGroup: 'U11' });
+    openMenu();
+    fireEvent.click(await screen.findByTestId('menu-game-themes'));
+    expect(JSON.parse((await screen.findByTestId('picker')).dataset.team ?? 'null')).toEqual({ gameType: 'futsal', ageGroup: 'U11' });
   });
 });
