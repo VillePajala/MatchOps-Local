@@ -23,10 +23,6 @@ const files = readdirSync(DIR).filter((f) => f.endsWith('.json'));
  * content's review notes (content/playbook/*.review-notes.md).
  */
 const ALLOWED_LINT_WARNINGS: Record<string, Record<string, string>> = {
-  'pepo-8v8.json': {
-    'vaihtoehdot steps[7].arrows: 5 arrows (more than 4 is hard to follow)':
-      'Recap step "Sinä päätät": the PDF picture shows all five pass options from the ball holder at once (plus the two dribble zones). Kept deliberately in the review.',
-  },
 };
 
 describe('committed playbook content', () => {
