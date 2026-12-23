@@ -3,6 +3,7 @@ import { useAuth } from '@/contexts/AuthProvider';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import logger from '@/utils/logger';
+import { createRefreshWatcher } from '@/utils/accountRefreshWatcher';
 import { BUILT_IN_COLLECTIONS } from './builtInPlaybooks';
 import { validateConcept } from './validateConcept';
 import { redeemPlaybookCode, type RedeemCodeResult } from './playbookCodes';
@@ -16,7 +17,9 @@ import type { Concept } from './types';
  * - Cloud mode, signed in: the playbooks and concepts the account has been
  *   granted (Supabase playbooks / playbook_concepts; RLS does the filtering,
  *   migration 065), fetched in the background when the library opens and when
- *   the app resumes. Every concept is validated; an invalid one is skipped
+ *   the app resumes. A "no answer" (no session yet right after sign-in, no
+ *   signal) is retried after 1 s, 3 s and 10 s, and on a cold start again when
+ *   the auth session arrives (accountRefreshWatcher.ts). Every concept is validated; an invalid one is skipped
  *   with a warning, never shown and never a crash.
  * - The last answer is kept per user in IndexedDB, so a tablet at an arena with
  *   no signal still has the playbooks. A failed fetch keeps it (status
@@ -132,7 +135,7 @@ interface UserState {
 const INITIAL: UserState = { remote: [], status: 'loading', fromNetwork: false };
 const states = new Map<string, UserState>();
 const listeners = new Set<() => void>();
-const inFlight = new Map<string, Promise<void>>();
+const inFlight = new Map<string, Promise<boolean>>();
 const cacheRead = new Set<string>();
 
 function setState(userId: string, next: UserState): void {
@@ -196,20 +199,25 @@ async function fetchRows(userId: string): Promise<PlaybookRows> {
 
 /**
  * Fetch the account's playbooks (deduplicated per user). Never throws.
- * `fresh`: the answer must reflect a change made just now (a redeemed code),
- * so a fetch already running is followed by a new one instead of reused.
+ * Resolves true when the server answered, false on "no answer".
+ * `fresh`: the answer must reflect a change made just now (a redeemed code, a
+ * session that just arrived), so a fetch already running is followed by a new
+ * one instead of reused.
  */
-export function refreshPlaybooks(userId: string, { fresh = false }: { fresh?: boolean } = {}): Promise<void> {
+export function refreshPlaybooks(userId: string, { fresh = false }: { fresh?: boolean } = {}): Promise<boolean> {
   const running = inFlight.get(userId);
-  if (running) return fresh ? running.then(() => refreshPlaybooks(userId, { fresh: true })) : running;
+  // After the running one, a plain call: concurrent fresh callers share one new fetch.
+  if (running) return fresh ? running.then(() => refreshPlaybooks(userId)) : running;
   const run = fetchRows(userId)
     .then(async (rows) => {
       setState(userId, { remote: buildPlaybooks(rows), status: 'ready', fromNetwork: true });
       await writeCache(userId, rows);
+      return true;
     })
     .catch((error: unknown) => {
       logger.debug('[Playbook] Playbook fetch failed; keeping the cached ones', error);
       setState(userId, { ...stateFor(userId), status: 'offline' });
+      return false;
     })
     .finally(() => {
       inFlight.delete(userId);
@@ -218,8 +226,14 @@ export function refreshPlaybooks(userId: string, { fresh = false }: { fresh?: bo
   return run;
 }
 
+const watcher = createRefreshWatcher({
+  refresh: refreshPlaybooks,
+  needsAnswer: (userId) => !stateFor(userId).fromNetwork,
+});
+
 /** Tests only. */
 export function __resetPlaybooksForTests(): void {
+  watcher.reset();
   states.clear();
   listeners.clear();
   inFlight.clear();
@@ -245,14 +259,13 @@ export function usePlaybooks(): PlaybooksResult {
   useEffect(() => {
     if (!userId) return;
     void readCache(userId);
-    void refreshPlaybooks(userId);
-    const onResume = () => void refreshPlaybooks(userId);
-    window.addEventListener('app-resume', onResume);
-    return () => window.removeEventListener('app-resume', onResume);
+    const release = watcher.watch(userId);
+    watcher.kick(userId);
+    return release;
   }, [userId]);
 
   const refresh = useCallback(() => {
-    if (userId) void refreshPlaybooks(userId);
+    if (userId) watcher.kick(userId);
   }, [userId]);
 
   const redeemCode = useCallback(

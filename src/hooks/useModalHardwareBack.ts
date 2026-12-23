@@ -512,6 +512,24 @@ function handleGlobalPop(): void {
   }
 }
 
+/**
+ * Test-only: true while deferred history work is still to land - a re-arm, retire,
+ * top-up or layer re-guard timer, or one of our own traversals not yet popped.
+ * Tests wait on this (not on a fixed number of task turns): how many turns the
+ * chain takes depends on how jsdom's and Node's timers interleave under load.
+ */
+export function __historyBusyForTests(): boolean {
+  return (
+    reArmTimer !== null ||
+    retireTimer !== null ||
+    topUpTimer !== null ||
+    layerReGuardTimers.size > 0 ||
+    sentinelRetirePending ||
+    pendingSubRetires > 0 ||
+    suppressedPops > 0
+  );
+}
+
 /** Test-only: clears module-level stack state between test cases. */
 export function __resetModalHardwareBackForTests(): void {
   modalStack.length = 0;
