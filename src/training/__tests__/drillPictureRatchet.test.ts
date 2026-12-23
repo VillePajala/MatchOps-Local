@@ -16,6 +16,14 @@
  *    ancestor with the drill card's own small corner (`drill-card`, owner r29
  *    O13) is allowed: that is the card, not the picture.
  * 3. No element with the `drill-pic` class has a `rounded*` class.
+ * 4. A component declared in the same file that draws a picture (e.g. a
+ *    `KeyFrame` or `ConceptThumb` helper) counts as a picture where it is used,
+ *    so its wrappers are checked by rule 2 as well.
+ * 5. Pelikirja (`src/playbook/`, owner 2026-12-23: concept cards are exercise
+ *    cards): a concept picture goes through `DrillPicture` or `ConceptBoard`
+ *    (the board primitives are rendered only in `ConceptBoard.tsx`), and a
+ *    rounded box among a concept picture's three nearest JSX ancestors must be
+ *    the drill card's own small corner (`drill-card`), clipping or not.
  *
  * Class text is read from string literals, template literals (their static
  * parts) and string literals inside `className={...}` expressions, so a
@@ -28,7 +36,11 @@ import ts from 'typescript';
 
 const SRC = path.join(process.cwd(), 'src');
 const PRIMITIVES = new Set(['DrillDiagramThumb', 'NoDiagramThumb', 'FramedDrillThumb']);
-const PICTURES = new Set(['DrillPicture', 'DisplayBoard', 'PhasedDiagram', 'DrillDiagramBoard', 'TrainingGrassBacking']);
+const BOARDS = ['DisplayBoard', 'PhasedDiagram', 'DrillDiagramBoard', 'TrainingGrassBacking'];
+const PICTURES = new Set(['DrillPicture', 'ConceptBoard', ...BOARDS]);
+/** Pelikirja: the one file that renders a board primitive (the concept's animated board). */
+const CONCEPT_BOARD_HOME = 'src/playbook/ConceptBoard.tsx';
+const DRILL_CARD = /(^|\s)drill-card(\s|$)/;
 /** Where the primitives live: the board defines them, DrillPicture is the one place that renders them. */
 const PRIMITIVE_HOME = new Set(['src/training/DrillDiagramBoard.tsx', 'src/training/DrillPicture.tsx']);
 /** A box that clips its content (only a clipping box can cut a picture's corners). */
@@ -77,9 +89,37 @@ interface Finding {
   why: string;
 }
 
+/** Components declared in the file whose JSX draws a picture: where they are used, they are pictures too (rule 4). */
+function localPictures(source: ts.SourceFile): Set<string> {
+  const found = new Set<string>();
+  const draws = (node: ts.Node, pictures: Set<string>): boolean => {
+    if ((ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) && pictures.has(tagOf(node))) return true;
+    return !!node.forEachChild((child) => (draws(child, pictures) ? true : undefined));
+  };
+  const declared: Array<[string, ts.Node]> = [];
+  source.forEachChild((stmt) => {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name) declared.push([stmt.name.text, stmt]);
+    else if (ts.isVariableStatement(stmt))
+      for (const d of stmt.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer) declared.push([d.name.text, d.initializer]);
+  });
+  // A helper may wrap a helper: repeat until nothing new is found.
+  for (let grew = true; grew; ) {
+    grew = false;
+    const all = new Set([...PICTURES, ...found]);
+    for (const [name, body] of declared) {
+      if (all.has(name) || !/^[A-Z]/.test(name) || !draws(body, all)) continue;
+      found.add(name);
+      grew = true;
+    }
+  }
+  return found;
+}
+
 function scan(file: string, text = fs.readFileSync(file, 'utf8')): Finding[] {
   const rel = path.relative(process.cwd(), file).split(path.sep).join('/');
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const pictures = new Set([...PICTURES, ...localPictures(source)]);
+  const playbook = rel.startsWith('src/playbook/');
   const findings: Finding[] = [];
   const at = (node: ts.Node, why: string) =>
     findings.push({ file: rel, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, why });
@@ -90,12 +130,19 @@ function scan(file: string, text = fs.readFileSync(file, 'utf8')): Finding[] {
       const cls = classText(node);
       if (PRIMITIVES.has(tag) && !PRIMITIVE_HOME.has(rel)) at(node, `<${tag}> outside DrillPicture: use <DrillPicture>`);
       if (/(^|\s)drill-pic(\s|$)/.test(cls) && isRounded(cls)) at(node, 'a drill-pic element with a rounded class');
-      if (PICTURES.has(tag)) {
+      if (playbook && BOARDS.includes(tag) && rel !== CONCEPT_BOARD_HOME) at(node, `<${tag}> in Pelikirja outside ConceptBoard: use <DrillPicture> or <ConceptBoard>`);
+      if (pictures.has(tag)) {
         if (isRounded(cls)) at(node, `<${tag}> with a rounded class`);
         for (const up of ancestors.slice(-2)) {
           const upCls = classText(up);
-          if (isRounded(upCls) && CLIPS.test(upCls) && !/(^|\s)drill-card(\s|$)/.test(upCls)) at(up, `<${tagOf(up)}> round a drill picture (<${tag}>) is rounded`);
+          if (isRounded(upCls) && CLIPS.test(upCls) && !DRILL_CARD.test(upCls)) at(up, `<${tagOf(up)}> round a drill picture (<${tag}>) is rounded`);
         }
+        if (playbook)
+          for (const up of ancestors.slice(-3)) {
+            const upCls = classText(up);
+            if (isRounded(upCls) && !CLIPS.test(upCls) && !DRILL_CARD.test(upCls))
+              at(up, `<${tagOf(up)}> round a concept picture (<${tag}>) is rounded: a concept card is a drill-card (5 px)`);
+          }
       }
       next = [...ancestors, node];
     }
@@ -129,6 +176,19 @@ describe('drill pictures are sharp and shared (T24 ratchet)', () => {
         'export const E = () => <li className="drill-card overflow-hidden"><DrillPicture diagram={null} /></li>;',
     ].join('\n');
     expect(scan(probe, text).map((f) => f.line)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('Pelikirja: a helper picture in a rounded box, a rounded concept card and a stray board are caught', () => {
+    const probe = path.join(SRC, 'playbook', 'Probe.tsx');
+    const text = [
+      'const KeyFrame = () => <DrillPicture shape="frame" diagram={null} />;',
+      'export const A = () => <span className="block overflow-hidden rounded-xl"><KeyFrame /></span>;',
+      'export const B = () => <button className={`s1-raised flex rounded-[22px] p-3`}><span className="block"><KeyFrame /></span></button>;',
+      'export const C = () => <div><DrillDiagramBoard diagram={d} width={300} /></div>;',
+      'export const D = () => <li className="drill-card s1-raised overflow-hidden"><button className="flex p-3"><span className="block"><KeyFrame /></span></button></li>;',
+      'export const E = () => <div className="flex justify-center"><div role="group"><ConceptBoard concept={c} index={0} width={300} /></div></div>;',
+    ].join('\n');
+    expect(scan(probe, text).map((f) => f.line)).toEqual([2, 3, 4]);
   });
 });
 

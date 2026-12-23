@@ -106,15 +106,16 @@ export default function GameThemeCards({ themes, onClose, onChange, team, eyebro
 
         <ol className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-7">
           {concepts.map((c, i) => (
-            <li key={`${i}:${c.id}`}>
+            // A concept card is an exercise card (owner r29 O13): the 5 px drill-card corner, a sharp picture.
+            <li key={`${i}:${c.id}`} className="drill-card s1-raised min-w-0 overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowing(i)}
                 aria-label={t('playbook.themes.cardShow', 'Show the players: {{title}}', { title: c.title })}
                 data-testid="theme-card"
-                className={`s1-raised flex w-full items-start gap-3.5 rounded-[22px] p-3 text-left ${FOCUS}`}
+                className="flex w-full items-start gap-3.5 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
               >
-                <span className="block w-[34%] max-w-[200px] flex-shrink-0 overflow-hidden rounded-xl" data-testid="theme-card-frame">
+                <span className="relative block w-[34%] max-w-[200px] flex-shrink-0" data-testid="theme-card-frame">
                   <KeyFrame concept={c} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col pt-0.5">
