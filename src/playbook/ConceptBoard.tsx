@@ -25,6 +25,11 @@ const MARKS_START = 0.7;
 /** One step change: how everyone moves into it (null = they jump: a new variation). */
 export interface ConceptTransition {
   motion: StepMotion | null;
+  /**
+   * Start the move from these places instead of where everyone is drawn now: replaying a step
+   * (↻, a step dot) puts the players back where its move begins first.
+   */
+  startAt?: ConceptPlaces;
 }
 
 interface ConceptBoardProps {
@@ -39,6 +44,10 @@ interface ConceptBoardProps {
   discTapLabel?: (conceptPlayerId: string) => string;
   /** Focus mode: discs at DISC_RADIUS_RATIO of the (larger) board, no clamp. */
   focus?: boolean;
+  /** Playback speed of the moves (1 = as planned, 0.6 = the players' view's slow motion). */
+  speed?: number;
+  /** The arrows' line this much thicker (the players' view, for glare). */
+  arrowScale?: number;
   ariaLabel?: string;
 }
 
@@ -46,7 +55,19 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function ConceptBoard({ concept, index, width, transition, names, onDiscTap, discTapLabel, focus = false, ariaLabel }: ConceptBoardProps) {
+function ConceptBoard({
+  concept,
+  index,
+  width,
+  transition,
+  names,
+  onDiscTap,
+  discTapLabel,
+  focus = false,
+  speed = 1,
+  arrowScale,
+  ariaLabel,
+}: ConceptBoardProps) {
   const resolved = useMemo(() => resolveStep(concept, index), [concept, index]);
   const target = useMemo(() => stepPlaces(resolved), [resolved]);
   /** A move or a fade in progress; null = the step as it stands. */
@@ -72,9 +93,10 @@ function ConceptBoard({ concept, index, width, transition, names, onDiscTap, dis
       setShown(null);
       return;
     }
+    if (transition.startAt) live.current = transition.startAt;
     const motion = transition.motion;
     const track = motion && motion.durationMs > 0 ? motionTrack(motion, live.current, target) : null;
-    const moveMs = track && motion ? motion.durationMs : 0;
+    const moveMs = track && motion ? motion.durationMs / (speed > 0 ? speed : 1) : 0;
     const marksAt = moveMs * MARKS_START;
     let t0: number | null = null;
     const tick = (now: number) => {
@@ -110,15 +132,16 @@ function ConceptBoard({ concept, index, width, transition, names, onDiscTap, dis
       discRadius: (w: number) => conceptDiscRadius(w, { focus }),
       onPlayerTap: onDiscTap,
       playerTapLabel: discTapLabel,
+      ...(arrowScale && arrowScale !== 1 ? { arrowScale } : {}),
     }),
-    [board, names, shown, focus, onDiscTap, discTapLabel],
+    [board, names, shown, focus, onDiscTap, discTapLabel, arrowScale],
   );
   return (
     <div
       data-testid="playbook-board"
       data-step={resolved.index}
       data-moving={shown ? 'true' : undefined}
-      data-move-ms={transition ? (transition.motion?.durationMs ?? 0) : undefined}
+      data-move-ms={transition ? Math.round((transition.motion?.durationMs ?? 0) / (speed > 0 ? speed : 1)) : undefined}
     >
       <DrillDiagramBoard diagram={board.diagram} width={width} teaching={teaching} ariaLabel={ariaLabel} />
     </div>

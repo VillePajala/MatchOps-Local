@@ -145,6 +145,8 @@ export interface BoardTeaching {
   discRadius?: (width: number) => number;
   /** Team B's discs this much of team A's. */
   oppScale?: number;
+  /** The teaching arrows' line this much thicker (the Pelikirja's players' view: arrows that survive glare). */
+  arrowScale?: number;
   /** A tap on a team A disc (the name picker). */
   onPlayerTap?: (id: string) => void;
   /** The tappable disc's accessible name. */
@@ -828,7 +830,7 @@ function DrillDiagramBoard({
   };
   const teachArrowShape = (a: TeachArrow, i: number) => {
     const style = TEACH_ARROW[a.kind] ?? TEACH_ARROW.pass;
-    const sw = lineBase * k * style.width;
+    const sw = lineBase * k * style.width * (teach.arrowScale ?? 1);
     const press = a.kind === 'press';
     const head = (still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1)) * (press ? 0.72 : 1);
     const g = teachGeom(a, head);

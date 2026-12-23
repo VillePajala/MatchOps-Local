@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiChevronLeft, HiArrowPath, HiArrowsPointingOut, HiArrowsPointingIn, HiXMark } from 'react-icons/hi2';
+import { HiChevronLeft, HiChevronRight, HiArrowPath, HiXMark, HiPlay, HiPlus, HiCheck } from 'react-icons/hi2';
 import type { Player } from '@/types';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useWakeLock } from '@/hooks/useWakeLock';
@@ -17,27 +17,35 @@ import { crossesCut, resolveStep } from './resolveStep';
 import { planMotion } from './motion';
 import { assignPlayers, discName } from './assignNames';
 import ConceptBoard, { type ConceptTransition } from './ConceptBoard';
-import { conceptAspect } from './conceptDiagram';
+import { conceptAspect, stepPlaces } from './conceptDiagram';
 import type { Concept } from './types';
 
 /**
- * Playbook presentation view (portrait): a concept played step by step on a
- * big pitch for showing to the kids - from a tablet held up in the dressing
- * room, or a phone. The team's own players are on the discs; a tap on a disc
- * swaps the name for this session. Steps move with next/previous, the dots,
- * a swipe on the pitch or the arrow keys; after the last step comes the
- * "Pohdittavaksi" question. The screen stays awake while it is open.
+ * Playbook presentation (portrait): a concept played step by step on a big pitch. Two views of the
+ * same concept, the same step (owner 2026-12-23, feature review section 3):
  *
- * Focus mode ("Fokustila", the full-screen button in the header): only the
- * pitch, edge to edge (discs keep their size relative to the pitch, so they
- * grow with it); the step title in a strip at the bottom and a small step
- * counter. A tap on the right half of the pitch goes
- * forward, the left half back (a disc tap still picks the name), a swipe
- * works too; the question fills the screen. The phone's back button and
- * Escape return to the normal view on the same step; where there is no back
- * gesture (iOS home-screen app, desktop - useModalCloseVisible) a small exit
- * button in the top-left corner does, and the normal view shows a close X.
- * The mode is remembered per device (see FOCUS_PREF_KEY).
+ * - **Pelaajille (the players' view; it was "focus mode")**: what the coach holds up to the group.
+ *   The pitch as big as the screen allows, the step dots and the counter on top, the step TITLE as
+ *   the one big sentence under it (the sentence the coach says out loud; no body text), and big
+ *   controls. A tap on the right half of the pitch goes forward, the left half back (a disc tap
+ *   still picks the name), a swipe works too; the question fills the board at the end. Arrows are
+ *   drawn ~30 % thicker (glare), and the moves can be slowed down (×0.6, remembered per device).
+ * - **Valmentajalle (the coach view)**: laid out like the Treenit drill card: the board, then the
+ *   step's title and text under it, then "Painopisteet" (v1: the steps' titles as a numbered list),
+ *   and - from the library, when there is an upcoming match - "Lisää seuraavaan otteluun".
+ *
+ * Steps: ‹ goes back a step (the move plays backwards), ↻ Uudestaan replays the CURRENT step's move
+ * from its start (the most common need: kids miss the move the first time), Seuraava goes on. A step
+ * dot jumps to that step's start and plays its move. "Alusta" (start over) is the end screen's
+ * button and a long press on ↻. Arrow keys step too. The screen stays awake while open.
+ *
+ * Which view opens: the one the coach chose last on this device (MODE_PREF_KEY), written only once
+ * the coach has switched; until then by the concept's format: 5v5 and 8v8 (and futsal) open for
+ * the players, 11v11 for the coach (U14+ read the text themselves).
+ *
+ * The phone's back button and Escape leave the players' view for the coach view on the same step;
+ * a button in the players' view's top-left corner does the same. The coach view shows a close X
+ * where there is no back gesture (useModalCloseVisible).
  *
  * Lazily loaded (lazyModal): nothing here is in the start-up or match bundles.
  */
@@ -53,10 +61,19 @@ export interface PresentationSequence {
   /** This concept's place in the sequence, 0-based. */
   index: number;
   total: number;
-  /** Move to the next concept; `focus` is the mode to open it in. */
+  /** Move to the next concept; `focus` is the view to open it in (true = the players' view). */
   onNext: (state: { focus: boolean }) => void;
-  /** Move back to the previous concept (opened at its end); `focus` is the mode to open it in. */
+  /** Move back to the previous concept (opened at its end); `focus` is the view to open it in. */
   onPrev?: (state: { focus: boolean }) => void;
+}
+
+/** "Lisää seuraavaan otteluun" in the coach view (the library, with an upcoming match). */
+export interface AddToGameAction {
+  /** The match, e.g. "ti 15.12. vs Rantakylän FC". */
+  label: string;
+  /** Already one of that match's themes: shown as done, not addable again. */
+  added: boolean;
+  onAdd: () => void;
 }
 
 interface PlaybookPresentationProps {
@@ -64,10 +81,11 @@ interface PlaybookPresentationProps {
   onClose: () => void;
   concept: Concept;
   sequence?: PresentationSequence;
-  /** Open in this mode instead of the remembered one (the next theme keeps the current mode). */
+  /** Open in this view (true = the players' view) instead of the remembered / default one. */
   initialFocus?: boolean;
   /** Open at the concept's end (its question, else its last step): coming back from the next theme. */
   startAtEnd?: boolean;
+  addToGame?: AddToGameAction;
 }
 
 type Stage = number | 'question';
@@ -75,48 +93,73 @@ type Stage = number | 'question';
 /** Fallback board size before the first measurement (and in tests). */
 const FALLBACK_W = 358;
 
-/**
- * The header and the text panel have a fixed width and height, independent of
- * the pitch and of the step's text, so the pitch is the same size on every
- * step: the largest the screen allows.
- */
+/** The coach view's header, text and controls are this wide at most. */
 const PANEL_MAX_W = 760;
-/** Step title (up to 2 lines) + body (up to 4 lines) at the panel's type sizes. */
+/**
+ * The coach view's step text: title (up to 2 lines) + body (up to 4 lines) at the panel's type
+ * sizes. FIXED, so the pitch is the same size on every step (a long text scrolls in its box).
+ */
 const TEXT_PANEL_HEIGHT =
   'calc(2 * 1.15 * clamp(22px, 3.6vw, 30px) + 4px + 4 * 1.45 * clamp(16px, 2.6vw, 21px))';
 
 /**
- * Whether the coach was in focus mode when they last LEFT a concept on this
- * device; the next concept opens in that mode. Written once, on leaving.
- * Back from focus mode goes through the normal view to the library (back,
- * back): that way out counts as leaving in focus mode.
+ * The players' view's step title: ≈40 px on a phone, ≈56 px on a tablet; a long title one step
+ * smaller so it keeps to two lines (the content lint keeps titles at MAX_STEP_TITLE_CHARS).
  */
-// Stored key keeps the feature's original name ("pelitapa") so the saved
-// preference survives the rename to Playbook.
-const FOCUS_PREF_KEY = 'matchops_pelitapa_focus_mode';
+const PLAYERS_TITLE_SIZE = 'clamp(30px, calc(24px + 4vw), 60px)';
+const PLAYERS_TITLE_SIZE_LONG = 'clamp(26px, calc(20px + 3.4vw), 52px)';
+/** Titles longer than this get the smaller size. */
+const LONG_TITLE_CHARS = 26;
+/** The title's box: two lines of the larger size, so the pitch keeps its size on every step. */
+const PLAYERS_TITLE_BOX = `calc(2 * 1.08 * ${PLAYERS_TITLE_SIZE} + 12px)`;
 
-function readFocusPreference(): boolean {
+/** The players' view's arrows, this much thicker than the board's own (they are lost first in sunlight). */
+export const PLAYERS_ARROW_SCALE = 1.3;
+/** The players' view's slow motion. */
+export const SLOW_MOTION_SPEED = 0.6;
+/** A press this long on ↻ starts over. */
+const LONG_PRESS_MS = 600;
+
+/**
+ * The view the coach last switched to on this device: '1' = the players' view, '0' = the coach
+ * view, nothing = not chosen yet (the format decides). Written only after a switch. The stored key
+ * keeps the feature's original name ("pelitapa") and the players' view's old name (focus mode), so
+ * the preference saved before survives.
+ */
+const MODE_PREF_KEY = 'matchops_pelitapa_focus_mode';
+/** Slow motion on ('1') in the players' view, on this device. */
+const SLOW_PREF_KEY = 'matchops_pelikirja_slow_motion';
+
+function readPref(key: string): string | null {
   try {
     // eslint-disable-next-line no-restricted-globals -- a per-device view preference, not app data
-    return localStorage.getItem(FOCUS_PREF_KEY) === '1';
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 }
 
-function writeFocusPreference(on: boolean): void {
+function writePref(key: string, value: string | null): void {
   try {
     // eslint-disable-next-line no-restricted-globals -- a per-device view preference, not app data
-    if (on) localStorage.setItem(FOCUS_PREF_KEY, '1');
+    if (value === null) localStorage.removeItem(key);
     // eslint-disable-next-line no-restricted-globals -- a per-device view preference, not app data
-    else localStorage.removeItem(FOCUS_PREF_KEY);
+    else localStorage.setItem(key, value);
   } catch {
-    // Storage blocked: the mode just is not remembered.
+    // Storage blocked: the choice just is not remembered.
   }
 }
 
-/** Focus mode's title strip: one line of the title + padding + the phone's gesture bar. */
-const FOCUS_STRIP_HEIGHT = 'calc(1.2 * clamp(20px, 3.6vw, 32px) + 22px + env(safe-area-inset-bottom))';
+/** The view a concept opens in before the coach has chosen one: the players' view, except 11v11. */
+export function defaultPlayersView(concept: Pick<Concept, 'format'>): boolean {
+  return concept.format !== '11v11';
+}
+
+/** The remembered view (true = the players' view), or null when the coach has not switched yet. */
+function readModePreference(): boolean | null {
+  const v = readPref(MODE_PREF_KEY);
+  return v === '1' ? true : v === '0' ? false : null;
+}
 
 const MOTION_CSS = `
 .pt-text { animation: pt-rise 320ms ease-out; }
@@ -126,6 +169,44 @@ const MOTION_CSS = `
 }
 `;
 
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+const ROUND_BUTTON = `flex flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink transition-opacity disabled:opacity-35 ${FOCUS_RING}`;
+
+/** A long press (touch or mouse): `onLong` after LONG_PRESS_MS; the click that follows is then swallowed. */
+function useLongPress(onLong: () => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fired = useRef(false);
+  const clear = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => clear, []);
+  return {
+    /** Whether a long press just fired (and the click it leaves behind is to be ignored); resets it. */
+    takeFired: () => {
+      const was = fired.current;
+      fired.current = false;
+      return was;
+    },
+    handlers: {
+      onPointerDown: () => {
+        fired.current = false;
+        clear();
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          fired.current = true;
+          onLong();
+        }, LONG_PRESS_MS);
+      },
+      onPointerUp: clear,
+      onPointerLeave: clear,
+      onPointerCancel: clear,
+      // A long press on a phone would otherwise open the browser's menu.
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    },
+  };
+}
+
 export default function PlaybookPresentation({
   isOpen,
   onClose,
@@ -133,6 +214,7 @@ export default function PlaybookPresentation({
   sequence,
   initialFocus,
   startAtEnd,
+  addToGame,
 }: PlaybookPresentationProps) {
   const { t } = useTranslation();
   const { userId, getStore } = useDataStore();
@@ -141,8 +223,11 @@ export default function PlaybookPresentation({
     if (!validation.ok) logger.warn('[Playbook] Invalid concept', validation.errors);
   }, [validation]);
 
-  // The step on screen and the one it came from (a move over a `cut` step jumps).
-  const [nav, setNav] = useState<{ stage: Stage; from: Stage }>(() => {
+  /**
+   * The step on screen and the one it came from (a move over a `cut` step jumps). `replay`: put
+   * everyone where the step's move begins and play it (↻, a step dot).
+   */
+  const [nav, setNav] = useState<{ stage: Stage; from: Stage; replay?: boolean }>(() => {
     if (!startAtEnd || !validation.ok) return { stage: 0, from: 0 };
     const end: Stage = validation.concept.question?.trim() ? 'question' : Math.max(0, validation.concept.steps.length - 1);
     return { stage: end, from: end };
@@ -151,15 +236,26 @@ export default function PlaybookPresentation({
   const setStage = useCallback((update: Stage | ((s: Stage) => Stage)) => {
     setNav((n) => ({ stage: typeof update === 'function' ? update(n.stage) : update, from: n.stage }));
   }, []);
+  /** Show step `k` by playing its move from its start (step 1 and a new variation just appear). */
+  const playStep = useCallback((k: number) => setNav({ stage: k, from: k, replay: true }), []);
   const [roster, setRoster] = useState<Player[]>([]);
   const [fieldPlayers, setFieldPlayers] = useState<Player[]>([]);
   const [overrides, setOverrides] = useState<Record<string, string | null>>({});
   const [picking, setPicking] = useState<string | null>(null);
-  const [focus, setFocus] = useState(() => initialFocus ?? readFocusPreference());
-  /** Out of focus mode, and nothing done in the normal view yet: still "in focus mode" for leaving. */
+
+  // --- The view: players' (focus) or coach's.
+  const [focus, setFocus] = useState(() => initialFocus ?? readModePreference() ?? defaultPlayersView(concept));
+  /** The coach switched views while this concept was open: their choice is remembered on leaving. */
+  const switched = useRef(false);
+  /** Out of the players' view, and nothing done in the coach view yet: still "in the players' view" for leaving. */
   const passingThrough = useRef(false);
-  const enterFocus = useCallback(() => setFocus(true), []);
+  const enterFocus = useCallback(() => {
+    switched.current = true;
+    passingThrough.current = false;
+    setFocus(true);
+  }, []);
   const exitFocus = useCallback(() => {
+    switched.current = true;
     setFocus(false);
     passingThrough.current = true;
   }, []);
@@ -167,15 +263,26 @@ export default function PlaybookPresentation({
   useEffect(() => {
     focusRef.current = focus;
   }, [focus]);
-  // Any step change in the normal view means the coach is using it.
+  // Any step change in the coach view means the coach is using it.
   useEffect(() => {
     if (!focusRef.current) passingThrough.current = false;
   }, [nav]);
-  // Leaving the concept (closed or unmounted): remember the mode it was left in.
+  // Leaving the concept (closed or unmounted): remember the view it was left in - once the coach has chosen.
   useEffect(() => {
     if (!isOpen) return;
-    return () => writeFocusPreference(focusRef.current || passingThrough.current);
+    return () => {
+      if (switched.current) writePref(MODE_PREF_KEY, focusRef.current || passingThrough.current ? '1' : '0');
+    };
   }, [isOpen]);
+
+  // --- Slow motion (the players' view), per device.
+  const [slow, setSlow] = useState(() => readPref(SLOW_PREF_KEY) === '1');
+  const toggleSlow = useCallback(() => {
+    setSlow((s) => {
+      writePref(SLOW_PREF_KEY, s ? null : '1');
+      return !s;
+    });
+  }, []);
 
   // --- The team: roster + the current game's formation (best effort, never blocks).
   useEffect(() => {
@@ -209,13 +316,26 @@ export default function PlaybookPresentation({
     };
   }, [isOpen, syncWakeLock]);
 
-  // --- Board size: the pitch fills the space between header and controls.
+  // --- Board size. The players' view: the largest pitch that fits its area. The coach view: the
+  // largest that leaves the dots and the step text visible under it (Painopisteet scroll below).
   const areaRef = useRef<HTMLDivElement>(null);
+  /** The coach view: the column the board sits in (its width) and what must stay visible under the board. */
+  const columnRef = useRef<HTMLDivElement>(null);
+  const belowRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = areaRef.current;
     if (!el) return;
-    const measure = () => setArea({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      const col = columnRef.current;
+      let w = el.clientWidth;
+      if (col) {
+        const cs = window.getComputedStyle(col);
+        w = col.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      }
+      const below = belowRef.current?.offsetHeight ?? 0;
+      setArea({ w: Math.max(0, w), h: Math.max(0, el.clientHeight - below) });
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', measure);
@@ -223,16 +343,14 @@ export default function PlaybookPresentation({
     }
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    if (columnRef.current) ro.observe(columnRef.current);
+    if (belowRef.current) ro.observe(belowRef.current);
     return () => ro.disconnect();
   }, [isOpen, focus]);
-  // The pitch keeps its true aspect in both views (a stretched pitch would
-  // distort the distances and angles the animations teach): the largest that
-  // fits the space - in focus mode the whole screen above the title strip. A
-  // futsal concept's court is longer for its width than a football pitch.
+  // The pitch keeps its true aspect (a stretched pitch would distort the distances and angles the
+  // animations teach). A futsal concept's court is longer for its width than a football pitch.
   const aspect = conceptAspect(concept);
-  const boardW = Math.floor(
-    area.w > 0 && area.h > 0 ? Math.min(area.w, area.h * aspect) : FALLBACK_W,
-  );
+  const boardW = Math.floor(area.w > 0 && area.h > 0 ? Math.min(area.w, area.h * aspect) : FALLBACK_W);
 
   // --- Navigation.
   const steps = validation.ok ? validation.concept.steps : [];
@@ -264,13 +382,21 @@ export default function PlaybookPresentation({
     setStage((s) => (s === 'question' ? last : Math.max(0, s - 1)));
   }, [last, setStage, toPrevTheme, sequence]);
   const restart = useCallback(() => setStage(0), [setStage]);
+  const replay = useCallback(() => {
+    if (stage !== 'question') playStep(stage);
+  }, [stage, playStep]);
+  const longPress = useLongPress(restart);
+  const onReplayClick = () => {
+    if (longPress.takeFired()) return;
+    replay();
+  };
 
   const closePicker = useCallback(() => setPicking(null), []);
   const showClose = useModalCloseVisible();
   useEscapeToClose(isOpen && !picking && !focus, onClose);
   useEscapeToClose(isOpen && !picking && focus, exitFocus);
   useEscapeToClose(!!picking, closePicker);
-  // Order matters: the focus guard sits above the modal's, the picker's above both.
+  // Order matters: the players' view's guard sits above the modal's, the picker's above both.
   useModalHardwareBack(isOpen, onClose);
   useHardwareBackSubLevel(isOpen && focus, exitFocus);
   useHardwareBackSubLevel(!!picking, closePicker);
@@ -311,8 +437,8 @@ export default function PlaybookPresentation({
     else prev();
   };
 
-  // Focus mode: a tap on the right half goes forward, the left half back. A
-  // disc's own tap (the name picker) comes first.
+  // The players' view: a tap on the right half goes forward, the left half back. A disc's own tap
+  // (the name picker) comes first.
   const onFocusTap = (e: React.MouseEvent<HTMLElement>) => {
     if (picking || swiped.current) return;
     const target = e.target as Element;
@@ -364,17 +490,21 @@ export default function PlaybookPresentation({
     setPicking(null);
   };
 
-  // How the players get to the step on screen.
-  const fromIndex = nav.from === 'question' ? last : nav.from;
-  const instant = validation.ok && crossesCut(validation.concept, fromIndex, index);
-  // A new object per step change (none when the step stays, e.g. the last step -> the question).
-  const transition = useMemo<ConceptTransition | null>(
-    () =>
-      validation.ok && fromIndex !== index
-        ? { motion: instant ? null : planMotion(validation.concept, fromIndex, index) }
-        : null,
-    [validation, instant, fromIndex, index],
-  );
+  // How the players get to the step on screen: a new object per step change or replay (none when
+  // the step stays, e.g. the last step -> the question).
+  const transition = useMemo<ConceptTransition | null>(() => {
+    if (!validation.ok) return null;
+    const c = validation.concept;
+    const to = nav.stage === 'question' ? last : nav.stage;
+    if (nav.replay) {
+      // The step's own move, from where it begins. Step 1 and a new variation have none: their marks fade in again.
+      if (to === 0 || crossesCut(c, to - 1, to)) return { motion: null };
+      return { motion: planMotion(c, to - 1, to), startAt: stepPlaces(resolveStep(c, to - 1)) };
+    }
+    const from = nav.from === 'question' ? last : nav.from;
+    if (from === to) return null;
+    return { motion: crossesCut(c, from, to) ? null : planMotion(c, from, to) };
+  }, [validation, nav, last]);
 
   if (!isOpen) return null;
 
@@ -401,6 +531,8 @@ export default function PlaybookPresentation({
         : hasQuestion
           ? t('playbook.toQuestion', 'Think about it')
           : t('playbook.restart', 'Start over');
+  /** The primary goes on to the next step: it gets the › arrow (the longer labels need the room). */
+  const primaryForward = !inQuestion && index < last;
   const pickingPlayer = picking ? assignment[picking] : undefined;
   const pickable = roster.filter((p) => !p.archived);
 
@@ -415,9 +547,13 @@ export default function PlaybookPresentation({
       onDiscTap={pickable.length > 0 ? setPicking : undefined}
       discTapLabel={discTapLabel}
       focus={focus}
+      speed={focus && slow ? SLOW_MOTION_SPEED : 1}
+      arrowScale={focus ? PLAYERS_ARROW_SCALE : undefined}
     />
   );
   const pitchLabel = t('playbook.pitchLabel', 'Pitch, step {{current}} of {{total}}', { current: index + 1, total: steps.length });
+  const replayLabel = t('playbook.replay', 'Again');
+  const replayHint = t('playbook.replayHint', 'Plays this step again. Hold to start over.');
 
   const picker = picking && (
     <div data-pt-picker className="fixed inset-0 z-[61] flex items-end justify-center bg-[rgb(2_6_23/0.6)] sm:items-center" onClick={closePicker}>
@@ -467,36 +603,167 @@ export default function PlaybookPresentation({
     </div>
   );
 
+  /** The step dots: a tap jumps to that step's start and plays its move. */
+  const dots = (big: boolean) => (
+    <div className={`flex min-w-0 flex-1 ${big ? 'gap-2' : 'gap-1.5'}`} data-testid="playbook-dots">
+      {steps.map((_, i) => {
+        const on = !inQuestion && i === index;
+        const done = inQuestion || i < index;
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => playStep(i)}
+            aria-label={t('playbook.stepN', 'Step {{n}}', { n: i + 1 })}
+            aria-current={on ? 'step' : undefined}
+            className={`group flex flex-1 items-center focus-visible:outline-none ${big ? 'h-11' : 'h-6'}`}
+          >
+            <span
+              className={`block w-full rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-action ${big ? 'h-2' : 'h-1.5'} ${
+                on ? 'bg-action' : done ? 'bg-action/45' : 'bg-white/15'
+              }`}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  /** ‹  ↻ Uudestaan  Seuraava ›: the same in both views, bigger for the players. */
+  const controls = (big: boolean) => {
+    const h = big ? 'h-16 max-[419px]:h-14' : 'h-14';
+    return (
+      <div className="flex w-full items-center gap-2" data-testid="playbook-controls">
+        <button
+          type="button"
+          onClick={prev}
+          disabled={stage === 0 && !toPrevTheme}
+          aria-label={toPrevTheme ? t('playbook.previousTheme', 'Previous theme') : t('playbook.previous', 'Previous step')}
+          className={`${ROUND_BUTTON} ${big ? 'h-16 w-16 max-[419px]:h-14 max-[419px]:w-14' : 'h-14 w-14'}`}
+        >
+          <HiChevronLeft className={big ? 'h-7 w-7' : 'h-6 w-6'} aria-hidden="true" />
+        </button>
+        {inQuestion ? (
+          // The end screen: "Alusta" here when the primary moves on to the next theme.
+          toNextTheme && (
+            <button
+              type="button"
+              onClick={restart}
+              data-testid="playbook-restart"
+              className={`s1-ghost flex ${h} flex-shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[16px] font-semibold text-ink ${FOCUS_RING}`}
+            >
+              <HiArrowPath className="h-5 w-5" aria-hidden="true" />
+              {t('playbook.restart', 'Start over')}
+            </button>
+          )
+        ) : (
+          <button
+            type="button"
+            onClick={onReplayClick}
+            {...longPress.handlers}
+            title={replayHint}
+            data-testid="playbook-replay"
+            // Under 400 px the label would squeeze the primary's: the round ↻ alone (its name stays for screen readers).
+            className={`s1-ghost flex ${h} flex-shrink-0 select-none items-center justify-center gap-2 rounded-full px-4 font-semibold text-ink max-[399px]:w-14 max-[399px]:px-0 ${big ? 'text-[17px]' : 'text-[16px]'} ${FOCUS_RING}`}
+            style={{ WebkitTouchCallout: 'none' }}
+          >
+            <HiArrowPath className="h-5 w-5" aria-hidden="true" />
+            <span className="max-[399px]:sr-only">{replayLabel}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={next}
+          className={`s1-primary flex ${h} min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-4 font-bold ${big ? 'text-[18px]' : 'text-[16px]'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
+          data-testid="playbook-next"
+        >
+          <span className="truncate">{primaryLabel}</span>
+          {primaryForward && <HiChevronRight className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
+        </button>
+      </div>
+    );
+  };
+
   if (focus) {
+    const titleSize = resolved.step.title.length > LONG_TITLE_CHARS ? PLAYERS_TITLE_SIZE_LONG : PLAYERS_TITLE_SIZE;
     return (
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`${c.title} - ${t('playbook.focusMode', 'Focus mode')}`}
+        aria-label={`${c.title} - ${t('playbook.playersView', 'For the players')}`}
         data-testid="playbook-focus"
-        className="fixed inset-0 z-[60] select-none overflow-hidden bg-carbon font-ui text-ink antialiased"
+        className="fixed inset-0 z-[60] flex select-none flex-col overflow-hidden bg-carbon font-ui text-ink antialiased"
+        style={{ paddingTop: 'max(8px, env(safe-area-inset-top))', paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
         <style>{MOTION_CSS}</style>
+        {/* Top: the way to the coach view, the step dots, the counter, slow motion. */}
+        <div className="mx-auto flex w-full max-w-[1040px] flex-shrink-0 items-center gap-3 px-3 pb-2 sm:px-6">
+          <button
+            type="button"
+            onClick={exitFocus}
+            aria-label={t('playbook.coachView', 'Coach view')}
+            title={t('playbook.coachView', 'Coach view')}
+            className={`${ROUND_BUTTON} h-11 w-11`}
+            data-testid="playbook-focus-exit"
+          >
+            <HiXMark className="h-5 w-5" aria-hidden="true" />
+          </button>
+          {dots(true)}
+          <span
+            className="flex-shrink-0 font-display text-[clamp(22px,3.6vw,32px)] font-extrabold tabular-nums text-action"
+            data-testid="playbook-focus-counter"
+          >
+            {index + 1}/{steps.length}
+          </span>
+          <button
+            type="button"
+            onClick={toggleSlow}
+            aria-pressed={slow}
+            aria-label={t('playbook.slowMotion', 'Slow motion')}
+            title={t('playbook.slowMotion', 'Slow motion')}
+            data-testid="playbook-slow"
+            className={`flex h-11 flex-shrink-0 items-center justify-center rounded-full px-3 text-[14px] font-bold tabular-nums ${FOCUS_RING} ${
+              slow ? 'bg-action/15 text-action ring-1 ring-action/60' : 'border border-white/10 bg-surface-2 text-ink-2'
+            }`}
+          >
+            ×0.6
+          </button>
+        </div>
+
+        {/* The board and the step's one sentence: a tap on a half steps, a swipe too. */}
         <div
-          ref={areaRef}
-          role="group"
-          aria-label={pitchLabel}
-          className="absolute inset-x-0 top-0"
-          // The strip has its own row under the pitch: over the pitch it would hide our keeper.
-          style={{ touchAction: 'pan-y', bottom: FOCUS_STRIP_HEIGHT }}
+          className="relative flex min-h-0 flex-1 flex-col"
+          style={{ touchAction: 'pan-y' }}
           onClick={onFocusTap}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onPointerCancel={() => (swipeStart.current = null)}
           data-testid="playbook-focus-pitch"
         >
-          <div className="flex h-full w-full items-center justify-center">{pitch}</div>
+          <div ref={areaRef} role="group" aria-label={pitchLabel} className="flex min-h-0 flex-1 items-center justify-center">
+            {pitch}
+          </div>
+          <div
+            className="mx-auto flex w-full max-w-[1040px] flex-shrink-0 items-center justify-center px-5 sm:px-8"
+            style={{ height: PLAYERS_TITLE_BOX }}
+            aria-live="polite"
+          >
+            {!inQuestion && (
+              <p
+                key={index}
+                className="pt-text line-clamp-2 text-center font-display font-extrabold leading-[1.08] text-balance"
+                style={{ fontSize: titleSize }}
+                data-testid="playbook-focus-title"
+              >
+                {resolved.step.title}
+              </p>
+            )}
+          </div>
 
-          {inQuestion ? (
+          {inQuestion && (
             <div
               key="q"
-              className="pt-text fixed inset-0 flex flex-col justify-center bg-carbon/95 px-[8vw]"
-              style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+              className="pt-text absolute inset-0 flex flex-col justify-center bg-carbon/95 px-[8vw]"
               aria-live="polite"
             >
               <p className="text-[clamp(14px,2.4vw,20px)] font-bold uppercase tracking-[0.18em] text-action">
@@ -509,46 +776,10 @@ export default function PlaybookPresentation({
                 {c.question}
               </p>
             </div>
-          ) : (
-            <>
-              <span
-                className="pointer-events-none absolute right-3 rounded-full bg-[rgb(15_23_42/0.62)] px-2.5 py-1 text-[clamp(13px,1.9vw,17px)] font-bold tabular-nums text-ink backdrop-blur-sm"
-                style={{ top: 'max(10px, env(safe-area-inset-top))' }}
-                data-testid="playbook-focus-counter"
-              >
-                {index + 1}/{steps.length}
-              </span>
-              <div
-                className="pointer-events-none fixed inset-x-0 bottom-0 flex items-center bg-[rgb(15_23_42/0.72)] px-5 backdrop-blur-sm"
-                style={{ height: FOCUS_STRIP_HEIGHT, paddingBottom: 'env(safe-area-inset-bottom)' }}
-                aria-live="polite"
-              >
-                <p
-                  key={index}
-                  className="pt-text min-w-0 flex-1 truncate font-display text-[clamp(20px,3.6vw,32px)] font-extrabold leading-[1.2]"
-                  data-testid="playbook-focus-title"
-                >
-                  {resolved.step.title}
-                </p>
-              </div>
-            </>
           )}
         </div>
-        {/* Outside the pitch area so its tap is not a step: the way back to the
-            normal view where there is no back gesture. Over the question too. */}
-        {showClose && (
-          <button
-            type="button"
-            onClick={exitFocus}
-            aria-label={t('playbook.exitFocusMode', 'Exit focus mode')}
-            title={t('playbook.exitFocusMode', 'Exit focus mode')}
-            className="absolute left-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-[rgb(15_23_42/0.62)] text-ink backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            style={{ top: 'max(10px, env(safe-area-inset-top))' }}
-            data-testid="playbook-focus-exit"
-          >
-            <HiArrowsPointingIn className="h-5 w-5" aria-hidden="true" />
-          </button>
-        )}
+
+        <div className="mx-auto w-full max-w-[760px] flex-shrink-0 px-3 pt-3 sm:px-6">{controls(true)}</div>
         {picker}
       </div>
     );
@@ -583,12 +814,11 @@ export default function PlaybookPresentation({
         <button
           type="button"
           onClick={enterFocus}
-          aria-label={t('playbook.focusMode', 'Focus mode')}
-          title={t('playbook.focusMode', 'Focus mode')}
-          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className={`s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
           data-testid="playbook-focus-enter"
         >
-          <HiArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
+          <HiPlay className="h-4 w-4" aria-hidden="true" />
+          {t('playbook.playersView', 'For the players')}
         </button>
         {showClose && (
           <button
@@ -596,7 +826,7 @@ export default function PlaybookPresentation({
             onClick={onClose}
             aria-label={t('common.close', 'Close')}
             title={t('common.close', 'Close')}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            className={`${ROUND_BUTTON} h-11 w-11`}
             data-testid="playbook-close"
           >
             <HiXMark className="h-5 w-5" aria-hidden="true" />
@@ -604,104 +834,121 @@ export default function PlaybookPresentation({
         )}
       </div>
 
-      {/* Pitch: fills what the header and controls leave. */}
-      <div ref={areaRef} className="flex min-h-0 w-full flex-1 items-start justify-center px-4 sm:px-7">
-        <div
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => (swipeStart.current = null)}
-          style={{ touchAction: 'pan-y' }}
-          aria-label={pitchLabel}
-          role="group"
-        >
-          {pitch}
+      {/* The board, the step's text under it, then Painopisteet (scrolls). */}
+      <div ref={areaRef} className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain" data-testid="playbook-coach-scroll">
+        <div ref={columnRef} className="mx-auto flex w-full flex-col px-4 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
+          <div className="flex justify-center">
+            <div
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => (swipeStart.current = null)}
+              style={{ touchAction: 'pan-y' }}
+              aria-label={pitchLabel}
+              role="group"
+            >
+              {pitch}
+            </div>
+          </div>
+
+          <div ref={belowRef} className="flex flex-col gap-2 pt-3">
+            <div className="flex">{dots(false)}</div>
+            <div
+              key={inQuestion ? 'q' : index}
+              className="pt-text overflow-y-auto overscroll-contain"
+              // FIXED height (not min-height): the pitch takes what this panel leaves, so a step with
+              // long text must not take more room - otherwise the pitch shrank step by step (owner,
+              // 2026-11-21). Long text scrolls inside this box instead.
+              style={{ height: TEXT_PANEL_HEIGHT }}
+              aria-live="polite"
+            >
+              {inQuestion ? (
+                <>
+                  <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-action">
+                    {t('playbook.toQuestion', 'Think about it')}
+                  </p>
+                  <p className="mt-1 font-display text-[clamp(26px,4.6vw,40px)] font-extrabold leading-[1.12]" data-testid="playbook-question">
+                    {c.question}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="whitespace-nowrap text-[clamp(13px,1.9vw,16px)] font-bold tabular-nums text-action" data-testid="playbook-counter">
+                      {index + 1} / {steps.length}
+                    </span>
+                    <h3 className="font-display text-[clamp(22px,3.6vw,30px)] font-extrabold leading-[1.15]" data-testid="playbook-step-title">
+                      {resolved.step.title}
+                    </h3>
+                  </div>
+                  <p className="mt-1 text-[clamp(16px,2.6vw,21px)] leading-[1.45] text-ink-2">{resolved.step.text}</p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Painopisteet, v1: the steps' titles (they read as cues). A tap plays that step. */}
+          <section className="pt-4 pb-4" aria-labelledby="playbook-keypoints" data-testid="playbook-keypoints">
+            <h3 id="playbook-keypoints" className="text-[12px] font-bold uppercase tracking-[0.16em] text-ink-3">
+              {t('playbook.keyPoints', 'Key points')}
+            </h3>
+            <ol className="mt-2 flex flex-col">
+              {steps.map((s, i) => {
+                const on = !inQuestion && i === index;
+                return (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      onClick={() => playStep(i)}
+                      aria-current={on ? 'step' : undefined}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-1 text-left ${FOCUS_RING}`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[14px] font-extrabold tabular-nums ${
+                          on ? 'bg-action text-on-action' : 'bg-action/15 text-action'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {i + 1}
+                      </span>
+                      <span className={`min-w-0 flex-1 text-[16px] leading-snug ${on ? 'font-semibold text-ink' : 'text-ink-2'}`}>{s.title}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            {addToGame && (
+              <div className="mt-4">
+                {addToGame.added ? (
+                  <p className="flex min-h-12 items-center gap-2 px-1 text-[15px] font-semibold text-ink-2" data-testid="playbook-in-next-game">
+                    <HiCheck className="h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
+                    <span className="min-w-0">
+                      {t('playbook.inNextGame', 'Added to the next match')}
+                      <span className="block text-[13px] font-normal text-ink-3">{addToGame.label}</span>
+                    </span>
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={addToGame.onAdd}
+                    data-testid="playbook-add-next-game"
+                    className={`s1-ghost flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left text-ink ${FOCUS_RING}`}
+                  >
+                    <HiPlus className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold">{t('playbook.addToNextGame', 'Add to the next match')}</span>
+                      <span className="block truncate text-[13px] text-ink-3">{addToGame.label}</span>
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
         </div>
       </div>
 
       {/* Controls */}
-      <div className="flex w-full flex-shrink-0 flex-col gap-3 px-4 pt-4 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
-        <div className="flex gap-1.5">
-          {steps.map((_, i) => {
-            const on = !inQuestion && i === index;
-            const done = inQuestion || i < index;
-            return (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setStage(i)}
-                aria-label={t('playbook.stepN', 'Step {{n}}', { n: i + 1 })}
-                aria-current={on ? 'step' : undefined}
-                className="group flex h-6 flex-1 items-center focus-visible:outline-none"
-              >
-                <span
-                  className={`block h-1.5 w-full rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-action ${
-                    on ? 'bg-action' : done ? 'bg-action/45' : 'bg-white/15'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <div key={inQuestion ? 'q' : index} className="pt-text overflow-y-auto overscroll-contain"
-          // FIXED height (not min-height): the pitch takes whatever the header and
-          // this panel leave, so a step with long text must not take more room -
-          // otherwise the pitch shrank step by step (owner, 2026-11-21). Long text
-          // scrolls inside this box instead.
-          style={{ height: TEXT_PANEL_HEIGHT }}
-          aria-live="polite"
-        >
-          {inQuestion ? (
-            <>
-              <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-action">
-                {t('playbook.toQuestion', 'Think about it')}
-              </p>
-              <p className="mt-1 font-display text-[clamp(26px,4.6vw,40px)] font-extrabold leading-[1.12]" data-testid="playbook-question">
-                {c.question}
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="flex items-baseline gap-2.5">
-                <span className="whitespace-nowrap text-[clamp(13px,1.9vw,16px)] font-bold tabular-nums text-action" data-testid="playbook-counter">
-                  {index + 1} / {steps.length}
-                </span>
-                <h3 className="font-display text-[clamp(22px,3.6vw,30px)] font-extrabold leading-[1.15]" data-testid="playbook-step-title">
-                  {resolved.step.title}
-                </h3>
-              </div>
-              <p className="mt-1 text-[clamp(16px,2.6vw,21px)] leading-[1.45] text-ink-2">{resolved.step.text}</p>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={prev}
-            disabled={stage === 0 && !toPrevTheme}
-            aria-label={toPrevTheme ? t('playbook.previousTheme', 'Previous theme') : t('playbook.previous', 'Previous step')}
-            className="flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink transition-opacity disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          >
-            <HiChevronLeft className="h-6 w-6" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={next}
-            className="s1-primary h-14 min-w-[150px] rounded-full px-7 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            data-testid="playbook-next"
-          >
-            {primaryLabel}
-          </button>
-          <button
-            type="button"
-            onClick={restart}
-            aria-label={t('playbook.restart', 'Start over')}
-            className="flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          >
-            <HiArrowPath className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+      <div className="w-full flex-shrink-0 px-4 pt-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
+        {controls(false)}
       </div>
 
       {/* Player picker for one disc. */}

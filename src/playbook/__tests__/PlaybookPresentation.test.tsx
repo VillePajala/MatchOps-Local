@@ -1,7 +1,8 @@
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import type { Player } from '@/types';
-import PlaybookPresentation from '../PlaybookPresentation';
+import PlaybookPresentation, { defaultPlayersView, PLAYERS_ARROW_SCALE } from '../PlaybookPresentation';
+import ConceptBoard from '../ConceptBoard';
 import { DEMO_CONCEPT } from './demoConcept.fixture';
 import { planMotion } from '../motion';
 
@@ -77,6 +78,10 @@ function asPhoneWithBack(): () => void {
   return () => Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
 }
 
+/** The remembered view: '0' = the coach view, '1' = the players' view (no value: the format decides). */
+const MODE_KEY = 'matchops_pelitapa_focus_mode';
+const preferCoachView = () => localStorage.setItem(MODE_KEY, '0');
+
 async function renderView(onClose = jest.fn()) {
   render(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={onClose} />);
   // Names arrive from the roster read.
@@ -91,6 +96,7 @@ describe('PlaybookPresentation', () => {
     mockGetGameById.mockResolvedValue(null);
     mockSyncWakeLock.mockClear();
     localStorage.clear();
+    preferCoachView();
   });
 
   /** @critical the coach steps through the concept and ends on the question */
@@ -121,7 +127,7 @@ describe('PlaybookPresentation', () => {
     expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[0].title);
   });
 
-  it('step dots, the restart button and the arrow keys move between steps', async () => {
+  it('step dots and the arrow keys move between steps; a long press on Again starts over', async () => {
     await renderView();
     fireEvent.click(screen.getByRole('button', { name: 'Step 3' }));
     expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[2].title);
@@ -133,8 +139,78 @@ describe('PlaybookPresentation', () => {
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[1].title);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    // "Start over" is off the main bar: a long press on Again.
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+    jest.useFakeTimers();
+    try {
+      const again = screen.getByTestId('playbook-replay');
+      fireEvent.pointerDown(again);
+      act(() => {
+        jest.advanceTimersByTime(650);
+      });
+      fireEvent.pointerUp(again);
+      // The click after the long press is not a replay.
+      fireEvent.click(again);
+    } finally {
+      jest.useRealTimers();
+    }
     expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[0].title);
+    expect(screen.getByTestId('playbook-board')).toHaveAttribute('data-move-ms', String(planMotion(DEMO_CONCEPT, 1, 0).durationMs));
+  });
+
+  /** @critical the coach's most common need: the kids missed the move, play it again */
+  it('Again replays the current step\'s move from its start; a short press keeps the step', async () => {
+    await renderView();
+    const board = () => screen.getByTestId('playbook-board');
+    // Step 1 has no move into it: Again just shows it again.
+    fireEvent.click(screen.getByTestId('playbook-replay'));
+    expect(board()).toHaveAttribute('data-move-ms', '0');
+    expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[0].title);
+
+    fireEvent.click(screen.getByTestId('playbook-next'));
+    fireEvent.click(screen.getByTestId('playbook-next'));
+    expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[2].title);
+    fireEvent.click(screen.getByTestId('playbook-replay'));
+    // The same step, its own move (2 -> 3) played again.
+    expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[2].title);
+    expect(board()).toHaveAttribute('data-move-ms', String(planMotion(DEMO_CONCEPT, 1, 2).durationMs));
+    expect(board()).toHaveAttribute('data-step', '2');
+  });
+
+  it('a step dot jumps to that step\'s start and plays its move (not one long slide from here)', async () => {
+    await renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Step 4' }));
+    expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[3].title);
+    expect(screen.getByTestId('playbook-board')).toHaveAttribute('data-move-ms', String(planMotion(DEMO_CONCEPT, 2, 3).durationMs));
+    // Back plays the move backwards, as before.
+    fireEvent.click(screen.getByRole('button', { name: 'Previous step' }));
+    expect(screen.getByTestId('playbook-board')).toHaveAttribute('data-move-ms', String(planMotion(DEMO_CONCEPT, 3, 2).durationMs));
+  });
+
+  it('the coach view lists the steps as Painopisteet; a tap plays that step', async () => {
+    await renderView();
+    const points = within(screen.getByTestId('playbook-keypoints'));
+    expect(points.getByText('Key points')).toBeInTheDocument();
+    const items = points.getAllByRole('button');
+    expect(items.map((b) => b.textContent)).toEqual(steps.map((st, i) => `${i + 1}${st.title}`));
+    expect(items[0]).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(items[2]);
+    expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[2].title);
+    expect(screen.getByTestId('playbook-board')).toHaveAttribute('data-move-ms', String(planMotion(DEMO_CONCEPT, 1, 2).durationMs));
+  });
+
+  it('offers "Add to the next match" when given one, and shows it done once added', async () => {
+    const onAdd = jest.fn();
+    const { rerender } = render(
+      <PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} addToGame={{ label: 'Tue 15.12. vs Rantakylä', added: false, onAdd }} />,
+    );
+    await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('playbook-add-next-game'));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('playbook-add-next-game')).toHaveTextContent('Tue 15.12. vs Rantakylä');
+    rerender(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} addToGame={{ label: 'Tue 15.12. vs Rantakylä', added: true, onAdd }} />);
+    expect(screen.queryByTestId('playbook-add-next-game')).toBeNull();
+    expect(screen.getByTestId('playbook-in-next-game')).toHaveTextContent('Added to the next match');
   });
 
   it('a swipe on the pitch changes the step', async () => {
@@ -297,9 +373,10 @@ describe('PlaybookPresentation focus mode', () => {
     mockGetGameById.mockResolvedValue(null);
     mockSyncWakeLock.mockClear();
     localStorage.clear();
+    preferCoachView();
   });
 
-  const enterFocus = () => fireEvent.click(screen.getByRole('button', { name: 'Focus mode' }));
+  const enterFocus = () => fireEvent.click(screen.getByTestId('playbook-focus-enter'));
   const focusPitch = () => {
     const el = screen.getByTestId('playbook-focus-pitch');
     // A 400 px wide screen: x < 200 is the left half.
@@ -308,18 +385,22 @@ describe('PlaybookPresentation focus mode', () => {
   };
   const tapAt = (x: number) => fireEvent.click(focusPitch(), { clientX: x, clientY: 300 });
 
-  /** @critical the coach shows the concept with nothing but the pitch on screen */
-  it('the button enters focus mode: only the pitch, the step title and a counter; same step', async () => {
+  /** @critical the coach shows the concept to the players: the pitch, one big sentence, big controls */
+  it('"For the players" opens the players\' view: pitch, dots, counter, the step title (no text), the controls; same step', async () => {
     await renderView();
+    expect(screen.getByTestId('playbook-focus-enter')).toHaveTextContent('For the players');
     fireEvent.click(screen.getByRole('button', { name: 'Step 2' }));
     enterFocus();
     expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
     expect(screen.getByTestId('playbook-focus-title')).toHaveTextContent(steps[1].title);
     expect(screen.getByTestId('playbook-focus-counter')).toHaveTextContent(`2/${steps.length}`);
-    // No header, controls or step text.
-    expect(screen.queryByTestId('playbook-next')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Previous step' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Step 2' })).toHaveAttribute('aria-current', 'step');
+    // No step text, no Painopisteet; the controls stay: back, again, next.
     expect(screen.queryByText(steps[1].text)).toBeNull();
+    expect(screen.queryByTestId('playbook-keypoints')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Previous step' })).toBeEnabled();
+    expect(screen.getByTestId('playbook-replay')).toHaveTextContent('Again');
+    expect(screen.getByTestId('playbook-next')).toHaveTextContent('Next');
     // The drill board, edge to edge.
     expect(screen.getByTestId('drill-diagram-board')).toBeInTheDocument();
     expect(mockSyncWakeLock).toHaveBeenCalledWith(true);
@@ -365,7 +446,9 @@ describe('PlaybookPresentation focus mode', () => {
     tapAt(300);
     expect(screen.getByTestId('playbook-focus-question')).toHaveTextContent(DEMO_CONCEPT.question as string);
     expect(screen.queryByTestId('playbook-focus-title')).toBeNull();
-    expect(screen.queryByTestId('playbook-focus-counter')).toBeNull();
+    // The end screen: no replay; its primary starts over.
+    expect(screen.queryByTestId('playbook-replay')).toBeNull();
+    expect(screen.getByTestId('playbook-next')).toHaveTextContent('Start over');
     tapAt(10);
     expect(screen.getByTestId('playbook-focus-title')).toHaveTextContent(steps[steps.length - 1].title);
     tapAt(300);
@@ -398,19 +481,16 @@ describe('PlaybookPresentation focus mode', () => {
   });
 
   /**
-   * Focus mode is edge to edge and its preference is remembered, so without a
-   * back gesture (iOS home-screen app) the next concept reopened in a view the
-   * coach could not leave.
+   * The players' view is remembered (and the default for 5v5 / 8v8), so without a visible way out
+   * (iOS home-screen app) the coach could not reach the coach view.
    * @critical
    */
-  it('where there is no back gesture, an exit button returns to the normal view on the same step', async () => {
+  it('the corner button returns to the coach view on the same step', async () => {
     const onClose = await renderView();
     enterFocus();
     tapAt(300);
     const exit = screen.getByTestId('playbook-focus-exit');
-    expect(exit).toHaveAccessibleName('Exit focus mode');
-    // Clear of the status bar / Dynamic Island.
-    expect(exit.style.top).toContain('env(safe-area-inset-top)');
+    expect(exit).toHaveAccessibleName('Coach view');
     fireEvent.click(exit);
     expect(screen.queryByTestId('playbook-focus')).toBeNull();
     expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[1].title);
@@ -426,15 +506,51 @@ describe('PlaybookPresentation focus mode', () => {
     expect(screen.queryByTestId('playbook-focus')).toBeNull();
   });
 
-  it('on a phone with a back gesture, focus mode stays button-free', async () => {
+  it('on a phone with a back gesture the way to the coach view still shows (it is also the only visible one)', async () => {
     const restore = asPhoneWithBack();
     try {
       await renderView();
       enterFocus();
-      expect(screen.queryByTestId('playbook-focus-exit')).toBeNull();
+      expect(screen.getByTestId('playbook-focus-exit')).toBeInTheDocument();
     } finally {
       restore();
     }
+  });
+
+  it('slow motion (×0.6) slows the moves in the players\' view and is remembered on this device', async () => {
+    const view = await (async () => {
+      const v = render(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} initialFocus />);
+      await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
+      return v;
+    })();
+    const slow = screen.getByTestId('playbook-slow');
+    expect(slow).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(slow);
+    expect(slow).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('playbook-next'));
+    expect(screen.getByTestId('playbook-board')).toHaveAttribute(
+      'data-move-ms',
+      String(Math.round(planMotion(DEMO_CONCEPT, 0, 1).durationMs / 0.6)),
+    );
+    view.unmount();
+    render(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} initialFocus />);
+    await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
+    expect(screen.getByTestId('playbook-slow')).toHaveAttribute('aria-pressed', 'true');
+    // The coach view plays at the normal speed.
+    fireEvent.click(screen.getByTestId('playbook-focus-exit'));
+    fireEvent.click(screen.getByTestId('playbook-next'));
+    expect(screen.getByTestId('playbook-board')).toHaveAttribute('data-move-ms', String(planMotion(DEMO_CONCEPT, 0, 1).durationMs));
+  });
+
+  it('draws the arrows ~30 % thicker in the players\' view (glare)', async () => {
+    const width = (focus: boolean) => {
+      const { unmount } = render(<ConceptBoard concept={DEMO_CONCEPT} index={1} width={380} focus={focus} arrowScale={focus ? PLAYERS_ARROW_SCALE : undefined} />);
+      const w = Number(screen.getAllByTestId('diagram-teach-shaft')[0].getAttribute('stroke-width'));
+      unmount();
+      return w;
+    };
+    expect(PLAYERS_ARROW_SCALE).toBe(1.3);
+    expect(width(true) / width(false)).toBeCloseTo(1.3, 5);
   });
 
   it('with the picker open, back closes only the picker', async () => {
@@ -448,7 +564,7 @@ describe('PlaybookPresentation focus mode', () => {
     expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
   });
 
-  it('remembers the mode a concept was left in: focus (also back, back out of it) or normal', async () => {
+  it('remembers the view the coach switched to: players (also back, back out of it) or coach', async () => {
     const open = async () => {
       const view = render(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} />);
       await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
@@ -504,19 +620,80 @@ describe('PlaybookPresentation focus mode', () => {
     }
   });
 
-  it('works without storage (blocked localStorage): opens in the normal view', async () => {
-    const get = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
+  it('works without storage (blocked localStorage): opens by the format, and switches', async () => {
+    // Storage blocked outright: every access throws.
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get: () => {
+        throw new Error('blocked');
+      },
     });
-    const set = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    await renderView();
-    expect(screen.queryByTestId('playbook-focus')).toBeNull();
-    enterFocus();
+    try {
+      await renderView();
+      // 8v8: the players' view.
+      expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('playbook-focus-exit'));
+      expect(screen.queryByTestId('playbook-focus')).toBeNull();
+      enterFocus();
+      expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
+    } finally {
+      if (original) Object.defineProperty(window, 'localStorage', original);
+    }
+  });
+});
+
+describe('PlaybookPresentation: which view opens', () => {
+  beforeEach(() => {
+    mockGetPlayers.mockResolvedValue(roster);
+    mockGetCurrentGameId.mockResolvedValue(null);
+    mockGetGameById.mockResolvedValue(null);
+    localStorage.clear();
+  });
+
+  const open = async (concept = DEMO_CONCEPT) => {
+    const view = render(<PlaybookPresentation isOpen concept={concept} onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
+    return view;
+  };
+  const elevens = { ...DEMO_CONCEPT, id: 'demo-11', format: '11v11' as const };
+  const fives = { ...DEMO_CONCEPT, id: 'demo-5', format: '5v5' as const };
+
+  it('by the collection until the coach chooses: 5v5 and 8v8 for the players, 11v11 for the coach', async () => {
+    expect(defaultPlayersView({ format: '5v5' })).toBe(true);
+    expect(defaultPlayersView({ format: '8v8' })).toBe(true);
+    expect(defaultPlayersView({ format: '11v11' })).toBe(false);
+    let view = await open();
     expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
-    get.mockRestore();
-    set.mockRestore();
+    view.unmount();
+    view = await open(fives);
+    expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
+    view.unmount();
+    view = await open(elevens);
+    expect(screen.getByTestId('playbook-presentation')).toBeInTheDocument();
+    // Closing without switching remembers nothing.
+    view.unmount();
+    expect(localStorage.getItem(MODE_KEY)).toBeNull();
+  });
+
+  it('after the coach switches, the choice on this device wins over the collection', async () => {
+    // 11v11 opens for the coach; the coach switches to the players' view and leaves it there.
+    let view = await open(elevens);
+    fireEvent.click(screen.getByTestId('playbook-focus-enter'));
+    view.unmount();
+    expect(localStorage.getItem(MODE_KEY)).toBe('1');
+    view = await open(elevens);
+    expect(screen.getByTestId('playbook-focus')).toBeInTheDocument();
+    view.unmount();
+
+    // An 8v8 concept: the coach switches to the coach view and works there.
+    view = await open();
+    fireEvent.click(screen.getByTestId('playbook-focus-exit'));
+    fireEvent.click(screen.getByTestId('playbook-next'));
+    view.unmount();
+    expect(localStorage.getItem(MODE_KEY)).toBe('0');
+    await open();
+    expect(screen.getByTestId('playbook-presentation')).toBeInTheDocument();
   });
 });
 
@@ -526,6 +703,7 @@ describe('PlaybookPresentation in a sequence (a game\'s themes)', () => {
     mockGetCurrentGameId.mockResolvedValue(null);
     mockGetGameById.mockResolvedValue(null);
     localStorage.clear();
+    preferCoachView();
   });
 
   async function renderInSequence(index: number, total: number, initialFocus?: boolean) {

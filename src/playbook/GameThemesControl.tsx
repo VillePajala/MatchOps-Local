@@ -41,10 +41,25 @@ const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 /**
  * Plays the concepts one after another; the last one ends as a normal
  * presentation. Back from a concept's first step reopens the previous one at
- * its end.
+ * its end. `startIndex`: begin at that theme (a theme card's tap);
+ * `initialFocus`: open in the players' view (true) or the coach view (false)
+ * instead of the remembered one.
  */
-export function GameThemePresentation({ concepts, onClose }: { concepts: Concept[]; onClose: () => void }) {
-  const [at, setAt] = useState<{ index: number; focus?: boolean; atEnd?: boolean }>({ index: 0 });
+export function GameThemePresentation({
+  concepts,
+  onClose,
+  startIndex = 0,
+  initialFocus,
+}: {
+  concepts: Concept[];
+  onClose: () => void;
+  startIndex?: number;
+  initialFocus?: boolean;
+}) {
+  const [at, setAt] = useState<{ index: number; focus?: boolean; atEnd?: boolean }>(() => ({
+    index: Math.max(0, Math.min(startIndex, concepts.length - 1)),
+    focus: initialFocus,
+  }));
   const concept = concepts[Math.min(at.index, concepts.length - 1)];
   const onNext = useCallback(
     ({ focus }: { focus: boolean }) => setAt((s) => ({ index: Math.min(s.index + 1, concepts.length - 1), focus })),
@@ -145,7 +160,7 @@ export default function GameThemesControl({ themes, onChange, team }: GameThemes
           type="button"
           onClick={() => setPicking(true)}
           data-testid={themes.length === 0 ? 'game-theme-choose' : 'game-theme-edit'}
-          className={`s1-ghost flex h-12 flex-auto items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold ${FOCUS}`}
+          className={`s1-ghost flex h-12 flex-auto items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-ink ${FOCUS}`}
         >
           {themes.length === 0 ? (
             <>

@@ -4470,8 +4470,6 @@
         "setPieces": "Set pieces"
       }
     },
-    "focusMode": "Focus mode",
-    "exitFocusMode": "Exit focus mode",
     "nextTheme": "Next theme",
     "themeOf": "Theme {{n}}/{{total}}",
     "themes": {
@@ -4491,7 +4489,15 @@
       "remove": "Remove",
       "noneChosen": "No theme chosen",
       "chosenCount": "{{n}} chosen",
-      "done": "Done"
+      "done": "Done",
+      "themeN": "Theme {{n}}",
+      "showToPlayers": "Show the players",
+      "change": "Change",
+      "homeLabel": "Themes",
+      "show": "Show",
+      "openCards": "Match themes: {{names}}",
+      "cardShow": "Show the players: {{title}}",
+      "versus": "vs {{opponent}}"
     },
     "code": {
       "open": "Enter a club code",
@@ -4513,7 +4519,18 @@
         "offline": "A network connection is needed.",
         "failed": "Something went wrong. Try again."
       }
-    }
+    },
+    "playersView": "For the players",
+    "coachView": "Coach view",
+    "replay": "Again",
+    "replayHint": "Plays this step again. Hold to start over.",
+    "slowMotion": "Slow motion",
+    "keyPoints": "Key points",
+    "addToNextGame": "Add to the next match",
+    "inNextGame": "Added to the next match",
+    "addedToNextGame": "Added to the match {{game}}",
+    "addFailed": "Could not add it. Try again.",
+    "nextGameLabel": "{{date}} vs {{opponent}}"
   },
   "planCreateGames": {
     "title": "Create all games",

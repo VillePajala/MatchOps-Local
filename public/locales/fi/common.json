@@ -4470,8 +4470,6 @@
         "setPieces": "Erikoistilanteet"
       }
     },
-    "focusMode": "Fokustila",
-    "exitFocusMode": "Poistu fokustilasta",
     "nextTheme": "Seuraava teema",
     "themeOf": "Teema {{n}}/{{total}}",
     "themes": {
@@ -4491,7 +4489,15 @@
       "remove": "Poista",
       "noneChosen": "Ei valittua teemaa",
       "chosenCount": "{{n}} valittu",
-      "done": "Valmis"
+      "done": "Valmis",
+      "themeN": "Teema {{n}}",
+      "showToPlayers": "Näytä pelaajille",
+      "change": "Muuta",
+      "homeLabel": "Teemat",
+      "show": "Näytä",
+      "openCards": "Ottelun teemat: {{names}}",
+      "cardShow": "Näytä pelaajille: {{title}}",
+      "versus": "vs {{opponent}}"
     },
     "code": {
       "open": "Syötä seuran koodi",
@@ -4513,7 +4519,18 @@
         "offline": "Tarvitaan verkkoyhteys.",
         "failed": "Jokin meni vikaan. Yritä uudelleen."
       }
-    }
+    },
+    "playersView": "Pelaajille",
+    "coachView": "Valmentajalle",
+    "replay": "Uudestaan",
+    "replayHint": "Toistaa tämän vaiheen. Pitkä painallus aloittaa alusta.",
+    "slowMotion": "Hidastus",
+    "keyPoints": "Painopisteet",
+    "addToNextGame": "Lisää seuraavaan otteluun",
+    "inNextGame": "Lisätty seuraavaan otteluun",
+    "addedToNextGame": "Lisätty otteluun {{game}}",
+    "addFailed": "Lisääminen ei onnistunut. Yritä uudelleen.",
+    "nextGameLabel": "{{date}} vs {{opponent}}"
   },
   "planCreateGames": {
     "title": "Luo kaikki pelit",

@@ -121,9 +121,9 @@ export function conceptBoard(
   };
 }
 
-/** The first step's still picture of a concept (the library's cards). */
-export function conceptThumb(concept: Concept): { diagram: DrillDiagram; teaching: BoardTeaching } {
-  const board = conceptBoard(concept, resolveStep(concept, 0));
+/** A still picture of one step of a concept: the first (the library's cards) unless told otherwise. */
+export function conceptThumb(concept: Concept, index = 0): { diagram: DrillDiagram; teaching: BoardTeaching } {
+  const board = conceptBoard(concept, resolveStep(concept, index));
   return { diagram: board.diagram, teaching: { ...board.teaching, discRadius: (w) => conceptDiscRadius(w, { still: true }) } };
 }
 
@@ -161,3 +161,9 @@ export function motionTrack(motion: StepMotion, start: ConceptPlaces, end: Conce
     return { positions, ball };
   };
 }
+
+/**
+ * The step a theme card (Teemakortit) shows as its key frame: the LAST step, where the concept has
+ * played out (the triangle made, the ball won back): the picture the coach points at in two sentences.
+ */
+export const keyFrameIndex = (concept: Pick<Concept, 'steps'>): number => Math.max(0, concept.steps.length - 1);

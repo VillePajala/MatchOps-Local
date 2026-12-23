@@ -105,6 +105,8 @@ const BUILT_IN_RULES: Record<string, BuiltInRules> = {
 const BUILT_IN_FILES = Object.keys(BUILT_IN_RULES);
 const AGE_BAND = /^U\d+(–U\d+)?$/;
 const KNOWN_PHASES = ['Perusteet', 'Hyökkääminen', 'Puolustaminen', 'Tilanteenvaihto +', 'Tilanteenvaihto −', 'Erikoistilanteet'];
+/** A step title's length at most: it must fit two lines of the players' view's big title on a 360 px phone. */
+const MAX_STEP_TITLE_CHARS = 36;
 const sentences = (text: string) => text.split(/[.!?]+(?:\s|$)/).filter((part) => part.trim() !== '').length;
 
 it('the app ships every built-in file whole, in the library order', () => {
@@ -186,13 +188,15 @@ describe.each(BUILT_IN_FILES)('built-in collection %s', (file) => {
     expect(problems).toEqual([]);
   });
 
-  it('steps are short enough for the age group: step count, title <= 6 words, text <= 2 short sentences', () => {
+  it('steps are short enough for the age group: step count, title <= 6 words and <= MAX_STEP_TITLE_CHARS, text <= 2 short sentences', () => {
     const problems: string[] = [];
     for (const c of concepts) {
       if (c.steps.length < rules.steps[0] || c.steps.length > rules.steps[1]) problems.push(`${c.id}: ${c.steps.length} steps`);
       c.steps.forEach((step, i) => {
         const at = `${c.id} steps[${i}]`;
         if (step.title.trim().split(/\s+/).length > 6) problems.push(`${at}: title "${step.title}" is over 6 words`);
+        // The players' view shows the title as its one big sentence (≈40 px on a phone): two lines at most.
+        if (step.title.length > MAX_STEP_TITLE_CHARS) problems.push(`${at}: title is ${step.title.length} characters (max ${MAX_STEP_TITLE_CHARS})`);
         if (step.text.trim() === '') problems.push(`${at}: no text`);
         if (sentences(step.text) > 2) problems.push(`${at}: more than 2 sentences`);
         if (step.text.length > rules.maxChars) problems.push(`${at}: text is ${step.text.length} characters (max ${rules.maxChars})`);

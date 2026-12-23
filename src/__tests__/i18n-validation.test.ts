@@ -981,7 +981,12 @@ describe('Translation File Validation', () => {
       // r38 A25: +slots.onSlot, onSlotHint (a slot practice says so instead of the switch). 5526.
       // r38 A27: +session.movedRow (Kumoa after a drag). 5527.
       // D4 match video: +startScreen.matchDayVideo, appGuide.matchDayTitle. 5529.
-      expect(enKeys.length).toBe(5529);
+      // Pelikirja basics (feat/pelikirja-basics): +7 collection names / age-group filter keys. 5536.
+      // Pelikirja usability batch (owner 2026-12-23): +playbook.playersView, coachView, replay, replayHint,
+      // slowMotion, keyPoints, addToNextGame, inNextGame, addedToNextGame, addFailed, nextGameLabel,
+      // themes.themeN, showToPlayers, change, homeLabel, show, openCards, cardShow, versus;
+      // -playbook.focusMode, exitFocusMode (the icon became "Pelaajille"). 5553.
+      expect(enKeys.length).toBe(5553);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1295,7 +1300,8 @@ describe('Translation File Validation', () => {
       // r36 owner review (see EN above): 5546.
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529.
-      expect(fiKeys.length).toBe(5529);
+      // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553.
+      expect(fiKeys.length).toBe(5553);
     });
   });
 });
