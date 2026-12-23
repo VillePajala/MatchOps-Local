@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
@@ -76,9 +76,35 @@ export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null
  * for the whole run, across the run view opening and closing, so the back that closed the run view
  * always leaves an entry for this registration.
  */
+let runGuardSeq = 0;
+let runGuardOwners: number[] = [];
+const runGuardListeners = new Set<() => void>();
+const runGuardOwner = () => runGuardOwners[runGuardOwners.length - 1] ?? 0;
+const subscribeRunGuard = (listener: () => void) => {
+  runGuardListeners.add(listener);
+  return () => {
+    runGuardListeners.delete(listener);
+  };
+};
+const setRunGuardOwners = (next: number[]) => {
+  runGuardOwners = next;
+  runGuardListeners.forEach((l) => l());
+};
+
+/**
+ * Several roots can be mounted at once (basic layout: Home's next-practice card under the Treenit
+ * panel). Only the latest mounted guard acts, so one back never opens a second run view of the
+ * same practice.
+ */
 export function RunRootBackGuard({ active, onReopen }: { active: boolean; onReopen: () => void }) {
+  const [id] = useState(() => ++runGuardSeq);
+  useEffect(() => {
+    setRunGuardOwners([...runGuardOwners, id]);
+    return () => setRunGuardOwners(runGuardOwners.filter((x) => x !== id));
+  }, [id]);
+  const owner = useSyncExternalStore(subscribeRunGuard, runGuardOwner, runGuardOwner);
   useHardwareBackReserve();
-  useModalHardwareBack(active, onReopen);
+  useModalHardwareBack(active && owner === id, onReopen);
   return null;
 }
 

@@ -306,7 +306,7 @@ export function setNumber(blocks: readonly TrainingBlock[], sectionId: string): 
 
 type Translate = TFunction;
 
-/** "Rastit", or "Rastit 2" when the plan has several sets (rule 16). */
+/** "Rastit", or "Rastiosa 2" when the plan has several sets (rule 16). */
 export function setName(t: Translate, blocks: readonly TrainingBlock[], sectionId: string): string {
   const n = setNumber(blocks, sectionId);
   return n === null ? t('training.rasti.runTitle', 'Stations') : t('training.rasti.setN', 'Station set {{n}}', { n });
@@ -321,7 +321,7 @@ export function roundsText(t: Translate, blocks: readonly TrainingBlock[], secti
     : t('training.rasti.roundsTotal', '{{n}} rounds · {{total}} min', { n, total: setMinutes(blocks, section) });
 }
 
-/** "Rastit · 3 × 10 min" / "Rastit 2 · 3 × 10 min": the set's title in the editor, the run and the summary. */
+/** "Rastit · 3 × 10 min" / "Rastiosa 2 · 3 × 10 min": the set's title in the editor, the run and the summary. */
 export const setTitle = (t: Translate, blocks: readonly TrainingBlock[], section: RastiSection): string =>
   `${setName(t, blocks, section.id)} · ${roundsText(t, blocks, section)}`;
 

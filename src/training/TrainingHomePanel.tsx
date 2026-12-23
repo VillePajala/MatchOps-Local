@@ -134,9 +134,15 @@ export default function TrainingHomePanel({
   locale,
   onOpenWarmup,
   onOpenGame,
+  inModal = false,
 }: {
   t: TFunction;
   locale?: string;
+  /**
+   * Basic layout: the panel is a modal over Home. Back at its root closes it (the run is then
+   * reopened from Home), instead of reopening the run view.
+   */
+  inModal?: boolean;
   /** Opens the warm-up plan (the same modal as Seura > Valmennus and the match menu). */
   onOpenWarmup?: () => void;
   /** Opens a game from the calendar (#25). */
@@ -543,7 +549,7 @@ export default function TrainingHomePanel({
       </div>
       )}
 
-      {somethingRuns && <RunRootBackGuard active={!cardId && !clockOpen} onReopen={reopenRun} />}
+      {somethingRuns && <RunRootBackGuard active={!inModal && !cardId && !clockOpen} onReopen={reopenRun} />}
       <BodyLayer>
         {clockOpen && <ActiveClock t={t} locale={locale} onClose={() => setClockOpen(false)} />}
         {choosingNew && (
@@ -730,6 +736,7 @@ export function TrainingPanelModal({
       <TrainingHomePanel
         t={t}
         locale={locale}
+        inModal
         onOpenGame={
           onOpenGame
             ? (id) => {

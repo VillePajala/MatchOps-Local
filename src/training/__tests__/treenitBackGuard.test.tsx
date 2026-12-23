@@ -333,6 +333,51 @@ describe('Treenit back guard: back at a tab root while a practice runs', () => {
     expect(screen.getByTestId('fake-run-close')).toBeInTheDocument();
   });
 
+  /**
+   * Verifier finding (basic layout): Home's card stays mounted under the Treenit panel modal. Only
+   * the latest guard acts, so back from the panel's run view never opens a second run view on Home,
+   * and back at the panel's root closes the panel; Home's guard takes over after it.
+   * @critical
+   */
+  it('basic layout: one run view only; back at the panel root closes the panel, then Home reopens', async () => {
+    function BasicHome() {
+      const [panel, setPanel] = React.useState(true);
+      const [running, setRunning] = React.useState(false);
+      const [homeOpen, setHomeOpen] = React.useState(false);
+      const [panelOpen, setPanelOpen] = React.useState(true);
+      const reopenHome = React.useCallback(() => setHomeOpen(true), []);
+      const reopenPanel = React.useCallback(() => setPanelOpen(true), []);
+      return (
+        <>
+          {running && <RunRootBackGuard active={!homeOpen} onReopen={reopenHome} />}
+          {homeOpen && <span data-testid="home-run" />}
+          {panel && <PanelModal onClose={() => setPanel(false)} />}
+          {panel && running && <RunRootBackGuard active={false} onReopen={reopenPanel} />}
+          {panel && panelOpen && <FakeRunView onClose={() => setPanelOpen(false)} />}
+          {/* The practice is started in the panel's run view: both guards mount over it. */}
+          <button type="button" data-testid="start" onClick={() => setRunning(true)}>
+            start
+          </button>
+        </>
+      );
+    }
+    function PanelModal({ onClose }: { onClose: () => void }) {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, onClose);
+      return <span data-testid="panel" />;
+    }
+    render(<BasicHome />);
+    await h.tap(screen.getByTestId('start'));
+    await back();
+    expect(screen.queryByTestId('fake-run-close')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('home-run')).not.toBeInTheDocument();
+    await back();
+    expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('home-run')).not.toBeInTheDocument();
+    await back();
+    expect(screen.getByTestId('home-run')).toBeInTheDocument();
+  });
+
   it('with nothing running, back at the root is the page\'s own (the app may close)', async () => {
     render(<RunRoot running={false} treenitScope />);
     expect(h.depth).toBe(0);
