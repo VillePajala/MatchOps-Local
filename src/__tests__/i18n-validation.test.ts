@@ -986,7 +986,10 @@ describe('Translation File Validation', () => {
       // slowMotion, keyPoints, addToNextGame, inNextGame, addedToNextGame, addFailed, nextGameLabel,
       // themes.themeN, showToPlayers, change, homeLabel, show, openCards, cardShow, versus;
       // -playbook.focusMode, exitFocusMode (the icon became "Pelaajille"). 5553.
-      expect(enKeys.length).toBe(5553);
+      // Pelikirja header fix round 1 (owner 2026-12-23): +library.builtInAll, matchopsFormat, futsal,
+      // teamFormat, showN, filter, filterFormat, code.prompt, openShort; -library.builtInShort.* (4),
+      // code.open. 5557.
+      expect(enKeys.length).toBe(5557);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1301,7 +1304,7 @@ describe('Translation File Validation', () => {
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529.
       // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553.
-      expect(fiKeys.length).toBe(5553);
+      expect(fiKeys.length).toBe(5557);
     });
   });
 });

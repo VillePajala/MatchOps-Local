@@ -4449,12 +4449,6 @@
         "matchops-11v11": "MatchOps: 11v11 perusteet",
         "matchops-futsal": "MatchOps: futsal perusteet"
       },
-      "builtInShort": {
-        "matchops-5v5": "5v5",
-        "matchops-8v8": "8v8",
-        "matchops-11v11": "11v11",
-        "matchops-futsal": "Futsal"
-      },
       "steps_one": "{{count}} vaihe",
       "steps_other": "{{count}} vaihetta",
       "loading": "Ladataan seuran kokoelmia…",
@@ -4468,7 +4462,14 @@
         "transitionPlus": "Tilanteenvaihto +",
         "transitionMinus": "Tilanteenvaihto −",
         "setPieces": "Erikoistilanteet"
-      }
+      },
+      "builtInAll": "MatchOps: kaikki perusteet",
+      "matchopsFormat": "MatchOps {{format}}",
+      "futsal": "Futsal",
+      "teamFormat": "Joukkueesi: {{format}}",
+      "showN": "Näytä {{n}}",
+      "filter": "Suodata",
+      "filterFormat": "Suodata, pelimuoto: {{format}}"
     },
     "nextTheme": "Seuraava teema",
     "themeOf": "Teema {{n}}/{{total}}",
@@ -4500,7 +4501,6 @@
       "versus": "vs {{opponent}}"
     },
     "code": {
-      "open": "Syötä seuran koodi",
       "title": "Syötä seuran koodi",
       "hint": "Seura antaa koodin valmentajilleen. Koodi avaa seuran sisällön tälle tilille.",
       "label": "Seuran koodi",
@@ -4518,7 +4518,9 @@
         "rateLimited": "Liian monta yritystä. Yritä uudelleen tunnin päästä.",
         "offline": "Tarvitaan verkkoyhteys.",
         "failed": "Jokin meni vikaan. Yritä uudelleen."
-      }
+      },
+      "prompt": "Saitko seuralta koodin?",
+      "openShort": "Syötä koodi"
     },
     "playersView": "Pelaajille",
     "coachView": "Valmentajalle",

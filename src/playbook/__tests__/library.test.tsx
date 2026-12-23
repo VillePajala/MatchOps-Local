@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { builtInIdForTeam, filterConcepts, formatLabel, formatsIn, groupByPhase, knownPhase, matchesQuery, phasesIn } from '../library';
+import { conceptFormatKey, filterConcepts, formatForTeam, formatKeysIn, formatLabel, formatsIn, groupByPhase, knownPhase, matchesQuery, phasesIn } from '../library';
 import PlaybookLibrary from '../PlaybookLibrary';
 import type { Concept } from '../types';
 import type { Playbook, PlaybooksStatus } from '../usePlaybooks';
@@ -11,9 +11,6 @@ const mockPhaseNames: Record<string, string> = {
   'playbook.library.phase.attacking': 'Attacking',
   'playbook.library.phase.defending': 'Defending',
   'playbook.library.phase.transitionMinus': 'Transition: ball lost',
-  // Our collections are named by the app: the full name in the header, a short one on the pill.
-  'playbook.library.builtIn.matchops-examples': 'MatchOps: 8v8 basics',
-  'playbook.library.builtInShort.matchops-examples': 'Basics 8v8',
 };
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -105,7 +102,23 @@ describe('library helpers', () => {
 it('a futsal concept is labelled Futsal, not by its 5v5 format', () => {
   expect(formatLabel({ format: '5v5', sport: 'futsal' })).toBe('Futsal');
   expect(formatLabel({ format: '5v5' })).toBe('5v5');
+  expect(conceptFormatKey({ format: '5v5', sport: 'futsal' })).toBe('futsal');
+  expect(formatKeysIn([{ format: '5v5', sport: 'futsal' }, { format: '8v8' }, { format: '5v5' }])).toEqual(['5v5', '8v8', 'futsal']);
 });
+
+/** Opens "Suodata" and picks a format chip ('5v5' … 'futsal', 'all'), then "Näytä N". */
+const pickFormat = (key: string) => {
+  act(() => {
+    fireEvent.click(screen.getByTestId('playbook-format-open'));
+  });
+  act(() => {
+    fireEvent.click(screen.getByTestId(`playbook-format-${key}`));
+  });
+  act(() => {
+    fireEvent.click(screen.getByTestId('playbook-format-done'));
+  });
+};
+const sectionTitles = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.childNodes[0].textContent);
 
 describe('PlaybookLibrary', () => {
   const cardTitles = () => screen.queryAllByTestId('playbook-card').map((el) => within(el).getByText(/^Title /).textContent);
@@ -123,18 +136,17 @@ describe('PlaybookLibrary', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the first playbook in its first format, grouped by phase, with step counts', () => {
+  it('no team: every format, on the first collection in format sections; one format groups by phase, with step counts', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
-    // 5v5 has one concept and comes first.
-    expect(screen.getByRole('button', { name: '5v5' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '11v11' })).toBeDisabled();
-    expect(cardTitles()).toEqual(['Title s5']);
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: '8v8' }));
-    });
+    // "Kaikki": the filter is not on, and a collection with two formats shows them as sections.
+    expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
+    expect(sectionTitles()).toEqual(['5v5', '8v8']);
+    expect(cardTitles()).toEqual(['Title s5', 'Title d1', 'Title a1', 'Title t1', 'Title b1', 'Title x1']);
+    pickFormat('8v8');
+    expect(screen.getByTestId('playbook-format-open')).toHaveAttribute('data-on', 'true');
     // The drill library's section titles: the phase, then its count.
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.childNodes[0].textContent)).toEqual([
+    expect(sectionTitles()).toEqual([
       'Basics',
       'Attacking',
       'Defending',
@@ -151,9 +163,7 @@ describe('PlaybookLibrary', () => {
 
   it('phase chips and search filter; "Show all" clears them', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: '8v8' }));
-    });
+    pickFormat('8v8');
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Defending' }));
     });
@@ -175,9 +185,7 @@ describe('PlaybookLibrary', () => {
 
   it('the magnifier opens the search in the row; its x clears it and brings the phase chips back', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: '8v8' }));
-    });
+    pickFormat('8v8');
     expect(screen.queryByTestId('playbook-search')).toBeNull();
     act(() => {
       fireEvent.click(screen.getByTestId('playbook-search-open'));
@@ -196,9 +204,7 @@ describe('PlaybookLibrary', () => {
 
   it('a card opens the presentation; closing it returns with the filters kept', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: '8v8' }));
-    });
+    pickFormat('8v8');
     act(() => {
       fireEvent.click(screen.getByTestId('playbook-search-open'));
     });
@@ -214,16 +220,16 @@ describe('PlaybookLibrary', () => {
     });
     expect(screen.queryByTestId('presentation')).not.toBeInTheDocument();
     expect(screen.getByTestId('playbook-search')).toHaveValue('kolmio');
-    expect(screen.getByRole('button', { name: '8v8' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('playbook-format-open')).toHaveAttribute('data-on', 'true');
     expect(cardTitles()).toEqual(['Title a1']);
   });
 
-  it('switches playbooks; the built-in one is named by the app', () => {
+  it('switches collections; ours is named by the app', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Basics 8v8' }));
+      fireEvent.click(screen.getByRole('button', { name: 'MatchOps' }));
     });
-    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 basics');
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
     expect(cardTitles()).toEqual(['Title demo']);
     // One phase only: no phase chips.
     expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
@@ -293,23 +299,26 @@ describe('PlaybookLibrary', () => {
 });
 
 /**
- * Age-group pre-filter: the library opens on our collection for Home's team (futsal teams the futsal
- * basics, football by the age group's format) and narrows ours to it until "Show all".
+ * Format pre-filter (owner 2026-12-23): the team's format is chosen when the library opens (futsal
+ * teams futsal, football by the age group's format) and the view opens on MatchOps; "Suodata" changes
+ * it (5v5 · 8v8 · 11v11 · Futsal · Kaikki). The collection row: club collections with concepts of the
+ * format, then "MatchOps <format>".
  * @critical
  */
-describe('age-group pre-filter', () => {
-  it('picks the built-in collection by sport and age group; unknown = none', () => {
-    expect(builtInIdForTeam({ ageGroup: 'U7' })).toBe('matchops-5v5');
-    expect(builtInIdForTeam({ ageGroup: 'U10', gameType: 'soccer' })).toBe('matchops-5v5');
-    expect(builtInIdForTeam({ ageGroup: 'u11' })).toBe('matchops-8v8');
-    expect(builtInIdForTeam({ ageGroup: 'U13' })).toBe('matchops-8v8');
-    expect(builtInIdForTeam({ ageGroup: 'U14' })).toBe('matchops-11v11');
-    expect(builtInIdForTeam({ ageGroup: 'U19' })).toBe('matchops-11v11');
-    expect(builtInIdForTeam({ ageGroup: 'U9', gameType: 'futsal' })).toBe('matchops-futsal');
-    expect(builtInIdForTeam({ gameType: 'futsal' })).toBe('matchops-futsal');
-    expect(builtInIdForTeam({ ageGroup: 'P12' })).toBeNull();
-    expect(builtInIdForTeam({})).toBeNull();
-    expect(builtInIdForTeam(null)).toBeNull();
+describe('format pre-filter', () => {
+  it("picks the team's format by sport and age group; unknown = none", () => {
+    expect(formatForTeam({ ageGroup: 'U7' })).toBe('5v5');
+    expect(formatForTeam({ ageGroup: 'U12' })).toBe('8v8');
+    expect(formatForTeam({ ageGroup: 'U15' })).toBe('11v11');
+    expect(formatForTeam({ gameType: 'futsal' })).toBe('futsal');
+    expect(formatForTeam({ ageGroup: 'P12' })).toBeNull();
+    expect(formatForTeam({ ageGroup: 'U10', gameType: 'soccer' })).toBe('5v5');
+    expect(formatForTeam({ ageGroup: 'u11' })).toBe('8v8');
+    expect(formatForTeam({ ageGroup: 'U13' })).toBe('8v8');
+    expect(formatForTeam({ ageGroup: 'U14' })).toBe('11v11');
+    expect(formatForTeam({ ageGroup: 'U9', gameType: 'futsal' })).toBe('futsal');
+    expect(formatForTeam({})).toBeNull();
+    expect(formatForTeam(null)).toBeNull();
   });
 
   const builtIns: Playbook[] = [
@@ -318,7 +327,7 @@ describe('age-group pre-filter', () => {
     { id: 'matchops-11v11', name: 'MatchOps: 11v11 perusteet', builtIn: true, concepts: [c('l1', 'Hyökkääminen', '11v11')] },
     { id: 'matchops-futsal', name: 'MatchOps: futsal perusteet', builtIn: true, concepts: [c('fu1', 'Hyökkääminen', '5v5', { sport: 'futsal' })] },
   ];
-  const pills = () =>
+  const segments = () =>
     within(screen.getByRole('group', { name: 'Collection' }))
       .getAllByRole('button')
       .map((b) => b.textContent);
@@ -329,47 +338,69 @@ describe('age-group pre-filter', () => {
     mockPlaybooks = [{ id: 'club', name: 'Club book', builtIn: false, concepts: BOOK }, ...builtIns];
   });
 
-  it("opens on the team's collection with only that one of ours listed (club collections stay); Show all brings the rest", () => {
+  it("a U12 team: 8v8 chosen, on MatchOps 8v8 beside the club collection; no 'Show all' and no divider row", () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'soccer' }} />);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 perusteet');
     expect(titles()).toEqual(['Title e1']);
-    expect(pills()).toEqual(['Club book', 'MatchOps: 8v8 perusteet', 'Show all']);
-    // One format in the collection: no format choice.
-    expect(screen.queryByRole('group', { name: 'Format' })).not.toBeInTheDocument();
+    expect(segments()).toEqual(['Club book', 'MatchOps 8v8']);
+    expect(screen.getByRole('button', { name: 'MatchOps 8v8' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('playbook-show-all')).toBeNull();
+    // The club collection, in the same format.
     act(() => {
-      fireEvent.click(screen.getByTestId('playbook-show-all'));
+      fireEvent.click(screen.getByRole('button', { name: 'Club book' }));
     });
-    expect(pills()).toEqual([
-      'Club book',
-      'MatchOps: 5v5 perusteet',
-      'MatchOps: 8v8 perusteet',
-      'MatchOps: 11v11 perusteet',
-      'MatchOps: futsal perusteet',
-    ]);
-    // Still on the team's collection.
-    expect(titles()).toEqual(['Title e1']);
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'MatchOps: 11v11 perusteet' }));
-    });
-    expect(titles()).toEqual(['Title l1']);
+    expect(titles()).toEqual(['Title b1', 'Title a1', 'Title d1', 'Title t1', 'Title x1']);
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
   });
 
-  it('a futsal team opens on the futsal basics', () => {
-    mockPlaybooks = builtIns;
+  it("the format sheet: the team's format named; a chip applies at once; Kaikki brings every format", () => {
+    render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'soccer' }} />);
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-format-open'));
+    });
+    expect(screen.getByTestId('playbook-format-team')).toHaveTextContent('Your team: 8v8');
+    expect(screen.getByTestId('playbook-format-8v8')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByTestId('playbook-format-chips')).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      '5v5',
+      '8v8',
+      '11v11',
+      'Futsal',
+      'All',
+    ]);
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-format-11v11'));
+    });
+    // The list behind follows; the club collection has no 11v11: one collection, no row.
+    expect(titles()).toEqual(['Title l1']);
+    expect(screen.getByTestId('playbook-format-done')).toHaveTextContent('Show 1');
+    // Escape closes the sheet, not the library.
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('playbook-format-sheet')).toBeNull();
+    expect(screen.getByTestId('playbook-library')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Collection' })).toBeNull();
+    pickFormat('all');
+    expect(segments()).toEqual(['Club book', 'MatchOps']);
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
+    expect(sectionTitles()).toEqual(['5v5', '8v8', '11v11', 'Futsal']);
+    expect(titles()).toEqual(['Title f1', 'Title e1', 'Title l1', 'Title fu1']);
+  });
+
+  it('a futsal team opens on the futsal basics; a club collection without futsal is not offered', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'futsal' }} />);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: futsal perusteet');
     expect(titles()).toEqual(['Title fu1']);
-    expect(pills()).toEqual(['MatchOps: futsal perusteet', 'Show all']);
+    expect(screen.queryByRole('group', { name: 'Collection' })).toBeNull();
   });
 
-  it('no team, or no known age group: every collection, opened on the first', () => {
+  it('no team, or no known age group: every format, opened on the first collection', () => {
     const { unmount } = render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
-    expect(screen.queryByTestId('playbook-show-all')).not.toBeInTheDocument();
-    expect(pills()).toHaveLength(5);
+    expect(segments()).toEqual(['Club book', 'MatchOps']);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
     unmount();
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: '' }} />);
-    expect(screen.queryByTestId('playbook-show-all')).not.toBeInTheDocument();
-    expect(pills()).toHaveLength(5);
+    expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
+    expect(segments()).toHaveLength(2);
   });
 });

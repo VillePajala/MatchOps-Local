@@ -4449,12 +4449,6 @@
         "matchops-11v11": "MatchOps: 11v11 basics",
         "matchops-futsal": "MatchOps: futsal basics"
       },
-      "builtInShort": {
-        "matchops-5v5": "5v5",
-        "matchops-8v8": "8v8",
-        "matchops-11v11": "11v11",
-        "matchops-futsal": "Futsal"
-      },
       "steps_one": "{{count}} step",
       "steps_other": "{{count}} steps",
       "loading": "Loading your club's collections…",
@@ -4468,7 +4462,14 @@
         "transitionPlus": "Transition: ball won",
         "transitionMinus": "Transition: ball lost",
         "setPieces": "Set pieces"
-      }
+      },
+      "builtInAll": "MatchOps: all basics",
+      "matchopsFormat": "MatchOps {{format}}",
+      "futsal": "Futsal",
+      "teamFormat": "Your team: {{format}}",
+      "showN": "Show {{n}}",
+      "filter": "Filter",
+      "filterFormat": "Filter, format: {{format}}"
     },
     "nextTheme": "Next theme",
     "themeOf": "Theme {{n}}/{{total}}",
@@ -4500,7 +4501,6 @@
       "versus": "vs {{opponent}}"
     },
     "code": {
-      "open": "Enter a club code",
       "title": "Enter a club code",
       "hint": "Your club gives its coaches a code. It unlocks the club’s content for this account.",
       "label": "Club code",
@@ -4518,7 +4518,9 @@
         "rateLimited": "Too many attempts. Try again in an hour.",
         "offline": "A network connection is needed.",
         "failed": "Something went wrong. Try again."
-      }
+      },
+      "prompt": "Got a code from your club?",
+      "openShort": "Enter the code"
     },
     "playersView": "For the players",
     "coachView": "Coach view",

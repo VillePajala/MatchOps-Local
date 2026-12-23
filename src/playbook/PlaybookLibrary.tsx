@@ -2,9 +2,10 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineKey } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal } from 'react-icons/hi2';
+import type { TFunction } from 'i18next';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   chipSelectedStyle,
   chipStyle,
@@ -13,6 +14,7 @@ import {
   segmentSelectedStyle,
   segmentStyle,
   segmentTrackStyle,
+  subtextStyle,
   useModalCloseVisible,
 } from '@/styles/modalStyles';
 import DrillPicture from '@/training/DrillPicture';
@@ -20,9 +22,21 @@ import { conceptThumb } from './conceptDiagram';
 import PlaybookPresentation from './PlaybookPresentation';
 import PresentationWithAddToNextGame, { type NextGameTarget } from './AddToNextGame';
 import PlaybookCodeSheet from './PlaybookCodeSheet';
-import { builtInIdForTeam, filterConcepts, formatsIn, groupByPhase, knownPhase, phasesIn, samePhase, type LibraryTeam } from './library';
+import {
+  FORMAT_KEYS,
+  conceptFormatKey,
+  formatForTeam,
+  formatKeysIn,
+  knownPhase,
+  matchesQuery,
+  phasesIn,
+  samePhase,
+  type FormatFilter,
+  type FormatKey,
+  type LibraryTeam,
+} from './library';
 import { usePlaybooks, type Playbook } from './usePlaybooks';
-import type { Concept, ConceptFormat } from './types';
+import type { Concept } from './types';
 import { gameThemeKey, sameGameTheme, MAX_GAME_THEMES, type GameTheme } from './gameThemeTypes';
 import { resolveGameThemes } from './resolveGameThemes';
 
@@ -39,14 +53,22 @@ import { resolveGameThemes } from './resolveGameThemes';
  * account can no longer read (a withdrawn grant) are listed as unavailable at
  * the top, removable, never a crash. Back / the close button cancel.
  *
- * "Enter a club code" (browsing, cloud accounts) opens a small sheet; a code
- * that works unlocks the club's playbook and the view switches to it.
+ * Header (owner 2026-12-23, as the Treenit drill library's): one row of the
+ * magnifier, the phase chips and "Suodata" (the format: 5v5 · 8v8 · 11v11 ·
+ * Futsal · Kaikki, in a small sheet), and under it the collection as a
+ * segmented choice - "MatchOps 8v8 | <club's collection>" - when there is
+ * more than one. Our four built-in collections are one choice, "MatchOps",
+ * narrowed by the format; a club collection shows when it has concepts of the
+ * format.
  *
- * Age-group pre-filter (`team`, Home's chosen team): the library opens on our
- * built-in collection for the team's sport and age (builtInIdForTeam) and
- * lists only that one of ours (club collections stay); "Show all" brings the
- * other built-in ones back. No team, or one with no known age group: every
- * collection, opened on the first.
+ * Format pre-filter (`team`, Home's chosen team; the game's when picking
+ * themes): the team's format (formatForTeam) is chosen when the library opens
+ * and the view opens on MatchOps. No team, or one with no known age group:
+ * "Kaikki", opened on the first collection.
+ *
+ * "Saitko seuralta koodin? Syötä koodi" (browsing, cloud accounts) is a quiet
+ * line under the list; it opens a small sheet, and a code that works unlocks
+ * the club's playbook and the view switches to it.
  *
  * Lazily loaded from the home screen and only for accounts with the
  * playbook flag (lazyModal with warm: false): nobody else downloads it.
@@ -152,13 +174,103 @@ function ConceptCard({ concept, onOpen, pick }: { concept: Concept; onOpen: (c: 
   );
 }
 
-function Grid({ concepts, onOpen, pickOf }: { concepts: Concept[]; onOpen: (c: Concept) => void; pickOf?: (c: Concept) => CardPick }) {
+/** A concept with the collection it is read from (a theme names both). */
+interface Entry {
+  concept: Concept;
+  playbookId: string;
+}
+
+function Grid({ entries, onOpen, pickOf }: { entries: Entry[]; onOpen: (e: Entry) => void; pickOf?: (e: Entry) => CardPick }) {
   return (
     <ul className={GRID_CLASS}>
-      {concepts.map((c) => (
-        <ConceptCard key={c.id} concept={c} onOpen={onOpen} pick={pickOf?.(c)} />
+      {entries.map((e) => (
+        <ConceptCard key={`${e.playbookId}:${e.concept.id}`} concept={e.concept} onOpen={() => onOpen(e)} pick={pickOf?.(e)} />
       ))}
     </ul>
+  );
+}
+
+/** Our built-in collections as one choice on the collection row (never a club playbook's id). */
+const MATCHOPS_SOURCE = 'matchops';
+
+/** One choice on the collection row: our built-in collections together, or one club collection. */
+interface Source {
+  id: string;
+  builtIn: boolean;
+  /** The club collection's own name (ours are named by the view). */
+  name: string;
+  entries: Entry[];
+}
+
+/** A format's name: "Futsal", "Kaikki", else the format ("8v8"). */
+function formatName(t: TFunction, f: FormatFilter): string {
+  return f === 'all' ? t('playbook.library.all', 'All') : f === 'futsal' ? t('playbook.library.futsal', 'Futsal') : f;
+}
+
+/**
+ * "Pelimuoto" (the row's "Suodata"): 5v5 · 8v8 · 11v11 · Futsal · Kaikki as chips, the team's format
+ * named under them. A chip applies at once (the list behind follows); "Näytä N" closes.
+ */
+function FormatSheet({
+  value,
+  teamFormat,
+  resultCount,
+  onPick,
+  onClose,
+}: {
+  value: FormatFilter;
+  teamFormat: FormatKey | null;
+  resultCount: number;
+  onPick: (f: FormatFilter) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  useEscapeToClose(true, onClose);
+  useHardwareBackSubLevel(true, onClose);
+  const options: FormatFilter[] = [...FORMAT_KEYS, 'all'];
+  return (
+    <div className="fixed inset-0 z-[61] flex items-end justify-center bg-[rgb(2_6_23/0.6)] sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="playbook-format-title"
+        data-testid="playbook-format-sheet"
+        className="s1-sheet flex w-full max-w-md flex-col gap-3 rounded-t-[28px] px-5 pt-5 pb-[max(20px,env(safe-area-inset-bottom))] font-ui text-ink sm:rounded-[24px]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="playbook-format-title" className="font-display text-[24px] font-extrabold leading-tight">
+          {t('playbook.library.formats', 'Format')}
+        </h3>
+        <div role="group" aria-labelledby="playbook-format-title" className="flex flex-wrap gap-1.5" data-testid="playbook-format-chips">
+          {options.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={value === f}
+              onClick={() => onPick(f)}
+              className={`${value === f ? chipSelectedStyle : chipStyle} min-h-11! px-4!`}
+              data-testid={`playbook-format-${f}`}
+            >
+              {formatName(t, f)}
+            </button>
+          ))}
+        </div>
+        {teamFormat && (
+          <p className={`${subtextStyle} -mt-1`} data-testid="playbook-format-team">
+            {t('playbook.library.teamFormat', 'Your team: {{format}}', { format: formatName(t, teamFormat) })}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          className="s1-primary mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          data-testid="playbook-format-done"
+        >
+          <HiCheck className="h-5 w-5" aria-hidden="true" />
+          {t('playbook.library.showN', 'Show {{n}}', { n: resultCount })}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -182,8 +294,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
   const selecting = !!selection;
   const [picked, setPicked] = useState<GameTheme[]>(() => selection?.initial ?? []);
 
-  const [playbookId, setPlaybookId] = useState<string | null>(null);
-  const [format, setFormat] = useState<ConceptFormat | null>(null);
+  const [sourceId, setSourceId] = useState<string | null>(null);
   const [phase, setPhase] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -200,30 +311,46 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
   const [opened, setOpened] = useState<{ concept: Concept; playbookId: string } | null>(null);
   const open = opened?.concept ?? null;
 
-  // The team's built-in collection, when the account has it; until "Show all", ours are narrowed to it.
-  const teamBuiltInId = builtInIdForTeam(team);
-  const preferred = teamBuiltInId ? playbooks.find((p) => p.builtIn && p.id === teamBuiltInId) : undefined;
-  const [showAll, setShowAll] = useState(false);
-  const narrowed = !!preferred && !showAll;
-  const visible = useMemo(
-    () => (narrowed ? playbooks.filter((p) => !p.builtIn || p.id === preferred?.id) : playbooks),
-    [narrowed, playbooks, preferred],
-  );
-  // The chosen playbook, else the team's, else the first (club playbooks come before ours).
-  const playbook: Playbook | undefined =
-    visible.find((p) => p.id === playbookId) ?? preferred ?? visible[0];
-  const all = useMemo(() => playbook?.concepts ?? [], [playbook]);
-  const formats = useMemo(() => formatsIn(all), [all]);
-  // The chosen format if this playbook has it, else its first.
-  const activeFormat = format && formats.includes(format) ? format : (formats[0] ?? null);
-  const inFormat = useMemo(() => filterConcepts(all, { format: activeFormat }), [all, activeFormat]);
-  const phases = useMemo(() => phasesIn(inFormat), [inFormat]);
+  // The format: the coach's choice, else the team's, else every format.
+  const teamFormat = formatForTeam(team);
+  const [formatChoice, setFormatChoice] = useState<FormatFilter | null>(null);
+  const formatFilter: FormatFilter = formatChoice ?? teamFormat ?? 'all';
+  const [formatOpen, setFormatOpen] = useState(false);
+  const closeFormat = useCallback(() => setFormatOpen(false), []);
+
+  // The collection row: the club collections that have concepts of the format, then ours together.
+  const sources = useMemo<Source[]>(() => {
+    const fits = (c: Concept) => formatFilter === 'all' || conceptFormatKey(c) === formatFilter;
+    const entriesOf = (p: Playbook) => p.concepts.filter(fits).map((concept) => ({ concept, playbookId: p.id }));
+    const list: Source[] = playbooks
+      .filter((p) => !p.builtIn)
+      .map((p) => ({ id: p.id, builtIn: false, name: p.name, entries: entriesOf(p) }))
+      .filter((src) => src.entries.length > 0);
+    const ours = playbooks.filter((p) => p.builtIn).flatMap(entriesOf);
+    if (ours.length > 0) list.push({ id: MATCHOPS_SOURCE, builtIn: true, name: 'MatchOps', entries: ours });
+    return list;
+  }, [playbooks, formatFilter]);
+  // The chosen collection, else ours when the team is known (or a code was not just used), else the first.
+  const source: Source | undefined =
+    sources.find((src) => src.id === sourceId) ??
+    (teamFormat ? sources.find((src) => src.builtIn) : undefined) ??
+    sources[0];
+  const all = useMemo(() => source?.entries ?? [], [source]);
+  const phases = useMemo(() => phasesIn(all.map((e) => e.concept)), [all]);
   const activePhase = phase && phases.some((p) => samePhase(p, phase)) ? phase : null;
   const shown = useMemo(
-    () => filterConcepts(inFormat, { phase: activePhase, query }),
-    [inFormat, activePhase, query],
+    () => all.filter((e) => (!activePhase || samePhase(e.concept.phase, activePhase)) && matchesQuery(e.concept, query)),
+    [all, activePhase, query],
   );
-  const groups = useMemo(() => (activePhase ? null : groupByPhase(shown)), [activePhase, shown]);
+  // "Kaikki" over formats: sections by format (a phase chip still narrows them); else by phase.
+  const groups = useMemo(() => {
+    const keys = formatKeysIn(shown.map((e) => e.concept));
+    if (formatFilter === 'all' && keys.length > 1) {
+      return keys.map((k) => ({ key: k, label: formatName(t, k), entries: shown.filter((e) => conceptFormatKey(e.concept) === k) }));
+    }
+    if (activePhase) return null;
+    return phasesIn(shown.map((e) => e.concept)).map((p) => ({ key: p, label: '', entries: shown.filter((e) => samePhase(e.concept.phase, p)) }));
+  }, [formatFilter, activePhase, shown, t]);
 
   const phaseLabel = useCallback(
     (p: string) => {
@@ -232,19 +359,30 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     },
     [t],
   );
-  // Ours by their translated name (the header) and a short one (the collection pills).
-  const playbookName = (p: Playbook) => (p.builtIn ? t(`playbook.library.builtIn.${p.id}`, p.name) : p.name);
-  const pillName = (p: Playbook) => (p.builtIn ? t(`playbook.library.builtInShort.${p.id}`, p.name) : p.name);
+  // Ours: the header names the format's collection ("MatchOps: 8v8 perusteet"), the row "MatchOps 8v8".
+  const sourceName = (src: Source) =>
+    !src.builtIn
+      ? src.name
+      : formatFilter === 'all'
+        ? t('playbook.library.builtInAll', 'MatchOps: all basics')
+        : t(
+            `playbook.library.builtIn.matchops-${formatFilter}`,
+            playbooks.find((p) => p.builtIn && p.id === `matchops-${formatFilter}`)?.name ?? `MatchOps: ${formatFilter}`,
+          );
+  const segmentName = (src: Source) =>
+    !src.builtIn
+      ? src.name
+      : formatFilter === 'all'
+        ? 'MatchOps'
+        : t('playbook.library.matchopsFormat', 'MatchOps {{format}}', { format: formatName(t, formatFilter) });
 
-  /** Opens a concept (or closes it): from the playbook on screen, which a theme needs with it. */
-  const setOpen = useCallback(
-    (c: Concept | null) => setOpened(c && playbook ? { concept: c, playbookId: playbook.id } : null),
-    [playbook],
-  );
+  /** Opens a concept (or closes it), with the collection it is read from (a theme needs it). */
+  const setOpen = useCallback((e: Entry | null) => setOpened(e ? { concept: e.concept, playbookId: e.playbookId } : null), []);
   const closePresentation = useCallback(() => setOpened(null), []);
-  // A code just unlocked a playbook: show it, unfiltered.
+  // A code just unlocked a playbook: show it, unfiltered (every format, so it is surely in the list).
   const showUnlocked = useCallback((id: string) => {
-    setPlaybookId(id);
+    setSourceId(id);
+    setFormatChoice('all');
     setQuery('');
     setPhase(null);
   }, []);
@@ -252,9 +390,8 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
   // --- Selection mode.
   const pickOrder = useMemo(() => new Map(picked.map((p, i) => [gameThemeKey(p), i + 1])), [picked]);
   const togglePick = useCallback(
-    (c: Concept) => {
-      if (!playbook) return;
-      const theme: GameTheme = { playbookId: playbook.id, conceptId: c.id };
+    (e: Entry) => {
+      const theme: GameTheme = { playbookId: e.playbookId, conceptId: e.concept.id };
       setPicked((list) =>
         list.some((p) => sameGameTheme(p, theme))
           ? list.filter((p) => !sameGameTheme(p, theme))
@@ -263,14 +400,14 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             : [...list, theme],
       );
     },
-    [playbook],
+    [],
   );
   const pickOf = useCallback(
-    (c: Concept): CardPick => ({
-      order: playbook ? (pickOrder.get(gameThemeKey({ playbookId: playbook.id, conceptId: c.id })) ?? 0) : 0,
-      onPreview: setOpen,
+    (e: Entry): CardPick => ({
+      order: pickOrder.get(gameThemeKey({ playbookId: e.playbookId, conceptId: e.concept.id })) ?? 0,
+      onPreview: () => setOpen(e),
     }),
-    [playbook, pickOrder, setOpen],
+    [pickOrder, setOpen],
   );
   // Picked concepts this account cannot read (any more). Not decided while the
   // club playbooks are still loading for the first time.
@@ -281,7 +418,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
         : [],
     [selecting, status, picked, playbooks],
   );
-  useEscapeToClose(isOpen && !open && !codeOpen, onClose);
+  useEscapeToClose(isOpen && !open && !codeOpen && !formatOpen, onClose);
   // Where there is no back gesture (iOS home-screen app, desktop) the library
   // needs its own way out; picking themes always shows it as Cancel.
   const showClose = useModalCloseVisible();
@@ -301,7 +438,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
         data-testid="playbook-library"
         className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
         style={{ paddingTop: 'max(14px, env(safe-area-inset-top))', paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
-        aria-hidden={open || codeOpen ? true : undefined}
+        aria-hidden={open || codeOpen || formatOpen ? true : undefined}
       >
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-4 px-4 sm:px-7">
           {/* Header: playbook name + title. Back = the phone's back button, as everywhere in the app;
@@ -309,7 +446,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-playbook-name">
-                {playbook ? playbookName(playbook) : ''}
+                {source ? sourceName(source) : ''}
               </p>
               <h2 id="playbook-library-title" className="font-display text-[clamp(32px,6vw,40px)] font-extrabold leading-none">
                 {selecting ? t('playbook.themes.pickTitle', 'Choose themes') : t('playbook.library.title', 'Playbook')}
@@ -327,59 +464,8 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
               </button>
             )}
           </div>
-          {/* Playbooks, when there is more than one (or more behind "Show all"). */}
-          {(visible.length > 1 || narrowed) && (
-            <div
-              role="group"
-              aria-label={t('playbook.library.playbooks', 'Collection')}
-              className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-            >
-              <div className="flex gap-1 rounded-full bg-surface p-1">
-                {visible.map((p) => {
-                  const on = p.id === playbook?.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setPlaybookId(p.id)}
-                      className={`h-9 flex-shrink-0 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                        on ? 's1-seg-on text-ink' : 'text-ink-3 hover:text-ink-2'
-                      }`}
-                    >
-                      {pillName(p)}
-                    </button>
-                  );
-                })}
-              </div>
-              {narrowed && (
-                <button
-                  type="button"
-                  onClick={() => setShowAll(true)}
-                  data-testid="playbook-show-all"
-                  className="h-11 flex-shrink-0 whitespace-nowrap rounded-full px-3 text-[14px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                >
-                  {t('playbook.library.showAll', 'Show all')}
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Unlock a club's playbook with the code the club gave. */}
-          {redeemCode && !selecting && (
-            <button
-              type="button"
-              onClick={() => setCodeOpen(true)}
-              className="-mt-1 flex h-11 items-center gap-2 self-start rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="playbook-code-open"
-            >
-              <HiOutlineKey className="h-5 w-5" aria-hidden="true" />
-              {t('playbook.code.open', 'Enter a club code')}
-            </button>
-          )}
-
-          {/* The drill library's row: the magnifier (a tap opens the search, which then takes the row)
-              and the phases as chips; the formats under it as a segmented choice. */}
+          {/* The drill library's row: the magnifier (a tap opens the search, which then takes the row
+              but "Suodata"), the phases as chips, and "Suodata" (the format). */}
           <div className="flex items-center gap-1.5" data-testid="playbook-library-row">
             {searching ? (
               <label className="relative block min-w-0 flex-1">
@@ -422,43 +508,69 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                 >
                   <HiMagnifyingGlass className="h-[22px] w-[22px]" aria-hidden="true" />
                 </button>
-                {/* Phases present in this format. */}
-                {phases.length > 1 && (
-                  <div role="group" aria-label={t('playbook.library.phases', 'Phase of play')} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-                    <button type="button" className={`${!activePhase ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3!`} aria-pressed={!activePhase} onClick={() => setPhase(null)}>
-                      {t('playbook.library.all', 'All')}
-                    </button>
-                    {phases.map((p) => {
-                      const on = !!activePhase && samePhase(p, activePhase);
-                      return (
-                        <button key={p} type="button" className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3!`} aria-pressed={on} onClick={() => setPhase(p)}>
-                          {phaseLabel(p)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {/* Phases present in the collection. */}
+                <div role="group" aria-label={t('playbook.library.phases', 'Phase of play')} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                  {phases.length > 1 && (
+                    <>
+                      <button type="button" className={`${!activePhase ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3!`} aria-pressed={!activePhase} onClick={() => setPhase(null)}>
+                        {t('playbook.library.all', 'All')}
+                      </button>
+                      {phases.map((p) => {
+                        const on = !!activePhase && samePhase(p, activePhase);
+                        return (
+                          <button key={p} type="button" className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3!`} aria-pressed={on} onClick={() => setPhase(p)}>
+                            {phaseLabel(p)}
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
               </>
             )}
+            {/* "Suodata": the format. On (amber, "1") while it narrows the library to one format. */}
+            <button
+              type="button"
+              onClick={() => setFormatOpen(true)}
+              aria-label={t('playbook.library.filterFormat', 'Filter, format: {{format}}', { format: formatName(t, formatFilter) })}
+              title={t('playbook.library.filter', 'Filter')}
+              className={`s1-raised ${ROW_ICON_BUTTON} ${formatFilter !== 'all' ? 'text-action! shadow-[inset_0_0_0_1.5px_var(--color-action)]' : ''}`}
+              data-testid="playbook-format-open"
+              data-on={formatFilter !== 'all' ? 'true' : undefined}
+            >
+              <HiOutlineAdjustmentsHorizontal className="h-6 w-6" aria-hidden="true" />
+              {formatFilter !== 'all' && (
+                <span
+                  className="absolute -right-[3px] -top-[3px] flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-[5px] text-[12px] font-extrabold text-on-action shadow-[0_0_0_2px_var(--color-carbon)]"
+                  aria-hidden="true"
+                >
+                  1
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* Formats, when the collection has more than one (each of ours is one format). */}
-          {formats.length > 1 && (
-            <div role="group" aria-label={t('playbook.library.formats', 'Format')} className={segmentTrackStyle}>
-              {(['5v5', '8v8', '11v11'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={f === activeFormat ? segmentSelectedStyle : segmentStyle}
-                  aria-pressed={f === activeFormat}
-                  disabled={!formats.includes(f)}
-                  onClick={() => setFormat(f)}
-                >
-                  {f}
-                </button>
-              ))}
+          {/* The collection, as Treenit's "Kaikki | Jalkapallo | Futsal": when there is a choice. */}
+          {sources.length > 1 && (
+            <div role="group" aria-label={t('playbook.library.playbooks', 'Collection')} className={segmentTrackStyle} data-testid="playbook-sources">
+              {sources.map((src) => {
+                const on = src.id === source?.id;
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setSourceId(src.id)}
+                    className={`${on ? segmentSelectedStyle : segmentStyle} truncate`}
+                    data-testid={`playbook-source-${src.builtIn ? MATCHOPS_SOURCE : 'club'}`}
+                  >
+                    {segmentName(src)}
+                  </button>
+                );
+              })}
             </div>
           )}
+
           {/* Selection: picked concepts that can no longer be shown. */}
           {unavailable.length > 0 && (
             <div role="status" className="rounded-2xl bg-surface px-4 py-3" data-testid="playbook-unavailable">
@@ -520,14 +632,31 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
               )}
             </div>
           ) : groups ? (
-            groups.map((g) => (
-              <section key={g.phase} aria-label={phaseLabel(g.phase)}>
-                <SectionHead count={g.concepts.length}>{phaseLabel(g.phase)}</SectionHead>
-                <Grid concepts={g.concepts} onOpen={selecting ? togglePick : setOpen} pickOf={selecting ? pickOf : undefined} />
-              </section>
-            ))
+            groups.map((g) => {
+              const label = g.label || phaseLabel(g.key);
+              return (
+                <section key={g.key} aria-label={label}>
+                  <SectionHead count={g.entries.length}>{label}</SectionHead>
+                  <Grid entries={g.entries} onOpen={selecting ? togglePick : setOpen} pickOf={selecting ? pickOf : undefined} />
+                </section>
+              );
+            })
           ) : (
-            <Grid concepts={shown} onOpen={selecting ? togglePick : setOpen} pickOf={selecting ? pickOf : undefined} />
+            <Grid entries={shown} onOpen={selecting ? togglePick : setOpen} pickOf={selecting ? pickOf : undefined} />
+          )}
+          {/* Unlock a club's playbook with the code the club gave: used once, so quietly under the list. */}
+          {redeemCode && !selecting && (
+            <p className="flex flex-wrap items-center justify-center gap-x-1 pt-2 text-center text-[14px] text-ink-3" data-testid="playbook-code-line">
+              {t('playbook.code.prompt', 'Got a code from your club?')}
+              <button
+                type="button"
+                onClick={() => setCodeOpen(true)}
+                className="h-11 rounded-full px-2 text-[14px] font-semibold text-ink-2 underline underline-offset-4 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="playbook-code-open"
+              >
+                {t('playbook.code.openShort', 'Enter the code')}
+              </button>
+            </p>
           )}
           {/* Room for the Done bar. */}
           {selecting && <div aria-hidden="true" className="h-20" />}
@@ -569,6 +698,15 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
         ) : (
           <PlaybookPresentation isOpen concept={opened.concept} onClose={closePresentation} />
         ))}
+      {formatOpen && (
+        <FormatSheet
+          value={formatFilter}
+          teamFormat={teamFormat}
+          resultCount={shown.length}
+          onPick={(f) => setFormatChoice(f)}
+          onClose={closeFormat}
+        />
+      )}
       {codeOpen && redeemCode && (
         <PlaybookCodeSheet onClose={closeCode} onRedeem={redeemCode} onUnlocked={showUnlocked} />
       )}

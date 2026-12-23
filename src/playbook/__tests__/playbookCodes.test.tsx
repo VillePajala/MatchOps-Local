@@ -235,7 +235,9 @@ describe('the library with club codes', () => {
     });
     const onClose = jest.fn();
     const { rerender } = render(<PlaybookLibrary isOpen onClose={onClose} />);
-    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 basics');
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
+    // The quiet line under the list, not the header.
+    expect(screen.getByTestId('playbook-code-line')).toHaveTextContent('Got a code from your club?');
     fireEvent.click(screen.getByTestId('playbook-code-open'));
     // Escape belongs to the sheet while it is open, not to the library.
     fireEvent.keyDown(document, { key: 'Escape' });

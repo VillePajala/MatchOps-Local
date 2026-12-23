@@ -30,8 +30,9 @@ export interface GameThemesControlProps {
   themes: GameTheme[];
   onChange: (themes: GameTheme[]) => void | Promise<unknown>;
   /**
-   * The game's sport and age group: the picker opens on (and narrows to) the matching built-in
-   * collection, with "Show all" - the library's own pre-filter (builtInIdForTeam).
+   * The game's sport and age group: the picker opens with the matching format chosen (MatchOps of
+   * that format, club collections that have it; "Suodata" widens it) - the library's own pre-filter
+   * (formatForTeam).
    */
   team?: LibraryTeam | null;
 }
