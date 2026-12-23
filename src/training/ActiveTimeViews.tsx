@@ -189,7 +189,7 @@ export function MeasureButton({
     action.kind === 'begin'
       ? t('training.activeTime.beginHint', 'Press when the first real drill starts')
       : action.kind === 'pause'
-      ? t('training.activeTime.pauseHint', 'Press when the practice stops')
+      ? t('training.activeTime.pauseHint', 'Press when the drill stops')
       : action.kind === 'resume'
         ? t('training.activeTime.resumeHint', 'Press when the drill goes on')
         : null;

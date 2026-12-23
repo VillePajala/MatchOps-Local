@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useCallback, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiCheck, HiOutlineArrowLeft, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPlay, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { useToast } from '@/contexts/ToastProvider';
 import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, primaryButtonStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
@@ -533,6 +534,15 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
   // ONE "Värinä" switch (r36 T32): the same setting as the practice card's bell.
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const now = useTick(!!live);
+  // Final review S6 / owner D5: the screen stays on while a measurement runs (Tauko included, so the
+  // 3-minute pause reminder can buzz and Tauko / Jatka need no unlock), as on the practice card.
+  // Released when it stops and when the clock closes; the browser drops it while the app is hidden
+  // and useWakeLock takes it again when the app is shown.
+  const { syncWakeLock } = useWakeLock();
+  const measuring = live !== null;
+  useEffect(() => {
+    void syncWakeLock(measuring);
+  }, [measuring, syncWakeLock]);
 
   const sessionName = useCallback(
     (id: string | undefined) => {
