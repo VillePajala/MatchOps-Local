@@ -390,9 +390,10 @@ export default function TrainingHomePanel({
       {!isError && (
         <section className={`${HOME_CARD} flex flex-col gap-1 px-3 pb-3 pt-2`} data-testid="home-training-panel" aria-label={t('training.hub.calendar', 'Calendar')}>
           {/* A small Kuukausi / Viikko toggle at most (r5): the month stays compact and visible. */}
-          <div className="flex items-center justify-between gap-2 pl-1">
+          {/* Wraps with large text so the toggle stays inside the card. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-1">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.hub.calendar', 'Calendar')}</span>
-            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className="flex rounded-full bg-white/[0.06] p-0.5">
+            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className="ml-auto flex rounded-full bg-white/[0.06] p-0.5">
               {(['month', 'week'] as const).map((v) => (
                 <button
                   key={v}

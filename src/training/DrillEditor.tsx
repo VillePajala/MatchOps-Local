@@ -625,11 +625,12 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
               className="w-[218px] flex-shrink-0"
             />
           </div>
-          <div className={`${META_ROW} ${META_DIVIDER}`}>
+          {/* With large text the stepper wraps under its label instead of running past the card. */}
+          <div className={`${META_ROW} flex-wrap ${META_DIVIDER}`}>
             <span id="drill-minutes-label" className={META_LABEL}>
               {t('training.drills.minutes', 'Minutes')}
             </span>
-            <div role="group" aria-labelledby="drill-minutes-label" className={STEPPER_WELL}>
+            <div role="group" aria-labelledby="drill-minutes-label" className={`${STEPPER_WELL} ml-auto`}>
               <button
                 type="button"
                 onClick={() => set('durationMinutes', Math.max(0, draft.durationMinutes - MINUTES_STEP))}

@@ -4750,7 +4750,8 @@ function SelectionPanel({
     if (player) {
       const teamOf = (side: 'A' | 'B' | 'N'): DiagramTool => (side === 'A' ? 'playerA' : side === 'B' ? 'playerB' : 'playerN');
       rows.push(
-        <div key="player" className={SEL_ROW}>
+        // With large text the No. field wraps under the swatches instead of running off the screen.
+        <div key="player" className={`${SEL_ROW} flex-wrap gap-y-2`}>
           <div role="group" aria-label={label('team', 'Team')} className="flex items-center gap-1" data-testid="diagram-player-team">
             {(['A', 'B', 'N'] as const).map((side) => (
               <button
