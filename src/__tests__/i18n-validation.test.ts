@@ -988,7 +988,7 @@ describe('Translation File Validation', () => {
       // -playbook.focusMode, exitFocusMode (the icon became "Pelaajille"). 5553.
       // Pelikirja header fix round 1 (owner 2026-12-23): +library.builtInAll, matchopsFormat, futsal,
       // teamFormat, showN, filter, filterFormat, code.prompt, openShort; -library.builtInShort.* (4),
-      // code.open. 5557.
+      // code.open; then +themes.chosenCountHidden, -library.showAll. 5557.
       expect(enKeys.length).toBe(5557);
     });
 

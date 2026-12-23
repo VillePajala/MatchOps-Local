@@ -118,6 +118,12 @@ const pickFormat = (key: string) => {
     fireEvent.click(screen.getByTestId('playbook-format-done'));
   });
 };
+/** The club collection on the collection row (the library opens on ours). */
+const openClub = () => {
+  act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Club book' }));
+  });
+};
 const sectionTitles = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.childNodes[0].textContent);
 
 describe('PlaybookLibrary', () => {
@@ -136,8 +142,10 @@ describe('PlaybookLibrary', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('no team: every format, on the first collection in format sections; one format groups by phase, with step counts', () => {
+  it('no team: every format, opened on ours; a club collection in format sections; one format groups by phase, with step counts', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
+    openClub();
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
     // "Kaikki": the filter is not on, and a collection with two formats shows them as sections.
     expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
@@ -145,6 +153,8 @@ describe('PlaybookLibrary', () => {
     expect(cardTitles()).toEqual(['Title s5', 'Title d1', 'Title a1', 'Title t1', 'Title b1', 'Title x1']);
     pickFormat('8v8');
     expect(screen.getByTestId('playbook-format-open')).toHaveAttribute('data-on', 'true');
+    // Several formats, narrowed to one: the header says so.
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book · 8v8');
     // The drill library's section titles: the phase, then its count.
     expect(sectionTitles()).toEqual([
       'Basics',
@@ -161,8 +171,9 @@ describe('PlaybookLibrary', () => {
     expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Basics1');
   });
 
-  it('phase chips and search filter; "Show all" clears them', () => {
+  it('phase chips and search filter; "Clear search" in the empty state clears them', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+    openClub();
     pickFormat('8v8');
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Defending' }));
@@ -178,13 +189,14 @@ describe('PlaybookLibrary', () => {
     });
     expect(screen.getByTestId('playbook-empty')).toBeInTheDocument();
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+      fireEvent.click(within(screen.getByTestId('playbook-empty')).getByRole('button', { name: 'Clear search' }));
     });
     expect(cardTitles()).toHaveLength(5);
   });
 
   it('the magnifier opens the search in the row; its x clears it and brings the phase chips back', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+    openClub();
     pickFormat('8v8');
     expect(screen.queryByTestId('playbook-search')).toBeNull();
     act(() => {
@@ -204,6 +216,7 @@ describe('PlaybookLibrary', () => {
 
   it('a card opens the presentation; closing it returns with the filters kept', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+    openClub();
     pickFormat('8v8');
     act(() => {
       fireEvent.click(screen.getByTestId('playbook-search-open'));
@@ -370,7 +383,7 @@ describe('format pre-filter', () => {
     act(() => {
       fireEvent.click(screen.getByTestId('playbook-format-11v11'));
     });
-    // The list behind follows; the club collection has no 11v11: one collection, no row.
+    // The list behind follows; the club collection has no 11v11 but stays on the row.
     expect(titles()).toEqual(['Title l1']);
     expect(screen.getByTestId('playbook-format-done')).toHaveTextContent('Show 1');
     // Escape closes the sheet, not the library.
@@ -379,7 +392,7 @@ describe('format pre-filter', () => {
     });
     expect(screen.queryByTestId('playbook-format-sheet')).toBeNull();
     expect(screen.getByTestId('playbook-library')).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Collection' })).toBeNull();
+    expect(segments()).toEqual(['Club book', 'MatchOps 11v11']);
     pickFormat('all');
     expect(segments()).toEqual(['Club book', 'MatchOps']);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
@@ -387,17 +400,34 @@ describe('format pre-filter', () => {
     expect(titles()).toEqual(['Title f1', 'Title e1', 'Title l1', 'Title fu1']);
   });
 
-  it('a futsal team opens on the futsal basics; a club collection without futsal is not offered', () => {
+  it('a futsal team opens on the futsal basics; a club collection without futsal stays offered and brings its formats', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'futsal' }} />);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: futsal perusteet');
     expect(titles()).toEqual(['Title fu1']);
-    expect(screen.queryByRole('group', { name: 'Collection' })).toBeNull();
+    expect(segments()).toEqual(['Club book', 'MatchOps Futsal']);
+    // Two formats (5v5, 8v8): Kaikki.
+    openClub();
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
+    expect(titles()).toHaveLength(6);
+    expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
+    expect(segments()).toEqual(['Club book', 'MatchOps']);
   });
 
-  it('no team, or no known age group: every format, opened on the first collection', () => {
+  it('a single-format club collection tapped from another format brings its format', () => {
+    mockPlaybooks = [{ id: 'club8', name: 'Eight', builtIn: false, concepts: [c('k1', 'Perusteet', '8v8')] }, ...builtIns];
+    render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U9' }} />);
+    expect(segments()).toEqual(['Eight', 'MatchOps 5v5']);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Eight' }));
+    });
+    expect(titles()).toEqual(['Title k1']);
+    expect(segments()).toEqual(['Eight', 'MatchOps 8v8']);
+  });
+
+  it('no team, or no known age group: every format, opened on ours', () => {
     const { unmount } = render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
     expect(segments()).toEqual(['Club book', 'MatchOps']);
-    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
     unmount();
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: '' }} />);
     expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');

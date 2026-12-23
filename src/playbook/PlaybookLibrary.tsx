@@ -56,15 +56,15 @@ import { resolveGameThemes } from './resolveGameThemes';
  * Header (owner 2026-12-23, as the Treenit drill library's): one row of the
  * magnifier, the phase chips and "Suodata" (the format: 5v5 · 8v8 · 11v11 ·
  * Futsal · Kaikki, in a small sheet), and under it the collection as a
- * segmented choice - "MatchOps 8v8 | <club's collection>" - when there is
+ * segmented choice - "<club's collection> | MatchOps 8v8" - when there is
  * more than one. Our four built-in collections are one choice, "MatchOps",
- * narrowed by the format; a club collection shows when it has concepts of the
- * format.
+ * narrowed by the format. A club collection always stays on the row; tapped
+ * while it has none of the chosen format, it brings its own format.
  *
  * Format pre-filter (`team`, Home's chosen team; the game's when picking
- * themes): the team's format (formatForTeam) is chosen when the library opens
- * and the view opens on MatchOps. No team, or one with no known age group:
- * "Kaikki", opened on the first collection.
+ * themes): the team's format (formatForTeam) is chosen when the library opens.
+ * No team, or one with no known age group: "Kaikki". Either way the view opens
+ * on MatchOps (club collections load later and must not swap the view).
  *
  * "Saitko seuralta koodin? Syötä koodi" (browsing, cloud accounts) is a quiet
  * line under the list; it opens a small sheet, and a code that works unlocks
@@ -199,7 +199,10 @@ interface Source {
   builtIn: boolean;
   /** The club collection's own name (ours are named by the view). */
   name: string;
+  /** Its concepts in the chosen format (a club collection with none still shows on the row). */
   entries: Entry[];
+  /** The formats it has at all. */
+  formats: FormatKey[];
 }
 
 /** A format's name: "Futsal", "Kaikki", else the format ("8v8"). */
@@ -321,23 +324,36 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
   const [formatOpen, setFormatOpen] = useState(false);
   const closeFormat = useCallback(() => setFormatOpen(false), []);
 
-  // The collection row: the club collections that have concepts of the format, then ours together.
+  // The collection row: every club collection (one without the format stays in view, so it is never
+  // hidden by the team's age group - a tap brings its format), then ours together.
   const sources = useMemo<Source[]>(() => {
     const fits = (c: Concept) => formatFilter === 'all' || conceptFormatKey(c) === formatFilter;
     const entriesOf = (p: Playbook) => p.concepts.filter(fits).map((concept) => ({ concept, playbookId: p.id }));
     const list: Source[] = playbooks
       .filter((p) => !p.builtIn)
-      .map((p) => ({ id: p.id, builtIn: false, name: p.name, entries: entriesOf(p) }))
-      .filter((src) => src.entries.length > 0);
-    const ours = playbooks.filter((p) => p.builtIn).flatMap(entriesOf);
-    if (ours.length > 0) list.push({ id: MATCHOPS_SOURCE, builtIn: true, name: 'MatchOps', entries: ours });
+      .map((p) => ({ id: p.id, builtIn: false, name: p.name, entries: entriesOf(p), formats: formatKeysIn(p.concepts) }));
+    const builtIns = playbooks.filter((p) => p.builtIn);
+    if (builtIns.length > 0) {
+      list.push({
+        id: MATCHOPS_SOURCE,
+        builtIn: true,
+        name: 'MatchOps',
+        entries: builtIns.flatMap(entriesOf),
+        formats: formatKeysIn(builtIns.flatMap((p) => p.concepts)),
+      });
+    }
     return list;
   }, [playbooks, formatFilter]);
-  // The chosen collection, else ours when the team is known (or a code was not just used), else the first.
+  // The chosen collection (when it has the format), else ours, else the first with the format. Ours
+  // first also without a team: the club collections load later and must not swap the view under a finger.
+  const withFormat = sources.filter((src) => src.entries.length > 0);
   const source: Source | undefined =
-    sources.find((src) => src.id === sourceId) ??
-    (teamFormat ? sources.find((src) => src.builtIn) : undefined) ??
-    sources[0];
+    withFormat.find((src) => src.id === sourceId) ?? withFormat.find((src) => src.builtIn) ?? withFormat[0];
+  /** A collection tapped on the row; one without the chosen format brings its own format (or Kaikki). */
+  const pickSource = (src: Source) => {
+    setSourceId(src.id);
+    if (src.entries.length === 0) setFormatChoice(src.formats.length === 1 ? src.formats[0] : 'all');
+  };
   const all = useMemo(() => source?.entries ?? [], [source]);
   const phases = useMemo(() => phasesIn(all.map((e) => e.concept)), [all]);
   const activePhase = phase && phases.some((p) => samePhase(p, phase)) ? phase : null;
@@ -365,7 +381,10 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
   // Ours: the header names the format's collection ("MatchOps: 8v8 perusteet"), the row "MatchOps 8v8".
   const sourceName = (src: Source) =>
     !src.builtIn
-      ? src.name
+      ? // A club collection of several formats, narrowed to one: say so.
+        src.formats.length > 1 && formatFilter !== 'all'
+        ? `${src.name} · ${formatName(t, formatFilter)}`
+        : src.name
       : formatFilter === 'all'
         ? t('playbook.library.builtInAll', 'MatchOps: all basics')
         : t(
@@ -421,6 +440,14 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
         : [],
     [selecting, status, picked, playbooks],
   );
+  // Picks that are readable but not in this collection and format (another collection, or a format the
+  // filter hides): the Done bar says how many, so a count with fewer marked cards is never a mystery.
+  const hiddenPicks = useMemo(() => {
+    if (!selecting) return 0;
+    const inView = new Set(all.map((e) => gameThemeKey({ playbookId: e.playbookId, conceptId: e.concept.id })));
+    const gone = new Set(unavailable.map((r) => r.key));
+    return picked.filter((p) => !inView.has(gameThemeKey(p)) && !gone.has(gameThemeKey(p))).length;
+  }, [selecting, all, unavailable, picked]);
   useEscapeToClose(isOpen && !open && !codeOpen && !formatOpen, onClose);
   // Where there is no back gesture (iOS home-screen app, desktop) the library
   // needs its own way out; picking themes always shows it as Cancel.
@@ -563,7 +590,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                     key={src.id}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setSourceId(src.id)}
+                    onClick={() => pickSource(src)}
                     className={`${on ? segmentSelectedStyle : segmentStyle} py-1 leading-tight`}
                     data-testid={`playbook-source-${src.builtIn ? MATCHOPS_SOURCE : 'club'}`}
                   >
@@ -630,7 +657,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                     setPhase(null);
                   }}
                 >
-                  {t('playbook.library.showAll', 'Show all')}
+                  {t('playbook.library.clearSearch', 'Clear search')}
                 </button>
               )}
             </div>
@@ -675,7 +702,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             <p className="min-w-0 flex-1 truncate text-[15px] text-ink-2" aria-live="polite" data-testid="playbook-pick-count">
               {picked.length === 0
                 ? t('playbook.themes.noneChosen', 'No theme chosen')
-                : t('playbook.themes.chosenCount', '{{n}} chosen', { n: picked.length })}
+                : hiddenPicks > 0
+                  ? t('playbook.themes.chosenCountHidden', '{{n}} chosen · {{hidden}} elsewhere', { n: picked.length, hidden: hiddenPicks })
+                  : t('playbook.themes.chosenCount', '{{n}} chosen', { n: picked.length })}
             </p>
             <button
               type="button"

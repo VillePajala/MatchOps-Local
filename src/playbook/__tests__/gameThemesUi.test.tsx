@@ -301,12 +301,11 @@ describe("picker: the game's age-group pre-filter", () => {
     expect(screen.getByTestId('playbook-format-open')).toHaveAttribute('data-on', 'true');
   });
 
-  it('a U9 football game: 5v5 chosen; the club collection (no 5v5) is not offered; Kaikki brings every one', () => {
+  it('a U9 football game: 5v5 chosen; the club collection (no 5v5) stays offered; Kaikki brings every format', () => {
     render(<GameThemesControl themes={[]} onChange={jest.fn()} team={{ gameType: 'soccer', ageGroup: 'U9' }} />);
     fireEvent.click(screen.getByTestId('game-theme-choose'));
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-5v5');
-    // One collection: no collection row.
-    expect(screen.queryByRole('group', { name: 'Collection' })).toBeNull();
+    expect(segments()).toEqual(['Club', 'MatchOps 5v5']);
     pickFormat('all');
     expect(segments()).toEqual(['Club', 'MatchOps']);
     // Still on ours, now every format in sections.
@@ -317,16 +316,16 @@ describe("picker: the game's age-group pre-filter", () => {
     render(<GameThemesControl themes={[]} onChange={jest.fn()} team={{ gameType: 'futsal', ageGroup: 'U12' }} />);
     fireEvent.click(screen.getByTestId('game-theme-choose'));
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-futsal');
-    expect(screen.queryByRole('group', { name: 'Collection' })).toBeNull();
+    expect(segments()).toEqual(['Club', 'MatchOps Futsal']);
     expect(screen.getAllByTestId('playbook-card')).toHaveLength(1);
   });
 
-  it('no age group on the game: every format, opened on the first collection', () => {
+  it('no age group on the game: every format, opened on ours', () => {
     render(<GameThemesControl themes={[]} onChange={jest.fn()} team={{ gameType: 'soccer', ageGroup: '' }} />);
     fireEvent.click(screen.getByTestId('game-theme-choose'));
     expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
     expect(segments()).toEqual(['Club', 'MatchOps']);
-    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club');
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
   });
 
   it('picks from two collections at once; a theme from a hidden format stays picked and is handed back on Done', async () => {
@@ -340,6 +339,8 @@ describe("picker: the game's age-group pre-filter", () => {
     );
     fireEvent.click(screen.getByTestId('game-theme-edit'));
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-8v8');
+    // The 11v11 pick is out of view: the bar says so.
+    expect(screen.getByTestId('playbook-pick-count')).toHaveTextContent('1 chosen · 1 elsewhere');
     fireEvent.click(screen.getAllByTestId('playbook-card')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Club' }));
     fireEvent.click(screen.getAllByTestId('playbook-card')[0]);

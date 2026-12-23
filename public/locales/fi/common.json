@@ -4454,7 +4454,6 @@
       "loading": "Ladataan seuran kokoelmia…",
       "offline": "Ei yhteyttä. Näytetään tälle laitteelle tallennetut.",
       "noResults": "Ei hakua vastaavia tilanteita.",
-      "showAll": "Näytä kaikki",
       "phase": {
         "basics": "Perusteet",
         "attacking": "Hyökkääminen",
@@ -4490,6 +4489,7 @@
       "remove": "Poista",
       "noneChosen": "Ei valittua teemaa",
       "chosenCount": "{{n}} valittu",
+      "chosenCountHidden": "{{n}} valittu · {{hidden}} muualla",
       "done": "Valmis",
       "themeN": "Teema {{n}}",
       "showToPlayers": "Näytä pelaajille",

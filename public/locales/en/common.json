@@ -4454,7 +4454,6 @@
       "loading": "Loading your club's collections…",
       "offline": "No connection. Showing what's saved on this device.",
       "noResults": "No situations match.",
-      "showAll": "Show all",
       "phase": {
         "basics": "Basics",
         "attacking": "Attacking",
@@ -4490,6 +4489,7 @@
       "remove": "Remove",
       "noneChosen": "No theme chosen",
       "chosenCount": "{{n}} chosen",
+      "chosenCountHidden": "{{n}} chosen · {{hidden}} elsewhere",
       "done": "Done",
       "themeN": "Theme {{n}}",
       "showToPlayers": "Show the players",
