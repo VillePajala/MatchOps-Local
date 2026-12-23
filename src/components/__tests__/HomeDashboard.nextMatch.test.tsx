@@ -807,3 +807,21 @@ describe('recent results colour', () => {
     expect(score).toHaveClass(expected);
   });
 });
+
+describe('the next-match card: Playbook themes row', () => {
+  it('renders the themes row for the booked fixture, under "Open the game"', () => {
+    const themesFor = jest.fn((g: { id: string }) => <div data-testid="themes-row">{g.id}</div>);
+    render(<HomeDashboard summary={base({ upcoming: fixture() })} nextMatchThemes={themesFor} t={t} />);
+    expect(themesFor).toHaveBeenCalledWith(expect.objectContaining({ id: 'next' }));
+    const row = screen.getByTestId('themes-row');
+    const open = screen.getAllByRole('button', { name: /Open the game/ }).at(-1) as HTMLElement;
+    expect(open.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('no fixture booked: no themes row', () => {
+    const themesFor = jest.fn(() => <div data-testid="themes-row" />);
+    render(<HomeDashboard summary={base({ resume })} nextMatchThemes={themesFor} t={t} />);
+    expect(themesFor).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('themes-row')).toBeNull();
+  });
+});

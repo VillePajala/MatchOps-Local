@@ -12,6 +12,12 @@ export interface GameThemesState {
   isLoading: boolean;
   /** Replace the game's themes. Resolves false when the local save failed. */
   save: (themes: GameTheme[]) => Promise<boolean>;
+  /**
+   * Change the themes from the LATEST list (read when called, not when rendered): add one, or take
+   * one away again (an Undo after other changes takes only its own theme back). Resolves false when
+   * the local save failed.
+   */
+  update: (change: (themes: GameTheme[]) => GameTheme[]) => Promise<boolean>;
 }
 
 /**
@@ -48,5 +54,22 @@ export function useGameThemes(gameId: string | null | undefined): GameThemesStat
     [gameId, getStore, queryClient, key],
   );
 
-  return { themes: query.data ?? NONE, isLoading: query.isLoading, save };
+  const update = useCallback(
+    async (change: (themes: GameTheme[]) => GameTheme[]): Promise<boolean> => {
+      if (!gameId) return false;
+      let current = queryClient.getQueryData<GameTheme[]>(key);
+      if (!current) {
+        try {
+          current = await (await getStore()).getGameThemes(gameId);
+        } catch (error) {
+          logger.warn('[Playbook] Could not read the game themes', error);
+          return false;
+        }
+      }
+      return save(change(current));
+    },
+    [gameId, getStore, queryClient, key, save],
+  );
+
+  return { themes: query.data ?? NONE, isLoading: query.isLoading, save, update };
 }

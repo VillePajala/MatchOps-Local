@@ -2781,6 +2781,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     // ...and its sport and age group, for the theme picker's age-group pre-filter.
     themesGameType: gameSessionState.gameType,
     themesAgeGroup: gameSessionState.ageGroup,
+    themesOpponent: gameSessionState.opponentName,
     onOpenPlayerAssessmentModal: openPlayerAssessmentModal,
     finishProgress,
     // W10: quick planner access from the match (host planner over the pitch).

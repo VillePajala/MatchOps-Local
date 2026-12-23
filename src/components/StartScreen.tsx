@@ -7,7 +7,7 @@ import { useAppLanguage } from '@/hooks/useAppLanguage';
 // and calling updateAppSettings could cause DataStore conflicts when switching modes.
 import { type SetupProgress } from '@/components/RecommendedSetupCard';
 import type { HomeSummary } from '@/utils/homeSummary';
-import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
+import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, formatWeekday, DayReportPromptRow } from '@/components/HomeDashboard';
 import { useDayReportPrompt } from '@/hooks/useDayReportPrompt';
 import PlanDayReportLauncher from '@/components/PlanDayReportLauncher';
 import type { HomeCompetition } from '@/utils/homeSummary';
@@ -49,6 +49,7 @@ import {
 import { TASO_URL } from '@/config/externalLinks';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
+import { LazyNextMatchThemes } from '@/playbook/lazyEntryPoints';
 import { TRAINING_FEATURE, isTrainingVisible } from '@/training/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import ClubAdminEntry from '@/club/ClubAdminEntry';
@@ -387,6 +388,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const isClubUser = useAdminClubs().length > 0;
   const tabOrder = trainingOn ? HOME_TAB_ORDER_WITH_TRAINING : HOME_TAB_ORDER;
   const [playbookOpen, setPlaybookOpen] = useState(false);
+  // Home's chosen team: the library's and the theme picker's age-group pre-filter.
+  const playbookTeam = teamScopeOptions?.find((o) => o.id === teamScope) ?? null;
   // Dashboard is the default view, but it only renders once there are games to
   // summarise - a brand-new coach (no games yet) still gets the simple launcher.
   // The full layout always shows the dashboard once there are games: the old
@@ -441,6 +444,19 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const layoutKnown = appLayout !== 'loading';
   // The app language (shared with every other language control; hydration-safe).
   const [language, changeLanguage] = useAppLanguage();
+  // The next upcoming match, as the Home card shows it: the library's "Lisää seuraavaan otteluun"
+  // goes to it, and the card shows its Playbook themes (flagged accounts only).
+  const upcoming = homeSummary?.upcoming;
+  const upcomingLabel = upcoming
+    ? t('playbook.nextGameLabel', '{{date}} vs {{opponent}}', {
+        date: `${formatWeekday(upcoming.date, language, 'short')} ${formatDayMonth(upcoming.date)}`.trim(),
+        opponent: upcoming.opponent || t('startScreen.dashResumeGame', 'Game'),
+      })
+    : '';
+  const nextGameTarget = useMemo(
+    () => (playbookOn && upcoming ? { id: upcoming.id, label: upcomingLabel } : null),
+    [playbookOn, upcoming, upcomingLabel],
+  );
   // The full layout's next-match card: "Näytä suunnitelma" / "Jaa" when the
   // game has a plan - the same lookup and actions as the basic card. Only in
   // the full layout (HomeBasic runs its own) and only with the dashboard on.
@@ -1067,6 +1083,17 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   onNewGame={onNewGame}
                   onSetStartingPoint={onOpenSettings}
                   onMarkAbsences={onOpenAttendance ? (id) => onOpenAttendance(id, 'save') : undefined}
+                  nextMatchThemes={
+                    playbookOn
+                      ? (g) => (
+                          <LazyNextMatchThemes
+                            gameId={g.id}
+                            team={playbookTeam}
+                            eyebrow={t('playbook.themes.versus', 'vs {{opponent}}', { opponent: g.opponent || t('startScreen.dashResumeGame', 'Game') })}
+                          />
+                        )
+                      : undefined
+                  }
                   nextMatchPlan={
                     fullNextPlan.state === 'ready'
                       ? { onShowPlan: fullNextPlan.showPlan, onShare: fullNextPlan.share }
@@ -1432,7 +1459,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
       )}
 
       {playbookOn && playbookOpen && (
-        <PlaybookLibrary isOpen onClose={() => setPlaybookOpen(false)} team={teamScopeOptions?.find((o) => o.id === teamScope) ?? null} />
+        <PlaybookLibrary isOpen onClose={() => setPlaybookOpen(false)} team={playbookTeam} nextGame={nextGameTarget} />
       )}
     </div>
   );

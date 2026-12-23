@@ -35,6 +35,7 @@ jest.mock('../usePlaybooks', () => ({
   usePlaybooks: () => ({ playbooks: mockPlaybooks, status: 'ready', refresh: jest.fn(), redeemCode: mockRedeem }),
 }));
 jest.mock('../PlaybookPresentation', () => ({ __esModule: true, default: () => <div data-testid="presentation" /> }));
+jest.mock('../AddToNextGame', () => ({ __esModule: true, default: () => <div data-testid="presentation" /> }));
 
 const USER = 'user-1';
 

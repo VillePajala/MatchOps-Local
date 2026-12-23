@@ -10,7 +10,7 @@ jest.mock('@/i18n', () => ({
 }));
 
 import React from 'react';
-import { render, fireEvent, screen, waitFor, act } from '@testing-library/react';
+import { render, fireEvent, screen, act, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ControlBar from './ControlBar';
 import type { Concept } from '@/playbook/types';
@@ -151,7 +151,32 @@ describe('ControlBar - Match themes (Playbook)', () => {
     expect(screen.queryByTestId('menu-game-themes-count')).not.toBeInTheDocument();
   });
 
-  it('with themes picked: plays them in pick order, in the remembered focus mode', async () => {
+  /** @critical half-time: the match menu opens the theme cards in 2 taps; a tap shows the players */
+  it('with themes picked: opens the theme cards (Teemakortit); "Show the players" plays them in pick order in the players\' view', async () => {
+    mockThemes = [
+      { playbookId: 'club', conceptId: 'b' },
+      { playbookId: 'club', conceptId: 'a' },
+    ];
+    renderBar({ themesOpponent: 'Rantakylä' });
+    openMenu();
+    fireEvent.click(await screen.findByTestId('menu-game-themes'));
+
+    // The menu closes first; the cards open over the match.
+    const cards = await screen.findByTestId('theme-cards');
+    expect(within(cards).getAllByTestId('theme-card-title').map((e) => e.textContent)).toEqual(['Title b', 'Title a']);
+    expect(within(cards).getByTestId('theme-cards-eyebrow')).toHaveTextContent('vs Rantakylä');
+    expect(screen.queryByTestId('presentation')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('theme-cards-show'));
+    expect(screen.getByTestId('presenting')).toHaveTextContent('b');
+    expect(screen.getByTestId('sequence')).toHaveTextContent('1/2');
+    expect(screen.getByTestId('initial-focus')).toHaveTextContent('true');
+    fireEvent.click(screen.getByText('next-theme'));
+    expect(screen.getByTestId('presenting')).toHaveTextContent('a');
+    expect(screen.getByTestId('sequence')).toHaveTextContent('2/2');
+  });
+
+  it('a theme card plays from that theme', async () => {
     mockThemes = [
       { playbookId: 'club', conceptId: 'b' },
       { playbookId: 'club', conceptId: 'a' },
@@ -159,19 +184,12 @@ describe('ControlBar - Match themes (Playbook)', () => {
     renderBar();
     openMenu();
     fireEvent.click(await screen.findByTestId('menu-game-themes'));
-
-    // The menu closes first; the presentation opens over the match.
-    expect(await screen.findByTestId('presenting')).toHaveTextContent('b');
-    expect(screen.getByTestId('sequence')).toHaveTextContent('1/2');
-    expect(screen.getByTestId('initial-focus')).toHaveTextContent('undefined');
-    expect(screen.queryByTestId('picker')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('next-theme'));
+    fireEvent.click((await screen.findAllByTestId('theme-card'))[1]);
     expect(screen.getByTestId('presenting')).toHaveTextContent('a');
     expect(screen.getByTestId('sequence')).toHaveTextContent('2/2');
   });
 
-  it('with none picked: opens the picker for this game, saves the pick and plays it', async () => {
+  it('with none picked: opens the picker for this game, saves the pick and shows its cards', async () => {
     renderBar();
     openMenu();
     fireEvent.click(await screen.findByTestId('menu-game-themes'));
@@ -181,8 +199,8 @@ describe('ControlBar - Match themes (Playbook)', () => {
       { playbookId: 'club', conceptId: 'c' },
       { playbookId: 'club', conceptId: 'a' },
     ]);
-    await waitFor(() => expect(screen.getByTestId('presenting')).toHaveTextContent('c'));
-    expect(screen.getByTestId('sequence')).toHaveTextContent('1/2');
+    const cards = await screen.findByTestId('theme-cards');
+    expect(within(cards).getAllByTestId('theme-card-title').map((e) => e.textContent)).toEqual(['Title c', 'Title a']);
     expect(screen.queryByTestId('picker')).not.toBeInTheDocument();
   });
 

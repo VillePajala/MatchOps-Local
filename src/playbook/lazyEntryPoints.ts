@@ -13,6 +13,7 @@ import type { GameThemeRowProps } from './GameThemeRow';
 import type { GameThemeFieldProps } from './GameThemeField';
 import type { GameThemesMenuRowProps } from './GameThemesMenuRow';
 import type { GameThemesLauncherProps } from './GameThemesLauncher';
+import type { NextMatchThemesProps } from './NextMatchThemes';
 
 export const LazyGameThemeRow = lazyModal<GameThemeRowProps>(() => import('./GameThemeRow'), { warm: false, inline: true });
 export const LazyGameThemeField = lazyModal<GameThemeFieldProps>(() => import('./GameThemeField'), { warm: false, inline: true });
@@ -21,3 +22,6 @@ export const LazyGameThemeField = lazyModal<GameThemeFieldProps>(() => import('.
  * cannot load gets the usual "needs a connection" toast and closes). */
 export const LazyGameThemesMenuRow = lazyModal<GameThemesMenuRowProps>(() => import('./GameThemesMenuRow'), { warm: false, inline: true });
 export const LazyGameThemesLauncher = lazyModal<GameThemesLauncherProps>(() => import('./GameThemesLauncher'), { warm: false });
+
+/** The Home next-match card's themes row (nothing when the game has none). */
+export const LazyNextMatchThemes = lazyModal<NextMatchThemesProps>(() => import('./NextMatchThemes'), { warm: false, inline: true });

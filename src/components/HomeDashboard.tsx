@@ -112,7 +112,7 @@ export const formatDayMonth = (iso: string): string => {
 };
 
 /** The weekday of an ISO date in the app language: 'short' -> "su"/"Sun", 'long' -> "sunnuntai". */
-const formatWeekday = (iso: string, locale: string, style: 'short' | 'long'): string => {
+export const formatWeekday = (iso: string, locale: string, style: 'short' | 'long'): string => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return '';
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
@@ -516,10 +516,13 @@ function NextMatchCard({
   onSetStartingPoint,
   onMarkAbsences,
   planActions,
+  themes,
   locale,
   t,
 }: {
   game: HomeUpcomingGame;
+  /** The game's Playbook themes row (flagged accounts; it renders nothing when there are none). */
+  themes?: React.ReactNode;
   onOpen?: (id: string) => void;
   /** "Näytä suunnitelma" / "Jaa" - only for a game made from a plan. */
   planActions?: NextMatchPlanActions;
@@ -621,6 +624,7 @@ function NextMatchCard({
             </button>
           }
         />
+        {themes}
         {onMarkAbsences && (
           <button
             type="button"
@@ -764,11 +768,14 @@ export function HomeDashboard({
   onSetStartingPoint,
   onMarkAbsences,
   nextMatchPlan,
+  nextMatchThemes,
   afterHero,
   locale = 'fi',
   t,
 }: {
   summary: HomeSummary;
+  /** The next fixture's Playbook themes row (flagged accounts), by its game. */
+  nextMatchThemes?: (game: HomeUpcomingGame) => React.ReactNode;
   /** The next fixture's "Näytä suunnitelma" / "Jaa", when it has a plan. */
   nextMatchPlan?: NextMatchPlanActions;
   /**
@@ -812,7 +819,7 @@ export function HomeDashboard({
       {/* Always something here - see NoMatchCard for why the slot must not
           be allowed to empty. */}
       {summary.upcoming
-        ? <NextMatchCard game={summary.upcoming} onOpen={onOpenGame} onAdjustTravel={onAdjustTravel} onSetStartingPoint={onSetStartingPoint} onMarkAbsences={onMarkAbsences} planActions={nextMatchPlan} locale={locale} t={t} />
+        ? <NextMatchCard game={summary.upcoming} onOpen={onOpenGame} onAdjustTravel={onAdjustTravel} onSetStartingPoint={onSetStartingPoint} onMarkAbsences={onMarkAbsences} planActions={nextMatchPlan} themes={nextMatchThemes?.(summary.upcoming)} locale={locale} t={t} />
         : summary.resume
           ? <ResumeCard resume={summary.resume} onResume={onResume} locale={locale} t={t} />
           // Nothing booked and nothing open: the latest match played, with the

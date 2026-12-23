@@ -149,6 +149,8 @@ interface ControlBarProps {
   /** That game's sport and age group: the theme picker opens on the matching built-in collection. */
   themesGameType?: GameType;
   themesAgeGroup?: string;
+  /** That game's opponent: the theme cards' line over the title ("vs Rantakylän FC"). */
+  themesOpponent?: string;
   /** R6: game-day reference material stays reachable mid-match. */
   onOpenTraining?: () => void;
   onOpenRules?: () => void;
@@ -206,6 +208,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   themesGameId: themesGameIdProp,
   themesGameType,
   themesAgeGroup,
+  themesOpponent,
   onOpenTraining,
   onOpenRules,
   onOpenAppSettings,
@@ -624,6 +627,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
           isOpen
           onClose={closeThemes}
           team={{ gameType: themesGameType, ageGroup: themesAgeGroup }}
+          eyebrow={themesOpponent ? t('playbook.themes.versus', 'vs {{opponent}}', { opponent: themesOpponent }) : undefined}
         />
       )}
 
@@ -852,7 +856,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   // Current data props: timeElapsedInSeconds, isTimerRunning, canUndo, canRedo,
   // canTacticalUndo, canTacticalRedo, isTacticsBoardView, isDrawingEnabled, isGameLoaded,
   // selectedPlayerCount, onGoToStartScreen (truthiness), onOpenTeamStats (truthiness), themesGameId,
-  // themesGameType, themesAgeGroup
+  // themesGameType, themesAgeGroup, themesOpponent
   //
   // Return true = props equal (skip re-render), false = props changed (re-render)
   return (
@@ -870,7 +874,8 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
     !!prevProps.onOpenTeamStats === !!nextProps.onOpenTeamStats &&
     prevProps.themesGameId === nextProps.themesGameId &&
     prevProps.themesGameType === nextProps.themesGameType &&
-    prevProps.themesAgeGroup === nextProps.themesAgeGroup
+    prevProps.themesAgeGroup === nextProps.themesAgeGroup &&
+    prevProps.themesOpponent === nextProps.themesOpponent
   );
 });
 

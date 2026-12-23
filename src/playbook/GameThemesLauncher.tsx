@@ -3,7 +3,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PlaybookLibrary from './PlaybookLibrary';
-import { GameThemePresentation } from './GameThemesControl';
+import GameThemeCards from './GameThemeCards';
 import { useGameThemes } from './useGameThemes';
 import { usePlaybooks } from './usePlaybooks';
 import { availableConcepts, resolveGameThemes } from './resolveGameThemes';
@@ -12,9 +12,10 @@ import type { LibraryTeam } from './library';
 
 /**
  * Opens a saved game's themes from the match view's menu ("Ottelun teemat"):
- * the presentation of the picked themes in pick order (in the remembered focus
- * mode), or - when none is picked, or none of the picked can be shown any
- * more - the theme picker, after which the new pick plays straight away.
+ * the theme cards (Teemakortit: a key frame and the cues per theme, a tap
+ * plays it for the players), or - when none is picked, or none of the picked
+ * can be shown any more - the theme picker, after which the cards of the new
+ * pick open.
  *
  * Mounted by the host while open; `onClose` when the coach is done with
  * whatever opened. Rendered to document.body, outside the menu's side panel
@@ -27,9 +28,11 @@ export interface GameThemesLauncherProps {
   onClose: () => void;
   /** The game's sport and age group, for the picker's age-group pre-filter. */
   team?: LibraryTeam | null;
+  /** The cards' line over the title, e.g. "vs Rantakylän FC". */
+  eyebrow?: string;
 }
 
-export default function GameThemesLauncher({ gameId, isOpen, onClose, team }: GameThemesLauncherProps) {
+export default function GameThemesLauncher({ gameId, isOpen, onClose, team, eyebrow }: GameThemesLauncherProps) {
   const { themes, isLoading, save } = useGameThemes(gameId);
   const { playbooks, status } = usePlaybooks();
   /** What the coach picked here, which then plays instead of the stored themes. */
@@ -41,7 +44,7 @@ export default function GameThemesLauncher({ gameId, isOpen, onClose, team }: Ga
   const done = useCallback(
     (next: GameTheme[]) => {
       // Saved like the game-settings picker (local-first; a failed save is logged and
-      // rolled back by useGameThemes). The pick plays either way.
+      // rolled back by useGameThemes). The pick's cards show either way.
       void save(next);
       if (next.length > 0) setPicked(next);
       else onClose();
@@ -55,7 +58,7 @@ export default function GameThemesLauncher({ gameId, isOpen, onClose, team }: Ga
   if (concepts.length === 0 && source.length > 0 && status === 'loading') return null;
   return createPortal(
     concepts.length > 0 ? (
-      <GameThemePresentation concepts={concepts} onClose={onClose} />
+      <GameThemeCards themes={source} onClose={onClose} onChange={done} team={team} eyebrow={eyebrow} />
     ) : (
       // None picked, or none of the picked can be shown any more (access
       // withdrawn): the picker.

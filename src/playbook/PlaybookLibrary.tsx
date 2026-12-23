@@ -18,6 +18,7 @@ import {
 import DrillPicture from '@/training/DrillPicture';
 import { conceptThumb } from './conceptDiagram';
 import PlaybookPresentation from './PlaybookPresentation';
+import PresentationWithAddToNextGame, { type NextGameTarget } from './AddToNextGame';
 import PlaybookCodeSheet from './PlaybookCodeSheet';
 import { builtInIdForTeam, filterConcepts, formatsIn, groupByPhase, knownPhase, phasesIn, samePhase, type LibraryTeam } from './library';
 import { usePlaybooks, type Playbook } from './usePlaybooks';
@@ -66,6 +67,11 @@ interface PlaybookLibraryProps {
    * opens on (and narrows to) its built-in collection.
    */
   team?: LibraryTeam | null;
+  /**
+   * The next upcoming match (the one the Home next-match card shows): a concept's coach view offers
+   * "Lisää seuraavaan otteluun". None: not offered. Never in selection mode.
+   */
+  nextGame?: NextGameTarget | null;
 }
 
 /**
@@ -168,7 +174,7 @@ function SectionHead({ children, count }: { children: React.ReactNode; count: nu
   );
 }
 
-export default function PlaybookLibrary({ isOpen, onClose, selection, team }: PlaybookLibraryProps) {
+export default function PlaybookLibrary({ isOpen, onClose, selection, team, nextGame }: PlaybookLibraryProps) {
   const { t } = useTranslation();
   const { playbooks, status, redeemCode } = usePlaybooks();
   const [codeOpen, setCodeOpen] = useState(false);
@@ -191,7 +197,8 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team }: Pl
     setQuery('');
     setSearchOpen(false);
   }, []);
-  const [open, setOpen] = useState<Concept | null>(null);
+  const [opened, setOpened] = useState<{ concept: Concept; playbookId: string } | null>(null);
+  const open = opened?.concept ?? null;
 
   // The team's built-in collection, when the account has it; until "Show all", ours are narrowed to it.
   const teamBuiltInId = builtInIdForTeam(team);
@@ -229,7 +236,12 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team }: Pl
   const playbookName = (p: Playbook) => (p.builtIn ? t(`playbook.library.builtIn.${p.id}`, p.name) : p.name);
   const pillName = (p: Playbook) => (p.builtIn ? t(`playbook.library.builtInShort.${p.id}`, p.name) : p.name);
 
-  const closePresentation = useCallback(() => setOpen(null), []);
+  /** Opens a concept (or closes it): from the playbook on screen, which a theme needs with it. */
+  const setOpen = useCallback(
+    (c: Concept | null) => setOpened(c && playbook ? { concept: c, playbookId: playbook.id } : null),
+    [playbook],
+  );
+  const closePresentation = useCallback(() => setOpened(null), []);
   // A code just unlocked a playbook: show it, unfiltered.
   const showUnlocked = useCallback((id: string) => {
     setPlaybookId(id);
@@ -258,7 +270,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team }: Pl
       order: playbook ? (pickOrder.get(gameThemeKey({ playbookId: playbook.id, conceptId: c.id })) ?? 0) : 0,
       onPreview: setOpen,
     }),
-    [playbook, pickOrder],
+    [playbook, pickOrder, setOpen],
   );
   // Picked concepts this account cannot read (any more). Not decided while the
   // club playbooks are still loading for the first time.
@@ -546,7 +558,17 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team }: Pl
         </div>
       )}
 
-      {open && <PlaybookPresentation isOpen concept={open} onClose={closePresentation} />}
+      {opened &&
+        (nextGame && !selecting ? (
+          <PresentationWithAddToNextGame
+            concept={opened.concept}
+            playbookId={opened.playbookId}
+            nextGame={nextGame}
+            onClose={closePresentation}
+          />
+        ) : (
+          <PlaybookPresentation isOpen concept={opened.concept} onClose={closePresentation} />
+        ))}
       {codeOpen && redeemCode && (
         <PlaybookCodeSheet onClose={closeCode} onRedeem={redeemCode} onUnlocked={showUnlocked} />
       )}
