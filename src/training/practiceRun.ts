@@ -321,3 +321,49 @@ export function findLiveRun(sessions: readonly TrainingSession[], now: number = 
   }
   return finished ? { kind: 'finished', session: finished.session } : null;
 }
+
+// ---- Owner D2 (final review S3): back at any root while a practice or the clock runs ----
+
+/**
+ * How many run surfaces (a Practice Card, the Aktiivinen aika clock) are open. While one is, it
+ * handles back itself and the app-wide root guard stays off.
+ */
+let runCovers = 0;
+const runCoverListeners = new Set<() => void>();
+export const runRootCovered = (): boolean => runCovers > 0;
+export function subscribeRunCover(listener: () => void): () => void {
+  runCoverListeners.add(listener);
+  return () => {
+    runCoverListeners.delete(listener);
+  };
+}
+/** Marks a run surface open; the returned function marks it closed (an effect's cleanup). */
+export function coverRunRoot(): () => void {
+  runCovers += 1;
+  runCoverListeners.forEach((l) => l());
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    runCovers -= 1;
+    runCoverListeners.forEach((l) => l());
+  };
+}
+
+/** What a back at a root reopens: the running practice's card or the clock. */
+export type RunReopen = { kind: 'practice'; id: string } | { kind: 'clock' };
+export const RUN_REOPEN_EVENT = 'matchops:training-run-reopen';
+let pendingReopen: RunReopen | null = null;
+/**
+ * Asks the Treenit panel to open the run view. Kept until the panel takes it: the panel may mount
+ * only after this (the app switches to the Treenit tab, or opens the basic layout's panel).
+ */
+export function requestRunReopen(what: RunReopen): void {
+  pendingReopen = what;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(RUN_REOPEN_EVENT));
+}
+export function takeRunReopen(): RunReopen | null {
+  const what = pendingReopen;
+  pendingReopen = null;
+  return what;
+}

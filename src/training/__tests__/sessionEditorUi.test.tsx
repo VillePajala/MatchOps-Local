@@ -7,6 +7,7 @@ import { getStarterDrills } from '../starterDrills';
 import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
+import { AppRunBackGuard } from '../PracticeHero';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
 import { RunningPracticeChip } from '../PracticeHero';
@@ -2859,6 +2860,38 @@ describe('Treenit: the device back, one step at a time', () => {
       expect(chip).toHaveAttribute('data-kind', 'running');
       expect(chip.textContent).toMatch(/Practice running · 7:5\d/);
       await openLazy(() => fireEvent.click(chip));
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('matchops.training.timer.ts_run');
+    }
+  });
+
+  /**
+   * Owner D2 (final review S3): the app-wide guard (AppRunBackGuard, rendered by the start screen)
+   * asks the Treenit panel to reopen the running practice on back; here with the panel itself.
+   * The tabs and the basic layout are covered in StartScreen.test.tsx.
+   * @critical
+   */
+  it('a running practice: back at the Treenit root reopens the run view, round after round', async () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'ts_run', date: today, startTime: '23:59', theme: 'Syötöt' })];
+    const startedAt = Date.now() - 2 * 60_000 - 5_000;
+    window.localStorage.setItem('matchops.training.timer.ts_run', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    try {
+      render(
+        <>
+          <TrainingHomePanel t={t} />
+          <AppRunBackGuard onReopen={() => undefined} />
+        </>,
+      );
+      await waitFor(() => expect(screen.getByTestId(/running-practice$/)).toHaveAttribute('data-kind', 'running'));
+      expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument();
+      await deviceBack();
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+      await deviceBack();
+      await waitFor(() => expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument());
+      await deviceBack();
       expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
     } finally {
       window.localStorage.removeItem('matchops.training.timer.ts_run');

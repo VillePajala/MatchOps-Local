@@ -439,6 +439,7 @@ describe('createSyncExecutor', () => {
         upsertPlayer: jest.fn().mockResolvedValue(undefined),
         deletePlayer: jest.fn().mockResolvedValue(true),
         saveSettings: jest.fn().mockResolvedValue(undefined),
+        updateSettings: jest.fn().mockResolvedValue(undefined),
         getSettings: jest.fn().mockResolvedValue({ currentGameId: 'game_here', language: 'fi' }),
         getSeasonReferences: jest.fn(),
         deleteSeason: jest.fn().mockResolvedValue(true),
@@ -469,6 +470,157 @@ describe('createSyncExecutor', () => {
       mockStore.getSettings = jest.fn().mockResolvedValue({ currentGameId: 'game_there', language: 'en' });
       await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: { currentGameId: 'game_here' } }));
       expect(local.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ language: 'en', currentGameId: 'game_here' }));
+    });
+
+    /**
+     * Final review S4: a practice finished offline on this device (its run record in the settings
+     * row) survives a newer cloud settings copy from another device, and the cloud's own newer runs
+     * are kept too. The merged row is written back so the next pull does not drop the run again.
+     * @critical
+     */
+    it('stale settings keep both devices\' practice runs and push the merged row back', async () => {
+      checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1], rating: 'good' };
+      const tabletRun = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0] };
+      mockStore.getSettings = jest.fn().mockResolvedValue({
+        currentGameId: 'game_there',
+        language: 'fi',
+        training: { attendanceEnabled: true, favoriteStarters: ['starter_a'], runs: { s_tablet: tabletRun } },
+      });
+      local.getSettings.mockResolvedValue({
+        currentGameId: 'game_here',
+        language: 'fi',
+        training: { attendanceEnabled: false, runs: { s_phone: phoneRun } },
+      });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: { currentGameId: 'game_here' } }));
+
+      const stored = local.saveSettings.mock.calls[0][0];
+      expect(stored.currentGameId).toBe('game_here');
+      // The cloud's other training settings win (newer edit); both runs are kept.
+      expect(stored.training).toEqual({
+        attendanceEnabled: true,
+        favoriteStarters: ['starter_a'],
+        runs: { s_tablet: tabletRun, s_phone: phoneRun },
+      });
+      // Written back: built on the cloud copy (its currentGameId), with the merged runs.
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const pushed = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      expect(pushed.currentGameId).toBe('game_there');
+      expect(pushed.training.runs).toEqual({ s_tablet: tabletRun, s_phone: phoneRun });
+    });
+
+    /**
+     * Final review S4 (second verifier pass): the push-back never overwrites a settings write another
+     * device makes between the read and the write - the merge is redone on the newer copy.
+     * @critical
+     */
+    it('the push-back redoes the merge when another device writes the settings in between', async () => {
+      checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const before = { language: 'en', training: { favoriteStarters: ['a'], runs: {} } };
+      const after = { language: 'sv', training: { favoriteStarters: ['a', 'b'], runs: {} } };
+      // The adopt read, then the push-back's read, a re-read that differs (another device), and two stable reads.
+      mockStore.getSettings = jest.fn()
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(after)
+        .mockResolvedValue(after);
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: {} }));
+
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const pushed = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      // The push-back is checked too, and stamped with its read time (not "now").
+      expect(checkSyncWrite).toHaveBeenLastCalledWith('user_settings', 'app', expect.any(Number));
+      expect(pushed.language).toBe('sv');
+      expect(pushed.training).toEqual({ favoriteStarters: ['a', 'b'], runs: { s_phone: phoneRun } });
+    });
+
+    it('a push-back the check finds stale is merged again on the newer copy', async () => {
+      // The op's own check is stale; the push-back's first check is stale too (another device wrote), the second applies.
+      checkSyncWrite
+        .mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' })
+        .mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' })
+        .mockResolvedValueOnce({ verdict: 'apply', editedAt: '2027-01-15T07:59:59.000Z' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const older = { language: 'en', training: { runs: {} } };
+      const newer = { language: 'sv', training: { runs: {} } };
+      mockStore.getSettings = jest.fn()
+        .mockResolvedValueOnce(older) // adopt
+        .mockResolvedValueOnce(older) // push-back read
+        .mockResolvedValueOnce(older) // re-read (same) -> check says stale
+        .mockResolvedValue(newer);
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const [pushed, options] = (mockStore.saveSettings as jest.Mock).mock.calls[0];
+      expect(pushed.language).toBe('sv');
+      expect(pushed.training.runs).toEqual({ s_phone: phoneRun });
+      expect(options).toEqual({ editedAt: '2027-01-15T07:59:59.000Z' });
+    });
+
+    it('the push-back gives up without writing while the cloud row keeps changing', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      let n = 0;
+      (mockStore as unknown as { getSettings: jest.Mock }).getSettings = jest.fn(async () => ({ language: 'en', n: (n += 1), training: { runs: {} } }));
+      const T = 1_765_000_000_000;
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', training: { runs: { s: { startedAt: T, endedAt: T + 1000, done: [] } } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: {} }));
+      expect(mockStore.saveSettings).not.toHaveBeenCalled();
+      // This device still holds the run (written locally with the adopted copy).
+      expect(local.saveSettings.mock.calls[0][0].training.runs.s).toBeDefined();
+    });
+
+    /**
+     * Final review S4 (verifier): an ACCEPTED settings write replaces the whole cloud row, so the
+     * runs another device put there are merged in first; this device gets them too.
+     * @critical
+     */
+    it('an accepted settings write keeps the practice runs another device put in the cloud', async () => {
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1] };
+      const tabletRun = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0], rating: 'good' };
+      mockStore.getSettings = jest.fn().mockResolvedValue({
+        currentGameId: 'game_there',
+        language: 'en',
+        training: { attendanceEnabled: true, runs: { s_tablet: tabletRun } },
+      });
+      local.getSettings.mockResolvedValue({ currentGameId: 'game_here', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({
+        entityType: 'settings',
+        entityId: 'settings',
+        data: { currentGameId: 'game_here', language: 'fi', training: { attendanceEnabled: false, runs: { s_phone: phoneRun } } },
+      }));
+
+      // This device's settings win (the newer edit); the tablet's run is kept.
+      const written = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      expect(written.language).toBe('fi');
+      expect(written.training).toEqual({ attendanceEnabled: false, runs: { s_phone: phoneRun, s_tablet: tabletRun } });
+      // ... and shows on this device too (only its training key is updated).
+      expect(local.updateSettings).toHaveBeenCalledWith({ training: { runs: { s_phone: phoneRun, s_tablet: tabletRun } } });
+    });
+
+    it('an accepted settings write is sent as it is when the cloud has no other runs', async () => {
+      mockStore.getSettings = jest.fn().mockResolvedValue({ language: 'en', training: { runs: {} } });
+      const data = { language: 'fi', training: { runs: {} } };
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data }));
+      expect((mockStore.saveSettings as jest.Mock).mock.calls[0][0]).toEqual(data);
+      expect(local.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('stale settings: a run the cloud holds newer wins, and nothing is pushed back when the cloud has it all', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const older = { startedAt: T, endedAt: T + 1_000, done: [0] };
+      const newer = { startedAt: T, endedAt: T + 2_000, done: [0, 1], rating: 'ok' };
+      mockStore.getSettings = jest.fn().mockResolvedValue({ currentGameId: 'g', training: { runs: { s1: newer } } });
+      local.getSettings.mockResolvedValue({ currentGameId: 'game_here', training: { runs: { s1: older } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: { currentGameId: 'game_here' } }));
+      expect(local.saveSettings.mock.calls[0][0].training).toEqual({ runs: { s1: newer } });
+      expect(mockStore.saveSettings).not.toHaveBeenCalled();
     });
 
     it('deleted: the record is removed here too', async () => {

@@ -868,6 +868,12 @@ export interface TrainingRunRecord {
   /** Indexes into the session's blocks that were run to the end (or skipped on with Next). */
   done: number[];
   rating?: TrainingRunRating;
+  /**
+   * Epoch ms of the last save on the device (final review S4): of two copies of the same practice
+   * with the same end, the later saved one (a re-rating) wins when devices' copies are merged.
+   * Missing on runs saved by older versions.
+   */
+  savedAt?: number;
 }
 
 /** The slots, their period and the days off: what the calendar and the reminder read. */
@@ -1941,11 +1947,51 @@ export function normalizeRuns(raw: unknown): Record<string, TrainingRunRecord> |
       ),
     ].sort((a, b) => a - b);
     const rating = oneOf(TRAINING_RUN_RATINGS, r.rating);
-    list.push([id, { startedAt, endedAt, done, ...(rating ? { rating } : {}) }]);
+    const savedAt = epochMs(r.savedAt);
+    list.push([id, { startedAt, endedAt, done, ...(rating ? { rating } : {}), ...(savedAt !== undefined ? { savedAt } : {}) }]);
   }
   if (list.length === 0) return undefined;
   list.sort((a, b) => b[1].endedAt - a[1].endedAt);
   return Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
+}
+
+/**
+ * Final review S4: the practice results (`runs`) live in the settings row, and a queued settings
+ * write that loses to a newer cloud copy used to replace them with the cloud's - a practice
+ * finished offline on this device then lost its done-list and rating. This keeps both devices'
+ * runs: per practice (session id) the one that ended later wins; at the same end the later saved
+ * one (`savedAt`, a re-rating) when both have a save time, else one with a rating over one
+ * without; otherwise the cloud's. The cloud's other training settings win as they
+ * are (newer edit wins). Returns `changed: false` (and the cloud's value untouched) when this
+ * device has no run the cloud lacks or holds older; at most RUNS_MAX are kept, the oldest dropped.
+ */
+export function mergeRunsAfterRefusedWrite(cloudRaw: unknown, localRaw: unknown): { training: unknown; changed: boolean } {
+  const localRuns = isObject(localRaw) ? normalizeRuns(localRaw.runs) : undefined;
+  if (!localRuns) return { training: cloudRaw, changed: false };
+  const cloudRuns = isObject(cloudRaw) ? (normalizeRuns(cloudRaw.runs) ?? {}) : {};
+  const merged: Record<string, TrainingRunRecord> = { ...cloudRuns };
+  let changed = false;
+  for (const [id, mine] of Object.entries(localRuns)) {
+    const theirs = cloudRuns[id];
+    // The save times decide only when both copies have one: an older app version strips savedAt,
+    // and its rating must still beat an unrated copy.
+    const bothSaved = mine.savedAt !== undefined && theirs?.savedAt !== undefined;
+    const mineWins =
+      !theirs ||
+      mine.endedAt > theirs.endedAt ||
+      (mine.endedAt === theirs.endedAt &&
+        (bothSaved
+          ? mine.savedAt! > theirs.savedAt!
+          : !!mine.rating && !theirs.rating));
+    if (mineWins) {
+      merged[id] = mine;
+      changed = true;
+    }
+  }
+  if (!changed) return { training: cloudRaw, changed: false };
+  const list = Object.entries(merged).sort((a, b) => b[1].endedAt - a[1].endedAt);
+  const runs = Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
+  return { training: { ...(isObject(cloudRaw) ? cloudRaw : {}), runs }, changed: true };
 }
 
 /** HH:MM -> minutes from midnight (the format is checked by the caller). */

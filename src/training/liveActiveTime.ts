@@ -35,7 +35,9 @@ export function writeLiveActiveTime(slot: string, live: LiveActiveTime | null): 
     if (live) window.localStorage.setItem(ACTIVE_LIVE_KEY + slot, JSON.stringify(live));
     else window.localStorage.removeItem(ACTIVE_LIVE_KEY + slot);
   } catch {
-    // Private mode / storage full: the measurement holds for this view.
+    // Private mode / storage full: the measurement holds for this view. No change event (final
+    // review N7): the views would re-read the store, find nothing and flip Aloita straight back.
+    return;
   }
   try {
     window.dispatchEvent(new CustomEvent(ACTIVE_LIVE_EVENT, { detail: slot }));

@@ -95,3 +95,10 @@ export function markTreenitIntroSeen(): void {
 export function resetTreenitIntroForTests(): void {
   shownThisVisit = false;
 }
+
+/**
+ * How many starter drills there are, for the first-open card's text and the Treenit intro sheet
+ * (final review S22). A constant so Home does not import the starter drills (T8); a test pins it
+ * to STARTER_DRILL_DEFS.length.
+ */
+export const STARTER_DRILL_COUNT = 45;

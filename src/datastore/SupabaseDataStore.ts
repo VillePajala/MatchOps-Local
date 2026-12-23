@@ -4709,8 +4709,9 @@ export class SupabaseDataStore implements DataStore {
   }
 
   /**
-   * Every drill and training session id this account has in the cloud - complete or
-   * throws, like getAllEntityIds. Callers ask only for accounts with the training flag.
+   * Every drill, training session and active-time record id this account has in the cloud -
+   * complete or throws, like getAllEntityIds. Asked for every account (never gated by the
+   * Treenit UI switch): gating the callers again would bring back the T1 data loss.
    */
   async getTrainingEntityIds(): Promise<TrainingEntityIds> {
     this.ensureInitialized();
@@ -4721,6 +4722,32 @@ export class SupabaseDataStore implements DataStore {
       this.listAllIds('active_time_records'),
     ]);
     return { drills, trainingSessions, activeTimeRecords };
+  }
+
+  /**
+   * The same lists one table at a time (final review S5): a table that cannot be listed
+   * completely is left out (undefined) instead of failing the others, so one late or broken
+   * table (active_time_records before 086, a transient error) never holds back the drills' and
+   * practices' deletion pass. Each list present is complete.
+   */
+  async getTrainingEntityIdsPerTable(): Promise<Partial<TrainingEntityIds>> {
+    this.ensureInitialized();
+    checkOnline();
+    const tables = [
+      ['drills', 'drills'],
+      ['trainingSessions', 'training_sessions'],
+      ['activeTimeRecords', 'active_time_records'],
+    ] as const;
+    const settled = await Promise.allSettled(tables.map(([, table]) => this.listAllIds(table)));
+    const out: Partial<TrainingEntityIds> = {};
+    settled.forEach((result, i) => {
+      const [kind, table] = tables[i];
+      if (result.status === 'fulfilled') out[kind] = result.value;
+      else logger.warn(`[SupabaseDataStore] Could not list ${table}; its deletion pass waits`, {
+        error: result.reason instanceof Error ? result.reason.message : 'Unknown error',
+      });
+    });
+    return out;
   }
 
   private async listAllIds(

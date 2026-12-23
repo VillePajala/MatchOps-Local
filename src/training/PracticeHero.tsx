@@ -1,13 +1,16 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
 import DrillPicture from './DrillPicture';
 import { daysAway, drillCount, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
-import { RUN_CHANGED_EVENT, findLiveRun, type LiveRun } from './practiceRun';
+import { RUN_CHANGED_EVENT, findLiveRun, requestRunReopen, runRootCovered, subscribeRunCover, type LiveRun } from './practiceRun';
+import { ACTIVE_CLOCK_SLOT, useLiveActiveTime } from './liveActiveTime';
+import { useTrainingSessions } from './useTrainingSessions';
+import { useHardwareBackReserve, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { TrainingSession } from './types';
 
 /**
@@ -65,6 +68,74 @@ export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null
     };
   }, [sessions, running]);
   return live;
+}
+
+/**
+ * Final review S3, owner decision D2 (2026-12-23): while a practice or the active-time clock runs, the
+ * phone's back at a tab root (Treenit, Home) reopens the run view instead of leaving the app - with the
+ * app closed there are no change or pause buzzes. Render it for as long as something runs; `active`
+ * while its run view is closed (the root is shown). The back stack's spare entries (the reserve) are kept
+ * for the whole run, across the run view opening and closing, so the back that closed the run view
+ * always leaves an entry for this registration.
+ */
+let runGuardSeq = 0;
+let runGuardOwners: number[] = [];
+const runGuardListeners = new Set<() => void>();
+const runGuardOwner = () => runGuardOwners[runGuardOwners.length - 1] ?? 0;
+const subscribeRunGuard = (listener: () => void) => {
+  runGuardListeners.add(listener);
+  return () => {
+    runGuardListeners.delete(listener);
+  };
+};
+const setRunGuardOwners = (next: number[]) => {
+  runGuardOwners = next;
+  runGuardListeners.forEach((l) => l());
+};
+
+/**
+ * Several roots can be mounted at once (basic layout: Home's next-practice card under the Treenit
+ * panel). Only the latest mounted guard acts, so one back never opens a second run view of the
+ * same practice.
+ */
+export function RunRootBackGuard({ active, onReopen }: { active: boolean; onReopen: () => void }) {
+  const [id] = useState(() => ++runGuardSeq);
+  useEffect(() => {
+    setRunGuardOwners([...runGuardOwners, id]);
+    return () => setRunGuardOwners(runGuardOwners.filter((x) => x !== id));
+  }, [id]);
+  const owner = useSyncExternalStore(subscribeRunGuard, runGuardOwner, runGuardOwner);
+  useHardwareBackReserve();
+  // Stays registered after the back (true): the run view may mount a moment later (a lazy chunk),
+  // and with nothing registered in between the back stack would give up its spare entries. The run
+  // view covering the root then switches this off (see coverRunRoot).
+  const reopen = useCallback(() => {
+    onReopen();
+    return true;
+  }, [onReopen]);
+  useModalHardwareBack(active && owner === id, reopen);
+  return null;
+}
+
+/**
+ * Owner D2 (final review S3): the ONE app-wide back guard for a running practice or Aktiivinen aika
+ * clock, rendered by the start screen. With the run view closed, the phone's back at any root (Pelit,
+ * Treenit, Seura, Kilpailut, Tilastot; Home in the basic layout) asks the Treenit panel to reopen the
+ * run view - `onReopen` brings the panel into view (the Treenit tab, or the basic layout's panel).
+ * `suspended`: the basic layout's panel is open, whose own back closes it first.
+ */
+export function AppRunBackGuard({ suspended = false, onReopen }: { suspended?: boolean; onReopen: () => void }) {
+  const { sessions } = useTrainingSessions();
+  const live = useLiveRun(sessions);
+  const [clockLive] = useLiveActiveTime(ACTIVE_CLOCK_SLOT);
+  const practiceId = live?.kind === 'running' ? live.session.id : null;
+  const covered = useSyncExternalStore(subscribeRunCover, runRootCovered, () => false);
+  const reopen = useCallback(() => {
+    requestRunReopen(practiceId !== null ? { kind: 'practice', id: practiceId } : { kind: 'clock' });
+    onReopen();
+  }, [practiceId, onReopen]);
+  if (practiceId === null && clockLive === null) return null;
+  return <RunRootBackGuard active={!covered && !suspended} onReopen={reopen} />;
 }
 
 const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

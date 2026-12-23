@@ -34,6 +34,7 @@ import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
+import { mergeRunsAfterRefusedWrite } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
@@ -288,12 +289,25 @@ export function createSyncExecutor(
       const cloudRecord = await cloudFetcher(entityType, entityId, data);
       if (cloudRecord) {
         let record = cloudRecord;
+        let pushBack: AppSettings | null = null; // this device's settings, whose runs the cloud lacks
         if (entityType === 'settings') {
           // Which game this device has open is per device (review 3.13b, #7).
           const local = await localStore.getSettings();
-          record = { ...cloudRecord, currentGameId: local.currentGameId } as typeof cloudRecord;
+          const cloudSettings = cloudRecord as unknown as AppSettings;
+          // Final review S4: the practice results in the settings row are kept from both devices
+          // (a practice finished offline here is not lost to a star set on another device).
+          const runs = mergeRunsAfterRefusedWrite(cloudSettings.training, local.training);
+          const training = runs.training as AppSettings['training'];
+          record = { ...cloudRecord, currentGameId: local.currentGameId, ...(runs.changed ? { training } : {}) } as typeof cloudRecord;
+          // The cloud lacks this device's runs: write the merged row back, else the next pull of the
+          // cloud copy would drop them again. Built on the cloud copy just read, so only runs are added.
+          if (runs.changed) pushBack = local;
         }
         await localWriter!(entityType, entityId, record);
+        if (pushBack) {
+          logger.info('[SyncExecutor] Settings adopted from the cloud; pushing this device\'s practice results back');
+          await pushBackRuns(cloudStore, pushBack.training);
+        }
         return;
       }
       // Gone from the cloud since the check: treat as deleted.
@@ -605,7 +619,7 @@ async function executeSyncOperation(
       break;
 
     case 'settings':
-      await syncSettings(cloudStore, operation, data);
+      await syncSettings(cloudStore, operation, await withCloudRuns(cloudStore, operation, data, localStore));
       break;
 
     case 'playerAdjustment':
@@ -773,6 +787,79 @@ async function syncGame(
       await store.saveGame(entityId, data as AppState);
     }
   }
+}
+
+const PUSH_BACK_TRIES = 3;
+const sameRow = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Final review S4 (second verifier pass): adds this device's practice results to the cloud row
+ * without overwriting another device's settings write that lands in between. The row is read,
+ * the runs merged in, and the row read again just before the write: if it changed, the merge is
+ * redone on the new copy (a few tries). If the row keeps changing, the runs stay on this device
+ * and go with its next settings write (which merges the cloud's runs in, see withCloudRuns).
+ */
+async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Promise<void> {
+  let read: AppSettings | undefined;
+  for (let attempt = 0; attempt < PUSH_BACK_TRIES; attempt += 1) {
+    const base = read ?? (await cloudStore.getSettings());
+    const runs = mergeRunsAfterRefusedWrite(base?.training, localTraining);
+    if (!runs.changed) return;
+    const readAt = Date.now();
+    const now = await cloudStore.getSettings();
+    if (!sameRow(now, base)) {
+      read = now;
+      continue;
+    }
+    // Stamped with the time of that read, not "now": an edit made after it (queued on any device)
+    // still wins its own check. 'stale' means someone wrote since: merge again on the new copy.
+    let writeStore = cloudStore;
+    if (isSyncWriteAware(cloudStore)) {
+      const check = await cloudStore.checkSyncWrite('user_settings', 'app', Date.now() - readAt);
+      if (check && check.verdict !== 'apply') {
+        read = undefined;
+        continue;
+      }
+      if (check) writeStore = withSyncWriteOptions(cloudStore, { editedAt: check.editedAt });
+    }
+    await syncSettings(writeStore, 'update', { ...base, training: runs.training as AppSettings['training'] });
+    return;
+  }
+  logger.warn('[SyncExecutor] The cloud settings kept changing; this device\'s practice results go with its next settings write');
+}
+
+/**
+ * Final review S4: settings are written as a whole row, and the practice results (training.runs)
+ * live in it. Before an accepted settings write, the runs already in the cloud copy (another
+ * device's practices) are merged in, so this write does not drop them; this device then gets them
+ * too. This device's other settings still win (it is the newer edit), and so does its copy of a
+ * practice both have at the same end time. A failed read throws: the op is retried like any write.
+ */
+async function withCloudRuns(
+  cloudStore: DataStore,
+  operation: SyncOperation['operation'],
+  data: unknown,
+  localStore?: DataStore,
+): Promise<unknown> {
+  if (operation === 'delete' || !data || typeof data !== 'object') return data;
+  const settings = data as AppSettings;
+  const cloud = await cloudStore.getSettings();
+  const runs = mergeRunsAfterRefusedWrite(settings.training, cloud?.training);
+  if (!runs.changed) return data;
+  const training = runs.training as AppSettings['training'];
+  if (localStore) {
+    try {
+      const local = await localStore.getSettings();
+      const mine = mergeRunsAfterRefusedWrite(local.training, cloud?.training);
+      // Only the training key: a setting saved meanwhile on this device is not overwritten.
+      if (mine.changed) await localStore.updateSettings({ training: mine.training as AppSettings['training'] });
+    } catch (error) {
+      logger.warn('[SyncExecutor] Could not add the cloud\'s practice results on this device', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ...settings, training };
 }
 
 /**

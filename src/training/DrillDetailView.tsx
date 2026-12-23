@@ -450,11 +450,14 @@ export default function DrillDetailView({
           <button
             type="button"
             onClick={onAdd}
-            className={`${primaryButtonStyle} min-h-[56px] w-full font-display text-[20px]! font-extrabold tracking-[0.01em]`}
+            // Final review S9: "Lisää harjoitustapahtumaan" was cut at 360 px: the font eases down on a narrow
+            // phone (20 px from 435 px up) and a label still too long wraps to two lines instead of ending in "…".
+            className={`${primaryButtonStyle} min-h-[56px] w-full font-display font-extrabold tracking-[0.01em]`}
+            style={{ fontSize: 'clamp(16px, 4.6vw, 20px)' }}
             data-testid="drill-detail-add"
           >
             <HiPlus className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="truncate">{t('training.detail.add', 'Add to a practice session')}</span>
+            <span className="min-w-0 text-balance text-center leading-[1.1]">{t('training.detail.add', 'Add to a practice session')}</span>
           </button>
           {starter ? (
             <button type="button" onClick={onCopy} disabled={copying} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="drill-detail-copy">

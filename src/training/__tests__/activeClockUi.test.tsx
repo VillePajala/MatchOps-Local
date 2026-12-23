@@ -60,6 +60,65 @@ afterEach(() => {
   historySpies.forEach((x) => x.mockRestore());
 });
 
+/**
+ * Final review S6 / owner D5: the screen stays on while the stand-alone clock measures (Tauko too, so
+ * the pause reminder can buzz); the lock goes when the measurement stops and when the clock closes.
+ * @critical
+ */
+describe('Aktiivinen aika: the screen stays on while it measures', () => {
+  type FakeLock = { released: boolean; release: jest.Mock; addEventListener: jest.Mock };
+  let locks: FakeLock[];
+  beforeEach(() => {
+    locks = [];
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: jest.fn(async () => {
+          const lock: FakeLock = {
+            released: false,
+            release: jest.fn(async () => {
+              lock.released = true;
+            }),
+            addEventListener: jest.fn(),
+          };
+          locks.push(lock);
+          return lock;
+        }),
+      },
+    });
+  });
+  afterEach(() => {
+    delete (navigator as unknown as { wakeLock?: unknown }).wakeLock;
+  });
+  const held = () => locks.filter((l) => !l.released).length;
+
+  it('no lock on the setup; held from Aloita through Tauko; let go on Lopeta', async () => {
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    await act(async () => {});
+    expect(locks).toHaveLength(0);
+    await act(async () => fireEvent.click(screen.getByTestId('active-clock-start')));
+    expect(held()).toBe(1);
+    // Tauko keeps the screen on: the 3-minute reminder needs it.
+    minutes(1);
+    await act(async () => fireEvent.click(screen.getByTestId('active-clock-toggle')));
+    expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'paused');
+    minutes(4);
+    expect(held()).toBe(1);
+    fireEvent.click(screen.getByTestId('active-clock-stop'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop' })));
+    expect(held()).toBe(0);
+  });
+
+  it('closing the clock while it measures lets the lock go (the measurement runs on)', async () => {
+    const { unmount } = render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    await act(async () => fireEvent.click(screen.getByTestId('active-clock-start')));
+    expect(held()).toBe(1);
+    unmount();
+    expect(held()).toBe(0);
+    expect(window.localStorage.getItem('matchops.training.activeTime.clock')).not.toBeNull();
+  });
+});
+
 describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
   /** @critical setup → running at once (r38 D6: one press, no waiting phase) → paused → Lopeta asks → summary; every Tauko counts (Q3). */
   it('measures from the setup to the summary', async () => {
@@ -77,7 +136,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     const toggle = () => screen.getByTestId('active-clock-toggle');
     expect(toggle()).toHaveAttribute('data-action', 'pause');
     expect(toggle().className).toContain('h-[56px]');
-    expect(toggle()).toHaveAccessibleName('Pause: Press when the practice stops');
+    expect(toggle()).toHaveAccessibleName('Pause: Press when the drill stops');
     expect(toggle()).not.toHaveTextContent('Press when');
     minutes(1);
     fireEvent.click(toggle());

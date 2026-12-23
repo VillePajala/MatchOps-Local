@@ -65,6 +65,7 @@ import {
   stopRun,
   writeRunFinish,
   writeRunTimer,
+  coverRunRoot,
   type AdvanceResult,
   type RunFinish,
 } from './practiceRun';
@@ -139,6 +140,15 @@ type T = ReturnType<typeof useTranslation>['t'];
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 /** r38 A22: the share sheet ahead of its first "Jaa" (called by the Treenit panel when idle). */
 export const preloadPracticeCardViews = (): Promise<void> => PracticeShareSheet.preload();
+/**
+ * Final review S7 / owner D3: the file-making code (PDF, images) fetched when a card opens, so the
+ * first "Jaa" works offline on the field (the service worker keeps the chunk; this session keeps the
+ * module). Never throws: offline with nothing cached, the share sheet says so when it is used.
+ */
+export const preloadShareCode = (): Promise<void> => import('./sharePractice').then(
+  () => undefined,
+  () => undefined,
+);
 
 /**
  * The block timer of one session, kept in localStorage (Treenit back fix: it
@@ -247,6 +257,8 @@ export const attendanceLabel = (t: T, status: CardAttendance): string =>
   status === 'present' ? t('training.card.status.present', 'Present') : t('training.card.status.absent', 'Absent');
 
 export default function PracticeCard({ session, onChange, onEdit, onClose, onDelete, active = true }: PracticeCardProps) {
+  // D2: while open, this surface handles back; the app-wide root guard stays off.
+  useEffect(() => coverRunRoot(), []);
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<
     | { kind: 'drill'; title: string; item: DrillCopy; big?: boolean }
@@ -308,6 +320,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
     [session.blocks, coachName],
   );
   const viewer = viewers.some((v) => v.id === viewerId) ? viewerId : null;
+
+  // D3: the share code ahead of the first "Jaa" (often offline on the field).
+  useEffect(() => {
+    void PracticeShareSheet.preload().catch(() => undefined);
+    void preloadShareCode();
+  }, []);
 
   // --- Keep the screen awake while the card is open.
   const { syncWakeLock } = useWakeLock();
@@ -554,7 +572,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   // r38 A26: back keeps a note or rating already typed on the summary (it was dropped silently).
   const summaryInput = useRef<{ note?: string; rating?: TrainingRunRating }>({});
   useModalHardwareBack(true, () => {
-    if (finished) void saveHeld(summaryInput.current);
+    // Final review N9: a failed save says so (the run stays stored; the summary comes back on the next open).
+    if (finished) {
+      void saveHeld(summaryInput.current).then((ok) => {
+        if (!ok) showToast(t('training.session.saveFailed', 'Could not save the practice session. Try again.'), 'error');
+      });
+    }
     onClose();
   });
 
@@ -670,7 +693,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
       )}
       <ConfirmationModal
         isOpen={!!stopAsk}
-        title={t('training.card.stopTitle', 'Stop the practice session?')}
+        title={t('training.card.stopTitle', 'End the practice?')}
         message={t('training.card.stopBody', 'After that you see the summary.')}
         confirmLabel={t('training.card.stopConfirm', 'Stop')}
         cancelLabel={t('training.card.stopCancel', 'Keep going')}
