@@ -12,6 +12,7 @@ import type { TFunction } from 'i18next';
 import { RunningPracticeChip } from '../PracticeHero';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { setLabsEnabled } from '@/utils/labs';
+import { __historyBusyForTests } from '@/hooks/useModalHardwareBack';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -163,6 +164,20 @@ const removeFromPractice = async (row: HTMLElement) => {
 
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
+
+/**
+ * Opens a lazily loaded Treenit surface (the drill library, the theme and photo sheets, the practice
+ * card, the session editor, the settings sheet) inside an async act().
+ * Its chunk resolves after the click and its first render is heavy in jsdom (the library draws ~45
+ * starter-drill pictures: 0.6-1.5 s). Outside act() React renders it time-sliced while findBy's 1 s
+ * budget runs, so a slow machine failed the test now and then ("Browse the starter drills"). Inside
+ * act() the chunk and the render are flushed before the assertions, however long they take.
+ */
+const openLazy = async (open: () => void) => {
+  await act(async () => {
+    open();
+  });
+};
 
 beforeEach(() => {
   mockSports = { main: 'soccer' };
@@ -1421,7 +1436,7 @@ describe('TrainingHomePanel', () => {
 
     it('"Browse the starter drills" switches to Drills, on the starter drills', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
-      fireEvent.click(screen.getByTestId('training-intro-starters'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-intro-starters')));
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       // r13: one library; the starter drills are shown by its Valmiit view chip (on; a tap lets go).
@@ -1448,7 +1463,7 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       // r28 O5: its own short label (one line on a phone), not the theme sheet's long title.
       expect(screen.getByTestId('training-intro-theme')).toHaveTextContent(/^Start from a theme$/);
-      fireEvent.click(screen.getByTestId('training-intro-theme'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-intro-theme')));
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
 
@@ -1466,7 +1481,7 @@ describe('TrainingHomePanel', () => {
     render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
     const modal = screen.getByTestId('training-panel-modal');
     expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
-    fireEvent.click(within(modal).getByTestId('training-segment-drills'));
+    await openLazy(() => fireEvent.click(within(modal).getByTestId('training-segment-drills')));
     expect(await within(modal).findByTestId('drill-library')).toBeInTheDocument();
     fireEvent.click(within(modal).getByTestId('training-segment-sessions'));
     fireEvent.click(screen.getByTestId('training-new-session'));
@@ -1493,11 +1508,10 @@ describe('TrainingHomePanel', () => {
       // No separate "Drills" row any more: the segment is the way in.
       expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-segment-drills')));
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       const panel = screen.getByRole('tabpanel', { name: 'Drills' });
-      // The library loads lazily (its first import takes a moment in jsdom).
-      expect(await within(panel).findByTestId('drill-library', {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(await within(panel).findByTestId('drill-library')).toBeInTheDocument();
       // r5 / r13: no view chip and no filter on - the own drills and the starter drills in one library.
       within(panel).queryAllByRole('button', { pressed: true }).forEach((b) => expect(b.getAttribute('data-testid') ?? '').not.toMatch(/^drill-view-/));
       expect(within(panel).queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
@@ -1507,7 +1521,7 @@ describe('TrainingHomePanel', () => {
       expect(window.localStorage.getItem('matchops.training.segment')).toBe('drills');
 
       unmount();
-      render(<TrainingHomePanel t={t} locale="fi" />);
+      await openLazy(() => render(<TrainingHomePanel t={t} locale="fi" />));
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('training-segment-sessions'));
@@ -1520,8 +1534,8 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       const row = screen.getByTestId('training-segments').parentElement as HTMLElement;
       expect(within(row).getByTestId('training-new-session')).toHaveAccessibleName('New practice session');
-      fireEvent.click(screen.getByTestId('training-segment-drills'));
-      const library = await screen.findByTestId('drill-library', {}, { timeout: 5000 });
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-segment-drills')));
+      const library = await screen.findByTestId('drill-library');
       // The same place: the drill's "+" in the segment's row; the search row is search + filter only.
       expect(within(row).getByTestId('drill-new')).toHaveAccessibleName('New drill');
       expect(within(row).queryByTestId('training-new-session')).not.toBeInTheDocument();
@@ -1581,7 +1595,7 @@ describe('TrainingHomePanel', () => {
     it('From a theme opens the theme sheet and closes this one', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-new-session'));
-      fireEvent.click(screen.getByTestId('training-new-from-theme'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-theme')));
       expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
@@ -1630,9 +1644,9 @@ describe('TrainingHomePanel', () => {
     fireEvent.click(screen.getByTestId('sessions-past'));
     expect(screen.getAllByTestId('session-row')[1]).toHaveTextContent('Laukaukset');
 
-    fireEvent.click(screen.getAllByTestId('session-row')[1]);
+    await openLazy(() => fireEvent.click(screen.getAllByTestId('session-row')[1]));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('card-edit'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('card-edit')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
     // The card stays underneath, hidden from assistive tech while the editor is on top.
@@ -1736,7 +1750,7 @@ describe('TrainingHomePanel', () => {
     render(<TrainingHomePanel t={t} />);
     expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('training-new-session'));
-    fireEvent.click(screen.getByTestId('training-new-blank'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
   });
@@ -1744,7 +1758,7 @@ describe('TrainingHomePanel', () => {
   /** @critical #3 / #13: the training settings - attendance on / off, level names, each player's level. */
   it('training settings: the attendance switch saves at once; levels and player levels are saved together', async () => {
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     expect(within(sheet).getByTestId('settings-attendance')).not.toBeChecked();
     // X6: one switch needs no Save - the change is stored on the tap.
@@ -1778,7 +1792,7 @@ describe('TrainingHomePanel', () => {
   it('the attendance switch goes back and shows an error when the save fails', async () => {
     mockUpdateSettings.mockResolvedValueOnce(false);
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('settings-attendance'));
@@ -1791,7 +1805,7 @@ describe('TrainingHomePanel', () => {
     mockSettings.levels = [{ id: 'k', name: 'Kilpa' }];
     mockSettings.playerLevels = { p1: 'k' };
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Remove level Kilpa' }));
     await act(async () => {
@@ -1842,10 +1856,10 @@ describe('Training part 5 on Home', () => {
     fireEvent.click(screen.getByTestId('week-next-game'));
     expect(onOpenGame).toHaveBeenCalledWith('game_1');
 
-    fireEvent.click(training);
+    await openLazy(() => fireEvent.click(training));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('card-edit'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('card-edit')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
   });
 
@@ -1875,8 +1889,9 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' })];
     mockRemove.mockResolvedValueOnce(false);
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-    fireEvent.click(screen.getByTestId('week-training-row'));
-    fireEvent.click(await screen.findByTestId('card-edit'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('week-training-row')));
+    const cardEdit = await screen.findByTestId('card-edit');
+    await openLazy(() => fireEvent.click(cardEdit));
     fireEvent.click(await screen.findByTestId('session-menu'));
     fireEvent.click(screen.getByTestId('session-delete'));
     await act(async () => {
@@ -1906,7 +1921,7 @@ describe('Training part 5 on Home', () => {
     const row = screen.getByTestId('basic-next-training');
     expect(row).toHaveTextContent('Next practice');
     expect(row).toHaveTextContent('Tomorrow · Syötöt');
-    fireEvent.click(row);
+    await openLazy(() => fireEvent.click(row));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
     // Attendance is off by default (#3): no attendance step.
@@ -1924,7 +1939,7 @@ describe('Training part 5 on Home', () => {
     expect(within(hero).getByTestId('practice-hero-expected')).toHaveTextContent('16 players');
     expect(within(hero).getAllByTestId('hero-tile-drill')).toHaveLength(3);
     expect(within(hero).queryByTestId('practice-hero-edit')).not.toBeInTheDocument();
-    fireEvent.click(within(hero).getByTestId('practice-hero-primary'));
+    await openLazy(() => fireEvent.click(within(hero).getByTestId('practice-hero-primary')));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
   });
@@ -1952,7 +1967,7 @@ describe('Training part 5 on Home', () => {
     mockSettings.attendanceEnabled = true;
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
-    fireEvent.click(screen.getByTestId('basic-next-training'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('basic-next-training')));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     // Attendance is part of the light version.
     expect(screen.getByTestId('practice-card')).toHaveTextContent(/attendance/i);
@@ -2068,7 +2083,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];
     render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-new-session'));
-    fireEvent.click(screen.getByTestId('training-new-blank'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
     expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
@@ -2090,7 +2105,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    fireEvent.click(row);
+    await openLazy(() => fireEvent.click(row));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
   });
 
@@ -2099,7 +2114,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Plan a practice session');
-    fireEvent.click(row);
+    await openLazy(() => fireEvent.click(row));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
     // A new practice has nothing to delete: no ⋯ menu at all (r25).
@@ -2432,7 +2447,7 @@ describe('SessionEditor: Ryhmissä hidden', () => {
   it('the training settings have no levels', async () => {
     mockSettings.levels = [{ id: 'lvl_1', name: 'Kilpa' }];
     render(<TrainingHomePanel t={mockT as unknown as TFunction} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     expect(within(sheet).getByTestId('settings-attendance')).toBeInTheDocument();
     expect(within(sheet).queryByTestId('settings-level')).not.toBeInTheDocument();
@@ -2508,7 +2523,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
   const openSheet = async () => {
     render(<TrainingHomePanel t={t} locale="fi" />);
     fireEvent.click(screen.getByTestId('training-new-session'));
-    fireEvent.click(screen.getByTestId('training-new-from-photo'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-photo')));
     expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
   };
   const pickPhoto = async () => {
@@ -2713,21 +2728,31 @@ describe('Treenit: the device back, one step at a time', () => {
   const t = mockT as unknown as TFunction;
   const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   /**
-   * Lets the hook's deferred work and jsdom's two-task history traversal land. Task turns, not a
-   * delay (setTimeout 0): the hook defers by macrotasks (re-arm, retire, top-up) and jsdom fires
-   * popstate a task after back(), so there is no DOM change for waitFor to wait on. Four turns cover
-   * the longest chain (a flush, its traversal, the popstate, the re-arm).
+   * Lets the hook's deferred work and jsdom's history traversal land. It waits on the hook's own
+   * state (__historyBusyForTests: no re-arm / retire / top-up timer, none of its traversals in
+   * flight), one task turn at a time, plus one quiet turn. A fixed count of turns (4) was not
+   * enough under load: the settings test below then went on while a retire traversal was still
+   * in flight and failed now and then ("Discard changes?" never showed). A chain that never
+   * settles fails here, with a clear message.
    */
   const settle = () =>
     act(async () => {
-      for (let i = 0; i < 4; i += 1) await nextTask();
+      let quiet = 0;
+      for (let turn = 0; quiet < 2; turn += 1) {
+        if (turn > 200) throw new Error('settle: the back hook still has history work pending after 200 task turns');
+        await nextTask();
+        quiet = __historyBusyForTests() ? 0 : quiet + 1;
+      }
     });
   // A real traversal of jsdom's history (not a bare popstate): the entries the
   // back stack pushes, retires and keeps in reserve stay in step with it (back guard).
+  // It waits for the back's own popstate (jsdom fires it a task or two later), then settles.
   const deviceBack = async () => {
     await settle();
     await act(async () => {
+      const popped = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
       window.history.back();
+      await popped;
     });
     await settle();
   };
@@ -2833,7 +2858,7 @@ describe('Treenit: the device back, one step at a time', () => {
       const chip = screen.getByTestId(testId);
       expect(chip).toHaveAttribute('data-kind', 'running');
       expect(chip.textContent).toMatch(/Practice running · 7:5\d/);
-      fireEvent.click(chip);
+      await openLazy(() => fireEvent.click(chip));
       expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
     } finally {
       window.localStorage.removeItem('matchops.training.timer.ts_run');
@@ -2861,14 +2886,14 @@ describe('Treenit: the device back, one step at a time', () => {
   /** @critical owner 2026-12-11: Treenien asetukset asks before dropping unsaved changes; clean just closes. */
   it('training settings: unsaved slot changes ask on back and on X; clean closes', async () => {
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     let sheet = await screen.findByTestId('training-settings');
     fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
     // Opening the form alone is no change.
     await deviceBack();
     expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     sheet = await screen.findByTestId('training-settings');
     fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
     fireEvent.change(within(sheet).getByTestId('slot-start'), { target: { value: '18:00' } });
