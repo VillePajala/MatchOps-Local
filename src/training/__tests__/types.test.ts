@@ -6,6 +6,7 @@ import { TestFixtures } from '../../../tests/fixtures';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 import {
   mergeRunsAfterRefusedWrite,
+  normalizeRuns,
   compareTrainingSessions,
   isInTrainingRange,
   normalizeDrill,
@@ -835,6 +836,17 @@ describe('mergeRunsAfterRefusedWrite', () => {
     expect(mergeRunsAfterRefusedWrite({ runs: { a: run(2000) } }, { runs: { a: run(1000) } }).changed).toBe(false);
     expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000) } }, { runs: { a: run(1000, { rating: 'ok' }) } }).training).toEqual({ runs: { a: run(1000, { rating: 'ok' }) } });
     expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000, { rating: 'good' }) } }, { runs: { a: run(1000, { rating: 'rough' }) } }).changed).toBe(false);
+  });
+
+  it('at the same end the later saved copy wins - a re-rating on either device (second verifier pass)', () => {
+    const cloudRated = run(1000, { rating: 'good', savedAt: T + 5000 });
+    const localReRated = run(1000, { rating: 'rough', savedAt: T + 9000 });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: cloudRated } }, { runs: { a: localReRated } })).toEqual({ training: { runs: { a: localReRated } }, changed: true });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: localReRated } }, { runs: { a: cloudRated } }).changed).toBe(false);
+    // A save time beats an older version's copy without one.
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000, { rating: 'good' }) } }, { runs: { a: localReRated } }).changed).toBe(true);
+    // The save time survives the read check.
+    expect(normalizeRuns({ a: localReRated })).toEqual({ a: localReRated });
   });
 
   it('keeps at most RUNS_MAX, the oldest dropped - never the cloud\'s newer ones', () => {

@@ -510,6 +510,44 @@ describe('createSyncExecutor', () => {
     });
 
     /**
+     * Final review S4 (second verifier pass): the push-back never overwrites a settings write another
+     * device makes between the read and the write - the merge is redone on the newer copy.
+     * @critical
+     */
+    it('the push-back redoes the merge when another device writes the settings in between', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const before = { language: 'en', training: { favoriteStarters: ['a'], runs: {} } };
+      const after = { language: 'sv', training: { favoriteStarters: ['a', 'b'], runs: {} } };
+      // The adopt read, then the push-back's read, a re-read that differs (another device), and two stable reads.
+      mockStore.getSettings = jest.fn()
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(after)
+        .mockResolvedValue(after);
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: {} }));
+
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const pushed = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      expect(pushed.language).toBe('sv');
+      expect(pushed.training).toEqual({ favoriteStarters: ['a', 'b'], runs: { s_phone: phoneRun } });
+    });
+
+    it('the push-back gives up without writing while the cloud row keeps changing', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      let n = 0;
+      (mockStore as unknown as { getSettings: jest.Mock }).getSettings = jest.fn(async () => ({ language: 'en', n: (n += 1), training: { runs: {} } }));
+      const T = 1_765_000_000_000;
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', training: { runs: { s: { startedAt: T, endedAt: T + 1000, done: [] } } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: {} }));
+      expect(mockStore.saveSettings).not.toHaveBeenCalled();
+      // This device still holds the run (written locally with the adopted copy).
+      expect(local.saveSettings.mock.calls[0][0].training.runs.s).toBeDefined();
+    });
+
+    /**
      * Final review S4 (verifier): an ACCEPTED settings write replaces the whole cloud row, so the
      * runs another device put there are merged in first; this device gets them too.
      * @critical

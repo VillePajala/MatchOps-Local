@@ -289,7 +289,7 @@ export function createSyncExecutor(
       const cloudRecord = await cloudFetcher(entityType, entityId, data);
       if (cloudRecord) {
         let record = cloudRecord;
-        let pushBack: AppSettings | null = null;
+        let pushBack: AppSettings | null = null; // this device's settings, whose runs the cloud lacks
         if (entityType === 'settings') {
           // Which game this device has open is per device (review 3.13b, #7).
           const local = await localStore.getSettings();
@@ -301,12 +301,12 @@ export function createSyncExecutor(
           record = { ...cloudRecord, currentGameId: local.currentGameId, ...(runs.changed ? { training } : {}) } as typeof cloudRecord;
           // The cloud lacks this device's runs: write the merged row back, else the next pull of the
           // cloud copy would drop them again. Built on the cloud copy just read, so only runs are added.
-          if (runs.changed) pushBack = { ...cloudSettings, training };
+          if (runs.changed) pushBack = local;
         }
         await localWriter!(entityType, entityId, record);
         if (pushBack) {
           logger.info('[SyncExecutor] Settings adopted from the cloud; pushing this device\'s practice results back');
-          await syncSettings(cloudStore, 'update', pushBack);
+          await pushBackRuns(cloudStore, pushBack.training);
         }
         return;
       }
@@ -787,6 +787,33 @@ async function syncGame(
       await store.saveGame(entityId, data as AppState);
     }
   }
+}
+
+const PUSH_BACK_TRIES = 3;
+const sameRow = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Final review S4 (second verifier pass): adds this device's practice results to the cloud row
+ * without overwriting another device's settings write that lands in between. The row is read,
+ * the runs merged in, and the row read again just before the write: if it changed, the merge is
+ * redone on the new copy (a few tries). If the row keeps changing, the runs stay on this device
+ * and go with its next settings write (which merges the cloud's runs in, see withCloudRuns).
+ */
+async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Promise<void> {
+  let read: AppSettings | undefined;
+  for (let attempt = 0; attempt < PUSH_BACK_TRIES; attempt += 1) {
+    const base = read ?? (await cloudStore.getSettings());
+    const runs = mergeRunsAfterRefusedWrite(base?.training, localTraining);
+    if (!runs.changed) return;
+    const now = await cloudStore.getSettings();
+    if (!sameRow(now, base)) {
+      read = now;
+      continue;
+    }
+    await syncSettings(cloudStore, 'update', { ...base, training: runs.training as AppSettings['training'] });
+    return;
+  }
+  logger.warn('[SyncExecutor] The cloud settings kept changing; this device\'s practice results go with its next settings write');
 }
 
 /**
