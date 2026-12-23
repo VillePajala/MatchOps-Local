@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiOutlineLightBulb, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
@@ -21,7 +21,7 @@ import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import { useTrainingSessions } from './useTrainingSessions';
 import { heroItem, isPracticeToday } from './practiceHub';
-import PracticeHero, { RunningPracticeChip, useLiveRun } from './PracticeHero';
+import PracticeHero, { RunRootBackGuard, RunningPracticeChip, useLiveRun } from './PracticeHero';
 import type { TrainingSchedule, TrainingSession } from './types';
 
 /**
@@ -69,8 +69,13 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
   const next = useMemo(() => nextTrainingSession(sessions, new Date(), runningId), [sessions, runningId]);
   const chip = cardSession ? null : <RunningPracticeChip t={t} live={live} onOpen={setCardId} testId="home-running-practice" />;
 
+  // D2 (final review S3): back on Home while the practice runs reopens its run view.
+  const reopenRun = useCallback(() => {
+    if (runningId) setCardId(runningId);
+  }, [runningId]);
   const host = (
     <BodyLayer>
+      {live?.kind === 'running' && <RunRootBackGuard active={!cardSession} onReopen={reopenRun} />}
       {cardSession && (
         <PracticeCard
           session={cardSession}

@@ -19,6 +19,7 @@ import HomeBasic from '@/components/HomeBasic';
 import { useNextGamePlan } from '@/hooks/useNextGamePlan';
 import type { AppLayout } from '@/types/settings';
 import { isAndroid } from '@/utils/platform';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   HiOutlineArrowTopRightOnSquare,
   HiOutlineChevronRight,
@@ -493,6 +494,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // Gear sheet (restructure PR 1.4): the app/account bucket. Everything
   // device- or account-scoped lives here, off the front page.
   const [showGearSheet, setShowGearSheet] = useState(false);
+  // Final review S1: a hardware back closes the sheet instead of leaving the app.
+  const closeGearSheet = useCallback(() => setShowGearSheet(false), []);
+  useModalHardwareBack(showGearSheet, closeGearSheet);
 
   const isCloudMode = mode === 'cloud' && user;
 

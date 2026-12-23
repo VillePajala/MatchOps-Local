@@ -8,6 +8,7 @@ import DrillPicture from './DrillPicture';
 import { daysAway, drillCount, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
 import { RUN_CHANGED_EVENT, findLiveRun, type LiveRun } from './practiceRun';
+import { useHardwareBackReserve, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { TrainingSession } from './types';
 
 /**
@@ -65,6 +66,20 @@ export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null
     };
   }, [sessions, running]);
   return live;
+}
+
+/**
+ * Final review S3, owner decision D2 (2026-12-23): while a practice or the active-time clock runs, the
+ * phone's back at a tab root (Treenit, Home) reopens the run view instead of leaving the app - with the
+ * app closed there are no change or pause buzzes. Render it for as long as something runs; `active`
+ * while its run view is closed (the root is shown). The back stack's spare entries (the reserve) are kept
+ * for the whole run, across the run view opening and closing, so the back that closed the run view
+ * always leaves an entry for this registration.
+ */
+export function RunRootBackGuard({ active, onReopen }: { active: boolean; onReopen: () => void }) {
+  useHardwareBackReserve();
+  useModalHardwareBack(active, onReopen);
+  return null;
 }
 
 const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

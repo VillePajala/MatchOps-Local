@@ -2865,6 +2865,31 @@ describe('Treenit: the device back, one step at a time', () => {
     }
   });
 
+  /**
+   * Final review S3, owner decision D2: with a practice running, the phone's back at the tab root
+   * reopens the run view (the card in run mode) instead of leaving the app.
+   * @critical
+   */
+  it.each([
+    ['the Treenit tab', () => <TrainingHomePanel t={t} />],
+    ['Home', () => <TrainingWeekStrip t={t} locale="en" nextGame={null} />],
+  ])('a running practice: back at the root of %s reopens the run view', async (_where, ui) => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'ts_run', date: today, startTime: '23:59', theme: 'Syötöt' })];
+    const startedAt = Date.now() - 2 * 60_000 - 5_000;
+    window.localStorage.setItem('matchops.training.timer.ts_run', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    try {
+      render(ui());
+      await waitFor(() => expect(screen.getByTestId(/running-practice$/)).toHaveAttribute('data-kind', 'running'));
+      expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument();
+      await deviceBack();
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('matchops.training.timer.ts_run');
+    }
+  });
+
   it('no run on this device: no chip', () => {
     mockSessions = [session({ id: 'ts_run', theme: 'Syötöt' })];
     render(<TrainingHomePanel t={t} />);

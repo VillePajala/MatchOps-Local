@@ -12,7 +12,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { drill } from '../../../tests/fixtures/training';
 import { AndroidBackHistory } from '../../../tests/utils/androidBackHistory';
 import DrillLibrary from '../DrillLibrary';
-import { BACK_RESERVE_SIZE, __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+import { BACK_RESERVE_SIZE, __resetModalHardwareBackForTests, useHardwareBackReserve, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { RunRootBackGuard } from '../PracticeHero';
 import type { Drill } from '../types';
 
 jest.mock('react-i18next', () => ({
@@ -242,3 +243,99 @@ describe('Treenit back guard: an unsaved drill never exits the app', () => {
     expect(h.depth).toBe(0);
   });
 });
+
+/**
+ * Final review S2: the drill search is a layer of its own - back closes it (and lets its words go)
+ * instead of leaving the app.
+ * @critical
+ */
+describe('Treenit back guard: the drill search', () => {
+  it('back closes an open search with words typed; the next back is the page\'s own', async () => {
+    render(<DrillLibrary />);
+    await h.tap(screen.getByTestId('drill-search-open'));
+    await h.type(screen.getByTestId('drill-search'), 'rondo');
+    await back();
+    expect(screen.queryByTestId('drill-search')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-search-open')).toBeInTheDocument();
+    expect(h.depth).toBe(0);
+  });
+
+  it('closing the search with its x leaves no history behind', async () => {
+    render(<DrillLibrary />);
+    await h.tap(screen.getByTestId('drill-search-open'));
+    await h.tap(screen.getByTestId('drill-search-close'));
+    expect(screen.queryByTestId('drill-search')).not.toBeInTheDocument();
+    expect(h.depth).toBe(0);
+  });
+});
+
+/** The run view as the back stack sees it: a Treenit surface (a reserve scope) with its own registration. */
+function FakeRunView({ onClose }: { onClose: () => void }) {
+  useHardwareBackReserve();
+  useModalHardwareBack(true, onClose);
+  return (
+    <button type="button" data-testid="fake-run-close" onClick={onClose}>
+      close
+    </button>
+  );
+}
+
+/** A tab root holding a running practice: the root guard while the run view is closed (as TrainingHomePanel / Home). */
+function RunRoot({ running, treenitScope }: { running: boolean; treenitScope: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  const reopen = React.useCallback(() => setOpen(true), []);
+  return (
+    <>
+      {treenitScope && <ReserveScope />}
+      <button type="button" data-testid="open-run" onClick={() => setOpen(true)}>
+        open
+      </button>
+      {running && <RunRootBackGuard active={!open} onReopen={reopen} />}
+      {open && <FakeRunView onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+function ReserveScope() {
+  useHardwareBackReserve();
+  return null;
+}
+
+/**
+ * Final review S3, owner decision D2: with a practice (or the clock) running, back at a tab root
+ * reopens the run view instead of leaving the app - on the Treenit tab (a reserve scope of its own)
+ * and on Home (none).
+ * @critical
+ */
+describe('Treenit back guard: back at a tab root while a practice runs', () => {
+  it.each([
+    ['the Treenit tab', true],
+    ['Home', false],
+  ])('%s: back closes the run view, the next back opens it again, round after round', async (_name, treenitScope) => {
+    render(<RunRoot running treenitScope={treenitScope} />);
+    await h.tap(screen.getByTestId('open-run'));
+    expect(screen.getByTestId('fake-run-close')).toBeInTheDocument();
+    for (let round = 0; round < 2; round += 1) {
+      await back();
+      expect(screen.queryByTestId('fake-run-close')).not.toBeInTheDocument();
+      await back();
+      expect(screen.getByTestId('fake-run-close')).toBeInTheDocument();
+    }
+    // A tap refills the spares; closing with the run view's own button keeps the guard armed.
+    await h.tap(screen.getByTestId('fake-run-close'));
+    expect(screen.queryByTestId('fake-run-close')).not.toBeInTheDocument();
+    await back();
+    expect(screen.getByTestId('fake-run-close')).toBeInTheDocument();
+  });
+
+  it('a back opens the run view even when nothing was tapped since the app started', async () => {
+    render(<RunRoot running treenitScope />);
+    await back();
+    expect(screen.getByTestId('fake-run-close')).toBeInTheDocument();
+  });
+
+  it('with nothing running, back at the root is the page\'s own (the app may close)', async () => {
+    render(<RunRoot running={false} treenitScope />);
+    expect(h.depth).toBe(0);
+  });
+});
+

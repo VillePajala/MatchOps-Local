@@ -139,6 +139,8 @@ import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
 import { getPlan } from '@/utils/playtimePlanner/storage';
 import { buildFirstPlan } from '@/services/nextGamePair';
 import { APP_VERSION } from '@/config/constants';
+import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
 describe('StartScreen', () => {
   /** Phase 3 entry point: "Add to player stats" is the last row of the Stats tab, live even before the first match. */
@@ -1087,6 +1089,29 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
     // The sheet closes after routing.
     expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Final review S1 / D6: the phone's back on the gear sheet closes the sheet; it used to leave the app.
+   * @critical
+   */
+  it('the phone\'s back closes the gear sheet instead of leaving the app', async () => {
+    const h = new AndroidBackHistory().install();
+    __resetModalHardwareBackForTests();
+    try {
+      render(<StartScreen {...shellProps()} />);
+      await h.tap(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.getByRole('dialog', { name: 'App & account' })).toBeInTheDocument();
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
+      // Nothing of ours is left above the page.
+      expect(h.depth).toBe(0);
+    } finally {
+      cleanup();
+      h.uninstall();
+      __resetModalHardwareBackForTests();
+    }
   });
 
   it('gear sheet routes backup to its opener', () => {
