@@ -380,8 +380,10 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
           data-testid={`seam-${seam.edge}`}
           data-seam={id}
         >
+          {/* Final review S13: the handle's ring in px like the bar and the clock labels beside it; in rem it
+              grew with large text over the labels ("18.1(", "18.50"). The 44 px touch target is unchanged. */}
           <span
-            className={`block rounded-full border-2 ${selected ? 'h-6 w-6 border-amber-300 bg-amber-400 shadow-[0_0_0_6px_rgb(251_191_36/0.25)]' : 'h-4 w-4 border-white bg-carbon'}`}
+            className={`block rounded-full border-2 ${selected ? 'h-[24px] w-[24px] border-amber-300 bg-amber-400 shadow-[0_0_0_6px_rgb(251_191_36/0.25)]' : 'h-[16px] w-[16px] border-white bg-carbon'}`}
           />
         </button>
         {selected && (
@@ -454,7 +456,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
         else commitTyped(seam);
       }}
       maxLength={8}
-      placeholder={mode === 'length' ? 'm:ss' : 'hh.mm.ss'}
+      placeholder={mode === 'length' ? 'm:ss' : t('training.measureEdit.clockPlaceholder', 'hh.mm.ss')}
       aria-label={label}
       className={`rounded-[10px] border-2 border-amber-400 bg-carbon px-1 text-center font-display font-bold tabular-nums text-ink ${big ? 'h-11 w-[104px] text-[22px]' : 'h-9 w-[100px] text-[16px]'}`}
       data-testid={mode === 'length' ? 'seam-length-input' : 'seam-input'}

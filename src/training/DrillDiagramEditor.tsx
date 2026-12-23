@@ -5054,9 +5054,11 @@ function SelectionPanel({
   );
   const moreLabel = label('itemMore', 'More for the selection');
   const actionRow = (
-    <div key="actions" className={`${SEL_ROW} justify-between`} data-testid="diagram-selection-actions">
+    // Final review S8: with large text "90°" and "Peilaa" no longer fit beside the round buttons (Peilaa
+    // covered the copy and ⋯ buttons): the row wraps, the round buttons then go under them on the right.
+    <div key="actions" className={`${SEL_ROW} flex-wrap justify-between gap-y-2`} data-testid="diagram-selection-actions">
       <div className="flex min-w-0 items-center gap-2">{turns || (!allLocked && sizeStepper)}</div>
-      <div className="flex flex-shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex flex-shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => dispatch({ type: 'duplicate' })}

@@ -338,7 +338,7 @@ export default function RastiRun({
         {warn && !changing && <div className="pointer-events-none absolute inset-0 z-[1] border-[5px] border-action/80" aria-hidden="true" />}
         {top}
         {mine ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden" data-testid="rasti-mine-view">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain" data-testid="rasti-mine-view">
             <div className="flex items-center justify-between gap-2 px-4 pt-1">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="flex h-[26px] flex-shrink-0 items-center gap-[5px] rounded-full bg-action px-[10px] text-[12px] font-bold leading-none text-on-action" data-testid="rasti-mine-marked">
@@ -348,7 +348,9 @@ export default function RastiRun({
                 <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.14em] text-action">{t('training.rasti.rastiN', 'Station {{n}}', { n: rastiNo(mine) })}</span>
               </span>
             </div>
-            <div className="relative flex min-h-0 flex-1 flex-col">
+            {/* Final review B2: the wrapper keeps the picture's 96 px floor (it shrank below it and the picture covered the
+                name); the view scrolls instead when the text is large. */}
+            <div className="relative flex min-h-[96px] flex-1 flex-col">
               {mine.diagram ? <FitPic diagram={mine.diagram} label={rastiName(mine)} minH={96} /> : <div className="min-h-[96px] flex-1 bg-carbon" />}
               <button
                 type="button"
