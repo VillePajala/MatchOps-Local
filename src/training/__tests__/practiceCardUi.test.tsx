@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import PastSessionView from '../PastSessionView';
@@ -243,7 +243,7 @@ describe('PracticeCard: the session at a glance', () => {
     const big = screen.getByTestId('active-toggle');
     // The visible label (the button also holds an aria-hidden copy it measures the icon's room on).
     expect(screen.getByTestId('measure-button-label')).toHaveTextContent(/^Pause$/);
-    expect(big).toHaveAccessibleName('Pause: Press when the practice stops');
+    expect(big).toHaveAccessibleName('Pause: Press when the drill stops');
     expect(big).toHaveAttribute('data-action', 'pause');
     // The bottom row keeps one height at every text size (r36): a fixed 56 px, the label on one line.
     expect(big.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'h-[56px]', 's1-primary']));
@@ -655,9 +655,9 @@ describe('PracticeCard: run mode (r5)', () => {
     const { onClose } = renderCard(cardSession());
     fireEvent.click(screen.getByTestId('timer-start'));
     fireEvent.click(screen.getByTestId('timer-stop'));
-    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'End the practice?' })).toBeInTheDocument();
     deviceBack();
-    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'End the practice?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('practice-run')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -694,9 +694,9 @@ describe('PracticeCard: run mode (r5)', () => {
     fireEvent.click(screen.getByTestId('timer-start'));
     fireEvent.click(screen.getByTestId('timer-next'));
     fireEvent.click(screen.getByTestId('timer-stop'));
-    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'End the practice?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep going' }));
-    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'End the practice?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('timer-next')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('timer-stop'));
@@ -1395,7 +1395,10 @@ const mockMakeShareFiles = jest.fn();
 const mockCanShare = jest.fn();
 const mockShareFiles = jest.fn();
 const mockDownloadFiles = jest.fn();
+/** How many times the file-making module was loaded (final review S7 / D3). */
+const mockShareLoads = { count: 0 };
 jest.mock('../sharePractice', () => ({
+  __loaded: ++mockShareLoads.count,
   makeShareFiles: (...args: unknown[]) => mockMakeShareFiles(...args),
   canShareFiles: (...args: unknown[]) => mockCanShare(...args),
   shareFiles: (...args: unknown[]) => mockShareFiles(...args),
@@ -2073,3 +2076,20 @@ describe('PracticeCard: one measurement model (r36 T32)', () => {
     expect(screen.getByText('Number of breaks').closest('div')).toHaveTextContent('2Number of breaks');
   });
 });
+
+/**
+ * Final review S7, owner decision D3: the file-making code is fetched when a card opens, so the first
+ * "Jaa" works with no connection on the field. (Last in the file: it clears the module registry so the
+ * fetch can be seen.)
+ * @critical
+ */
+describe('PracticeCard: the share code is fetched when the card opens', () => {
+  it('opening a card loads the file-making module before any "Jaa"', async () => {
+    jest.resetModules();
+    const before = mockShareLoads.count;
+    renderCard(cardSession());
+    await waitFor(() => expect(mockShareLoads.count).toBe(before + 1));
+    expect(screen.queryByTestId('practice-share')).not.toBeInTheDocument();
+  });
+});
+
