@@ -208,7 +208,7 @@ function formatName(t: TFunction, f: FormatFilter): string {
 }
 
 /**
- * "Pelimuoto" (the row's "Suodata"): 5v5 · 8v8 · 11v11 · Futsal · Kaikki as chips, the team's format
+ * "Pelimuoto" (the row's "Suodata"): 5v5 · 8v8 · 11v11 · Futsal · Kaikki in one row, the team's format
  * named under them. A chip applies at once (the list behind follows); "Näytä N" closes.
  */
 function FormatSheet({
@@ -241,14 +241,17 @@ function FormatSheet({
         <h3 id="playbook-format-title" className="font-display text-[24px] font-extrabold leading-tight">
           {t('playbook.library.formats', 'Format')}
         </h3>
-        <div role="group" aria-labelledby="playbook-format-title" className="flex flex-wrap gap-1.5" data-testid="playbook-format-chips">
+        {/* One row, as the Treenit filter sheet's Ikä: the chosen one amber. */}
+        <div role="group" aria-labelledby="playbook-format-title" className="flex rounded-full bg-white/[0.07] p-[3px]" data-testid="playbook-format-chips">
           {options.map((f) => (
             <button
               key={f}
               type="button"
               aria-pressed={value === f}
               onClick={() => onPick(f)}
-              className={`${value === f ? chipSelectedStyle : chipStyle} min-h-11! px-4!`}
+              className={`flex h-11 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full px-1 text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                value === f ? 'bg-action text-[#1a1205]' : 'text-ink-2 hover:text-ink'
+              }`}
               data-testid={`playbook-format-${f}`}
             >
               {formatName(t, f)}
@@ -561,7 +564,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                     type="button"
                     aria-pressed={on}
                     onClick={() => setSourceId(src.id)}
-                    className={`${on ? segmentSelectedStyle : segmentStyle} truncate`}
+                    className={`${on ? segmentSelectedStyle : segmentStyle} py-1 leading-tight`}
                     data-testid={`playbook-source-${src.builtIn ? MATCHOPS_SOURCE : 'club'}`}
                   >
                     {segmentName(src)}
