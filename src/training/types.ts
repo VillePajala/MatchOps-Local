@@ -1960,8 +1960,8 @@ export function normalizeRuns(raw: unknown): Record<string, TrainingRunRecord> |
  * write that loses to a newer cloud copy used to replace them with the cloud's - a practice
  * finished offline on this device then lost its done-list and rating. This keeps both devices'
  * runs: per practice (session id) the one that ended later wins; at the same end the later saved
- * one (`savedAt`, a re-rating); with no save time to tell, one with a rating over one without, else
- * the cloud's. The cloud's other training settings win as they
+ * one (`savedAt`, a re-rating) when both have a save time, else one with a rating over one
+ * without; otherwise the cloud's. The cloud's other training settings win as they
  * are (newer edit wins). Returns `changed: false` (and the cloud's value untouched) when this
  * device has no run the cloud lacks or holds older; at most RUNS_MAX are kept, the oldest dropped.
  */
@@ -1973,13 +1973,16 @@ export function mergeRunsAfterRefusedWrite(cloudRaw: unknown, localRaw: unknown)
   let changed = false;
   for (const [id, mine] of Object.entries(localRuns)) {
     const theirs = cloudRuns[id];
-    const mineSaved = mine.savedAt ?? 0;
-    const theirsSaved = theirs?.savedAt ?? 0;
+    // The save times decide only when both copies have one: an older app version strips savedAt,
+    // and its rating must still beat an unrated copy.
+    const bothSaved = mine.savedAt !== undefined && theirs?.savedAt !== undefined;
     const mineWins =
       !theirs ||
       mine.endedAt > theirs.endedAt ||
       (mine.endedAt === theirs.endedAt &&
-        (mineSaved > theirsSaved || (mineSaved === theirsSaved && !!mine.rating && !theirs.rating)));
+        (bothSaved
+          ? mine.savedAt! > theirs.savedAt!
+          : !!mine.rating && !theirs.rating));
     if (mineWins) {
       merged[id] = mine;
       changed = true;

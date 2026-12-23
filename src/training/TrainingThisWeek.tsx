@@ -55,7 +55,7 @@ export function dayLabel(t: TFunction, date: string, today: string, locale?: str
  * id, so attendance marked on it shows at once; `allowEdit` adds the card's
  * Edit (the session editor), off in the basic layout.
  */
-function useNextTraining(t: TFunction, allowEdit: boolean) {
+function useNextTraining(t: TFunction, allowEdit: boolean, runGuardOff = false) {
   const { sessions, save, remove } = useTrainingSessions();
   const { schedule } = useTrainingSettings();
   const { showToast } = useToast();
@@ -75,7 +75,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
   }, [runningId]);
   const host = (
     <BodyLayer>
-      {live?.kind === 'running' && <RunRootBackGuard active={!cardSession} onReopen={reopenRun} />}
+      {live?.kind === 'running' && <RunRootBackGuard active={!cardSession && !runGuardOff} onReopen={reopenRun} />}
       {cardSession && (
         <PracticeCard
           session={cardSession}
@@ -487,8 +487,20 @@ export function HomeRunningPracticeChip({ t }: { t: TFunction }) {
 }
 
 /** Basic layout: the next training as one row; nothing when none is planned. */
-export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string }) {
-  const { next, open, host, chip } = useNextTraining(t, false);
+export function NextTrainingCard({
+  t,
+  locale,
+  underPanel = false,
+}: {
+  t: TFunction;
+  locale?: string;
+  /**
+   * The Treenit panel is open over Home (basic layout): its own back handling rules, so Home's
+   * back-reopens-the-run guard stays off (no second run view of the same practice).
+   */
+  underPanel?: boolean;
+}) {
+  const { next, open, host, chip } = useNextTraining(t, false, underPanel);
   if (!next) {
     return (
       <>

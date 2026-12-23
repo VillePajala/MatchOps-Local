@@ -2890,6 +2890,30 @@ describe('Treenit: the device back, one step at a time', () => {
     }
   });
 
+  /**
+   * Second verifier pass (basic layout): with the Treenit panel open over Home, Home's card never
+   * opens a run view of its own on back - whatever order the two mounted in.
+   * @critical
+   */
+  it('basic layout: under the open Treenit panel, Home\'s card leaves back alone; closed, it reopens the run', async () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'ts_run', date: today, startTime: '23:59', theme: 'Syötöt' })];
+    const startedAt = Date.now() - 2 * 60_000 - 5_000;
+    window.localStorage.setItem('matchops.training.timer.ts_run', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    try {
+      const { rerender } = render(<NextTrainingCard t={t} locale="en" underPanel />);
+      await waitFor(() => expect(screen.getByTestId(/running-practice$/)).toHaveAttribute('data-kind', 'running'));
+      await deviceBack();
+      expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument();
+      rerender(<NextTrainingCard t={t} locale="en" />);
+      await deviceBack();
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('matchops.training.timer.ts_run');
+    }
+  });
+
   it('no run on this device: no chip', () => {
     mockSessions = [session({ id: 'ts_run', theme: 'Syötöt' })];
     render(<TrainingHomePanel t={t} />);

@@ -694,7 +694,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               }
               // Light version of the training planner (plan Q2): the next training,
               // and the "Treenit" row into the whole planner (release review U1).
-              nextTraining={trainingOn ? <NextTrainingCard t={t} locale={language} /> : null}
+              nextTraining={trainingOn ? <NextTrainingCard t={t} locale={language} underPanel={basicTrainingOpen} /> : null}
               onOpenTraining={
                 trainingOn
                   ? () => {

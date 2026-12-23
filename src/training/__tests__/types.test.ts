@@ -843,8 +843,11 @@ describe('mergeRunsAfterRefusedWrite', () => {
     const localReRated = run(1000, { rating: 'rough', savedAt: T + 9000 });
     expect(mergeRunsAfterRefusedWrite({ runs: { a: cloudRated } }, { runs: { a: localReRated } })).toEqual({ training: { runs: { a: localReRated } }, changed: true });
     expect(mergeRunsAfterRefusedWrite({ runs: { a: localReRated } }, { runs: { a: cloudRated } }).changed).toBe(false);
-    // A save time beats an older version's copy without one.
-    expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000, { rating: 'good' }) } }, { runs: { a: localReRated } }).changed).toBe(true);
+    // An older app version strips savedAt: then a rating beats no rating, either way round.
+    const oldAppRated = run(1000, { rating: 'good' });
+    const newUnrated = run(1000, { savedAt: T + 9000 });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: oldAppRated } }, { runs: { a: newUnrated } }).changed).toBe(false);
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: newUnrated } }, { runs: { a: oldAppRated } }).training).toEqual({ runs: { a: oldAppRated } });
     // The save time survives the read check.
     expect(normalizeRuns({ a: localReRated })).toEqual({ a: localReRated });
   });

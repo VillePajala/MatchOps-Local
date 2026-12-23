@@ -805,12 +805,24 @@ async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Prom
     const base = read ?? (await cloudStore.getSettings());
     const runs = mergeRunsAfterRefusedWrite(base?.training, localTraining);
     if (!runs.changed) return;
+    const readAt = Date.now();
     const now = await cloudStore.getSettings();
     if (!sameRow(now, base)) {
       read = now;
       continue;
     }
-    await syncSettings(cloudStore, 'update', { ...base, training: runs.training as AppSettings['training'] });
+    // Stamped with the time of that read, not "now": an edit made after it (queued on any device)
+    // still wins its own check. 'stale' means someone wrote since: merge again on the new copy.
+    let writeStore = cloudStore;
+    if (isSyncWriteAware(cloudStore)) {
+      const check = await cloudStore.checkSyncWrite('user_settings', 'app', Date.now() - readAt);
+      if (check && check.verdict !== 'apply') {
+        read = undefined;
+        continue;
+      }
+      if (check) writeStore = withSyncWriteOptions(cloudStore, { editedAt: check.editedAt });
+    }
+    await syncSettings(writeStore, 'update', { ...base, training: runs.training as AppSettings['training'] });
     return;
   }
   logger.warn('[SyncExecutor] The cloud settings kept changing; this device\'s practice results go with its next settings write');
@@ -839,7 +851,8 @@ async function withCloudRuns(
     try {
       const local = await localStore.getSettings();
       const mine = mergeRunsAfterRefusedWrite(local.training, cloud?.training);
-      if (mine.changed) await localStore.saveSettings({ ...local, training: mine.training as AppSettings['training'] });
+      // Only the training key: a setting saved meanwhile on this device is not overwritten.
+      if (mine.changed) await localStore.updateSettings({ training: mine.training as AppSettings['training'] });
     } catch (error) {
       logger.warn('[SyncExecutor] Could not add the cloud\'s practice results on this device', {
         error: error instanceof Error ? error.message : String(error),

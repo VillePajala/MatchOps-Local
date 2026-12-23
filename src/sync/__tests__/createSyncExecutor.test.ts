@@ -439,6 +439,7 @@ describe('createSyncExecutor', () => {
         upsertPlayer: jest.fn().mockResolvedValue(undefined),
         deletePlayer: jest.fn().mockResolvedValue(true),
         saveSettings: jest.fn().mockResolvedValue(undefined),
+        updateSettings: jest.fn().mockResolvedValue(undefined),
         getSettings: jest.fn().mockResolvedValue({ currentGameId: 'game_here', language: 'fi' }),
         getSeasonReferences: jest.fn(),
         deleteSeason: jest.fn().mockResolvedValue(true),
@@ -478,7 +479,7 @@ describe('createSyncExecutor', () => {
      * @critical
      */
     it('stale settings keep both devices\' practice runs and push the merged row back', async () => {
-      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
       const T = 1_765_000_000_000;
       const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1], rating: 'good' };
       const tabletRun = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0] };
@@ -515,7 +516,7 @@ describe('createSyncExecutor', () => {
      * @critical
      */
     it('the push-back redoes the merge when another device writes the settings in between', async () => {
-      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
       const T = 1_765_000_000_000;
       const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
       const before = { language: 'en', training: { favoriteStarters: ['a'], runs: {} } };
@@ -531,8 +532,34 @@ describe('createSyncExecutor', () => {
 
       expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
       const pushed = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      // The push-back is checked too, and stamped with its read time (not "now").
+      expect(checkSyncWrite).toHaveBeenLastCalledWith('user_settings', 'app', expect.any(Number));
       expect(pushed.language).toBe('sv');
       expect(pushed.training).toEqual({ favoriteStarters: ['a', 'b'], runs: { s_phone: phoneRun } });
+    });
+
+    it('a push-back the check finds stale is merged again on the newer copy', async () => {
+      // The op's own check is stale; the push-back's first check is stale too (another device wrote), the second applies.
+      checkSyncWrite
+        .mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' })
+        .mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' })
+        .mockResolvedValueOnce({ verdict: 'apply', editedAt: '2027-01-15T07:59:59.000Z' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const older = { language: 'en', training: { runs: {} } };
+      const newer = { language: 'sv', training: { runs: {} } };
+      mockStore.getSettings = jest.fn()
+        .mockResolvedValueOnce(older) // adopt
+        .mockResolvedValueOnce(older) // push-back read
+        .mockResolvedValueOnce(older) // re-read (same) -> check says stale
+        .mockResolvedValue(newer);
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const [pushed, options] = (mockStore.saveSettings as jest.Mock).mock.calls[0];
+      expect(pushed.language).toBe('sv');
+      expect(pushed.training.runs).toEqual({ s_phone: phoneRun });
+      expect(options).toEqual({ editedAt: '2027-01-15T07:59:59.000Z' });
     });
 
     it('the push-back gives up without writing while the cloud row keeps changing', async () => {
@@ -572,8 +599,8 @@ describe('createSyncExecutor', () => {
       const written = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
       expect(written.language).toBe('fi');
       expect(written.training).toEqual({ attendanceEnabled: false, runs: { s_phone: phoneRun, s_tablet: tabletRun } });
-      // ... and shows on this device too.
-      expect(local.saveSettings.mock.calls[0][0].training.runs).toEqual({ s_phone: phoneRun, s_tablet: tabletRun });
+      // ... and shows on this device too (only its training key is updated).
+      expect(local.updateSettings).toHaveBeenCalledWith({ training: { runs: { s_phone: phoneRun, s_tablet: tabletRun } } });
     });
 
     it('an accepted settings write is sent as it is when the cloud has no other runs', async () => {
@@ -581,7 +608,7 @@ describe('createSyncExecutor', () => {
       const data = { language: 'fi', training: { runs: {} } };
       await exec(createOperation({ entityType: 'settings', entityId: 'settings', data }));
       expect((mockStore.saveSettings as jest.Mock).mock.calls[0][0]).toEqual(data);
-      expect(local.saveSettings).not.toHaveBeenCalled();
+      expect(local.updateSettings).not.toHaveBeenCalled();
     });
 
     it('stale settings: a run the cloud holds newer wins, and nothing is pushed back when the cloud has it all', async () => {
