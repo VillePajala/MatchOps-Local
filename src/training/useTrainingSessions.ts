@@ -74,7 +74,12 @@ export function useTrainingSessions(): TrainingSessionsState {
         const store = await getStore();
         await store.deleteTrainingSession(id);
         // Its Aktiivinen aika measurements stay, unattached (T4): never deleted with the practice.
-        if ((await detachActiveTimeFrom(store, id)) > 0) void queryClient.invalidateQueries({ queryKey: queryKeys.activeTimeRecords });
+        // Final review N4: the practice is gone already - a failed detach must not bring it back to the list.
+        try {
+          if ((await detachActiveTimeFrom(store, id)) > 0) void queryClient.invalidateQueries({ queryKey: queryKeys.activeTimeRecords });
+        } catch (error) {
+          logger.warn('[Training] Could not detach the measurements of a deleted session', error);
+        }
         return true;
       } catch (error) {
         logger.warn('[Training] Could not delete the session', error);
