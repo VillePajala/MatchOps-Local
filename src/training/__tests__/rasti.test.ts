@@ -474,8 +474,8 @@ describe('names and uneven rounds (rules 16, 21)', () => {
   it('several sets are numbered; one set is just "Stations"', () => {
     const bs = two();
     const [s1, s2] = rastiSections(bs);
-    expect(setTitle(t, bs, s1)).toBe('Stations 1 · 2 × 8 min');
-    expect(setName(t, bs, s2.id)).toBe('Stations 2');
+    expect(setTitle(t, bs, s1)).toBe('Station set 1 · 2 × 8 min');
+    expect(setName(t, bs, s2.id)).toBe('Station set 2');
     const one = bs.slice(0, 3);
     expect(setTitle(t, one, rastiSections(one)[0])).toBe('Stations · 2 × 8 min');
   });

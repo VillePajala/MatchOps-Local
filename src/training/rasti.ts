@@ -309,7 +309,7 @@ type Translate = TFunction;
 /** "Rastit", or "Rastit 2" when the plan has several sets (rule 16). */
 export function setName(t: Translate, blocks: readonly TrainingBlock[], sectionId: string): string {
   const n = setNumber(blocks, sectionId);
-  return n === null ? t('training.rasti.runTitle', 'Stations') : t('training.rasti.setN', 'Stations {{n}}', { n });
+  return n === null ? t('training.rasti.runTitle', 'Stations') : t('training.rasti.setN', 'Station set {{n}}', { n });
 }
 
 /** "3 × 10 min", or "3 kierrosta · 31 min" when the rounds differ (rule 21). */
