@@ -164,6 +164,19 @@ const removeFromPractice = async (row: HTMLElement) => {
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
+/**
+ * Opens a lazily loaded Treenit surface (the drill library, the theme sheet) inside an async act().
+ * Its chunk resolves after the click and its first render is heavy in jsdom (the library draws ~45
+ * starter-drill pictures: 0.6-1.5 s). Outside act() React renders it time-sliced while findBy's 1 s
+ * budget runs, so a slow machine failed the test now and then ("Browse the starter drills"). Inside
+ * act() the chunk and the render are flushed before the assertions, however long they take.
+ */
+const openLazy = async (open: () => void) => {
+  await act(async () => {
+    open();
+  });
+};
+
 beforeEach(() => {
   mockSports = { main: 'soccer' };
   jest.clearAllMocks();
@@ -1421,7 +1434,7 @@ describe('TrainingHomePanel', () => {
 
     it('"Browse the starter drills" switches to Drills, on the starter drills', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
-      fireEvent.click(screen.getByTestId('training-intro-starters'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-intro-starters')));
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       // r13: one library; the starter drills are shown by its Valmiit view chip (on; a tap lets go).
@@ -1448,7 +1461,7 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       // r28 O5: its own short label (one line on a phone), not the theme sheet's long title.
       expect(screen.getByTestId('training-intro-theme')).toHaveTextContent(/^Start from a theme$/);
-      fireEvent.click(screen.getByTestId('training-intro-theme'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-intro-theme')));
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
 
@@ -1466,7 +1479,7 @@ describe('TrainingHomePanel', () => {
     render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
     const modal = screen.getByTestId('training-panel-modal');
     expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
-    fireEvent.click(within(modal).getByTestId('training-segment-drills'));
+    await openLazy(() => fireEvent.click(within(modal).getByTestId('training-segment-drills')));
     expect(await within(modal).findByTestId('drill-library')).toBeInTheDocument();
     fireEvent.click(within(modal).getByTestId('training-segment-sessions'));
     fireEvent.click(screen.getByTestId('training-new-session'));
@@ -1493,11 +1506,10 @@ describe('TrainingHomePanel', () => {
       // No separate "Drills" row any more: the segment is the way in.
       expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-segment-drills')));
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       const panel = screen.getByRole('tabpanel', { name: 'Drills' });
-      // The library loads lazily (its first import takes a moment in jsdom).
-      expect(await within(panel).findByTestId('drill-library', {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(await within(panel).findByTestId('drill-library')).toBeInTheDocument();
       // r5 / r13: no view chip and no filter on - the own drills and the starter drills in one library.
       within(panel).queryAllByRole('button', { pressed: true }).forEach((b) => expect(b.getAttribute('data-testid') ?? '').not.toMatch(/^drill-view-/));
       expect(within(panel).queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
@@ -1507,7 +1519,7 @@ describe('TrainingHomePanel', () => {
       expect(window.localStorage.getItem('matchops.training.segment')).toBe('drills');
 
       unmount();
-      render(<TrainingHomePanel t={t} locale="fi" />);
+      await openLazy(() => render(<TrainingHomePanel t={t} locale="fi" />));
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('training-segment-sessions'));
@@ -1520,8 +1532,8 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       const row = screen.getByTestId('training-segments').parentElement as HTMLElement;
       expect(within(row).getByTestId('training-new-session')).toHaveAccessibleName('New practice session');
-      fireEvent.click(screen.getByTestId('training-segment-drills'));
-      const library = await screen.findByTestId('drill-library', {}, { timeout: 5000 });
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-segment-drills')));
+      const library = await screen.findByTestId('drill-library');
       // The same place: the drill's "+" in the segment's row; the search row is search + filter only.
       expect(within(row).getByTestId('drill-new')).toHaveAccessibleName('New drill');
       expect(within(row).queryByTestId('training-new-session')).not.toBeInTheDocument();
@@ -1581,7 +1593,7 @@ describe('TrainingHomePanel', () => {
     it('From a theme opens the theme sheet and closes this one', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-new-session'));
-      fireEvent.click(screen.getByTestId('training-new-from-theme'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-theme')));
       expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
