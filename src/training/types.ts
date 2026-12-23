@@ -1948,6 +1948,36 @@ export function normalizeRuns(raw: unknown): Record<string, TrainingRunRecord> |
   return Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
 }
 
+/**
+ * Final review S4: the practice results (`runs`) live in the settings row, and a queued settings
+ * write that loses to a newer cloud copy used to replace them with the cloud's - a practice
+ * finished offline on this device then lost its done-list and rating. This keeps both devices'
+ * runs: per practice (session id) the one that ended later wins; at the same end the one with a
+ * rating wins over one without, else the cloud's. The cloud's other training settings win as they
+ * are (newer edit wins). Returns `changed: false` (and the cloud's value untouched) when this
+ * device has no run the cloud lacks or holds older; at most RUNS_MAX are kept, the oldest dropped.
+ */
+export function mergeRunsAfterRefusedWrite(cloudRaw: unknown, localRaw: unknown): { training: unknown; changed: boolean } {
+  const localRuns = isObject(localRaw) ? normalizeRuns(localRaw.runs) : undefined;
+  if (!localRuns) return { training: cloudRaw, changed: false };
+  const cloudRuns = isObject(cloudRaw) ? (normalizeRuns(cloudRaw.runs) ?? {}) : {};
+  const merged: Record<string, TrainingRunRecord> = { ...cloudRuns };
+  let changed = false;
+  for (const [id, mine] of Object.entries(localRuns)) {
+    const theirs = cloudRuns[id];
+    const mineWins =
+      !theirs || mine.endedAt > theirs.endedAt || (mine.endedAt === theirs.endedAt && !!mine.rating && !theirs.rating);
+    if (mineWins) {
+      merged[id] = mine;
+      changed = true;
+    }
+  }
+  if (!changed) return { training: cloudRaw, changed: false };
+  const list = Object.entries(merged).sort((a, b) => b[1].endedAt - a[1].endedAt);
+  const runs = Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
+  return { training: { ...(isObject(cloudRaw) ? cloudRaw : {}), runs }, changed: true };
+}
+
 /** HH:MM -> minutes from midnight (the format is checked by the caller). */
 const clockMinutes = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 

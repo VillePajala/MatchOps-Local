@@ -34,6 +34,7 @@ import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
+import { mergeRunsAfterRefusedWrite } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
@@ -288,12 +289,25 @@ export function createSyncExecutor(
       const cloudRecord = await cloudFetcher(entityType, entityId, data);
       if (cloudRecord) {
         let record = cloudRecord;
+        let pushBack: AppSettings | null = null;
         if (entityType === 'settings') {
           // Which game this device has open is per device (review 3.13b, #7).
           const local = await localStore.getSettings();
-          record = { ...cloudRecord, currentGameId: local.currentGameId } as typeof cloudRecord;
+          const cloudSettings = cloudRecord as unknown as AppSettings;
+          // Final review S4: the practice results in the settings row are kept from both devices
+          // (a practice finished offline here is not lost to a star set on another device).
+          const runs = mergeRunsAfterRefusedWrite(cloudSettings.training, local.training);
+          const training = runs.training as AppSettings['training'];
+          record = { ...cloudRecord, currentGameId: local.currentGameId, ...(runs.changed ? { training } : {}) } as typeof cloudRecord;
+          // The cloud lacks this device's runs: write the merged row back, else the next pull of the
+          // cloud copy would drop them again. Built on the cloud copy just read, so only runs are added.
+          if (runs.changed) pushBack = { ...cloudSettings, training };
         }
         await localWriter!(entityType, entityId, record);
+        if (pushBack) {
+          logger.info('[SyncExecutor] Settings adopted from the cloud; pushing this device\'s practice results back');
+          await syncSettings(cloudStore, 'update', pushBack);
+        }
         return;
       }
       // Gone from the cloud since the check: treat as deleted.
