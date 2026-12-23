@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiOutlineLightBulb, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
@@ -21,7 +21,7 @@ import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import { useTrainingSessions } from './useTrainingSessions';
 import { heroItem, isPracticeToday } from './practiceHub';
-import PracticeHero, { RunRootBackGuard, RunningPracticeChip, useLiveRun } from './PracticeHero';
+import PracticeHero, { RunningPracticeChip, useLiveRun } from './PracticeHero';
 import type { TrainingSchedule, TrainingSession } from './types';
 
 /**
@@ -55,7 +55,7 @@ export function dayLabel(t: TFunction, date: string, today: string, locale?: str
  * id, so attendance marked on it shows at once; `allowEdit` adds the card's
  * Edit (the session editor), off in the basic layout.
  */
-function useNextTraining(t: TFunction, allowEdit: boolean, runGuardOff = false) {
+function useNextTraining(t: TFunction, allowEdit: boolean) {
   const { sessions, save, remove } = useTrainingSessions();
   const { schedule } = useTrainingSettings();
   const { showToast } = useToast();
@@ -69,13 +69,8 @@ function useNextTraining(t: TFunction, allowEdit: boolean, runGuardOff = false) 
   const next = useMemo(() => nextTrainingSession(sessions, new Date(), runningId), [sessions, runningId]);
   const chip = cardSession ? null : <RunningPracticeChip t={t} live={live} onOpen={setCardId} testId="home-running-practice" />;
 
-  // D2 (final review S3): back on Home while the practice runs reopens its run view.
-  const reopenRun = useCallback(() => {
-    if (runningId) setCardId(runningId);
-  }, [runningId]);
   const host = (
     <BodyLayer>
-      {live?.kind === 'running' && <RunRootBackGuard active={!cardSession && !runGuardOff} onReopen={reopenRun} />}
       {cardSession && (
         <PracticeCard
           session={cardSession}
@@ -487,20 +482,8 @@ export function HomeRunningPracticeChip({ t }: { t: TFunction }) {
 }
 
 /** Basic layout: the next training as one row; nothing when none is planned. */
-export function NextTrainingCard({
-  t,
-  locale,
-  underPanel = false,
-}: {
-  t: TFunction;
-  locale?: string;
-  /**
-   * The Treenit panel is open over Home (basic layout): its own back handling rules, so Home's
-   * back-reopens-the-run guard stays off (no second run view of the same practice).
-   */
-  underPanel?: boolean;
-}) {
-  const { next, open, host, chip } = useNextTraining(t, false, underPanel);
+export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string }) {
+  const { next, open, host, chip } = useNextTraining(t, false);
   if (!next) {
     return (
       <>

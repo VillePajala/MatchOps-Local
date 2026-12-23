@@ -29,8 +29,8 @@ import {
 } from './sessionBuilder';
 import type { SlotOccurrence } from './calendar';
 import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type AgendaItem } from './practiceHub';
-import PracticeHero, { BreakDrop, RunRootBackGuard, RunningPracticeChip, useLiveRun } from './PracticeHero';
-import { ACTIVE_CLOCK_SLOT, useLiveActiveTime } from './liveActiveTime';
+import PracticeHero, { BreakDrop, RunningPracticeChip, useLiveRun } from './PracticeHero';
+import { RUN_REOPEN_EVENT, takeRunReopen } from './practiceRun';
 import DrillPicture from './DrillPicture';
 import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
@@ -134,15 +134,9 @@ export default function TrainingHomePanel({
   locale,
   onOpenWarmup,
   onOpenGame,
-  inModal = false,
 }: {
   t: TFunction;
   locale?: string;
-  /**
-   * Basic layout: the panel is a modal over Home. Back at its root closes it (the run is then
-   * reopened from Home), instead of reopening the run view.
-   */
-  inModal?: boolean;
   /** Opens the warm-up plan (the same modal as Seura > Valmennus and the match menu). */
   onOpenWarmup?: () => void;
   /** Opens a game from the calendar (#25). */
@@ -190,14 +184,18 @@ export default function TrainingHomePanel({
   const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
   // A practice left running (or ended, not saved) on this device (owner 2026-12-11).
   const live = useLiveRun(sessions);
-  // D2: the stand-alone clock running counts too (back at the root reopens it, see RunRootBackGuard).
-  const [clockLive] = useLiveActiveTime(ACTIVE_CLOCK_SLOT);
-  const practiceRunning = live?.kind === 'running' ? live.session.id : null;
-  const somethingRuns = practiceRunning !== null || clockLive !== null;
-  const reopenRun = useCallback(() => {
-    if (practiceRunning !== null) setCardId(practiceRunning);
-    else setClockOpen(true);
-  }, [practiceRunning]);
+  // D2: a back at any root while something runs asks this panel to reopen the run view (the
+  // app-wide guard, AppRunBackGuard). Taken on mount too: the app may switch here just for it.
+  useEffect(() => {
+    const take = () => {
+      const what = takeRunReopen();
+      if (what?.kind === 'practice') setCardId(what.id);
+      else if (what?.kind === 'clock') setClockOpen(true);
+    };
+    take();
+    window.addEventListener(RUN_REOPEN_EVENT, take);
+    return () => window.removeEventListener(RUN_REOPEN_EVENT, take);
+  }, []);
   // Read here too, so the settings sheet opens with them loaded.
   const { attendanceEnabled, schedule } = useTrainingSettings();
   const games = useCalendarGames();
@@ -550,7 +548,6 @@ export default function TrainingHomePanel({
       </div>
       )}
 
-      {somethingRuns && <RunRootBackGuard active={!inModal && !cardId && !clockOpen} onReopen={reopenRun} />}
       <BodyLayer>
         {clockOpen && <ActiveClock t={t} locale={locale} onClose={() => setClockOpen(false)} />}
         {choosingNew && (
@@ -737,7 +734,6 @@ export function TrainingPanelModal({
       <TrainingHomePanel
         t={t}
         locale={locale}
-        inModal
         onOpenGame={
           onOpenGame
             ? (id) => {

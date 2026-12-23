@@ -65,6 +65,7 @@ import {
   stopRun,
   writeRunFinish,
   writeRunTimer,
+  coverRunRoot,
   type AdvanceResult,
   type RunFinish,
 } from './practiceRun';
@@ -256,6 +257,8 @@ export const attendanceLabel = (t: T, status: CardAttendance): string =>
   status === 'present' ? t('training.card.status.present', 'Present') : t('training.card.status.absent', 'Absent');
 
 export default function PracticeCard({ session, onChange, onEdit, onClose, onDelete, active = true }: PracticeCardProps) {
+  // D2: while open, this surface handles back; the app-wide root guard stays off.
+  useEffect(() => coverRunRoot(), []);
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<
     | { kind: 'drill'; title: string; item: DrillCopy; big?: boolean }

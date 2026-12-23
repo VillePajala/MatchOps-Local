@@ -12,7 +12,7 @@ import { useToast } from '@/contexts/ToastProvider';
 import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, primaryButtonStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
 import { RunShell } from './PracticeRun';
 import { formatSeconds, clockToMinutes, minutesToClock } from './practiceCard';
-import { clockOf } from './practiceRun';
+import { clockOf, coverRunRoot } from './practiceRun';
 import { practiceAgeGroup } from './drillLibrary';
 import { sessionDurationMinutes, type TrainingSession } from './types';
 import { useTrainingSessions } from './useTrainingSessions';
@@ -515,6 +515,8 @@ function ClockHistory({
 type Screen = { kind: 'main' } | { kind: 'history' } | { kind: 'record'; id: string; from: 'main' | 'history' };
 
 export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: string; onClose: () => void }) {
+  // D2: while open, this surface handles back; the app-wide root guard stays off.
+  useEffect(() => coverRunRoot(), []);
   const [live, setLive] = useLiveActiveTime(ACTIVE_CLOCK_SLOT);
   const { records, save } = useActiveTimeRecords();
   const { sessions } = useTrainingSessions();
