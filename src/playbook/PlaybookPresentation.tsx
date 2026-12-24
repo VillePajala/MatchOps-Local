@@ -331,6 +331,14 @@ export default function PlaybookPresentation({
   /** The coach view: the column the board sits in (its width) and what must stay visible under the board. */
   const columnRef = useRef<HTMLDivElement>(null);
   const belowRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const textReserveRef = useRef<HTMLDivElement>(null);
+  /** The coach view scrolls on below the fold: a fade at the bottom says so. */
+  const [moreBelow, setMoreBelow] = useState(false);
+  const updateMoreBelow = useCallback(() => {
+    const el = areaRef.current;
+    setMoreBelow(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+  }, []);
   const [area, setArea] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = areaRef.current;
@@ -342,8 +350,14 @@ export default function PlaybookPresentation({
         const cs = window.getComputedStyle(col);
         w = col.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       }
-      const below = belowRef.current?.offsetHeight ?? 0;
+      // The step text's box grows with its text (up to TEXT_PANEL_HEIGHT), but the pitch is sized as if
+      // it were always full, so the pitch stays the same size on every step and what follows (the
+      // actions, Painopisteet) flows right under a short text instead of leaving an empty gap.
+      const text = textRef.current?.offsetHeight ?? 0;
+      const reserve = textReserveRef.current?.offsetHeight ?? text;
+      const below = (belowRef.current?.offsetHeight ?? 0) - text + reserve;
       setArea({ w: Math.max(0, w), h: Math.max(0, el.clientHeight - below) });
+      updateMoreBelow();
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
@@ -355,7 +369,7 @@ export default function PlaybookPresentation({
     if (columnRef.current) ro.observe(columnRef.current);
     if (belowRef.current) ro.observe(belowRef.current);
     return () => ro.disconnect();
-  }, [isOpen, focus]);
+  }, [isOpen, focus, updateMoreBelow]);
   // The pitch keeps its true aspect (a stretched pitch would distort the distances and angles the
   // animations teach). A futsal concept's court is longer for its width than a football pitch.
   const aspect = conceptAspect(concept);
@@ -855,7 +869,7 @@ export default function PlaybookPresentation({
       </div>
 
       {/* The board, the step's text under it, then Painopisteet (scrolls). */}
-      <div ref={areaRef} className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain" data-testid="playbook-coach-scroll">
+      <div ref={areaRef} onScroll={updateMoreBelow} className="relative min-h-0 w-full flex-1 overflow-y-auto overscroll-contain" data-testid="playbook-coach-scroll">
         <div ref={columnRef} className="mx-auto flex w-full flex-col px-4 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
           <div className="flex justify-center">
             <div
@@ -872,13 +886,17 @@ export default function PlaybookPresentation({
 
           <div ref={belowRef} className="flex flex-col gap-2 pt-3">
             <div className="flex">{dots(false)}</div>
+            {/* The full box's height, measured: the pitch is sized against it (see the measure above). */}
+            <div ref={textReserveRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0" style={{ height: TEXT_PANEL_HEIGHT }} />
             <div
               key={inQuestion ? 'q' : index}
+              ref={textRef}
               className="pt-text overflow-y-auto overscroll-contain"
-              // FIXED height (not min-height): the pitch takes what this panel leaves, so a step with
-              // long text must not take more room - otherwise the pitch shrank step by step (owner,
-              // 2026-11-21). Long text scrolls inside this box instead.
-              style={{ height: TEXT_PANEL_HEIGHT }}
+              // At most TEXT_PANEL_HEIGHT: the pitch is sized as if the box were full, so a step with long
+              // text must not take more room - otherwise the pitch shrank step by step (owner,
+              // 2026-11-21). Long text scrolls inside this box instead; a short one leaves no gap (owner
+              // 2026-12-24: the empty space read as the end of the screen).
+              style={{ maxHeight: TEXT_PANEL_HEIGHT }}
               aria-live="polite"
             >
               {inQuestion ? (
@@ -905,6 +923,41 @@ export default function PlaybookPresentation({
               )}
             </div>
           </div>
+
+          {/* The actions right under the step text, before Painopisteet (owner 2026-12-24: below the fold they
+              were never found). In the open, not behind a "⋯": one tap, and in a match's theme picking
+              "Lisää seuraavaan otteluun" is the reason the view is open. */}
+          {(addToGame || copyToDrill) && (
+            <div className="pt-3" data-testid="playbook-actions">
+              {addToGame && (
+                <div>
+                  {addToGame.added ? (
+                    <p className="flex min-h-12 items-center gap-2 px-1 text-[15px] font-semibold text-ink-2" data-testid="playbook-in-next-game">
+                      <HiCheck className="h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
+                      <span className="min-w-0">
+                        {t('playbook.inNextGame', 'Added to the next match')}
+                        <span className="block text-[13px] font-normal text-ink-3">{addToGame.label}</span>
+                      </span>
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={addToGame.onAdd}
+                      data-testid="playbook-add-next-game"
+                      className={`s1-ghost flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left text-ink ${FOCUS_RING}`}
+                    >
+                      <HiPlus className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-semibold">{t('playbook.addToNextGame', 'Add to the next match')}</span>
+                        <span className="block truncate text-[13px] text-ink-3">{addToGame.label}</span>
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {copyToDrill && <CopyConceptToDrill concept={c} onEditingChange={setDrillEditing} />}
+            </div>
+          )}
 
           {/* Painopisteet, v1: the steps' titles (they read as cues). A tap plays that step. */}
           <section className="pt-4 pb-4" aria-labelledby="playbook-keypoints" data-testid="playbook-keypoints">
@@ -936,35 +989,15 @@ export default function PlaybookPresentation({
                 );
               })}
             </ol>
-            {addToGame && (
-              <div className="mt-4">
-                {addToGame.added ? (
-                  <p className="flex min-h-12 items-center gap-2 px-1 text-[15px] font-semibold text-ink-2" data-testid="playbook-in-next-game">
-                    <HiCheck className="h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
-                    <span className="min-w-0">
-                      {t('playbook.inNextGame', 'Added to the next match')}
-                      <span className="block text-[13px] font-normal text-ink-3">{addToGame.label}</span>
-                    </span>
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={addToGame.onAdd}
-                    data-testid="playbook-add-next-game"
-                    className={`s1-ghost flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left text-ink ${FOCUS_RING}`}
-                  >
-                    <HiPlus className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-semibold">{t('playbook.addToNextGame', 'Add to the next match')}</span>
-                      <span className="block truncate text-[13px] text-ink-3">{addToGame.label}</span>
-                    </span>
-                  </button>
-                )}
-              </div>
-            )}
-            {copyToDrill && <CopyConceptToDrill concept={c} onEditingChange={setDrillEditing} />}
           </section>
         </div>
+        {moreBelow && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none sticky bottom-0 -mt-10 h-10 w-full bg-gradient-to-t from-carbon to-transparent"
+            data-testid="playbook-more-below"
+          />
+        )}
       </div>
 
       {/* Controls */}

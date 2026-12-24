@@ -271,6 +271,16 @@ const PRESS_MIN_R = 1.1;
 const NO_TEACHING: BoardTeaching = {};
 
 /** A name inside a disc of radius `r`, Barlow Condensed; a long name shrinks to fit. */
+/**
+ * A name on a disc is cut to this many characters, without an ellipsis (owner 2026-12-24): at the
+ * smallest font a longer name ran over the next discs in a crowded step ("Fredrikus" cut, a neighbour's
+ * name hidden). The full name stays in the name picker.
+ */
+export const DISC_NAME_MAX_CHARS = 7;
+function discName(name: string): string {
+  const chars = Array.from(name.trim());
+  return chars.length > DISC_NAME_MAX_CHARS ? chars.slice(0, DISC_NAME_MAX_CHARS).join('') : chars.join('');
+}
 function discNameFont(name: string, r: number): number {
   const chars = Array.from(name).length;
   // Barlow Condensed 700 averages ~0.5em per character.
@@ -1071,7 +1081,8 @@ function DrillDiagramBoard({
           const ps = playerScale(p);
           const pr = r * ps;
           // The Pelikirja's marks (teaching only): a highlight ring, the name, a tap for the name picker.
-          const name = teaching && !still ? teach.names?.[p.id] : undefined;
+          const fullName = teaching && !still ? teach.names?.[p.id] : undefined;
+          const name = fullName ? discName(fullName) : undefined;
           const tap = teaching && p.side === 'A' ? teach.onPlayerTap : undefined;
           const tapProps = tap
             ? {

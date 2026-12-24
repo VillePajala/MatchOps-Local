@@ -205,7 +205,11 @@ describe('PlaybookPresentation', () => {
       <PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} addToGame={{ label: 'Tue 15.12. vs Rantakylä', added: false, onAdd }} />,
     );
     await waitFor(() => expect(screen.getByText('Eeli')).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId('playbook-add-next-game'));
+    // Right under the step text, before Painopisteet (owner 2026-12-24: below the fold it was never found).
+    const add = screen.getByTestId('playbook-add-next-game');
+    expect(screen.getByTestId('playbook-actions')).toContainElement(add);
+    expect(add.compareDocumentPosition(screen.getByTestId('playbook-keypoints')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(add);
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('playbook-add-next-game')).toHaveTextContent('Tue 15.12. vs Rantakylä');
     rerender(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={jest.fn()} addToGame={{ label: 'Tue 15.12. vs Rantakylä', added: true, onAdd }} />);
@@ -316,13 +320,16 @@ describe('PlaybookPresentation', () => {
    * the text. The panel now has a fixed width and height; long text scrolls.
    * @edge-case
    */
-  it('keeps the text panel a fixed size so long step text cannot shrink the pitch', async () => {
+  it('caps the text panel so long step text cannot shrink the pitch; a short one leaves no gap', async () => {
     const long = 'Hyvin pitkä selitys, joka jatkuu ja jatkuu. '.repeat(20);
     const concept = { ...DEMO_CONCEPT, steps: DEMO_CONCEPT.steps.map((st, i) => (i === 0 ? { ...st, text: long } : st)) };
     render(<PlaybookPresentation isOpen onClose={jest.fn()} concept={concept} />);
     const text = await screen.findByText(long.trim());
     const panel = text.closest('.pt-text') as HTMLElement;
-    expect(panel.style.height).toContain('calc(');
+    // At most the full box (it scrolls inside), never a fixed height: the content under a short text
+    // flows right up to it (owner 2026-12-24: the empty space read as the end of the screen).
+    expect(panel.style.maxHeight).toContain('calc(');
+    expect(panel.style.height).toBe('');
     expect(panel.style.minHeight).toBe('');
     expect(panel.className).toContain('overflow-y-auto');
   });

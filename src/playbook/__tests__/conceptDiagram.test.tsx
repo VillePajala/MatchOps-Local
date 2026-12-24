@@ -222,6 +222,11 @@ describe('DrillDiagramBoard teaching marks (Pelikirja only)', () => {
     expect(screen.getByTestId('diagram-teach-arrow-label')).toHaveTextContent('1');
   });
 
+  it('cuts a long name on a disc to 7 characters, without an ellipsis (crowded steps)', () => {
+    render1({ names: { a: 'Fredrikus', gk: 'Onni' } });
+    expect(screen.getAllByTestId('diagram-player-name').map((n) => n.textContent).sort()).toEqual(['Fredrik', 'Onni']);
+  });
+
   it('every arrow is white; a press has a bar across its tip', () => {
     render1({});
     for (const shaft of screen.getAllByTestId('diagram-teach-shaft')) expect(shaft).toHaveAttribute('stroke', '#ffffff');
