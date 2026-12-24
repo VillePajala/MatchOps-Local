@@ -308,6 +308,20 @@ export interface DrillDiagramFrame {
   arrows: DrillDiagramArrow[];
 }
 
+/**
+ * A frame's words in the editor's concept mode (the Pelikirja's own concepts, Issue #1270 PR 3): the
+ * frame is a concept STEP with a title, a text and an optional "new variation" mark. `keep` is the
+ * caller's own data for the step (what the editor cannot draw yet), carried along unread: copied with
+ * a duplicated frame, moved and deleted with its frame, and in every undo step.
+ */
+export interface DiagramStepNote {
+  title: string;
+  text: string;
+  /** "Uusi vaihtoehto": the step starts a new variation (the players jump to their places). */
+  cut?: boolean;
+  keep?: unknown;
+}
+
 export interface DrillDiagram {
   v: typeof DRILL_DIAGRAM_VERSION;
   area: DrillDiagramArea;
@@ -384,6 +398,12 @@ export interface DrillDiagram {
    * court round them changes.
    */
   courtSize?: GridSize;
+  /**
+   * The editor's concept mode only (Issue #1270 PR 3): one note per frame (frame 1 first), kept in
+   * step with the frames (added, duplicated, moved, deleted and undone with them). Never part of a
+   * drill: a drill's drawing has none, and normalizeDrillDiagram drops it.
+   */
+  stepNotes?: DiagramStepNote[];
 }
 
 /** The current default-size scale a new drawing stores in `sizes` (owner r16). */

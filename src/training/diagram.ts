@@ -40,6 +40,7 @@ import {
   DRILL_OBJECT_TYPES,
   TRAINING_LIMITS,
   type DiagramColor,
+  type DiagramStepNote,
   type DrillDiagram,
   type DrillDiagramArea,
   type DrillDiagramArrow,
@@ -1402,6 +1403,49 @@ export function goalEdgeReach(d: DrillDiagram): { top: number; bottom: number; l
  */
 export const ATTACH_REACH = 1.8;
 
+/** A disc's radius on this drawing (x units) at its normal size and the player's own size. */
+const discUnits = (d: DrillDiagram, p?: { scale?: number }): number =>
+  PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d) * (p ? ownScale(p) : 1);
+
+/**
+ * Where a ball at this player's feet sits (concept mode, Issue #1270): just off the disc, up and to
+ * the right, as the Pelikirja's board draws a holder's ball.
+ */
+export function ballFeetSpot(d: DrillDiagram, p: Pick<DrillDiagramPlayer, 'x' | 'y' | 'scale'>): DiagramPoint {
+  const r = discUnits(d, p) * 0.9;
+  return clampPoint([p.x + r, p.y - r / evenK(d)]);
+}
+
+/** The player a ball at `pt` belongs to: the nearest one whose feet it is at (within ATTACH_REACH discs), else null. */
+export function ballHolderAt(d: DrillDiagram, pt: DiagramPoint): DrillDiagramPlayer | null {
+  const k = evenK(d);
+  let best: DrillDiagramPlayer | null = null;
+  let bestDist = Infinity;
+  for (const p of d.players) {
+    const dist = Math.hypot(pt[0] - p.x, (pt[1] - p.y) * k);
+    if (dist <= discUnits(d, p) * ATTACH_REACH && dist < bestDist) {
+      best = p;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/** These balls (object indexes) moved onto their holders' feet, when they have one (concept mode). */
+export function settleBalls(d: DrillDiagram, indexes: readonly number[]): DrillDiagram {
+  let objects = d.objects;
+  for (const i of indexes) {
+    const o = objects[i];
+    if (!o || o.type !== 'ball') continue;
+    const holder = ballHolderAt(d, [o.x, o.y]);
+    if (!holder) continue;
+    const [x, y] = ballFeetSpot(d, holder);
+    if (x === o.x && y === o.y) continue;
+    objects = objects.map((obj, j) => (j === i ? { ...obj, x, y } : obj));
+  }
+  return objects === d.objects ? d : { ...d, objects };
+}
+
 /**
  * What a turn or a mirror takes along with the selected players (owner r6d follow-up 2026-12-12):
  * - `whole`: items that move with the group as if selected - an arrow or a line that starts on a
@@ -2428,6 +2472,34 @@ const withoutPhases = (d: DrillDiagram): DrillDiagram => {
   return rest;
 };
 
+/** A frame as the board draws it: no phases and no step notes (concept mode keeps those on the drill only). */
+const asView = (d: DrillDiagram): DrillDiagram => {
+  if (d.phases === undefined && d.stepNotes === undefined) return d;
+  const { phases: _p, stepNotes: _n, ...rest } = d;
+  return rest;
+};
+
+/** The drill's step notes (concept mode) put on `d`; none stay none. */
+const withNotesOf = (doc: DrillDiagram, d: DrillDiagram): DrillDiagram => {
+  if (doc.stepNotes === undefined) {
+    if (d.stepNotes === undefined) return d;
+    const { stepNotes: _n, ...rest } = d;
+    return rest;
+  }
+  return { ...d, stepNotes: doc.stepNotes };
+};
+
+/** A deep copy of a step note (its `keep` too), for a duplicated frame. */
+const copyNote = (n: DiagramStepNote): DiagramStepNote => JSON.parse(JSON.stringify(n)) as DiagramStepNote;
+
+/** The step notes after a frame operation (concept mode): `edit` changes a copy of the list, padded to the frames. */
+function notesAfter(doc: DrillDiagram, edit: (notes: DiagramStepNote[]) => void): Pick<DrillDiagram, 'stepNotes'> {
+  if (doc.stepNotes === undefined) return {};
+  const notes = Array.from({ length: frameCount(doc) }, (_, i) => doc.stepNotes?.[i] ?? { title: '', text: '' });
+  edit(notes);
+  return { stepNotes: notes };
+}
+
 type Positions = Map<string, DrillFramePosition>;
 
 const positionOf = (item: { x: number; y: number; rot?: number }): DrillFramePosition =>
@@ -2453,9 +2525,9 @@ const clampFrame = (d: DrillDiagram, k: number): number => Math.max(0, Math.min(
  * phases is returned as it is.
  */
 export function diagramAtFrame(d: DrillDiagram, k: number): DrillDiagram {
-  if (!d.phases || d.phases.length === 0) return withoutPhases(d);
+  if (!d.phases || d.phases.length === 0) return asView(d);
   const frame = clampFrame(d, k);
-  const base = withoutPhases(d);
+  const base = asView(d);
   if (frame === 0) return base;
   const at = positionsAt(d, frame);
   return {
@@ -2499,6 +2571,10 @@ function prunePhases(phases: DrillDiagramFrame[], d: DrillDiagram): DrillDiagram
  * stands on the same spot in the frames before it.
  */
 export function foldFrame(doc: DrillDiagram, k: number, view: DrillDiagram): DrillDiagram {
+  return withNotesOf(doc, foldFrameView(doc, k, asView(view)));
+}
+
+function foldFrameView(doc: DrillDiagram, k: number, view: DrillDiagram): DrillDiagram {
   const phases = doc.phases ?? [];
   if (phases.length === 0) return withoutPhases(view);
   const used = new Set<string>();
@@ -2573,7 +2649,8 @@ export function addFrame(doc: DrillDiagram, k: number): FrameResult {
   const frame = clampFrame(d, k);
   const frames = snapshots(d);
   frames.splice(frame + 1, 0, { at: new Map(frames[frame].at), arrows: [] });
-  return { ok: true, diagram: fromSnapshots(d, frames), frame: frame + 1 };
+  const notes = notesAfter(d, (n) => n.splice(frame + 1, 0, { title: '', text: '' }));
+  return { ok: true, diagram: { ...fromSnapshots(d, frames), ...notes }, frame: frame + 1 };
 }
 
 /**
@@ -2588,7 +2665,8 @@ export function duplicateFrame(doc: DrillDiagram, k: number): FrameResult {
   const frames = snapshots(d);
   const copy: FrameSnapshot = { at: new Map(frames[frame].at), arrows: frames[frame].arrows.map((a) => structuredCloneArrow(a)) };
   frames.splice(frame + 1, 0, copy);
-  return { ok: true, diagram: fromSnapshots(d, frames), frame: frame + 1 };
+  const notes = notesAfter(d, (n) => n.splice(frame + 1, 0, copyNote(n[frame])));
+  return { ok: true, diagram: { ...fromSnapshots(d, frames), ...notes }, frame: frame + 1 };
 }
 
 /** An arrow copied deep (its points and waypoints are arrays). */
@@ -2600,7 +2678,8 @@ export function removeFrame(doc: DrillDiagram, k: number): FrameResult {
   const frame = clampFrame(doc, k);
   const frames = snapshots(doc);
   frames.splice(frame, 1);
-  return { ok: true, diagram: fromSnapshots(doc, frames), frame: Math.min(frame, frames.length - 1) };
+  const notes = notesAfter(doc, (n) => n.splice(frame, 1));
+  return { ok: true, diagram: { ...fromSnapshots(doc, frames), ...notes }, frame: Math.min(frame, frames.length - 1) };
 }
 
 /** Moves frame `k` one place earlier (-1) or later (+1). */
@@ -2610,7 +2689,10 @@ export function moveFrame(doc: DrillDiagram, k: number, dir: -1 | 1): FrameResul
   if (to < 0 || to >= frameCount(doc)) return { ok: false };
   const frames = snapshots(doc);
   [frames[frame], frames[to]] = [frames[to], frames[frame]];
-  return { ok: true, diagram: fromSnapshots(doc, frames), frame: to };
+  const notes = notesAfter(doc, (n) => {
+    [n[frame], n[to]] = [n[to], n[frame]];
+  });
+  return { ok: true, diagram: { ...fromSnapshots(doc, frames), ...notes }, frame: to };
 }
 
 /** One transition between two frames (ms), and how long a frame is shown before the next one starts. */
@@ -2861,6 +2943,14 @@ export interface DiagramEditorState {
   mergeKey: string | null;
   /** The pen's colour and width for the next stroke ("Kynä"). */
   pen: { color: PenColor; w: PenWidth };
+  /**
+   * Concept mode (the Pelikirja's own concepts, Issue #1270 PR 3): a ball at a dragged player's feet
+   * goes along (a concept's ball belongs to its holder), a dropped ball settles at the feet of the
+   * player it is dropped on, and an arrow gets no waypoints (a concept arrow has none). Absent for a drill.
+   */
+  concept?: true;
+  /** Concept mode: the balls carried along by the drag going on (set at dragStart). */
+  carry?: DiagramItemRef[];
 }
 
 export type SnapMode = 'guides' | 'grid' | 'off';
@@ -3142,6 +3232,8 @@ export type DiagramEditorAction =
   /** The finger moved by (dx, dy) diagram units since the drag started. */
   | { type: 'dragMove'; dx: number; dy: number }
   | { type: 'duplicateFrame' }
+  /** Concept mode: frame `index`'s step note (title, text, a new variation) set; one undo step. */
+  | { type: 'stepNote'; index: number; note: DiagramStepNote }
   /**
    * A handle of the single selected item dragged to the point. `index` = which
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
@@ -3215,9 +3307,14 @@ export type DiagramEditorAction =
   | { type: 'court'; court: GameType };
 
 /** The editor's start; `court` = the sport of a new, empty drawing (owner r18). */
-export const initialEditorState = (diagram: DrillDiagram | null | undefined, court: GameType = 'soccer'): DiagramEditorState => {
+export const initialEditorState = (
+  diagram: DrillDiagram | null | undefined,
+  court: GameType = 'soccer',
+  opts: { concept?: boolean } = {},
+): DiagramEditorState => {
   const doc = diagram ? (hasPhases(diagram) ? withObjectIds(diagram) : diagram) : emptyDiagram('half', court);
   return {
+    ...(opts.concept ? { concept: true as const } : {}),
     diagram: diagramAtFrame(doc, 0),
     doc,
     frame: 0,
@@ -3386,7 +3483,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         const hit = action.hit;
         const one = single(state);
         // A tap on the line of the selected arrow adds a waypoint there (then drag its handle).
-        if (!state.multi && hit.list === 'arrows' && one && sameRef(one, hit)) {
+        if (!state.multi && !state.concept && hit.list === 'arrows' && one && sameRef(one, hit)) {
           return diagramEditorReducer(state, { type: 'addVia', at: action.at });
         }
         if (state.multi) {
@@ -3429,12 +3526,16 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const moving = unlockedRefs(state.diagram, selected);
       const align =
         state.snapMode === 'guides' && action.align && (action.hit || boxHandle) && moving.length > 0 ? alignTargets(state.diagram, moving, action.align) : null;
-      return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null, align, guides: null };
+      // Concept mode: a ball at a moving player's feet goes along (it belongs to its holder).
+      const carry = state.concept
+        ? selectionCompanions(state.diagram, moving).whole.filter((r) => r.list === 'objects' && state.diagram.objects[r.index]?.type === 'ball')
+        : undefined;
+      return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null, align, guides: null, ...(carry ? { carry } : {}) };
     }
     case 'dragMove': {
       const base = state.dragBase;
       // Locked items stay where they are (owner r14); the rest of the selection moves.
-      const moving = base ? unlockedRefs(base, state.selected) : [];
+      const moving = base ? [...unlockedRefs(base, state.selected), ...(state.carry ?? [])] : [];
       if (!base || moving.length === 0) return state;
       let { dx, dy } = action;
       let guides: AlignGuides | null = null;
@@ -3474,12 +3575,26 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const base = state.dragBase;
       if (!base) return state.guides || state.align ? { ...state, guides: null, align: null } : state;
       state = { ...state, guides: null, align: null };
+      if (state.concept) {
+        // A ball dropped on a player (or carried by one) settles at that player's feet.
+        const balls = [...state.selected, ...(state.carry ?? [])].filter((r) => r.list === 'objects' && state.diagram.objects[r.index]?.type === 'ball');
+        state = { ...state, diagram: settleBalls(state.diagram, balls.map((r) => r.index)), carry: undefined };
+      }
       if (base === state.diagram || JSON.stringify(base) === JSON.stringify(state.diagram)) return { ...state, diagram: base, dragBase: null };
       // The drill itself did not change during the drag (only the frame drawn): fold the drag in now.
       return { ...state, ...folded(state, state.diagram), past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), dragBase: null, mergeKey: null };
     }
     case 'dragCancel':
-      return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null, guides: null, align: null } : state;
+      return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null, guides: null, align: null, carry: undefined } : state;
+    case 'stepNote': {
+      if (!state.doc.stepNotes) return state;
+      const count = frameCount(state.doc);
+      if (action.index < 0 || action.index >= count) return state;
+      const notes = Array.from({ length: count }, (_, i) => state.doc.stepNotes?.[i] ?? { title: '', text: '' });
+      if (JSON.stringify(notes[action.index]) === JSON.stringify(action.note)) return state;
+      notes[action.index] = action.note;
+      return { ...state, doc: { ...state.doc, stepNotes: notes }, past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), mergeKey: null };
+    }
     case 'drawArrow': {
       const from = clampPoint(snapIf(state, action.from));
       const to = clampPoint(snapIf(state, action.to));

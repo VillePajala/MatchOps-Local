@@ -1,0 +1,508 @@
+/**
+ * The steps editor's model (Issue #1270 PR 3): a Pelikirja concept as a Treenit drill drawing with
+ * phases, and back. The drill editor (DrillDiagramEditor, concept mode) edits the drawing: each phase
+ * is a step, its note (DiagramStepNote) holds the step's title, text and "Uusi vaihtoehto" (`cut`).
+ * Pure: no React, no store.
+ *
+ * What the editor draws and edits (part 3): the players (team A = us, team B = the opponents, the
+ * goalkeeper), the ball (a ball at a player's feet = that player has it), the pass / run / dribble
+ * arrows (a numbered one keeps its number as the label), and plain rectangles and ellipses that stand
+ * in every step (a drill's zones are shared by all its frames).
+ *
+ * What it cannot draw yet (part 4: the long pass, the press, the shot, the highlights, a zone of its
+ * own per step, a poly or a link through players, a labelled zone) is KEPT: it rides in the step's
+ * note (`keep`), is shown read-only over the board (keptTeaching), moves, duplicates and is deleted with
+ * its step, and is written back untouched - only marks that point at a deleted player go.
+ *
+ * Round trip: a concept opened and saved without an edit comes back deep-equal (every built-in and
+ * PePo concept, conceptEditorModel.test.ts). Where the drawing can say a thing two ways (a player id
+ * or a point at an arrow's end, a redundant position, the ball's holder), the step it came from
+ * (`keep.src`) decides: what that step said is kept while it is still true.
+ */
+
+import type { BoardTeaching, TeachArrow, TeachZone } from '@/training/DrillDiagramBoard';
+import { DISC_SHARE, ballFeetSpot, ballHolderAt, diagramAtFrame, evenK, frameCount, itemScaleOf, ownScale } from '@/training/diagram';
+import {
+  DRILL_DIAGRAM_VERSION,
+  TRAINING_LIMITS,
+  type DiagramStepNote,
+  type DrillDiagram,
+  type DrillDiagramArrow,
+  type DrillDiagramFrame,
+  type DrillDiagramObject,
+  type DrillDiagramPlayer,
+  type DrillDiagramZone,
+  type DrillFramePosition,
+} from '@/training/types';
+import { resolveStep } from './resolveStep';
+import type { ArrowKind, Concept, ConceptArrow, ConceptFormat, ConceptPlayer, ConceptSport, ConceptStep, ConceptZone, Point } from './types';
+
+/** The arrow kinds the editor draws (part 3). The rest are kept untouched. */
+const DRAWN_KINDS: readonly ArrowKind[] = ['pass', 'run', 'drib'];
+
+/** A token of a step's arrow / zone order: 'e' = the next one the editor draws, a number = kept[n]. */
+type OrderToken = 'e' | number;
+
+/** What a step keeps that the editor does not draw (DiagramStepNote.keep). */
+export interface StepKeep {
+  /** The step of the opened concept this one came from (a duplicate keeps it): what it said is kept while true. */
+  src?: number;
+  arrows: ConceptArrow[];
+  arrowOrder: OrderToken[];
+  zones: ConceptZone[];
+  zoneOrder: OrderToken[];
+  highlights?: string[];
+  durationMs?: number;
+  /** Any other field of the step, as it was. */
+  extra?: Record<string, unknown>;
+}
+
+const EMPTY_KEEP: StepKeep = { arrows: [], arrowOrder: [], zones: [], zoneOrder: [] };
+
+/** A note's keep, read safely (a blank "+" step has none). */
+export function keepOf(note: DiagramStepNote | undefined): StepKeep {
+  const k = note?.keep as Partial<StepKeep> | undefined;
+  if (!k || typeof k !== 'object') return EMPTY_KEEP;
+  return {
+    ...(typeof k.src === 'number' ? { src: k.src } : {}),
+    arrows: Array.isArray(k.arrows) ? k.arrows : [],
+    arrowOrder: Array.isArray(k.arrowOrder) ? k.arrowOrder : [],
+    zones: Array.isArray(k.zones) ? k.zones : [],
+    zoneOrder: Array.isArray(k.zoneOrder) ? k.zoneOrder : [],
+    ...(Array.isArray(k.highlights) ? { highlights: k.highlights } : {}),
+    ...(typeof k.durationMs === 'number' ? { durationMs: k.durationMs } : {}),
+    ...(k.extra && typeof k.extra === 'object' ? { extra: k.extra } : {}),
+  };
+}
+
+const samePoint = (a: Point, b: Point, tol = 0): boolean => Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol;
+const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2;
+const json = (v: unknown): string => JSON.stringify(v);
+
+/**
+ * The drawing's court for a concept: futsal = the futsal court at its default size, which IS the
+ * concept court (FUTSAL_CONCEPT_COURT = courtSizeOf(undefined)), so no size choice; else the full pitch.
+ */
+const courtOfConcept = (sport: ConceptSport | undefined): Pick<DrillDiagram, 'court'> => (sport === 'futsal' ? { court: 'futsal' } : {});
+
+/** Can the editor draw this arrow? Pass / run / dribble, without a label or with a number (its order). */
+function drawable(a: ConceptArrow): boolean {
+  if (!DRAWN_KINDS.includes(a.kind)) return false;
+  if (a.label === undefined) return true;
+  if (!/^[1-9][0-9]?$/.test(a.label)) return false;
+  return Number(a.label) <= TRAINING_LIMITS.DIAGRAM_ORDER_MAX;
+}
+
+/** Can a zone stand as a drill zone (shared by every step)? A plain rectangle or ellipse. */
+const shareableZone = (z: ConceptZone): boolean => (z.kind === 'rect' || z.kind === 'ellipse') && z.label === undefined;
+
+function toDrillZone(z: ConceptZone): DrillDiagramZone {
+  if (z.kind === 'rect') return { kind: 'rect', x: z.x, y: z.y, w: z.w, h: z.h };
+  if (z.kind === 'ellipse') return { kind: 'circle', x: z.cx - z.rx, y: z.cy - z.ry, w: z.rx * 2, h: z.ry * 2 };
+  throw new Error('not a shareable zone');
+}
+
+function fromDrillZone(z: DrillDiagramZone): ConceptZone | null {
+  if (z.kind === 'rect') return { kind: 'rect', x: z.x, y: z.y, w: z.w, h: z.h };
+  if (z.kind === 'circle') return { kind: 'ellipse', cx: z.x + z.w / 2, cy: z.y + z.h / 2, rx: z.w / 2, ry: z.h / 2 };
+  return null;
+}
+
+/**
+ * The zones the editor edits as drill zones: plain rectangles / ellipses of the first step that every
+ * step has, in the same order. Anything else (or zones in a different order) stays per step, kept.
+ */
+function sharedZones(concept: Concept): ConceptZone[] {
+  const first = concept.steps[0]?.zones ?? [];
+  const candidates = first.filter((z) => shareableZone(z) && concept.steps.every((s) => (s.zones ?? []).some((o) => json(o) === json(z))));
+  if (candidates.length === 0) return [];
+  // Each step must list them in this same order (and each once).
+  const keys = candidates.map(json);
+  if (new Set(keys).size !== keys.length) return [];
+  for (const s of concept.steps) {
+    const seq = (s.zones ?? []).map(json).filter((k) => keys.includes(k));
+    if (json(seq) !== json(keys)) return [];
+  }
+  return candidates;
+}
+
+/** The ball as the drawing has it at a step: at the holder's feet, or at its point. */
+function ballSpot(d: DrillDiagram, ref: { at: Point; holder?: string } | null, players: Map<string, DrillDiagramPlayer>): Point | null {
+  if (!ref) return null;
+  const h = ref.holder ? players.get(ref.holder) : undefined;
+  return h ? ballFeetSpot(d, h) : [ref.at[0], ref.at[1]];
+}
+
+/** A unique id for the ball thing (never a player's). */
+function ballId(concept: Concept): string {
+  const ids = new Set(concept.players.map((p) => p.id));
+  let id = 'ball';
+  for (let n = 1; ids.has(id); n++) id = `ball_${n}`;
+  return id;
+}
+
+/** A concept arrow drawn at this step's places (its player ends at the players' middles). */
+function toDrillArrow(a: ConceptArrow, at: (end: string | Point) => Point): DrillDiagramArrow {
+  return {
+    kind: a.kind as DrillDiagramArrow['kind'],
+    from: at(a.from),
+    to: at(a.to),
+    ...(a.bend ? { bend: a.bend } : {}),
+    ...(a.label !== undefined ? { n: Number(a.label) } : {}),
+  };
+}
+
+/** A concept as the editor's drawing: frame k = step k, its note = the step's words and what is kept. */
+export function conceptToEditor(concept: Concept): DrillDiagram {
+  const steps = concept.steps.slice(0, TRAINING_LIMITS.DIAGRAM_FRAMES_MAX);
+  const shared = sharedZones(concept);
+  const sharedKeys = shared.map(json);
+  const bid = ballId(concept);
+  const hasBall = steps.some((_, i) => resolveStep(concept, i).ball !== null);
+  const sideOf = (p: ConceptPlayer): DrillDiagramPlayer['side'] => (p.side === 'us' ? 'A' : 'B');
+  const first = resolveStep(concept, 0);
+  // Ours over theirs (the board draws in order), as conceptBoard does.
+  const ordered = [...concept.players].sort((a, b) => (a.side === b.side ? 0 : a.side === 'opp' ? -1 : 1));
+  const players: DrillDiagramPlayer[] = ordered.map((p) => {
+    const [x, y] = first.positions[p.id];
+    return { id: p.id, x, y, side: sideOf(p), ...(p.role === 'gk' ? { gk: true as const } : {}) };
+  });
+  const base: DrillDiagram = {
+    v: DRILL_DIAGRAM_VERSION,
+    area: 'full',
+    players,
+    objects: [],
+    arrows: [],
+    zones: shared.map(toDrillZone),
+    texts: [],
+    ...courtOfConcept(concept.sport),
+  };
+
+  const frames = steps.map((_, k) => {
+    const r = resolveStep(concept, k);
+    const placed = new Map(players.map((p) => [p.id, { ...p, x: r.positions[p.id][0], y: r.positions[p.id][1] }]));
+    const at = (end: string | Point): Point => (typeof end === 'string' ? (r.positions[end] ?? [34, 50]) : [end[0], end[1]]);
+    const step = steps[k];
+    const arrows: DrillDiagramArrow[] = [];
+    const keptArrows: ConceptArrow[] = [];
+    const arrowOrder: OrderToken[] = [];
+    for (const a of step.arrows ?? []) {
+      if (drawable(a)) {
+        arrows.push(toDrillArrow(a, at));
+        arrowOrder.push('e');
+      } else {
+        arrowOrder.push(keptArrows.length);
+        keptArrows.push(a);
+      }
+    }
+    const keptZones: ConceptZone[] = [];
+    const zoneOrder: OrderToken[] = [];
+    for (const z of step.zones ?? []) {
+      if (sharedKeys.includes(json(z))) zoneOrder.push('e');
+      else {
+        zoneOrder.push(keptZones.length);
+        keptZones.push(z);
+      }
+    }
+    const { title, text, positions: _p, ball: _b, arrows: _a, zones: _z, highlights, durationMs, cut, ...extra } = step;
+    const keep: StepKeep = {
+      src: k,
+      arrows: keptArrows,
+      arrowOrder,
+      zones: keptZones,
+      zoneOrder,
+      ...(highlights !== undefined ? { highlights: [...highlights] } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      ...(Object.keys(extra).length > 0 || cut === false ? { extra: { ...extra, ...(cut === false ? { cut: false } : {}) } } : {}),
+    };
+    const note: DiagramStepNote = { title, text, ...(cut === true ? { cut: true } : {}), keep };
+    return { positions: r.positions, ball: hasBall ? ballSpot(base, r.ball, placed) : null, arrows, note };
+  });
+
+  const objects: DrillDiagramObject[] = hasBall
+    ? [{ id: bid, type: 'ball', ...pointXY(frames.find((f) => f.ball)?.ball ?? [34, 50]) }]
+    : [];
+  // A step before the ball is first placed shows it where it first appears.
+  let lastBall: Point | null = frames.find((f) => f.ball)?.ball ?? null;
+  const phases: DrillDiagramFrame[] = [];
+  for (let k = 1; k < frames.length; k++) {
+    const at: Record<string, DrillFramePosition> = {};
+    for (const p of players) {
+      const was = frames[k - 1].positions[p.id];
+      const now = frames[k].positions[p.id];
+      if (!samePoint(was, now)) at[p.id] = { x: now[0], y: now[1] };
+    }
+    const b = frames[k].ball;
+    if (b && lastBall && !samePoint(b, lastBall)) at[bid] = { x: b[0], y: b[1] };
+    if (b) lastBall = b;
+    phases.push({ at, arrows: frames[k].arrows });
+  }
+  if (frames[0].ball) objects[0] = { id: bid, type: 'ball', ...pointXY(frames[0].ball) };
+  return {
+    ...base,
+    objects,
+    arrows: frames[0]?.arrows ?? [],
+    ...(phases.length > 0 ? { phases } : {}),
+    stepNotes: frames.map((f) => f.note),
+  };
+}
+
+const pointXY = ([x, y]: Point): { x: number; y: number } => ({ x, y });
+
+/** The concept-level fields the steps editor changes outside the drawing ("…": Nimi ja pelin vaihe, Pohdittavaksi). */
+export interface ConceptFields {
+  title: string;
+  phase: string;
+  /** Absent / undefined = no question. */
+  question?: string;
+}
+
+/**
+ * The edited drawing as a concept, on top of the concept it was opened from (`base`: its id, format,
+ * sport, tags and any other field stay). Not validated here (conceptSaveProblems does that).
+ */
+export function editorToConcept(base: Concept, doc: DrillDiagram, fields: ConceptFields): Concept {
+  const count = Math.max(1, frameCount(doc));
+  const notes = Array.from({ length: count }, (_, i) => doc.stepNotes?.[i] ?? { title: '', text: '' });
+  const views = Array.from({ length: count }, (_, k) => diagramAtFrame(doc, k));
+  const docIds = new Set(doc.players.map((p) => p.id));
+  const baseById = new Map(base.players.map((p) => [p.id, p]));
+  const pos = (k: number, id: string): Point => {
+    const p = views[k].players.find((q) => q.id === id);
+    return p ? [p.x, p.y] : [34, 50];
+  };
+  const ballAt = (k: number): Point | null => {
+    const b = views[k].objects.find((o) => o.type === 'ball');
+    return b ? [b.x, b.y] : null;
+  };
+  const exists = (id: string) => docIds.has(id);
+  const refsOk = (end: string | Point) => typeof end !== 'string' || exists(end);
+
+  // --- Players: the opened concept's (still there) in their order, then the new ones.
+  const sideOf = (p: DrillDiagramPlayer): ConceptPlayer['side'] => (p.side === 'B' ? 'opp' : 'us');
+  const src0 = keepOf(notes[0]).src;
+  const srcStep0 = src0 === 0 ? base.steps[0] : undefined;
+  const startOf = (id: string): Point => {
+    const f0 = pos(0, id);
+    const b = baseById.get(id);
+    const kept = srcStep0?.positions?.[id];
+    return b && kept && samePoint(kept, f0) ? [b.start[0], b.start[1]] : f0;
+  };
+  const playerOf = (dp: DrillDiagramPlayer, b?: ConceptPlayer): ConceptPlayer => {
+    const role = dp.gk ? 'gk' : b?.role === 'gk' ? undefined : b?.role;
+    const { role: _r, ...rest } = b ?? { id: dp.id, side: sideOf(dp), start: [0, 0] as Point };
+    return { ...rest, id: dp.id, side: sideOf(dp), ...(role !== undefined ? { role } : {}), start: startOf(dp.id) };
+  };
+  const players: ConceptPlayer[] = [
+    ...base.players.filter((p) => exists(p.id)).map((b) => playerOf(doc.players.find((q) => q.id === b.id)!, b)),
+    ...doc.players.filter((p) => !baseById.has(p.id)).map((p) => playerOf(p)),
+  ];
+  const ids = players.map((p) => p.id);
+  const startPos = new Map(players.map((p) => [p.id, p.start]));
+  const shared = sharedZones(base);
+
+  // --- Steps.
+  type BallRef = string | Point | undefined;
+  const sameBall = (a: BallRef, b: BallRef) => (a === undefined || b === undefined ? a === b : typeof a === 'string' || typeof b === 'string' ? a === b : samePoint(a, b));
+  let prevBall: BallRef;
+  const steps: ConceptStep[] = notes.map((note, k): ConceptStep => {
+    const keep = keepOf(note);
+    const srcStep = keep.src !== undefined ? base.steps[keep.src] : undefined;
+    const srcResolved = keep.src !== undefined && keep.src < base.steps.length ? resolveStep(base, keep.src) : undefined;
+    const view = views[k];
+    const prevPos = (id: string): Point => (k === 0 ? startPos.get(id)! : pos(k - 1, id));
+
+    // Moves: a player whose place changed, or one the source step named at this very place.
+    const positions: Record<string, Point> = {};
+    for (const id of ids) {
+      const now = pos(k, id);
+      const said = srcStep?.positions?.[id];
+      if ((said && samePoint(said, now)) || !samePoint(now, prevPos(id))) positions[id] = now;
+    }
+
+    // The ball: its holder (the source's while still at their feet; else whoever it is at), or its point.
+    let ball: BallRef;
+    const spot = ballAt(k);
+    if (spot) {
+      const orig = srcResolved?.ball;
+      const origHolder = orig?.holder && exists(orig.holder) ? view.players.find((p) => p.id === orig.holder) : undefined;
+      if (origHolder && samePoint(ballFeetSpot(view, origHolder), spot, 0.15)) ball = orig!.holder;
+      else if (orig && !orig.holder && samePoint(orig.at, spot)) ball = [orig.at[0], orig.at[1]];
+      else ball = ballHolderAt(view, spot)?.id ?? [spot[0], spot[1]];
+    }
+    const saidBall = srcStep && 'ball' in srcStep ? srcStep.ball : undefined;
+    const writeBall = ball !== undefined && (!sameBall(ball, prevBall) || (saidBall !== undefined && sameBall(saidBall, ball)));
+    if (ball !== undefined) prevBall = ball;
+
+    // Arrows: the drawn ones in the kept order, the kept ones between them (those whose player is gone left out).
+    const origDrawn = (srcStep?.arrows ?? []).filter(drawable);
+    const origAt = (end: string | Point): Point => (typeof end === 'string' ? (srcResolved?.positions[end] ?? [34, 50]) : [end[0], end[1]]);
+    const endOf = (pt: Point, which: 'from' | 'to'): string | Point => {
+      const p = nearestPlayer(view, pt, which === 'from' ? 1.8 : 1);
+      return p ? p.id : [pt[0], pt[1]];
+    };
+    const convArrow = (a: DrillDiagramArrow, i: number): ConceptArrow => {
+      const o = origDrawn[i];
+      if (o && refsOk(o.from) && refsOk(o.to) && json(toDrillArrow(o, origAt)) === json(a)) return o;
+      return {
+        kind: a.kind,
+        from: endOf(a.from, 'from'),
+        to: endOf(a.to, 'to'),
+        ...(a.bend ? { bend: a.bend } : {}),
+        ...(a.n ? { label: String(a.n) } : {}),
+      };
+    };
+    const arrows = merge(view.arrows, keep.arrowOrder, keep.arrows, convArrow, (a) => refsOk(a.from) && refsOk(a.to));
+
+    // Zones: the shared drill zones where the step had them, the kept ones between.
+    const convZone = (z: DrillDiagramZone, i: number): ConceptZone | null => {
+      const o = shared[i];
+      if (o && keep.src !== undefined && json(toDrillZone(o)) === json(z)) return o;
+      return fromDrillZone(z);
+    };
+    const zones = merge(doc.zones, keep.zoneOrder, keep.zones, convZone, (z) => (z.kind === 'poly' || z.kind === 'link' ? z.ids.every(exists) : true));
+
+    const highlights = keep.highlights?.filter(exists);
+    const { cut: extraCut, ...extra } = (keep.extra ?? {}) as Record<string, unknown>;
+    const had = (key: keyof ConceptStep) => !!srcStep && key in srcStep;
+    return {
+      ...extra,
+      title: note.title,
+      text: note.text,
+      ...(Object.keys(positions).length > 0 || (had('positions') && Object.keys(srcStep!.positions ?? {}).length === 0) ? { positions } : {}),
+      ...(writeBall ? { ball } : {}),
+      ...(arrows.length > 0 || (had('arrows') && (srcStep!.arrows ?? []).length === 0) ? { arrows } : {}),
+      ...(zones.length > 0 || (had('zones') && (srcStep!.zones ?? []).length === 0) ? { zones } : {}),
+      ...(highlights && (highlights.length > 0 || keep.highlights!.length === 0) ? { highlights } : {}),
+      ...(keep.durationMs !== undefined ? { durationMs: keep.durationMs } : {}),
+      ...(note.cut ? { cut: true } : extraCut === false ? { cut: false } : {}),
+    };
+  });
+
+  const { question: _q, ...rest } = base;
+  return {
+    ...rest,
+    title: fields.title,
+    phase: fields.phase,
+    ...(fields.question !== undefined ? { question: fields.question } : {}),
+    players,
+    steps,
+  };
+}
+
+/** The drawn items in the step's kept order, the kept ones between them; drawn ones beyond the order at the end. */
+function merge<D, C>(drawn: readonly D[], order: readonly OrderToken[], kept: readonly C[], conv: (d: D, i: number) => C | null, keepOk: (c: C) => boolean): C[] {
+  const out: C[] = [];
+  let di = 0;
+  const push = (c: C | null) => {
+    if (c !== null) out.push(c);
+  };
+  for (const tok of order) {
+    if (tok === 'e') {
+      if (di < drawn.length) push(conv(drawn[di], di));
+      di++;
+    } else if (kept[tok] !== undefined && keepOk(kept[tok])) out.push(kept[tok]);
+  }
+  for (; di < drawn.length; di++) push(conv(drawn[di], di));
+  return out;
+}
+
+/** The player whose middle is within `reach` discs of the point (the nearest), in even units. */
+function nearestPlayer(d: DrillDiagram, pt: Point, reach: number): DrillDiagramPlayer | null {
+  const k = evenK(d);
+  const r = 68 * DISC_SHARE[d.area] * itemScaleOf(d);
+  let best: DrillDiagramPlayer | null = null;
+  let bestDist = Infinity;
+  for (const p of d.players) {
+    const dist = Math.hypot(pt[0] - p.x, (pt[1] - p.y) * k);
+    if (dist <= r * ownScale(p) * reach && dist < bestDist) {
+      best = p;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/**
+ * What is kept on step `frame` (the long pass, press and shot arrows, the highlights, the per-step
+ * zones), drawn read-only over the editor's board at the players' places in that frame.
+ */
+export function keptTeaching(doc: DrillDiagram, frame: number): BoardTeaching | undefined {
+  const keep = keepOf(doc.stepNotes?.[frame]);
+  if (keep.arrows.length === 0 && keep.zones.length === 0 && !keep.highlights?.length) return undefined;
+  const view = diagramAtFrame(doc, frame);
+  const where = new Map(view.players.map((p) => [p.id, [p.x, p.y] as Point]));
+  const at = (end: string | Point): Point | null => (typeof end === 'string' ? (where.get(end) ?? null) : end);
+  const arrows: TeachArrow[] = [];
+  for (const a of keep.arrows) {
+    const from = at(a.from);
+    const to = at(a.to);
+    if (!from || !to) continue;
+    const bend = a.bend ?? (a.kind === 'long' ? 0.18 : 0);
+    arrows.push({
+      kind: a.kind,
+      from,
+      to,
+      ...(bend ? { bend } : {}),
+      ...(typeof a.from === 'string' ? { fromPlayer: a.from } : {}),
+      ...(typeof a.to === 'string' ? { toPlayer: a.to } : {}),
+      ...(a.label ? { label: a.label } : {}),
+    });
+  }
+  const zones: TeachZone[] = [];
+  for (const z of keep.zones) {
+    if (z.kind === 'poly') {
+      const points = z.ids.map((id) => where.get(id)).filter((p): p is Point => !!p);
+      if (points.length >= 3) zones.push({ kind: 'poly', points, ...(z.label ? { label: z.label } : {}) });
+    } else if (z.kind === 'link') {
+      const a = where.get(z.ids[0]);
+      const b = where.get(z.ids[1]);
+      if (a && b) zones.push({ kind: 'link', points: [a, b], ...(z.label ? { label: z.label } : {}) });
+    } else zones.push(z);
+  }
+  return { arrows, zones, highlights: (keep.highlights ?? []).filter((id) => where.has(id)) };
+}
+
+/** Does this step carry marks the editor cannot edit yet (shown read-only)? */
+export const hasKeptMarks = (note: DiagramStepNote | undefined): boolean => {
+  const k = keepOf(note);
+  return k.arrows.length > 0 || k.zones.length > 0 || !!k.highlights?.length;
+};
+
+// --- A new concept ("Uusi konsepti") -------------------------------------------------------------
+
+/**
+ * Where a new concept's players start (x across 0..68, y along 0..100, our goal at the bottom): ours
+ * in our half, the goalkeeper first; the opponents the mirror image in theirs. The coach moves them.
+ */
+const LINEUPS: Record<'5v5' | '8v8' | '11v11' | 'futsal', Point[]> = {
+  '5v5': [[34, 93], [20, 76], [48, 76], [34, 64], [34, 54]],
+  futsal: [[34, 93], [34, 76], [16, 66], [52, 66], [34, 56]],
+  '8v8': [[34, 93], [24, 80], [44, 80], [14, 66], [34, 70], [54, 66], [26, 56], [42, 56]],
+  '11v11': [[34, 94], [10, 80], [26, 82], [42, 82], [58, 80], [34, 70], [20, 64], [48, 64], [10, 54], [34, 54], [58, 54]],
+};
+
+/** Our players and theirs for a new concept of this format (ids o1.. and v1..; the goalkeepers first). */
+export function newConceptPlayers(format: ConceptFormat, sport?: ConceptSport): ConceptPlayer[] {
+  const spots = LINEUPS[sport === 'futsal' ? 'futsal' : format];
+  const ours = spots.map(([x, y], i): ConceptPlayer => ({ id: `o${i + 1}`, side: 'us', ...(i === 0 ? { role: 'gk' } : {}), start: [x, y] }));
+  const theirs = spots.map(([x, y], i): ConceptPlayer => ({ id: `v${i + 1}`, side: 'opp', ...(i === 0 ? { role: 'gk' } : {}), start: [68 - x, 100 - y] }));
+  return [...ours, ...theirs];
+}
+
+/**
+ * The concept a new one starts from: the format's players on the pitch, one step without a title
+ * (the coach writes it), the ball at our goalkeeper's feet. Saved only from the editor's Valmis.
+ */
+export function newConceptDraft(input: { id: string; title: string; phase: string; format: ConceptFormat; sport?: ConceptSport }): Concept {
+  return {
+    id: input.id,
+    title: input.title,
+    phase: input.phase,
+    format: input.format,
+    ...(input.sport ? { sport: input.sport } : {}),
+    players: newConceptPlayers(input.format, input.sport),
+    steps: [{ title: '', text: '', ball: 'o1' }],
+    version: 1,
+  };
+}
