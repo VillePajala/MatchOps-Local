@@ -642,7 +642,10 @@ export default function PlaybookPresentation({
   const controls = (big: boolean) => {
     const h = big ? 'h-16 max-[419px]:h-14' : 'h-14';
     return (
-      <div className="flex w-full items-center gap-2" data-testid="playbook-controls">
+      // Large text (owner 2026-12-24): when the row is under 20rem wide (150 % text on a 360 px phone) the
+      // primary takes a full row of its own above ‹ and ↻, so its label is never cut ("S…").
+      <div className="@container w-full">
+      <div className="flex w-full flex-wrap items-center gap-2" data-testid="playbook-controls">
         <button
           type="button"
           onClick={prev}
@@ -683,12 +686,13 @@ export default function PlaybookPresentation({
         <button
           type="button"
           onClick={next}
-          className={`s1-primary flex ${h} min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-4 font-bold ${big ? 'text-[18px]' : 'text-[16px]'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
+          className={`s1-primary flex ${h} min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-4 font-bold @max-[20rem]:order-first @max-[20rem]:basis-full ${big ? 'text-[18px]' : 'text-[16px]'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
           data-testid="playbook-next"
         >
           <span className="truncate">{primaryLabel}</span>
           {primaryForward && <HiChevronRight className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
         </button>
+      </div>
       </div>
     );
   };
@@ -806,8 +810,10 @@ export default function PlaybookPresentation({
       <style>{MOTION_CSS}</style>
 
       {/* Header */}
-      <div className="flex w-full flex-shrink-0 items-center gap-3 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
-        <div className="min-w-0 flex-1">
+      {/* Large text (owner 2026-12-24): the title keeps at least 8rem; with less (150 % text at 360 px) the
+          Pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
+      <div className="flex w-full flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
+        <div className="min-w-[8rem] flex-1">
           <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
             {sequence && sequence.total > 1 && (
               <span className="text-action">
@@ -816,7 +822,7 @@ export default function PlaybookPresentation({
             )}
             {c.phase} · {formatLabel(c)}
           </p>
-          <h2 id="playbook-title" className="truncate font-display text-[clamp(24px,4vw,32px)] font-extrabold leading-[1.05]">
+          <h2 id="playbook-title" className="line-clamp-2 break-words font-display text-[clamp(24px,4vw,32px)] font-extrabold leading-[1.05]">
             {c.title}
           </h2>
         </div>
