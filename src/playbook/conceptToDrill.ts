@@ -36,9 +36,11 @@ import { PITCH_LENGTH, PITCH_WIDTH, type ArrowKind, type Concept, type ConceptFo
  *   run (the presser's run), a shot = a pass (the ball's line to goal); an option number ("1"-"6") =
  *   the arrow's order number; an end on a player = that player's place in the step (the board
  *   stops the head clear of the disc, as for an arrow drawn onto a player in the editor);
- * - zones: a drill's zones are shared by every frame, so the fixed areas of all steps are kept once
- *   each (rect = rect, ellipse = the circle in its box, band = a full-width rect); a poly / link
- *   through players follows them from step to step and has no drill counterpart: left out;
+ * - zones: a drill's zones are shared by every frame, so step 1's fixed areas are kept (rect = rect,
+ *   ellipse = the circle in its box, band = a full-width rect): frame 1 then shows what the concept's
+ *   own first picture (its library card) shows. A later step's areas belong to that moment (all of
+ *   them on every frame cluttered the picture: the 2-1-3-1 concept had five overlapping areas); a
+ *   poly / link through players follows them from step to step and has no drill counterpart: left out;
  * - highlight rings and zone labels: no drill counterpart, left out;
  * - the format: the full pitch (football) or the concept's futsal court; the player count = the discs.
  */
@@ -128,19 +130,9 @@ export function conceptDrillDiagram(concept: Concept): DrillDiagram {
   const firstBall = ballPlaces.find((b): b is DrillFramePosition => b !== null) ?? null;
   const objects: DrillDiagramObject[] = firstBall ? [{ id: bid, type: 'ball', x: (ballPlaces[0] ?? firstBall).x, y: (ballPlaces[0] ?? firstBall).y }] : [];
 
-  // Zones: every fixed area once (a drill's zones are shared by its frames).
-  const zones: DrillDiagramZone[] = [];
-  const seen = new Set<string>();
-  for (const step of concept.steps.slice(0, stepCount)) {
-    for (const z of step.zones ?? []) {
-      const dz = drillZone(z);
-      if (!dz) continue;
-      const key = JSON.stringify(dz);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      zones.push(dz);
-    }
-  }
+  // Zones: step 1's fixed areas (a drill's zones are shared by all its frames: frame 1 shows what the
+  // concept's own first picture, the library card, shows; a later step's areas belong to that moment).
+  const zones: DrillDiagramZone[] = (concept.steps[0]?.zones ?? []).map(drillZone).filter((z): z is DrillDiagramZone => z !== null);
 
   // Later frames: only what moved since the frame before (an item missing from a frame stays put).
   const phases: DrillDiagramFrame[] = [];

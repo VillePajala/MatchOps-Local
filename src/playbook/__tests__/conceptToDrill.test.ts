@@ -117,9 +117,12 @@ describe('conceptDrillDiagram', () => {
     expect(conceptDrillDiagram(c).objects[0].id).toBe('ball2');
   });
 
-  it('zones: the fixed areas of every step once each; poly and link (through players) left out', () => {
-    expect(conceptDrillDiagram(concept()).zones).toEqual([
-      { kind: 'rect', x: 10, y: 40, w: 20, h: 10, shade: 'light' },
+  it('zones: step 1\'s fixed areas (shared by every frame); poly and link (through players) left out', () => {
+    expect(conceptDrillDiagram(concept()).zones).toEqual([{ kind: 'rect', x: 10, y: 40, w: 20, h: 10, shade: 'light' }]);
+    // Step 1's ellipse and band map the same way (drillZone).
+    const c = concept();
+    c.steps[0].zones = [{ kind: 'ellipse', cx: 30, cy: 30, rx: 6, ry: 4 }, { kind: 'band', y: 50, h: 6 }, { kind: 'link', ids: ['a', 'b'] }];
+    expect(conceptDrillDiagram(c).zones).toEqual([
       { kind: 'circle', x: 24, y: 26, w: 12, h: 8, shade: 'light' },
       { kind: 'rect', x: 0, y: 47, w: 68, h: 6, shade: 'light' },
     ]);
