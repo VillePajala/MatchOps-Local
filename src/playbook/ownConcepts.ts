@@ -107,8 +107,12 @@ export function validateOwnConceptForSave(record: OwnConcept): void {
   if (record.concept.steps.some((s) => charCount(s.title) > OWN_STEP_TITLE_MAX)) {
     throw new ValidationError('A step title is too long', 'ownConcept', record);
   }
-  const size = utf8Bytes(JSON.stringify(conceptBody(record.concept)));
-  if (size > OWN_CONCEPT_BODY_MAX_BYTES) throw new ValidationError('Own concept is too large', 'ownConcept', record);
+  if (ownConceptBodyBytes(record.concept) > OWN_CONCEPT_BODY_MAX_BYTES) throw new ValidationError('Own concept is too large', 'ownConcept', record);
+}
+
+/** The size of the stored body (the DB's guard is OWN_CONCEPT_BODY_MAX_BYTES), in bytes. */
+export function ownConceptBodyBytes(concept: Concept): number {
+  return utf8Bytes(JSON.stringify(conceptBody(concept)));
 }
 
 /** Newest edit first, then by title. */

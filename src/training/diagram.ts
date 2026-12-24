@@ -3234,6 +3234,8 @@ export type DiagramEditorAction =
   | { type: 'duplicateFrame' }
   /** Concept mode: frame `index`'s step note (title, text, a new variation) set; one undo step. */
   | { type: 'stepNote'; index: number; note: DiagramStepNote }
+  /** Concept mode ("Uusi vaihtoehto"): the frame shown gets frame `from`'s places (its players and its ball); one undo step. */
+  | { type: 'placesFrom'; from: number }
   /**
    * A handle of the single selected item dragged to the point. `index` = which
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
@@ -3586,6 +3588,23 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragCancel':
       return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null, guides: null, align: null, carry: undefined } : state;
+    case 'placesFrom': {
+      if (action.from === state.frame || action.from < 0 || action.from >= frameCount(state.doc)) return state;
+      const source = diagramAtFrame(state.doc, action.from);
+      const players = new Map(source.players.map((p) => [p.id, p]));
+      const balls = new Map(source.objects.filter((o) => o.id && o.type === 'ball').map((o) => [o.id as string, o]));
+      return commit(state, {
+        ...state.diagram,
+        players: state.diagram.players.map((p) => {
+          const q = players.get(p.id);
+          return q ? { ...p, x: q.x, y: q.y } : p;
+        }),
+        objects: state.diagram.objects.map((o) => {
+          const q = o.id ? balls.get(o.id) : undefined;
+          return q ? { ...o, x: q.x, y: q.y } : o;
+        }),
+      });
+    }
     case 'stepNote': {
       if (!state.doc.stepNotes) return state;
       const count = frameCount(state.doc);

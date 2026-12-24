@@ -91,6 +91,11 @@ export interface OwnConceptActions {
   copyAsOwn: (concept: Concept, playbookId: string, titleSuffix?: string) => Promise<OwnConcept | null>;
   /** "Muokkaa": new texts (title, step titles and texts, question). Null when the save failed. */
   saveTexts: (record: OwnConcept, texts: OwnConceptTexts) => Promise<OwnConcept | null>;
+  /**
+   * The steps editor's Valmis (PR 3): the whole edited concept over the record, or a new own concept
+   * ("Uusi konsepti", `record` null). Null when the save failed.
+   */
+  saveConcept: (record: OwnConcept | null, concept: Concept) => Promise<OwnConcept | null>;
   /** The matches that have this concept as a theme: the upcoming ones (the delete dialog names them) and how many played. */
   themeGames: (id: string) => Promise<{ upcoming: Array<{ id: string; date: string; opponent: string }>; played: number }>;
   /**
@@ -152,6 +157,15 @@ export function useOwnConceptActions(): OwnConceptActions {
 
   const saveTexts = useCallback(
     (record: OwnConcept, texts: OwnConceptTexts) => save({ ...record, concept: withConceptTexts(record.concept, texts) }),
+    [save],
+  );
+
+  const saveConcept = useCallback(
+    (record: OwnConcept | null, concept: Concept) => {
+      if (record) return save({ ...record, concept: { ...concept, id: record.id } });
+      const now = new Date().toISOString();
+      return save({ id: concept.id, concept, createdAt: now, updatedAt: now });
+    },
     [save],
   );
 
@@ -254,5 +268,5 @@ export function useOwnConceptActions(): OwnConceptActions {
     [save, getStore, refreshThemes],
   );
 
-  return { copyAsOwn, saveTexts, themeGames, remove, undoRemove };
+  return { copyAsOwn, saveTexts, saveConcept, themeGames, remove, undoRemove };
 }

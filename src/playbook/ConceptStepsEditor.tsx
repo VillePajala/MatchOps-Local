@@ -1,0 +1,195 @@
+'use client';
+
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
+import { Z_LAYER } from '@/styles/modalStyles';
+import DrillDiagramEditor from '@/training/DrillDiagramEditor';
+import type { ConceptDoneProblem, ConceptEditorMode } from '@/training/ConceptModeParts';
+import type { DrillDiagram } from '@/training/types';
+import { conceptSaveCheck, conceptToEditor, editorToConcept, hasKeptMarks, keptTeaching, type ConceptFields, type ConceptSaveProblem, type ConceptSaveWarning } from './conceptEditorModel';
+import { conceptFormatKey } from './library';
+import { NameSheet, QuestionSheet } from './ConceptSheets';
+import { OWN_CONCEPT_BODY_MAX_BYTES, OWN_CONCEPT_TITLE_MAX, OWN_STEP_TITLE_MAX, OWN_TEXT_MAX, ownConceptBodyBytes } from './ownConcepts';
+import { lintConceptMotion } from './lintMotion';
+import { lintConcept } from './validateConcept';
+import type { Concept } from './types';
+
+const fieldsOf = (c: Concept): ConceptFields => ({ title: c.title, phase: c.phase, ...(c.question ? { question: c.question } : {}) });
+
+/** A blocking problem in words, and where the editor shows it. */
+export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string {
+  switch (p.code) {
+    case 'name':
+      return t('playbook.own.nameRequired', 'Give the concept a name.');
+    case 'noPlayers':
+      return t('playbook.steps.problemNoPlayers', 'Add at least one of your own players to the pitch.');
+    case 'stepTitle':
+      return t('playbook.steps.problemStepTitle', 'Step {{n}} has no title.', { n: p.step + 1 });
+    case 'stepTitleLong':
+      return t('playbook.steps.problemStepTitleLong', 'The title of step {{n}} is too long ({{count}}/{{max}}).', { n: p.step + 1, count: p.count, max: OWN_STEP_TITLE_MAX });
+    case 'stepTextLong':
+      return t('playbook.steps.problemStepTextLong', 'The text of step {{n}} is too long.', { n: p.step + 1 });
+    case 'picture':
+      return p.step !== undefined
+        ? t('playbook.steps.problemPictureStep', 'Something in the picture of step {{n}} cannot be saved. Check its players and arrows.', { n: p.step + 1 })
+        : t('playbook.steps.problemPicture', 'Something in the picture cannot be saved. Check the players and arrows.');
+    case 'tooBig':
+      return t('playbook.steps.problemTooBig', 'The concept is too big to save. Remove steps or marks.');
+  }
+}
+
+/** A warning in words. */
+export function saveWarningMessage(w: ConceptSaveWarning, t: TFunction): string {
+  return w.code === 'overlap'
+    ? t('playbook.steps.warnOverlap', 'In step {{n}} two players are on top of each other.', { n: w.step + 1 })
+    : t('playbook.steps.warnRunThrough', 'Between steps {{n}} and {{m}} two players run through each other.', { n: w.step + 1, m: w.step + 2 });
+}
+
+interface Props {
+  /** The concept to edit: an own concept, or a new one's draft (newConceptDraft). */
+  base: Concept;
+  isNew: boolean;
+  /** Saves the concept; false when it failed (the caller tells why; the editor stays open). */
+  onSave: (concept: Concept) => Promise<boolean>;
+  /** Saved, or the changes were thrown away. */
+  onClose: () => void;
+}
+
+/**
+ * The steps editor of an own concept (Issue #1270, PR 3): the Treenit drill editor in concept mode -
+ * each phase a step with its title and text, the players dragged, the ball with its holder, passes,
+ * dribbles, runs and plain areas. Valmis checks the concept (validateConcept and the limits must pass;
+ * players on top of each other or running through each other are only asked about) and saves it;
+ * the way out without saving asks first when something changed.
+ */
+export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Props) {
+  const { t } = useTranslation();
+  const initialDoc = useMemo(() => conceptToEditor(base), [base]);
+  const [fields, setFields] = useState<ConceptFields>(() => fieldsOf(base));
+  const fieldsRef = useRef(fields);
+  useLayoutEffect(() => {
+    fieldsRef.current = fields;
+  });
+  const docRef = useRef<DrillDiagram>(initialDoc);
+  const initialJson = useMemo(() => JSON.stringify(editorToConcept(base, initialDoc, fieldsOf(base))), [base, initialDoc]);
+  const [docDirty, setDocDirty] = useState(false);
+  const [sheet, setSheet] = useState<{ kind: 'name'; nameError: boolean } | { kind: 'question' } | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const isChanged = useCallback((doc: DrillDiagram, f: ConceptFields) => JSON.stringify(editorToConcept(base, doc, f)) !== initialJson, [base, initialJson]);
+  const dirty = isNew || docDirty;
+
+  const onChange = useCallback(
+    (doc: DrillDiagram | null) => {
+      if (!doc) return;
+      docRef.current = doc;
+      setDocDirty(isChanged(doc, fieldsRef.current));
+    },
+    [isChanged],
+  );
+  useEffect(() => {
+    setDocDirty(isChanged(docRef.current, fields));
+  }, [fields, isChanged]);
+
+  const exit = useCallback(() => {
+    if (dirty) setConfirmDiscard(true);
+    else onClose();
+  }, [dirty, onClose]);
+  // A back with unsaved changes asks first (its own entry over the editor's; the open sheets above it).
+  useHardwareBackSubLevel(dirty && !confirmDiscard && !sheet, () => setConfirmDiscard(true));
+
+  const onDone = useCallback(
+    async (doc: DrillDiagram, { force }: { force: boolean }): Promise<ConceptDoneProblem | null> => {
+      const concept = editorToConcept(base, doc, fieldsRef.current);
+      const { problems, warnings } = conceptSaveCheck(
+        concept,
+        { titleMax: OWN_CONCEPT_TITLE_MAX, stepTitleMax: OWN_STEP_TITLE_MAX, textMax: OWN_TEXT_MAX, bodyMaxBytes: OWN_CONCEPT_BODY_MAX_BYTES, bodyBytes: ownConceptBodyBytes },
+        { lint: lintConcept, motion: lintConceptMotion },
+      );
+      const first = problems[0];
+      if (first) {
+        const message = saveProblemMessage(first, t);
+        if (first.code === 'name') {
+          setSheet({ kind: 'name', nameError: true });
+          return { message, handled: true };
+        }
+        if (first.code === 'stepTitle' || first.code === 'stepTitleLong') return { message, frame: first.step, field: 'title' };
+        if (first.code === 'stepTextLong') return { message, frame: first.step, field: 'text' };
+        return { message, ...(first.code === 'picture' && first.step !== undefined ? { frame: first.step } : {}) };
+      }
+      if (!force && warnings[0]) return { message: saveWarningMessage(warnings[0], t), frame: warnings[0].step, warning: true };
+      const ok = await onSave(concept);
+      if (!ok) return { message: t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), handled: true };
+      onClose();
+      return null;
+    },
+    [base, onSave, onClose, t],
+  );
+
+  const format = conceptFormatKey(base);
+  const mode = useMemo<ConceptEditorMode>(
+    () => ({
+      onDone,
+      onExit: exit,
+      menuItems: [
+        { id: 'name', label: t('playbook.steps.nameAndPhase', 'Name and phase of play'), sub: `${fields.title || '—'} · ${fields.phase || '—'}`, onSelect: () => setSheet({ kind: 'name', nameError: false }) },
+        { id: 'question', label: t('playbook.steps.question', 'Think about it'), sub: fields.question || t('playbook.steps.noQuestion', 'No question'), onSelect: () => setSheet({ kind: 'question' }) },
+      ],
+      teaching: keptTeaching,
+      hasKeptMarks,
+      covered: !!sheet || confirmDiscard,
+      stepTitleMax: OWN_STEP_TITLE_MAX,
+      textMax: OWN_TEXT_MAX,
+    }),
+    [onDone, exit, fields, sheet, confirmDiscard, t],
+  );
+
+  return (
+    <>
+      <DrillDiagramEditor value={initialDoc} gameType={base.sport === 'futsal' ? 'futsal' : 'soccer'} onChange={onChange} concept={mode} />
+      {sheet?.kind === 'name' && (
+        <NameSheet
+          fields={fields}
+          format={format}
+          nameError={sheet.nameError}
+          onOk={(title, phase) => {
+            setFields((f) => ({ ...f, title, phase }));
+            setSheet(null);
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.kind === 'question' && (
+        <QuestionSheet
+          value={fields.question ?? ''}
+          onOk={(q) => {
+            setFields((f) => {
+              const { question: _q, ...rest } = f;
+              return q ? { ...rest, question: q } : rest;
+            });
+            setSheet(null);
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      <ConfirmationModal
+        isOpen={confirmDiscard}
+        hardwareBack
+        zClass={Z_LAYER.confirm}
+        title={isNew ? t('playbook.steps.discardNewTitle', 'Discard the new concept?') : t('training.drills.discardTitle', 'Discard changes?')}
+        message={isNew ? t('playbook.steps.discardNewBody', 'The concept has not been saved.') : t('playbook.own.discardBody', 'Your changes to this concept are not saved.')}
+        confirmLabel={t('training.drills.discard', 'Discard')}
+        cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
+        variant="danger"
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+        onCancel={() => setConfirmDiscard(false)}
+      />
+    </>
+  );
+}

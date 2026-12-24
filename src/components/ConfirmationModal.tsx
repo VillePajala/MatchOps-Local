@@ -32,6 +32,8 @@ export interface ConfirmationModalProps {
    * confirm themselves - two registrations would make one back press vanish.
    */
   hardwareBack?: boolean;
+  /** Its layer (Z_LAYER); default modalNested. A confirm over a full-screen editor passes Z_LAYER.confirm. */
+  zClass?: string;
 }
 
 /**
@@ -61,6 +63,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   confirmDisabled = false,
   variant = 'primary',
   hardwareBack = false,
+  zClass = Z_LAYER.modalNested,
 }) => {
   const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement>(null);
@@ -123,7 +126,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   return (
     <div
       ref={modalRef}
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modalNested}`}
+      className={`${MODAL_BACKDROP_BLOCKING} ${zClass}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineDocumentDuplicate, HiOutlinePencilSquare, HiOutlineTrash, HiOutlineClipboardDocumentList, HiOutlineBookOpen } from 'react-icons/hi2';
+import { HiOutlineDocumentDuplicate, HiOutlinePencilSquare, HiOutlineTrash, HiOutlineClipboardDocumentList, HiOutlineBookOpen, HiOutlinePlayCircle, HiOutlineDocumentText } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -10,6 +10,7 @@ import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import BodyLayer from '@/training/BodyLayer';
 import { CopiedDrillEditor } from './CopyConceptToDrill';
 import OwnConceptEditor from './OwnConceptEditor';
+import ConceptStepsEditor from './ConceptStepsEditor';
 import { useCopyConceptToDrill } from './useCopyConceptToDrill';
 import { useOwnConceptActions, useOwnConceptsData } from './useOwnConcepts';
 import { OWN_PLAYBOOK_ID, type OwnConcept, type OwnConceptTexts } from './ownConcepts';
@@ -52,7 +53,8 @@ function shortDate(iso: string, lang: string | undefined): string {
  * - Omaksi konseptiksi: a new own concept (useOwnConcepts, local-first), any collection's concept,
  *   club ones too (the copy is the coach's own and keeps nothing of the collection but the source note).
  * - Omaksi harjoitteeksi: PR 1's copy as a Treenit drill (useCopyConceptToDrill, the drill editor opens).
- * - Muokkaa: the texts (OwnConceptEditor); the picture and the format stay.
+ * - Muokkaa: a choice - "Kuva ja vaiheet" (the steps editor, PR 3: the drill editor in concept mode)
+ *   or "Tekstit" (OwnConceptEditor: the name, the steps' titles and texts, the question). The format stays.
  * - Poista: a confirm naming the upcoming matches that have it as a theme (it leaves their themes;
  *   played matches show it as deleted), then a toast with Kumoa.
  */
@@ -65,7 +67,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
   const record = own ? (records.find((r) => r.id === concept.id) ?? null) : null;
   const actions = useOwnConceptActions();
 
-  const [sheet, setSheet] = useState<'copy' | 'edit' | 'delete' | null>(null);
+  const [sheet, setSheet] = useState<'copy' | 'editChoice' | 'edit' | 'steps' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteGames, setDeleteGames] = useState<{ upcoming: Array<{ id: string; date: string; opponent: string }>; played: number } | null>(null);
   const running = useRef(false);
@@ -123,6 +125,20 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
     async (texts: OwnConceptTexts): Promise<boolean> => {
       if (!record) return false;
       const saved = await actions.saveTexts(record, texts);
+      if (!saved) {
+        showToast(t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), 'error');
+        return false;
+      }
+      showToast(t('playbook.own.saved', 'Concept saved'), 'success');
+      return true;
+    },
+    [record, actions, showToast, t],
+  );
+
+  const saveSteps = useCallback(
+    async (edited: Concept): Promise<boolean> => {
+      if (!record) return false;
+      const saved = await actions.saveConcept(record, edited);
       if (!saved) {
         showToast(t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), 'error');
         return false;
@@ -201,7 +217,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
     <>
       {own && !record ? null : own && record ? (
         <div className="mt-2 flex flex-wrap gap-2" data-testid="playbook-own-actions">
-          <button type="button" onClick={() => setSheet('edit')} disabled={busy} className={rowButton} data-testid="playbook-own-edit">
+          <button type="button" onClick={() => setSheet('editChoice')} disabled={busy} className={rowButton} data-testid="playbook-own-edit">
             <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
             {t('common.edit', 'Edit')}
           </button>
@@ -234,6 +250,16 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
       {sheet === 'copy' && (
         <BodyLayer>
           <CopyChoiceSheet busy={busy || drill.busy} onConcept={() => void copyAsConcept()} onDrill={copyAsDrill} onClose={closeSheet} />
+        </BodyLayer>
+      )}
+      {sheet === 'editChoice' && record && (
+        <BodyLayer>
+          <EditChoiceSheet onSteps={() => setSheet('steps')} onTexts={() => setSheet('edit')} onClose={closeSheet} />
+        </BodyLayer>
+      )}
+      {sheet === 'steps' && record && (
+        <BodyLayer>
+          <ConceptStepsEditor base={record.concept} isNew={false} onSave={saveSteps} onClose={closeSheet} />
         </BodyLayer>
       )}
       {sheet === 'edit' && record && (
@@ -286,7 +312,7 @@ function CopyChoiceSheet({ busy, onConcept, onDrill, onClose }: { busy: boolean;
           <HiOutlineBookOpen className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold">{t('playbook.own.asConcept', 'As your own concept')}</span>
-            <span className="block text-[13px] text-ink-3">{t('playbook.own.asConceptHint', "To the Playbook's Own. You can edit the texts.")}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.own.asConceptHint', "To the Playbook's Own. You can edit the picture and the texts.")}</span>
           </span>
         </button>
         <button type="button" onClick={onDrill} disabled={busy} className={option} data-testid="playbook-copy-to-drill">
@@ -301,6 +327,52 @@ function CopyChoiceSheet({ busy, onConcept, onDrill, onClose }: { busy: boolean;
           onClick={onClose}
           className={`mt-1 h-12 w-full rounded-full text-[16px] font-semibold text-ink-2 hover:text-ink ${FOCUS_RING}`}
           data-testid="playbook-copy-cancel"
+        >
+          {t('common.cancel', 'Cancel')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** "Muokkaa": the picture and the steps (the steps editor) or the texts. */
+function EditChoiceSheet({ onSteps, onTexts, onClose }: { onSteps: () => void; onTexts: () => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  useEscapeToClose(true, onClose);
+  useHardwareBackSubLevel(true, onClose);
+  const option = `s1-ghost flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-ink ${FOCUS_RING}`;
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[rgb(2_6_23/0.6)] sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="playbook-edit-title"
+        data-testid="playbook-edit-sheet"
+        className="s1-sheet flex w-full max-w-md flex-col gap-2.5 rounded-t-[28px] px-5 pt-5 pb-[max(20px,env(safe-area-inset-bottom))] font-ui text-ink sm:rounded-[24px]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="playbook-edit-title" className="mb-1 font-display text-[24px] font-extrabold leading-tight">
+          {t('playbook.own.editTitle', 'Edit the concept')}
+        </h3>
+        <button type="button" onClick={onSteps} className={option} data-testid="playbook-edit-steps">
+          <HiOutlinePlayCircle className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold">{t('playbook.steps.editSteps', 'Picture and steps')}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.steps.editStepsHint', 'Move the players, draw the movements, add steps.')}</span>
+          </span>
+        </button>
+        <button type="button" onClick={onTexts} className={option} data-testid="playbook-edit-texts">
+          <HiOutlineDocumentText className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold">{t('playbook.steps.editTexts', 'Texts only')}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.steps.editTextsHint', 'The name and every step\'s title and text on one page.')}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`mt-1 h-12 w-full rounded-full text-[16px] font-semibold text-ink-2 hover:text-ink ${FOCUS_RING}`}
+          data-testid="playbook-edit-cancel"
         >
           {t('common.cancel', 'Cancel')}
         </button>

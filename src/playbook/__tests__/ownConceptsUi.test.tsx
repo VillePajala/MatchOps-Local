@@ -184,6 +184,10 @@ describe('own concepts in the library', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('playbook-own-edit'));
     });
+    // Muokkaa: the picture and steps, or the texts only.
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('playbook-edit-sheet')).getByTestId('playbook-edit-texts'));
+    });
     const editor = await screen.findByTestId('own-concept-editor');
     expect(within(editor).getByTestId('own-concept-format')).toHaveTextContent(KOLMIO.format);
     expect(within(editor).getAllByTestId('own-concept-step')).toHaveLength(KOLMIO.steps.length);
@@ -284,6 +288,10 @@ describe('own concepts in the library', () => {
     await copyAsConcept();
     await act(async () => {
       fireEvent.click(screen.getByTestId('playbook-own-edit'));
+    });
+    // Muokkaa: the picture and steps, or the texts only.
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('playbook-edit-sheet')).getByTestId('playbook-edit-texts'));
     });
     const editor = await screen.findByTestId('own-concept-editor');
     fireEvent.change(within(editor).getByTestId('own-concept-title'), { target: { value: '   ' } });

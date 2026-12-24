@@ -126,6 +126,15 @@ import {
   type ZoomView,
 } from './DiagramFullscreen';
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
+import {
+  ConceptMenuSheet,
+  ConceptWarningSheet,
+  STEP_STRIP_PX,
+  StepSheet,
+  StepStrip,
+  type ConceptDoneProblem,
+  type ConceptEditorMode,
+} from './ConceptModeParts';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import VideoPlayerSheet from '@/components/VideoPlayerSheet';
 import { featureVideo } from '@/config/featureVideos';
@@ -1268,7 +1277,18 @@ interface DrillDiagramEditorProps {
   onFullscreenChange?: (open: boolean) => void;
   /** Faint strokes over the board, never edited or saved (the AI draft's sketch, #35). */
   overlay?: readonly DrillDiagramDrawing[];
+  /**
+   * Concept mode (the Pelikirja's own concepts, Issue #1270 PR 3): the editor opens straight on the
+   * full screen as a concept's STEPS editor - each phase a step with its title and text (the strip
+   * under the top bar, the step sheet), only the tools a concept stores, Valmis saves through
+   * `onDone`, back asks through `onExit`. Absent for a drill: the editor is exactly the drill editor.
+   */
+  concept?: ConceptEditorMode;
 }
+
+/** The tools a concept stores (concept mode): the players, the goalkeepers, the ball; the movements and the plain areas. */
+const CONCEPT_MAGNETS: readonly DiagramTool[] = ['playerA', 'playerB', 'gkA', 'gkB', 'ball'];
+const CONCEPT_TILES: readonly DiagramTool[] = ['pass', 'drib', 'run', 'zone_rect', 'zone_circle'];
 
 type Target =
   | { kind: 'handle'; handle: HandleKind; index?: number; offset?: number }
@@ -1571,9 +1591,14 @@ function CourtSizeControl({ size, onSize }: { size: GridSize; onSize: (size: Gri
   );
 }
 
-export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
+export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay, concept }: DrillDiagramEditorProps) {
   const { t, i18n } = useTranslation();
-  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v, gameType), snapMode: readSnapMode() }));
+  const conceptMode = !!concept;
+  const conceptRef = useRef(concept);
+  useLayoutEffect(() => {
+    conceptRef.current = concept;
+  });
+  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v, gameType, { concept: conceptMode }), snapMode: readSnapMode() }));
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snapMode } = state;
   // The drawing's own sport (owner r18): its court, its areas, its Ruutu sizes and its magnets.
   const court = courtOf(doc);
@@ -1636,8 +1661,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     if (dragging) return;
     // The whole drill goes up (every frame), not only the frame shown.
-    onChangeRef.current(isDiagramEmpty(doc) ? null : doc);
-  }, [doc, dragging]);
+    // Concept mode reports the drawing always (its steps' words are in it even with an empty board).
+    onChangeRef.current(conceptMode || !isDiagramEmpty(doc) ? doc : null);
+  }, [doc, dragging, conceptMode]);
 
   // Phases (#33): "Play" in the frame strip previews the drill on the board; any touch stops it.
   const playback = usePhasePlayback(doc);
@@ -1681,7 +1707,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const firstFrame = useMemo(() => diagramAtFrame(doc, 0), [doc]);
 
   // Full screen (#21): the board fills its slot of the overlay; turning the phone only changes the layout.
-  const [fullscreen, setFullscreenState] = useState(false);
+  // Concept mode IS the full screen (there is no form behind it).
+  const [fullscreen, setFullscreenState] = useState(conceptMode);
   const onFullscreenRef = useRef(onFullscreenChange);
   useLayoutEffect(() => {
     onFullscreenRef.current = onFullscreenChange;
@@ -1692,6 +1719,47 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     onFullscreenRef.current?.(open);
   }, []);
   const closeFullscreen = useCallback(() => setFullscreen(false), [setFullscreen]);
+  /** Back, Escape: concept mode asks its caller (which asks about unsaved changes); a drill's full screen closes. */
+  const leaveFullscreen = useCallback(() => {
+    if (conceptRef.current) conceptRef.current.onExit();
+    else setFullscreen(false);
+  }, [setFullscreen]);
+  /** Concept mode: a concept's areas do not turn (a concept stores an upright box), so no turn handle on an area. */
+  const conceptHandles = (list: DiagramHandle[]): DiagramHandle[] =>
+    conceptMode && only?.list === 'zones' ? list.filter((x) => x.kind !== 'rotate') : list;
+  // ---- concept mode: the step sheet, the "…" sheet, the check at Valmis ----
+  const [conceptSheet, setConceptSheet] = useState<
+    | { kind: 'step'; error?: { field: 'title' | 'text'; message: string } }
+    | { kind: 'menu' }
+    | { kind: 'warning'; problem: ConceptDoneProblem }
+    | null
+  >(null);
+  const [saving, setSaving] = useState(false);
+  const docRef = useRef(doc);
+  useLayoutEffect(() => {
+    docRef.current = doc;
+  });
+  const showProblem = (problem: ConceptDoneProblem) => {
+    if (problem.frame !== undefined) dispatch({ type: 'frame', index: problem.frame });
+    if (problem.handled) {
+      setConceptSheet(null);
+      return;
+    }
+    if (problem.field && problem.frame !== undefined) setConceptSheet({ kind: 'step', error: { field: problem.field, message: problem.message } });
+    else setConceptSheet({ kind: 'warning', problem });
+  };
+  const conceptDone = async (force = false) => {
+    const mode = conceptRef.current;
+    if (!mode || saving) return;
+    setSaving(true);
+    try {
+      const problem = await mode.onDone(docRef.current, { force });
+      if (problem) showProblem(problem);
+      else setConceptSheet(null);
+    } finally {
+      setSaving(false);
+    }
+  };
   // The phone's status bar takes the grass's colour while the editor is open (restored on close).
   useThemeColor(EDITOR_THEME_COLOR, fullscreen);
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
@@ -1910,7 +1978,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     // box's size on the board, not on the zoom), brought to this press's scale.
     const isSide = (x: DiagramHandle) => x.kind === 'resize' && x.index !== undefined;
     const sides = width > 0 && height > 0 ? drawnHandlesRef.current.filter(isSide).map((x): DiagramHandle => ({ ...x, at: [(x.at[0] * w) / width, (x.at[1] * h) / height] })) : [];
-    const others = handlesFor(diagram, only, w, h, boardDiscRadius(w, false, diagram.area), activeVia, turnDeg, visibleRef.current).filter((x) => !isSide(x));
+    const others = conceptHandles(handlesFor(diagram, only, w, h, boardDiscRadius(w, false, diagram.area), activeVia, turnDeg, visibleRef.current)).filter((x) => !isSide(x));
     const handle = hitHandle([...others, ...sides], px, HIT_RADIUS);
     // Round 5: a press on an item is the item's whatever tool is on (a tap selects it, a drag moves
     // it); only a press on the grass places or draws with the tool.
@@ -1920,7 +1988,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const lockedHit = anyHit && isLocked(diagram, anyHit) ? anyHit : null;
     const hit = lockedHit ? hitAt(at, w, h, true) : anyHit;
     // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
-    const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram) : null;
+    // (A concept's arrow has no route: concept mode only moves the arrow.)
+    const route = hit && only && !multi && !conceptMode && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
     else if (route) target = { kind: 'route', at, index: route.index };
     else if (hit) target = { kind: 'item', hit, arrow: arrowFromItem(hit) };
@@ -2368,7 +2437,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const handles = useMemo(() => {
     if (dragging && !resizing) return [];
     const [x0, y0, x1, y1] = visibleKey ? visibleKey.split(',').map(Number) : [];
-    return handlesFor(diagram, only, width, height, disc, activeVia, turnDeg, visibleKey ? { x0, y0, x1, y1 } : undefined);
+    return conceptHandles(handlesFor(diagram, only, width, height, disc, activeVia, turnDeg, visibleKey ? { x0, y0, x1, y1 } : undefined));
+    // conceptHandles depends on conceptMode only (fixed for the editor's life).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram, only, width, height, disc, dragging, resizing, activeVia, turnDeg, visibleKey]);
   useLayoutEffect(() => {
     drawnHandlesRef.current = handles;
@@ -2469,6 +2540,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const drawVideo = featureVideo('drawDrill', i18n?.language);
   const closeMenu = () => setMenu(null);
   const openMenu = (which: 'actions' | 'size' | 'item', from: 'bar' | 'sheet' | 'size' | 'item') => {
+    if (conceptMode && which === 'actions') {
+      // Concept mode: "…" is a sheet of its own (the concept's name and phase, the question, Toista alusta, Hylkää muutokset).
+      setMenu(null);
+      setConceptSheet({ kind: 'menu' });
+      return;
+    }
     const same = menu === which && menuFrom === from;
     setMenuFrom(from);
     setMenu(same ? null : which);
@@ -2478,6 +2555,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     setSheet('formations');
   };
 
+  const teachingOf = concept?.teaching;
+  const conceptTeaching = useMemo(() => {
+    if (!teachingOf) return undefined;
+    const shown = teachingOf(doc, previewing ? playback.frame : frame);
+    return shown && previewing ? { ...shown, marksOpacity: playback.arrowOpacity } : shown;
+  }, [teachingOf, doc, frame, previewing, playback.frame, playback.arrowOpacity]);
   // The board: its box stays put; the zoom layer over it moves and scales (pinch), the finger maps back through it.
   const pitch = (
     <div ref={boxRef} className="relative flex-shrink-0" style={{ width: fit.boxW, height: fit.boxH }} data-testid="drill-diagram-box" data-turned={turned ? 'true' : undefined}>
@@ -2523,6 +2606,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             grass={zoomed ? 'lines' : 'none'}
             // A goal on a line reaches out of the pitch into the grass round it (never cut).
             spill
+            // Concept mode: the marks the editor cannot edit yet, read-only at this frame's places.
+            teaching={conceptTeaching}
           />
         </div>
       </div>
@@ -3029,10 +3114,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     <div
       ref={barRef}
       // The match header's solid surface, under the system bar too (the safe area); the controls in one row.
-      className="absolute inset-x-0 top-0 z-[8] flex items-center gap-1 bg-surface shadow-[inset_0_-1px_0_rgb(255_255_255/0.07)]"
+      // Concept mode: the step strip under the controls (the bar grows by it; the pitch is fitted below).
+      className={`absolute inset-x-0 top-0 z-[8] flex ${conceptMode ? 'items-start' : 'items-center'} gap-1 bg-surface shadow-[inset_0_-1px_0_rgb(255_255_255/0.07)]`}
       style={{
-        height: `calc(env(safe-area-inset-top) + ${EDITOR_BAR_PX}px)`,
-        paddingTop: 'env(safe-area-inset-top)',
+        height: `calc(env(safe-area-inset-top) + ${EDITOR_BAR_PX + (conceptMode ? STEP_STRIP_PX : 0)}px)`,
+        paddingTop: conceptMode ? `calc(env(safe-area-inset-top) + ${(EDITOR_BAR_PX - 44) / 2}px)` : 'env(safe-area-inset-top)',
         paddingLeft: 8,
         paddingRight: 8,
       }}
@@ -3070,7 +3156,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <button
         type="button"
         ref={doneRef}
-        onClick={closeFullscreen}
+        onClick={conceptMode ? () => void conceptDone() : closeFullscreen}
+        disabled={conceptMode && saving}
+        aria-busy={conceptMode && saving ? true : undefined}
         aria-label={barMode === 'tight' ? doneLabel : undefined}
         title={barMode === 'tight' ? doneLabel : undefined}
         className={barMode === 'tight' ? `s1-primary flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}` : `${DONE_CLASS} ${BTN_FOCUS}`}
@@ -3094,6 +3182,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             // Undoable, like every change.
             dispatch({ type: 'removeFrame' });
             setPhaseMenu(false);
+          }}
+        />
+      )}
+      {conceptMode && (
+        <StepStrip
+          n={(previewing ? playback.frame : frame) + 1}
+          note={doc.stepNotes?.[previewing ? playback.frame : frame]}
+          onOpen={() => {
+            stopPreview();
+            setPhaseMenu(false);
+            setConceptSheet({ kind: 'step' });
           }}
         />
       )}
@@ -3187,7 +3286,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           >
             <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" aria-hidden="true" />
           </MagnetButton>
-          {magnetToolsFor(court).map((k) => (
+          {(conceptMode ? CONCEPT_MAGNETS.filter((k) => k !== 'ball' || !doc.objects.some((o) => o.type === 'ball')) : magnetToolsFor(court)).map((k) => (
             <MagnetButton key={k} tool={k} label={toolLabel(t, k, court)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
         </PeekRow>
@@ -3196,7 +3295,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     tiles: (
       <div key="tiles" className="flex items-center" style={{ height: SHEET_ROW_PX.tiles }} data-testid="diagram-sheet-row-tiles">
         <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-4" testId="diagram-tile-row">
-          {TILE_TOOLS.map((k) => (
+          {(conceptMode ? CONCEPT_TILES : TILE_TOOLS).map((k) => (
             <TileButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
               <TileIcon tool={k} />
             </TileButton>
@@ -3206,27 +3305,32 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     ),
     chips: (
       <div key="chips" className="relative flex items-center gap-2 px-4" style={{ height: SHEET_ROW_PX.chips }} data-testid="diagram-sheet-row-chips">
-        <button
-          type="button"
-          ref={sizeTriggerRef}
-          aria-haspopup="menu"
-          aria-expanded={menu === 'size' && menuFrom === 'size'}
-          onClick={() => openMenu('size', 'size')}
-          className={`${sheetChipClass(menu === 'size' && menuFrom === 'size')} min-w-0 flex-shrink`}
-          data-testid="diagram-size-open"
-        >
-          {/* A small pitch: the marks' size and the pitch's lines (r10). */}
-          <svg width={20} height={20} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="flex-shrink-0" aria-hidden="true">
-            <rect x={2} y={3.5} width={16} height={13} rx={1.5} />
-            <path d="M10 3.5v13" />
-            <circle cx={10} cy={10} r={2.6} />
-          </svg>
-          <span className="truncate">{t('training.diagram.lookChip', 'Size and lines')}</span>
-        </button>
-        <button type="button" aria-haspopup="dialog" onClick={openFormations} className={`${sheetChipClass(false)} min-w-0 flex-shrink`} data-testid="diagram-sheet-layouts">
-          <HiOutlineRectangleGroup className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('training.diagram.layoutsShort', 'Layouts')}</span>
-        </button>
+        {/* Concept mode: a concept has no size of marks, lines or layouts. */}
+        {!conceptMode && (
+          <>
+          <button
+            type="button"
+            ref={sizeTriggerRef}
+            aria-haspopup="menu"
+            aria-expanded={menu === 'size' && menuFrom === 'size'}
+            onClick={() => openMenu('size', 'size')}
+            className={`${sheetChipClass(menu === 'size' && menuFrom === 'size')} min-w-0 flex-shrink`}
+            data-testid="diagram-size-open"
+          >
+            {/* A small pitch: the marks' size and the pitch's lines (r10). */}
+            <svg width={20} height={20} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="flex-shrink-0" aria-hidden="true">
+              <rect x={2} y={3.5} width={16} height={13} rx={1.5} />
+              <path d="M10 3.5v13" />
+              <circle cx={10} cy={10} r={2.6} />
+            </svg>
+            <span className="truncate">{t('training.diagram.lookChip', 'Size and lines')}</span>
+          </button>
+          <button type="button" aria-haspopup="dialog" onClick={openFormations} className={`${sheetChipClass(false)} min-w-0 flex-shrink`} data-testid="diagram-sheet-layouts">
+            <HiOutlineRectangleGroup className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+            <span className="truncate">{t('training.diagram.layoutsShort', 'Layouts')}</span>
+          </button>
+          </>
+        )}
         <button
           type="button"
           ref={sheetActionsRef}
@@ -3461,11 +3565,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       {drawVideoOpen && <VideoPlayerSheet id="drawDrill" onClose={() => setDrawVideoOpen(false)} />}
       {/* Keeps the form's width measured for the way back. */}
       <div ref={wrapRef} className="w-full" />
-      <p className="bg-surface px-4 py-6 text-center text-[14px] text-ink-3">{t('training.diagram.fullscreenOpen', 'The picture is open on the full screen.')}</p>
+      {!conceptMode && <p className="bg-surface px-4 py-6 text-center text-[14px] text-ink-3">{t('training.diagram.fullscreenOpen', 'The picture is open on the full screen.')}</p>}
       <FullscreenShell
         label={t('training.diagram.fullscreenTitle', 'Drill picture, full screen')}
-        onClose={closeFullscreen}
-        escape={sheet === null && menu === null && !phaseMenu && !guideOpen && selected.length === 0 && !multi && !startCard}
+        onClose={leaveFullscreen}
+        escape={sheet === null && menu === null && !phaseMenu && !guideOpen && selected.length === 0 && !multi && !startCard && conceptSheet === null && !concept?.covered}
         testId="diagram-fullscreen"
         bare
       >
@@ -3523,6 +3627,47 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       </FullscreenShell>
       {menus}
       {sheets}
+      {concept && conceptSheet?.kind === 'step' && (
+        <StepSheet
+          key={`step-${frame}`}
+          index={frame}
+          count={frames}
+          note={doc.stepNotes?.[frame] ?? { title: '', text: '' }}
+          error={conceptSheet.error}
+          kept={concept.hasKeptMarks?.(doc.stepNotes?.[frame]) ?? false}
+          titleMax={concept.stepTitleMax}
+          textMax={concept.textMax}
+          onOk={(note) => {
+            dispatch({ type: 'stepNote', index: frame, note });
+            setConceptSheet(null);
+          }}
+          onPlacesFromFirst={() => dispatch({ type: 'placesFrom', from: 0 })}
+          onClose={() => setConceptSheet(null)}
+        />
+      )}
+      {concept && conceptSheet?.kind === 'menu' && (
+        <ConceptMenuSheet
+          items={concept.menuItems}
+          canReplay={frames > 1 && !playback.reduced}
+          onReplay={() => {
+            setConceptSheet(null);
+            startPreview();
+          }}
+          onDiscard={() => {
+            setConceptSheet(null);
+            concept.onExit();
+          }}
+          onClose={() => setConceptSheet(null)}
+        />
+      )}
+      {concept && conceptSheet?.kind === 'warning' && (
+        <ConceptWarningSheet
+          message={conceptSheet.problem.message}
+          busy={saving}
+          onFix={() => setConceptSheet(null)}
+          onForce={conceptSheet.problem.warning ? () => void conceptDone(true) : undefined}
+        />
+      )}
       {/* On the body, over the full screen's own layer (the editor may sit in a modal's stacking context). */}
       {guideOpen && typeof document !== 'undefined' && createPortal(<EditorGuide onClose={() => setGuideOpen(false)} />, document.body)}
     </div>
@@ -4636,6 +4781,8 @@ function SelectionPanel({
   onNotice: (text: string | null) => void;
 }) {
   const { diagram, selected, multi } = state;
+  /** Concept mode: only what a concept stores (no numbers, sizes, locks, colours or a neutral side). */
+  const conceptMode = !!state.concept;
   // Turn / mirror as one piece (owner r6d): offered for a group, an arrow, an area or a pen stroke - a
   // single player or cone would not change. One player turns too when it takes its arrows / ball
   // along (selectionCompanions).
@@ -4677,7 +4824,7 @@ function SelectionPanel({
   const drawing = only?.list === 'drawings' ? (diagram.drawings ?? [])[only.index] : null;
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
   // Players, things and (owner r11) texts have their own size (the first one's is shown; − / + step each from its own).
-  const sizable = free.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
+  const sizable = conceptMode ? [] : free.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
   const sizes = sizable.map((r) =>
     ownScale(r.list === 'players' ? diagram.players[r.index] : r.list === 'objects' ? diagram.objects[r.index] : diagram.texts[r.index]),
   );
@@ -4718,17 +4865,19 @@ function SelectionPanel({
       textHidden
       right={
         <>
-          <button
-            type="button"
-            aria-pressed={allLocked}
-            aria-label={lockLabel}
-            title={lockLabel}
-            onClick={() => dispatch({ type: 'lock', on: !allLocked })}
-            className={`${SEL_ROUND} ${allLocked ? 'bg-action text-on-action' : 'text-ink-3 hover:text-ink'}`}
-            data-testid="diagram-lock"
-          >
-            {allLocked ? <HiOutlineLockClosed className="h-5 w-5" aria-hidden="true" /> : <HiOutlineLockOpen className="h-5 w-5" aria-hidden="true" />}
-          </button>
+          {!conceptMode && (
+            <button
+              type="button"
+              aria-pressed={allLocked}
+              aria-label={lockLabel}
+              title={lockLabel}
+              onClick={() => dispatch({ type: 'lock', on: !allLocked })}
+              className={`${SEL_ROUND} ${allLocked ? 'bg-action text-on-action' : 'text-ink-3 hover:text-ink'}`}
+              data-testid="diagram-lock"
+            >
+              {allLocked ? <HiOutlineLockClosed className="h-5 w-5" aria-hidden="true" /> : <HiOutlineLockOpen className="h-5 w-5" aria-hidden="true" />}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -4753,7 +4902,7 @@ function SelectionPanel({
         // With large text the No. field wraps under the swatches instead of running off the screen.
         <div key="player" className={`${SEL_ROW} flex-wrap gap-y-2`}>
           <div role="group" aria-label={label('team', 'Team')} className="flex items-center gap-1" data-testid="diagram-player-team">
-            {(['A', 'B', 'N'] as const).map((side) => (
+            {(conceptMode ? (['A', 'B'] as const) : (['A', 'B', 'N'] as const)).map((side) => (
               <button
                 key={side}
                 type="button"
@@ -4783,18 +4932,20 @@ function SelectionPanel({
               </svg>
             </button>
           </div>
-          <label className="ml-auto flex h-11 w-[72px] flex-shrink-0 items-center gap-1.5 rounded-[12px] bg-black/30 px-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] focus-within:ring-2 focus-within:ring-action">
-            <span className="text-[11px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
-            <input
-              type="text"
-              value={player.label ?? ''}
-              maxLength={TRAINING_LIMITS.DIAGRAM_LABEL_MAX}
-              onChange={(e) => dispatch({ type: 'setPlayer', patch: { label: e.target.value } })}
-              aria-label={label('playerLabel', 'Number or letter')}
-              className="h-10 w-full min-w-0 bg-transparent text-[17px] font-bold tabular-nums text-ink focus:outline-none"
-              data-testid="diagram-player-label-input"
-            />
-          </label>
+          {!conceptMode && (
+            <label className="ml-auto flex h-11 w-[72px] flex-shrink-0 items-center gap-1.5 rounded-[12px] bg-black/30 px-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] focus-within:ring-2 focus-within:ring-action">
+              <span className="text-[11px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
+              <input
+                type="text"
+                value={player.label ?? ''}
+                maxLength={TRAINING_LIMITS.DIAGRAM_LABEL_MAX}
+                onChange={(e) => dispatch({ type: 'setPlayer', patch: { label: e.target.value } })}
+                aria-label={label('playerLabel', 'Number or letter')}
+                className="h-10 w-full min-w-0 bg-transparent text-[17px] font-bold tabular-nums text-ink focus:outline-none"
+                data-testid="diagram-player-label-input"
+              />
+            </label>
+          )}
         </div>,
       );
     } else if (object?.type === 'coach') {
@@ -4903,6 +5054,8 @@ function SelectionPanel({
           )}
         </div>,
       );
+    } else if (zone && conceptMode) {
+      // A concept's area is a plain box or ellipse (no shading or colour).
     } else if (zone) {
       if (zone.kind !== 'line') {
         rows.push(
@@ -4959,7 +5112,7 @@ function SelectionPanel({
           <button type="button" onClick={() => dispatch({ type: 'align', how: 'spread' })} className={`${chipClass(false)} flex-shrink-0`} data-testid="diagram-align-spread">
             {label('alignSpread', 'Even gaps')}
           </button>
-          {players.length > 1 && (
+          {players.length > 1 && !conceptMode && (
             <button type="button" onClick={() => dispatch({ type: 'numberPlayers' })} className={`${chipClass(false)} flex-shrink-0`} data-testid="diagram-number-players">
               {label('numberPlayers', 'Number 1, 2, 3')}
             </button>
@@ -5060,16 +5213,19 @@ function SelectionPanel({
     <div key="actions" className={`${SEL_ROW} flex-wrap justify-between gap-y-2`} data-testid="diagram-selection-actions">
       <div className="flex min-w-0 items-center gap-2">{turns || (!allLocked && sizeStepper)}</div>
       <div className="ml-auto flex flex-shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => dispatch({ type: 'duplicate' })}
-          aria-label={label('duplicate', 'Duplicate')}
-          title={label('duplicate', 'Duplicate')}
-          className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
-          data-testid="diagram-duplicate"
-        >
-          <HiOutlineDocumentDuplicate className="h-5 w-5" aria-hidden="true" />
-        </button>
+        {/* A concept has one ball: no copy of it. */}
+        {!(conceptMode && selected.some((r) => r.list === 'objects' && diagram.objects[r.index]?.type === 'ball')) && (
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'duplicate' })}
+            aria-label={label('duplicate', 'Duplicate')}
+            title={label('duplicate', 'Duplicate')}
+            className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
+            data-testid="diagram-duplicate"
+          >
+            <HiOutlineDocumentDuplicate className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           ref={moreRef}

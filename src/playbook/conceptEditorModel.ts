@@ -35,6 +35,7 @@ import {
   type DrillFramePosition,
 } from '@/training/types';
 import { resolveStep } from './resolveStep';
+import { validateConcept } from './validateConcept';
 import type { ArrowKind, Concept, ConceptArrow, ConceptFormat, ConceptPlayer, ConceptSport, ConceptStep, ConceptZone, Point } from './types';
 
 /** The arrow kinds the editor draws (part 3). The rest are kept untouched. */
@@ -76,7 +77,6 @@ export function keepOf(note: DiagramStepNote | undefined): StepKeep {
 }
 
 const samePoint = (a: Point, b: Point, tol = 0): boolean => Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol;
-const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2;
 const json = (v: unknown): string => JSON.stringify(v);
 
 /**
@@ -505,4 +505,65 @@ export function newConceptDraft(input: { id: string; title: string; phase: strin
     steps: [{ title: '', text: '', ball: 'o1' }],
     version: 1,
   };
+}
+
+// --- The check at Valmis -------------------------------------------------------------------------
+
+/** What blocks a save (the editor names it in words and shows the step). */
+export type ConceptSaveProblem =
+  | { code: 'name' }
+  | { code: 'noPlayers' }
+  | { code: 'stepTitle'; step: number }
+  | { code: 'stepTitleLong'; step: number; count: number }
+  | { code: 'stepTextLong'; step: number }
+  | { code: 'picture'; step?: number }
+  | { code: 'tooBig' };
+
+/** What only looks wrong on the board (the coach may save anyway): discs on top of each other, or running through each other. */
+export type ConceptSaveWarning = { code: 'overlap' | 'runThrough'; step: number };
+
+const stepOf = (path: string): number | undefined => {
+  const m = /^steps\[(\d+)\]/.exec(path);
+  return m ? Number(m[1]) : undefined;
+};
+
+/**
+ * The checks before an own concept is saved: validateConcept (it must pass), the name and step title
+ * limits, the stored size; and of the lints (lintConcept, lintConceptMotion) only what breaks the
+ * picture - two discs on top of each other, or two players running through each other (Issue #1270,
+ * risk 3: nothing else is shown to a coach). Problems first by step.
+ */
+export function conceptSaveCheck(
+  concept: Concept,
+  limits: { titleMax: number; stepTitleMax: number; textMax: number; bodyMaxBytes: number; bodyBytes: (c: Concept) => number },
+  lints: { lint: (c: Concept) => string[]; motion: (c: Concept) => string[] },
+): { problems: ConceptSaveProblem[]; warnings: ConceptSaveWarning[] } {
+  const problems: ConceptSaveProblem[] = [];
+  const title = concept.title.trim();
+  if (!title || Array.from(title).length > limits.titleMax) problems.push({ code: 'name' });
+  if (!concept.players.some((p) => p.side === 'us')) problems.push({ code: 'noPlayers' });
+  concept.steps.forEach((s, i) => {
+    const n = Array.from(s.title.trim()).length;
+    if (n === 0) problems.push({ code: 'stepTitle', step: i });
+    else if (n > limits.stepTitleMax) problems.push({ code: 'stepTitleLong', step: i, count: n });
+    if (Array.from(s.text).length > limits.textMax) problems.push({ code: 'stepTextLong', step: i });
+  });
+  if (problems.length > 0) return { problems, warnings: [] };
+  const v = validateConcept(concept);
+  if (!v.ok) {
+    const step = v.errors.map(stepOf).find((x) => x !== undefined);
+    return { problems: [{ code: 'picture', ...(step !== undefined ? { step } : {}) }], warnings: [] };
+  }
+  if (limits.bodyBytes(concept) > limits.bodyMaxBytes) return { problems: [{ code: 'tooBig' }], warnings: [] };
+  const warnings: ConceptSaveWarning[] = [];
+  for (const w of lints.lint(concept)) {
+    const step = stepOf(w);
+    if (step !== undefined && w.includes('overlap')) warnings.push({ code: 'overlap', step });
+  }
+  for (const w of lints.motion(concept)) {
+    const step = stepOf(w);
+    if (step !== undefined && w.includes('run through each other')) warnings.push({ code: 'runThrough', step });
+  }
+  warnings.sort((a, b) => a.step - b.step);
+  return { problems: [], warnings };
 }

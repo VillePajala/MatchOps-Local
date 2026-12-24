@@ -2,7 +2,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal, HiOutlineKey, HiOutlineDocumentDuplicate } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal, HiOutlineKey, HiOutlineDocumentDuplicate, HiPlus } from 'react-icons/hi2';
 import type { TFunction } from 'i18next';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -39,8 +39,13 @@ import { usePlaybooks, type Playbook } from './usePlaybooks';
 import type { Concept } from './types';
 import { gameThemeKey, sameGameTheme, MAX_GAME_THEMES, type GameTheme } from './gameThemeTypes';
 import { resolveGameThemes } from './resolveGameThemes';
-import { OWN_PLAYBOOK_ID, type OwnConcept } from './ownConcepts';
+import { OWN_PLAYBOOK_ID, newOwnConceptId, type OwnConcept } from './ownConcepts';
 import type { OwnConceptHost } from './OwnConceptActions';
+import { NewConceptSheet } from './ConceptSheets';
+import { newConceptDraft } from './conceptEditorModel';
+
+/** "Uusi konsepti"'s editor: loaded when a coach makes one (the drill editor and the own-concept store). */
+const NewOwnConcept = React.lazy(() => import('./NewOwnConcept'));
 
 /**
  * Playbook library (portrait): the account's playbooks as a grid of concept
@@ -446,28 +451,39 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     opened && opened.playbookId === OWN_PLAYBOOK_ID
       ? (ownConcepts?.find((c) => c.id === opened.concept.id) ?? opened.concept)
       : opened?.concept;
+  /** An own concept just made (a copy, a new one): shown at once, in Omat (in its own format). */
+  const showOwn = useCallback(
+    (record: OwnConcept) => {
+      setSourceId(OWN_PLAYBOOK_ID);
+      setQuery('');
+      setPhase(null);
+      setFormatChoice((f) => {
+        const now = f ?? teamFormat ?? 'all';
+        return now === 'all' || now === conceptFormatKey(record.concept) ? f : conceptFormatKey(record.concept);
+      });
+      setOpened({ concept: record.concept, playbookId: OWN_PLAYBOOK_ID });
+    },
+    [teamFormat],
+  );
+  // "Uusi konsepti" (PR 3): the sheet (name, format, phase), then the steps editor on the draft.
+  const [creating, setCreating] = useState<'sheet' | Concept | null>(null);
+  const closeNew = (made: OwnConcept | null) => {
+    setCreating(null);
+    if (made) showOwn(made);
+  };
   const ownHost = useMemo<OwnConceptHost | undefined>(
     () =>
       opened
         ? {
             playbookId: opened.playbookId,
             // A copy opens at once, in Omat (in its own format).
-            onCopiedAsOwn: (record: OwnConcept) => {
-              setSourceId(OWN_PLAYBOOK_ID);
-              setQuery('');
-              setPhase(null);
-              setFormatChoice((f) => {
-                const now = f ?? teamFormat ?? 'all';
-                return now === 'all' || now === conceptFormatKey(record.concept) ? f : conceptFormatKey(record.concept);
-              });
-              setOpened({ concept: record.concept, playbookId: OWN_PLAYBOOK_ID });
-            },
+            onCopiedAsOwn: showOwn,
             // Picking themes: the pick stays (listed as deleted, removable) - Undo brings it back as it was,
             // and a played match keeps it, as the dialog says.
             onDeleted: () => setOpened(null),
           }
         : undefined,
-    [opened, teamFormat],
+    [opened, showOwn],
   );
   // A code just unlocked a playbook: show it, unfiltered (every format, so it is surely in the list).
   const showUnlocked = useCallback((id: string) => {
@@ -516,7 +532,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     const gone = new Set(unavailable.map((r) => r.key));
     return picked.filter((p) => !inView.has(gameThemeKey(p)) && !gone.has(gameThemeKey(p))).length;
   }, [selecting, all, unavailable, picked]);
-  useEscapeToClose(isOpen && !open && !codeOpen && !formatOpen, onClose);
+  useEscapeToClose(isOpen && !open && !codeOpen && !formatOpen && !creating, onClose);
   // Where there is no back gesture (iOS home-screen app, desktop) the library
   // needs its own way out; picking themes always shows it as Cancel.
   const showClose = useModalCloseVisible();
@@ -537,7 +553,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
         data-testid="playbook-library"
         className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
         style={{ paddingTop: 'max(14px, env(safe-area-inset-top))', paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
-        aria-hidden={open || codeOpen || formatOpen ? true : undefined}
+        aria-hidden={open || codeOpen || formatOpen || creating ? true : undefined}
       >
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-4 px-4 sm:px-7">
           {/* Header: playbook name + title. Back = the phone's back button, as everywhere in the app;
@@ -726,6 +742,19 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             </p>
           )}
 
+          {/* Omat: "Uusi konsepti" first, above the list (never under it). */}
+          {source?.own && !ownEmpty && !selecting && (
+            <button
+              type="button"
+              onClick={() => setCreating('sheet')}
+              className="s1-ghost flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2 text-[16px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action sm:w-auto sm:self-start"
+              data-testid="playbook-own-new"
+            >
+              <HiPlus className="h-5 w-5 text-action" aria-hidden="true" />
+              {t('playbook.steps.newTitle', 'New concept')}
+            </button>
+          )}
+
           {/* Concepts. */}
           {ownEmpty ? (
             ownLoading ? null : (
@@ -733,8 +762,19 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                 <HiOutlineDocumentDuplicate className="h-10 w-10 text-ink-3" aria-hidden="true" />
                 <p className="font-display text-[22px] font-extrabold leading-tight text-ink">{t('playbook.own.emptyTitle', 'No concepts of your own yet')}</p>
                 <p className="max-w-[340px] text-[15px] leading-snug text-ink-2">
-                  {t('playbook.own.emptyHint', `Open a concept and choose "Copy as your own". You can edit the copy's texts.`)}
+                  {t('playbook.own.emptyHint', `Make a new one, or open a concept and choose "Copy as your own".`)}
                 </p>
+                {!selecting && (
+                  <button
+                    type="button"
+                    onClick={() => setCreating('sheet')}
+                    className="s1-primary mt-1 flex h-12 items-center gap-2 rounded-full px-6 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    data-testid="playbook-own-new-empty"
+                  >
+                    <HiPlus className="h-5 w-5" aria-hidden="true" />
+                    {t('playbook.steps.newTitle', 'New concept')}
+                  </button>
+                )}
                 {sources.some((src) => src.builtIn) && (
                   <button
                     type="button"
@@ -829,6 +869,29 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
           onPick={(f) => setFormatChoice(f)}
           onClose={closeFormat}
         />
+      )}
+      {creating === 'sheet' && (
+        <NewConceptSheet
+          teamFormat={teamFormat}
+          onClose={() => setCreating(null)}
+          onContinue={({ title, phase, format }) =>
+            setCreating(
+              newConceptDraft({
+                id: newOwnConceptId(),
+                title,
+                phase,
+                // Futsal is a 5v5 concept on the futsal court.
+                format: format === 'futsal' ? '5v5' : format,
+                ...(format === 'futsal' ? { sport: 'futsal' as const } : {}),
+              }),
+            )
+          }
+        />
+      )}
+      {creating && creating !== 'sheet' && (
+        <React.Suspense fallback={null}>
+          <NewOwnConcept draft={creating} onClose={closeNew} />
+        </React.Suspense>
       )}
       {codeOpen && redeemCode && (
         <PlaybookCodeSheet onClose={closeCode} onRedeem={redeemCode} onUnlocked={showUnlocked} />
