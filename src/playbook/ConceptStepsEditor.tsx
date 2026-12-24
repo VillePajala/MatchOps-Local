@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import ConfirmationModal from '@/components/ConfirmationModal';
-import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackReserve, useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { Z_LAYER } from '@/styles/modalStyles';
 import DrillDiagramEditor from '@/training/DrillDiagramEditor';
 import type { ConceptDoneProblem, ConceptEditorMode } from '@/training/ConceptModeParts';
@@ -65,8 +65,12 @@ interface Props {
  * players on top of each other or running through each other are only asked about) and saves it;
  * the way out without saving asks first when something changed.
  */
-export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Props) {
+export default function ConceptStepsEditor({ base: opened, isNew, onSave, onClose }: Props) {
   const { t } = useTranslation();
+  // The concept as it was opened: a newer copy arriving from sync while editing never re-bases the
+  // drawing on screen (the save is the coach's version, newer-edit-wins like every own concept save).
+  const [base] = useState(opened);
+  useHardwareBackReserve();
   const initialDoc = useMemo(() => conceptToEditor(base), [base]);
   const [fields, setFields] = useState<ConceptFields>(() => fieldsOf(base));
   const fieldsRef = useRef(fields);
@@ -78,6 +82,8 @@ export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Pro
   const [docDirty, setDocDirty] = useState(false);
   const [sheet, setSheet] = useState<{ kind: 'name'; nameError: boolean } | { kind: 'question' } | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** One of the editor's own layers (its sheets, menus) is open: the back closes that first. */
+  const [editorLayers, setEditorLayers] = useState(false);
 
   const isChanged = useCallback((doc: DrillDiagram, f: ConceptFields) => JSON.stringify(editorToConcept(base, doc, f)) !== initialJson, [base, initialJson]);
   const dirty = isNew || docDirty;
@@ -99,11 +105,17 @@ export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Pro
     else onClose();
   }, [dirty, onClose]);
   // A back with unsaved changes asks first (its own entry over the editor's; the open sheets above it).
-  useHardwareBackSubLevel(dirty && !confirmDiscard && !sheet, () => setConfirmDiscard(true));
+  // Registered only while nothing is open over the editor, so it never sits above an open layer.
+  useHardwareBackSubLevel(dirty && !confirmDiscard && !sheet && !editorLayers, () => setConfirmDiscard(true));
 
   const onDone = useCallback(
     async (doc: DrillDiagram, { force }: { force: boolean }): Promise<ConceptDoneProblem | null> => {
       const concept = editorToConcept(base, doc, fieldsRef.current);
+      // Nothing changed: Valmis just closes (no save, so an older copy never overwrites a newer one).
+      if (!isNew && JSON.stringify(concept) === initialJson) {
+        onClose();
+        return null;
+      }
       const { problems, warnings } = conceptSaveCheck(
         concept,
         { titleMax: OWN_CONCEPT_TITLE_MAX, stepTitleMax: OWN_STEP_TITLE_MAX, textMax: OWN_TEXT_MAX, bodyMaxBytes: OWN_CONCEPT_BODY_MAX_BYTES, bodyBytes: ownConceptBodyBytes },
@@ -128,7 +140,7 @@ export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Pro
       onClose();
       return null;
     },
-    [base, onSave, onClose, t],
+    [base, isNew, initialJson, onSave, onClose, t],
   );
 
   const format = conceptFormatKey(base);
@@ -143,10 +155,12 @@ export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Pro
       teaching: keptTeaching,
       hasKeptMarks,
       covered: !!sheet || confirmDiscard,
+      onLayersChange: setEditorLayers,
+      changed: dirty,
       stepTitleMax: OWN_STEP_TITLE_MAX,
       textMax: OWN_TEXT_MAX,
     }),
-    [onDone, exit, fields, sheet, confirmDiscard, t],
+    [onDone, exit, fields, sheet, confirmDiscard, dirty, t],
   );
 
   return (

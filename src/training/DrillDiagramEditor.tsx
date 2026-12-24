@@ -1748,6 +1748,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     if (problem.field && problem.frame !== undefined) setConceptSheet({ kind: 'step', error: { field: problem.field, message: problem.message } });
     else setConceptSheet({ kind: 'warning', problem });
   };
+  // Concept mode: the caller's back guard waits while any of the editor's own layers is open.
+  const layersOpen = conceptSheet !== null || phaseMenu || sheet !== null || menu !== null || guideOpen || state.multi;
+  const onLayersChange = concept?.onLayersChange;
+  useEffect(() => {
+    onLayersChange?.(layersOpen);
+  }, [layersOpen, onLayersChange]);
   const conceptDone = async (force = false) => {
     const mode = conceptRef.current;
     if (!mode || saving) return;
@@ -3637,18 +3643,25 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           kept={concept.hasKeptMarks?.(doc.stepNotes?.[frame]) ?? false}
           titleMax={concept.stepTitleMax}
           textMax={concept.textMax}
-          onOk={(note) => {
-            dispatch({ type: 'stepNote', index: frame, note });
+          onOk={(note, placesFromFirst) => {
+            dispatch({ type: 'stepNote', index: frame, note, ...(placesFromFirst ? { placesFrom: 0 } : {}) });
             setConceptSheet(null);
           }}
-          onPlacesFromFirst={() => dispatch({ type: 'placesFrom', from: 0 })}
           onClose={() => setConceptSheet(null)}
         />
       )}
       {concept && conceptSheet?.kind === 'menu' && (
         <ConceptMenuSheet
-          items={concept.menuItems}
+          // A row opens the caller's sheet in place of this one (never two sheets on top of each other).
+          items={concept.menuItems.map((item) => ({
+            ...item,
+            onSelect: () => {
+              setConceptSheet(null);
+              item.onSelect();
+            },
+          }))}
           canReplay={frames > 1 && !playback.reduced}
+          changed={concept.changed ?? true}
           onReplay={() => {
             setConceptSheet(null);
             startPreview();

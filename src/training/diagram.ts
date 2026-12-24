@@ -3233,7 +3233,8 @@ export type DiagramEditorAction =
   | { type: 'dragMove'; dx: number; dy: number }
   | { type: 'duplicateFrame' }
   /** Concept mode: frame `index`'s step note (title, text, a new variation) set; one undo step. */
-  | { type: 'stepNote'; index: number; note: DiagramStepNote }
+  /** A step's words (the step sheet's OK); with `placesFrom` the shown frame also takes that frame's places - one undo step. */
+  | { type: 'stepNote'; index: number; note: DiagramStepNote; placesFrom?: number }
   /** Concept mode ("Uusi vaihtoehto"): the frame shown gets frame `from`'s places (its players and its ball); one undo step. */
   | { type: 'placesFrom'; from: number }
   /**
@@ -3609,10 +3610,12 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       if (!state.doc.stepNotes) return state;
       const count = frameCount(state.doc);
       if (action.index < 0 || action.index >= count) return state;
-      const notes = Array.from({ length: count }, (_, i) => state.doc.stepNotes?.[i] ?? { title: '', text: '' });
-      if (JSON.stringify(notes[action.index]) === JSON.stringify(action.note)) return state;
+      const placed = action.placesFrom !== undefined ? diagramEditorReducer(state, { type: 'placesFrom', from: action.placesFrom }) : state;
+      const notes = Array.from({ length: count }, (_, i) => placed.doc.stepNotes?.[i] ?? { title: '', text: '' });
+      const sameNote = JSON.stringify(notes[action.index]) === JSON.stringify(action.note);
+      if (sameNote && placed === state) return state;
       notes[action.index] = action.note;
-      return { ...state, doc: { ...state.doc, stepNotes: notes }, past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), mergeKey: null };
+      return { ...placed, doc: { ...placed.doc, stepNotes: notes }, past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), mergeKey: null };
     }
     case 'drawArrow': {
       const from = clampPoint(snapIf(state, action.from));

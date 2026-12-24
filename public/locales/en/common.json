@@ -4590,7 +4590,7 @@
       "cut": "New option",
       "cutHint": "Another solution to the same situation. The players jump to their places.",
       "placesFromFirst": "Players to their step 1 places",
-      "placesFromFirstDone": "The players are at their step 1 places",
+      "placesFromFirstDone": "The players move to their step 1 places when you press OK",
       "keptNote": "This step has marks that cannot be edited here yet. They are kept as they are.",
       "menuTitle": "Concept",
       "replay": "Play from the start",
@@ -4623,7 +4623,9 @@
       "editSteps": "Picture and steps",
       "editStepsHint": "Move the players, draw the movements, add steps.",
       "editTexts": "Texts only",
-      "editTextsHint": "The name and every step's title and text on one page."
+      "editTextsHint": "The name and every step's title and text on one page.",
+      "closeEditor": "Close without changes",
+      "tooManySteps": "The picture can be edited with at most {{max}} steps. Edit the texts."
     }
   },
   "planCreateGames": {

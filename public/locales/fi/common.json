@@ -4590,7 +4590,7 @@
       "cut": "Uusi vaihtoehto",
       "cutHint": "Toinen ratkaisu samaan tilanteeseen. Pelaajat hyppäävät paikoilleen.",
       "placesFromFirst": "Pelaajat vaiheen 1 paikoille",
-      "placesFromFirstDone": "Pelaajat ovat vaiheen 1 paikoilla",
+      "placesFromFirstDone": "Pelaajat siirtyvät vaiheen 1 paikoille, kun painat OK",
       "keptNote": "Tässä vaiheessa on merkintöjä, joita ei voi vielä muokata täällä. Ne säilyvät ennallaan.",
       "menuTitle": "Konsepti",
       "replay": "Toista alusta",
@@ -4623,7 +4623,9 @@
       "editSteps": "Kuva ja vaiheet",
       "editStepsHint": "Siirrä pelaajia, piirrä liikkeet, lisää vaiheita.",
       "editTexts": "Vain tekstit",
-      "editTextsHint": "Nimi sekä vaiheiden otsikot ja tekstit samalla sivulla."
+      "editTextsHint": "Nimi sekä vaiheiden otsikot ja tekstit samalla sivulla.",
+      "closeEditor": "Sulje ilman muutoksia",
+      "tooManySteps": "Kuvaa voi muokata, kun vaiheita on enintään {{max}}. Muokkaa tekstejä."
     }
   },
   "planCreateGames": {

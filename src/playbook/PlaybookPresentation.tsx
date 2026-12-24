@@ -248,6 +248,15 @@ export default function PlaybookPresentation({
     const end: Stage = validation.concept.question?.trim() ? 'question' : Math.max(0, validation.concept.steps.length - 1);
     return { stage: end, from: end };
   });
+  // The concept may change under the view (an own concept's steps edited, PR 3): a step past the end,
+  // or the question once it is gone, becomes the last step (adjusted during render, React's pattern).
+  const shownSteps = validation.ok ? validation.concept.steps.length : concept.steps.length;
+  const shownQuestion = !!(validation.ok ? validation.concept.question : concept.question)?.trim();
+  const clampStage = (s: Stage): Stage =>
+    (s === 'question' && !shownQuestion) || (typeof s === 'number' && s > shownSteps - 1) ? Math.max(0, shownSteps - 1) : s;
+  if (clampStage(nav.stage) !== nav.stage || clampStage(nav.from) !== nav.from) {
+    setNav({ stage: clampStage(nav.stage), from: clampStage(nav.from) });
+  }
   const stage = nav.stage;
   const setStage = useCallback((update: Stage | ((s: Stage) => Stage)) => {
     setNav((n) => ({ stage: typeof update === 'function' ? update(n.stage) : update, from: n.stage }));

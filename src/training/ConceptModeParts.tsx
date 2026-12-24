@@ -53,6 +53,13 @@ export interface ConceptEditorMode {
   hasKeptMarks?: (note: DiagramStepNote | undefined) => boolean;
   /** A layer of the caller's is open over the editor: the editor stands down its Escape. */
   covered?: boolean;
+  /**
+   * The editor's own layers (its sheets, menus, select-several) opened or all closed: the caller's
+   * "unsaved changes" back guard waits for them, so the phone's back closes the topmost layer first.
+   */
+  onLayersChange?: (open: boolean) => void;
+  /** Something changed since it was opened: "…" says "Hylkää muutokset", else "Sulje". */
+  changed?: boolean;
   /** A step title's length at most (the players' view's big title). */
   stepTitleMax: number;
   /** A step text's length at most. */
@@ -162,7 +169,6 @@ export function StepSheet({
   titleMax,
   textMax,
   onOk,
-  onPlacesFromFirst,
   onClose,
 }: {
   index: number;
@@ -174,9 +180,8 @@ export function StepSheet({
   kept: boolean;
   titleMax: number;
   textMax: number;
-  onOk: (note: DiagramStepNote) => void;
-  /** Puts this step's players where they stand in step 1 (one undo step). */
-  onPlacesFromFirst: () => void;
+  /** OK: the words, and whether the players go to their step 1 places too (one undo step). */
+  onOk: (note: DiagramStepNote, placesFromFirst: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -189,7 +194,7 @@ export function StepSheet({
   const textErr = error?.field === 'text' ? error.message : null;
   const ok = () => {
     const { cut: _c, ...rest } = note;
-    onOk({ ...rest, title: title.trim(), text: text.trim(), ...(cut && index > 0 ? { cut: true } : {}) });
+    onOk({ ...rest, title: title.trim(), text: text.trim(), ...(cut && index > 0 ? { cut: true } : {}) }, cut && placed && index > 0);
   };
   return (
     <ConceptSheet
@@ -267,15 +272,12 @@ export function StepSheet({
             {cut && (
               <button
                 type="button"
-                onClick={() => {
-                  onPlacesFromFirst();
-                  setPlaced(true);
-                }}
-                disabled={placed}
-                className={`mt-2 min-h-11 w-full rounded-full border border-white/15 px-4 text-[15px] font-semibold text-ink disabled:opacity-60 ${FOCUS}`}
+                onClick={() => setPlaced((v) => !v)}
+                aria-pressed={placed}
+                className={`mt-2 min-h-11 w-full rounded-full border px-4 text-[15px] font-semibold ${placed ? 'border-action text-action' : 'border-white/15 text-ink'} ${FOCUS}`}
                 data-testid="concept-step-places-first"
               >
-                {placed ? t('playbook.steps.placesFromFirstDone', 'The players are at their step 1 places') : t('playbook.steps.placesFromFirst', 'Players to their step 1 places')}
+                {placed ? t('playbook.steps.placesFromFirstDone', 'The players move to their step 1 places when you press OK') : t('playbook.steps.placesFromFirst', 'Players to their step 1 places')}
               </button>
             )}
           </div>
@@ -295,11 +297,13 @@ export function StepSheet({
 export function ConceptMenuSheet({
   items,
   canReplay,
+  changed,
   onReplay,
   onDiscard,
   onClose,
 }: {
   items: readonly ConceptMenuItem[];
+  changed: boolean;
   canReplay: boolean;
   onReplay: () => void;
   onDiscard: () => void;
@@ -332,7 +336,7 @@ export function ConceptMenuSheet({
           </span>
         </button>
         <button type="button" onClick={onDiscard} className={`min-h-12 rounded-full px-1 text-left text-[17px] font-semibold text-[#ff8a8a] ${FOCUS}`} data-testid="concept-menu-discard">
-          {t('playbook.steps.discard', 'Discard changes')}
+          {changed ? t('playbook.steps.discard', 'Discard changes') : t('playbook.steps.closeEditor', 'Close without changes')}
         </button>
       </div>
     </ConceptSheet>

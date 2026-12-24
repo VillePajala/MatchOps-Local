@@ -8,6 +8,7 @@ import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import BodyLayer from '@/training/BodyLayer';
+import { TRAINING_LIMITS } from '@/training/types';
 import { CopiedDrillEditor } from './CopyConceptToDrill';
 import OwnConceptEditor from './OwnConceptEditor';
 import ConceptStepsEditor from './ConceptStepsEditor';
@@ -135,10 +136,13 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
     [record, actions, showToast, t],
   );
 
+  // The steps editor works on the record as it was opened: one deleted or refreshed by sync meanwhile
+  // never closes the editor or re-bases the drawing under the coach (Valmis saves it back).
+  const [stepsRecord, setStepsRecord] = useState<OwnConcept | null>(null);
   const saveSteps = useCallback(
     async (edited: Concept): Promise<boolean> => {
-      if (!record) return false;
-      const saved = await actions.saveConcept(record, edited);
+      if (!stepsRecord) return false;
+      const saved = await actions.saveConcept(stepsRecord, edited);
       if (!saved) {
         showToast(t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), 'error');
         return false;
@@ -146,8 +150,12 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
       showToast(t('playbook.own.saved', 'Concept saved'), 'success');
       return true;
     },
-    [record, actions, showToast, t],
+    [stepsRecord, actions, showToast, t],
   );
+  const closeSteps = useCallback(() => {
+    setSheet(null);
+    setStepsRecord(null);
+  }, []);
 
   const askDelete = useCallback(() => {
     if (!record) return;
@@ -254,12 +262,20 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
       )}
       {sheet === 'editChoice' && record && (
         <BodyLayer>
-          <EditChoiceSheet onSteps={() => setSheet('steps')} onTexts={() => setSheet('edit')} onClose={closeSheet} />
+          <EditChoiceSheet
+            tooManySteps={record.concept.steps.length > TRAINING_LIMITS.DIAGRAM_FRAMES_MAX}
+            onSteps={() => {
+              setStepsRecord(record);
+              setSheet('steps');
+            }}
+            onTexts={() => setSheet('edit')}
+            onClose={closeSheet}
+          />
         </BodyLayer>
       )}
-      {sheet === 'steps' && record && (
+      {sheet === 'steps' && stepsRecord && (
         <BodyLayer>
-          <ConceptStepsEditor base={record.concept} isNew={false} onSave={saveSteps} onClose={closeSheet} />
+          <ConceptStepsEditor base={stepsRecord.concept} isNew={false} onSave={saveSteps} onClose={closeSteps} />
         </BodyLayer>
       )}
       {sheet === 'edit' && record && (
@@ -336,7 +352,7 @@ function CopyChoiceSheet({ busy, onConcept, onDrill, onClose }: { busy: boolean;
 }
 
 /** "Muokkaa": the picture and the steps (the steps editor) or the texts. */
-function EditChoiceSheet({ onSteps, onTexts, onClose }: { onSteps: () => void; onTexts: () => void; onClose: () => void }) {
+function EditChoiceSheet({ tooManySteps, onSteps, onTexts, onClose }: { tooManySteps: boolean; onSteps: () => void; onTexts: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   useEscapeToClose(true, onClose);
   useHardwareBackSubLevel(true, onClose);
@@ -354,11 +370,15 @@ function EditChoiceSheet({ onSteps, onTexts, onClose }: { onSteps: () => void; o
         <h3 id="playbook-edit-title" className="mb-1 font-display text-[24px] font-extrabold leading-tight">
           {t('playbook.own.editTitle', 'Edit the concept')}
         </h3>
-        <button type="button" onClick={onSteps} className={option} data-testid="playbook-edit-steps">
+        <button type="button" onClick={onSteps} disabled={tooManySteps} className={`${option} disabled:opacity-60`} data-testid="playbook-edit-steps">
           <HiOutlinePlayCircle className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold">{t('playbook.steps.editSteps', 'Picture and steps')}</span>
-            <span className="block text-[13px] text-ink-3">{t('playbook.steps.editStepsHint', 'Move the players, draw the movements, add steps.')}</span>
+            <span className="block text-[13px] text-ink-3">
+              {tooManySteps
+                ? t('playbook.steps.tooManySteps', 'The picture can be edited with at most {{max}} steps. Edit the texts.', { max: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX })
+                : t('playbook.steps.editStepsHint', 'Move the players, draw the movements, add steps.')}
+            </span>
           </span>
         </button>
         <button type="button" onClick={onTexts} className={option} data-testid="playbook-edit-texts">

@@ -254,6 +254,7 @@ describe('own concepts: the steps editor', () => {
     await saveOwn(overlap);
     renderLibrary();
     await openStepsEditor('Päällekkäin');
+    await setStep('Uusi otsikko'); // a change (an unchanged concept just closes)
     await done();
     const warning = await screen.findByTestId('concept-warning');
     // Moved onto a team-mate's place: they run through each other on the way (the first thing named).
@@ -355,4 +356,93 @@ describe('own concepts: the steps editor', () => {
     expect(record.concept.players.filter((p) => p.side === 'us')).toHaveLength(5);
     expect(validateConcept(record.concept).ok).toBe(true);
   });
+
+  /** Logic review: Valmis with nothing changed saves nothing (an older copy never overwrites a newer one). */
+  it('Valmis with nothing changed closes without saving; "…" then says "Close without changes"', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_n' });
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    await tap(screen.getByTestId('diagram-actions-open'));
+    expect(screen.getByTestId('concept-menu-discard')).toHaveTextContent('Close without changes');
+    await tap(screen.getByTestId('concept-menu-close'));
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    expect(mockStore.saveOwnConcept).not.toHaveBeenCalled();
+  });
+
+  /** Logic review: the changes guard never sits above an open layer; back -> ask -> keep editing repeats without leaving the app. */
+  it('with changes, back closes the "…" sheet first; back -> ask -> keep editing, round after round', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_b' });
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    // A change through "…" -> name: the "…" sheet closes as the name sheet opens.
+    await h.tap(screen.getByTestId('diagram-actions-open'));
+    await h.tap(screen.getByTestId('concept-menu-name'));
+    expect(screen.queryByTestId('concept-menu')).toBeNull();
+    fireEvent.change(screen.getByTestId('concept-name'), { target: { value: 'Uusi nimi' } });
+    await h.tap(screen.getByTestId('concept-name-ok'));
+    // "…" open over a changed concept: back closes it, no question.
+    await h.tap(screen.getByTestId('diagram-actions-open'));
+    await h.userBack();
+    expect(h.exited).toBe(false);
+    expect(screen.queryByTestId('concept-menu')).toBeNull();
+    expect(discardQuestion()).toBeNull();
+    for (let i = 0; i < 3; i += 1) {
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(discardQuestion()).toBeInTheDocument();
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(discardQuestion()).toBeNull();
+      expect(editorOpen()).toBeInTheDocument();
+    }
+  });
+
+  it('"New option" with "players to step 1 places" applies on OK as one undo step', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_c' });
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    await tap(screen.getByTestId('diagram-frame-2'));
+    await tap(screen.getByTestId('concept-step-strip'));
+    const sheet = await screen.findByTestId('concept-step-sheet');
+    await tap(within(sheet).getByTestId('concept-step-cut'));
+    await tap(within(sheet).getByTestId('concept-step-places-first'));
+    expect(within(sheet).getByTestId('concept-step-places-first')).toHaveAttribute('aria-pressed', 'true');
+    // Backed out: nothing happened (Valmis has nothing to save).
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('concept-step-sheet')).toBeNull());
+    await tap(screen.getByTestId('concept-step-strip'));
+    const again = await screen.findByTestId('concept-step-sheet');
+    await tap(within(again).getByTestId('concept-step-cut'));
+    await tap(within(again).getByTestId('concept-step-places-first'));
+    await tap(within(again).getByTestId('concept-step-ok'));
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    const [record] = await mockOwnStore.getOwnConcepts();
+    expect(record.concept.steps[1].cut).toBe(true);
+    // Everyone stands in step 2 where step 1 had them.
+    const step1 = Object.fromEntries(KOLMIO.players.map((p) => [p.id, KOLMIO.steps[0].positions?.[p.id] ?? p.start]));
+    for (const [id, at] of Object.entries(record.concept.steps[1].positions ?? {})) expect(at).toEqual(step1[id]);
+  });
+
+  it('the coach view follows an edit that removed the step on screen (no "5/4")', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_s' });
+    renderLibrary();
+    await waitFor(() => expect(segment('Own')).toBeInTheDocument());
+    await tap(segment('Own'));
+    await tap((await screen.findAllByTestId('playbook-card'))[0]);
+    for (let i = 1; i < KOLMIO.steps.length; i += 1) await tap(screen.getByTestId('playbook-next'));
+    expect(screen.getByTestId('playbook-counter')).toHaveTextContent(`${KOLMIO.steps.length} / ${KOLMIO.steps.length}`);
+    await tap(screen.getByTestId('playbook-own-edit'));
+    await tap(within(screen.getByTestId('playbook-edit-sheet')).getByTestId('playbook-edit-steps'));
+    await screen.findByTestId('concept-step-strip');
+    await tap(screen.getByTestId(`diagram-frame-${KOLMIO.steps.length}`));
+    await tap(screen.getByTestId(`diagram-frame-${KOLMIO.steps.length}`)); // the active step opens its menu
+    await tap(screen.getByTestId('diagram-frame-delete'));
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    const n = KOLMIO.steps.length - 1;
+    await waitFor(() => expect(screen.getByTestId('playbook-counter')).toHaveTextContent(`${n} / ${n}`));
+  });
 });
+
