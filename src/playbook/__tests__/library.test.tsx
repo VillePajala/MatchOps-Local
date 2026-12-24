@@ -149,10 +149,15 @@ describe('PlaybookLibrary', () => {
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
     // "Kaikki": the filter is not on, and a collection with two formats shows them as sections.
     expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
+    // The button names the format (no badge): "All" now, the format once one is picked.
+    expect(screen.getByTestId('playbook-format-label')).toHaveTextContent('All');
+    expect(screen.getByTestId('playbook-format-open')).toHaveAccessibleName('Filter, format: All');
     expect(sectionTitles()).toEqual(['5v5', '8v8']);
     expect(cardTitles()).toEqual(['Title s5', 'Title d1', 'Title a1', 'Title t1', 'Title b1', 'Title x1']);
     pickFormat('8v8');
     expect(screen.getByTestId('playbook-format-open')).toHaveAttribute('data-on', 'true');
+    expect(screen.getByTestId('playbook-format-label')).toHaveTextContent('8v8');
+    expect(screen.getByTestId('playbook-format-open')).toHaveAccessibleName('Filter, format: 8v8');
     // Several formats, narrowed to one: the header says so.
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book · 8v8');
     // The drill library's section titles: the phase, then its count.

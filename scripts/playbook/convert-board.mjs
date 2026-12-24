@@ -21,7 +21,7 @@
  *
  * Usage:
  *   node scripts/playbook/convert-board.mjs <board.html> [out.json]
- *     [--id pepo-8v8] [--name "PEPO Pelitapa 8v8"] [--format 8v8] [--note "..."]
+ *     [--id pepo-8v8] [--name "PePo 8v8"] [--format 8v8] [--note "..."]
  * Writes { playbook: { id, name, format }, concepts: [...] } and prints what
  * could not be carried over faithfully. Validity is checked by the app's own
  * validator in src/playbook/__tests__/playbookContent.test.ts.
@@ -219,7 +219,7 @@ async function main() {
   const doc = {
     playbook: {
       id: args.id ?? 'pepo-8v8',
-      name: args.name ?? 'PEPO Pelitapa 8v8',
+      name: args.name ?? 'PePo 8v8',
       ownerNote: args.note ?? 'Converted from the PEPO 8v8 board prototype with scripts/playbook/convert-board.mjs.',
     },
     concepts,

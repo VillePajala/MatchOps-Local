@@ -106,6 +106,9 @@ const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4';
 /** The row's round icon buttons (as the drill library's): 52 px, 44 px under 380 px. */
 const ROW_ICON_BUTTON =
   'relative flex h-[52px] w-[52px] max-[379px]:h-11 max-[379px]:w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
+/** The format filter: the same round button's height, as wide as its label ("8v8", "Kaikki"). */
+const ROW_PILL_BUTTON =
+  'relative flex h-[52px] max-[379px]:h-11 min-w-[52px] max-[379px]:min-w-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 max-[379px]:px-3 text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
 
 /** A still first step in the drill card's frame. */
 const ConceptThumb = memo(function ConceptThumb({ concept }: { concept: Concept }) {
@@ -573,25 +576,21 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                 </div>
               </>
             )}
-            {/* "Suodata": the format. On (amber, "1") while it narrows the library to one format. */}
+            {/* "Suodata": the format, named on the button ("8v8", "Kaikki"; owner 2026-12-24: no amber "1"
+                badge). Neutral like the Treenit filter button's resting state: the label says what is shown. */}
             <button
               type="button"
               onClick={() => setFormatOpen(true)}
               aria-label={t('playbook.library.filterFormat', 'Filter, format: {{format}}', { format: formatName(t, formatFilter) })}
               title={t('playbook.library.filter', 'Filter')}
-              className={`s1-raised ${ROW_ICON_BUTTON} ${formatFilter !== 'all' ? 'text-action! shadow-[inset_0_0_0_1.5px_var(--color-action)]' : ''}`}
+              className={`s1-raised ${ROW_PILL_BUTTON}`}
               data-testid="playbook-format-open"
               data-on={formatFilter !== 'all' ? 'true' : undefined}
             >
-              <HiOutlineAdjustmentsHorizontal className="h-6 w-6" aria-hidden="true" />
-              {formatFilter !== 'all' && (
-                <span
-                  className="absolute -right-[3px] -top-[3px] flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-[5px] text-[12px] font-extrabold text-on-action shadow-[0_0_0_2px_var(--color-carbon)]"
-                  aria-hidden="true"
-                >
-                  1
-                </span>
-              )}
+              <HiOutlineAdjustmentsHorizontal className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap text-[14px] font-semibold" aria-hidden="true" data-testid="playbook-format-label">
+                {formatName(t, formatFilter)}
+              </span>
             </button>
           </div>
 

@@ -1,7 +1,7 @@
 {
   "playbook": {
     "id": "pepo-8v8",
-    "name": "PEPO Pelitapa 8v8",
+    "name": "PePo 8v8",
     "ownerNote": "Deep review 2026-12-23 against the PEPO 8v8 Pelitapa PDF (v1.0): 16 -> 24 concepts (long concepts split into siblings, every concept <= 6 steps, full teams). See review.md."
   },
   "concepts": [
