@@ -485,11 +485,13 @@ describe('PlaybookPresentation focus mode', () => {
    * (iOS home-screen app) the coach could not reach the coach view.
    * @critical
    */
-  it('the corner button returns to the coach view on the same step', async () => {
+  it('the labelled "Coach view" pill returns to the coach view on the same step', async () => {
     const onClose = await renderView();
     enterFocus();
     tapAt(300);
     const exit = screen.getByTestId('playbook-focus-exit');
+    // A visible label, not a bare ✕ (owner 2026-12-24: an ✕ read as "close" and the coach view was not found).
+    expect(exit).toHaveTextContent('Coach view');
     expect(exit).toHaveAccessibleName('Coach view');
     fireEvent.click(exit);
     expect(screen.queryByTestId('playbook-focus')).toBeNull();

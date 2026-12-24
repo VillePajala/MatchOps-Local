@@ -709,19 +709,23 @@ export default function PlaybookPresentation({
         style={{ paddingTop: 'max(8px, env(safe-area-inset-top))', paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
         <style>{MOTION_CSS}</style>
-        {/* Top: the way to the coach view, the step dots, the counter, slow motion. */}
-        <div className="mx-auto flex w-full max-w-[1040px] flex-shrink-0 items-center gap-3 px-3 pb-2 sm:px-6">
+        {/* Top: the way to the coach view, the step dots, the counter, slow motion.
+            A labelled pill, not a round ✕ (owner 2026-12-24): an ✕ read as "close" and the coach view was never
+            found. On a narrow row (under 24rem: a 360 px phone, or large text) the dots take a row of their own
+            under the pill, the counter and ×0.6, so the label is never cut. */}
+        <div className="@container mx-auto w-full max-w-[1040px] flex-shrink-0">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-2 sm:px-6" data-testid="playbook-focus-top">
           <button
             type="button"
             onClick={exitFocus}
-            aria-label={t('playbook.coachView', 'Coach view')}
             title={t('playbook.coachView', 'Coach view')}
-            className={`${ROUND_BUTTON} h-11 w-11`}
+            className={`s1-ghost flex h-11 flex-shrink-0 items-center gap-1 rounded-full pl-2.5 pr-4 text-[15px] font-semibold text-ink @max-[24rem]:mr-auto ${FOCUS_RING}`}
             data-testid="playbook-focus-exit"
           >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
+            <HiChevronLeft className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">{t('playbook.coachView', 'Coach view')}</span>
           </button>
-          {dots(true)}
+          <div className="flex min-w-0 flex-1 @max-[24rem]:order-last @max-[24rem]:basis-full">{dots(true)}</div>
           <span
             className="flex-shrink-0 font-display text-[clamp(22px,3.6vw,32px)] font-extrabold tabular-nums text-action"
             data-testid="playbook-focus-counter"
@@ -741,6 +745,7 @@ export default function PlaybookPresentation({
           >
             ×0.6
           </button>
+        </div>
         </div>
 
         {/* The board and the step's one sentence: a tap on a half steps, a swipe too. */}
