@@ -34,6 +34,9 @@
 #      stored, a reversed count refused; 080: the points heading stored, an unknown one refused;
 #      083: the age range and Helpota / Vaikeuta stored, a reversed / too young range and an
 #      over-long note refused.
+#      088: merge_settings_runs merges practice results per run (added, later end, re-rating,
+#      old app without savedAt, malformed skipped, 100 cap), keeps the other settings and does
+#      not count as a newer edit; concurrent merges all kept; own row only; anon refused.
 #  12. club invitations, requests, removal (074; skipped until applied): a club user
 #      invites by email, the invited account (only) sees and accepts it, a duplicate /
 #      invalid / foreign-team invite is refused, cancel; club search + teams in use, one
@@ -452,6 +455,58 @@ else
   fi
   code=$(rest POST rpc/clear_all_user_data "$JWT_A" '{}' | cut -d' ' -f1)
   expect "086: clear_all_user_data deletes A's measurements ($code)" "$(sql "select count(*) as n from public.active_time_records where user_id='$UID_A'" | jq -r '.[0].n')" "0"
+fi
+
+echo "11c. practice results merge (088)"
+if [ "$(sql "select to_regprocedure('public.merge_settings_runs(jsonb)') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 088 is not applied to staging"
+else
+  merge() { rest POST rpc/merge_settings_runs "$1" "{\"p_runs\":$2}" | cut -d' ' -f2-; }
+  mstatus() { merge "$@" | jq -r 'if type == "array" then .[0].status else (.message // tostring) end'; }
+  arun() { sql "select training_settings->'runs'->'$2' as r from public.user_settings where user_id='$1'" | jq -c '.[0].r'; }
+  T=1797609600000
+  # A's row: other settings + one run; its last edit an hour ago (as if made by another device then).
+  upsert "user_settings?on_conflict=user_id" "$JWT_A" "{\"user_id\":\"$UID_A\",\"language\":\"en\",\"training_settings\":{\"attendanceEnabled\":true,\"runs\":{\"s1\":{\"startedAt\":$T,\"endedAt\":$((T+1000)),\"done\":[0]}}}}" >/dev/null
+  sql "update public.user_settings set edited_at = now() - interval '1 hour', updated_at = now() - interval '1 hour' where user_id='$UID_A'" >/dev/null
+  EDITED=$(sql "select edited_at::text as e from public.user_settings where user_id='$UID_A'" | jq -r '.[0].e')
+  expect "088: a run the row lacks is added" "$(mstatus "$JWT_A" "{\"s2\":{\"startedAt\":$T,\"endedAt\":$((T+5000)),\"done\":[0,1],\"rating\":\"ok\",\"savedAt\":$((T+6000)),\"junk\":1}}")" "merged"
+  expect "088: both runs kept, the other settings untouched, unknown fields dropped" \
+    "$(sql "select training_settings->'runs' ? 's1' and training_settings->'runs' ? 's2' and (training_settings->>'attendanceEnabled')::boolean and language = 'en' and not (training_settings->'runs'->'s2' ? 'junk') as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" "true"
+  expect "088: not a newer edit (edited_at +1 us), updated_at moves" \
+    "$(sql "select (edited_at - '$EDITED'::timestamptz) = interval '1 microsecond' and updated_at > now() - interval '1 minute' as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" "true"
+  expect "088: an offline edit made 30 min ago still applies after the merge" "$(check "$JWT_A" user_settings app 1800000)" "apply"
+  expect "088: the same run again -> unchanged" "$(mstatus "$JWT_A" "{\"s1\":{\"startedAt\":$T,\"endedAt\":$((T+1000)),\"done\":[0]}}")" "unchanged"
+  expect "088: a re-rating (later savedAt) wins" "$(mstatus "$JWT_A" "{\"s2\":{\"startedAt\":$T,\"endedAt\":$((T+5000)),\"done\":[0,1],\"rating\":\"good\",\"savedAt\":$((T+9000))}}")/$(arun "$UID_A" s2 | jq -r .rating)" "merged/good"
+  expect "088: an older save of the same run loses" "$(mstatus "$JWT_A" "{\"s2\":{\"startedAt\":$T,\"endedAt\":$((T+5000)),\"done\":[0],\"rating\":\"rough\",\"savedAt\":$((T+7000))}}")/$(arun "$UID_A" s2 | jq -r .rating)" "unchanged/good"
+  expect "088: a later end wins" "$(mstatus "$JWT_A" "{\"s1\":{\"startedAt\":$T,\"endedAt\":$((T+2000)),\"done\":[0,1]}}")/$(arun "$UID_A" s1 | jq -r .endedAt)" "merged/$((T+2000))"
+  # An old app strips savedAt: its rating still beats an unrated copy; an unrated one does not replace a rating.
+  expect "088: old app (no savedAt): a rating beats none" "$(mstatus "$JWT_A" "{\"s1\":{\"startedAt\":$T,\"endedAt\":$((T+2000)),\"done\":[0,1],\"rating\":\"ok\"}}")/$(arun "$UID_A" s1 | jq -r .rating)" "merged/ok"
+  expect "088: old app (no savedAt): unrated does not replace a rating" "$(mstatus "$JWT_A" "{\"s2\":{\"startedAt\":$T,\"endedAt\":$((T+5000)),\"done\":[]}}")" "unchanged"
+  expect "088: old app (no savedAt) vs a saved rated copy: kept" "$(mstatus "$JWT_A" "{\"s2\":{\"startedAt\":$T,\"endedAt\":$((T+5000)),\"done\":[],\"rating\":\"rough\"}}")/$(arun "$UID_A" s2 | jq -r .rating)" "unchanged/good"
+  expect "088: a malformed run is skipped" "$(mstatus "$JWT_A" "{\"bad\":{\"startedAt\":\"x\",\"endedAt\":$T},\"bad2\":{\"startedAt\":$((T+5)),\"endedAt\":$T},\"bad3\":[1],\"bad4\":{\"done\":[1]},\"bad5\":{\"startedAt\":$T}}")" "unchanged"
+  code=$(rest POST rpc/merge_settings_runs "$JWT_A" '{"p_runs":[1,2]}' | cut -d' ' -f1)
+  expect "088: runs that are not an object are refused" "$code" "400"
+  # Two devices merging at the same moment: every run survives (the row lock serialises them).
+  pids=()
+  for i in 1 2 3 4 5 6; do
+    curl -s --http1.1 -o /dev/null -X POST "$URL/rest/v1/rpc/merge_settings_runs" -H "apikey: $ANON" -H "Authorization: Bearer $JWT_A" \
+      -H "Content-Type: application/json" -d "{\"p_runs\":{\"c$i\":{\"startedAt\":$((T+i*100000)),\"endedAt\":$((T+i*100000+500)),\"done\":[0]}}}" &
+    pids+=($!)
+  done
+  wait "${pids[@]}"
+  expect "088: six concurrent merges all kept" "$(sql "select (select count(*) from jsonb_object_keys(training_settings->'runs')) as n from public.user_settings where user_id='$UID_A'" | jq -r '.[0].n')" "8"
+  # The RUNS_MAX cap: the newest 100 kept.
+  MANY=$(jq -cn --argjson t "$T" '[range(0;101)] | map({key: "m\(.)", value: {startedAt: ($t + 10000000 + . * 1000), endedAt: ($t + 10000000 + . * 1000 + 10), done: []}}) | from_entries')
+  mstatus "$JWT_A" "$MANY" >/dev/null
+  expect "088: at most 100 runs, the oldest dropped" "$(sql "select (select count(*) from jsonb_object_keys(training_settings->'runs')) || '/' || (training_settings->'runs' ? 's1') || '/' || (training_settings->'runs' ? 'm100') as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" "100/false/true"
+  # Another user: no row of its own -> no_row; A's row never changes.
+  BEFORE=$(sql "select md5(training_settings::text) as h from public.user_settings where user_id='$UID_A'" | jq -r '.[0].h')
+  expect "088: a user without a settings row gets no_row" "$(mstatus "$JWT_B" "{\"x1\":{\"startedAt\":$T,\"endedAt\":$((T+1)),\"done\":[]}}")" "no_row"
+  upsert "user_settings?on_conflict=user_id" "$JWT_B" "{\"user_id\":\"$UID_B\",\"language\":\"fi\"}" >/dev/null
+  expect "088: user B merges into its own row only" "$(mstatus "$JWT_B" "{\"x1\":{\"startedAt\":$T,\"endedAt\":$((T+1)),\"done\":[]}}")/$(sql "select md5(training_settings::text) = '$BEFORE' as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" "merged/true"
+  code=$(rest POST rpc/merge_settings_runs "$ANON" '{"p_runs":{}}' | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "088: anon cannot call merge_settings_runs ($code)";; *) bad "088: anon cannot call merge_settings_runs" "$code";; esac
+  expect "088: executable by authenticated only" "$(sql "select has_function_privilege('anon','public.merge_settings_runs(jsonb)','execute') || '/' || has_function_privilege('authenticated','public.merge_settings_runs(jsonb)','execute') as r" | jq -r '.[0].r')" "false/true"
 fi
 
 echo "12. club invitations, requests, removal (074)"

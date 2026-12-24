@@ -11,6 +11,7 @@ import { AlreadyExistsError, ConflictError, NetworkError } from '@/interfaces/Da
 import type { SyncOperation } from '../types';
 import type { DataStore } from '@/interfaces/DataStore';
 import { TestFixtures } from '../../../tests/fixtures';
+import { mergeRunsAfterRefusedWrite } from '@/training/types';
 
 // Mock logger to prevent console.error in tests
 jest.mock('@/utils/logger', () => ({
@@ -572,6 +573,132 @@ describe('createSyncExecutor', () => {
       expect(mockStore.saveSettings).not.toHaveBeenCalled();
       // This device still holds the run (written locally with the adopted copy).
       expect(local.saveSettings.mock.calls[0][0].training.runs.s).toBeDefined();
+    });
+
+    /**
+     * Final review S4 (third pass, migration 088): the push-back is one server transaction
+     * (merge_settings_runs) - no read-then-write window, and not stamped as a settings edit.
+     * @critical
+     */
+    describe('server-side runs merge (merge_settings_runs)', () => {
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1], rating: 'good' as const, savedAt: T + 3_700_000 };
+      let mergeSettingsRuns: jest.Mock;
+      beforeEach(() => {
+        mergeSettingsRuns = jest.fn().mockResolvedValue({ status: 'merged', runs: {} });
+        (mockStore as unknown as { mergeSettingsRuns: jest.Mock }).mergeSettingsRuns = mergeSettingsRuns;
+        checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
+        mockStore.getSettings = jest.fn().mockResolvedValue({ language: 'en', training: { runs: {} } });
+        local.getSettings.mockResolvedValue({ currentGameId: 'g', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      });
+
+      it('the push-back uses the RPC with this device\'s runs; no full-row write, no second check', async () => {
+        await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+        expect(mergeSettingsRuns).toHaveBeenCalledWith({ s_phone: phoneRun });
+        expect(mockStore.saveSettings).not.toHaveBeenCalled();
+        expect(checkSyncWrite).toHaveBeenCalledTimes(1); // the op's own check only
+        // This device still adopted the cloud copy with its run merged in.
+        expect(local.saveSettings.mock.calls[0][0].training.runs).toEqual({ s_phone: phoneRun });
+      });
+
+      it('falls back to the client merge when the database has no merge_settings_runs (null)', async () => {
+        mergeSettingsRuns.mockResolvedValue(null);
+        await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+        expect(mergeSettingsRuns).toHaveBeenCalledTimes(1);
+        expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+        expect((mockStore.saveSettings as jest.Mock).mock.calls[0][0].training.runs).toEqual({ s_phone: phoneRun });
+      });
+
+      it('falls back to the client merge when the account has no settings row (no_row)', async () => {
+        mergeSettingsRuns.mockResolvedValue({ status: 'no_row', runs: null });
+        await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+        expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      });
+
+      it('an RPC failure is not swallowed: the op fails and is retried like any write', async () => {
+        mergeSettingsRuns.mockRejectedValue(new NetworkError('offline'));
+        await expect(exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }))).rejects.toThrow();
+        expect(mockStore.saveSettings).not.toHaveBeenCalled();
+      });
+    });
+
+    /**
+     * The independent verifier's scenario: tablet B edits the settings at t1 (synced), makes an
+     * offline change at t2, phone A's push-back runs at t3, then B comes online. The push-back
+     * must not count as a newer edit of the other settings: B's t2 change survives.
+     * The fake cloud mirrors migration 059's check (30 s tolerance) and 088's merge.
+     * @critical
+     */
+    describe('a push-back does not outrank an older queued edit of other settings', () => {
+      const T0 = 1_800_000_000_000;
+      const MIN = 60_000;
+      const run = { startedAt: 1_765_000_000_000, endedAt: 1_765_003_600_000, done: [0], rating: 'ok' as const };
+      let clock: number;
+      let row: { settings: Record<string, unknown>; editedAt: number };
+
+      const setUpCloud = (withRpc: boolean) => {
+        clock = T0;
+        jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        row = { settings: { language: 'fi', training: { runs: {} } }, editedAt: T0 };
+        const cloud = mockStore as unknown as Record<string, jest.Mock | undefined>;
+        cloud.checkSyncWrite = jest.fn(async (_table: string, _id: string, age: number) => {
+          const editAt = clock - age;
+          return { verdict: editAt < row.editedAt - 30_000 ? 'stale' : 'apply', editedAt: new Date(editAt).toISOString() };
+        });
+        cloud.getSettings = jest.fn(async () => JSON.parse(JSON.stringify(row.settings)));
+        cloud.saveSettings = jest.fn(async (settings: Record<string, unknown>, options?: { editedAt?: string }) => {
+          row = { settings: JSON.parse(JSON.stringify(settings)), editedAt: options?.editedAt ? Date.parse(options.editedAt) : clock };
+        });
+        cloud.mergeSettingsRuns = withRpc
+          ? jest.fn(async (runs: Record<string, unknown>) => {
+              // 088: only training.runs changes; edited_at is not moved (+1 us in SQL).
+              const merged = mergeRunsAfterRefusedWrite(row.settings.training, { runs });
+              if (merged.changed) row.settings = { ...row.settings, training: merged.training };
+              return { status: merged.changed ? 'merged' : 'unchanged', runs: null };
+            })
+          : undefined;
+      };
+      const device = (settings: Record<string, unknown>) => {
+        let stored = settings;
+        const store = {
+          getSettings: jest.fn(async () => stored),
+          saveSettings: jest.fn(async (s: Record<string, unknown>) => { stored = s; }),
+          updateSettings: jest.fn(async (u: Record<string, unknown>) => { stored = { ...stored, ...u }; return stored; }),
+        };
+        return createSyncExecutor(mockStore, store as unknown as DataStore, { isOperationSuperseded: jest.fn().mockResolvedValue(false) });
+      };
+      const settingsOp = (timestamp: number, data: Record<string, unknown>) =>
+        createOperation({ entityType: 'settings', entityId: 'app', timestamp, data });
+
+      const runScenario = async () => {
+        const tablet = device({ language: 'fi', training: { runs: {} } });
+        const phone = device({ language: 'fi', training: { runs: { s_phone: run } } });
+        // t1: the tablet's edit syncs.
+        clock = T0 + 1 * MIN;
+        await tablet(settingsOp(clock, { language: 'en', training: { runs: {} } }));
+        // t2: the tablet makes another change while offline (queued, not synced yet).
+        const offlineEdit = settingsOp(T0 + 2 * MIN, { language: 'sv', training: { runs: {} } });
+        // t3: the phone's old queued settings write (made before t1) is refused -> it adopts the
+        // cloud copy and pushes its practice result back.
+        clock = T0 + 5 * MIN;
+        await phone(settingsOp(T0 - 10 * MIN, { language: 'de', training: { runs: { s_phone: run } } }));
+        // t4: the tablet is back online; its t2 change is checked against the row.
+        clock = T0 + 6 * MIN;
+        await tablet(offlineEdit);
+      };
+
+      it('with merge_settings_runs: the tablet\'s t2 edit survives and the phone\'s run is kept', async () => {
+        setUpCloud(true);
+        await runScenario();
+        expect(row.settings.language).toBe('sv');
+        expect((row.settings.training as { runs: Record<string, unknown> }).runs).toEqual({ s_phone: run });
+      });
+
+      it('the fallback (no RPC) stamps the push-back as an edit, so the t2 edit is lost - the gap 088 closes', async () => {
+        setUpCloud(false);
+        await runScenario();
+        expect(row.settings.language).toBe('en');
+      });
     });
 
     /**

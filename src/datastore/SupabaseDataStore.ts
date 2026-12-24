@@ -117,6 +117,7 @@ import {
   normalizeTrainingSession,
   normalizeTrainingSettings,
   type Drill,
+  type TrainingRunRecord,
   type TrainingSession,
   type TrainingSessionRange,
 } from '@/training/types';
@@ -3183,6 +3184,45 @@ export class SupabaseDataStore implements DataStore {
     await this.saveSettings(updated);
 
     return updated;
+  }
+
+  /**
+   * Merges this device's practice results into the cloud settings row in one server
+   * transaction (migration 088, `merge_settings_runs`): the row is locked, the runs merged
+   * per run (newer end / save wins, a rating beats none, none removed), and only
+   * training_settings.runs written - not counted as a newer edit of the other settings.
+   * Returns 'merged' / 'unchanged' with the stored runs after it, 'no_row' when the account
+   * has no settings row yet, or null when the database has no such function (088 not
+   * applied): the caller then merges on the client. Transient failures throw as usual.
+   */
+  async mergeSettingsRuns(
+    runs: Record<string, TrainingRunRecord>,
+  ): Promise<{ status: 'merged' | 'unchanged' | 'no_row'; runs: unknown } | null> {
+    this.ensureInitialized();
+    checkOnline();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await (this.getClient().rpc as unknown as (
+        fn: string,
+        params: unknown,
+      ) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>)(
+        'merge_settings_runs',
+        { p_runs: runs },
+      );
+      throwIfTransient(result as never);
+      return result;
+    }, 'mergeSettingsRuns');
+    if (error && (error.code === 'PGRST202' || error.code === '42883')) {
+      logger.warn('[SupabaseDataStore] merge_settings_runs not available; practice results are merged on the device');
+      return null;
+    }
+    if (error) this.classifyAndThrowError(error as never, 'Failed to merge practice results');
+    const row = (Array.isArray(data) ? data[0] : data) as { status?: string; runs?: unknown } | null;
+    const status = row?.status;
+    if (status !== 'merged' && status !== 'unchanged' && status !== 'no_row') {
+      throw new ValidationError('mergeSettingsRuns: unexpected response');
+    }
+    if (status === 'merged') this.invalidateSettingsCache();
+    return { status, runs: row?.runs ?? null };
   }
 
   // Settings transform helpers
