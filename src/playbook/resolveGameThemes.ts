@@ -14,13 +14,19 @@ export interface ResolvedGameTheme {
   theme: GameTheme;
   concept: Concept | null;
   playbook: Playbook | null;
+  /**
+   * An own concept deleted on this device: its title, so a played match still names it
+   * ("<title> (poistettu)", Issue #1270). Only when `concept` is null.
+   */
+  deletedTitle?: string;
 }
 
 export function resolveGameThemes(themes: readonly GameTheme[], playbooks: readonly Playbook[]): ResolvedGameTheme[] {
   return themes.map((theme) => {
     const playbook = playbooks.find((p) => p.id === theme.playbookId) ?? null;
     const concept = playbook?.concepts.find((c) => c.id === theme.conceptId) ?? null;
-    return { key: gameThemeKey(theme), theme, concept, playbook: concept ? playbook : null };
+    const deletedTitle = !concept ? playbook?.deletedTitles?.[theme.conceptId] : undefined;
+    return { key: gameThemeKey(theme), theme, concept, playbook: concept ? playbook : null, ...(deletedTitle ? { deletedTitle } : {}) };
   });
 }
 

@@ -992,7 +992,9 @@ describe('Translation File Validation', () => {
       // Final review S23: +training.measureEdit.clockPlaceholder ("tt.mm.ss" in FI). 5556.
       // Kopioi omaksi harjoitteeksi (#1270 PR 1): +playbook.copyToDrill, copyToDrillHint, drillCreated,
       // copyToDrillFailed. 5560.
-      expect(enKeys.length).toBe(5560);
+      // Own concepts (#1270 PR 2): +playbook.own.* (34), backupRestore.ownConceptsCount,
+      // migration.summary.ownConcepts_one/_other, fullBackup.ownConceptsSkipped_one/_other. 5599.
+      expect(enKeys.length).toBe(5599);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1308,7 +1310,8 @@ describe('Translation File Validation', () => {
       // D4 match video (+2, see EN above): 5529.
       // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553. Header fix: 5555.
       // Final review S23 (+1, see EN above): 5556. Kopioi omaksi harjoitteeksi (+4, see EN above): 5560.
-      expect(fiKeys.length).toBe(5560);
+      // Own concepts (#1270 PR 2, +39, see EN above): 5599.
+      expect(fiKeys.length).toBe(5599);
     });
   });
 });

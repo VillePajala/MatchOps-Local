@@ -4,6 +4,7 @@ import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/contexts/ToastProvider';
 import PlaybookPresentation, { type AddToGameAction } from './PlaybookPresentation';
+import type { OwnConceptHost } from './OwnConceptActions';
 import { useGameThemes } from './useGameThemes';
 import { MAX_GAME_THEMES, sameGameTheme, type GameTheme } from './gameThemeTypes';
 import type { Concept } from './types';
@@ -29,9 +30,11 @@ interface Props {
   onClose: () => void;
   /** "Kopioi omaksi harjoitteeksi" too (PlaybookPresentation's copyToDrill). */
   copyToDrill?: boolean;
+  /** The own-concept actions (PlaybookPresentation's ownHost). */
+  ownHost?: OwnConceptHost;
 }
 
-export default function PresentationWithAddToNextGame({ concept, playbookId, nextGame, onClose, copyToDrill }: Props) {
+export default function PresentationWithAddToNextGame({ concept, playbookId, nextGame, onClose, copyToDrill, ownHost }: Props) {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { themes, isLoading, update } = useGameThemes(nextGame.id);
@@ -60,5 +63,5 @@ export default function PresentationWithAddToNextGame({ concept, playbookId, nex
       ? undefined
       : { label: nextGame.label, added, onAdd: () => void add() };
 
-  return <PlaybookPresentation isOpen concept={concept} onClose={onClose} addToGame={action} copyToDrill={copyToDrill} />;
+  return <PlaybookPresentation isOpen concept={concept} onClose={onClose} addToGame={action} copyToDrill={copyToDrill} ownHost={ownHost} />;
 }

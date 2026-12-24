@@ -2,7 +2,7 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal, HiOutlineKey } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineAdjustmentsHorizontal, HiOutlineKey, HiOutlineDocumentDuplicate } from 'react-icons/hi2';
 import type { TFunction } from 'i18next';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -39,6 +39,8 @@ import { usePlaybooks, type Playbook } from './usePlaybooks';
 import type { Concept } from './types';
 import { gameThemeKey, sameGameTheme, MAX_GAME_THEMES, type GameTheme } from './gameThemeTypes';
 import { resolveGameThemes } from './resolveGameThemes';
+import { OWN_PLAYBOOK_ID, type OwnConcept } from './ownConcepts';
+import type { OwnConceptHost } from './OwnConceptActions';
 
 /**
  * Playbook library (portrait): the account's playbooks as a grid of concept
@@ -65,6 +67,12 @@ import { resolveGameThemes } from './resolveGameThemes';
  * themes): the team's format (formatForTeam) is chosen when the library opens.
  * No team, or one with no known age group: "Kaikki". Either way the view opens
  * on MatchOps (club collections load later and must not swap the view).
+ *
+ * "Omat" (Issue #1270, PR 2): the coach's own concepts, first on the collection row (always while
+ * browsing, so it is found before there is anything in it; when picking themes only when there are
+ * some). Empty: a line on how to get one (open a concept, "Kopioi omaksi") and a way back to MatchOps.
+ * An own concept opens with "Muokkaa · Kopioi · Poista"; a copy made from any concept opens here
+ * at once, in Omat.
  *
  * "Seuran koodi" (browsing, cloud accounts) is a small outlined pill at the
  * right of the title (owner 2026-12-23: nobody found it under the list); it
@@ -144,7 +152,8 @@ function ConceptCard({ concept, onOpen, pick }: { concept: Concept; onOpen: (c: 
           <ConceptThumb concept={concept} />
         </span>
         <span className="flex min-w-0 flex-col px-3 pt-2 pb-3">
-          <span className="line-clamp-2 break-words font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="playbook-card-title">
+          {/* Up to three lines: an own concept's name may be 36 characters (two lines cut it at 150 % text). */}
+          <span className="line-clamp-3 break-words font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="playbook-card-title">
             {/* "2-1-3-1" stays on one line. */}
             {concept.title.replace(/(\d)-(?=\d)/g, '$1\u2011')}
           </span>
@@ -201,6 +210,8 @@ const MATCHOPS_SOURCE = 'matchops';
 interface Source {
   id: string;
   builtIn: boolean;
+  /** The coach's own concepts ("Omat"). */
+  own?: boolean;
   /** The club collection's own name (ours are named by the view). */
   name: string;
   /** Its concepts in the chosen format (a club collection with none still shows on the row). */
@@ -298,7 +309,7 @@ function SectionHead({ children, count }: { children: React.ReactNode; count: nu
 
 export default function PlaybookLibrary({ isOpen, onClose, selection, team, nextGame }: PlaybookLibraryProps) {
   const { t } = useTranslation();
-  const { playbooks, status, redeemCode } = usePlaybooks();
+  const { playbooks, status, clubStatus, redeemCode } = usePlaybooks();
   const [codeOpen, setCodeOpen] = useState(false);
   const closeCode = useCallback(() => setCodeOpen(false), []);
   const selecting = !!selection;
@@ -334,8 +345,20 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     const fits = (c: Concept) => formatFilter === 'all' || conceptFormatKey(c) === formatFilter;
     const entriesOf = (p: Playbook) => p.concepts.filter(fits).map((concept) => ({ concept, playbookId: p.id }));
     const list: Source[] = playbooks
-      .filter((p) => !p.builtIn)
+      .filter((p) => !p.builtIn && !p.own)
       .map((p) => ({ id: p.id, builtIn: false, name: p.name, entries: entriesOf(p), formats: formatKeysIn(p.concepts) }));
+    // Omat first (usePlaybooks has it only when there are own concepts; browsing shows it anyway).
+    const ownBook = playbooks.find((p) => p.own);
+    if (ownBook?.concepts.length || !selecting) {
+      list.unshift({
+        id: OWN_PLAYBOOK_ID,
+        builtIn: false,
+        own: true,
+        name: '',
+        entries: ownBook ? entriesOf(ownBook) : [],
+        formats: formatKeysIn(ownBook?.concepts ?? []),
+      });
+    }
     const builtIns = playbooks.filter((p) => p.builtIn);
     if (builtIns.length > 0) {
       list.push({
@@ -347,16 +370,21 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
       });
     }
     return list;
-  }, [playbooks, formatFilter]);
+  }, [playbooks, formatFilter, selecting]);
   // The chosen collection (when it has the format), else ours, else the first with the format. Ours
   // first also without a team: the club collections load later and must not swap the view under a finger.
   const withFormat = sources.filter((src) => src.entries.length > 0);
+  // Omat with nothing in it at all stays chosen (its empty state says how to get one).
+  const emptyOwn = sources.find((src) => src.own && src.formats.length === 0);
   const source: Source | undefined =
-    withFormat.find((src) => src.id === sourceId) ?? withFormat.find((src) => src.builtIn) ?? withFormat[0];
+    withFormat.find((src) => src.id === sourceId) ??
+    (sourceId === OWN_PLAYBOOK_ID ? emptyOwn : undefined) ??
+    withFormat.find((src) => src.builtIn) ??
+    withFormat[0];
   /** A collection tapped on the row; one without the chosen format brings its own format (or Kaikki). */
   const pickSource = (src: Source) => {
     setSourceId(src.id);
-    if (src.entries.length === 0) setFormatChoice(src.formats.length === 1 ? src.formats[0] : 'all');
+    if (src.entries.length === 0 && src.formats.length > 0) setFormatChoice(src.formats.length === 1 ? src.formats[0] : 'all');
   };
   const all = useMemo(() => source?.entries ?? [], [source]);
   const phases = useMemo(() => phasesIn(all.map((e) => e.concept)), [all]);
@@ -383,8 +411,13 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     [t],
   );
   // Ours: the header names the format's collection ("MatchOps: 8v8 perusteet"), the row "MatchOps 8v8".
+  const ownName = t('playbook.own.collection', 'Own');
   const sourceName = (src: Source) =>
-    !src.builtIn
+    src.own
+      ? formatFilter === 'all'
+        ? ownName
+        : `${ownName} · ${formatName(t, formatFilter)}`
+      : !src.builtIn
       ? // A club collection of several formats, narrowed to one: say so.
         src.formats.length > 1 && formatFilter !== 'all'
         ? `${src.name} · ${formatName(t, formatFilter)}`
@@ -396,7 +429,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             playbooks.find((p) => p.builtIn && p.id === `matchops-${formatFilter}`)?.name ?? `MatchOps: ${formatFilter}`,
           );
   const segmentName = (src: Source) =>
-    !src.builtIn
+    src.own
+      ? ownName
+      : !src.builtIn
       ? src.name
       : formatFilter === 'all'
         ? 'MatchOps'
@@ -405,6 +440,37 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
   /** Opens a concept (or closes it), with the collection it is read from (a theme needs it). */
   const setOpen = useCallback((e: Entry | null) => setOpened(e ? { concept: e.concept, playbookId: e.playbookId } : null), []);
   const closePresentation = useCallback(() => setOpened(null), []);
+  // The own concept on view as it is now (edited texts show at once).
+  const ownConcepts = playbooks.find((p) => p.own)?.concepts;
+  const openConcept =
+    opened && opened.playbookId === OWN_PLAYBOOK_ID
+      ? (ownConcepts?.find((c) => c.id === opened.concept.id) ?? opened.concept)
+      : opened?.concept;
+  const ownHost = useMemo<OwnConceptHost | undefined>(
+    () =>
+      opened
+        ? {
+            playbookId: opened.playbookId,
+            // A copy opens at once, in Omat (in its own format).
+            onCopiedAsOwn: (record: OwnConcept) => {
+              setSourceId(OWN_PLAYBOOK_ID);
+              setQuery('');
+              setPhase(null);
+              setFormatChoice((f) => {
+                const now = f ?? teamFormat ?? 'all';
+                return now === 'all' || now === conceptFormatKey(record.concept) ? f : conceptFormatKey(record.concept);
+              });
+              setOpened({ concept: record.concept, playbookId: OWN_PLAYBOOK_ID });
+            },
+            onDeleted: () => {
+              const theme: GameTheme = { playbookId: OWN_PLAYBOOK_ID, conceptId: opened.concept.id };
+              setPicked((list) => list.filter((p) => !sameGameTheme(p, theme)));
+              setOpened(null);
+            },
+          }
+        : undefined,
+    [opened, teamFormat],
+  );
   // A code just unlocked a playbook: show it, unfiltered (every format, so it is surely in the list).
   const showUnlocked = useCallback((id: string) => {
     setSourceId(id);
@@ -460,7 +526,8 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
 
   if (!isOpen) return null;
 
-  const loadingClub = status === 'loading' && playbooks.every((p) => p.builtIn);
+  const loadingClub = (clubStatus ?? status) === 'loading' && playbooks.every((p) => p.builtIn || p.own);
+  const ownEmpty = !!source?.own && source.formats.length === 0;
   const filtered = !!query.trim() || !!activePhase;
 
   return (
@@ -606,7 +673,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                     aria-pressed={on}
                     onClick={() => pickSource(src)}
                     className={`${on ? segmentSelectedStyle : segmentStyle} py-1 leading-tight`}
-                    data-testid={`playbook-source-${src.builtIn ? MATCHOPS_SOURCE : 'club'}`}
+                    data-testid={`playbook-source-${src.own ? OWN_PLAYBOOK_ID : src.builtIn ? MATCHOPS_SOURCE : 'club'}`}
                   >
                     {segmentName(src)}
                   </button>
@@ -628,9 +695,12 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
               <ul className="mt-2 flex flex-col gap-1">
                 {unavailable.map((r) => (
                   <li key={r.key} className="flex min-h-11 items-center gap-2">
-                    {/* Its title is not readable any more: name it by its place in the pick order. */}
+                    {/* Its title is not readable any more: name it by its place in the pick order (a deleted own
+                        concept by its title). */}
                     <span className="min-w-0 flex-1 truncate text-[14px] text-ink-2">
-                      {t('playbook.themes.unavailableItem', 'Theme {{n}}', { n: (pickOrder.get(r.key) ?? 0) })}
+                      {r.deletedTitle
+                        ? t('playbook.own.deletedTitle', '{{title}} (deleted)', { title: r.deletedTitle })
+                        : t('playbook.themes.unavailableItem', 'Theme {{n}}', { n: (pickOrder.get(r.key) ?? 0) })}
                     </span>
                     <button
                       type="button"
@@ -659,7 +729,27 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
           )}
 
           {/* Concepts. */}
-          {shown.length === 0 ? (
+          {ownEmpty ? (
+            status === 'loading' ? null : (
+              <div className="flex flex-col items-center gap-3 px-2 py-14 text-center" data-testid="playbook-own-empty">
+                <HiOutlineDocumentDuplicate className="h-10 w-10 text-ink-3" aria-hidden="true" />
+                <p className="font-display text-[22px] font-extrabold leading-tight text-ink">{t('playbook.own.emptyTitle', 'No concepts of your own yet')}</p>
+                <p className="max-w-[340px] text-[15px] leading-snug text-ink-2">
+                  {t('playbook.own.emptyHint', `Open a concept and choose "Copy as your own". You can edit the copy's texts.`)}
+                </p>
+                {sources.some((src) => src.builtIn) && (
+                  <button
+                    type="button"
+                    onClick={() => setSourceId(MATCHOPS_SOURCE)}
+                    className="s1-ghost mt-1 h-12 rounded-full px-5 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    data-testid="playbook-own-browse"
+                  >
+                    {t('playbook.own.browseMatchOps', 'Browse the MatchOps concepts')}
+                  </button>
+                )}
+              </div>
+            )
+          ) : shown.length === 0 ? (
             <div className="flex flex-col items-center gap-4 py-16 text-center" data-testid="playbook-empty">
               <p className="text-[16px] text-ink-2">{t('playbook.library.noResults', 'No situations match.')}</p>
               {filtered && (
@@ -720,16 +810,18 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
       )}
 
       {opened &&
+        openConcept &&
         (nextGame && !selecting ? (
           <PresentationWithAddToNextGame
-            concept={opened.concept}
+            concept={openConcept}
             playbookId={opened.playbookId}
             nextGame={nextGame}
             onClose={closePresentation}
             copyToDrill
+            ownHost={ownHost}
           />
         ) : (
-          <PlaybookPresentation isOpen concept={opened.concept} onClose={closePresentation} copyToDrill />
+          <PlaybookPresentation isOpen concept={openConcept} onClose={closePresentation} copyToDrill ownHost={ownHost} />
         ))}
       {formatOpen && (
         <FormatSheet

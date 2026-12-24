@@ -360,7 +360,7 @@ describe('format pre-filter', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'soccer' }} />);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 perusteet');
     expect(titles()).toEqual(['Title e1']);
-    expect(segments()).toEqual(['Club book', 'MatchOps 8v8']);
+    expect(segments()).toEqual(['Own', 'Club book', 'MatchOps 8v8']);
     expect(screen.getByRole('button', { name: 'MatchOps 8v8' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('playbook-show-all')).toBeNull();
     // The club collection, in the same format.
@@ -397,9 +397,9 @@ describe('format pre-filter', () => {
     });
     expect(screen.queryByTestId('playbook-format-sheet')).toBeNull();
     expect(screen.getByTestId('playbook-library')).toBeInTheDocument();
-    expect(segments()).toEqual(['Club book', 'MatchOps 11v11']);
+    expect(segments()).toEqual(['Own', 'Club book', 'MatchOps 11v11']);
     pickFormat('all');
-    expect(segments()).toEqual(['Club book', 'MatchOps']);
+    expect(segments()).toEqual(['Own', 'Club book', 'MatchOps']);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
     expect(sectionTitles()).toEqual(['5v5', '8v8', '11v11', 'Futsal']);
     expect(titles()).toEqual(['Title f1', 'Title e1', 'Title l1', 'Title fu1']);
@@ -409,33 +409,33 @@ describe('format pre-filter', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'futsal' }} />);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: futsal perusteet');
     expect(titles()).toEqual(['Title fu1']);
-    expect(segments()).toEqual(['Club book', 'MatchOps Futsal']);
+    expect(segments()).toEqual(['Own', 'Club book', 'MatchOps Futsal']);
     // Two formats (5v5, 8v8): Kaikki.
     openClub();
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Club book');
     expect(titles()).toHaveLength(6);
     expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
-    expect(segments()).toEqual(['Club book', 'MatchOps']);
+    expect(segments()).toEqual(['Own', 'Club book', 'MatchOps']);
   });
 
   it('a single-format club collection tapped from another format brings its format', () => {
     mockPlaybooks = [{ id: 'club8', name: 'Eight', builtIn: false, concepts: [c('k1', 'Perusteet', '8v8')] }, ...builtIns];
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U9' }} />);
-    expect(segments()).toEqual(['Eight', 'MatchOps 5v5']);
+    expect(segments()).toEqual(['Own', 'Eight', 'MatchOps 5v5']);
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Eight' }));
     });
     expect(titles()).toEqual(['Title k1']);
-    expect(segments()).toEqual(['Eight', 'MatchOps 8v8']);
+    expect(segments()).toEqual(['Own', 'Eight', 'MatchOps 8v8']);
   });
 
   it('no team, or no known age group: every format, opened on ours', () => {
     const { unmount } = render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
-    expect(segments()).toEqual(['Club book', 'MatchOps']);
+    expect(segments()).toEqual(['Own', 'Club book', 'MatchOps']);
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: all basics');
     unmount();
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: '' }} />);
     expect(screen.getByTestId('playbook-format-open')).not.toHaveAttribute('data-on');
-    expect(segments()).toHaveLength(2);
+    expect(segments()).toHaveLength(3);
   });
 });

@@ -87,6 +87,8 @@ export function GameThemePresentation({
 
 function themeTitle(r: ResolvedGameTheme, pending: boolean, t: TFunction): string {
   if (r.concept) return r.concept.title;
+  // A deleted own concept: a played match still names it (Issue #1270).
+  if (r.deletedTitle) return t('playbook.own.deletedTitle', '{{title}} (deleted)', { title: r.deletedTitle });
   return pending ? '…' : t('playbook.themes.unavailable', 'Not available');
 }
 
@@ -132,13 +134,19 @@ export default function GameThemesControl({ themes, onChange, team }: GameThemes
             <li key={r.key} className="flex min-h-11 items-center gap-3 px-1">
               <span className="w-5 flex-shrink-0 text-right text-[14px] font-bold tabular-nums text-ink-3">{i + 1}</span>
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-[16px] font-semibold ${r.concept ? 'text-ink' : 'text-ink-3'}`}>
+                <span className={`block break-words text-[16px] font-semibold ${r.concept ? 'text-ink' : 'text-ink-3'}`}>
                   {themeTitle(r, pending, t)}
                 </span>
-                {r.concept && (
+                {r.concept ? (
                   <span className="block truncate text-[13px] text-ink-3">
                     {r.concept.phase} · {formatLabel(r.concept)}
                   </span>
+                ) : (
+                  r.deletedTitle && (
+                    <span className="block text-[13px] text-ink-3" data-testid="game-theme-deleted">
+                      {t('playbook.own.deletedNote', 'The concept was deleted')}
+                    </span>
+                  )
                 )}
               </span>
             </li>

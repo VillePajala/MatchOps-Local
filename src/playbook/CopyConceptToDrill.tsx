@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineClipboardDocumentList } from 'react-icons/hi2';
 import { lazyModal } from '@/components/lazyModal';
 import BodyLayer from '@/training/BodyLayer';
-import { useCopyConceptToDrill } from './useCopyConceptToDrill';
+import { useCopyConceptToDrill, type CopyConceptToDrill as CopyState } from './useCopyConceptToDrill';
 import type { Concept } from './types';
 
 // The drill editor is Treenit's: loaded only when a copy opens in it.
@@ -51,12 +51,20 @@ export default function CopyConceptToDrill({ concept, onEditingChange }: Props) 
           <span className="block text-[13px] text-ink-3">{t('playbook.copyToDrillHint', 'To your Treenit drills. The picture with its phases.')}</span>
         </span>
       </button>
-      {/* On the body (as Treenit's library does): the presentation behind is then inert for Tab and screen readers. */}
-      {editing && (
-        <BodyLayer>
-          <DrillEditor drill={editing} isNew={false} onSave={save} onClose={close} />
-        </BodyLayer>
-      )}
+      <CopiedDrillEditor copy={{ busy, editing, copy, save, close }} />
     </>
+  );
+}
+
+/**
+ * The drill editor on a just-made copy (useCopyConceptToDrill's `editing`). On the body (as Treenit's
+ * library does): the presentation behind is then inert for Tab and screen readers.
+ */
+export function CopiedDrillEditor({ copy }: { copy: CopyState }) {
+  if (!copy.editing) return null;
+  return (
+    <BodyLayer>
+      <DrillEditor drill={copy.editing} isNew={false} onSave={copy.save} onClose={copy.close} />
+    </BodyLayer>
   );
 }

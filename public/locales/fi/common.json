@@ -565,7 +565,8 @@
     "drillsImported_one": "Harjoite",
     "drillsImported_other": "Harjoitetta",
     "trainingSessionsImported_one": "Treeni",
-    "trainingSessionsImported_other": "Treeniä"
+    "trainingSessionsImported_other": "Treeniä",
+    "ownConceptsCount": "Pelikirjan omat konseptit: {{count}}"
   },
   "importResults": {
     "title": "Tuontitulokset",
@@ -2412,7 +2413,9 @@
     "cloudDownloadSuccess": "Pilvitiedot ladattu onnistuneesti.",
     "cloudDownloadError": "Pilvitietojen lataus epäonnistui. Yritä uudelleen.",
     "cloudDownloadOfflineError": "Pilvitietoja ei voi ladata offline-tilassa.",
-    "restoreFailed": "Varmuuskopion palautus epäonnistui. Tiedosto voi olla vioittunut tai virheellinen."
+    "restoreFailed": "Varmuuskopion palautus epäonnistui. Tiedosto voi olla vioittunut tai virheellinen.",
+    "ownConceptsSkipped_one": "{{count}} oma konsepti oli viallinen, eikä sitä palautettu.",
+    "ownConceptsSkipped_other": "{{count}} omaa konseptia oli viallisia, eikä niitä palautettu."
   },
   "cloudModeImport": {
     "title": "Tuo varmuuskopio",
@@ -3256,7 +3259,9 @@
       "trainingSessions_other": "Harjoitustapahtumat",
       "playtimePlans": "Peliaikasuunnitelmat",
       "activeTimeRecords_one": "Aktiivisen ajan mittaus",
-      "activeTimeRecords_other": "Aktiivisen ajan mittaukset"
+      "activeTimeRecords_other": "Aktiivisen ajan mittaukset",
+      "ownConcepts_one": "Oma konsepti",
+      "ownConcepts_other": "Omat konseptit"
     },
     "progress": {
       "entity": "Siirretään {{entity}}...",
@@ -4534,7 +4539,43 @@
     "copyToDrill": "Kopioi omaksi harjoitteeksi",
     "copyToDrillHint": "Treenien omiin harjoitteisiin. Kenttäkuva vaiheineen.",
     "drillCreated": "Harjoite luotu",
-    "copyToDrillFailed": "Harjoitetta ei voitu luoda. Yritä uudelleen."
+    "copyToDrillFailed": "Harjoitetta ei voitu luoda. Yritä uudelleen.",
+    "own": {
+      "collection": "Omat",
+      "copyAsOwn": "Kopioi omaksi",
+      "copyAsOwnHint": "Konseptiksi tai Treenien harjoitteeksi",
+      "asConcept": "Omaksi konseptiksi",
+      "asConceptHint": "Pelikirjan Omiin. Tekstejä voi muokata.",
+      "asDrill": "Omaksi harjoitteeksi",
+      "copyShort": "Kopioi",
+      "copied": "Kopioitu Omiin",
+      "copyFailed": "Konseptia ei voitu kopioida. Yritä uudelleen.",
+      "editTitle": "Muokkaa konseptia",
+      "name": "Nimi",
+      "nameRequired": "Anna konseptille nimi.",
+      "formatFixed": "{{phase}} · {{format}}. Kuva ja pelimuoto pysyvät ennallaan.",
+      "stepTitle": "Otsikko",
+      "stepTitleRequired": "Anna vaiheelle otsikko.",
+      "stepText": "Teksti",
+      "question": "Pohdittavaksi (vapaaehtoinen)",
+      "discardBody": "Konseptin muutoksia ei ole tallennettu.",
+      "saved": "Konsepti tallennettu",
+      "saveFailed": "Konseptia ei voitu tallentaa. Yritä uudelleen.",
+      "deleteTitle": "Poistetaanko konsepti?",
+      "deleteChecking": "Tarkistetaan otteluita…",
+      "deleteBody": "\"{{title}}\" poistetaan Omista. Pelatuissa otteluissa se näkyy poistettuna.",
+      "deleteInGames_one": "\"{{title}}\" on teemana tulevassa ottelussa ({{games}}). Se poistetaan ottelun teemoista. Pelatuissa otteluissa se näkyy poistettuna.",
+      "deleteInGames_other": "\"{{title}}\" on teemana {{count}} tulevassa ottelussa ({{games}}). Se poistetaan otteluiden teemoista. Pelatuissa otteluissa se näkyy poistettuna.",
+      "deleted": "Konsepti poistettu",
+      "deleteFailed": "Konseptia ei voitu poistaa. Yritä uudelleen.",
+      "undoFailed": "Konseptia ei voitu palauttaa. Yritä uudelleen.",
+      "deletedTitle": "{{title}} (poistettu)",
+      "deletedNote": "Konsepti on poistettu",
+      "emptyTitle": "Ei vielä omia konsepteja",
+      "emptyHint": "Avaa konsepti ja valitse \"Kopioi omaksi\". Kopion tekstejä voi muokata.",
+      "browseMatchOps": "Selaa MatchOpsin konsepteja",
+      "keptAsNew": "\"{{title}}\" poistettiin toisella laitteella. Muutokset tallennettiin uutena konseptina."
+    }
   },
   "planCreateGames": {
     "title": "Luo kaikki pelit",

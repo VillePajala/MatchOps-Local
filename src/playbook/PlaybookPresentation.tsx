@@ -18,6 +18,8 @@ import { planMotion } from './motion';
 import { assignPlayers, discName } from './assignNames';
 import ConceptBoard, { type ConceptTransition } from './ConceptBoard';
 import CopyConceptToDrill from './CopyConceptToDrill';
+import OwnConceptActions, { type OwnConceptHost } from './OwnConceptActions';
+import { OWN_PLAYBOOK_ID } from './ownConcepts';
 import { conceptAspect, stepPlaces } from './conceptDiagram';
 import type { Concept } from './types';
 
@@ -92,6 +94,12 @@ interface PlaybookPresentationProps {
    * (browsing and picking themes alike). Needs the DataStore and React Query (Treenit's drills).
    */
   copyToDrill?: boolean;
+  /**
+   * The coach's own concepts (Issue #1270, PR 2), with `copyToDrill`: "Kopioi omaksi" offers a copy
+   * as an own concept or a drill, and an own concept (playbookId 'own') gets "Muokkaa · Kopioi ·
+   * Poista". Without it only "Kopioi omaksi harjoitteeksi" (PR 1).
+   */
+  ownHost?: OwnConceptHost;
 }
 
 type Stage = number | 'question';
@@ -222,6 +230,7 @@ export default function PlaybookPresentation({
   startAtEnd,
   addToGame,
   copyToDrill = false,
+  ownHost,
 }: PlaybookPresentationProps) {
   const { t } = useTranslation();
   const { userId, getStore } = useDataStore();
@@ -839,6 +848,7 @@ export default function PlaybookPresentation({
                 {t('playbook.themeOf', 'Theme {{n}}/{{total}}', { n: sequence.index + 1, total: sequence.total })} ·{' '}
               </span>
             )}
+            {ownHost?.playbookId === OWN_PLAYBOOK_ID && <>{t('playbook.own.collection', 'Own')} · </>}
             {c.phase} · {formatLabel(c)}
           </p>
           <h2 id="playbook-title" className="line-clamp-2 break-words font-display text-[clamp(24px,4vw,32px)] font-extrabold leading-[1.05]">
@@ -955,7 +965,12 @@ export default function PlaybookPresentation({
                   )}
                 </div>
               )}
-              {copyToDrill && <CopyConceptToDrill concept={c} onEditingChange={setDrillEditing} />}
+              {copyToDrill &&
+                (ownHost ? (
+                  <OwnConceptActions concept={c} {...ownHost} onEditingChange={setDrillEditing} />
+                ) : (
+                  <CopyConceptToDrill concept={c} onEditingChange={setDrillEditing} />
+                ))}
             </div>
           )}
 

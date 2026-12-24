@@ -7,6 +7,8 @@ import { createRefreshWatcher } from '@/utils/accountRefreshWatcher';
 import { BUILT_IN_COLLECTIONS } from './builtInPlaybooks';
 import { validateConcept } from './validateConcept';
 import { redeemPlaybookCode, type RedeemCodeResult } from './playbookCodes';
+import { useOwnConceptsData } from './useOwnConcepts';
+import { OWN_PLAYBOOK_ID } from './ownConcepts';
 import type { Concept } from './types';
 
 /**
@@ -27,6 +29,11 @@ import type { Concept } from './types';
  * - A club code unlocks a playbook (`redeemCode`, cloud mode only); on success
  *   the playbooks are fetched again so the new one is there.
  * - Local mode: no club playbooks.
+ * - The coach's own concepts ("Omat", Issue #1270; local-first through the
+ *   DataStore, useOwnConcepts.ts) as the playbook OWN_PLAYBOOK_ID, first in
+ *   the list - only when there are some (or deleted ones a played match still
+ *   names). While they are read for the first time the status is 'loading',
+ *   so a theme pointing at one never reads as unavailable meanwhile.
  * - Always (for flagged accounts) our own universal collections "MatchOps:
  *   <format> perusteet" (5v5, 8v8, 11v11, futsal), built into the app
  *   (builtInPlaybooks.ts), last in the list.
@@ -37,6 +44,10 @@ export interface Playbook {
   name: string;
   /** Our own built-in collection (name is translated by the view). */
   builtIn: boolean;
+  /** The coach's own concepts ("Omat"): name translated by the view. */
+  own?: boolean;
+  /** Own playbook only: titles of own concepts deleted on this device (a played match names them). */
+  deletedTitles?: Readonly<Record<string, string>>;
   concepts: Concept[];
 }
 
@@ -46,6 +57,8 @@ export type PlaybooksStatus = 'loading' | 'ready' | 'offline';
 export interface PlaybooksResult {
   playbooks: Playbook[];
   status: PlaybooksStatus;
+  /** The club collections' own status (without the own concepts' first read). */
+  clubStatus?: PlaybooksStatus;
   /** Fetch again (deduplicated). */
   refresh: () => void;
   /**
@@ -278,14 +291,25 @@ export function usePlaybooks(): PlaybooksResult {
     [userId],
   );
 
-  const playbooks = useMemo(
-    () => (!enabled ? NONE : userId ? [...state.remote, ...BUILT_IN_PLAYBOOKS] : ONLY_BUILT_IN),
-    [enabled, userId, state.remote],
+  const own = useOwnConceptsData(enabled);
+  const ownPlaybook = useMemo<Playbook | null>(
+    () =>
+      own.records.length === 0 && Object.keys(own.deletedTitles).length === 0
+        ? null
+        : { id: OWN_PLAYBOOK_ID, name: 'Omat', builtIn: false, own: true, deletedTitles: own.deletedTitles, concepts: own.records.map((r) => r.concept) },
+    [own.records, own.deletedTitles],
   );
 
+  const playbooks = useMemo(() => {
+    const base = !enabled ? NONE : userId ? [...state.remote, ...BUILT_IN_PLAYBOOKS] : ONLY_BUILT_IN;
+    return enabled && ownPlaybook ? [ownPlaybook, ...base] : base;
+  }, [enabled, userId, state.remote, ownPlaybook]);
+
+  const remoteStatus: PlaybooksStatus = userId ? state.status : 'ready';
   return {
     playbooks,
-    status: userId ? state.status : 'ready',
+    status: own.isLoading ? 'loading' : remoteStatus,
+    clubStatus: remoteStatus,
     refresh: userId ? refresh : noop,
     redeemCode: userId ? redeemCode : undefined,
   };

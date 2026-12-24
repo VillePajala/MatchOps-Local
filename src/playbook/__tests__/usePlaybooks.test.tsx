@@ -42,6 +42,14 @@ jest.mock('@/utils/storage', () => ({
   },
 }));
 
+// The coach's own concepts (useOwnConcepts has its own tests): none unless a test sets them.
+let mockOwn: { records: Array<{ id: string; concept: Concept }>; deletedTitles: Record<string, string>; isLoading: boolean } = {
+  records: [],
+  deletedTitles: {},
+  isLoading: false,
+};
+jest.mock('../useOwnConcepts', () => ({ useOwnConceptsData: () => mockOwn }));
+
 const mockGetSession = jest.fn();
 const mockRpc = jest.fn();
 const mockSelect: Record<string, jest.Mock> = { playbooks: jest.fn(), playbook_concepts: jest.fn() };
@@ -134,6 +142,29 @@ describe('usePlaybooks', () => {
     mockGetSession.mockReset().mockResolvedValue(sessionFor(USER));
     mockAuth = { user: { id: USER, isAnonymous: false }, mode: 'cloud' };
     mockFlag = true;
+    mockOwn = { records: [], deletedTitles: {}, isLoading: false };
+  });
+
+  /** @critical own concepts resolve as themes (Issue #1270) */
+  it('own concepts: the own playbook first; loading own concepts is loading; deleted titles carried', () => {
+    mockAuth = { user: null, mode: 'local' };
+    mockOwn = { records: [{ id: 'own_1', concept: concept('own_1') }], deletedTitles: { own_0: 'Gone' }, isLoading: false };
+    const { result, rerender } = renderHook(() => usePlaybooks());
+    expect(result.current.playbooks.map((p) => p.id)).toEqual(['own', ...BUILT_IN_PLAYBOOK_IDS]);
+    expect(result.current.playbooks[0]).toMatchObject({ own: true, builtIn: false, deletedTitles: { own_0: 'Gone' } });
+    expect(result.current.playbooks[0].concepts.map((c) => c.id)).toEqual(['own_1']);
+    expect(result.current.status).toBe('ready');
+    mockOwn = { records: [], deletedTitles: {}, isLoading: true };
+    rerender();
+    expect(result.current.status).toBe('loading');
+    expect(result.current.playbooks.map((p) => p.id)).toEqual([...BUILT_IN_PLAYBOOK_IDS]);
+  });
+
+  it('own concepts need the flag too', () => {
+    mockFlag = false;
+    mockOwn = { records: [{ id: 'own_1', concept: concept('own_1') }], deletedTitles: {}, isLoading: false };
+    const { result } = renderHook(() => usePlaybooks());
+    expect(result.current.playbooks).toEqual([]);
   });
 
   /** @critical accounts without the flag get nothing and fetch nothing */

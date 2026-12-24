@@ -565,7 +565,8 @@
     "drillsImported_one": "Drill",
     "drillsImported_other": "Drills",
     "trainingSessionsImported_one": "Practice",
-    "trainingSessionsImported_other": "Practices"
+    "trainingSessionsImported_other": "Practices",
+    "ownConceptsCount": "Own Playbook concepts: {{count}}"
   },
   "gameStatsModal": {
     "headToHeadPlayed": "P",
@@ -2412,7 +2413,9 @@
     "cloudDownloadSuccess": "Cloud data downloaded successfully.",
     "cloudDownloadError": "Failed to download cloud data. Please try again.",
     "cloudDownloadOfflineError": "Cannot download while offline.",
-    "restoreFailed": "Failed to restore backup. The file may be corrupted or invalid."
+    "restoreFailed": "Failed to restore backup. The file may be corrupted or invalid.",
+    "ownConceptsSkipped_one": "{{count}} own concept was not valid and was skipped.",
+    "ownConceptsSkipped_other": "{{count}} own concepts were not valid and were skipped."
   },
   "cloudModeImport": {
     "title": "Import Backup",
@@ -3256,7 +3259,9 @@
       "trainingSessions_other": "Practice sessions",
       "playtimePlans": "Playing-time plans",
       "activeTimeRecords_one": "Active-time measurement",
-      "activeTimeRecords_other": "Active-time measurements"
+      "activeTimeRecords_other": "Active-time measurements",
+      "ownConcepts_one": "Own concept",
+      "ownConcepts_other": "Own concepts"
     },
     "progress": {
       "entity": "Migrating {{entity}}...",
@@ -4534,7 +4539,43 @@
     "copyToDrill": "Copy as your own drill",
     "copyToDrillHint": "To your Treenit drills. The picture with its phases.",
     "drillCreated": "Drill created",
-    "copyToDrillFailed": "Could not create the drill. Try again."
+    "copyToDrillFailed": "Could not create the drill. Try again.",
+    "own": {
+      "collection": "Own",
+      "copyAsOwn": "Copy as your own",
+      "copyAsOwnHint": "As a concept or a Treenit drill",
+      "asConcept": "As your own concept",
+      "asConceptHint": "To the Playbook's Own. You can edit the texts.",
+      "asDrill": "As your own drill",
+      "copyShort": "Copy",
+      "copied": "Copied to Own",
+      "copyFailed": "Could not copy the concept. Try again.",
+      "editTitle": "Edit the concept",
+      "name": "Name",
+      "nameRequired": "Give the concept a name.",
+      "formatFixed": "{{phase}} · {{format}}. The picture and format stay as they are.",
+      "stepTitle": "Title",
+      "stepTitleRequired": "Give the step a title.",
+      "stepText": "Text",
+      "question": "Think about it (optional)",
+      "discardBody": "Your changes to this concept are not saved.",
+      "saved": "Concept saved",
+      "saveFailed": "Could not save the concept. Try again.",
+      "deleteTitle": "Delete the concept?",
+      "deleteChecking": "Checking the matches…",
+      "deleteBody": "\"{{title}}\" is removed from Own. Played matches show it as deleted.",
+      "deleteInGames_one": "\"{{title}}\" is a theme of an upcoming match ({{games}}). It is removed from that match. Played matches show it as deleted.",
+      "deleteInGames_other": "\"{{title}}\" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them. Played matches show it as deleted.",
+      "deleted": "Concept deleted",
+      "deleteFailed": "Could not delete the concept. Try again.",
+      "undoFailed": "Could not bring the concept back. Try again.",
+      "deletedTitle": "{{title}} (deleted)",
+      "deletedNote": "The concept was deleted",
+      "emptyTitle": "No concepts of your own yet",
+      "emptyHint": "Open a concept and choose \"Copy as your own\". You can edit the copy's texts.",
+      "browseMatchOps": "Browse the MatchOps concepts",
+      "keptAsNew": "\"{{title}}\" was deleted on another device. Your changes were saved as a new concept."
+    }
   },
   "planCreateGames": {
     "title": "Create all games",
