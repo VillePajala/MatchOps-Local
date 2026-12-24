@@ -1909,6 +1909,10 @@ export type Database = {
         }[]
       }
       get_user_consent: { Args: { p_consent_type: string }; Returns: Json }
+      merge_settings_runs: {
+        Args: { p_runs: Json }
+        Returns: { status: string; runs: Json | null }[]
+      }
       record_user_consent: {
         Args: {
           p_consent_type: string

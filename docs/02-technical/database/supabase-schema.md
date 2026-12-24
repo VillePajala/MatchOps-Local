@@ -938,6 +938,9 @@ CREATE TABLE user_settings (
   diagnostics_enabled boolean,           -- 063: NULL = never chosen = on; false = off
   training_settings jsonb CHECK (training_settings IS NULL OR jsonb_typeof(training_settings) = 'object'),
                                          -- 079: {attendanceEnabled, levels: [{id, name}], playerLevels: {playerId: levelId}}
+                                         --      also runs: {sessionId: {startedAt, endedAt, done, rating?, savedAt?}} (practice results),
+                                         --      merged per run by merge_settings_runs() (088); an update never drops a
+                                         --      stored run (trigger user_settings_keep_runs, 088)
   stats_name_style text CHECK (stats_name_style IS NULL OR stats_name_style IN ('full', 'nickname')),
                                          -- 084: player names in statistics; NULL = never chosen = full name
 
@@ -1984,6 +1987,34 @@ GRANT EXECUTE ON FUNCTION clear_all_user_data TO authenticated;
 - **Network resilience**: One round-trip instead of 14 (one per table)
 - **No partial state**: If any delete fails, entire transaction rolls back
 - **Performance**: Database executes deletes in sequence without network latency
+
+### Merge Practice Results (migration 088)
+
+`merge_settings_runs(p_runs jsonb) RETURNS TABLE (status text, runs jsonb)` - SECURITY INVOKER
+(the row's RLS applies), `SET search_path = public, pg_temp`, `auth.uid()` required, EXECUTE to
+`authenticated` only.
+
+A device's practice results (`training_settings.runs`) are merged into the caller's settings row in
+one transaction: the row is locked (`SELECT ... FOR UPDATE`), each run merged with the client's rules
+(`mergeRunsAfterRefusedWrite`, `src/training/types.ts`: a run the row lacks is added; the later
+`endedAt` wins; at the same end the later `savedAt` when both have one, otherwise a rated copy beats an
+unrated one; otherwise the stored copy stays), the newest 100 kept, and only that key written. The
+row's `edited_at` moves by 1 microsecond instead of `now()` (the 059 trigger stamps `now()` on an
+UPDATE that leaves it unchanged), so the merge is not a newer edit of the other settings and an older
+queued edit of them from an offline device still passes `sync_write_check`. `updated_at` = `now()`.
+
+Status: `merged` (written), `unchanged` (nothing newer; not written), `no_row` (no settings row; the
+app falls back to a full settings write). Used by the sync push-back after a refused settings write
+(`pushBackRuns`, `src/sync/createSyncExecutor.ts`); a database without the function (PGRST202 / 42883)
+makes the app fall back to its client-side merge. Covered by `scripts/supabase-staging-smoke.sh` (11c).
+
+The rules live in one function, `merge_training_runs(base, incoming)` (pure, no table access), used by
+the RPC and by the BEFORE UPDATE trigger `user_settings_keep_runs`: on every update of a settings row
+the stored runs are merged into the incoming row (the incoming row is the base), so no whole-row save
+from any device or app version can drop a stored practice result, while a newer copy (later end, a
+re-rating) still replaces the older one. The trigger changes only `training_settings.runs` (a NULL
+`training_settings` becomes `{"runs": ...}`), never `edited_at`, and fires only when the stored row
+has runs and the update changes them.
 
 ### Record User Consent (GDPR)
 

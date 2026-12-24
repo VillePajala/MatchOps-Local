@@ -34,7 +34,7 @@ import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
-import { mergeRunsAfterRefusedWrite } from '@/training/types';
+import { mergeRunsAfterRefusedWrite, normalizeRuns, type TrainingRunRecord } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
@@ -122,6 +122,15 @@ function withSyncWriteOptions(store: DataStore, options: SyncWriteOptions): Data
     },
   });
 }
+
+/** The cloud store's server-side merge of the practice results (migration 088). */
+interface RunsMergeAwareStore {
+  mergeSettingsRuns(
+    runs: Record<string, TrainingRunRecord>,
+  ): Promise<{ status: 'merged' | 'unchanged' | 'no_row'; runs: unknown } | null>;
+}
+const isRunsMergeAware = (store: unknown): store is RunsMergeAwareStore =>
+  typeof (store as Partial<RunsMergeAwareStore>)?.mergeSettingsRuns === 'function';
 
 /** The SupabaseDataStore methods used for game version checks (review 3.7). */
 interface VersionAwareGameStore {
@@ -793,13 +802,26 @@ const PUSH_BACK_TRIES = 3;
 const sameRow = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Final review S4 (second verifier pass): adds this device's practice results to the cloud row
- * without overwriting another device's settings write that lands in between. The row is read,
- * the runs merged in, and the row read again just before the write: if it changed, the merge is
- * redone on the new copy (a few tries). If the row keeps changing, the runs stay on this device
- * and go with its next settings write (which merges the cloud's runs in, see withCloudRuns).
+ * Final review S4: adds this device's practice results to the cloud settings row.
+ *
+ * Normally the database merges them in one transaction (migration 088, merge_settings_runs):
+ * the row is locked, so no settings write of another device can land between the read and the
+ * write, and only the runs are written - not stamped as a newer edit of the other settings, so
+ * an older queued edit of them from an offline device is still applied.
+ *
+ * Fallback (a database without 088 - prod before the release - or no settings row): the client
+ * merge. The row is read, the runs merged in, and the row read again just before the write: if it
+ * changed, the merge is redone on the new copy (a few tries). If the row keeps changing, the runs
+ * stay on this device and go with its next settings write (which merges the cloud's runs in, see
+ * withCloudRuns).
  */
 async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Promise<void> {
+  if (isRunsMergeAware(cloudStore)) {
+    const localRuns = normalizeRuns((localTraining as { runs?: unknown } | null | undefined)?.runs);
+    if (!localRuns) return;
+    const merged = await cloudStore.mergeSettingsRuns(localRuns);
+    if (merged && merged.status !== 'no_row') return;
+  }
   let read: AppSettings | undefined;
   for (let attempt = 0; attempt < PUSH_BACK_TRIES; attempt += 1) {
     const base = read ?? (await cloudStore.getSettings());
@@ -832,7 +854,8 @@ async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Prom
  * Final review S4: settings are written as a whole row, and the practice results (training.runs)
  * live in it. Before an accepted settings write, the runs already in the cloud copy (another
  * device's practices) are merged in, so this write does not drop them; this device then gets them
- * too. This device's other settings still win (it is the newer edit), and so does its copy of a
+ * too (with migration 088 the database's trigger also keeps the stored runs on any update; this
+ * merge still brings them to this device). This device's other settings still win (it is the newer edit), and so does its copy of a
  * practice both have at the same end time. A failed read throws: the op is retried like any write.
  */
 async function withCloudRuns(
