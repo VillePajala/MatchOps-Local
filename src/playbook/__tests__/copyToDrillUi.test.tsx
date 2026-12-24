@@ -102,6 +102,8 @@ describe('Kopioi omaksi harjoitteeksi', () => {
     const created = mockDrills[0];
     expect(created).toMatchObject({ name: DEMO_CONCEPT.title, source: 'own', category: 'tactical', gameType: 'soccer' });
     expect(frameCount(created.diagram)).toBe(DEMO_CONCEPT.steps.length);
+    // The ball on the drawing is listed as equipment even if the editor is never saved.
+    expect(created.equipment.map((e) => e.kind)).toContain('ball');
 
     // The editor holds the copy: the name, the description (the step texts), the Painopisteet (the titles).
     expect(screen.getByTestId('drill-name')).toHaveValue(DEMO_CONCEPT.title);

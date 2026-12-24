@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineClipboardDocumentList } from 'react-icons/hi2';
 import { lazyModal } from '@/components/lazyModal';
+import BodyLayer from '@/training/BodyLayer';
 import { useCopyConceptToDrill } from './useCopyConceptToDrill';
 import type { Concept } from './types';
 
@@ -50,7 +51,12 @@ export default function CopyConceptToDrill({ concept, onEditingChange }: Props) 
           <span className="block text-[13px] text-ink-3">{t('playbook.copyToDrillHint', 'Your Treenit drills. The picture with its phases.')}</span>
         </span>
       </button>
-      {editing && <DrillEditor drill={editing} isNew={false} onSave={save} onClose={close} />}
+      {/* On the body (as Treenit's library does): the presentation behind is then inert for Tab and screen readers. */}
+      {editing && (
+        <BodyLayer>
+          <DrillEditor drill={editing} isNew={false} onSave={save} onClose={close} />
+        </BodyLayer>
+      )}
     </>
   );
 }

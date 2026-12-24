@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useDrills } from '@/training/useDrills';
-import type { Drill } from '@/training/types';
+import { equipmentForSave, syncEquipment } from '@/training/equipment';
+import { TRAINING_LIMITS, type Drill } from '@/training/types';
 import logger from '@/utils/logger';
 import { conceptToDrill } from './conceptToDrill';
 import type { Concept } from './types';
@@ -39,6 +40,15 @@ export function useCopyConceptToDrill(concept: Concept): CopyConceptToDrill {
   const [editing, setEditing] = useState<Drill | null>(null);
   // A second tap while the first copy is saving makes no second drill.
   const running = useRef(false);
+  // Left mid-save (back, X, Pelaajille): the drill is still saved, but no editor or toast for a view
+  // that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const failed = useCallback(
     () => showToast(t('playbook.copyToDrillFailed', 'Could not create the drill. Try again.'), 'error'),
@@ -57,17 +67,21 @@ export function useCopyConceptToDrill(concept: Concept): CopyConceptToDrill {
         // The name check only: the copy is still made (at worst under a name another drill has).
         logger.warn('[Playbook] Could not read the drills for the copy name', error);
       }
-      const drill = conceptToDrill(concept, { questionLabel: t('playbook.toQuestion', 'Think about it') }, names);
+      const made = conceptToDrill(concept, { questionLabel: t('playbook.toQuestion', 'Think about it') }, names);
+      // The drawing's things as equipment rows (the ball), as the editor would store them: a copy the
+      // coach never saves from the editor still lists them (a practice's "Mukaan kentälle" reads them).
+      const drill = { ...made, equipment: equipmentForSave(t, syncEquipment([], made.diagram), TRAINING_LIMITS.LIST_MAX) };
       const saved = await saveDrill(drill);
       if (!saved) {
-        failed();
+        if (mounted.current) failed();
         return;
       }
+      if (!mounted.current) return;
       showToast(t('playbook.drillCreated', 'Drill created'), 'success');
       setEditing(saved);
     } finally {
       running.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }, [concept, getStore, saveDrill, showToast, failed, t]);
 

@@ -176,6 +176,7 @@ describe('drillZone', () => {
     expect(drillZone({ kind: 'rect', x: 1, y: 2, w: 3, h: 4 })).toEqual({ kind: 'rect', x: 1, y: 2, w: 3, h: 4, shade: 'light' });
     expect(drillZone({ kind: 'ellipse', cx: 10, cy: 10, rx: 2, ry: 3 })).toEqual({ kind: 'circle', x: 8, y: 7, w: 4, h: 6, shade: 'light' });
     expect(drillZone({ kind: 'band', y: 30 })).toEqual({ kind: 'rect', x: 0, y: 26, w: 68, h: 8, shade: 'light' });
+    expect(drillZone({ kind: 'band', y: 98, h: 8 })).toEqual({ kind: 'rect', x: 0, y: 94, w: 68, h: 6, shade: 'light' });
     expect(drillZone({ kind: 'poly', ids: ['a', 'b', 'c'] })).toBeNull();
     expect(drillZone({ kind: 'link', ids: ['a', 'b'] })).toBeNull();
   });

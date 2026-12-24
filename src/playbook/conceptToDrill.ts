@@ -42,6 +42,8 @@ import { PITCH_LENGTH, PITCH_WIDTH, type ArrowKind, type Concept, type ConceptFo
  *   them on every frame cluttered the picture: the 2-1-3-1 concept had five overlapping areas); a
  *   poly / link through players follows them from step to step and has no drill counterpart: left out;
  * - highlight rings and zone labels: no drill counterpart, left out;
+ * - a `cut` step (a new variation: the players jump back): a drill frame has no jump, so the editor's
+ *   play button walks them back to their places instead (13 committed steps; the frames are right);
  * - the format: the full pitch (football) or the concept's futsal court; the player count = the discs.
  */
 
@@ -97,8 +99,10 @@ export function drillZone(z: ConceptZone): DrillDiagramZone | null {
     case 'ellipse':
       return { kind: 'circle', x: clampX(z.cx - z.rx), y: clampY(z.cy - z.ry), w: round(2 * z.rx), h: round(2 * z.ry), shade: 'light' };
     case 'band': {
-      const h = z.h ?? 8;
-      return { kind: 'rect', x: 0, y: clampY(z.y - h / 2), w: PITCH_WIDTH, h: round(h), shade: 'light' };
+      const y = clampY(z.y - (z.h ?? 8) / 2);
+      // Kept on the pitch: a band at an edge is cut at the line.
+      const h = Math.min(z.y + (z.h ?? 8) / 2, PITCH_LENGTH) - y;
+      return { kind: 'rect', x: 0, y, w: PITCH_WIDTH, h: round(h), shade: 'light' };
     }
     default:
       return null;
