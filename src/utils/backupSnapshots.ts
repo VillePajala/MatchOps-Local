@@ -32,6 +32,7 @@ import {
   TRAINING_SESSIONS_KEY,
   WARMUP_PLAN_KEY,
   ACTIVE_TIME_RECORDS_KEY,
+  OWN_CONCEPTS_KEY,
 } from '@/config/storageKeys';
 
 /** Object store holding the snapshot records. */
@@ -68,6 +69,8 @@ export interface SnapshotSummary {
   trainingSessions?: number;
   /** Aktiivinen aika measurements (086; absent in older restore points). */
   activeTimeRecords?: number;
+  /** Pelikirja own concepts (089; absent in older restore points). */
+  ownConcepts?: number;
 }
 
 /**
@@ -85,6 +88,7 @@ const CONTENT_BACKUP_KEYS: Record<ContentEntityType, string> = {
   drills: TRAINING_DRILLS_KEY,
   trainingSessions: TRAINING_SESSIONS_KEY,
   activeTimeRecords: ACTIVE_TIME_RECORDS_KEY,
+  ownConcepts: OWN_CONCEPTS_KEY,
   playtimePlans: PLAYTIME_PLANS_KEY,
   warmupPlan: WARMUP_PLAN_KEY,
 };
@@ -194,6 +198,7 @@ function summarize(json: string): SnapshotSummary {
   const drills = ls[TRAINING_DRILLS_KEY];
   const trainingSessions = ls[TRAINING_SESSIONS_KEY];
   const activeTimeRecords = ls[ACTIVE_TIME_RECORDS_KEY];
+  const ownConcepts = ls[OWN_CONCEPTS_KEY];
   return {
     games: games && typeof games === 'object' ? Object.keys(games).length : 0,
     players: Array.isArray(players) ? players.length : 0,
@@ -202,6 +207,7 @@ function summarize(json: string): SnapshotSummary {
     drills: Array.isArray(drills) ? drills.length : 0,
     trainingSessions: Array.isArray(trainingSessions) ? trainingSessions.length : 0,
     activeTimeRecords: Array.isArray(activeTimeRecords) ? activeTimeRecords.length : 0,
+    ownConcepts: Array.isArray(ownConcepts) ? ownConcepts.length : 0,
   };
 }
 

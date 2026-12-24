@@ -181,6 +181,8 @@ export interface PushFailures {
   drills?: string[];
   trainingSessions?: string[];
   activeTimeRecords?: string[];
+  /** Pelikirja own concepts that failed to push. */
+  ownConcepts?: string[];
 }
 
 /**
@@ -219,6 +221,7 @@ export function countPushFailures(failures: PushFailures): number {
     failures.drills,
     failures.trainingSessions,
     failures.activeTimeRecords,
+    failures.ownConcepts,
   ].reduce((sum, arr) => sum + (arr?.length || 0), 0);
 
   const booleanFailures =

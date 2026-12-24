@@ -33,6 +33,8 @@ export interface BackupRestoreResult {
     trainingSessionsImported: number;
     /** Aktiivinen aika measurements restored (backup schema 3); absent in older results. */
     activeTimeRecordsImported?: number;
+    /** Pelikirja own concepts restored (backup schema 4); absent in older results. */
+    ownConceptsImported?: number;
   };
   mappingReport?: {
     totalGames: number;
@@ -153,6 +155,13 @@ const BackupRestoreResultsModal: React.FC<BackupRestoreResultsModalProps> = ({
                 <div className="col-span-2 rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" data-testid="restore-stat-active-time">
                   {/* r33 T17: one phrase, "Aktiivinen aika: 3 mittausta". */}
                   <div className="text-[15px] font-semibold text-ink-2">{t('common.activeTimeCount', { count: statistics.activeTimeRecordsImported, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}</div>
+                </div>
+              )}
+
+              {/* Pelikirja own concepts (089): only when the file had some; one phrase like the row above. */}
+              {(statistics.ownConceptsImported ?? 0) > 0 && (
+                <div className="col-span-2 rounded-2xl bg-carbon/60 p-3 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" data-testid="restore-stat-own-concepts">
+                  <div className="text-[15px] font-semibold text-ink-2">{t('backupRestore.ownConceptsCount', { count: statistics.ownConceptsImported, defaultValue: 'Own Playbook concepts: {{count}}' })}</div>
                 </div>
               )}
             </div>

@@ -13,6 +13,13 @@ export const GAME_REPLACED_BY_CLOUD_EVENT = 'matchops:game-replaced-by-cloud';
 export const CLOUD_COPY_ADOPTED_EVENT = 'matchops:cloud-copy-adopted';
 
 /**
+ * Window event: an edit made on this device to a Pelikirja own concept that another
+ * device deleted was kept as a NEW concept (Issue #1270, criterion 3) - the deletion
+ * stays, and the coach's edit is not lost. detail: { id: string; title: string }.
+ */
+export const OWN_CONCEPT_KEPT_AS_NEW_EVENT = 'matchops:own-concept-kept-as-new';
+
+/**
  * How many times a game's local copy has been replaced by the cloud copy in this tab
  * (per tab, like the app's other locks - see CLAUDE.md, multi-tab limitation).
  * A match loaded before a replacement holds the outdated game in memory: its saves must

@@ -75,7 +75,7 @@ export interface SyncWriteOptions {
 export type SyncCheckedTable =
   | 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel'
   | 'user_settings' | 'player_adjustments' | 'warmup_plans'
-  | 'drills' | 'training_sessions' | 'active_time_records';
+  | 'drills' | 'training_sessions' | 'active_time_records' | 'own_concepts';
 
 /**
  * Extra-time columns (migrations 060/061): 1 or 2 periods with a positive whole-minute
@@ -123,6 +123,14 @@ import {
 } from '@/training/types';
 import { activeTimeRecordFromDb, activeTimeRecordToDb, drillFromDb, drillToDb, trainingSessionFromDb, trainingSessionToDb } from '@/training/transforms';
 import { compareActiveTimeRecords, normalizeActiveTimeRecord, type ActiveTimeRecord } from '@/training/activeTime';
+import {
+  compareOwnConcepts,
+  normalizeOwnConcept,
+  ownConceptFromDb,
+  ownConceptToDb,
+  validateOwnConceptForSave,
+  type OwnConcept,
+} from '@/playbook/ownConcepts';
 
 // Type-safe database types using the Database schema from supabase.ts
 // These types provide full type safety for all database operations.
@@ -685,6 +693,8 @@ export interface TrainingEntityIds {
   trainingSessions: Set<string>;
   /** Aktiivinen aika measurements (086). */
   activeTimeRecords: Set<string>;
+  /** Pelikirja own concepts (089). */
+  ownConcepts: Set<string>;
 }
 
 /**
@@ -4756,12 +4766,13 @@ export class SupabaseDataStore implements DataStore {
   async getTrainingEntityIds(): Promise<TrainingEntityIds> {
     this.ensureInitialized();
     checkOnline();
-    const [drills, trainingSessions, activeTimeRecords] = await Promise.all([
+    const [drills, trainingSessions, activeTimeRecords, ownConcepts] = await Promise.all([
       this.listAllIds('drills'),
       this.listAllIds('training_sessions'),
       this.listAllIds('active_time_records'),
+      this.listAllIds('own_concepts'),
     ]);
-    return { drills, trainingSessions, activeTimeRecords };
+    return { drills, trainingSessions, activeTimeRecords, ownConcepts };
   }
 
   /**
@@ -4777,6 +4788,7 @@ export class SupabaseDataStore implements DataStore {
       ['drills', 'drills'],
       ['trainingSessions', 'training_sessions'],
       ['activeTimeRecords', 'active_time_records'],
+      ['ownConcepts', 'own_concepts'],
     ] as const;
     const settled = await Promise.allSettled(tables.map(([, table]) => this.listAllIds(table)));
     const out: Partial<TrainingEntityIds> = {};
@@ -4792,7 +4804,7 @@ export class SupabaseDataStore implements DataStore {
 
   private async listAllIds(
     table: 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel' | 'games' | 'player_adjustments'
-      | 'drills' | 'training_sessions' | 'active_time_records',
+      | 'drills' | 'training_sessions' | 'active_time_records' | 'own_concepts',
   ): Promise<Set<string>> {
     const PAGE = 1000; // the API's default max-rows; pages are requested explicitly
     const ids = new Set<string>();
@@ -6123,6 +6135,74 @@ export class SupabaseDataStore implements DataStore {
       return result;
     }, 'deleteActiveTimeRecord');
     if (error) this.classifyAndThrowError(error, 'Failed to delete active time record');
+    return (data ?? []).length > 0;
+  }
+
+  // ── Pelikirja own concepts (own_concepts, migration 089) ──────────────────
+
+  async getOwnConcepts(): Promise<OwnConcept[]> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const data = await this.readAllRows('getOwnConcepts', 'Failed to fetch own concepts', (from, to, withCount) =>
+      this.getClient()
+        .from('own_concepts')
+        .select('*', withCount ? { count: 'exact' } : undefined)
+        .eq('user_id', userId)
+        .order('updated_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    const records: OwnConcept[] = [];
+    for (const row of data) {
+      const record = ownConceptFromDb(row);
+      if (record) records.push(record);
+      else logger.warn('[SupabaseDataStore] Skipping an invalid own concept row', { id: row.id });
+    }
+    return records.sort(compareOwnConcepts);
+  }
+
+  async saveOwnConcept(record: OwnConcept, options?: SyncWriteOptions): Promise<OwnConcept> {
+    this.ensureInitialized();
+    checkOnline();
+    validateOwnConceptForSave(record);
+    const now = new Date().toISOString();
+    const userId = await this.getUserId();
+    const toSave = normalizeOwnConcept(JSON.parse(JSON.stringify({ ...record, createdAt: record.createdAt ?? now, updatedAt: now })));
+    if (!toSave) throw new ValidationError('Invalid own concept', 'ownConcept');
+    const { error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('own_concepts')
+        .upsert({ ...ownConceptToDb(toSave, userId), ...editedAtColumn(options) } as unknown as never, {
+          onConflict: 'user_id,id',
+        });
+      throwIfTransient(result);
+      return result;
+    }, 'saveOwnConcept');
+    if (error) this.classifyAndThrowError(error, 'Failed to save own concept');
+    return toSave;
+  }
+
+  /** Device-only (the local store notes them); the cloud keeps none. */
+  async getDeletedOwnConceptTitles(): Promise<Record<string, string>> {
+    return {};
+  }
+
+  async deleteOwnConcept(id: string): Promise<boolean> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('own_concepts')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', id)
+        .select('id');
+      throwIfTransient(result);
+      return result;
+    }, 'deleteOwnConcept');
+    if (error) this.classifyAndThrowError(error, 'Failed to delete own concept');
     return (data ?? []).length > 0;
   }
 

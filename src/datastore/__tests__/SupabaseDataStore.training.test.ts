@@ -1,5 +1,6 @@
 /**
  * SupabaseDataStore - training planner (drills, training_sessions; migration 071).
+ * Also the Pelikirja own concepts (own_concepts, migration 089).
  * Pins the table / column mapping, the composite onConflict target, the sync
  * edit time (migration 059 rule), own-rows scoping and tolerant reads.
  */
@@ -8,6 +9,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/supabase';
 import { SupabaseDataStore } from '../SupabaseDataStore';
 import { TestFixtures } from '../../../tests/fixtures';
+import { ValidationError } from '@/interfaces/DataStoreErrors';
+import logger from '@/utils/logger';
+import { copyAsOwnConcept, ownConceptToDb, type OwnConcept } from '@/playbook/ownConcepts';
+import type { Concept } from '@/playbook/types';
+import { DEMO_CONCEPT } from '@/playbook/__tests__/demoConcept.fixture';
 
 interface MockQueryBuilder {
   select: jest.Mock;
@@ -279,6 +285,95 @@ describe('SupabaseDataStore - training planner', () => {
       await expect(dataStore.deleteActiveTimeRecord('active_1')).resolves.toBe(true);
       expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(1, 'user_id', mockUser.id);
       expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(2, 'id', 'active_1');
+    });
+  });
+
+  /** Pelikirja own concepts (own_concepts, migration 089, Issue #1270). */
+  describe('own concepts (own_concepts, 089)', () => {
+    const OWN_TIME = '2026-12-20T10:00:00.000Z';
+    const ownConcept = (id = 'own_1', overrides: Partial<Concept> = {}): OwnConcept => {
+      const copy = copyAsOwnConcept(DEMO_CONCEPT, { playbookId: 'matchops-8v8' });
+      return { ...copy, id, concept: { ...copy.concept, id, ...overrides }, createdAt: OWN_TIME, updatedAt: OWN_TIME };
+    };
+
+    /** @critical the columns are split out of the body; football is sport null */
+    it('saveOwnConcept upserts one row on (user_id, id) with the columns and a body without them', async () => {
+      const saved = await dataStore.saveOwnConcept(ownConcept());
+      expect(mockSupabaseClient.from).toHaveBeenCalledWith('own_concepts');
+      const [row, opts] = mockQueryBuilder.upsert.mock.calls[0];
+      expect(opts).toEqual({ onConflict: 'user_id,id' });
+      expect(row).toMatchObject({
+        user_id: mockUser.id,
+        id: 'own_1',
+        title: DEMO_CONCEPT.title,
+        format: '8v8',
+        sport: null,
+        phase: DEMO_CONCEPT.phase,
+        source: 'copy:matchops-8v8/demo-kolmio-pallolliselle',
+        created_at: OWN_TIME,
+      });
+      expect(row).not.toHaveProperty('edited_at');
+      for (const key of ['id', 'title', 'format', 'sport', 'phase', 'version']) expect(row.body).not.toHaveProperty(key);
+      expect(row.body.steps).toEqual(DEMO_CONCEPT.steps);
+      // Stamped now; the returned record is what was written.
+      expect(row.updated_at).toBe(saved.updatedAt);
+      expect(saved.createdAt).toBe(OWN_TIME);
+      expect(saved.concept.id).toBe('own_1');
+    });
+
+    it('a sync write carries the checked edit time; futsal is written as futsal', async () => {
+      await dataStore.saveOwnConcept(ownConcept('own_f', { sport: 'futsal' }), { editedAt: '2027-01-15T08:00:00.000Z' });
+      expect(mockQueryBuilder.upsert.mock.calls[0][0]).toMatchObject({ id: 'own_f', sport: 'futsal', edited_at: '2027-01-15T08:00:00.000Z' });
+    });
+
+    it('refuses a 37-character title before any request', async () => {
+      await expect(dataStore.saveOwnConcept(ownConcept('own_1', { title: 'a'.repeat(37) }))).rejects.toThrow(ValidationError);
+      expect(mockQueryBuilder.upsert).not.toHaveBeenCalled();
+    });
+
+    it('a failed upsert throws', async () => {
+      mockQueryBuilder.upsert.mockResolvedValueOnce({ error: { message: 'permission denied', code: '42501' } });
+      await expect(dataStore.saveOwnConcept(ownConcept())).rejects.toThrow();
+    });
+
+    /** @edge-case an unusable row is skipped (logged), never shown and never a crash */
+    it('getOwnConcepts reads own rows, newest first, and skips an invalid row', async () => {
+      const row = (id: string, updatedAt: string) => ({
+        ...ownConceptToDb({ ...ownConcept(id), updatedAt }, mockUser.id),
+        edited_at: null,
+      });
+      mockQueryBuilder.range.mockResolvedValueOnce({
+        data: [
+          row('older', '2026-12-01T00:00:00.000Z'),
+          { ...row('bad', '2026-12-30T00:00:00.000Z'), body: { steps: [] } },
+          row('newer', '2026-12-10T00:00:00.000Z'),
+        ],
+        error: null,
+        count: 3,
+      });
+      const list = await dataStore.getOwnConcepts();
+      expect(mockQueryBuilder.eq).toHaveBeenCalledWith('user_id', mockUser.id);
+      expect(mockQueryBuilder.order).toHaveBeenCalledWith('updated_at', { ascending: false });
+      expect(list.map((r) => r.id)).toEqual(['newer', 'older']);
+      expect(list[0].concept.steps).toEqual(DEMO_CONCEPT.steps);
+      expect(list[0].concept).not.toHaveProperty('sport');
+      expect(logger.warn).toHaveBeenCalledWith('[SupabaseDataStore] Skipping an invalid own concept row', { id: 'bad' });
+    });
+
+    it('deleteOwnConcept deletes by user AND id and reports whether a row went', async () => {
+      mockQueryBuilder.select.mockResolvedValueOnce({ data: [{ id: 'own_1' }], error: null });
+      await expect(dataStore.deleteOwnConcept('own_1')).resolves.toBe(true);
+      expect(mockSupabaseClient.from).toHaveBeenCalledWith('own_concepts');
+      expect(mockQueryBuilder.delete).toHaveBeenCalled();
+      expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(1, 'user_id', mockUser.id);
+      expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(2, 'id', 'own_1');
+
+      mockQueryBuilder.select.mockResolvedValueOnce({ data: [], error: null });
+      await expect(dataStore.deleteOwnConcept('missing')).resolves.toBe(false);
+    });
+
+    it('the cloud keeps no deleted titles', async () => {
+      await expect(dataStore.getDeletedOwnConceptTitles()).resolves.toEqual({});
     });
   });
 });

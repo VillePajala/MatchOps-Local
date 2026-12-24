@@ -18,6 +18,7 @@ import {
   TRAINING_DRILLS_KEY,
   TRAINING_SESSIONS_KEY,
   ACTIVE_TIME_RECORDS_KEY,
+  OWN_CONCEPTS_KEY,
 } from "@/config/storageKeys";
 import { DEFAULT_GAME_ID } from "@/config/constants";
 import { TestFixtures } from "../../tests/fixtures";
@@ -28,6 +29,14 @@ import type { TeamsIndex, TeamRostersIndex } from "./teams";
 import type { WarmupPlan } from "@/types/warmupPlan";
 import type { Personnel } from "@/types/personnel";
 import type { DataStore } from "@/interfaces/DataStore";
+import { copyAsOwnConcept, type OwnConcept } from "@/playbook/ownConcepts";
+import { DEMO_CONCEPT } from "@/playbook/__tests__/demoConcept.fixture";
+
+/** A deterministic Pelikirja own concept (schema 4). */
+const ownConceptFixture = (id = "own_1"): OwnConcept => {
+  const copy = copyAsOwnConcept(DEMO_CONCEPT, { playbookId: "matchops-8v8" });
+  return { ...copy, id, concept: { ...copy.concept, id }, createdAt: "2026-12-20T10:00:00.000Z", updatedAt: "2026-12-21T10:00:00.000Z" };
+};
 
 // Mock the DataStore factory
 jest.mock("@/datastore/factory");
@@ -270,6 +279,10 @@ function createMockDataStore(): DataStore {
     getActiveTimeRecords: jest.fn().mockResolvedValue([]),
     saveActiveTimeRecord: jest.fn(async (r: never) => r),
     deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
+    getOwnConcepts: jest.fn().mockResolvedValue([]),
+    saveOwnConcept: jest.fn(async (r: never) => r),
+    deleteOwnConcept: jest.fn().mockResolvedValue(true),
+    getDeletedOwnConceptTitles: jest.fn().mockResolvedValue({}),
   };
 }
 
@@ -850,6 +863,45 @@ describe("importFullBackup", () => {
     });
 
     /**
+     * 089: Pelikirja own concepts come back from a schema 4 backup; an invalid one is
+     * skipped, counted and named in a warning, never failing the restore.
+     * @critical
+     */
+    it("restores the own concepts (schema 4) and skips an invalid one with a warning", async () => {
+      const good = ownConceptFixture();
+      const backupData = {
+        meta: { schema: 4, exportedAt: new Date().toISOString() },
+        localStorage: {
+          [SAVED_GAMES_KEY]: {},
+          [OWN_CONCEPTS_KEY]: [good, { id: "broken", concept: { title: "x" } }, { ...good, id: "mismatch" }],
+        },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      expect(mockDataStore.saveOwnConcept).toHaveBeenCalledTimes(1);
+      expect(mockDataStore.saveOwnConcept).toHaveBeenCalledWith(good);
+      expect(result?.statistics.ownConceptsImported).toBe(1);
+      expect(result?.warnings).toContain(i18n.t("fullBackup.ownConceptsSkipped", { count: 2 }));
+      expect(result?.warnings?.some((w) => /2 own concepts were not valid/.test(w))).toBe(true);
+    });
+
+    it("a backup without own concepts imports none and warns nothing about them", async () => {
+      const backupData = {
+        meta: { schema: 3, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {} },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+      const result = await importFullBackup(JSON.stringify(backupData));
+      expect(result?.success).toBe(true);
+      expect(mockDataStore.saveOwnConcept).not.toHaveBeenCalled();
+      expect(result?.statistics.ownConceptsImported).toBe(0);
+      expect(result?.warnings?.some((w) => /own concept/.test(w)) ?? false).toBe(false);
+    });
+
+    /**
      * r29 O10: a drill's Tekninen / Taktinen sisältö lists come back from a backup (no schema bump:
      * optional fields of a drill); an older file's points heading is ignored, not an error.
      */
@@ -1339,6 +1391,28 @@ describe("importFullBackup", () => {
       alertMock.mockRestore();
     });
 
+    /** 089: schema 4 is the newest this app reads; a schema 5 file is refused as "newer". @critical */
+    it("refuses a schema 5 file as made by a newer app", async () => {
+      const alertMock = jest.spyOn(window, "alert").mockImplementation(() => {});
+      const backupData = { meta: { schema: 5 }, localStorage: { [OWN_CONCEPTS_KEY]: [ownConceptFixture()] } };
+      const result = await importFullBackup(JSON.stringify(backupData));
+      expect(result).toBeNull();
+      expect(window.confirm).not.toHaveBeenCalled();
+      expect(mockDataStore.saveOwnConcept).not.toHaveBeenCalled();
+      expectRejectedFile(alertMock, "Unsupported schema version: 5", "fullBackup.newerBackup");
+      alertMock.mockRestore();
+    });
+
+    it("rejects own concepts that are not a list", async () => {
+      const alertMock = jest.spyOn(window, "alert").mockImplementation(() => {});
+      const backupData = { meta: { schema: 4 }, localStorage: { [SAVED_GAMES_KEY]: {}, [OWN_CONCEPTS_KEY]: { own_1: ownConceptFixture() } } };
+      const result = await importFullBackup(JSON.stringify(backupData));
+      expect(result).toBeNull();
+      expect(mockDataStore.saveOwnConcept).not.toHaveBeenCalled();
+      expectRejectedFile(alertMock, "Own concepts (pelikirjaOwnConcepts) must be an array");
+      alertMock.mockRestore();
+    });
+
     it("should return false and show error for unsupported schema version", async () => {
       // Arrange
       // A file from a NEWER app (it may hold data this version would drop).
@@ -1807,6 +1881,36 @@ describe("generateFullBackupJson - planner stores", () => {
     const json = JSON.parse(await generateFullBackupJson());
     expect(json.meta.schema).toBe(3);
     expect(json.localStorage[ACTIVE_TIME_RECORDS_KEY]).toEqual([m]);
+  });
+
+  /**
+   * 089: own concepts ride in the backup as schema 4, written ONLY when there are some:
+   * else 3 (measurements) or 2, so an older app still restores every other file.
+   * @critical
+   */
+  it("writes schema 4 only with own concepts, else 3 with measurements, else 2", async () => {
+    const m = {
+      id: "active_1", source: "clock" as const, startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000,
+      pauses: [], createdAt: "2026-12-17T16:00:00.000Z", updatedAt: "2026-12-17T17:00:00.000Z",
+    };
+    const concepts = [ownConceptFixture()];
+
+    let json = JSON.parse(await generateFullBackupJson());
+    expect(json.meta.schema).toBe(2);
+    expect(json.localStorage[OWN_CONCEPTS_KEY]).toBeNull();
+
+    (mockDataStore.getOwnConcepts as jest.Mock).mockResolvedValue(concepts);
+    json = JSON.parse(await generateFullBackupJson());
+    expect(json.meta.schema).toBe(4);
+    expect(json.localStorage[OWN_CONCEPTS_KEY]).toEqual(concepts);
+
+    (mockDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([m]);
+    expect(JSON.parse(await generateFullBackupJson()).meta.schema).toBe(4);
+
+    (mockDataStore.getOwnConcepts as jest.Mock).mockResolvedValue([]);
+    json = JSON.parse(await generateFullBackupJson());
+    expect(json.meta.schema).toBe(3);
+    expect(json.localStorage[OWN_CONCEPTS_KEY]).toBeNull();
   });
 
   it("exports no training data as null", async () => {

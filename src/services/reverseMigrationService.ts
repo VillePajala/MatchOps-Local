@@ -22,6 +22,7 @@ import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import { mergeRunsAfterRefusedWrite, type Drill, type TrainingSession } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
+import type { OwnConcept } from '@/playbook/ownConcepts';
 import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
@@ -200,6 +201,8 @@ export interface ReverseMigrationCounts {
   trainingSessions?: number;
   /** Aktiivinen aika measurements written locally (086). */
   activeTimeRecords?: number;
+  /** Pelikirja own concepts written locally (089). */
+  ownConcepts?: number;
   players: number;
   teams: number;
   /** Count of player-team assignments (roster entries), not number of teams with rosters */
@@ -254,7 +257,7 @@ export interface CloudDataCheckResult {
  */
 export interface EntitySaveFailure {
   /** Type of entity that failed */
-  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession' | 'activeTimeRecord';
+  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession' | 'activeTimeRecord' | 'ownConcept';
   /** ID of the entity (if available) */
   entityId?: string;
   /** Display name for the entity (for user-friendly error messages) */
@@ -299,6 +302,8 @@ interface CloudDataSnapshot {
   trainingSessions: TrainingSession[];
   /** Aktiivinen aika measurements (086): read like the training planner, required. */
   activeTimeRecords: ActiveTimeRecord[];
+  /** Pelikirja own concepts (089): the coach's own work, required like the training planner. */
+  ownConcepts: OwnConcept[];
 }
 
 // =============================================================================
@@ -354,6 +359,7 @@ const REVERSE_MIGRATION_ENTITY_NAMES = {
   DRILLS: 'drills',
   TRAINING_SESSIONS: 'training sessions',
   ACTIVE_TIME_RECORDS: 'active time records',
+  OWN_CONCEPTS: 'own concepts',
 } as const;
 
 const REVERSE_MIGRATION_ENTITY_ORDER = [
@@ -370,6 +376,7 @@ const REVERSE_MIGRATION_ENTITY_ORDER = [
   REVERSE_MIGRATION_ENTITY_NAMES.DRILLS,
   REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS,
   REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS,
+  REVERSE_MIGRATION_ENTITY_NAMES.OWN_CONCEPTS,
 ] as const;
 
 // =============================================================================
@@ -791,11 +798,12 @@ async function cloudItemsMissingLocally(
     for (const id of cloud[type]) if (!local[type].has(id)) missing.push(`${type}:${id}`);
   }
   // Training planner (always: never gated by the Treenit UI switch).
-  const [cloudTraining, drills, sessions, measurements] = await Promise.all([
+  const [cloudTraining, drills, sessions, measurements, ownConcepts] = await Promise.all([
     cloudStore.getTrainingEntityIds(),
     localStore.getDrills(),
     localStore.getTrainingSessions(),
     localStore.getActiveTimeRecords(),
+    localStore.getOwnConcepts(),
   ]);
   const localDrills = new Set(drills.map((x) => x.id));
   const localSessions = new Set(sessions.map((x) => x.id));
@@ -803,6 +811,8 @@ async function cloudItemsMissingLocally(
   for (const id of cloudTraining.drills) if (!localDrills.has(id)) missing.push(`drills:${id}`);
   for (const id of cloudTraining.trainingSessions) if (!localSessions.has(id)) missing.push(`trainingSessions:${id}`);
   for (const id of cloudTraining.activeTimeRecords) if (!localMeasurements.has(id)) missing.push(`activeTimeRecords:${id}`);
+  const localOwnConcepts = new Set(ownConcepts.map((x) => x.id));
+  for (const id of cloudTraining.ownConcepts) if (!localOwnConcepts.has(id)) missing.push(`ownConcepts:${id}`);
   return missing;
 }
 
@@ -914,6 +924,9 @@ async function downloadFromCloud(
   reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
   const activeTimeRecords = await cloudStore.getActiveTimeRecords();
   completeStep(REVERSE_MIGRATION_ENTITY_NAMES.ACTIVE_TIME_RECORDS);
+  reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.OWN_CONCEPTS);
+  const ownConcepts = await cloudStore.getOwnConcepts();
+  completeStep(REVERSE_MIGRATION_ENTITY_NAMES.OWN_CONCEPTS);
 
   return {
     players,
@@ -933,6 +946,7 @@ async function downloadFromCloud(
     drills,
     trainingSessions,
     activeTimeRecords,
+    ownConcepts,
   };
 }
 
@@ -1202,6 +1216,20 @@ async function saveToLocal(
         error: err instanceof Error ? err.message : 'Unknown error',
       });
       logger.error('[ReverseMigration] Failed to save active time records:', err);
+    }
+  }
+  progressStep(REVERSE_MIGRATION_ENTITY_NAMES.OWN_CONCEPTS);
+  if ((data.ownConcepts ?? []).length > 0) {
+    try {
+      await localStore.restoreOwnConcepts(data.ownConcepts);
+      counts.ownConcepts = countHeld(data.ownConcepts, await localStore.getOwnConcepts());
+    } catch (err) {
+      failures.push({
+        entityType: 'ownConcept',
+        entityName: 'Own concepts',
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      logger.error('[ReverseMigration] Failed to save own concepts:', err);
     }
   }
 
@@ -1641,7 +1669,7 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
     // late, a transient error) counts none instead of failing the whole check (the sign-in's
     // "has data" question). Drills and practices stay required like the other core data: a
     // count of 0 for an unread type could call a full account empty.
-    const [drills, trainingSessions, activeTimeRecords] = await Promise.all([
+    const [drills, trainingSessions, activeTimeRecords, ownConcepts] = await Promise.all([
       cloudStore.getDrills(),
       cloudStore.getTrainingSessions(),
       cloudStore.getActiveTimeRecords().catch((err: unknown) => {
@@ -1649,6 +1677,13 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
           error: err instanceof Error ? err.message : 'Unknown error',
         });
         return [] as ActiveTimeRecord[];
+      }),
+      // Own concepts (089): read on their own like the active-time records.
+      cloudStore.getOwnConcepts().catch((err: unknown) => {
+        logger.warn('[ReverseMigrationService] getCloudDataSummary: own concepts unread; counted as none', {
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+        return [] as OwnConcept[];
       }),
     ]);
     logger.info('[ReverseMigrationService] getCloudDataSummary: all core data fetched');
@@ -1689,6 +1724,7 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
       drills: drills.length,
       trainingSessions: trainingSessions.length,
       activeTimeRecords: activeTimeRecords.length,
+      ownConcepts: ownConcepts.length,
     };
   } catch (error) {
     // Wrap errors with user-friendly messages
@@ -1827,6 +1863,7 @@ const WRITE_CHECK_TABLE: Partial<Record<EntityKind, SyncCheckedTable>> = {
   drills: 'drills',
   trainingSessions: 'training_sessions',
   activeTimeRecords: 'active_time_records',
+  ownConcepts: 'own_concepts',
 };
 
 async function readEmptyReported(userId: string): Promise<Set<string>> {
@@ -2091,6 +2128,8 @@ async function removeItemsDeletedElsewhere(
     (t) => t.id, (t) => t.updatedAt, (t) => localStore.deleteTrainingSession(t.id), ids));
   await trainingPass('activeTimeRecords', async (ids) => pass('activeTimeRecords', 'activeTimeRecord', await localStore.getActiveTimeRecords(),
     (r) => r.id, (r) => r.updatedAt, (r) => localStore.deleteActiveTimeRecord(r.id), ids));
+  await trainingPass('ownConcepts', async (ids) => pass('ownConcepts', 'ownConcept', await localStore.getOwnConcepts(),
+    (r) => r.id, (r) => r.updatedAt, (r) => localStore.deleteOwnConcept(r.id), ids));
   await writeSeenCloudIds(userId, nextSeen);
   if (emptyReportedChanged) await writeEmptyReported(userId, emptyReported);
   return removed;
@@ -2616,10 +2655,11 @@ export async function hydrateLocalFromCloud(
     try {
       // Final review S5: each type read and stored on its own (allSettled), so one failing
       // read (active-time records before 086, a transient error) never holds back the others.
-      const [cloudDrills, cloudSessions, cloudMeasurements] = await Promise.allSettled([
+      const [cloudDrills, cloudSessions, cloudMeasurements, cloudOwnConcepts] = await Promise.allSettled([
         cloudStore.getDrills(),
         cloudStore.getTrainingSessions(),
         cloudStore.getActiveTimeRecords(),
+        cloudStore.getOwnConcepts(),
       ]);
       const failed: string[] = [];
       if (cloudDrills.status === 'fulfilled') {
@@ -2637,8 +2677,14 @@ export async function hydrateLocalFromCloud(
           cloudMeasurements.value.filter((r) => !isQueued(queued, 'activeTimeRecord', r.id)),
         );
       } else failed.push('activeTimeRecords');
+      // Pelikirja own concepts (089): the same rule.
+      if (cloudOwnConcepts.status === 'fulfilled') {
+        counts.ownConcepts = await localStore.restoreOwnConcepts(
+          cloudOwnConcepts.value.filter((r) => !isQueued(queued, 'ownConcept', r.id)),
+        );
+      } else failed.push('ownConcepts');
       if (failed.length > 0) {
-        const reasons = [cloudDrills, cloudSessions, cloudMeasurements]
+        const reasons = [cloudDrills, cloudSessions, cloudMeasurements, cloudOwnConcepts]
           .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
           .map((r) => (r.reason instanceof Error ? r.reason.message : 'Unknown error'));
         logger.warn('[ReverseMigrationService] Could not hydrate some training data', { failed, error: reasons.join('; ') });

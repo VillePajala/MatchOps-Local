@@ -805,6 +805,49 @@ export type Database = {
           },
         ]
       }
+      // Migration 089. The coach's own Pelikirja concepts (Omat); own rows only.
+      own_concepts: {
+        Row: {
+          body: Json
+          created_at: string
+          edited_at: string | null
+          format: string
+          id: string
+          phase: string
+          source: string | null
+          sport: string | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          body: Json
+          created_at?: string
+          edited_at?: string | null
+          format: string
+          id: string
+          phase: string
+          source?: string | null
+          sport?: string | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          body?: Json
+          created_at?: string
+          edited_at?: string | null
+          format?: string
+          id?: string
+          phase?: string
+          source?: string | null
+          sport?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       playbook_access: {
         Row: {
           granted_at: string

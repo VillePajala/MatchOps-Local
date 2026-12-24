@@ -30,6 +30,7 @@ import type { WarmupPlan } from '@/types/warmupPlan';
 import type { AppSettings } from '@/types/settings';
 import type { TimerState } from '@/utils/timerStateManager';
 import type { TrainingStore } from './TrainingStore';
+import type { OwnConceptStore } from './OwnConceptStore';
 
 /**
  * Main DataStore interface for backend-agnostic data access.
@@ -38,7 +39,7 @@ import type { TrainingStore } from './TrainingStore';
  * - LocalDataStore: IndexedDB via @/utils/storage (Phase 3)
  * - SupabaseDataStore: Cloud sync (Phase 4, optional)
  */
-export interface DataStore extends TrainingStore {
+export interface DataStore extends TrainingStore, OwnConceptStore {
   // ==========================================================================
   // LIFECYCLE
   // ==========================================================================

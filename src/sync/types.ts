@@ -38,7 +38,8 @@ export type SyncEntityType =
   | 'gameThemes' // Playbook themes, keyed per real game (array; [] / delete clears)
   | 'drill' // Training planner: one of the coach's drills (whole record)
   | 'trainingSession' // Training planner: one session (whole record incl. blocks + attendance)
-  | 'activeTimeRecord'; // Aktiivinen aika: one measurement (whole record; session_id is not a FK)
+  | 'activeTimeRecord' // Aktiivinen aika: one measurement (whole record; session_id is not a FK)
+  | 'ownConcept'; // Pelikirja: one own concept (whole record)
 
 /**
  * Types of sync operations.

@@ -36,6 +36,7 @@ import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
 import { mergeRunsAfterRefusedWrite, normalizeRuns, type TrainingRunRecord } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
+import { normalizeOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
 import {
@@ -51,7 +52,7 @@ import logger from '@/utils/logger';
 import { isNetworkLikeMessage } from '@/utils/transientErrors';
 import { ConflictError } from '@/interfaces/DataStoreErrors';
 
-import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, markGameReplacedByCloud } from './syncEvents';
+import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, OWN_CONCEPT_KEPT_AS_NEW_EVENT, markGameReplacedByCloud } from './syncEvents';
 import * as Sentry from '@sentry/nextjs';
 
 /** Optional hooks into the queue that owns the executor. */
@@ -87,13 +88,14 @@ const SYNC_CHECKED_TABLES: Partial<Record<SyncEntityType, SyncCheckedTable>> = {
   drill: 'drills',
   trainingSession: 'training_sessions',
   activeTimeRecord: 'active_time_records',
+  ownConcept: 'own_concepts',
 };
 
 /** The cloud write methods that accept the checked edit time. */
 const SYNC_WRITE_METHODS = new Set([
   'upsertPlayer', 'upsertTeam', 'upsertSeason', 'upsertTournament',
   'upsertPersonnelMember', 'saveSettings', 'upsertPlayerAdjustment', 'saveWarmupPlan',
-  'saveDrill', 'saveTrainingSession', 'saveActiveTimeRecord',
+  'saveDrill', 'saveTrainingSession', 'saveActiveTimeRecord', 'saveOwnConcept',
 ]);
 
 interface SyncWriteAwareStore {
@@ -346,6 +348,27 @@ export function createSyncExecutor(
       case 'activeTimeRecord':
         await localStore.deleteActiveTimeRecord(entityId);
         return;
+      case 'ownConcept': {
+        // Issue #1270 criterion 3: this device's edit to a concept another device
+        // deleted is the coach's work - it is kept as a NEW concept (a new id, so the
+        // deletion stays) and the app says so. The id is derived from the op, so a
+        // retry after a failed write makes no second copy.
+        const edited = op.operation === 'delete' ? null : normalizeOwnConcept(data);
+        if (edited) {
+          const id = `${entityId.slice(0, 150)}_k${op.timestamp.toString(36)}`;
+          const kept: OwnConcept = { ...edited, id, concept: { ...edited.concept, id } };
+          await cloudStore.saveOwnConcept(kept);
+          await localStore.saveOwnConcept(kept);
+          await localStore.deleteOwnConcept(entityId);
+          logger.info('[SyncExecutor] An own concept deleted elsewhere was edited here; kept as a new concept', { entityId, id });
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(OWN_CONCEPT_KEPT_AS_NEW_EVENT, { detail: { id, title: kept.concept.title } }));
+          }
+          return;
+        }
+        await localStore.deleteOwnConcept(entityId);
+        return;
+      }
       case 'season':
       case 'tournament':
       case 'team': {
@@ -665,6 +688,10 @@ async function executeSyncOperation(
 
     case 'activeTimeRecord':
       await syncActiveTimeRecord(cloudStore, operation, entityId, data);
+      break;
+
+    case 'ownConcept':
+      await syncOwnConcept(cloudStore, operation, entityId, data);
       break;
 
     default: {
@@ -1085,6 +1112,20 @@ async function syncActiveTimeRecord(
   }
 }
 
+async function syncOwnConcept(
+  store: DataStore,
+  operation: SyncOperation['operation'],
+  entityId: string,
+  data: unknown
+): Promise<void> {
+  if (operation === 'delete') {
+    await store.deleteOwnConcept(entityId);
+  } else {
+    validateObjectData(data, 'ownConcept', operation, entityId);
+    await store.saveOwnConcept(data as OwnConcept);
+  }
+}
+
 // =============================================================================
 // Conflict Resolution Helpers
 // =============================================================================
@@ -1296,6 +1337,12 @@ function createCloudFetcher(cloudStore: DataStore): CloudRecordFetcher {
           return { ...record, id: record.id, updatedAt: record.updatedAt };
         }
 
+        case 'ownConcept': {
+          const record = (await cloudStore.getOwnConcepts()).find(r => r.id === entityId);
+          if (!record) return null;
+          return { ...record, id: record.id, updatedAt: record.updatedAt };
+        }
+
         default: {
           const _exhaustive: never = entityType;
           throw new Error(`Unknown entity type for cloud fetch: ${_exhaustive}`);
@@ -1402,6 +1449,11 @@ function createCloudWriter(cloudStore: DataStore): CloudRecordWriter {
       case 'activeTimeRecord':
         validateObjectData(data, 'activeTimeRecord', 'upsert', entityId);
         await cloudStore.saveActiveTimeRecord(data as ActiveTimeRecord);
+        break;
+
+      case 'ownConcept':
+        validateObjectData(data, 'ownConcept', 'upsert', entityId);
+        await cloudStore.saveOwnConcept(data as OwnConcept);
         break;
 
       default: {
@@ -1515,6 +1567,10 @@ function createCloudDeleter(cloudStore: DataStore): CloudRecordDeleter {
         await cloudStore.deleteActiveTimeRecord(entityId);
         break;
 
+      case 'ownConcept':
+        await cloudStore.deleteOwnConcept(entityId);
+        break;
+
       default: {
         const _exhaustive: never = entityType;
         throw new Error(`Unknown entity type for cloud delete: ${_exhaustive}`);
@@ -1624,6 +1680,11 @@ function createLocalWriter(localStore: DataStore): LocalRecordWriter {
       case 'activeTimeRecord':
         validateObjectData(data, 'activeTimeRecord', 'upsert', entityId);
         await localStore.saveActiveTimeRecord(data as ActiveTimeRecord);
+        break;
+
+      case 'ownConcept':
+        validateObjectData(data, 'ownConcept', 'upsert', entityId);
+        await localStore.saveOwnConcept(data as OwnConcept);
         break;
 
       default: {

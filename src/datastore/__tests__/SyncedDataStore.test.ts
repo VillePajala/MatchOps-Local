@@ -24,6 +24,8 @@ import type { Personnel } from '@/types/personnel';
 import type { WarmupPlan } from '@/types/warmupPlan';
 import type { AppSettings } from '@/types/settings';
 import { TestFixtures } from '../../../tests/fixtures';
+import { copyAsOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
+import { DEMO_CONCEPT } from '@/playbook/__tests__/demoConcept.fixture';
 
 // Mock logger to avoid console noise
 jest.mock('@/utils/logger', () => ({
@@ -891,6 +893,41 @@ describe('SyncedDataStore', () => {
       expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'delete' })
       );
+    });
+  });
+
+  /** Pelikirja own concepts (089, Issue #1270): local first, then queued like the drills. @critical */
+  describe('Pelikirja own concepts are local-first and queued', () => {
+    const ownConcept = (): OwnConcept => {
+      const copy = copyAsOwnConcept(DEMO_CONCEPT, { playbookId: 'matchops-8v8' });
+      return { ...copy, id: 'own_1', concept: { ...copy.concept, id: 'own_1' } };
+    };
+
+    it('saveOwnConcept writes locally (stamped) and queues the stored concept as an update', async () => {
+      const saved = await store.saveOwnConcept(ownConcept());
+      await expect(store.getOwnConcepts()).resolves.toEqual([saved]);
+      expect(queueEnqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'ownConcept', entityId: 'own_1', operation: 'update', data: saved })
+      );
+    });
+
+    it('an invalid concept is refused and queues nothing', async () => {
+      const bad = ownConcept();
+      await expect(store.saveOwnConcept({ ...bad, concept: { ...bad.concept, title: 'a'.repeat(37) } })).rejects.toThrow();
+      expect(queueEnqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it('deleteOwnConcept removes it locally, notes the title and queues a delete; a missing one queues nothing', async () => {
+      await store.saveOwnConcept(ownConcept());
+      await expect(store.deleteOwnConcept('own_1')).resolves.toBe(true);
+      await expect(store.getOwnConcepts()).resolves.toEqual([]);
+      await expect(store.getDeletedOwnConceptTitles()).resolves.toEqual({ own_1: DEMO_CONCEPT.title });
+      expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityType: 'ownConcept', entityId: 'own_1', operation: 'delete' })
+      );
+      queueEnqueueSpy.mockClear();
+      await expect(store.deleteOwnConcept('own_1')).resolves.toBe(false);
+      expect(queueEnqueueSpy).not.toHaveBeenCalled();
     });
   });
 

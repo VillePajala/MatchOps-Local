@@ -19,8 +19,10 @@ import {
   TRAINING_DRILLS_KEY,
   TRAINING_SESSIONS_KEY,
   ACTIVE_TIME_RECORDS_KEY,
+  OWN_CONCEPTS_KEY,
 } from "@/config/storageKeys";
 import { normalizeActiveTimeRecord, type ActiveTimeRecord } from '@/training/activeTime';
+import { normalizeOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
 import {
   normalizeDrill,
   normalizeTrainingSession,
@@ -73,11 +75,17 @@ interface BackupAccountRecord {
  *   file is written as schema 3 ONLY when it holds measurements: a file without
  *   them stays schema 2, so an older app still restores it; an older app refuses
  *   a file with measurements instead of silently dropping them.
+ * - 4: adds the Pelikirja own concepts (OWN_CONCEPTS_KEY, 089). The same rule: a
+ *   file is written as schema 4 ONLY when it holds own concepts (else 3 or 2 as
+ *   above), so an app that reads up to schema 3 refuses it with the "made by a
+ *   newer app" message instead of silently dropping the coach's concepts.
  */
-export const BACKUP_SCHEMA_VERSION = 3;
-/** The schema of a file without Aktiivinen aika measurements (see above). */
+export const BACKUP_SCHEMA_VERSION = 4;
+/** The schema of a file without own concepts but with measurements (see above). */
+const BACKUP_SCHEMA_WITHOUT_OWN_CONCEPTS = 3;
+/** The schema of a file without Aktiivinen aika measurements and own concepts (see above). */
 const BACKUP_SCHEMA_WITHOUT_ACTIVE_TIME = 2;
-const SUPPORTED_BACKUP_SCHEMAS: readonly number[] = [1, 2, 3];
+const SUPPORTED_BACKUP_SCHEMAS: readonly number[] = [1, 2, 3, 4];
 
 // Define the structure of the backup file
 interface FullBackupData {
@@ -112,6 +120,8 @@ interface FullBackupData {
     [TRAINING_SESSIONS_KEY]?: TrainingSession[] | null;
     // Aktiivinen aika measurements (schema 3).
     [ACTIVE_TIME_RECORDS_KEY]?: ActiveTimeRecord[] | null;
+    // Pelikirja own concepts (schema 4).
+    [OWN_CONCEPTS_KEY]?: OwnConcept[] | null;
   };
 }
 
@@ -264,6 +274,10 @@ function validateBackupData(backupData: FullBackupData): BackupValidationResult 
   if (measurements !== null && measurements !== undefined && !Array.isArray(measurements)) {
     errors.push('Active time records (activeTimeRecords) must be an array');
   }
+  const ownConcepts = localStorage[OWN_CONCEPTS_KEY];
+  if (ownConcepts !== null && ownConcepts !== undefined && !Array.isArray(ownConcepts)) {
+    errors.push('Own concepts (pelikirjaOwnConcepts) must be an array');
+  }
 
   return {
     valid: errors.length === 0,
@@ -314,7 +328,7 @@ export const generateFullBackupJson = async (
 ): Promise<string> => {
   const backupData: FullBackupData = {
     meta: {
-      // Lowered to 2 below when there are no measurements (schema note above).
+      // Lowered to 3 or 2 below when there are no own concepts / measurements (schema note above).
       schema: BACKUP_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
     },
@@ -470,6 +484,9 @@ export const generateFullBackupJson = async (
       }
       const measurements = await dataStore.getActiveTimeRecords();
       backupData.localStorage[ACTIVE_TIME_RECORDS_KEY] = measurements.length > 0 ? measurements : null;
+      // Pelikirja own concepts (schema 4): the same rule as the training data.
+      const ownConcepts = await dataStore.getOwnConcepts();
+      backupData.localStorage[OWN_CONCEPTS_KEY] = ownConcepts.length > 0 ? ownConcepts : null;
     } catch (error) {
       if (!options.trainingBestEffort) throw error;
       logger.warn('[generateFullBackupJson] Training data not included (cloud read failed)', {
@@ -487,9 +504,12 @@ export const generateFullBackupJson = async (
     throw error;
   }
 
-  // Schema 3 only with measurements: an older app keeps restoring every other file.
-  if (!backupData.localStorage[ACTIVE_TIME_RECORDS_KEY]) {
-    backupData.meta.schema = BACKUP_SCHEMA_WITHOUT_ACTIVE_TIME;
+  // Schema 4 only with own concepts, 3 only with measurements: an older app keeps
+  // restoring every other file.
+  if (!backupData.localStorage[OWN_CONCEPTS_KEY]) {
+    backupData.meta.schema = backupData.localStorage[ACTIVE_TIME_RECORDS_KEY]
+      ? BACKUP_SCHEMA_WITHOUT_OWN_CONCEPTS
+      : BACKUP_SCHEMA_WITHOUT_ACTIVE_TIME;
   }
 
   return JSON.stringify(backupData, null, 2);
@@ -943,6 +963,10 @@ interface TrainingRestoreCounts {
   sessions: number;
   /** Aktiivinen aika measurements (schema 3). */
   activeTimeRecords: number;
+  /** Pelikirja own concepts (schema 4). */
+  ownConcepts: number;
+  /** Own concepts in the file that were not valid concepts (skipped). */
+  ownConceptsSkipped: number;
 }
 
 /**
@@ -957,7 +981,7 @@ async function restoreTraining(
   dataStore: DataStore,
 ): Promise<TrainingRestoreCounts> {
   let dropped = 0;
-  const counts: TrainingRestoreCounts = { drills: 0, sessions: 0, activeTimeRecords: 0 };
+  const counts: TrainingRestoreCounts = { drills: 0, sessions: 0, activeTimeRecords: 0, ownConcepts: 0, ownConceptsSkipped: 0 };
   const drills = ls[TRAINING_DRILLS_KEY];
   if (Array.isArray(drills)) {
     for (const raw of drills) {
@@ -994,7 +1018,22 @@ async function restoreTraining(
       counts.activeTimeRecords++;
     }
   }
+  // Pelikirja own concepts (schema 4): each one validated (validateConcept); an
+  // invalid one is skipped and counted, never failing the restore.
+  const ownConcepts = ls[OWN_CONCEPTS_KEY];
+  if (Array.isArray(ownConcepts)) {
+    for (const raw of ownConcepts) {
+      const record = normalizeOwnConcept(raw);
+      if (!record) {
+        counts.ownConceptsSkipped++;
+        continue;
+      }
+      await dataStore.saveOwnConcept(record);
+      counts.ownConcepts++;
+    }
+  }
   if (dropped > 0) logger.warn(`[Restore] Skipped ${dropped} invalid training entries`);
+  if (counts.ownConceptsSkipped > 0) logger.warn(`[Restore] Skipped ${counts.ownConceptsSkipped} invalid own concepts`);
   return counts;
 }
 
@@ -1050,6 +1089,7 @@ export const importFullBackup = async (
     drillsImported: 0,
     trainingSessionsImported: 0,
     activeTimeRecordsImported: 0,
+    ownConceptsImported: 0,
   };
   const warnings: string[] = [];
 
@@ -1367,6 +1407,14 @@ export const importFullBackup = async (
       statistics.drillsImported = training.drills;
       statistics.trainingSessionsImported = training.sessions;
       statistics.activeTimeRecordsImported = training.activeTimeRecords;
+      statistics.ownConceptsImported = training.ownConcepts;
+      if (training.ownConceptsSkipped > 0) {
+        warnings.push(i18n.t('fullBackup.ownConceptsSkipped', {
+          count: training.ownConceptsSkipped,
+          defaultValue_one: '{{count}} own concept was not valid and was skipped',
+          defaultValue_other: '{{count}} own concepts were not valid and were skipped',
+        }));
+      }
 
     } catch (innerError) {
       logger.error('Error restoring data:', innerError);

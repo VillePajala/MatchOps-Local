@@ -137,6 +137,8 @@ describe('SyncedDataStore.pushAllToCloud', () => {
       getTrainingSessions: jest.fn().mockResolvedValue([]),
       // Aktiivinen aika (step 10d, 086): empty by default.
       getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+      // Pelikirja own concepts (step 10e, 089): empty by default.
+      getOwnConcepts: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<DataStore>;
 
     // Create mock remote store (all operations succeed by default)

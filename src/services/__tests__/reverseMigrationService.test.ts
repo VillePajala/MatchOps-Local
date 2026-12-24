@@ -32,6 +32,8 @@ import { TestFixtures } from '../../../tests/fixtures';
 
 // Mock the data stores
 import * as Sentry from '@sentry/nextjs';
+import { copyAsOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
+import { DEMO_CONCEPT } from '@/playbook/__tests__/demoConcept.fixture';
 jest.mock('@/datastore/LocalDataStore');
 // Playbook game themes are pulled only for accounts flagged on this device.
 let mockPlaybookCached = false;
@@ -199,6 +201,12 @@ const mockGame: AppState = {
 // TEST SETUP
 // =============================================================================
 
+/** A deterministic Pelikirja own concept (089). */
+const ownConceptFixture = (id: string): OwnConcept => {
+  const copy = copyAsOwnConcept(DEMO_CONCEPT, { playbookId: 'matchops-8v8' });
+  return { ...copy, id, concept: { ...copy.concept, id }, createdAt: '2026-12-20T10:00:00.000Z', updatedAt: '2026-12-21T10:00:00.000Z' };
+};
+
 const measurement = (id: string, extra: Record<string, unknown> = {}) => ({
   id, source: 'clock' as const, startedAt: 1_766_000_000_000, endedAt: 1_766_003_600_000,
   pauses: [{ from: 1_766_000_600_000, to: 1_766_000_900_000 }], createdAt: '2026-12-17T16:00:00.000Z',
@@ -250,8 +258,9 @@ describe('reverseMigrationService', () => {
       getAllGameThemes: jest.fn().mockResolvedValue({}),
       getDrills: jest.fn().mockResolvedValue([]),
       getTrainingSessions: jest.fn().mockResolvedValue([]),
-      getTrainingEntityIds: jest.fn().mockResolvedValue({ drills: new Set(), trainingSessions: new Set(), activeTimeRecords: new Set() }),
+      getTrainingEntityIds: jest.fn().mockResolvedValue({ drills: new Set(), trainingSessions: new Set(), activeTimeRecords: new Set(), ownConcepts: new Set() }),
       getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+      getOwnConcepts: jest.fn().mockResolvedValue([]),
       // No deletion record unless a test says so: 'apply' = keep.
       checkSyncWrite: jest.fn().mockResolvedValue({ verdict: 'apply', editedAt: '2026-12-18T10:00:00.000Z' }),
       getSettings: jest.fn().mockResolvedValue(null),
@@ -304,7 +313,10 @@ describe('reverseMigrationService', () => {
       restoreDrills: jest.fn().mockResolvedValue(0),
       restoreTrainingSessions: jest.fn().mockResolvedValue(0),
       restoreActiveTimeRecords: jest.fn().mockResolvedValue(0),
+      restoreOwnConcepts: jest.fn().mockResolvedValue(0),
+      deleteOwnConcept: jest.fn().mockResolvedValue(true),
       getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+      getOwnConcepts: jest.fn().mockResolvedValue([]),
       deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
       getDrills: jest.fn().mockResolvedValue([]),
       getTrainingSessions: jest.fn().mockResolvedValue([]),
@@ -347,6 +359,7 @@ describe('reverseMigrationService', () => {
         drills: 0,
         trainingSessions: 0,
         activeTimeRecords: 0,
+        ownConcepts: 0,
       });
     });
 
@@ -661,7 +674,7 @@ describe('reverseMigrationService', () => {
         (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue([drill]);
         (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(),
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(), ownConcepts: new Set(),
         });
         (mockLocalDataStore.restoreDrills as jest.Mock).mockResolvedValue(1);
         (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockResolvedValue(1);
@@ -695,7 +708,7 @@ describe('reverseMigrationService', () => {
         const m = measurement('a1');
         (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([m]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(['a1']),
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(['a1']), ownConcepts: new Set(),
         });
         (mockLocalDataStore.restoreActiveTimeRecords as jest.Mock).mockResolvedValue(1);
         (mockLocalDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([m]);
@@ -708,7 +721,7 @@ describe('reverseMigrationService', () => {
       it('does not delete the cloud when a measurement did not arrive on the device', async () => {
         (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([measurement('a1')]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(['a1']),
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(['a1']), ownConcepts: new Set(),
         });
         (mockLocalDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([]);
         const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
@@ -756,7 +769,7 @@ describe('reverseMigrationService', () => {
       const session = TestFixtures.training.session();
       (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
       (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-        drills: new Set(), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(),
+        drills: new Set(), trainingSessions: new Set([session.id]), activeTimeRecords: new Set(), ownConcepts: new Set(),
       });
       (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([]);
       const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
@@ -1309,7 +1322,7 @@ describe('reverseMigrationService', () => {
         (mockLocalDataStore.getDrills as jest.Mock).mockResolvedValue([oldDrill('d1'), oldDrill('d2')]);
         (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([oldSession('ts_1'), oldSession('ts_2')]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']), activeTimeRecords: new Set(),
+          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']), activeTimeRecords: new Set(), ownConcepts: new Set(),
         });
       });
 
@@ -1337,6 +1350,22 @@ describe('reverseMigrationService', () => {
         expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).activeTimeRecords).toEqual(['a1']);
       });
 
+      /** 089: an own concept deleted on another device goes here too; a queued edit keeps it. @critical */
+      it('removes an own concept deleted on another device, unless it has a queued change', async () => {
+        seenBefore({ drills: ['d1', 'd2'], trainingSessions: ['ts_1', 'ts_2'], ownConcepts: ['own_1', 'own_2', 'own_3'] });
+        (mockLocalDataStore.getOwnConcepts as jest.Mock).mockResolvedValue([
+          { ...ownConceptFixture('own_1'), updatedAt: OLD }, { ...ownConceptFixture('own_2'), updatedAt: OLD },
+          { ...ownConceptFixture('own_3'), updatedAt: OLD },
+        ]);
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']), activeTimeRecords: new Set(), ownConcepts: new Set(['own_1']),
+        });
+        mockQueuedOps.push({ entityType: 'ownConcept', entityId: 'own_3' });
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockLocalDataStore.deleteOwnConcept).toHaveBeenCalledWith('own_2');
+        expect(mockLocalDataStore.deleteOwnConcept).toHaveBeenCalledTimes(1);
+      });
+
       it('keeps a session with a change still waiting to be sent', async () => {
         mockQueuedOps.push({ entityType: 'trainingSession', entityId: 'ts_2' });
         await hydrateLocalFromCloudWithRetry('test-user-id');
@@ -1353,7 +1382,7 @@ describe('reverseMigrationService', () => {
       describe('the cloud has none of a type', () => {
         beforeEach(() => {
           (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
-            drills: new Set(), trainingSessions: new Set(['ts_1', 'ts_2']), activeTimeRecords: new Set(),
+            drills: new Set(), trainingSessions: new Set(['ts_1', 'ts_2']), activeTimeRecords: new Set(), ownConcepts: new Set(),
           });
         });
 
@@ -1683,6 +1712,35 @@ describe('reverseMigrationService', () => {
         expect(result.success).toBe(true);
         expect(mockLocalDataStore.restoreActiveTimeRecords).toHaveBeenCalledWith([list[0]]);
         expect(result.counts.activeTimeRecords).toBe(1);
+      });
+
+      /**
+       * 089 (Issue #1270): the coach's own Pelikirja concepts come down too; one with a
+       * queued local change is left to the queue (never overwritten by the cloud copy).
+       * @critical
+       */
+      it('pulls the own concepts; one with a queued local change is not overwritten', async () => {
+        mockQueuedOps.push({ entityType: 'ownConcept', entityId: 'own_queued' });
+        const list = [ownConceptFixture('own_1'), ownConceptFixture('own_queued')];
+        (mockSupabaseDataStore.getOwnConcepts as jest.Mock).mockResolvedValue(list);
+        (mockLocalDataStore.restoreOwnConcepts as jest.Mock).mockResolvedValue(1);
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(mockLocalDataStore.restoreOwnConcepts).toHaveBeenCalledTimes(1);
+        expect(mockLocalDataStore.restoreOwnConcepts).toHaveBeenCalledWith([list[0]]);
+        expect(result.counts.ownConcepts).toBe(1);
+      });
+
+      /** @edge-case a failed own-concept read (e.g. before migration 089) blocks nothing else */
+      it('a failed own-concept read still stores the drills and does not fail the pull', async () => {
+        const drills = [TestFixtures.training.drill()];
+        (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue(drills);
+        (mockSupabaseDataStore.getOwnConcepts as jest.Mock).mockRejectedValue(new Error('no table'));
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(result.errors).toEqual([]);
+        expect(mockLocalDataStore.restoreDrills).toHaveBeenCalledWith(drills);
+        expect(mockLocalDataStore.restoreOwnConcepts).not.toHaveBeenCalled();
       });
 
       /** @critical Final review S5: each training type is read on its own - one failure never blocks the others. */

@@ -5,13 +5,15 @@
 import { createSyncExecutor, isConnectionFailure } from '../createSyncExecutor';
 import logger from '@/utils/logger';
 import * as Sentry from '@sentry/nextjs';
-import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, gameReplacementCount } from '../syncEvents';
+import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, OWN_CONCEPT_KEPT_AS_NEW_EVENT, gameReplacementCount } from '../syncEvents';
 import type { AppState } from '@/types';
 import { AlreadyExistsError, ConflictError, NetworkError } from '@/interfaces/DataStoreErrors';
 import type { SyncOperation } from '../types';
 import type { DataStore } from '@/interfaces/DataStore';
 import { TestFixtures } from '../../../tests/fixtures';
 import { mergeRunsAfterRefusedWrite } from '@/training/types';
+import { copyAsOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
+import { DEMO_CONCEPT } from '@/playbook/__tests__/demoConcept.fixture';
 
 // Mock logger to prevent console.error in tests
 jest.mock('@/utils/logger', () => ({
@@ -155,6 +157,10 @@ describe('createSyncExecutor', () => {
     getActiveTimeRecords: jest.fn().mockResolvedValue([]),
     saveActiveTimeRecord: jest.fn(async (r: never) => r),
     deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
+    getOwnConcepts: jest.fn().mockResolvedValue([]),
+    saveOwnConcept: jest.fn(async (r: never) => r),
+    deleteOwnConcept: jest.fn().mockResolvedValue(true),
+    getDeletedOwnConceptTitles: jest.fn().mockResolvedValue({}),
     } as jest.Mocked<DataStore>;
 
     executor = createSyncExecutor(mockStore);
@@ -1272,6 +1278,198 @@ describe('createSyncExecutor', () => {
         exec(createOperation({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'update', data: [1] })),
       ).rejects.toThrow();
       expect(mockStore.saveTrainingSession).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Pelikirja own concepts (089, Issue #1270): the non-game sync rule (newer edit wins, a
+   * deletion elsewhere stays) - except that this device's edit of a concept deleted on another
+   * device is kept as a NEW concept (criterion 3).
+   */
+  describe('Pelikirja own concepts', () => {
+    const NOW = 1_800_000_000_000;
+    const OP_TIME = NOW - 7_000;
+    const KEPT_ID = `own_1_k${OP_TIME.toString(36)}`;
+    let checkSyncWrite: jest.Mock;
+    let cloudRows: Map<string, OwnConcept>;
+    let localRows: Map<string, OwnConcept>;
+    let local: Record<string, jest.Mock>;
+    let exec: ReturnType<typeof createSyncExecutor>;
+
+    const ownConcept = (id = 'own_1', title = 'Oma kolmio'): OwnConcept => {
+      const copy = copyAsOwnConcept(DEMO_CONCEPT, { playbookId: 'matchops-8v8' });
+      return {
+        ...copy, id, concept: { ...copy.concept, id, title },
+        createdAt: '2026-12-20T10:00:00.000Z', updatedAt: '2026-12-21T10:00:00.000Z',
+      };
+    };
+    const editOp = (data: unknown = ownConcept()) =>
+      createOperation({ entityType: 'ownConcept', entityId: 'own_1', operation: 'update', timestamp: OP_TIME, data });
+
+    beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      checkSyncWrite = jest.fn().mockResolvedValue({ verdict: 'apply', editedAt: '2027-01-15T08:00:00.000Z' });
+      (mockStore as unknown as { checkSyncWrite: jest.Mock }).checkSyncWrite = checkSyncWrite;
+      // Stateful stores, so a retry can be seen to make no second copy.
+      cloudRows = new Map();
+      localRows = new Map([['own_1', ownConcept()]]);
+      mockStore.getOwnConcepts.mockImplementation(async () => [...cloudRows.values()]);
+      mockStore.saveOwnConcept.mockImplementation(async (r: OwnConcept) => {
+        cloudRows.set(r.id, r);
+        return r;
+      });
+      local = {
+        saveOwnConcept: jest.fn(async (r: OwnConcept) => {
+          localRows.set(r.id, r);
+          return r;
+        }),
+        deleteOwnConcept: jest.fn(async (id: string) => localRows.delete(id)),
+      };
+      exec = createSyncExecutor(mockStore, local as unknown as DataStore, {
+        isOperationSuperseded: jest.fn().mockResolvedValue(false),
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    /** @critical */
+    it('apply: a save is checked on own_concepts and written with the server edit time', async () => {
+      const record = ownConcept();
+      await exec(editOp(record));
+      expect(checkSyncWrite).toHaveBeenCalledWith('own_concepts', 'own_1', 7_000);
+      expect(mockStore.saveOwnConcept).toHaveBeenCalledWith(record, { editedAt: '2027-01-15T08:00:00.000Z' });
+      expect(local.saveOwnConcept).not.toHaveBeenCalled();
+    });
+
+    it('a delete is sent without a check', async () => {
+      await exec(createOperation({ entityType: 'ownConcept', entityId: 'own_1', operation: 'delete', data: null }));
+      expect(checkSyncWrite).not.toHaveBeenCalled();
+      expect(mockStore.deleteOwnConcept).toHaveBeenCalledWith('own_1');
+    });
+
+    it('rejects a non-object payload as invalid data', async () => {
+      await expect(exec(editOp([1]))).rejects.toThrow();
+      expect(mockStore.saveOwnConcept).not.toHaveBeenCalled();
+    });
+
+    it('stale: the newer cloud copy is stored here and nothing is pushed', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      cloudRows.set('own_1', ownConcept('own_1', 'Pilven uudempi'));
+      await exec(editOp(ownConcept('own_1', 'Vanhempi muokkaus')));
+      expect(mockStore.saveOwnConcept).not.toHaveBeenCalled();
+      expect(local.saveOwnConcept).toHaveBeenCalledWith(expect.objectContaining({ id: 'own_1' }));
+      expect(localRows.get('own_1')?.concept.title).toBe('Pilven uudempi');
+      expect(local.deleteOwnConcept).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Criterion 3: an edit made here to a concept another device deleted is kept as a new
+     * concept with an id derived from the op; the deletion stays and the app is told.
+     * @critical
+     */
+    it('deleted elsewhere: the edit is kept as a new concept (cloud first), the old local copy goes, the app is told', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const kept: Array<{ id: string; title: string }> = [];
+      const adopted: unknown[] = [];
+      const onKept = (e: Event) => kept.push((e as CustomEvent<{ id: string; title: string }>).detail);
+      const onAdopted = (e: Event) => adopted.push((e as CustomEvent).detail);
+      window.addEventListener(OWN_CONCEPT_KEPT_AS_NEW_EVENT, onKept);
+      window.addEventListener(CLOUD_COPY_ADOPTED_EVENT, onAdopted);
+      try {
+        await exec(editOp());
+      } finally {
+        window.removeEventListener(OWN_CONCEPT_KEPT_AS_NEW_EVENT, onKept);
+        window.removeEventListener(CLOUD_COPY_ADOPTED_EVENT, onAdopted);
+      }
+
+      expect([...cloudRows.keys()]).toEqual([KEPT_ID]);
+      const cloudCopy = cloudRows.get(KEPT_ID)!;
+      expect(cloudCopy.concept.id).toBe(KEPT_ID);
+      expect(cloudCopy.concept.title).toBe('Oma kolmio');
+      expect(cloudCopy.concept.steps).toEqual(DEMO_CONCEPT.steps);
+      expect([...localRows.keys()]).toEqual([KEPT_ID]);
+      // Cloud save first, then the local save, then the local delete of the old copy.
+      const cloudOrder = mockStore.saveOwnConcept.mock.invocationCallOrder[0];
+      const localSaveOrder = local.saveOwnConcept.mock.invocationCallOrder[0];
+      const localDeleteOrder = local.deleteOwnConcept.mock.invocationCallOrder[0];
+      expect(cloudOrder).toBeLessThan(localSaveOrder);
+      expect(localSaveOrder).toBeLessThan(localDeleteOrder);
+      expect(local.deleteOwnConcept).toHaveBeenCalledWith('own_1');
+      // The deleted id is never written back to the cloud.
+      expect(mockStore.saveOwnConcept).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'own_1' }), expect.anything());
+      expect(kept).toEqual([{ id: KEPT_ID, title: 'Oma kolmio' }]);
+      expect(adopted).toEqual([{ entityType: 'ownConcept', entityId: 'own_1' }]);
+    });
+
+    /** @edge-case a retry after a failed step makes no second copy (the id comes from the op) */
+    it('retrying the same op after a failed local write makes no duplicate', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      local.saveOwnConcept.mockRejectedValueOnce(new Error('IDB write failed'));
+      await expect(exec(editOp())).rejects.toThrow();
+      expect([...cloudRows.keys()]).toEqual([KEPT_ID]);
+      expect(localRows.has('own_1')).toBe(true); // the old copy is kept until the new one is stored
+
+      await exec(editOp());
+      expect([...cloudRows.keys()]).toEqual([KEPT_ID]);
+      expect([...localRows.keys()]).toEqual([KEPT_ID]);
+      expect(mockStore.saveOwnConcept.mock.calls.map(([r]) => r.id)).toEqual([KEPT_ID, KEPT_ID]);
+    });
+
+    it('a failed cloud save leaves this device untouched', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      mockStore.saveOwnConcept.mockRejectedValueOnce(new Error('Failed to fetch'));
+      await expect(exec(editOp())).rejects.toThrow();
+      expect(local.saveOwnConcept).not.toHaveBeenCalled();
+      expect(local.deleteOwnConcept).not.toHaveBeenCalled();
+      expect(localRows.has('own_1')).toBe(true);
+    });
+
+    /** @edge-case stale, but the cloud row has gone since the check: the same as deleted */
+    it('stale with the cloud row gone since the check keeps the edit as new too', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      await exec(editOp());
+      expect([...localRows.keys()]).toEqual([KEPT_ID]);
+      expect([...cloudRows.keys()]).toEqual([KEPT_ID]);
+    });
+
+    /** @edge-case a long id is cut so the new id stays under the 200-character limit */
+    it('cuts a long entity id to 150 characters in the new id', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const longId = 'o'.repeat(200);
+      const record = ownConcept(longId);
+      localRows.set(longId, record);
+      await exec(createOperation({ entityType: 'ownConcept', entityId: longId, operation: 'update', timestamp: OP_TIME, data: record }));
+      const newId = `${'o'.repeat(150)}_k${OP_TIME.toString(36)}`;
+      expect(cloudRows.has(newId)).toBe(true);
+      expect(localRows.has(newId)).toBe(true);
+      expect(localRows.has(longId)).toBe(false);
+    });
+
+    /** @edge-case data that is not a valid concept cannot be kept: the local copy is deleted */
+    it('deleted elsewhere with unparsable data: the local copy is deleted, nothing is written', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const kept = jest.fn();
+      window.addEventListener(OWN_CONCEPT_KEPT_AS_NEW_EVENT, kept);
+      try {
+        await exec(editOp({ id: 'own_1', concept: { title: 'rikki' } }));
+      } finally {
+        window.removeEventListener(OWN_CONCEPT_KEPT_AS_NEW_EVENT, kept);
+      }
+      expect(local.deleteOwnConcept).toHaveBeenCalledWith('own_1');
+      expect(local.saveOwnConcept).not.toHaveBeenCalled();
+      expect(mockStore.saveOwnConcept).not.toHaveBeenCalled();
+      expect(localRows.size).toBe(0);
+      expect(kept).not.toHaveBeenCalled();
+    });
+
+    it('a newer local change (superseded op) is left alone', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const superseded = createSyncExecutor(mockStore, local as unknown as DataStore, {
+        isOperationSuperseded: jest.fn().mockResolvedValue(true),
+      });
+      await superseded(editOp());
+      expect(mockStore.saveOwnConcept).not.toHaveBeenCalled();
+      expect(local.saveOwnConcept).not.toHaveBeenCalled();
+      expect(local.deleteOwnConcept).not.toHaveBeenCalled();
     });
   });
 

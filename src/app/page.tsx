@@ -20,7 +20,7 @@ import UpgradePromptModal from '@/components/UpgradePromptModal';
 import { LoadingScreen, LOADING_SCREEN_EXIT_MS } from '@/components/LoadingScreen';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useLaunchPullGate } from '@/hooks/useLaunchPullGate';
-import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT } from '@/sync/syncEvents';
+import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, OWN_CONCEPT_KEPT_AS_NEW_EVENT } from '@/sync/syncEvents';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -1921,6 +1921,17 @@ export default function Home() {
     window.addEventListener(CLOUD_COPY_ADOPTED_EVENT, onCloudCopyAdopted);
     return () => window.removeEventListener(CLOUD_COPY_ADOPTED_EVENT, onCloudCopyAdopted);
   }, [queryClient]);
+
+  // Pelikirja (Issue #1270): an edit made here to an own concept deleted on another
+  // device was kept as a new concept - say so (the deletion itself stays).
+  useEffect(() => {
+    const onKeptAsNew = (event: Event) => {
+      const title = (event as CustomEvent<{ title?: string }>).detail?.title ?? '';
+      showToast(t('playbook.own.keptAsNew', { title, defaultValue: '"{{title}}" was deleted on another device. Your changes were saved as a new concept.' }), 'info');
+    };
+    window.addEventListener(OWN_CONCEPT_KEPT_AS_NEW_EVENT, onKeptAsNew);
+    return () => window.removeEventListener(OWN_CONCEPT_KEPT_AS_NEW_EVENT, onKeptAsNew);
+  }, [showToast, t]);
 
   // Open a specific game (Home dashboard recent strip). Same level-crossing as
   // the Load Game modal: persist the id first, then freshly mount the match,

@@ -31,6 +31,8 @@ export const queryKeys = {
   trainingSessions: ['trainingSessions'] as const,
   // Aktiivinen aika measurements (flagged feature; key + userId)
   activeTimeRecords: ['activeTimeRecords'] as const,
+  // Pelikirja own concepts (flagged feature; key + userId)
+  ownConcepts: ['ownConcepts'] as const,
   // Club layer (flagged, cloud-only; key + userId [+ clubId])
   clubAccess: ['clubAccess'] as const,
   clubCoaches: ['clubCoaches'] as const,

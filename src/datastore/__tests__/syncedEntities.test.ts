@@ -66,6 +66,8 @@ const WRITER_ENTITY: Record<string, SyncedEntityType | null> = {
   restoreTrainingSessions: 'trainingSessions',
   saveActiveTimeRecord: 'activeTimeRecords',
   restoreActiveTimeRecords: 'activeTimeRecords',
+  saveOwnConcept: 'ownConcepts',
+  restoreOwnConcepts: 'ownConcepts',
   // Device-only: the running match clock of this device.
   saveTimerState: null,
 };

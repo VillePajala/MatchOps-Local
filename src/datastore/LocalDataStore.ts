@@ -26,6 +26,8 @@ import type { DataStore, EntityReferences } from '@/interfaces/DataStore';
 import { createLocalPlanStore, type LocalPlanStore } from '@/utils/playtimePlanner/localPlanStore';
 import { createLocalGameThemeStore, type LocalGameThemeStore } from '@/playbook/localGameThemeStore';
 import { createLocalTrainingStore, type LocalTrainingStore } from '@/training/localTrainingStore';
+import { createLocalOwnConceptStore, type LocalOwnConceptStore } from '@/playbook/localOwnConceptStore';
+import type { OwnConcept } from '@/playbook/ownConcepts';
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
@@ -380,6 +382,7 @@ export class LocalDataStore implements DataStore {
   private planStore: LocalPlanStore | null = null;
   private gameThemeStore: LocalGameThemeStore | null = null;
   private trainingStore: LocalTrainingStore | null = null;
+  private ownConceptStore: LocalOwnConceptStore | null = null;
   private adapter: StorageAdapter | null = null;
 
   /**
@@ -546,6 +549,8 @@ export class LocalDataStore implements DataStore {
     this.gameThemeStore = createLocalGameThemeStore(jsonIO);
     // Training planner drills + sessions: the same database and IO rules.
     this.trainingStore = createLocalTrainingStore(jsonIO);
+    // Pelikirja own concepts (089): the same database and IO rules.
+    this.ownConceptStore = createLocalOwnConceptStore(jsonIO);
 
     this.initialized = true;
   }
@@ -2873,6 +2878,38 @@ export class LocalDataStore implements DataStore {
   /** Cloud hydration / reverse migration: timestamp-preserving, the newer copy wins. */
   async restoreActiveTimeRecords(incoming: ActiveTimeRecord[]): Promise<number> {
     return this.training().restoreActiveTimeRecords(incoming);
+  }
+
+  // ==========================================================================
+  // PELIKIRJA OWN CONCEPTS (089; key-locked IndexedDB collection, localOwnConceptStore)
+  // ==========================================================================
+
+  private ownConcepts(): LocalOwnConceptStore {
+    if (!this.ownConceptStore) {
+      throw new NotInitializedError('LocalDataStore');
+    }
+    return this.ownConceptStore;
+  }
+
+  async getOwnConcepts(): Promise<OwnConcept[]> {
+    return this.ownConcepts().getOwnConcepts();
+  }
+
+  async saveOwnConcept(record: OwnConcept): Promise<OwnConcept> {
+    return this.ownConcepts().saveOwnConcept(record);
+  }
+
+  async deleteOwnConcept(id: string): Promise<boolean> {
+    return this.ownConcepts().deleteOwnConcept(id);
+  }
+
+  async getDeletedOwnConceptTitles(): Promise<Record<string, string>> {
+    return this.ownConcepts().getDeletedOwnConceptTitles();
+  }
+
+  /** Cloud hydration / reverse migration / backup restore: timestamp-preserving, the newer copy wins; invalid ones skipped. */
+  async restoreOwnConcepts(incoming: unknown[]): Promise<number> {
+    return this.ownConcepts().restoreOwnConcepts(incoming);
   }
 
   async getTeamReferences(teamId: string): Promise<EntityReferences> {

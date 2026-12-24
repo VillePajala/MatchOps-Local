@@ -325,6 +325,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
       drills: t('migration.summary.drills', { count: 2, defaultValue: 'Drills' }),
       trainingsessions: t('migration.summary.trainingSessions', { count: 2, defaultValue: 'Practice sessions' }),
       activetimerecords: t('migration.summary.activeTimeRecords', { count: 2, defaultValue: 'Active-time measurements' }),
+      ownconcepts: t('migration.summary.ownConcepts', { count: 2, defaultValue: 'Own concepts' }),
     };
     const translate = (name: string) => translationMap[name.replace(/\s+/g, '').toLowerCase()] || name;
     // Handle "games (3/78)" format — extract base name and preserve count suffix
@@ -350,6 +351,11 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
         key: 'trainingSessions',
         label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }),
         count: counts.trainingSessions ?? 0,
+      },
+      {
+        key: 'ownConcepts',
+        label: t('migration.summary.ownConcepts', 'Own concepts', { count: counts.ownConcepts ?? 0 }),
+        count: counts.ownConcepts ?? 0,
       },
       {
         key: 'playtimePlans',

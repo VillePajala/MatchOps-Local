@@ -51,6 +51,7 @@ const ENTITY_SYNC_PRIORITY: Record<SyncEntityType, number> = {
   drill: 2,             // Training planner: self-contained record, no FK
   trainingSession: 2,   // Self-contained record; team/player ids are not FKs
   activeTimeRecord: 2,  // Self-contained record; session_id is not a FK
+  ownConcept: 2,        // Pelikirja own concept: self-contained record, no FK
   game: 3,        // Games reference seasons/tournaments/teams via FK
   teamRoster: 4,  // Rosters reference teams and players
   playerAdjustment: 4, // Adjustments reference games and players

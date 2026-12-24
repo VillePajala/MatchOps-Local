@@ -57,6 +57,12 @@ export const TRAINING_SESSIONS_KEY = 'trainingSessions';
 // is UI state in localStorage, see src/training/activeTime.ts). Synced as their
 // own entity to `active_time_records` (migration 086).
 export const ACTIVE_TIME_RECORDS_KEY = 'activeTimeRecords';
+// Pelikirja own concepts ("Omat", map id -> OwnConcept). Synced as their own
+// entity to `own_concepts` (migration 089).
+export const OWN_CONCEPTS_KEY = 'pelikirjaOwnConcepts';
+// The titles of own concepts deleted on this device (map id -> {title, deletedAt}):
+// a played match's theme still names it "<title> (poistettu)". Device-only, never synced.
+export const OWN_CONCEPTS_DELETED_KEY = 'pelikirjaOwnConceptsDeleted';
 
 // UI state storage keys
 export const INSTALL_PROMPT_DISMISSED_KEY = 'installPromptDismissed';
