@@ -27,9 +27,11 @@ interface Props {
   playbookId: string;
   nextGame: NextGameTarget;
   onClose: () => void;
+  /** "Kopioi omaksi harjoitteeksi" too (PlaybookPresentation's copyToDrill). */
+  copyToDrill?: boolean;
 }
 
-export default function PresentationWithAddToNextGame({ concept, playbookId, nextGame, onClose }: Props) {
+export default function PresentationWithAddToNextGame({ concept, playbookId, nextGame, onClose, copyToDrill }: Props) {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { themes, isLoading, update } = useGameThemes(nextGame.id);
@@ -58,5 +60,5 @@ export default function PresentationWithAddToNextGame({ concept, playbookId, nex
       ? undefined
       : { label: nextGame.label, added, onAdd: () => void add() };
 
-  return <PlaybookPresentation isOpen concept={concept} onClose={onClose} addToGame={action} />;
+  return <PlaybookPresentation isOpen concept={concept} onClose={onClose} addToGame={action} copyToDrill={copyToDrill} />;
 }

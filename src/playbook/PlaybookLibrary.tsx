@@ -726,9 +726,10 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             playbookId={opened.playbookId}
             nextGame={nextGame}
             onClose={closePresentation}
+            copyToDrill
           />
         ) : (
-          <PlaybookPresentation isOpen concept={opened.concept} onClose={closePresentation} />
+          <PlaybookPresentation isOpen concept={opened.concept} onClose={closePresentation} copyToDrill />
         ))}
       {formatOpen && (
         <FormatSheet

@@ -17,6 +17,7 @@ import { crossesCut, resolveStep } from './resolveStep';
 import { planMotion } from './motion';
 import { assignPlayers, discName } from './assignNames';
 import ConceptBoard, { type ConceptTransition } from './ConceptBoard';
+import CopyConceptToDrill from './CopyConceptToDrill';
 import { conceptAspect, stepPlaces } from './conceptDiagram';
 import type { Concept } from './types';
 
@@ -86,6 +87,11 @@ interface PlaybookPresentationProps {
   /** Open at the concept's end (its question, else its last step): coming back from the next theme. */
   startAtEnd?: boolean;
   addToGame?: AddToGameAction;
+  /**
+   * "Kopioi omaksi harjoitteeksi" in the coach view (Issue #1270, PR 1): the library's presentation
+   * (browsing and picking themes alike). Needs the DataStore and React Query (Treenit's drills).
+   */
+  copyToDrill?: boolean;
 }
 
 type Stage = number | 'question';
@@ -215,6 +221,7 @@ export default function PlaybookPresentation({
   initialFocus,
   startAtEnd,
   addToGame,
+  copyToDrill = false,
 }: PlaybookPresentationProps) {
   const { t } = useTranslation();
   const { userId, getStore } = useDataStore();
@@ -242,6 +249,8 @@ export default function PlaybookPresentation({
   const [fieldPlayers, setFieldPlayers] = useState<Player[]>([]);
   const [overrides, setOverrides] = useState<Record<string, string | null>>({});
   const [picking, setPicking] = useState<string | null>(null);
+  // The drill editor of "Kopioi omaksi harjoitteeksi" is open over the presentation: it owns the keys.
+  const [drillEditing, setDrillEditing] = useState(false);
 
   // --- The view: players' (focus) or coach's.
   const [focus, setFocus] = useState(() => initialFocus ?? readModePreference() ?? defaultPlayersView(concept));
@@ -393,8 +402,8 @@ export default function PlaybookPresentation({
 
   const closePicker = useCallback(() => setPicking(null), []);
   const showClose = useModalCloseVisible();
-  useEscapeToClose(isOpen && !picking && !focus, onClose);
-  useEscapeToClose(isOpen && !picking && focus, exitFocus);
+  useEscapeToClose(isOpen && !picking && !focus && !drillEditing, onClose);
+  useEscapeToClose(isOpen && !picking && focus && !drillEditing, exitFocus);
   useEscapeToClose(!!picking, closePicker);
   // Order matters: the players' view's guard sits above the modal's, the picker's above both.
   useModalHardwareBack(isOpen, onClose);
@@ -402,7 +411,7 @@ export default function PlaybookPresentation({
   useHardwareBackSubLevel(!!picking, closePicker);
 
   useEffect(() => {
-    if (!isOpen || picking) return;
+    if (!isOpen || picking || drillEditing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') {
         e.preventDefault();
@@ -414,7 +423,7 @@ export default function PlaybookPresentation({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, picking, next, prev]);
+  }, [isOpen, picking, drillEditing, next, prev]);
 
   // Swipe on the pitch: a clearly horizontal drag.
   const swipeStart = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -942,6 +951,7 @@ export default function PlaybookPresentation({
                 )}
               </div>
             )}
+            {copyToDrill && <CopyConceptToDrill concept={c} onEditingChange={setDrillEditing} />}
           </section>
         </div>
       </div>

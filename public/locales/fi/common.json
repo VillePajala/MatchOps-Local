@@ -4530,7 +4530,11 @@
     "inNextGame": "Lisätty seuraavaan otteluun",
     "addedToNextGame": "Lisätty otteluun {{game}}",
     "addFailed": "Lisääminen ei onnistunut. Yritä uudelleen.",
-    "nextGameLabel": "{{date}} vs {{opponent}}"
+    "nextGameLabel": "{{date}} vs {{opponent}}",
+    "copyToDrill": "Kopioi omaksi harjoitteeksi",
+    "copyToDrillHint": "Treenien omiin harjoitteisiin. Kenttäkuva vaiheineen.",
+    "drillCreated": "Harjoite luotu",
+    "copyToDrillFailed": "Harjoitetta ei voitu luoda. Yritä uudelleen."
   },
   "planCreateGames": {
     "title": "Luo kaikki pelit",

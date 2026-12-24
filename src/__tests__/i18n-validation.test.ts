@@ -990,7 +990,9 @@ describe('Translation File Validation', () => {
       // teamFormat, showN, filter, filterFormat, code.prompt, openShort; -library.builtInShort.* (4),
       // code.open; then +themes.chosenCountHidden, -library.showAll. 5557. Then -code.prompt, -code.openShort (the header pill reuses code.label + code.title). 5555.
       // Final review S23: +training.measureEdit.clockPlaceholder ("tt.mm.ss" in FI). 5556.
-      expect(enKeys.length).toBe(5556);
+      // Kopioi omaksi harjoitteeksi (#1270 PR 1): +playbook.copyToDrill, copyToDrillHint, drillCreated,
+      // copyToDrillFailed. 5560.
+      expect(enKeys.length).toBe(5560);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1305,8 +1307,8 @@ describe('Translation File Validation', () => {
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529.
       // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553. Header fix: 5555.
-      // Final review S23 (+1, see EN above): 5556.
-      expect(fiKeys.length).toBe(5556);
+      // Final review S23 (+1, see EN above): 5556. Kopioi omaksi harjoitteeksi (+4, see EN above): 5560.
+      expect(fiKeys.length).toBe(5560);
     });
   });
 });

@@ -4530,7 +4530,11 @@
     "inNextGame": "Added to the next match",
     "addedToNextGame": "Added to the match {{game}}",
     "addFailed": "Could not add it. Try again.",
-    "nextGameLabel": "{{date}} vs {{opponent}}"
+    "nextGameLabel": "{{date}} vs {{opponent}}",
+    "copyToDrill": "Copy as your own drill",
+    "copyToDrillHint": "To your Treenit drills. The picture with its phases.",
+    "drillCreated": "Drill created",
+    "copyToDrillFailed": "Could not create the drill. Try again."
   },
   "planCreateGames": {
     "title": "Create all games",
