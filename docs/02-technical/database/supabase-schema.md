@@ -939,7 +939,8 @@ CREATE TABLE user_settings (
   training_settings jsonb CHECK (training_settings IS NULL OR jsonb_typeof(training_settings) = 'object'),
                                          -- 079: {attendanceEnabled, levels: [{id, name}], playerLevels: {playerId: levelId}}
                                          --      also runs: {sessionId: {startedAt, endedAt, done, rating?, savedAt?}} (practice results),
-                                         --      merged per run by merge_settings_runs() (088)
+                                         --      merged per run by merge_settings_runs() (088); an update never drops a
+                                         --      stored run (trigger user_settings_keep_runs, 088)
   stats_name_style text CHECK (stats_name_style IS NULL OR stats_name_style IN ('full', 'nickname')),
                                          -- 084: player names in statistics; NULL = never chosen = full name
 
@@ -2006,6 +2007,14 @@ Status: `merged` (written), `unchanged` (nothing newer; not written), `no_row` (
 app falls back to a full settings write). Used by the sync push-back after a refused settings write
 (`pushBackRuns`, `src/sync/createSyncExecutor.ts`); a database without the function (PGRST202 / 42883)
 makes the app fall back to its client-side merge. Covered by `scripts/supabase-staging-smoke.sh` (11c).
+
+The rules live in one function, `merge_training_runs(base, incoming)` (pure, no table access), used by
+the RPC and by the BEFORE UPDATE trigger `user_settings_keep_runs`: on every update of a settings row
+the stored runs are merged into the incoming row (the incoming row is the base), so no whole-row save
+from any device or app version can drop a stored practice result, while a newer copy (later end, a
+re-rating) still replaces the older one. The trigger changes only `training_settings.runs` (a NULL
+`training_settings` becomes `{"runs": ...}`), never `edited_at`, and fires only when the stored row
+has runs and the update changes them.
 
 ### Record User Consent (GDPR)
 

@@ -36,7 +36,8 @@
 #      over-long note refused.
 #      088: merge_settings_runs merges practice results per run (added, later end, re-rating,
 #      old app without savedAt, malformed skipped, 100 cap), keeps the other settings and does
-#      not count as a newer edit; concurrent merges all kept; own row only; anon refused.
+#      not count as a newer edit; concurrent merges all kept; own row only; anon refused;
+#      the trigger keeps the stored runs on another device's plain save (a newer copy still wins).
 #  12. club invitations, requests, removal (074; skipped until applied): a club user
 #      invites by email, the invited account (only) sees and accepts it, a duplicate /
 #      invalid / foreign-team invite is refused, cancel; club search + teams in use, one
@@ -499,6 +500,22 @@ else
   MANY=$(jq -cn --argjson t "$T" '[range(0;101)] | map({key: "m\(.)", value: {startedAt: ($t + 10000000 + . * 1000), endedAt: ($t + 10000000 + . * 1000 + 10), done: []}}) | from_entries')
   mstatus "$JWT_A" "$MANY" >/dev/null
   expect "088: at most 100 runs, the oldest dropped" "$(sql "select (select count(*) from jsonb_object_keys(training_settings->'runs')) || '/' || (training_settings->'runs' ? 's1') || '/' || (training_settings->'runs' ? 'm100') as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" "100/false/true"
+  # The trigger (user_settings_keep_runs): another device's plain whole-row save keeps the stored runs.
+  RUNS_BEFORE=$(sql "select (select count(*) from jsonb_object_keys(training_settings->'runs')) as n from public.user_settings where user_id='$UID_A'" | jq -r '.[0].n')
+  EDIT_BEFORE=$(sql "select edited_at::text as e from public.user_settings where user_id='$UID_A'" | jq -r '.[0].e')
+  upsert "user_settings?on_conflict=user_id" "$JWT_A" "{\"user_id\":\"$UID_A\",\"language\":\"de\",\"training_settings\":{\"attendanceEnabled\":false,\"runs\":{\"z1\":{\"startedAt\":$T,\"endedAt\":$((T+1)),\"done\":[]}}}}" >/dev/null
+  expect "088 trigger: a plain save after a merge keeps the stored runs; its other settings apply" \
+    "$(sql "select (select count(*) from jsonb_object_keys(training_settings->'runs')) || '/' || (training_settings->'runs' ? 'm100') || '/' || language || '/' || (training_settings->>'attendanceEnabled') as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" \
+    "$RUNS_BEFORE/true/de/false"
+  expect "088 trigger: a plain save is still a normal edit (edited_at stamped now)" \
+    "$(sql "select edited_at > '$EDIT_BEFORE'::timestamptz + interval '1 second' as r from public.user_settings where user_id='$UID_A'" | jq -r '.[0].r')" "true"
+  upsert "user_settings?on_conflict=user_id" "$JWT_A" "{\"user_id\":\"$UID_A\",\"training_settings\":{\"runs\":{\"m100\":{\"startedAt\":$((T+10000000+100000)),\"endedAt\":$((T+10000000+100010)),\"done\":[0],\"rating\":\"good\"}}}}" >/dev/null
+  expect "088 trigger: a plain save's newer copy (a rating) still replaces the stored one" "$(arun "$UID_A" m100 | jq -r .rating)" "good"
+  upsert "user_settings?on_conflict=user_id" "$JWT_A" "{\"user_id\":\"$UID_A\",\"training_settings\":{\"runs\":{\"m100\":{\"startedAt\":$((T+10000000+100000)),\"endedAt\":$((T+10000000+100010)),\"done\":[]}}}}" >/dev/null
+  expect "088 trigger: a plain save's older copy (unrated) does not replace a rating" "$(arun "$UID_A" m100 | jq -r .rating)" "good"
+  upsert "user_settings?on_conflict=user_id" "$JWT_A" "{\"user_id\":\"$UID_A\",\"training_settings\":null}" >/dev/null
+  expect "088 trigger: a save with training_settings null keeps the runs" "$(sql "select (select count(*) from jsonb_object_keys(training_settings->'runs')) as n from public.user_settings where user_id='$UID_A'" | jq -r '.[0].n')" "$RUNS_BEFORE"
+  expect "088 trigger: its function is not callable by clients" "$(sql "select has_function_privilege('anon','public.user_settings_keep_runs()','execute') or has_function_privilege('authenticated','public.user_settings_keep_runs()','execute') or has_function_privilege('anon','public.merge_training_runs(jsonb,jsonb)','execute') as x" | jq -r '.[0].x')" "false"
   # Another user: no row of its own -> no_row; A's row never changes.
   BEFORE=$(sql "select md5(training_settings::text) as h from public.user_settings where user_id='$UID_A'" | jq -r '.[0].h')
   expect "088: a user without a settings row gets no_row" "$(mstatus "$JWT_B" "{\"x1\":{\"startedAt\":$T,\"endedAt\":$((T+1)),\"done\":[]}}")" "no_row"

@@ -854,7 +854,8 @@ async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Prom
  * Final review S4: settings are written as a whole row, and the practice results (training.runs)
  * live in it. Before an accepted settings write, the runs already in the cloud copy (another
  * device's practices) are merged in, so this write does not drop them; this device then gets them
- * too. This device's other settings still win (it is the newer edit), and so does its copy of a
+ * too (with migration 088 the database's trigger also keeps the stored runs on any update; this
+ * merge still brings them to this device). This device's other settings still win (it is the newer edit), and so does its copy of a
  * practice both have at the same end time. A failed read throws: the op is retried like any write.
  */
 async function withCloudRuns(
