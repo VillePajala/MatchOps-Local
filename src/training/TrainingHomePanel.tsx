@@ -29,13 +29,16 @@ import {
 } from './sessionBuilder';
 import type { SlotOccurrence } from './calendar';
 import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type AgendaItem } from './practiceHub';
-import PracticeHero, { BreakDrop, RunningPracticeChip, TileThumb, useLiveRun } from './PracticeHero';
+import PracticeHero, { BreakDrop, RunningPracticeChip, useLiveRun } from './PracticeHero';
+import { RUN_REOPEN_EVENT, takeRunReopen } from './practiceRun';
+import DrillPicture from './DrillPicture';
 import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
+import ActiveClockRow from './ActiveClockRow';
 import type { DrillSection } from './DrillLibrary';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
@@ -59,14 +62,11 @@ import {
   segmentTrackStyle,
 } from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
+import { STARTER_DRILL_COUNT } from './treenitIntro';
 import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeSheet';
 
-/**
- * How many starter drills there are, for the first-open card's text. A constant
- * so Home does not import the starter drills (T8); a test pins it to
- * STARTER_DRILL_DEFS.length.
- */
-export const STARTER_DRILL_COUNT = 45;
+/** The starter drills' count (kept in treenitIntro.ts, shared with the intro sheet; a test pins it). */
+export { STARTER_DRILL_COUNT };
 
 /**
  * Treenit's two parts (phase 1 S, owner 2026-12-10): Tapahtumat (the practice
@@ -107,8 +107,9 @@ const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('.
   () => import('./PracticePhotoSheet').then((m) => ({ default: m.PracticePhotoFromLibrary })),
   { warm: false },
 );
-const loadPracticeCard = () => import('./PracticeCard');
-const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
+const PracticeCard = lazyModal(() => import('./PracticeCard'), { warm: false });
+/** The stand-alone Aktiivinen aika clock (owner Q4): loaded when opened. */
+const ActiveClock = lazyModal(() => import('./ActiveClock'), { warm: false });
 
 /** Past sessions shown before "show all". */
 const PAST_SHOWN = 5;
@@ -173,6 +174,8 @@ export default function TrainingHomePanel({
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  /** The stand-alone Aktiivinen aika clock (owner Q4, 2026-12-18) is open. */
+  const [clockOpen, setClockOpen] = useState(false);
   const [allPast, setAllPast] = useState(false);
   const [allAgenda, setAllAgenda] = useState(false);
   /** An unplanned slot date being planned: the choice sheet (r5: a slot day never jumps straight into the editor). */
@@ -181,23 +184,45 @@ export default function TrainingHomePanel({
   const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
   // A practice left running (or ended, not saved) on this device (owner 2026-12-11).
   const live = useLiveRun(sessions);
+  // D2: a back at any root while something runs asks this panel to reopen the run view (the
+  // app-wide guard, AppRunBackGuard). Taken on mount too: the app may switch here just for it.
+  useEffect(() => {
+    const take = () => {
+      const what = takeRunReopen();
+      if (what?.kind === 'practice') setCardId(what.id);
+      else if (what?.kind === 'clock') setClockOpen(true);
+    };
+    take();
+    window.addEventListener(RUN_REOPEN_EVENT, take);
+    return () => window.removeEventListener(RUN_REOPEN_EVENT, take);
+  }, []);
   // Read here too, so the settings sheet opens with them loaded.
   const { attendanceEnabled, schedule } = useTrainingSettings();
   const games = useCalendarGames();
 
   // The Practice Card is opened on the field, often with no connection: fetch
   // its code now (the service worker keeps it), only for accounts that see this tab.
+  // r38 A22: the views opened from here (Harjoitteet, the card, Muokkaa, Jaa) are fetched once the tab
+  // is idle, so their first open renders at once instead of a blank moment.
   useEffect(() => {
-    loadPracticeCard().catch(() => {
-      // Offline now: lazyModal retries when the card is opened.
+    void PracticeCard.preload();
+    const idle = (cb: () => void) =>
+      typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 2000 }) : window.setTimeout(cb, 300);
+    const cancel = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+    const id = idle(() => {
+      void DrillLibrary.preload();
+      void SessionEditor.preload();
+      void import('./PracticeCard').then((m) => m.preloadPracticeCardViews()).catch(() => undefined);
     });
+    return () => cancel(id);
   }, []);
 
   const today = localDate();
   // Recomputed on every render (a minute later a practice may be over); cheap for hundreds of records.
   const now = new Date();
-  const hero = heroItem(sessions, schedule, now);
-  const agenda = agendaItems(sessions, games, schedule, hero, now);
+  // A practice running now has its own row: the hero shows the one after it (r36 owner review).
+  const hero = heroItem(sessions, schedule, now, live?.session.id ?? null);
+  const agenda = agendaItems(sessions, games, schedule, hero, now, live?.session.id ?? null);
   const past = pastSessions(sessions, now);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
 
@@ -267,11 +292,15 @@ export default function TrainingHomePanel({
             id={`training-segment-${id}`}
             aria-selected={segment === id}
             aria-controls={`training-panel-${id}`}
+            // r38 A4: with large text the two labels touched or ran into each other; the font stops
+            // growing at 3.9 % of the screen width (14 px at 360 px), the padding stays 6 px, and a
+            // label still too long ends in "…".
             className={`${tab(segment === id)} min-h-11`}
+            style={{ fontSize: 'min(0.875rem, 3.9vw)', paddingInline: 6 }}
             onClick={() => chooseSegment(id)}
             data-testid={`training-segment-${id}`}
           >
-            {id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}
+            <span className="block truncate">{id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}</span>
           </button>
         ))}
       </div>
@@ -359,9 +388,10 @@ export default function TrainingHomePanel({
       {!isError && (
         <section className={`${HOME_CARD} flex flex-col gap-1 px-3 pb-3 pt-2`} data-testid="home-training-panel" aria-label={t('training.hub.calendar', 'Calendar')}>
           {/* A small Kuukausi / Viikko toggle at most (r5): the month stays compact and visible. */}
-          <div className="flex items-center justify-between gap-2 pl-1">
+          {/* Wraps with large text so the toggle stays inside the card. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-1">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.hub.calendar', 'Calendar')}</span>
-            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className="flex rounded-full bg-white/[0.06] p-0.5">
+            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className="ml-auto flex rounded-full bg-white/[0.06] p-0.5">
               {(['month', 'week'] as const).map((v) => (
                 <button
                   key={v}
@@ -460,6 +490,10 @@ export default function TrainingHomePanel({
         </section>
       )}
 
+      {/* Aktiivinen aika without a plan (owner Q4 = A, mock picture 14). */}
+      <div className={`${HOME_CARD} flex flex-col`}>
+        <ActiveClockRow t={t} onOpen={() => setClockOpen(true)} />
+      </div>
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
           type="button"
@@ -515,6 +549,7 @@ export default function TrainingHomePanel({
       )}
 
       <BodyLayer>
+        {clockOpen && <ActiveClock t={t} locale={locale} onClose={() => setClockOpen(false)} />}
         {choosingNew && (
           <ChoiceSheet
             t={t}
@@ -635,6 +670,7 @@ export default function TrainingHomePanel({
             onChange={saveFromCard}
             onEdit={() => setEditing({ session: cardSession, isNew: false })}
             onClose={() => setCardId(null)}
+            onDelete={deleteSession}
             active={!editing}
           />
         )}
@@ -711,6 +747,9 @@ export function TrainingPanelModal({
   );
 }
 
+/** An unplanned slot's "Suunnittele" chip (beside the row, or under its title when the row is narrow). */
+const PLAN_CHIP = 'rounded-full bg-action/10 px-3 py-1 text-[13px] font-bold text-action ring-1 ring-inset ring-action/50';
+
 /** "11/14" on a session row once attendance has been taken (here = present or late). */
 function AttendanceChip({ t, session }: { t: TFunction; session: TrainingSession }) {
   const summary = attendanceSummary(session.attendance);
@@ -740,7 +779,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
     {
       n: 2,
       title: t('training.intro.step2', 'Get the drills'),
-      body: t('training.intro.step2Body', 'Suggested from {{count}} ready-made starter drills', { count: STARTER_DRILL_COUNT }),
+      body: t('training.intro.step2Body', 'Suggested from {{count}} starter drills', { count: STARTER_DRILL_COUNT }),
     },
     { n: 3, title: t('training.intro.step3', 'Open it on the pitch'), body: t('training.intro.step3Body', 'A timer and the next drill on the practice card') },
   ];
@@ -758,7 +797,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
       <div className="pr-10">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
         <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
-          {t('training.intro.title', 'Training: plan a practice session in a few minutes')}
+          {t('training.intro.title', 'A practice session ready in minutes')}
         </h2>
       </div>
       <ol className="relative flex flex-col gap-3.5" data-testid="training-intro-steps">
@@ -847,9 +886,9 @@ function AgendaRow({
             .map((x) => x.replace(/ /g, '\u00a0'))
             .join(' · ');
     const first = sessionTiles(s.blocks).find((tile) => tile.kind === 'drill');
-    if (first && first.kind === 'drill') thumb = <TileThumb diagram={first.diagram} kind={first.phase} width={58} className="h-[44px] w-[58px]" />;
+    if (first && first.kind === 'drill') thumb = <DrillPicture diagram={first.diagram} kind={first.phase} fallbackWidth={58} className="h-[44px] w-[58px]" phaseBadge={false} />;
     else if (s.blocks.length > 0) thumb = (
-      <span className="flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300">
+      <span className="drill-pic flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
         <BreakDrop />
       </span>
     );
@@ -865,7 +904,9 @@ function AgendaRow({
   const accent = done ? 'text-win' : item.kind === 'game' ? 'text-sky-300' : item.kind === 'slot' ? 'text-ink-2' : 'text-action';
   const bar = done ? 'bg-win' : item.kind === 'game' ? 'bg-sky-400' : item.kind === 'slot' ? 'border-l-2 border-dashed border-white/30' : 'bg-action';
   return (
-    <li className="relative before:absolute before:top-0 before:left-[72px] before:right-0 before:h-px before:bg-hairline first:before:hidden">
+    // @container (final review S15): an unplanned slot's "Suunnittele" chip moves under the title when the row is
+    // narrow (below 23 rem: a 360 px phone, or large text), so the title is no longer cut to "Harjoi…".
+    <li className="@container relative before:absolute before:top-0 before:left-[72px] before:right-0 before:h-px before:bg-hairline first:before:hidden">
       <button
         type="button"
         onClick={tap || undefined}
@@ -901,9 +942,14 @@ function AgendaRow({
               {summary}
             </span>
           </span>
+          {item.kind === 'slot' && (
+            <span className={`${PLAN_CHIP} mt-1.5 inline-block @min-[23rem]:hidden`} data-testid="agenda-plan-chip-below">
+              {t('training.hub.plan', 'Plan')}
+            </span>
+          )}
         </span>
         {item.kind === 'slot' ? (
-          <span className="flex-shrink-0 rounded-full bg-action/10 px-3 py-1 text-[13px] font-bold text-action ring-1 ring-inset ring-action/50" data-testid="agenda-plan-chip">
+          <span className={`${PLAN_CHIP} hidden flex-shrink-0 @min-[23rem]:inline-block`} data-testid="agenda-plan-chip">
             {t('training.hub.plan', 'Plan')}
           </span>
         ) : item.kind === 'game' ? (

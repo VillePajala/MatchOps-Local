@@ -4,6 +4,7 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
 import logger from '@/utils/logger';
 import { compareTrainingSessions, type TrainingSession } from './types';
+import { detachActiveTimeFrom } from './useActiveTime';
 
 const NONE: TrainingSession[] = [];
 
@@ -70,7 +71,15 @@ export function useTrainingSessions(): TrainingSessionsState {
       const before = queryClient.getQueryData<TrainingSession[]>(key)?.find((x) => x.id === id);
       queryClient.setQueryData<TrainingSession[]>(key, (list) => (list ?? NONE).filter((s) => s.id !== id));
       try {
-        await (await getStore()).deleteTrainingSession(id);
+        const store = await getStore();
+        await store.deleteTrainingSession(id);
+        // Its Aktiivinen aika measurements stay, unattached (T4): never deleted with the practice.
+        // Final review N4: the practice is gone already - a failed detach must not bring it back to the list.
+        try {
+          if ((await detachActiveTimeFrom(store, id)) > 0) void queryClient.invalidateQueries({ queryKey: queryKeys.activeTimeRecords });
+        } catch (error) {
+          logger.warn('[Training] Could not detach the measurements of a deleted session', error);
+        }
         return true;
       } catch (error) {
         logger.warn('[Training] Could not delete the session', error);

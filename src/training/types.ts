@@ -680,9 +680,24 @@ export interface DrillCopy {
   levelVariants?: LevelVariant[];
 }
 
+/**
+ * A harjoite marked as one rasti (station) of a rasti section (owner
+ * 2026-12-18, Q1): consecutive equal-length harjoitteet that the groups do at
+ * the same time, rotating at a signal. Every block of a section carries the
+ * same `section` id and `groups` (how many groups rotate; the number of rastit
+ * by default). A section is a run of adjacent blocks with the same id; a run
+ * shorter than two blocks is no section (normalizeRastiMarks).
+ */
+export interface RastiMark {
+  section: string;
+  groups: number;
+}
+
 /** One harjoite in the practice's order (the warm-up is an ordinary harjoite, #7). */
 export interface ActivityBlock extends TrainingBlockBase, DrillCopy {
   type: 'activity';
+  /** Set when the harjoite is a rasti of a rasti section. */
+  rasti?: RastiMark;
 }
 
 /**
@@ -853,6 +868,12 @@ export interface TrainingRunRecord {
   /** Indexes into the session's blocks that were run to the end (or skipped on with Next). */
   done: number[];
   rating?: TrainingRunRating;
+  /**
+   * Epoch ms of the last save on the device (final review S4): of two copies of the same practice
+   * with the same end, the later saved one (a re-rating) wins when devices' copies are merged.
+   * Missing on runs saved by older versions.
+   */
+  savedAt?: number;
 }
 
 /** The slots, their period and the days off: what the calendar and the reminder read. */
@@ -1679,6 +1700,49 @@ function normalizeGroupsBlock(raw: Raw, base: TrainingBlockBase): GroupsBlock {
 }
 
 /**
+ * Fields this app version does not know (r35 rule 24): carried through
+ * unchanged, so a field a newer version adds survives a save by this one.
+ * JSON values only, at most PASSTHROUGH_KEYS_MAX keys of at most
+ * TRAINING_LIMITS.TEXT_MAX characters each; a checked field is never
+ * overwritten (the checked fields are spread after these).
+ */
+const PASSTHROUGH_KEYS_MAX = 20;
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function unknownFields(raw: Raw, known: ReadonlySet<string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let n = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    if (n >= PASSTHROUGH_KEYS_MAX) break;
+    if (known.has(key) || UNSAFE_KEYS.has(key) || value === undefined || typeof value === 'function') continue;
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(value);
+    } catch {
+      continue;
+    }
+    if (json === undefined || json.length > TRAINING_LIMITS.TEXT_MAX) continue;
+    out[key] = JSON.parse(json) as unknown;
+    n += 1;
+  }
+  return out;
+}
+
+/** Every key a stored block may hold today or held in an older shape (never passed through). */
+const BLOCK_KEYS: ReadonlySet<string> = new Set([
+  'id', 'type', 'phase', 'minutes', 'focus', 'rasti',
+  'drillId', 'title', 'diagram', 'coachingPoints', 'technicalPoints', 'tacticalPoints', 'description', 'easier', 'harder', 'levelVariants',
+  'model', 'drills', 'rotationMinutes', 'groups', 'grouping', 'groupCount', 'stations', 'sections', 'coachId', 'coachIds',
+  // Retired: dropped on read, never carried.
+  'pointsHeading',
+]);
+
+/** Every key a stored session holds (never passed through). */
+const SESSION_KEYS: ReadonlySet<string> = new Set([
+  'id', 'teamId', 'seasonId', 'date', 'startTime', 'durationMinutes', 'location', 'theme', 'expectedCount',
+  'coachIds', 'status', 'blocks', 'attendance', 'nextNote', 'linkedGameId', 'createdAt', 'updatedAt',
+]);
+
+/**
  * One stored unit as the current shape. Converted on read, without loss
  * (iteration 1, plan section 13 #7, like migrateAssessmentSliders): an old
  * "warmup" block becomes an ordinary harjoite whose instructions hold the
@@ -1696,10 +1760,18 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
     ...optional('focus', str(raw.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
   };
   switch (raw.type) {
-    case 'activity':
-      return { ...base, type: 'activity', ...normalizeDrillCopy(raw) };
+    case 'activity': {
+      const rasti = normalizeRastiMark(raw.rasti);
+      return {
+        ...unknownFields(raw, BLOCK_KEYS),
+        ...base,
+        type: 'activity',
+        ...normalizeDrillCopy(raw),
+        ...(rasti && base.phase !== 'break' ? { rasti } : {}),
+      };
+    }
     case 'groups':
-      return normalizeGroupsBlock(raw, base);
+      return { ...unknownFields(raw, BLOCK_KEYS), ...normalizeGroupsBlock(raw, base) };
     case 'stations':
       return groupsFromStations(raw, base);
     case 'warmup': {
@@ -1709,6 +1781,55 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
     default:
       return null;
   }
+}
+
+function normalizeRastiMark(raw: unknown): RastiMark | undefined {
+  if (!isObject(raw)) return undefined;
+  const section = str(raw.section, 64);
+  const groups = clampInt(raw.groups, TRAINING_LIMITS.GROUPS_MIN, TRAINING_LIMITS.GROUPS_MAX);
+  return section && groups !== undefined ? { section, groups } : undefined;
+}
+
+/**
+ * The rasti marks made consistent (owner 2026-12-18): a section is a run of
+ * adjacent blocks with the same section id, two to STATIONS_MAX of them; a
+ * shorter run loses its mark, a longer one keeps its first STATIONS_MAX. Every
+ * block of a run takes the first block's group count. Returns the same array
+ * when nothing changed.
+ */
+export function normalizeRastiMarks<B extends TrainingBlock>(blocks: B[]): B[] {
+  let changed = false;
+  const out = blocks.slice();
+  let i = 0;
+  while (i < out.length) {
+    const first = out[i];
+    const mark = first.type === 'activity' ? first.rasti : undefined;
+    if (!mark) {
+      i += 1;
+      continue;
+    }
+    let end = i + 1;
+    while (end < out.length) {
+      const b = out[end];
+      if (b.type !== 'activity' || b.rasti?.section !== mark.section) break;
+      end += 1;
+    }
+    const length = end - i;
+    for (let k = i; k < end; k++) {
+      const b = out[k] as ActivityBlock;
+      const keep = length >= TRAINING_LIMITS.STATIONS_MIN && k - i < TRAINING_LIMITS.STATIONS_MAX;
+      if (!keep) {
+        const { rasti: _drop, ...rest } = b;
+        out[k] = rest as B;
+        changed = true;
+      } else if (b.rasti!.groups !== mark.groups) {
+        out[k] = { ...b, rasti: { ...mark } } as B;
+        changed = true;
+      }
+    }
+    i = end;
+  }
+  return changed ? out : blocks;
 }
 
 function normalizeAttendance(raw: unknown): AttendanceEntry[] {
@@ -1731,10 +1852,13 @@ export function normalizeTrainingSession(raw: unknown): TrainingSession | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);
   if (!id || !isTrainingDate(raw.date)) return null;
-  const blocks = (Array.isArray(raw.blocks) ? raw.blocks.slice(0, TRAINING_LIMITS.BLOCKS_MAX) : [])
-    .map(normalizeBlock)
-    .filter((block): block is TrainingBlock => block !== null);
+  const blocks = normalizeRastiMarks(
+    (Array.isArray(raw.blocks) ? raw.blocks.slice(0, TRAINING_LIMITS.BLOCKS_MAX) : [])
+      .map(normalizeBlock)
+      .filter((block): block is TrainingBlock => block !== null),
+  );
   return {
+    ...unknownFields(raw, SESSION_KEYS),
     id,
     ...optional('teamId', str(raw.teamId, 200)),
     ...optional('seasonId', str(raw.seasonId, 200)),
@@ -1823,11 +1947,51 @@ export function normalizeRuns(raw: unknown): Record<string, TrainingRunRecord> |
       ),
     ].sort((a, b) => a - b);
     const rating = oneOf(TRAINING_RUN_RATINGS, r.rating);
-    list.push([id, { startedAt, endedAt, done, ...(rating ? { rating } : {}) }]);
+    const savedAt = epochMs(r.savedAt);
+    list.push([id, { startedAt, endedAt, done, ...(rating ? { rating } : {}), ...(savedAt !== undefined ? { savedAt } : {}) }]);
   }
   if (list.length === 0) return undefined;
   list.sort((a, b) => b[1].endedAt - a[1].endedAt);
   return Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
+}
+
+/**
+ * Final review S4: the practice results (`runs`) live in the settings row, and a queued settings
+ * write that loses to a newer cloud copy used to replace them with the cloud's - a practice
+ * finished offline on this device then lost its done-list and rating. This keeps both devices'
+ * runs: per practice (session id) the one that ended later wins; at the same end the later saved
+ * one (`savedAt`, a re-rating) when both have a save time, else one with a rating over one
+ * without; otherwise the cloud's. The cloud's other training settings win as they
+ * are (newer edit wins). Returns `changed: false` (and the cloud's value untouched) when this
+ * device has no run the cloud lacks or holds older; at most RUNS_MAX are kept, the oldest dropped.
+ */
+export function mergeRunsAfterRefusedWrite(cloudRaw: unknown, localRaw: unknown): { training: unknown; changed: boolean } {
+  const localRuns = isObject(localRaw) ? normalizeRuns(localRaw.runs) : undefined;
+  if (!localRuns) return { training: cloudRaw, changed: false };
+  const cloudRuns = isObject(cloudRaw) ? (normalizeRuns(cloudRaw.runs) ?? {}) : {};
+  const merged: Record<string, TrainingRunRecord> = { ...cloudRuns };
+  let changed = false;
+  for (const [id, mine] of Object.entries(localRuns)) {
+    const theirs = cloudRuns[id];
+    // The save times decide only when both copies have one: an older app version strips savedAt,
+    // and its rating must still beat an unrated copy.
+    const bothSaved = mine.savedAt !== undefined && theirs?.savedAt !== undefined;
+    const mineWins =
+      !theirs ||
+      mine.endedAt > theirs.endedAt ||
+      (mine.endedAt === theirs.endedAt &&
+        (bothSaved
+          ? mine.savedAt! > theirs.savedAt!
+          : !!mine.rating && !theirs.rating));
+    if (mineWins) {
+      merged[id] = mine;
+      changed = true;
+    }
+  }
+  if (!changed) return { training: cloudRaw, changed: false };
+  const list = Object.entries(merged).sort((a, b) => b[1].endedAt - a[1].endedAt);
+  const runs = Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
+  return { training: { ...(isObject(cloudRaw) ? cloudRaw : {}), runs }, changed: true };
 }
 
 /** HH:MM -> minutes from midnight (the format is checked by the caller). */

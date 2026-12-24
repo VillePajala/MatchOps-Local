@@ -109,6 +109,7 @@ users (Supabase Auth)
  ├── playbook_access (migration 065; which playbooks the account may read, client read-only)
  ├── game_themes (migration 066; Pelikirja (Playbook) concepts picked for a game, own rows CRUD)
  ├── drills, training_sessions (migration 071; training planner, own rows CRUD)
+ ├── active_time_records (migration 086; Aktiivinen aika measurements, own rows CRUD)
  └── sync_tombstones (migration 059; no client access)
 rate_limits (migration 024; Edge Functions only, not user-owned)
 playbooks ─── playbook_concepts (migration 065; shared content, not user-owned, read via playbook_access)
@@ -937,6 +938,9 @@ CREATE TABLE user_settings (
   diagnostics_enabled boolean,           -- 063: NULL = never chosen = on; false = off
   training_settings jsonb CHECK (training_settings IS NULL OR jsonb_typeof(training_settings) = 'object'),
                                          -- 079: {attendanceEnabled, levels: [{id, name}], playerLevels: {playerId: levelId}}
+                                         --      also runs: {sessionId: {startedAt, endedAt, done, rating?, savedAt?}} (practice results),
+                                         --      merged per run by merge_settings_runs() (088); an update never drops a
+                                         --      stored run (trigger user_settings_keep_runs, 088)
   stats_name_style text CHECK (stats_name_style IS NULL OR stats_name_style IN ('full', 'nickname')),
                                          -- 084: player names in statistics; NULL = never chosen = full name
 
@@ -1590,6 +1594,55 @@ CREATE TABLE training_sessions (
   cross-device deletion pass do not cover them; the `training` flag must stay off outside
   testing until they do.
 
+### 24b. `active_time_records` (migration 086)
+
+Aktiivinen aika (active time): the coach's own clock for how much of a practice the drills
+were running. It never measures players. One row per measurement; the app model and its
+rules are in `src/training/activeTime.ts`.
+
+```sql
+CREATE TABLE active_time_records (
+  user_id          uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  id               text NOT NULL,                     -- 1..200 chars, client-generated
+  source           text NOT NULL DEFAULT 'clock',     -- 'clock' (stand-alone) | 'run' (a plan's run view)
+  started_at       timestamptz NOT NULL,
+  ended_at         timestamptz NOT NULL,              -- CHECK ended_at >= started_at
+  pauses           jsonb NOT NULL DEFAULT '[]',       -- [{from, to, kind?}] epoch ms; at most 500 (edited times after an edit)
+  blocks           jsonb NOT NULL DEFAULT '[]',       -- plan runs: [{blockIndex, at, name, kind}]; at most 120
+  planned_minutes  int,                               -- stand-alone clock: the set length, 1..600
+  session_id       text,                              -- the attached practice; NOT a foreign key
+  team_id          text,
+  age_group        text,                              -- snapshot for the 80 % target rule, <= 50 chars
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  edited_at        timestamptz,                       -- the sync clock (059), not the measurement edit
+  original         jsonb,                             -- 087: the raw {startedAt, endedAt, pauses}, set on the first edit; NULL = not edited
+  measure_edited_at timestamptz,                      -- 087: when the coach last saved an edit
+  PRIMARY KEY (user_id, id)
+);
+-- idx_active_time_records_user_started (user_id, started_at)
+```
+
+- **"Muokkaa mittausta" (087)**: an edit writes the edited times into `pauses` / `ended_at` (every
+  reader shows them) and keeps the raw measurement once in `original`; "Palauta alkuperäinen
+  mittaus" writes it back and sets `original` NULL. Each pause may carry `kind` (`coach`,
+  `rastiStart`, `rastiChange`, `break`, `added`). The app always sends both 087 columns; a pre-087
+  client's upsert has no such keys, and PostgREST updates only the payload's columns, so its re-save
+  keeps `original` (staging smoke test, section 11b).
+
+- **Transforms**: `activeTimeRecordToDb` / `activeTimeRecordFromDb` (`src/training/transforms.ts`):
+  epoch ms <-> timestamptz; empty optional text -> NULL (Rule 1); read ends in
+  `normalizeActiveTimeRecord`.
+- **`session_id` is not a FK** on purpose: deleting a practice keeps its measurement (the
+  app detaches it), and a record may reach the cloud before its practice.
+- **RLS** own rows only, anon no privileges. **Sync**: the 059 non-game rule (`edited_at`,
+  both triggers, `sync_write_check` allow-list - 086 replaces it as 071 + the table).
+- **Lifetime**: `clear_all_user_data()` deletes it (086 replaces it: the current body - 077's
+  with the club layer, 071's without - plus one DELETE); account deletion cascades.
+- **Covered by** the full backup (schema 3, written only when there are measurements), the
+  local <-> cloud migrations, hydration and the cross-device deletion pass (the shared entity
+  list, `src/datastore/syncedEntities.ts`).
+
 ### 25. Service tables (no client access)
 
 ```sql
@@ -1934,6 +1987,34 @@ GRANT EXECUTE ON FUNCTION clear_all_user_data TO authenticated;
 - **Network resilience**: One round-trip instead of 14 (one per table)
 - **No partial state**: If any delete fails, entire transaction rolls back
 - **Performance**: Database executes deletes in sequence without network latency
+
+### Merge Practice Results (migration 088)
+
+`merge_settings_runs(p_runs jsonb) RETURNS TABLE (status text, runs jsonb)` - SECURITY INVOKER
+(the row's RLS applies), `SET search_path = public, pg_temp`, `auth.uid()` required, EXECUTE to
+`authenticated` only.
+
+A device's practice results (`training_settings.runs`) are merged into the caller's settings row in
+one transaction: the row is locked (`SELECT ... FOR UPDATE`), each run merged with the client's rules
+(`mergeRunsAfterRefusedWrite`, `src/training/types.ts`: a run the row lacks is added; the later
+`endedAt` wins; at the same end the later `savedAt` when both have one, otherwise a rated copy beats an
+unrated one; otherwise the stored copy stays), the newest 100 kept, and only that key written. The
+row's `edited_at` moves by 1 microsecond instead of `now()` (the 059 trigger stamps `now()` on an
+UPDATE that leaves it unchanged), so the merge is not a newer edit of the other settings and an older
+queued edit of them from an offline device still passes `sync_write_check`. `updated_at` = `now()`.
+
+Status: `merged` (written), `unchanged` (nothing newer; not written), `no_row` (no settings row; the
+app falls back to a full settings write). Used by the sync push-back after a refused settings write
+(`pushBackRuns`, `src/sync/createSyncExecutor.ts`); a database without the function (PGRST202 / 42883)
+makes the app fall back to its client-side merge. Covered by `scripts/supabase-staging-smoke.sh` (11c).
+
+The rules live in one function, `merge_training_runs(base, incoming)` (pure, no table access), used by
+the RPC and by the BEFORE UPDATE trigger `user_settings_keep_runs`: on every update of a settings row
+the stored runs are merged into the incoming row (the incoming row is the base), so no whole-row save
+from any device or app version can drop a stored practice result, while a newer copy (later end, a
+re-rating) still replaces the older one. The trigger changes only `training_settings.runs` (a NULL
+`training_settings` becomes `{"runs": ...}`), never `edited_at`, and fires only when the stored row
+has runs and the update changes them.
 
 ### Record User Consent (GDPR)
 

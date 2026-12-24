@@ -23,14 +23,14 @@ import DrillDiagramEditor, {
   SNAP_MODE_KEY,
   readSnapMode,
 } from '../DrillDiagramEditor';
-import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, boardDiscRadius } from '../DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, FramedDrillThumb, boardDiscRadius, displayLinesInset, framedBoardBox, linesCentreShift } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
 import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
 import { diagramAtFrame, diagramAspect, displayAspect, displayTurned } from '../diagram';
 import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import { FORM_CARD_FRAME, ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, formCardFit, formPictureFit, pinchView, viewWindow } from '../DiagramFullscreen';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import { drawDiagram } from '../sharePractice';
 import { COLOR_HEX } from '../diagramShapes';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -1356,25 +1356,35 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(screen.getByTestId('diagram-phase-menu-title')).toHaveTextContent('Phase 4 / 4');
   });
 
-  /** r28 O2: the drawing video - a quiet link under the form's picture (option A) and a row in "..." (option C). */
-  it('the drawing video: under the empty card and the drawn picture, and in "..." under the guide; it opens outside', () => {
+  /**
+   * r28 O2: the drawing video - a quiet link under the form's picture (option A) and a row in "..." (option C).
+   * r33 T10: both play in the app's own full-screen player (youtube-nocookie), not in YouTube.
+   */
+  it('the drawing video: under the empty card and the drawn picture, and in "..." under the guide; it plays in the app', () => {
     // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
     const video = FEATURE_VIDEOS.drawDrill.fi;
+    const embed = featureVideoEmbedUrl(video);
     const { unmount } = render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     const empty = screen.getByTestId('drill-form-video');
     expect(empty).toHaveAttribute('href', video.url);
-    expect(empty).toHaveAttribute('target', '_blank');
+    expect(empty).not.toHaveAttribute('target');
     expect(empty).toHaveTextContent(`Watch the video (${video.length})`);
+    fireEvent.click(empty);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', embed);
+    fireEvent.click(screen.getByTestId('video-player-close'));
+    expect(screen.queryByTestId('video-player-frame')).not.toBeInTheDocument();
     unmount();
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     const row = screen.getByTestId('diagram-video-open');
     expect(row).toHaveAttribute('href', video.url);
-    expect(row).toHaveAttribute('target', '_blank');
-    expect(row).toHaveTextContent(`Watch the videoDraw a drill · ${video.length} · YouTube`);
-    // A tap closes the menu (the video opens outside the app).
+    expect(row).not.toHaveAttribute('target');
+    expect(row).toHaveTextContent(`Watch the videoDraw a drill · ${video.length}`);
+    // A tap closes the menu and plays the video over the editor.
     fireEvent.click(row);
     expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', embed);
+    fireEvent.click(screen.getByTestId('video-player-close'));
     fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
     expect(screen.getByTestId('drill-form-video')).toHaveAttribute('href', video.url);
   });
@@ -1569,12 +1579,52 @@ const summary = () => screen.getByTestId('drill-filter-summary');
 const closeFilters = () => fireEvent.click(screen.getByTestId('filter-done'));
 
 describe('DrillLibrary', () => {
-  it('no own drills yet: the way to make one, the starter drills under it; Save needs a name', async () => {
+  /**
+   * r33 T5: a grid/list toggle next to the filter button, remembered on this device. A list row:
+   * a small 2:3 picture, the name, the details and the themes. T1: cards keep the 2:3 frame.
+   */
+  it('switches between cards and a list, and remembers the choice', () => {
+    mockInitial = [drill({ id: 'own1', name: 'Kolmiot', durationMinutes: 12, playersMin: 4, playersMax: 8, focusTags: ['passing'] })];
+    window.localStorage.removeItem('matchops.training.drillLayout');
+    const { unmount } = render(<DrillLibrary />);
+    const toggle = screen.getByTestId('drill-layout-toggle');
+    expect(toggle).toHaveAttribute('data-layout', 'grid');
+    expect(toggle).toHaveAccessibleName('Show as a list');
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    expect(within(screen.getAllByTestId('drill-card')[0]).getByTestId('drill-frame')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('drill-card')).not.toBeInTheDocument();
+    const row = screen.getByTestId('drill-row');
+    expect(within(row).getByTestId('drill-row-name')).toHaveTextContent('Kolmiot');
+    expect(within(row).getByTestId('drill-row-themes')).toHaveTextContent('Passing');
+    expect(within(row).getByTestId('drill-frame')).toBeInTheDocument();
+    expect(screen.getAllByTestId('starter-row').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('drill-layout-toggle')).toHaveAccessibleName('Show as cards');
+    expect(window.localStorage.getItem('matchops.training.drillLayout')).toBe('list');
+    unmount();
+    render(<DrillLibrary />);
+    expect(screen.getByTestId('drill-layout-toggle')).toHaveAttribute('data-layout', 'list');
+    expect(screen.getByTestId('drill-row')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-layout-toggle'));
+    expect(window.localStorage.getItem('matchops.training.drillLayout')).toBe('grid');
+    window.localStorage.removeItem('matchops.training.drillLayout');
+  });
+
+  /**
+   * T26 (owner 2026-12-18): no own drills yet = a compact card that speaks of OWN drills (the
+   * starter drills are right below), no big icon, one button.
+   */
+  it('no own drills yet: the compact own-drills card, the starter drills under it; Save needs a name', async () => {
     render(<DrillLibrary />);
     const empty = screen.getByTestId('drill-empty');
-    expect(within(empty).getByRole('heading', { name: 'No drills yet' })).toBeInTheDocument();
+    expect(within(empty).getByRole('heading', { name: 'No drills of your own yet' })).toBeInTheDocument();
+    expect(empty).toHaveTextContent('Make your own or start from a ready drill below.');
+    expect(within(empty).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add your own drill']);
+    // No big icon: the card holds no picture of its own.
+    expect(empty.querySelectorAll('svg')).toHaveLength(0);
     expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
     expect(screen.queryByTestId('drill-browse-starters')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-no-results')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('drill-new-first'));
     expect(screen.getByRole('heading', { name: 'New drill' })).toBeInTheDocument();
@@ -1583,6 +1633,50 @@ describe('DrillLibrary', () => {
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Give the drill a name.');
     expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  /** T26: the card shows only with 0 own drills in total, in "Kaikki" with no search and no filter. @edge-case */
+  it('T26: a search, a filter or the Omat chip shows the usual no-results line, not the own-drills card', () => {
+    render(<DrillLibrary />);
+    expect(screen.getByTestId('drill-empty')).toBeInTheDocument();
+    // A search that finds nothing: the usual line.
+    openSearch();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
+    // A search that finds starter drills: no card either.
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'afraid' } });
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-search-close'));
+    expect(screen.getByTestId('drill-empty')).toBeInTheDocument();
+    // A filter: no card.
+    openFilters();
+    fireEvent.click(screen.getByTestId('filter-age-6-9'));
+    closeFilters();
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+  });
+
+  it('T26: the Omat chip with no own drills shows the no-results line; one own drill hides the card', () => {
+    const { unmount } = render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-view-own'));
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
+    unmount();
+    mockInitial = [drill()];
+    render(<DrillLibrary />);
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+  });
+
+  /** T25 (owner 2026-12-18): two lines reserved for the details on every card; "…" only past two lines. */
+  it('T25: every card reserves two lines for its details', () => {
+    render(<DrillLibrary />);
+    const metas = screen.getAllByTestId('drill-card-meta');
+    expect(metas.length).toBeGreaterThan(1);
+    for (const m of metas) {
+      expect(m.className).toContain('line-clamp-2');
+      expect(m.className).toContain('min-h-[2.6em]');
+      expect(m.className).not.toMatch(/\btruncate\b/);
+    }
   });
 
   /** @critical create a drill with a picture and see it in the library */
@@ -2038,7 +2132,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     fireEvent.click(screen.getByTestId('drill-view-starter'));
     expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /MatchOps starter drills/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Starter drills/ })).toBeInTheDocument();
     const all = screen.getAllByTestId('starter-card').length;
     expect(all).toBeGreaterThanOrEqual(15);
     // Cards hold no actions: a tap opens the drill.
@@ -2784,8 +2878,11 @@ describe('DrillDiagramEditor: full screen', () => {
       expect(moved.x).toBeCloseTo(placed.x, 1);
       expect(moved.y).toBeCloseTo(placed.y - (100 / 353) * 100, 0);
 
+      // r38 A24: a drag leaves nothing selected (the tool row comes back); a tap selects.
+      expect(screen.queryByTestId('diagram-selection-count')).not.toBeInTheDocument();
+      fireEvent.pointerDown(surfaceEl, { clientX: 200, clientY: 225, pointerId: 1 });
+      fireEvent.pointerUp(surfaceEl, { clientX: 200, clientY: 225, pointerId: 1 });
       // The keyboard follows the screen too: Right = up the board, Down = right on the board.
-      // (The dragged player is selected.)
       expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('1 selected');
       fireEvent.keyDown(surfaceEl, { key: 'ArrowRight', shiftKey: true });
       const up = lastDiagram(onChange).players[0];
@@ -3601,6 +3698,50 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const tall = fitEditorPitch({ w: 360, h: 1e6 }, 'full', 60, 340, 0);
     expect(tall.left + LM).toBe(12);
     expect(tall.fit.boxW - 2 * LM).toBe(336);
+  });
+
+  /**
+   * T40 (owner 2026-12-20): an own drill drawn on the default half pitch sat off-centre in its library
+   * card (the halfway line on the board's edge, a 5 px line margin only at the goal end - a lot on a
+   * 56 px card). The framed thumbnail centres the pitch's LINES, like the ready drills and the editor.
+   * @edge-case
+   */
+  it('T40: a framed card thumbnail puts the pitch lines in the middle for every area', () => {
+    const on = (spec: Partial<DrillDiagram>): DrillDiagram => ({ v: 2, sizes: 2, area: 'half', players: [{ id: 'p1', x: 34, y: 40, side: 'A' }], objects: [], arrows: [], zones: [], texts: [], ...spec }) as DrillDiagram;
+    const areas: DrillDiagram[] = [
+      on({ area: 'half' }),
+      on({ area: 'full' }),
+      on({ area: 'quarter' }),
+      on({ area: 'grid', gridSize: { w: 30, h: 20 } }),
+      on({ area: 'half', court: 'futsal' }),
+    ];
+    for (const d of areas) {
+      for (const w of [56, 64, 184]) {
+        const h = Math.round(w / (2 / 3));
+        const f = framedBoardBox(d, w, h);
+        const ins = displayLinesInset(d);
+        const s = linesCentreShift(d);
+        // The lines' rectangle in the frame, as drawn (the board moved by the shift).
+        const l = f.left + s.x + ins.l;
+        const r = w - (f.left + s.x + f.dw - ins.r);
+        const t = f.top + s.y + ins.t;
+        const b = h - (f.top + s.y + f.dw / displayAspect(d) - ins.b);
+        expect(Math.abs(l - r)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(t - b)).toBeLessThanOrEqual(0.5);
+        // The board stays inside the frame.
+        expect(f.left + s.x).toBeGreaterThanOrEqual(0);
+        expect(f.left + s.x + f.dw).toBeLessThanOrEqual(w);
+      }
+    }
+    // Only the half pitch moves: half a margin towards its goal (turned: the goal is on the right).
+    expect(linesCentreShift(on({ area: 'half' }))).toEqual({ x: 2.5, y: 0 });
+    for (const d of areas.slice(1, 4)) expect(linesCentreShift(d)).toEqual({ x: 0, y: 0 });
+    // Rendered: the half pitch's board carries the shift; a full pitch has none.
+    const { unmount } = render(<FramedDrillThumb diagram={on({ area: 'half' })} fallbackWidth={56} />);
+    expect(screen.getByTestId('display-board-centred')).toHaveAttribute('data-shift', '2.5,0');
+    unmount();
+    render(<FramedDrillThumb diagram={on({ area: 'full' })} fallbackWidth={56} />);
+    expect(screen.queryByTestId('display-board-centred')).not.toBeInTheDocument();
   });
 
   it('a player low on the pitch: the pitch slides up while it is selected; one high up: nothing moves', () => {

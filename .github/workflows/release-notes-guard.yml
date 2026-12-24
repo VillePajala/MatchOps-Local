@@ -20,6 +20,11 @@ on:
     branches: [master]
     types: [opened, synchronize, reopened]
 
+# A newer push to the same PR cancels the run it supersedes.
+concurrency:
+  group: release-notes-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   require-release-note:
     name: Release Notes Guard

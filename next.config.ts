@@ -85,7 +85,7 @@ const cspDirectives = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required by Next.js - see note above
   "style-src 'self' 'unsafe-inline'", // Required for CSS-in-JS and Next.js styles
-  "img-src 'self'", // Strict: no data: or blob: URIs needed for images
+  "img-src 'self' blob:", // blob: for local photo decoding (photoImage.ts <img> fallback); still no data: URIs
   "font-src 'self'",
   // api.openai.com: the coach's OWN AI provider (Kirjuri BYOK) - called only
   // with the coach's key, only on an explicit action. Allow-listed per provider.
@@ -111,6 +111,9 @@ const cspDirectives = [
   "worker-src 'self' blob:",  // blob: required for Supabase realtime-js heartbeat workers
   "media-src 'self' blob:", // blob: replays locally recorded voice clips (Kirjuri); audio never leaves the device
   "object-src 'none'", // Block Flash, Java applets, and other plugins
+  // The how-to videos play inside the app (r33 T10, src/components/VideoPlayerSheet.tsx) in
+  // YouTube's privacy-enhanced player. Only that one host may be framed: no other embeds.
+  "frame-src https://www.youtube-nocookie.com",
   "frame-ancestors 'none'",
   "form-action 'self'",
   "base-uri 'self'",
@@ -239,6 +242,10 @@ const nextConfig: NextConfig = {
   // Expose Git branch to client for preview/production indicators
   env: {
     NEXT_PUBLIC_GIT_BRANCH: process.env.VERCEL_GIT_COMMIT_REF || 'development',
+    // Vercel environment (production / preview / development) for the Sentry
+    // `environment` tag. Passed explicitly so it does not depend on the project's
+    // "expose system environment variables" setting; empty off Vercel.
+    NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || '',
     // The app version shown to coaches (Settings, support email, start screen)
     // and used as the Sentry release. The web app ships on every merge, so a
     // hand-bumped package.json version never moved (it stayed 1.0.0). Derive it

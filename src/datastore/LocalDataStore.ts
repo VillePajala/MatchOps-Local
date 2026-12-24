@@ -27,6 +27,7 @@ import { createLocalPlanStore, type LocalPlanStore } from '@/utils/playtimePlann
 import { createLocalGameThemeStore, type LocalGameThemeStore } from '@/playbook/localGameThemeStore';
 import { createLocalTrainingStore, type LocalTrainingStore } from '@/training/localTrainingStore';
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { emptyClubAccess, type ClubAccess, type ClubCoach } from '@/types/club';
 import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
@@ -2854,6 +2855,24 @@ export class LocalDataStore implements DataStore {
 
   async restoreTrainingSessions(incoming: TrainingSession[]): Promise<number> {
     return this.training().restoreTrainingSessions(incoming);
+  }
+
+  // Aktiivinen aika measurements (086): the same key-locked collection store.
+  async getActiveTimeRecords(): Promise<ActiveTimeRecord[]> {
+    return this.training().getActiveTimeRecords();
+  }
+
+  async saveActiveTimeRecord(record: ActiveTimeRecord): Promise<ActiveTimeRecord> {
+    return this.training().saveActiveTimeRecord(record);
+  }
+
+  async deleteActiveTimeRecord(id: string): Promise<boolean> {
+    return this.training().deleteActiveTimeRecord(id);
+  }
+
+  /** Cloud hydration / reverse migration: timestamp-preserving, the newer copy wins. */
+  async restoreActiveTimeRecords(incoming: ActiveTimeRecord[]): Promise<number> {
+    return this.training().restoreActiveTimeRecords(incoming);
   }
 
   async getTeamReferences(teamId: string): Promise<EntityReferences> {

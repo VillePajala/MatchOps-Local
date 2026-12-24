@@ -86,41 +86,6 @@ const readPendingSignUp = (): string | null => {
 };
 
 /**
- * The sign-up form, kept while the coach reads the terms or the privacy policy
- * (r28 O1): those open in the same view now, so coming back loads the app
- * again. The address and the consent tick come back; the password never is
- * stored - it is typed again. Half an hour, then the form starts empty.
- */
-const SIGNUP_DRAFT_KEY = 'matchops.signUpDraft';
-const SIGNUP_DRAFT_MAX_AGE_MS = 30 * 60 * 1000;
-
-const saveSignUpDraft = (email: string, accepted: boolean): void => {
-  try {
-    sessionStorage.setItem(SIGNUP_DRAFT_KEY, JSON.stringify({ email, accepted, at: Date.now() }));
-  } catch {
-    // Storage unavailable: the form starts empty on return.
-  }
-};
-
-const readSignUpDraft = (): { email: string; accepted: boolean } | null => {
-  try {
-    const raw = sessionStorage.getItem(SIGNUP_DRAFT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { email?: unknown; accepted?: unknown; at?: unknown } | null;
-    if (!parsed || typeof parsed.email !== 'string' || typeof parsed.at !== 'number' || Date.now() - parsed.at > SIGNUP_DRAFT_MAX_AGE_MS) {
-      sessionStorage.removeItem(SIGNUP_DRAFT_KEY);
-      return null;
-    }
-    return { email: parsed.email, accepted: parsed.accepted === true };
-  } catch {
-    return null;
-  }
-};
-
-/** Whether a sign-up form waits to be restored: LoginScreen then opens straight on it. */
-export const hasSignUpDraft = (): boolean => readSignUpDraft() !== null;
-
-/**
  * Whether a sign-up is waiting for its emailed code (the code screen will open
  * on mount). LoginScreen asks this so a reload on the code screen skips the
  * welcome step and lands straight back on the code (review 7.2).
@@ -187,21 +152,8 @@ export default function AuthForm({
     if (email) {
       setPendingEmail(email);
       setPendingVerification(true);
-      return;
     }
-    // Back from the terms / privacy page (r28 O1): the sign-up form as it was left.
-    const draft = allowRegistration ? readSignUpDraft() : null;
-    try {
-      sessionStorage.removeItem(SIGNUP_DRAFT_KEY);
-    } catch {
-      // Nothing to clear.
-    }
-    if (draft) {
-      setMode('signUp');
-      setEmail(draft.email);
-      setHasAcceptedTerms(draft.accepted);
-    }
-  }, [allowRegistration]);
+  }, []);
 
   // While the code screen is up, the long-background reload waits (review 7.1).
   useHoldUnsavedInput(pendingVerification);
@@ -601,7 +553,7 @@ export default function AuthForm({
                 {t('common.loading', 'Loading...')}
               </span>
             ) : (
-              t('auth.setNewPassword', 'Set New Password')
+              <span>{t('auth.setNewPassword', 'Set New Password')}</span>
             )}
           </button>
         </form>
@@ -670,7 +622,7 @@ export default function AuthForm({
                 {t('auth.otpVerifying', 'Verifying...')}
               </span>
             ) : (
-              t('auth.otpVerify', 'Verify')
+              <span>{t('auth.otpVerify', 'Verify')}</span>
             )}
           </button>
         </form>
@@ -747,7 +699,7 @@ export default function AuthForm({
                 {t('auth.otpVerifying', 'Verifying...')}
               </span>
             ) : (
-              t('auth.otpVerify', 'Verify')
+              <span>{t('auth.otpVerify', 'Verify')}</span>
             )}
           </button>
         </form>
@@ -866,11 +818,10 @@ export default function AuthForm({
               />
               <span className="text-ink-2 text-[13px] leading-relaxed">
                 {t('auth.termsConsent', 'I have read and agree to the')}{' '}
-                {/* Same view, with a way back (r28 O1); the form is kept meanwhile (saveSignUpDraft). */}
+                {/* Over the form (r33 T9: LegalSheet): back returns to it as it was. */}
                 <InAppPageLink
                   href="/terms"
                   className={linkStyle}
-                  onFollow={() => saveSignUpDraft(email, hasAcceptedTerms)}
                 >
                   {t('auth.termsLink', 'Terms of Service')}
                 </InAppPageLink>{' '}
@@ -878,7 +829,6 @@ export default function AuthForm({
                 <InAppPageLink
                   href="/privacy-policy"
                   className={linkStyle}
-                  onFollow={() => saveSignUpDraft(email, hasAcceptedTerms)}
                 >
                   {t('auth.privacyLink', 'Privacy Policy')}
                 </InAppPageLink>
@@ -903,11 +853,14 @@ export default function AuthForm({
               {t('common.loading', 'Loading...')}
             </span>
           ) : (
-            <>
+            // Text in a <span>, not a bare text node: a browser page translator wraps
+            // bare text in its own <font> nodes, and React then crashes removing the
+            // node it rendered (removeChild NotFoundError, Sentry triage 2026-12).
+            <span>
               {mode === 'signIn' && t('auth.signIn', 'Sign In')}
               {mode === 'signUp' && t('auth.createAccount', 'Create a free account')}
               {mode === 'resetPassword' && t('auth.sendResetEmail', 'Send Reset Email')}
-            </>
+            </span>
           )}
         </button>
         {mode === 'signUp' && (

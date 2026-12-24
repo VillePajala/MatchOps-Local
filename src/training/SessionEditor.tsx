@@ -1,20 +1,23 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiCheck,
   HiEllipsisHorizontal,
   HiOutlineCalendarDays,
+  HiOutlineCheckCircle,
   HiOutlineMagnifyingGlass,
   HiOutlineChatBubbleBottomCenterText,
   HiOutlineLightBulb,
   HiOutlinePencil,
   HiOutlineScale,
+  HiOutlineSquares2X2,
   HiOutlineArrowUpOnSquare,
   HiOutlineTrash,
   HiOutlineUserGroup,
   HiPlus,
+  HiXMark,
 } from 'react-icons/hi2';
 import { lazyModal } from '@/components/lazyModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -47,8 +50,10 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
-import { BlockCard, DropIcon, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { SelectionBar, SelectionHead, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
+import { slotText } from './PracticeSlotsSection';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
 import { AiDetails } from './AiCostInfo';
@@ -63,8 +68,6 @@ import {
   freeBlock,
   effectiveGroups,
   groupPool,
-  moveBlock,
-  moveBlockTo,
   newGroupsBlock,
   saveChoicesFor,
   sessionDrawings,
@@ -72,6 +75,7 @@ import {
   sessionThemeOptions,
   setPartDrillCopy,
   splitBlocksEvenly,
+  canSplitEvenly,
   updatePartDrill,
   type PracticeItem,
   type PracticeSaveChoice,
@@ -82,6 +86,23 @@ import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamN
 import { useCoachSports, useDrills } from './useDrills';
 import type { GameType } from '@/types/game';
 import { useDragReorder } from './useDragReorder';
+import {
+  endedSets,
+  isRastiEligible,
+  markSelection,
+  movePlan,
+  rastiSections,
+  remarkRastit,
+  replaceKeepingPlace,
+  restoreRemoved,
+  setName,
+  setsChanged,
+  tidyRastit,
+  unmarkRastit,
+  withRastiMinutes,
+  withSetMinutes,
+  type PlanMove,
+} from './rasti';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
@@ -107,8 +128,10 @@ import {
  * connected only) and "Kirjastosta". "+ Harjoite", "Tauko" and the theme list
  * add rows; the sticky bar shows "85 / 90 min · 5 min vapaana" and Save.
  * "Jaa aika tasan" sits under the total (r25; always while a split is
- * possible, r28 O6); the ⋯ menu holds the delete; the share
- * button shares the practice as it stands. "Ryhmissä" parts (#10-#13) only
+ * possible, r28 O6), with "Valitse" beside it (T28 "D"): a long press on a row,
+ * or Valitse, starts one selection whose bar removes the ticked rows or makes
+ * them rastit. The ⋯ menu holds the delete; the share button shares the
+ * practice as it stands. "Ryhmissä" parts (#10-#13) only
  * with TRAINING_GROUPS_ENABLED (hidden for now, #20). Editing a harjoite asks
  * where the change goes: the library, a new version, or only this practice
  * (#16).
@@ -160,6 +183,11 @@ const THEME_CHIPS_COMPACT = 8;
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
 /** "+ Tauko" (r5): a drinks break's minutes. */
 const BREAK_MINUTES = 5;
+/** T28 "D": "⚖ Jaa tasan" and "Valitse" as two small links under the total. */
+const LIST_LINK =
+  'inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full text-[15px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+/** How long a Kumoa toast stays (the default 3 s is too short to reach the button). */
+const UNDO_TOAST_MS = 6000;
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 
 /** Where a library drill picked in the picker goes. */
@@ -184,7 +212,25 @@ interface SaveQuestion {
 
 export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
-  const { showToast } = useToast();
+  const { showToast: showAnyToast, dismissToast } = useToast();
+  // The editor's Kumoa toasts belong to this draft: they go when the editor closes (save, cancel,
+  // delete), so a stale Kumoa never stays up doing nothing (verifier S2).
+  const undoToastIds = useRef(new Set<string>());
+  const showToast = useCallback<typeof showAnyToast>(
+    (message, type, options) => {
+      const id = showAnyToast(message, type, options);
+      if (id && options?.action) undoToastIds.current.add(id);
+      return id;
+    },
+    [showAnyToast],
+  );
+  useEffect(() => {
+    const ids = undoToastIds.current;
+    return () => {
+      for (const id of ids) dismissToast?.(id);
+      ids.clear();
+    };
+  }, [dismissToast]);
   const [draft, setDraft] = useState<TrainingSession>(session);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'discard' | 'delete' | 'empty' | null>(null);
@@ -196,8 +242,29 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // r5: the time and place sheet, the ⋯ menu (r25: only "Poista harjoitustapahtuma"), the share sheet.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  /** r28 O7 (owner option A): the delete mode - a red minus on every row removes it (Undo in the toast). */
-  const [deleting, setDeleting] = useState(false);
+  /**
+   * T28 "D" (owner 2026-12-19): ONE selection mode, started by a long press on a row (that row
+   * ticked) or by "Valitse"; its bar removes the ticked rows or makes them rastit. It replaced the
+   * r28 delete mode and the r35 "Valitse rasteiksi" mode.
+   */
+  const selection = useSelection();
+  const selecting = selection.active;
+  /** The rasti set whose ⋯ menu ("Pura rastit") is open. */
+  const [setMenuOf, setSetMenuOf] = useState<string | null>(null);
+  const setMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const [setMenuPlaced, setSetMenuPlaced] = useState<{ of: string; place: SetMenuPlace } | null>(null);
+  const setMenuPlace = setMenuPlaced && setMenuPlaced.of === setMenuOf ? setMenuPlaced.place : null;
+  // T30 (owner 2026-12-19): the set's ⋯ can sit at the left (the header wraps at large text), so the
+  // menu is placed by measuring when it mounts: right-aligned to ⋯, clamped inside the screen, above ⋯
+  // when the scroll area has no room below. It stays invisible until placed (no flash at a wrong place).
+  const setMenuRef = useCallback(
+    (menu: HTMLDivElement | null) => {
+      const button = setMenuButtonRef.current;
+      if (!menu || !button || !setMenuOf) return;
+      setSetMenuPlaced({ of: setMenuOf, place: placeSetMenu(button, menu) });
+    },
+    [setMenuOf],
+  );
   const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
@@ -269,16 +336,21 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // r5: a NEW practice starts with the switch off, also on a slot day (it used to show on there,
   // so a practice planned from a slot read as if this one practice made the slot). An existing
   // practice on a slot shows on.
-  const repeat = repeatChoice ?? (!isNew && !!matchingSlot(schedule.slots, draft));
+  const draftSlot = matchingSlot(schedule.slots, draft);
+  const repeat = repeatChoice ?? (!isNew && !!draftSlot);
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const setBlocks = useCallback((update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) })), []);
+  // Every change of the order keeps the rasti sections whole (a section is adjacent rastit, tidyRastit).
+  const setBlocks = useCallback(
+    (update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: tidyRastit(update(d.blocks)) })),
+    [],
+  );
   // P: the rows reorder by their drag handle (⋮⋮).
   const { listRef: reorderListRef, handle: reorderHandle } = useDragReorder<HTMLOListElement>({
     count: draft.blocks.length,
-    onMove: (from, to) => setBlocks((bs) => moveBlockTo(bs, from, to)),
+    onMove: (from, to) => movePlanRows({ kind: 'drag', from, to }),
   });
-  // Round 2: "Raahaa tästä järjestystä" once on this device, by the first row's handle; the first
+  // Round 2: "Järjestä vetämällä tästä" once on this device, by the first row's handle; the first
   // drag (or a tap on a handle or on the hint) puts it away for good.
   const [dragHintOpen, dismissDragHint] = useDragHint();
   const dragHandle = useMemo(
@@ -309,17 +381,165 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting || funnel.asking || settingsOpen || sharing;
-  const replaceBlock = (block: TrainingBlock) => setBlocks((bs) => bs.map((b) => (b.id === block.id ? block : b)));
+  const endSelecting = selection.end;
+  // A rasti's minutes change every rasti of its section (they rotate on one signal).
+  const replaceBlock = (block: TrainingBlock) =>
+    setBlocks((bs) => {
+      const index = bs.findIndex((b) => b.id === block.id);
+      const old = bs[index];
+      const replaced = bs.map((b) => (b.id === block.id ? block : b));
+      return old && old.type === 'activity' && old.rasti && old.minutes !== block.minutes ? withRastiMinutes(replaced, index, block.minutes) : replaced;
+    });
+
+  // Rastit (r35 T20): the coach picks them (the selection's "Rasteiksi"); there is no automatic suggestion.
+  const sections = useMemo(() => rastiSections(draft.blocks), [draft.blocks]);
+  /**
+   * Kumoa after an edit that changed a set (rules 6, 9e, 9f): the whole plan from before the edit
+   * comes back when nothing has changed since; otherwise `fallback` (or nothing).
+   */
+  const restoreIfUnchanged = (before: TrainingBlock[], after: TrainingBlock[], fallback?: (bs: TrainingBlock[]) => TrainingBlock[]) =>
+    setDraft((d) =>
+      JSON.stringify(d.blocks) === JSON.stringify(after) ? { ...d, blocks: before } : fallback ? { ...d, blocks: tidyRastit(fallback(d.blocks)) } : d,
+    );
+  const showSetEnded = (before: TrainingBlock[], after: TrainingBlock[]) =>
+    showToast(t('training.rasti.ended', 'Stations removed: only one was left.'), 'info', {
+      action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => restoreIfUnchanged(before, after) },
+    });
+  /** A drag or ↑ / ↓ (rule 9 a-c): no row lands inside a set; a set left with one rasti ends, with Kumoa. */
+  const movePlanRows = (move: PlanMove) => {
+    const before = draft.blocks;
+    const after = movePlan(before, move);
+    if (after === before) return;
+    setDraft((d) => ({ ...d, blocks: after }));
+    if (endedSets(before, after).length > 0) showSetEnded(before, after);
+    // r38 A27: a drag can carry a row further than meant (the list scrolls along): Kumoa puts it back.
+    else if (move.kind === 'drag')
+      showToast(t('training.session.movedRow', 'Moved: {{name}}', { name: blockName(t, before[move.from]) }), 'info', {
+        durationMs: UNDO_TOAST_MS,
+        action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => restoreIfUnchanged(before, after) },
+      });
+  };
+  /** The ticked rows still in the plan, in plan order (an id that left the plan never counts). */
+  const pickedBlocks = draft.blocks.filter((b) => selection.picked.includes(b.id));
+  const pickedIds = pickedBlocks.map((b) => b.id);
+  /**
+   * Why "Rasteiksi" is off (T28 "D"): 2-6 rows, none a break or an empty row. Null when it is on.
+   * With nothing ticked yet ("Valitse"), the line says what to do.
+   */
+  const rastiReason =
+    pickedBlocks.length === 0
+      ? t('training.select.reasonNone', 'Press the drills you want to select.')
+      : pickedBlocks.some((b) => b.type === 'activity' && b.phase === 'break')
+        ? t('training.select.reasonBreak', "A break can't be a station.")
+        : pickedBlocks.some((b) => !isRastiEligible(b))
+          ? t('training.select.reasonEmpty', "An empty row can't be a station.")
+          : pickedBlocks.length < TRAINING_LIMITS.STATIONS_MIN
+            ? t('training.select.reasonMin', 'Stations need at least 2.')
+            : pickedBlocks.length > TRAINING_LIMITS.STATIONS_MAX
+              ? t('training.rasti.selectMax', '6 stations at most.')
+              : null;
+  const canMark = rastiReason === null;
+  /** "Rasteiksi" (rules 4-6): one new set; Kumoa puts the plan back, or only removes the marks. */
+  const markPicked = () => {
+    if (!canMark) {
+      // T36: the reason as a short note, only when the coach presses the button that is off.
+      if (rastiReason) showToast(rastiReason, 'info');
+      return;
+    }
+    const before = draft.blocks;
+    const after = markSelection(before, pickedIds);
+    endSelecting();
+    if (after === before) return;
+    const first = after.find((b) => pickedIds.includes(b.id));
+    const newId = first?.type === 'activity' ? first.rasti?.section : undefined;
+    setDraft((d) => ({ ...d, blocks: after }));
+    // A set the marking took apart (some of its rastit picked, the rest left alone) is named in the toast.
+    const pickedSet = new Set(pickedIds);
+    const dissolved = endedSets(before, after).some((id) =>
+      before.some((b) => b.type === 'activity' && b.rasti?.section === id && !pickedSet.has(b.id)),
+    );
+    // r38 A16: the toast says the set's rounds, and any minute the even split had to round away.
+    const marked = after.filter((b) => b.type === 'activity' && newId && b.rasti?.section === newId);
+    const roundMin = marked[0]?.minutes ?? 0;
+    const diff = marked.length * roundMin - pickedBlocks.reduce((sum, b) => sum + b.minutes, 0);
+    const rounds = diff === 0
+      ? t('training.rasti.markedRounds', 'Stations: {{n}} × {{min}} min.', { n: marked.length, min: roundMin })
+      : t('training.rasti.markedRoundsDiff', 'Stations: {{n}} × {{min}} min. Length changed by {{diff}} min.', {
+          n: marked.length,
+          min: roundMin,
+          diff: diff > 0 ? `+${diff}` : `\u2212${-diff}`,
+        });
+    const message = dissolved ? `${rounds} ${t('training.rasti.markedEndedTail', 'The earlier stations were taken apart.')}` : rounds;
+    showToast(message, 'info', {
+      durationMs: UNDO_TOAST_MS,
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => restoreIfUnchanged(before, after, newId ? (bs) => unmarkRastit(bs, newId) : undefined),
+      },
+    });
+  };
+  /**
+   * "Poista" (T28 "D"): the ticked rows leave the plan; "Poistettu: <name>" with Kumoa, which puts
+   * the plan back while nothing changed since, otherwise each removed row back in its place.
+   */
+  const deletePicked = () => {
+    if (pickedBlocks.length === 0) return;
+    const before = draft.blocks;
+    const ids = new Set(pickedIds);
+    const names = pickedBlocks.map((b) => blockName(t, b));
+    const after = tidyRastit(before.filter((b) => !ids.has(b.id)));
+    setDraft((d) => ({ ...d, blocks: after }));
+    endSelecting();
+    const removed =
+      names.length === 1
+        ? t('training.select.removedOne', 'Removed: {{name}}', { name: names[0] })
+        : names.length === 2
+          ? t('training.select.removedTwo', 'Removed: {{a}} and {{b}}', { a: names[0], b: names[1] })
+          : t('training.select.removedMany', 'Removed: {{name}} and {{n}} more', { name: names[0], n: names.length - 1 });
+    // A set left with one rasti ended: said in the same toast, and the same Kumoa brings it back.
+    const message = endedSets(before, after).length > 0 ? `${removed}. ${t('training.rasti.ended', 'Stations removed: only one was left.')}` : removed;
+    showToast(message, 'info', {
+      durationMs: UNDO_TOAST_MS,
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => restoreIfUnchanged(before, after, (bs) => restoreRemoved(bs, before, ids)),
+      },
+    });
+  };
+  /** "Pura rastit" (behind the set's ⋯): the rows stay as ordinary harjoitteet; Kumoa marks them again. */
+  const unmarkSet = (sectionId: string) => {
+    setSetMenuOf(null);
+    const before = draft.blocks;
+    const after = tidyRastit(unmarkRastit(before, sectionId));
+    setDraft((d) => ({ ...d, blocks: after }));
+    showToast(t('training.rasti.unmarked', 'Stations unmarked.'), 'info', {
+      durationMs: UNDO_TOAST_MS,
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => restoreIfUnchanged(before, after, (bs) => remarkRastit(bs, before, sectionId)),
+      },
+    });
+  };
+  /** A long press on a row's picture or name (500 ms) starts the selection with that row ticked. */
+  const longPress = useLongPress({
+    enabled: !selecting && !covered && !menuOpen && !setMenuOf,
+    itemSelector: '[data-block-id]',
+    idAttr: 'data-block-id',
+    pressSelector: '[data-press-area]',
+    onLongPress: (id) => selection.start(id),
+  });
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
-  /** X / Escape: closes the menu or a question first, asks before dropping changes. */
+  /** X / Escape: closes a menu, the selection or a question first, asks before dropping changes. */
   const requestClose = useCallback(() => {
-    if (menuOpen) setMenuOpen(false);
+    if (setMenuOf) setSetMenuOf(null);
+    else if (menuOpen) setMenuOpen(false);
+    else if (selecting) endSelecting();
     else if (confirm) setConfirm(null);
     else if (dirty) setConfirm('discard');
     else onClose();
-  }, [confirm, dirty, menuOpen, onClose]);
+  }, [confirm, dirty, menuOpen, onClose, selecting, endSelecting, setMenuOf]);
   useEscapeToClose(!covered, requestClose);
   // Device back (Treenit back fix): every internal step owns a history entry
   // pushed when it opens, so a back never has to re-push one (some Android
@@ -335,11 +555,13 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   });
   // Unsaved changes: back asks "Hylätäänkö muutokset?" first. Only while nothing
   // is on top, so the question never jumps ahead of an open sheet or step.
-  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !question, () => setConfirm('discard'));
-  // Remove mode (above the unsaved-changes step): back leaves the mode first.
+  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !setMenuOf && !question, () => setConfirm('discard'));
+  // The ⋯ menu (above the unsaved-changes step): back closes it first.
   useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
-  // The delete mode (r28 O7, above the unsaved-changes step): back ends the mode first.
-  useHardwareBackSubLevel(deleting && !covered, () => setDeleting(false));
+  // A rasti set's ⋯ menu (logic review D): back closes it before anything else.
+  useHardwareBackSubLevel(!!setMenuOf, () => setSetMenuOf(null));
+  // The selection (T28 "D", above the unsaved-changes step): back ends it with no change.
+  useHardwareBackSubLevel(selecting && !covered, endSelecting);
 
   const total = blocksTotalMinutes(draft.blocks);
   const planned = draft.durationMinutes;
@@ -354,9 +576,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       return;
     }
     if (target.kind === 'replace') {
-      setBlocks((bs) =>
-        bs.map((b) => (b.id === target.blockId && b.type === 'activity' ? { ...activityFromDrill(drill), id: b.id, minutes: b.minutes } : b)),
-      );
+      // r35 rule 9d: the new drill keeps the row's id, minutes and rasti mark.
+      setBlocks((bs) => bs.map((b) => (b.id === target.blockId && b.type === 'activity' ? replaceKeepingPlace(b, activityFromDrill(drill)) : b)));
       return;
     }
     changePart(target.blockId, (b) =>
@@ -366,10 +587,25 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     );
   };
 
+  // r38 B1: adding drills keeps the picker open; each one added in this visit can be taken out again.
+  const pickedBlockIds = useRef(new Map<string, string>());
   const pick = (drill: Drill) => {
     const target = picking;
+    if (target?.kind === 'block') {
+      if (draft.blocks.length >= TRAINING_LIMITS.BLOCKS_MAX) return;
+      const block = activityFromDrill(drill);
+      pickedBlockIds.current.set(drill.id, block.id);
+      addBlock(block);
+      return;
+    }
     setPicking(null);
     if (target) place(target, drill);
+  };
+  const unpick = (drill: Drill) => {
+    const id = pickedBlockIds.current.get(drill.id);
+    if (!id) return;
+    pickedBlockIds.current.delete(drill.id);
+    setBlocks((bs) => tidyRastit(bs.filter((b) => b.id !== id)));
   };
 
   /** "New drill" (#16): the drill editor in place; saving puts it in the library and here. */
@@ -468,17 +704,22 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     const index = draft.blocks.findIndex((b) => b.id === id);
     const removed = draft.blocks[index];
     if (!removed) return;
-    setBlocks((bs) => bs.filter((b) => b.id !== id));
-    // The delete mode ends with the last row (r28 O7).
-    if (draft.blocks.length <= 1) setDeleting(false);
+    const before = draft.blocks;
+    const after = tidyRastit(before.filter((b) => b.id !== id));
+    setDraft((d) => ({ ...d, blocks: after }));
     const text =
       removed.type === 'activity' && removed.phase === 'break'
         ? t('training.session.removedBreak', 'Break removed')
         : t('training.session.removedDrill', 'Drill removed');
-    showToast(text, 'info', {
+    const reinsert = (bs: TrainingBlock[]) => restoreRemoved(bs, before, [removed.id]);
+    // r35 rule 9f: a removal that changed a set comes back whole (the snapshot) while nothing changed since.
+    const changedSet = setsChanged(before, after);
+    const ended = endedSets(before, after).length > 0;
+    showToast(ended ? t('training.rasti.ended', 'Stations removed: only one was left.') : text, 'info', {
+      durationMs: UNDO_TOAST_MS,
       action: {
         label: t('training.session.undoRemove', 'Undo'),
-        onClick: () => setBlocks((bs) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)])),
+        onClick: () => (changedSet ? restoreIfUnchanged(before, after, reinsert) : setBlocks(reinsert)),
       },
     });
   };
@@ -491,7 +732,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   /** The library drills already in the practice: the theme list shows them as "jo harjoitustapahtumassa". */
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
-  const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
+  // r35 rule 10: only when every split row gets at least a minute.
+  const canSplit = canSplitEvenly(draft.blocks, planned);
   /**
    * "Jaa aika tasan" by the total (r25: not in ⋯). r28 O6 (owner 2026-12-17): ALWAYS while a split is
    * possible - also when the total already matches the length, to even out 25/20/20/25 = 90/90.
@@ -504,6 +746,10 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   );
   const splitTime = () => {
     const before = new Map(draft.blocks.map((b) => [b.id, b]));
+    // A split that changes nothing shows no toast: an identical Kumoa toast would replace the
+    // earlier one, and its Kumoa would then restore these same minutes (verifier S1).
+    const next = splitBlocksEvenly(draft.blocks, planned ?? 0);
+    if (next.every((b, i) => b.minutes === draft.blocks[i]?.minutes) && next.length === draft.blocks.length) return;
     setBlocks((bs) => splitBlocksEvenly(bs, planned ?? 0));
     showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
       action: {
@@ -528,7 +774,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const save = async () => {
     setConfirm(null);
-    setDeleting(false);
+    endSelecting();
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
     const { location: _l, theme: _t, ...rest } = draft;
@@ -593,8 +839,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       new Date(`${draft.date}T12:00:00`),
     );
     const date = day.charAt(0).toLocaleUpperCase() + day.slice(1);
-    if (startMinute === null) return date;
-    return `${date} · ${minutesToClock(startMinute)}–${minutesToClock(startMinute + (planned ?? total))}`;
+    // Final review S10: the date and the time range each stay whole (the range broke after its dash).
+    if (startMinute === null) return <span className="whitespace-nowrap">{date}</span>;
+    return (
+      <>
+        <span className="whitespace-nowrap">{date} ·</span>{' '}
+        <span className="whitespace-nowrap">{`${minutesToClock(startMinute)}–${minutesToClock(startMinute + (planned ?? total))}`}</span>
+      </>
+    );
   })();
   const teamName = practiceTeamName(teams, draft.teamId);
   /** "Viimeksi: …" (r5): the "Mitä seuraavaksi?" note of the latest practice before this one. */
@@ -626,7 +878,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         testId="session-editor"
         covered={covered}
         actions={
-          <div className="relative flex items-center">
+          // T28 "D": the share and ⋯ step aside while the selection is on (one thing at a time). T31: they
+          // fade but keep their room, so the title does not rewrap and the list below does not move.
+          <div
+            className={`relative flex items-center ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+            aria-hidden={selecting || undefined}
+            inert={selecting || undefined}
+            data-testid="session-actions"
+          >
             {draft.blocks.length > 0 && (
               <button
                 type="button"
@@ -682,6 +941,35 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           </div>
         }
         footer={
+          selecting ? (
+            // T28 "D": the selection's own bar replaces Save while the mode is on. T36 (owner 2026-12-20): ONE
+            // row, the same height as the Save bar (56 px buttons); "✕ N valittu" sits in the time card.
+            <SelectionBar className={modalStickyBarStyle} reason={rastiReason} reasonId="session-select-reason">
+              <button
+                type="button"
+                onClick={deletePicked}
+                disabled={pickedBlocks.length === 0}
+                className={`${secondaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap`}
+                data-testid="selection-delete"
+              >
+                <HiOutlineTrash className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                {t('training.select.delete', 'Remove')}
+              </button>
+              {/* Off = aria-disabled (still focusable), never a dead grey button: a press says why in a short
+                  note (T36: no standing hint line), and screen readers get the reason as its description. */}
+              <button
+                type="button"
+                onClick={markPicked}
+                aria-disabled={!canMark}
+                aria-describedby={canMark ? undefined : 'session-select-reason'}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap font-bold ${canMark ? '' : 'opacity-45'}`}
+                data-testid="selection-rasti"
+              >
+                <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                {t('training.select.toStations', 'Make stations')}
+              </button>
+            </SelectionBar>
+          ) : (
           // r5: the drills' total against the length, and the one orange action.
           <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="session-total">
             <div className="min-w-0 flex-1">
@@ -712,6 +1000,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               {t('training.session.saveShort', 'Save')}
             </button>
           </div>
+          )
         }
       >
         {aiDraft && (
@@ -849,40 +1138,58 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </span>
             )}
           </div>
-          {/* r25 (owner): "Jaa aika tasan" in sight by the total (it hid in ⋯); r28 O6: always while a split is
-              possible. r28 O7: "Poista" beside it starts the delete mode ("Valmis" ends it). Centred, one line. */}
-          {(offerSplit || draft.blocks.length > 0) && (
-            <div className="-my-1 flex items-center justify-center gap-1 self-center whitespace-nowrap" data-testid="session-list-actions">
-              {offerSplit && (
+          {/* T28 "D" (owner 2026-12-19): "⚖ Jaa tasan" and "Valitse" as two small links under the total. Valitse
+              starts the same selection as a long press on a row (the visible way in, also for the keyboard
+              and screen readers). T36 (owner 2026-12-20): while the selection is on, "✕ N valittu" takes this
+              row's place - both are laid in the same grid cell, so the card keeps its exact height. */}
+          {draft.blocks.length > 0 && (
+            <div className="-my-1 grid" data-testid="session-list-row">
+              <div
+                className={`col-start-1 row-start-1 flex flex-wrap items-center justify-between gap-x-3 ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+                aria-hidden={selecting || undefined}
+                inert={selecting || undefined}
+                data-testid="session-list-actions"
+              >
+                {offerSplit ? (
+                  <button type="button" onClick={splitTime} className={`${LIST_LINK} text-action decoration-action/40`} data-testid="session-split">
+                    <HiOutlineScale className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                    {t('training.session.splitEvenly', 'Split evenly')}
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
-                  onClick={splitTime}
-                  className="inline-flex min-h-11 items-center gap-1.5 self-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                  data-testid="session-split"
+                  onClick={() => selection.start()}
+                  aria-label={t('training.select.startLabel', 'Select drills to remove or make stations')}
+                  className={`${LIST_LINK} text-ink decoration-white/30`}
+                  data-testid="session-select"
                 >
-                  <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
-                  {t('training.session.splitEven', 'Split the time evenly')}
+                  <HiOutlineCheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                  {t('common.select', 'Select')}
                 </button>
-              )}
-              {offerSplit && draft.blocks.length > 0 && (
-                <span className="text-ink-3" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              {draft.blocks.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setDeleting((v) => !v)}
-                  aria-pressed={deleting}
-                  className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${deleting ? 'text-action' : 'text-ink-2'}`}
-                  data-testid="session-delete-mode"
-                >
-                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove')}
-                </button>
+              </div>
+              {selecting && (
+                <div className="col-start-1 row-start-1 flex min-w-0 items-center">
+                  <SelectionHead
+                    countText={t('training.select.count', '{{n}} selected', { n: pickedBlocks.length })}
+                    onEnd={endSelecting}
+                    endLabel={t('training.select.end', 'End the selection')}
+                  />
+                </div>
               )}
             </div>
           )}
         </div>
+
+        {/* The selection's live regions stay mounted (empty while it is off), so the first count and the
+            first reason are read out too (a region added together with its text is not). */}
+        <p className="sr-only" aria-live="polite" data-testid="selection-live-count">
+          {selecting ? t('training.select.count', '{{n}} selected', { n: pickedBlocks.length }) : ''}
+        </p>
+        <p className="sr-only" aria-live="polite" data-testid="selection-live-reason">
+          {selecting && pickedBlocks.length > 0 ? (rastiReason ?? '') : ''}
+        </p>
 
         {/* Harjoitteet (#7) as a timeline (r5): one compact row each, breaks blue, empty rows amber. */}
         <section aria-labelledby="session-blocks-title" className="flex flex-col gap-2">
@@ -897,7 +1204,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           )}
           {funnel.band}
           {/* r29 O13: the harjoite list is a drill card (5 px), not the shared 22 px list. */}
-          <div className={`${groupedListStyle} drill-card`} data-testid="session-list">
+          <div className={`${groupedListStyle} drill-card`} data-testid="session-list" {...longPress}>
           {draft.blocks.length > 0 && (
             <ol ref={reorderListRef} aria-describedby="session-drag-hint">
               {draft.blocks.map((b, i) => {
@@ -910,9 +1217,123 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     {t('training.session.fromLibrary', 'From the library')}
                   </button>
                 );
+                const section = sections.find((sec) => i >= sec.first && i <= sec.last);
+                const sectionTimes =
+                  section && timeline[section.first]?.startClock && timeline[section.last]?.endClock
+                    ? `${timeline[section.first].startClock}–${timeline[section.last].endClock}`
+                    : null;
+                const sectionName = section ? setName(t, draft.blocks, section.id) : '';
+                // T29 "H2" (owner 2026-12-19): ONE line - "▦ Rastit 17:40–18:10 [− 10 +] min ⋯"; at large
+                // text the stepper wraps to a second line. "Pura rastit" is behind the set's own ⋯.
+                const sectionHead =
+                  section && section.first === i ? (
+                    <li
+                      key={`rasti-${section.id}`}
+                      className="relative flex flex-wrap items-center gap-x-2 gap-y-0 bg-action/[0.06] py-1 pl-4 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+                      data-testid="rasti-section"
+                    >
+                      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[4px] bg-action" />
+                      <span className="flex min-h-11 min-w-max flex-1 items-center gap-2">
+                        <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
+                        <span className="whitespace-nowrap text-[15px] font-bold text-action" data-testid="rasti-section-title">
+                          {sectionName}
+                        </span>
+                        {sectionTimes && (
+                          <span className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-ink-3" data-testid="rasti-section-times">
+                            {sectionTimes}
+                          </span>
+                        )}
+                      </span>
+                      {/* T31: the stepper, "min" and ⋯ keep their room in the selection (the header never changes
+                          height or wraps differently); they fade, and the minutes show as text in their place. */}
+                      <span className="relative flex items-center">
+                        <span
+                          className={`flex items-center gap-1 ${SELECT_FADE} ${selecting ? 'opacity-0' : ''}`}
+                          aria-hidden={selecting || undefined}
+                          inert={selecting || undefined}
+                          data-testid="rasti-section-controls"
+                        >
+                          {/* r38 A17: "3 × [5] min" says the minutes are per round; D8: one press = 1 min per round. */}
+                          <span aria-hidden="true" className="whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2" data-testid="rasti-rounds-prefix">
+                            {t('training.rasti.roundsPrefix', '{{n}} ×', { n: section.last - section.first + 1 })}
+                          </span>
+                          <Stepper
+                            value={b.minutes}
+                            onChange={(n) => setBlocks((bs) => withSetMinutes(bs, section.id, n))}
+                            label={t('training.rasti.perRound', 'min / round')}
+                            min={1}
+                            step={1}
+                            testId="rasti-minutes"
+                            compact
+                          />
+                          <span aria-hidden="true" className="whitespace-nowrap text-[14px] font-semibold text-ink-2">
+                            {t('training.rasti.minShort', 'min')}
+                          </span>
+                          <span className="relative flex-shrink-0">
+                            <button
+                              ref={setMenuOf === section.id ? setMenuButtonRef : undefined}
+                              type="button"
+                              onClick={() => setSetMenuOf((v) => (v === section.id ? null : section.id))}
+                              aria-label={
+                                sectionTimes
+                                  ? t('training.rasti.setMenu', '{{name}} {{times}}: more', { name: sectionName, times: sectionTimes })
+                                  : t('training.rasti.setMenuNoTime', '{{name}}: more', { name: sectionName })
+                              }
+                              aria-haspopup="menu"
+                              aria-expanded={setMenuOf === section.id}
+                              className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                              data-testid="rasti-set-menu"
+                            >
+                              <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                            </button>
+                            {setMenuOf === section.id && (
+                              <>
+                                <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setSetMenuOf(null)} />
+                                {/* T30: right-aligned under ⋯ but clamped inside the screen (and above ⋯ when
+                                    there is no room below); hidden for the one frame before it is placed. */}
+                                <div
+                                  ref={setMenuRef}
+                                  role="menu"
+                                  className={`${popoverMenuStyle} ${setMenuPlace?.above ? 'bottom-11' : 'top-11'} w-[min(280px,calc(100vw-32px))] ${setMenuPlace ? '' : 'invisible'}`}
+                                  style={setMenuPlace ? { right: 'auto', left: setMenuPlace.left } : undefined}
+                                  data-testid="rasti-set-menu-list"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className={`${popoverItemStyle} min-h-14! py-2`}
+                                    onClick={() => unmarkSet(section.id)}
+                                    data-testid="rasti-unmark"
+                                  >
+                                    <HiXMark className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                                    <span className="min-w-0">
+                                      <span className="block">{t('training.rasti.unmark', 'Unmark stations')}</span>
+                                      <span className="block text-[13px] font-normal leading-snug text-ink-3">
+                                        {t('training.rasti.unmarkHint', 'The drills stay in the practice')}
+                                      </span>
+                                    </span>
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </span>
+                        </span>
+                        {selecting && (
+                          <span
+                            className="absolute inset-y-0 left-1 flex items-center whitespace-nowrap text-[14px] font-semibold text-ink-2"
+                            data-testid="rasti-section-minutes"
+                          >
+                            {t('training.rasti.perRoundValue', '{{n}} min / round', { n: b.minutes })}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  ) : null;
                 return (
+                  <React.Fragment key={b.id}>
+                  {sectionHead}
                   <BlockCard
-                    key={b.id}
+                    rastiNumber={section ? i - section.first + 1 : undefined}
                     block={b}
                     index={i}
                     count={draft.blocks.length}
@@ -924,13 +1345,19 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     playerName={playerName}
                     startClock={timeline[i]?.startClock}
                     onChange={replaceBlock}
-                    onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
+                    onMove={(dir) => movePlanRows({ kind: 'step', index: i, direction: dir })}
                     dragHandle={draft.blocks.length > 1 ? dragHandle : undefined}
-                    dragHint={dragHintOpen && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
+                    dragHint={dragHintOpen && !selecting && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
                     onRemove={() => removeBlock(b.id)}
                     onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
                     removing={b.type === 'activity' && b.phase === 'break'}
-                    deleteMode={deleting}
+                    select={
+                      selecting
+                        ? b.type === 'activity'
+                          ? { picked: selection.picked.includes(b.id), onToggle: () => selection.toggle(b.id) }
+                          : 'none'
+                        : undefined
+                    }
                     onPickDrill={noDrill ? pickHere : undefined}
                     onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
                     onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
@@ -943,6 +1370,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                       )
                     }
                   />
+                  </React.Fragment>
                 );
               })}
             </ol>
@@ -1009,6 +1437,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           setNewPlace={setNewPlace}
           repeat={repeat}
           onToggleRepeat={() => setRepeatChoice(!repeat)}
+          onSlot={draftSlot && repeatChoice === null ? slotText(draftSlot, i18n?.language) : null}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -1033,13 +1462,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           theme={draft.theme}
           sessionId={draft.id}
           title={picking.kind !== 'part' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
-          // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
-          initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
+          // r38 A23: the picker always opens on "Kaikki" (it opened on the warm-up shelf for an empty
+          // practice, and a first-time coach took that shelf for all the drills).
           practiceAge={practiceAge}
           sport={gameType}
+          keepOpen={picking.kind === 'block'}
           onPick={pick}
+          onUnpick={unpick}
           onNew={() => startNewDrill(picking)}
-          onClose={() => setPicking(null)}
+          onClose={() => {
+            pickedBlockIds.current.clear();
+            setPicking(null);
+          }}
         />
       )}
 
@@ -1209,6 +1643,42 @@ function SaveChoiceDialog({
       </div>
     </div>
   );
+}
+
+/** Where a rasti set's ⋯ menu opens (T30): `left` in px from ⋯'s own box; `above` = over ⋯. */
+export interface SetMenuPlace {
+  left: number;
+  above: boolean;
+}
+
+/** The screen margin the set's ⋯ menu keeps (T30). */
+const MENU_EDGE = 8;
+
+/**
+ * T30: right-align the menu to ⋯ and clamp it inside the viewport (MENU_EDGE from each side); open it
+ * above ⋯ when the nearest scroll area (or the screen) has no room below and there is more above.
+ */
+export function placeSetMenu(button: HTMLElement, menu: HTMLElement): SetMenuPlace {
+  const b = button.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const wanted = b.right - width;
+  const left = Math.max(MENU_EDGE, Math.min(wanted, viewportWidth - MENU_EDGE - width));
+  let bottomLimit = window.innerHeight;
+  let topLimit = 0;
+  for (let el = button.parentElement; el; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if (oy === 'auto' || oy === 'scroll') {
+      const r = el.getBoundingClientRect();
+      bottomLimit = Math.min(bottomLimit, r.bottom);
+      topLimit = Math.max(topLimit, r.top);
+      break;
+    }
+  }
+  const roomBelow = bottomLimit - b.bottom;
+  const roomAbove = b.top - topLimit;
+  return { left: left - b.left, above: roomBelow < height + MENU_EDGE && roomAbove > roomBelow };
 }
 
 const DRAG_HINT_KEY = 'matchops.training.dragHintSeen';

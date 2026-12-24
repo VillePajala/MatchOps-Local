@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react';
 import LoginScreen from '../LoginScreen';
 
 // Mock auth context
@@ -35,7 +35,7 @@ jest.mock('@/contexts/AuthProvider', () => ({
 // Mock i18next
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, fallback: string) => fallback || key,
+    t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
   }),
 }));
 
@@ -104,6 +104,21 @@ describe('LoginScreen', () => {
       expect(screen.getByPlaceholderText('Email')).toBeInTheDocument();
       expect(screen.getByPlaceholderText('Password')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
+    });
+
+    /**
+     * Sentry triage 2026-12: a browser page translator wraps bare text nodes in
+     * its own elements, and React then crashed swapping the submit button's label
+     * for the spinner (removeChild NotFoundError during sign-up). The label must
+     * sit in an element, never as a bare text node in the button.
+     */
+    it('keeps the submit button label out of bare text nodes', () => {
+      render(<LoginScreen />);
+      const submit = screen.getByRole('button', { name: 'Sign In' });
+      const bareText = Array.from(submit.childNodes).filter(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      expect(bareText).toHaveLength(0);
     });
 
     /**
@@ -373,50 +388,32 @@ describe('LoginScreen', () => {
    * @critical
    */
   /**
-   * r28 O1: the terms and the privacy policy open in the same view (the installed app had no way back
-   * from a new window). Coming back loads the app again, so the sign-up form is kept: the address and
-   * the tick, never the password.
+   * r33 T9 (was r28 O1): the terms and the privacy policy open in a sheet over the sign-up form -
+   * no navigation, so back returns to the form exactly as it was (the password too).
    * @critical
    */
   describe('the legal links in the sign-up form', () => {
-    afterEach(() => sessionStorage.clear());
-
-    const follow = (link: HTMLElement) => {
-      // jsdom cannot navigate: the browser's default is stopped, the app's own handler still runs.
-      link.addEventListener('click', (e) => e.preventDefault());
-      fireEvent.click(link);
-    };
-
-    it('open in the same view and keep the form for the way back', () => {
-      const { unmount } = render(<LoginScreen />);
+    it('open a sheet over the form and back returns to the form as it was', () => {
+      render(<LoginScreen />);
       fireEvent.click(screen.getByText('Sign up'));
       fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'coach@example.com' } });
       fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'Password123!@#' } });
       fireEvent.click(screen.getByRole('checkbox'));
       const terms = screen.getByRole('link', { name: 'Terms of Service' });
+      // The address stays for a long press / copy; a tap opens the sheet.
       expect(terms).toHaveAttribute('href', '/terms');
-      expect(terms).not.toHaveAttribute('target');
-      expect(screen.getByRole('link', { name: 'Privacy Policy' })).not.toHaveAttribute('target');
-      follow(terms);
+      fireEvent.click(terms);
       // A link inside the consent label does not change the tick.
-      expect(screen.getByRole('checkbox')).toBeChecked();
-      unmount();
-
-      // Back in the app: a new device would start on the welcome step - the half-filled form comes first.
-      render(<LoginScreen initialMode="signUp" />);
-      expect(screen.getByRole('heading', { name: 'Create a free account' })).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { hidden: true })).toBeChecked();
+      const sheet = screen.getByTestId('legal-sheet');
+      expect(sheet).toHaveAttribute('data-doc', 'terms');
+      fireEvent.click(within(sheet).getByTestId('terms-privacy-link'));
+      expect(screen.getByTestId('legal-sheet')).toHaveAttribute('data-doc', 'privacy');
+      fireEvent.click(screen.getByTestId('legal-sheet-back'));
+      expect(screen.queryByTestId('legal-sheet')).not.toBeInTheDocument();
       expect(screen.getByPlaceholderText('Email')).toHaveValue('coach@example.com');
-      expect(screen.getByPlaceholderText('Password')).toHaveValue('');
+      expect(screen.getByPlaceholderText('Password')).toHaveValue('Password123!@#');
       expect(screen.getByRole('checkbox')).toBeChecked();
-      // Read once: a later visit starts as usual.
-      expect(sessionStorage.getItem('matchops.signUpDraft')).toBeNull();
-    });
-
-    it('an old draft is not restored', () => {
-      sessionStorage.setItem('matchops.signUpDraft', JSON.stringify({ email: 'old@example.com', accepted: true, at: Date.now() - 31 * 60 * 1000 }));
-      render(<LoginScreen />);
-      expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Email')).toHaveValue('');
     });
   });
 

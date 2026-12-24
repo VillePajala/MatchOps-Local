@@ -51,9 +51,13 @@ export default function SportChoice<V extends GameType | 'all' = GameType>({
             aria-pressed={on}
             onClick={() => onPick(option)}
             className={on ? segmentSelectedStyle : segmentStyle}
+            // Final review S11 (as r38 A4 on the Treenit tabs): with large text the names ran together
+            // ("Jalkapallo Futsal"). The font stops growing at 3.9 % of the screen width and a name still
+            // too long ends in "…", so each segment keeps its own room.
+            style={{ fontSize: 'min(0.875rem, 3.9vw)', paddingInline: 6 }}
             data-testid={`${testId}-${option}`}
           >
-            {option === 'all' ? all : sportName(t, option as GameType)}
+            <span className="block truncate">{option === 'all' ? all : sportName(t, option as GameType)}</span>
           </button>
         );
       })}

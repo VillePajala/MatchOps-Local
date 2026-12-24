@@ -73,8 +73,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fi">
+    // translate="no" + the notranslate meta: the app has its own Finnish and English.
+    // A browser page translator rewrites React's text nodes, and React then crashes
+    // removing them (removeChild NotFoundError during sign-up, Sentry triage 2026-12).
+    <html lang="fi" translate="no">
       <head>
+        <meta name="google" content="notranslate" />
         {/* The app is dark-only. Declaring it "only dark" (plus `color-scheme: only dark`
             on :root in globals.css) stops a browser's automatic dark mode from recolouring
             the page. Without it, Chrome's auto-dark (which also renders the Play app, a TWA)

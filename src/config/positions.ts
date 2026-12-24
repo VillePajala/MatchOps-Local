@@ -6,8 +6,11 @@
  * player actually played). Positions are sport-aware (soccer / futsal) and
  * ordered back-to-front so both the editor chips and the recap read GK-first.
  *
- * Labels + short abbreviations live in i18n (`positions.<id>.label` /
- * `positions.<id>.abbrev`) so display stays localisable; storage uses the id.
+ * Labels + short abbreviations live in i18n (`playingPositions.<id>.label` /
+ * `playingPositions.<id>.abbrev`) so display stays localisable; storage uses the
+ * id. Read them through `positionAbbrevKey` / `positionLabelKey`: the keeper id
+ * `gk` is shared by both sports, and futsal's keeper has its own text (T35: the
+ * FI futsal chips are MV · Puolustaja · Laita · Kärki, football keeps GK).
  */
 
 import type { GameType } from '@/types/game';
@@ -90,6 +93,7 @@ export const POSITION_ABBREV_FALLBACK: Record<string, string> = {
   cdm: 'CDM', cm: 'CM', cam: 'CAM', rm: 'RM', lm: 'LM',
   rw: 'RW', lw: 'LW', st: 'ST',
   fixo: 'FIXO', ala: 'ALA', pivo: 'PIVO',
+  gkFutsal: 'GK',
 };
 
 export const POSITION_LABEL_FALLBACK: Record<string, string> = {
@@ -99,7 +103,38 @@ export const POSITION_LABEL_FALLBACK: Record<string, string> = {
   rm: 'Right mid', lm: 'Left mid',
   rw: 'Right wing', lw: 'Left wing', st: 'Striker',
   fixo: 'Fixo (defender)', ala: 'Ala (winger)', pivo: 'Pivot',
+  gkFutsal: 'Goalkeeper',
 };
+
+/**
+ * The i18n entry of a position in a sport. Futsal's keeper reads
+ * `playingPositions.gkFutsal` (FI "MV"); everything else reads its own id. The
+ * stored id stays `gk` in both sports - this is display only.
+ */
+function positionTextId(id: string, sport?: GameType | null): string {
+  return id === 'gk' && sport === 'futsal' ? 'gkFutsal' : id;
+}
+
+/** i18n key + English fallback of a position's short code (chips, recap, stats, exports). */
+export function positionAbbrevKey(id: string, sport?: GameType | null): { key: string; fallback: string } {
+  const textId = positionTextId(id, sport);
+  return { key: `playingPositions.${textId}.abbrev`, fallback: POSITION_ABBREV_FALLBACK[textId] ?? id.toUpperCase() };
+}
+
+/** i18n key + English fallback of a position's full name (the chip's tooltip). */
+export function positionLabelKey(id: string, sport?: GameType | null): { key: string; fallback: string } {
+  const textId = positionTextId(id, sport);
+  return { key: `playingPositions.${textId}.label`, fallback: POSITION_LABEL_FALLBACK[textId] ?? id };
+}
+
+/**
+ * The sport whose position texts a set of games uses: futsal only when every
+ * game names futsal (a mixed or legacy set reads as football, so the shared
+ * keeper stays GK there).
+ */
+export function positionSportOf(games: ReadonlyArray<{ gameType?: GameType | null | '' }>): GameType {
+  return games.length > 0 && games.every(g => g.gameType === 'futsal') ? 'futsal' : 'soccer';
+}
 
 /**
  * Positions for a given sport, in back-to-front order. Legacy games without a

@@ -8,11 +8,13 @@ import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyl
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useTrainingSentryArea } from './TrainingModal';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer, PointListsViewer, fitBoard, useElementSize } from './DiagramFullscreen';
+import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
-import { blockMinutes, courtOf, pointListsOf, type DrillCopy, type DrillDiagram, type PointList, type TrainingBlock, type TrainingSession } from './types';
+import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillCopy, type DrillDiagram, type PointList, type TrainingBlock, type TrainingSession } from './types';
+import { isPaused, openPauseKind, type LiveActiveTime } from './activeTime';
+import { MeasureButton, MeasureLine, type MeasureAction } from './ActiveTimeViews';
 
 /**
  * Run mode of the Practice Card (r5, owner-approved design 2026-12-11; one screen r29 O9 = V3):
@@ -175,7 +177,7 @@ export function RunHero({
       {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} court={courtOf(diagram)} />}
       {/* Drawn once the slot is measured: a first frame at a guessed size would jump. */}
       {slot.h > 0 && (
-        <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+        <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass="lines" ariaLabel={title} arrowOpacity={playback.arrowOpacity} centreLines />
       )}
       {count > 1 && (
         // Owner r24: a small chip in the bottom-left corner (it was a big pill over the moving items).
@@ -272,39 +274,12 @@ export const RUN_FIT_STEPS: readonly { points: number; lines: 1 | 2; nameLines: 
   { points: 0, lines: 1, nameLines: 1 },
 ];
 
-/** The countdown's largest size (px); under RUN_CLOCK_MIN_PX beside "→ 19:02" the arrow line drops under it. */
-export const RUN_CLOCK_MAX_PX = 84;
-/** The hidden copy of the clock text the size is measured from. */
-const CLOCK_PROBE_PX = 100;
-export const RUN_CLOCK_MIN_PX = 56;
-
 /**
- * The clock's size: the largest that leaves room for "→ 19:02" and "+1 min" (never drawn
- * over them, r30), capped by the screen (22 % of the width, 9.5 % of the height). When that
- * gets smaller than RUN_CLOCK_MIN_PX the arrow line goes under the clock and the clock takes
- * the room it left. `perPx`: the clock text's width per px of its font size.
+ * The countdown's size, the same in every run view (r36: one clock layout - the ordinary, the
+ * break and the rasti view): centred, as large as 120 px, 32 % of the width, 13 % of the height.
+ * "→ 19:02" (and "+1 min") sit centred under it, so nothing beside it limits its width.
  */
-export function runClockFit(m: {
-  rowW: number;
-  gap: number;
-  sideGap: number;
-  arrowW: number;
-  plusW: number;
-  rotationW: number;
-  perPx: number;
-  viewW: number;
-  viewH: number;
-}): { px: number; stacked: boolean } {
-  const cap = Math.min(RUN_CLOCK_MAX_PX, m.viewW * 0.22, m.viewH * 0.095);
-  const beside = m.rowW - m.gap - m.arrowW - m.sideGap - m.plusW;
-  const perPx = Math.max(0.01, m.perPx);
-  const besidePx = beside / perPx;
-  if (besidePx >= Math.min(cap, RUN_CLOCK_MIN_PX) && m.rotationW <= beside) {
-    return { px: Math.max(1, Math.floor(Math.min(cap, besidePx) * 2) / 2), stacked: false };
-  }
-  const under = m.rowW - m.gap - m.plusW;
-  return { px: Math.max(1, Math.floor(Math.min(cap, under / perPx) * 2) / 2), stacked: true };
-}
+export const RUN_CLOCK_FONT = 'min(120px, 32vw, 13dvh)';
 
 const minutesChip = (t: T, minutes: number) => (
   <span
@@ -316,8 +291,9 @@ const minutesChip = (t: T, minutes: number) => (
 );
 
 /** A round control of the bottom row: 48 px, giving way down to 44 px before Seuraava does (r30). */
-const ROUND_SHAPE = 'flex aspect-square w-12 min-w-[44px] shrink items-center justify-center rounded-full';
-const ROUND_BTN = `${ROUND_SHAPE} border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`;
+/** The run views' round buttons (⏮, ⏹, ⏭): shared with the rasti view (r35 rule 13). */
+export const ROUND_SHAPE = 'flex aspect-square w-[48px] min-w-[44px] shrink items-center justify-center rounded-full';
+export const ROUND_BTN = `${ROUND_SHAPE} border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`;
 
 export interface PracticeRunProps {
   session: TrainingSession;
@@ -329,9 +305,25 @@ export interface PracticeRunProps {
   onPrevious: () => void;
   onAddMinute: () => void;
   onStop: () => void;
+  /**
+   * Aktiivinen aika (owner 2026-12-18; r36 T32 variant A): the live measurement. The big bottom
+   * button is the measurement button (Tauko / Jatka; in a plan break "Seuraava: <next>"), Seuraava
+   * is the small ⏭, and the status line sits right above the row. Tauko stops only this clock; the
+   * countdown runs on (Q2). Without it (an old timer) the row is stop, previous and a big Seuraava.
+   */
+  active?: { live: LiveActiveTime; now: number; onToggle: () => void; overdue: boolean; target: boolean };
+  /** The next line's name when it is not the next block's own (a rasti section: "Rastit · 3 × 8 min"). */
+  nextName?: string;
+  /** The same, short, for a break's big button ("Seuraava: Rastit 2"). */
+  nextShortName?: string;
+  /**
+   * The next block opens a rasti set: a break previews the whole set (its title and its rastit),
+   * not the set's first rasti as if it were a drill of its own (r36 owner review).
+   */
+  nextSet?: { title: string; rounds: string; stations: ActivityBlock[] };
 }
 
-export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop }: PracticeRunProps) {
+export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop, active, nextName, nextShortName, nextSet }: PracticeRunProps) {
   const { t } = useTranslation();
   const { blocks } = session;
   const index = status.blockIndex;
@@ -350,9 +342,11 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   const minutes =
     block.type === 'groups' && block.model === 'same' ? (block.drills[status.round ?? 0]?.minutes ?? blockMinutes(block)) : blockMinutes(block);
 
-  // What the middle shows: the harjoite on now, or on a break the next one (set it up meanwhile).
-  const shownName = isBreak ? (nextRun?.name ?? name) : name;
-  const shownItem: DrillCopy | null = isBreak ? (nextRun?.item ?? null) : item;
+  // What the middle shows: the harjoite on now, or on a break the next one (set it up meanwhile);
+  // a rasti set next shows as the set (its rastit), never as its first rasti alone.
+  const setNext = isBreak && nextSet ? nextSet : null;
+  const shownName = isBreak ? (setNext ? setNext.title : (nextRun?.name ?? name)) : name;
+  const shownItem: DrillCopy | null = isBreak ? (setNext ? null : (nextRun?.item ?? null)) : item;
   const lists = pointListsOf(shownItem);
   const shownKey = isBreak ? `next-${nextIndex}` : `${index}-${status.round ?? 0}`;
   // The full screen (the picture's ⛶ and "+N lisää"): closed when the harjoite changes.
@@ -360,54 +354,9 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   const big = bigKey === shownKey;
   const setBig = (open: boolean) => setBigKey(open ? shownKey : null);
 
-  // The clock row (runClockFit): measured, never drawn over "→ 19:02" or "+1 min".
   const clockText = formatSeconds(remaining);
   const rotationText =
     status.secondsToRotation !== null ? t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) }) : null;
-  const clockRowRef = useRef<HTMLDivElement>(null);
-  /** The clock text at a fixed 100 px (hidden): its width per px, whatever size the clock has now. */
-  const clockProbeRef = useRef<HTMLSpanElement>(null);
-  const arrowRef = useRef<HTMLParagraphElement>(null);
-  const plusRef = useRef<HTMLButtonElement>(null);
-  const rotationRef = useRef<HTMLParagraphElement>(null);
-  const [clockFit, setClockFit] = useState<{ px: number; stacked: boolean } | null>(null);
-  useLayoutEffect(() => {
-    const row = clockRowRef.current;
-    const probe = clockProbeRef.current;
-    const arrow = arrowRef.current;
-    const plus = plusRef.current;
-    if (!row || !probe || !arrow || !plus) return;
-    let live = true;
-    const measure = () => {
-      if (!live) return;
-      const next = runClockFit({
-        rowW: row.clientWidth,
-        gap: parseFloat(getComputedStyle(row).columnGap) || 0,
-        sideGap: plus.parentElement ? parseFloat(getComputedStyle(plus.parentElement).columnGap) || 0 : 0,
-        // Layout sizes (offsetWidth), not the painted ones: the view may still be animating in.
-        arrowW: arrow.offsetWidth,
-        plusW: plus.offsetWidth,
-        rotationW: rotationRef.current?.offsetWidth ?? 0,
-        // Measured at a fixed size, so the result never depends on the size it sets (no loop).
-        perPx: probe.offsetWidth / CLOCK_PROBE_PX,
-        viewW: window.innerWidth,
-        viewH: window.innerHeight,
-      });
-      setClockFit((prev) => (prev && prev.px === next.px && prev.stacked === next.stacked ? prev : next));
-    };
-    measure();
-    // The row for the screen size; the texts for a font arriving late (the width changes).
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    for (const el of [row, probe, arrow, plus, rotationRef.current]) if (el) ro?.observe(el);
-    void document.fonts?.ready.then(measure);
-    return () => {
-      live = false;
-      ro?.disconnect();
-    };
-    // Again when the arrow line moves (a new element under or beside the clock).
-  }, [clockText.length, rotationText, blockEnd, clockFit?.stacked]);
-  const stacked = clockFit?.stacked ?? false;
-  const clockFitKey = clockFit ? `${clockFit.px}${clockFit.stacked ? 's' : ''}` : '';
 
   // The text gives way when the screen is short (RUN_FIT_STEPS): measured after each render,
   // one step at a time until nothing runs under the clock row; from the top again for the
@@ -420,8 +369,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  // Also from the top when the clock row changes (its size or the arrow line moving under it).
-  const fitKey = `${shownKey}|${view}|${clockFitKey}`;
+  const fitKey = `${shownKey}|${view}|${rotationText !== null ? 'r' : ''}`;
   const [fitState, setFitState] = useState({ key: '', step: 0 });
   const fitStep = fitState.key === fitKey ? fitState.step : 0;
   const fit = RUN_FIT_STEPS[fitStep];
@@ -434,7 +382,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
       if (fitStep < RUN_FIT_STEPS.length - 1 && el.scrollHeight > el.clientHeight + 1) setFitState({ key: fitKey, step: fitStep + 1 });
     };
     check();
-  }, [fitKey, fitStep, clockFit, lists, name, isBreak, index]);
+  }, [fitKey, fitStep, lists, name, isBreak, index]);
 
   const progress = (
     <div className="flex flex-shrink-0 flex-col gap-1.5 px-4 pt-2 pb-2" data-testid="run-top">
@@ -495,24 +443,32 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   );
 
   const nextLine = (
-    <div className="flex flex-shrink-0 items-center gap-2 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2 text-[15px]" data-testid="run-next">
-      <span className={`flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.06em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
+    // r38 A18: read at arm's length on the pitch - the next name 20 px bold, its label 13 px (were 15 / 12).
+    <div className="flex flex-shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[12px] border border-white/10 bg-surface/80 px-3 py-2" data-testid="run-next">
+      <span className={`whitespace-nowrap text-[13px] font-bold uppercase tracking-[0.06em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
         {next ? t('training.run.nextAt', 'Next {{time}}', { time: blockEnd }) : t('training.run.endsAt', 'Practice ends {{time}}', { time: blockEnd })}
       </span>
-      <span className="text-ink-3" aria-hidden="true">
-        ·
-      </span>
-      <span className="min-w-0 flex-1 truncate font-bold text-ink" data-testid="run-next-text">
-        {next && nextRun ? nextRun.name : t('training.run.lastDrill', 'Last drill')}
+      {/* The name keeps a readable width: it moves under the label (2 lines) rather than shrink to "Juomat…". */}
+      <span className="line-clamp-2 min-w-0 flex-[1_1_7rem] break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink" data-testid="run-next-text">
+        {next && nextRun ? (nextName ?? nextRun.name) : t('training.run.lastDrill', 'Last drill')}
       </span>
     </div>
   );
 
-  // "→ 19:02": beside the clock, or under it when the clock would get too small (runClockFit).
+  // Aktiivinen aika (r36 T32 variant A): what the big button does now. In the plan's own break it is
+  // "Seuraava: <next>" (= ⏭: the break ends early, the next drill and the measurement start).
+  const measureAction: MeasureAction | null = !active
+    ? null
+    : openPauseKind(active.live) === 'break' && !last && nextRun
+      ? { kind: 'next', name: nextShortName ?? nextName ?? nextRun.name }
+      : isPaused(active.live)
+        ? { kind: 'resume' }
+        : { kind: 'pause' };
+
+  // "→ 19:02": the drill's end, centred under the clock (the same place as in the rasti view).
   const arrowLine = (
     <p
-      ref={arrowRef}
-      className={`w-max whitespace-nowrap text-[16px] font-medium leading-tight text-ink-3 ${stacked ? 'mt-0.5 text-left' : 'text-right'}`}
+      className="whitespace-nowrap text-[16px] font-medium leading-none text-ink-3"
       aria-label={t('training.run.drillEndsAt', 'Drill ends {{time}}', { time: blockEnd })}
       data-testid="run-caption"
     >
@@ -530,7 +486,10 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
       {/* overflow-hidden: the last guard - whatever still does not fit is cut, never drawn over the clock. */}
       <div
         ref={nowRef}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        // A break before a rasti set: the preview still gives way (its rows scroll) when the room is short.
+        // r38 A20: before a rasti set the break row and the preview sit together at the top (16 px
+        // apart), and the clock is centred in the room left under them (card-timer grows).
+        className={`flex min-h-0 flex-col overflow-hidden ${setNext ? 'flex-[0_1_auto]' : 'flex-1'}`}
         data-testid="run-now"
         data-break={isBreak ? 'true' : undefined}
         data-index={index}
@@ -548,87 +507,112 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
             {minutesChip(t, blockMinutes(block))}
           </div>
         )}
-        {isBreak && shownItem?.diagram ? (
-          <div className="flex min-h-0 flex-1 flex-col" data-testid="run-break-next">
-            {hero}
+        {isBreak && next && (
+          // What comes after the break, with its start time: the set-up while the players drink.
+          <p className={`mx-4 mb-1.5 flex-shrink-0 text-[12px] font-bold uppercase tracking-[0.14em] text-action ${setNext ? 'mt-2' : ''}`} data-testid="run-break-next-label">
+            {t('training.run.nextAt', 'Next {{time}}', { time: blockEnd })}
+          </p>
+        )}
+        {setNext ? (
+          <div className="flex min-h-0 flex-[0_1_auto] flex-col gap-2 px-4" data-testid="run-break-next-set">
+            <div className="flex flex-shrink-0 items-baseline gap-2">
+              <h4 className="min-w-0 flex-1 break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink" data-testid="run-break-next-name">
+                {setNext.title}
+              </h4>
+              <span className="flex-shrink-0 whitespace-nowrap text-[15px] font-bold text-ink-2">{setNext.rounds}</span>
+            </div>
+            <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+              {setNext.stations.map((st, n) => (
+                // The same row as the rasti run's list, compact (r36 owner review: was ~440 px each).
+                <StationRow
+                  key={st.id}
+                  kicker={t('training.rasti.rastiN', 'Station {{n}}', { n: n + 1 })}
+                  name={runBlockName(t, st)}
+                  diagram={st.diagram}
+                  size="preview"
+                  testId="run-break-next-station"
+                />
+              ))}
+            </ul>
           </div>
         ) : (
-          hero
-        )}
-
-        <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-2.5">
-          {isBreak ? (
-            nextRun && (
-              <div className="flex items-start gap-2.5">
-                <h4 className={`${fit.nameLines === 1 ? 'line-clamp-1' : 'line-clamp-2'} min-w-0 flex-1 break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink`} data-testid="run-break-next-name">
-                  {nextRun.name}
-                </h4>
-                {next && minutesChip(t, blockMinutes(next))}
+          <>
+            {isBreak && shownItem?.diagram ? (
+              <div className="relative flex min-h-0 flex-1 flex-col" data-testid="run-break-next">
+                {hero}
               </div>
-            )
-          ) : (
-            <div className="flex items-start gap-2.5">
-              <h3 className={`${fit.nameLines === 1 ? 'line-clamp-1' : 'line-clamp-2'} min-w-0 flex-1 break-words font-display text-[24px] font-extrabold leading-[1.08] text-ink`} data-testid="run-name">
-                {name}
-              </h3>
-              {minutesChip(t, minutes)}
+            ) : (
+              // r38 A2: the slot never shrinks under the picture's own least height, so the name below
+              // can never slide over it (at 360 px with 150 % text it did by 16 px).
+              <div className="relative flex min-h-0 flex-1 flex-col" style={{ minHeight: shownItem?.diagram ? RUN_HERO_MIN_H : undefined }}>
+                {hero}
+              </div>
+            )}
+
+            <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-2.5">
+              {isBreak ? (
+                nextRun && (
+                  <div className="flex items-start gap-2.5">
+                    <h4 className={`${fit.nameLines === 1 ? 'line-clamp-1' : 'line-clamp-2'} min-w-0 flex-1 break-words font-display text-[20px] font-extrabold leading-[1.1] text-ink`} data-testid="run-break-next-name">
+                      {nextRun.name}
+                    </h4>
+                    {next && minutesChip(t, blockMinutes(next))}
+                  </div>
+                )
+              ) : (
+                <div className="flex items-start gap-2.5">
+                  <h3 className={`${fit.nameLines === 1 ? 'line-clamp-1' : 'line-clamp-2'} min-w-0 flex-1 break-words font-display text-[24px] font-extrabold leading-[1.08] text-ink`} data-testid="run-name">
+                    {name}
+                  </h3>
+                  {minutesChip(t, minutes)}
+                </div>
+              )}
+              <RunPoints t={t} lists={lists} max={fit.points} lines={fit.lines} onMore={() => setBig(true)} />
+              {/* A break says "Seuraavaksi" above its preview already; the line is for the drills. */}
+              {!(isBreak && next) && nextLine}
             </div>
-          )}
-          <RunPoints t={t} lists={lists} max={fit.points} lines={fit.lines} onMore={() => setBig(true)} />
-          {nextLine}
-        </div>
+          </>
+        )}
       </div>
 
-      <div className="flex flex-shrink-0 flex-col gap-2 px-4 pt-1.5 pb-3" aria-hidden={covered ? true : undefined} data-testid="card-timer">
-        {/* The clock row (r29 O9 V3 + A): the big countdown left, "→ 19:02" (the drill's end) and
-            "+1 min" right; a groups part's "Vaihtoon 2:10" has its fixed place under the clock. */}
-        <div ref={clockRowRef} className="flex items-center gap-3" aria-live="off" data-testid="run-clock" data-stacked={stacked ? 'true' : undefined}>
-          <div className="relative flex min-w-0 flex-1 flex-col">
-            <p
-              className={`whitespace-nowrap font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
-              style={{ fontSize: clockFit ? `${clockFit.px}px` : `min(${RUN_CLOCK_MAX_PX}px, 22vw, 9.5dvh)` }}
-              data-testid="timer-remaining"
-              data-warning={warning ? 'true' : undefined}
-            >
-              {clockText}
-            </p>
-            <span
-              ref={clockProbeRef}
-              aria-hidden="true"
-              className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap font-display font-extrabold tabular-nums tracking-tight"
-              style={{ fontSize: CLOCK_PROBE_PX }}
-            >
-              {clockText}
-            </span>
-            {stacked && arrowLine}
-            {rotationText !== null && (
-              <p ref={rotationRef} className="mt-0.5 w-max whitespace-nowrap text-[14px] font-bold leading-tight text-action" data-testid="timer-rotation">
-                {rotationText}
-              </p>
-            )}
-          </div>
-          <div className="ml-auto flex flex-shrink-0 items-center gap-2.5">
-            {!stacked && arrowLine}
+      <div className={`flex flex-col gap-2 px-4 pt-1.5 pb-3 ${setNext ? 'flex-1' : 'flex-shrink-0'}`} aria-hidden={covered ? true : undefined} data-testid="card-timer">
+        {/* The clock (r36: one layout in every run view): the big countdown centred, "→ 19:02" and a
+            small "+1 min" centred under it; a groups part's "Vaihtoon 2:10" under those. */}
+        <div className={`flex flex-col items-center ${setNext ? 'my-auto' : ''}`} aria-live="off" data-testid="run-clock">
+          <p
+            className={`whitespace-nowrap text-center font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
+            style={{ fontSize: RUN_CLOCK_FONT }}
+            data-testid="timer-remaining"
+            data-warning={warning ? 'true' : undefined}
+          >
+            {clockText}
+          </p>
+          <div className="mt-1.5 flex items-center justify-center gap-3" data-testid="run-clock-under">
+            {arrowLine}
             <button
-              ref={plusRef}
               type="button"
               onClick={onAddMinute}
               aria-label={t('training.run.addMinuteLabel', 'One more minute for this drill')}
-              className="flex h-12 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-surface-2 px-3.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              className="flex h-10 flex-shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-surface-2 px-3.5 font-display text-[18px] font-extrabold leading-none text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
               data-testid="timer-add-minute"
             >
-              <span className="font-display text-[20px] font-extrabold">+1</span>
-              <span className="text-[15px] font-semibold text-ink-2">min</span>
+              {t('training.run.addMinute', '+1 min')}
             </button>
           </div>
+          {rotationText !== null && (
+            <p className="mt-1 whitespace-nowrap text-[14px] font-bold leading-tight text-action" data-testid="timer-rotation">
+              {rotationText}
+            </p>
+          )}
         </div>
-        {/* One row: stop, previous and a big Seuraava. Its label is never cut (r30): the round
-            buttons give way first (to 44 px), then its padding and, on a very narrow screen, its size. */}
+        {active && <MeasureLine t={t} live={active.live} now={active.now} target={active.target} overdue={active.overdue} breakName={isBreak ? name : undefined} />}
+        {/* One row: stop, previous, the big button and (with a measurement) the small ⏭. The big label is
+            never cut (r30): the round buttons give way first (to 44 px), then its padding and size. */}
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onStop}
-            aria-label={t('training.card.stop', 'Stop the timer')}
+            aria-label={t('training.card.stop', 'End the practice')}
             className={`${ROUND_SHAPE} border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
             data-testid="timer-stop"
           >
@@ -642,19 +626,36 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
             className={ROUND_BTN}
             data-testid="timer-previous"
           >
-            <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
+            <MdSkipPrevious className="h-[28px] w-[28px]" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label={last ? undefined : t('training.card.next', 'Next drill')}
-            className="s1-primary flex min-h-14 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[380px]:gap-2.5 min-[380px]:px-5"
-            style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
-            data-testid="timer-next"
-          >
-            <span className="whitespace-nowrap text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
-            <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
-          </button>
+          {active && measureAction ? (
+            <>
+              <MeasureButton t={t} action={measureAction} onClick={measureAction.kind === 'next' ? onNext : active.onToggle} />
+              {/* In a planned break the big "⏭ Seuraava: X" already moves on - the same as the small ⏭ -
+                  so the small one is left out (r36 owner review); the big button takes its room. */}
+              {measureAction.kind !== 'next' && <button
+                type="button"
+                onClick={onNext}
+                aria-label={last ? t('training.card.finish', 'Finish') : t('training.card.next', 'Next drill')}
+                className={ROUND_BTN}
+                data-testid="timer-next"
+              >
+                <MdSkipNext className="h-[28px] w-[28px]" aria-hidden="true" />
+              </button>}
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label={last ? undefined : t('training.card.next', 'Next drill')}
+              className="s1-primary flex h-[56px] min-w-0 flex-1 items-center justify-center gap-[8px] rounded-full px-[12px] font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
+              data-testid="timer-next"
+            >
+              <span className="whitespace-nowrap text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
+              <MdSkipNext className="-mx-[7px] h-[28px] w-[28px] flex-shrink-0" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </RunShell>

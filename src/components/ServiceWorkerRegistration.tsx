@@ -256,6 +256,69 @@ function promptMayStay(): boolean {
   return isHomeShowing() && !isMatchLive() && !isRecordingSessionActive();
 }
 
+/**
+ * Another tab activated the new version while this page was open: the Home card
+ * offers the reload (handleControllerChange), so the manual check says the same.
+ * Reset when the component unmounts.
+ */
+let versionTakenOver = false;
+
+/** How long the manual check waits for a worker that is still installing. */
+export const MANUAL_INSTALL_WAIT_MS = 30_000;
+
+/**
+ * What Settings' "Tarkista päivitykset" found (T19, r35 rule 30). Settings shows
+ * one toast per outcome; the classification is the Home card's (loadPromptNotes),
+ * so the toast and the card never disagree.
+ */
+export type UpdateCheckOutcome =
+  /** The browser has no service worker support. */
+  | 'unsupported'
+  /** No registration (the app has not registered its worker in this browser). */
+  | 'no-registration'
+  /** registration.update() failed or timed out (offline, the preview login wall). */
+  | 'check-failed'
+  /** Nothing installing or waiting (also a byte-identical sw.js). */
+  | 'up-to-date'
+  /** A visible update waits (now or from before), or already took over: the Home card offers it. */
+  | 'update-ready'
+  /** Only internal releases are newer: no Home card, applies at the next launch. */
+  | 'internal-update'
+  /** The new worker's install failed (it ended redundant). */
+  | 'install-failed'
+  /** Still installing after MANUAL_INSTALL_WAIT_MS: the Home card follows when it is done. */
+  | 'still-installing';
+
+/** One manual update check, for Settings: check the server, wait for an install, classify. */
+export async function checkForUpdateNow(): Promise<UpdateCheckOutcome> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return 'unsupported';
+  let reg: ServiceWorkerRegistration | undefined;
+  try {
+    reg = await navigator.serviceWorker.getRegistration();
+  } catch (error) {
+    logger.error('[PWA] Manual check - could not read the registration', error);
+    return 'no-registration';
+  }
+  if (!reg) return 'no-registration';
+  try {
+    await updateWithTimeout(reg);
+  } catch (error) {
+    logger.warn('[PWA] Manual check - update() failed', error);
+    return 'check-failed';
+  }
+  const installing = reg.installing;
+  if (installing) {
+    await waitForInstall(installing, MANUAL_INSTALL_WAIT_MS);
+    if (installing.state === 'installing') return 'still-installing';
+    // A failed install with no older download waiting: a newer version exists
+    // but did not install - never "up to date" (Q6).
+    if (installing.state === 'redundant' && !reg.waiting && !versionTakenOver) return 'install-failed';
+  }
+  if (versionTakenOver) return 'update-ready';
+  if (!reg.waiting) return 'up-to-date';
+  return (await loadPromptNotes()) ? 'update-ready' : 'internal-update';
+}
+
 type Offer = { notes?: string[] };
 
 export default function ServiceWorkerRegistration() {
@@ -446,6 +509,7 @@ export default function ServiceWorkerRegistration() {
       }
       // Another tab activated the new version. Never reload by itself: offer it.
       takenOver = true;
+      versionTakenOver = true;
       void refreshOffer('taken-over');
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
@@ -513,6 +577,7 @@ export default function ServiceWorkerRegistration() {
 
     return () => {
       disposed = true;
+      versionTakenOver = false;
       applyRef.current = () => {};
       if (applyTimer) clearTimeout(applyTimer);
       retryTimers.forEach((timer) => clearTimeout(timer));

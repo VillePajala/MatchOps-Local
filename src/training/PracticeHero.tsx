@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
-import { DrillDiagramThumb, NoDiagramThumb, type ThumbKind } from './DrillDiagramBoard';
-import { isDiagramEmpty } from './diagram';
-import { daysAway, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
+import DrillPicture from './DrillPicture';
+import { daysAway, drillCount, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
-import { RUN_CHANGED_EVENT, findLiveRun, type LiveRun } from './practiceRun';
-import type { DrillDiagram, TrainingSession } from './types';
+import { RUN_CHANGED_EVENT, findLiveRun, requestRunReopen, runRootCovered, subscribeRunCover, type LiveRun } from './practiceRun';
+import { ACTIVE_CLOCK_SLOT, useLiveActiveTime } from './liveActiveTime';
+import { useTrainingSessions } from './useTrainingSessions';
+import { useHardwareBackReserve, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import type { TrainingSession } from './types';
 
 /**
  * The practice hero card (r5 design 4, owner 2026-12-11): the Tapahtumat
@@ -34,40 +36,6 @@ export function BreakDrop({ className = 'h-5 w-5' }: { className?: string }) {
 }
 
 /**
- * A drill's small picture in a fixed box (the strip and the agenda rows). No
- * picture: the navy "no picture" tile (NoDiagramThumb) with `label` (the
- * drill's name, where it is not written beside the tile) and the part's glyph.
- */
-export function TileThumb({
-  diagram,
-  className = 'h-[54px] w-[72px]',
-  label,
-  kind,
-  width = 72,
-}: {
-  diagram: DrillDiagram | null;
-  className?: string;
-  label?: string;
-  kind?: ThumbKind;
-  /** The box's width in px (the no-picture tile sizes its glyph and text by it). */
-  width?: number;
-}) {
-  return (
-    // The backing: the match view's navy frame (trainingPitch.ts TRAINING_FRAME_NAVY).
-    <span className={`drill-pic relative flex flex-shrink-0 items-center justify-center overflow-hidden bg-carbon ring-1 ring-inset ring-white/10 ${className}`}>
-      {diagram && !isDiagramEmpty(diagram) ? (
-        // The phase badge does not fit a tile this small: the picture says enough.
-        <span className="block w-full [&_[data-testid=diagram-phases-badge]]:hidden">
-          <DrillDiagramThumb diagram={diagram} fallbackWidth={width} />
-        </span>
-      ) : (
-        <NoDiagramThumb label={label} kind={kind} width={width} />
-      )}
-    </span>
-  );
-}
-
-/**
  * The practice running on this device (owner 2026-12-11), read from the stored
  * run: re-read every second while one runs (the countdown), every 30 s
  * otherwise, and at once when this tab or another one changes a run.
@@ -85,7 +53,8 @@ export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null
         const same =
           prev.kind === next.kind &&
           prev.session === next.session &&
-          (prev.kind !== 'running' || (next.kind === 'running' && prev.remainingSeconds === next.remainingSeconds));
+          (prev.kind !== 'running' ||
+            (next.kind === 'running' && prev.remainingSeconds === next.remainingSeconds && prev.paused?.seconds === next.paused?.seconds && prev.paused?.overdue === next.paused?.overdue));
         return same ? prev : next;
       });
     read();
@@ -101,6 +70,74 @@ export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null
   return live;
 }
 
+/**
+ * Final review S3, owner decision D2 (2026-12-23): while a practice or the active-time clock runs, the
+ * phone's back at a tab root (Treenit, Home) reopens the run view instead of leaving the app - with the
+ * app closed there are no change or pause buzzes. Render it for as long as something runs; `active`
+ * while its run view is closed (the root is shown). The back stack's spare entries (the reserve) are kept
+ * for the whole run, across the run view opening and closing, so the back that closed the run view
+ * always leaves an entry for this registration.
+ */
+let runGuardSeq = 0;
+let runGuardOwners: number[] = [];
+const runGuardListeners = new Set<() => void>();
+const runGuardOwner = () => runGuardOwners[runGuardOwners.length - 1] ?? 0;
+const subscribeRunGuard = (listener: () => void) => {
+  runGuardListeners.add(listener);
+  return () => {
+    runGuardListeners.delete(listener);
+  };
+};
+const setRunGuardOwners = (next: number[]) => {
+  runGuardOwners = next;
+  runGuardListeners.forEach((l) => l());
+};
+
+/**
+ * Several roots can be mounted at once (basic layout: Home's next-practice card under the Treenit
+ * panel). Only the latest mounted guard acts, so one back never opens a second run view of the
+ * same practice.
+ */
+export function RunRootBackGuard({ active, onReopen }: { active: boolean; onReopen: () => void }) {
+  const [id] = useState(() => ++runGuardSeq);
+  useEffect(() => {
+    setRunGuardOwners([...runGuardOwners, id]);
+    return () => setRunGuardOwners(runGuardOwners.filter((x) => x !== id));
+  }, [id]);
+  const owner = useSyncExternalStore(subscribeRunGuard, runGuardOwner, runGuardOwner);
+  useHardwareBackReserve();
+  // Stays registered after the back (true): the run view may mount a moment later (a lazy chunk),
+  // and with nothing registered in between the back stack would give up its spare entries. The run
+  // view covering the root then switches this off (see coverRunRoot).
+  const reopen = useCallback(() => {
+    onReopen();
+    return true;
+  }, [onReopen]);
+  useModalHardwareBack(active && owner === id, reopen);
+  return null;
+}
+
+/**
+ * Owner D2 (final review S3): the ONE app-wide back guard for a running practice or Aktiivinen aika
+ * clock, rendered by the start screen. With the run view closed, the phone's back at any root (Pelit,
+ * Treenit, Seura, Kilpailut, Tilastot; Home in the basic layout) asks the Treenit panel to reopen the
+ * run view - `onReopen` brings the panel into view (the Treenit tab, or the basic layout's panel).
+ * `suspended`: the basic layout's panel is open, whose own back closes it first.
+ */
+export function AppRunBackGuard({ suspended = false, onReopen }: { suspended?: boolean; onReopen: () => void }) {
+  const { sessions } = useTrainingSessions();
+  const live = useLiveRun(sessions);
+  const [clockLive] = useLiveActiveTime(ACTIVE_CLOCK_SLOT);
+  const practiceId = live?.kind === 'running' ? live.session.id : null;
+  const covered = useSyncExternalStore(subscribeRunCover, runRootCovered, () => false);
+  const reopen = useCallback(() => {
+    requestRunReopen(practiceId !== null ? { kind: 'practice', id: practiceId } : { kind: 'clock' });
+    onReopen();
+  }, [practiceId, onReopen]);
+  if (practiceId === null && clockLive === null) return null;
+  return <RunRootBackGuard active={!covered && !suspended} onReopen={reopen} />;
+}
+
 const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /**
@@ -114,25 +151,33 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
   if (!live) return null;
   const running = live.kind === 'running';
   const theme = live.session.theme?.trim();
-  const text = running
-    ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
-    : t('training.run.chipFinished', 'Practice over · save it');
+  // r36 T32: a measurement waiting for the coach shows here (blue; orange past 3 min) - the buzz needs the card open.
+  const paused = running ? live.paused : undefined;
+  // Overdue (past 3 min, r36 verifier): the status line's overdue look (amber text, a solid amber
+  // ring), clearly not the ordinary running row. Owner 2026-12-19: no "still" wording - paused or not.
+  const text = paused
+    ? t('training.run.chipPaused', 'Practice paused {{time}}', { time: countdown(paused.seconds) })
+    : running
+      ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
+      : t('training.run.chipFinished', 'Practice over · save it');
+  const ring = paused ? (paused.overdue ? 'bg-action/10 ring-2 ring-action' : 'bg-sky-400/15 ring-1 ring-sky-400/60') : running ? 'bg-action/15 ring-1 ring-action/50' : 'bg-win/15 ring-1 ring-win/50';
+  const dotColor = paused ? (paused.overdue ? 'bg-action' : 'bg-sky-400') : running ? 'bg-action' : 'bg-win';
   return (
     <button
       type="button"
       onClick={() => onOpen(live.session.id)}
-      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-1 ring-inset ${
-        running ? 'bg-action/15 ring-action/50' : 'bg-win/15 ring-win/50'
-      } ${HOME_FOCUS}`}
+      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-inset ${ring} ${HOME_FOCUS}`}
       data-testid={testId}
       data-kind={live.kind}
+      data-paused={paused ? (paused.overdue ? 'overdue' : 'true') : undefined}
     >
       <span className="relative flex h-3 w-3 flex-shrink-0" aria-hidden="true">
-        {running && <span className="absolute inset-0 animate-ping rounded-full bg-action opacity-60 motion-reduce:animate-none" />}
-        <span className={`relative h-3 w-3 rounded-full ${running ? 'bg-action' : 'bg-win'}`} />
+        {running && !paused && <span className="absolute inset-0 animate-ping rounded-full bg-action opacity-60 motion-reduce:animate-none" />}
+        <span className={`relative h-3 w-3 rounded-full ${dotColor}`} />
       </span>
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-display text-[19px] font-bold tabular-nums text-ink">{text}</span>
+      {/* The paused state wraps rather than cut its time ("· tauolla 3:12" is the point); the theme may be cut. */}
+      <span className={`min-w-0 flex-1 ${paused ? 'line-clamp-2 leading-tight' : 'truncate'}`}>
+        <span className={`font-display text-[19px] font-bold tabular-nums ${paused?.overdue ? 'text-action' : 'text-ink'}`}>{paused ? text.replace(/ (\d+:\d\d)$/, '\u00a0$1') : text}</span>
         {theme && <span className="ml-2 text-[14px] text-ink-2">{theme}</span>}
       </span>
       <HiOutlineChevronRight className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
@@ -141,32 +186,81 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
 }
 
 /** The harjoitteet as tiles with their minutes; a break is a blue drop tile. */
+/** One tile of the strip: a picture (or the break's drop), its minutes under it unless `bare`. */
+function Tile({ t, tile, bare = false }: { t: TFunction; tile: SessionTile; bare?: boolean }) {
+  return (
+    <span className="flex flex-shrink-0 flex-col items-center gap-1" data-testid={`hero-tile-${tile.kind}`}>
+      {tile.kind === 'break' ? (
+        <span className="drill-pic flex h-[54px] w-[36px] items-center justify-center bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
+          <BreakDrop />
+          <span className="sr-only">{t('training.hub.break', 'Break')}</span>
+        </span>
+      ) : (
+        <>
+          {/* r38 A15: the library cards' contain framing (the whole drawing, even inset), never cropped at the tile edge. */}
+          <DrillPicture diagram={tile.diagram} shape="frame" aspect={72 / 54} fallbackWidth={72} label={tile.title} kind={tile.phase} className="h-[54px] w-[72px]" phaseBadge={false} />
+          {tile.title && <span className="sr-only">{tile.title}</span>}
+        </>
+      )}
+      {/* r35 rule 10: a stored 0-minute row shows no minutes. */}
+      {!bare && tile.minutes > 0 && (
+        <span className={`text-[13px] font-semibold tabular-nums ${tile.kind === 'break' ? 'text-sky-300' : 'text-ink-3'}`}>
+          {tile.kind === 'break' ? tile.minutes : t('training.drills.minutesShort', '{{n}} min', { n: tile.minutes })}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The practice's harjoitteet as a strip of tiles. A rasti set (r35 rule 19) sits in one orange-edged
+ * bracket labelled "3 × 10" instead of a minutes label per tile.
+ */
 export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) {
   if (tiles.length === 0) return null;
+  const items: React.ReactNode[] = [];
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    const set = tile.kind === 'drill' ? tile.rasti : undefined;
+    if (!set) {
+      items.push(
+        <li key={tile.id} className="flex flex-shrink-0">
+          <Tile t={t} tile={tile} />
+        </li>,
+      );
+      continue;
+    }
+    let end = i;
+    while (end + 1 < tiles.length) {
+      const next = tiles[end + 1];
+      if (next.kind !== 'drill' || next.rasti !== set) break;
+      end += 1;
+    }
+    const group = tiles.slice(i, end + 1);
+    const even = group.every((g) => g.minutes === group[0].minutes);
+    items.push(
+      <li key={`rasti-${set}`} className="flex flex-shrink-0 flex-col items-center gap-1" data-testid="hero-rasti-set">
+        <span className="flex gap-1.5 border-2 border-action p-1">
+          {group.map((g) => (
+            <Tile key={g.id} t={t} tile={g} bare />
+          ))}
+        </span>
+        <span className="text-[13px] font-semibold tabular-nums text-action">
+          {even
+            ? t('training.rasti.tilesLabel', '{{n}} × {{min}}', { n: group.length, min: group[0].minutes })
+            : t('training.drills.minutesShort', '{{n}} min', { n: group.reduce((sum, g) => sum + g.minutes, 0) })}
+        </span>
+      </li>,
+    );
+    i = end;
+  }
   return (
     <ul
       className="no-scrollbar scroll-fade-x -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1"
       aria-label={t('training.hub.drillsLabel', 'Drills')}
       data-testid="hero-tiles"
     >
-      {tiles.map((tile) => (
-        <li key={tile.id} className="flex flex-shrink-0 flex-col items-center gap-1" data-testid={`hero-tile-${tile.kind}`}>
-          {tile.kind === 'break' ? (
-            <span className="drill-pic flex h-[54px] w-[36px] items-center justify-center bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
-              <BreakDrop />
-              <span className="sr-only">{t('training.hub.break', 'Break')}</span>
-            </span>
-          ) : (
-            <>
-              <TileThumb diagram={tile.diagram} label={tile.title} kind={tile.phase} />
-              {tile.title && <span className="sr-only">{tile.title}</span>}
-            </>
-          )}
-          <span className={`text-[13px] font-semibold tabular-nums ${tile.kind === 'break' ? 'text-sky-300' : 'text-ink-3'}`}>
-            {tile.kind === 'break' ? tile.minutes : t('training.drills.minutesShort', '{{n}} min', { n: tile.minutes })}
-          </span>
-        </li>
-      ))}
+      {items}
     </ul>
   );
 }
@@ -217,12 +311,13 @@ export default function PracticeHero({
 
   return (
     <section className="s1-hero p-5 text-ink" data-testid={testId} data-kind={item.kind} aria-labelledby={`${testId}-title`}>
-      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA"). */}
-      <div className="flex min-h-7 items-center justify-between gap-2">
+      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA").
+          r38 A13: with a large system text the badge moves under the label rather than cut it to "SEURAAVA…". */}
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-[3px] text-[11px] font-bold uppercase tracking-[0.1em] text-ink-2 min-[400px]:text-xs min-[400px]:tracking-[0.16em]">
           <i className="s1-live-dot flex-shrink-0" aria-hidden="true" />
-          <span id={`${testId}-title`} className="truncate" data-testid="practice-hero-label">
-            {t('training.hub.nextPractice', 'Next practice session')}
+          <span id={`${testId}-title`} className="min-w-0 truncate" data-testid="practice-hero-label">
+            {t('training.hub.nextPractice', 'Next practice')}
           </span>
         </span>
         <span
@@ -257,9 +352,13 @@ export default function PracticeHero({
             className={`min-w-0 break-words font-display text-[32px] font-bold leading-[1.1] tracking-[0.005em] ${theme ? 'text-ink' : 'text-ink-2'}`}
             data-testid="practice-hero-theme"
           >
+            {/* r38 A14: no theme is not an error - the drill count (or "no drills yet") instead of "Ei teemaa". */}
             {item.kind === 'slot'
               ? t('training.hub.notPlanned', 'Not planned yet')
-              : theme || t('training.sessions.noTheme', 'No theme')}
+              : theme ||
+                (drillCount(session.blocks) > 0
+                  ? t('training.sessions.drillCount', '{{count}} drills', { count: drillCount(session.blocks) })
+                  : t('training.sessions.noDrillsYet', 'No drills yet'))}
           </span>
           {sub && (
             <span className="text-[15px] font-medium text-ink-3" data-testid="practice-hero-sub">

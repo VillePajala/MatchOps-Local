@@ -1,16 +1,19 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
-import SessionEditor from '../SessionEditor';
+import SessionEditor, { placeSetMenu } from '../SessionEditor';
 import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
-import { FEATURE_VIDEOS } from '@/config/featureVideos';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
+import { AppRunBackGuard } from '../PracticeHero';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
+import { RunningPracticeChip } from '../PracticeHero';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { setLabsEnabled } from '@/utils/labs';
+import { __historyBusyForTests } from '@/hooks/useModalHardwareBack';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -36,7 +39,8 @@ jest.mock('@/utils/logger', () => ({
 }));
 
 const mockShowToast = jest.fn();
-jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
+const mockDismissToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }) }));
 
 const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
@@ -94,6 +98,12 @@ jest.mock('../photoImage', () => ({
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
+/** Aktiivinen aika's saved measurements: none (the live one stays real, in localStorage). */
+jest.mock('../useActiveTime', () => ({
+  ...jest.requireActual('../liveActiveTime'),
+  useActiveTimeRecords: () => ({ records: [], isLoading: false, save: jest.fn(async (r: unknown) => r) }),
+  detachActiveTimeFrom: jest.fn(async () => 0),
+}));
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: mockRemove }),
 }));
@@ -156,6 +166,20 @@ const removeFromPractice = async (row: HTMLElement) => {
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
+/**
+ * Opens a lazily loaded Treenit surface (the drill library, the theme and photo sheets, the practice
+ * card, the session editor, the settings sheet) inside an async act().
+ * Its chunk resolves after the click and its first render is heavy in jsdom (the library draws ~45
+ * starter-drill pictures: 0.6-1.5 s). Outside act() React renders it time-sliced while findBy's 1 s
+ * budget runs, so a slow machine failed the test now and then ("Browse the starter drills"). Inside
+ * act() the chunk and the render are flushed before the assertions, however long they take.
+ */
+const openLazy = async (open: () => void) => {
+  await act(async () => {
+    open();
+  });
+};
+
 beforeEach(() => {
   mockSports = { main: 'soccer' };
   jest.clearAllMocks();
@@ -181,7 +205,8 @@ describe('SessionEditor: the harjoitteet', () => {
       }),
     );
     // r5: each row starts with its clock time; a harjoite with no drill reads "… min to fill".
-    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 · Warm-up', '17:40 · Rondo', '17:55 · 20 min to fill']);
+    // The dot is glued to the word after it (a no-break space, verifier S3).
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 ·\u00a0Warm-up', '17:40 ·\u00a0Rondo', '17:55 ·\u00a020 min to fill']);
   });
 
   /** owner r3 2026-12-11: a row whose harjoite has no picture shows the no-picture tile (the name is beside it). */
@@ -208,14 +233,16 @@ describe('SessionEditor: the harjoitteet', () => {
     // No team choice: a practice is for the whole age group (#2).
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
 
-    // A library drill: "Add a drill" (on the warm-up shelf for the first one, #18), all shelves, one tap on the drill.
+    // A library drill: "Add a drill" (r38 A23: on "All", also for the first one), one tap on the drill.
     fireEvent.click(screen.getByTestId('add-drill'));
     const picker = screen.getByTestId('drill-picker');
-    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(picker).getByTestId('drill-picker-shelf-all'));
+    expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     // Favourites first.
     expect(within(picker).getAllByTestId('drill-picker-item')[0]).toHaveTextContent('Passing square');
     fireEvent.click(within(picker).getAllByTestId('drill-picker-item')[1]);
+    // r38 B1: the picker stays open with "1 added · Done".
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('1 added · Done');
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
     expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('add-groups'));
@@ -224,6 +251,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(screen.getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['2']);
 
@@ -296,13 +324,22 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.pointerUp(handle(0), { pointerId: 7, clientY: 900 });
       expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
       expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+      // r38 A27: a drag says what moved, with Kumoa (it puts the order back).
+      expect(mockShowToast).toHaveBeenLastCalledWith('Moved: Alpha', 'info', expect.objectContaining({ durationMs: 6000 }));
+      act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      layRows();
+      fireEvent.pointerDown(handle(0), { button: 0, pointerType: 'mouse', pointerId: 8, clientY: 50 });
+      fireEvent.pointerMove(handle(0), { pointerId: 8, clientY: 900 });
+      fireEvent.pointerUp(handle(0), { pointerId: 8, clientY: 900 });
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
       await act(async () => {
         fireEvent.click(screen.getByTestId('session-save'));
       });
       expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
     });
 
-    /** Owner round 2: a clear grip and "Raahaa tästä järjestystä" once, by the first row's handle. */
+    /** Owner round 2: a clear grip and "Järjestä vetämällä tästä" once, by the first row's handle. */
     it('the one-time drag hint: by the first handle; the first drag puts it away for good, a tap on it too', () => {
       window.localStorage.removeItem('matchops.training.dragHintSeen');
       renderEditor(three());
@@ -549,62 +586,416 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Break removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
   });
 
+  const row = (id: string, minutes: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    type: 'activity' as const,
+    phase: 'main' as const,
+    minutes,
+    drillId: null,
+    title: id,
+    ...extra,
+  });
+  const lastToastAction = () => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action;
+
   /**
-   * r28 O7 (owner option A): "Poista" by "Jaa aika tasan" starts a delete mode - a red minus on every row's
-   * picture removes it at once (Undo in the toast); the minutes and the handle keep their room but are hidden;
-   * a row tap opens nothing; "Valmis" ends it, and so does the last removal.
+   * T28 "D" (owner 2026-12-19): a long press (500 ms) on a row's picture or name starts ONE selection
+   * with that row ticked (vibration when the device has it); the click that ends the press is swallowed.
    * @critical
    */
-  it('the delete mode: a minus on each row removes it with Undo; no steppers or opening; Done and the last row end it', () => {
-    const blocks = [
-      { id: 'd1', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Rondo' },
-      { id: 'b', type: 'activity' as const, phase: 'break' as const, minutes: 5, drillId: null, title: 'Tauko' },
-      { id: 'd2', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Peli' },
-    ];
-    renderEditor(blank({ blocks }), false);
-    const actions = screen.getByTestId('session-list-actions');
-    expect(actions).toHaveTextContent('Split the time evenly·Remove');
-    expect(actions.className).toContain('justify-center');
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
+  describe('the selection (T28 "D")', () => {
+    let vibrate: jest.Mock;
+    beforeEach(() => {
+      jest.useFakeTimers();
+      vibrate = jest.fn();
+      Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+    const pt = (y = 40) => ({ clientX: 60, clientY: y, button: 0 });
+    /** A real press: down, hold, up, then the click the browser sends after a pointer tap (detail 1). */
+    const press = (el: HTMLElement, { hold = 500, moveTo }: { hold?: number; moveTo?: number } = {}) => {
+      fireEvent.pointerDown(el, pt());
+      if (moveTo !== undefined) fireEvent.pointerMove(el, pt(moveTo));
+      act(() => {
+        jest.advanceTimersByTime(hold);
+      });
+      fireEvent.pointerUp(el, pt(moveTo));
+      fireEvent.click(el, { detail: 1 });
+    };
+    const rowEl = (i: number) => screen.getAllByTestId('session-block')[i];
+    const names = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
+    const ticked = () => screen.queryAllByTestId('rasti-pick').map((b) => b.getAttribute('aria-pressed') === 'true');
+    const mark = () => screen.getByTestId('selection-rasti');
+    const plain = () => [row('A', 8), row('B', 12), { ...row('Tauko', 5), phase: 'break' as const }, row('C', 15)];
 
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Done');
-    expect(screen.getByTestId('session-delete-mode')).toHaveAttribute('aria-pressed', 'true');
-    const minus = screen.getAllByTestId('block-delete');
-    expect(minus).toHaveLength(3);
-    expect(minus[0]).toHaveAccessibleName('Remove Rondo from the practice');
-    expect(minus[1]).toHaveAccessibleName('Remove Tauko from the practice');
-    // The steppers and handles keep their room (the row's width) but are out of sight and reach.
-    for (const c of screen.getAllByTestId('block-controls')) {
-      expect(c.className).toContain('invisible');
-      expect(c).toHaveAttribute('aria-hidden', 'true');
-    }
-    // A row tap opens nothing in the mode.
-    expect(screen.queryByTestId('block-edit')).not.toBeInTheDocument();
+    it('a long press ticks the pressed row; the click after it is swallowed; share, ⋯ and Save step aside', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      expect(screen.getByTestId('session-share')).toBeInTheDocument();
+      press(within(rowEl(1)).getByTestId('block-edit'));
+      expect(vibrate).toHaveBeenCalledWith(15);
+      // Ticked, not unticked again by the press's own click, and the drill editor did not open.
+      expect(ticked()).toEqual([false, true, false, false]);
+      expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+      // T36: "✕ 1 selected" sits in the time card's link row (the same grid cell as the faded links),
+      // and the bottom bar is one row of actions with the Save bar's 56 px buttons.
+      expect(within(screen.getByTestId('session-list-row')).getByTestId('selection-count')).toBeInTheDocument();
+      expect(within(screen.getByTestId('session-list-row')).getByTestId('selection-end')).toBeInTheDocument();
+      const bar = screen.getByTestId('selection-bar');
+      expect(within(bar).queryByTestId('selection-count')).not.toBeInTheDocument();
+      expect(within(bar).getByTestId('selection-delete').className).toContain('min-h-14');
+      expect(within(bar).getByTestId('selection-rasti').className).toContain('min-h-14');
+      // T31: share, ⋯ and the list links step aside but keep their room (faded, out of reach), so
+      // nothing above the list changes height; Save gives way to the selection bar.
+      for (const id of ['session-actions', 'session-list-actions']) {
+        const el = screen.getByTestId(id);
+        expect(el.className).toContain('opacity-0');
+        expect(el).toHaveAttribute('aria-hidden', 'true');
+        expect(el).toHaveAttribute('inert');
+      }
+      expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-save')).not.toBeInTheDocument();
+      // The steppers and handles keep their room but are out of sight and reach (T31: faded, not removed).
+      for (const id of ['block-controls', 'block-handle']) {
+        for (const c of screen.getAllByTestId(id)) {
+          expect(c.className).toContain('opacity-0');
+          expect(c).toHaveAttribute('aria-hidden', 'true');
+          expect(c).toHaveAttribute('inert');
+        }
+      }
+      expect(screen.getAllByTestId('block-drag')).toHaveLength(4);
+      // T31: the content slides right by the circle's room with a transform (no reflow), and the
+      // slide and the fades switch off with reduced motion.
+      for (const c of screen.getAllByTestId('block-content')) {
+        expect(c.className).toContain('translate-x-[34px]');
+        expect(c.className).toContain('transition-transform');
+        expect(c.className).toContain('motion-reduce:transition-none');
+      }
+      expect(screen.getAllByTestId('block-handle')[0].className).toContain('motion-reduce:transition-none');
+      // The 22 px circle; the row is the target.
+      expect(screen.getAllByTestId('rasti-pick-circle')[0].className).toContain('h-[22px]');
+      // A break is pressable too (it can be removed), and a tap now toggles rows.
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[2], { detail: 1 });
+      expect(ticked()).toEqual([false, true, true, false]);
+    });
 
-    fireEvent.click(minus[0]);
-    expect(screen.getAllByTestId('session-block')).toHaveLength(2);
-    expect(mockShowToast).toHaveBeenCalledWith('Drill removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
-    const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
-    act(() => action.onClick());
-    expect(screen.getAllByTestId('session-block')).toHaveLength(3);
-    expect(screen.getAllByTestId('block-name')[0]).toHaveTextContent('Rondo');
+    it('a tap opens the row; a short press, a scroll, the handle, the stepper and the bin never start it', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      // Too short: an ordinary tap, which opens the drill.
+      press(within(rowEl(0)).getByTestId('block-edit'), { hold: 450 });
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+      fireEvent.click(within(screen.getByTestId('drill-editor')).getByTestId('drill-editor-cancel'));
+      // A finger that moves over 10 px is scrolling.
+      fireEvent.pointerDown(within(rowEl(0)).getByTestId('block-edit'), pt(40));
+      fireEvent.pointerMove(within(rowEl(0)).getByTestId('block-edit'), pt(51));
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      fireEvent.pointerCancel(within(rowEl(0)).getByTestId('block-edit'));
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      // 10 px or less is still a press.
+      // The handle has its own hold (a drag, its own 10 ms buzz); neither it nor the stepper starts the selection.
+      for (const id of ['block-minutes-more', 'block-drag']) {
+        fireEvent.pointerDown(within(rowEl(1)).getByTestId(id), pt());
+        act(() => {
+          jest.advanceTimersByTime(800);
+        });
+        fireEvent.pointerUp(within(rowEl(1)).getByTestId(id), pt());
+      }
+      fireEvent.pointerDown(within(rowEl(2)).getByTestId('block-remove'), pt());
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      fireEvent.pointerUp(within(rowEl(2)).getByTestId('block-remove'), pt());
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(vibrate).not.toHaveBeenCalledWith(15);
+      press(within(rowEl(3)).getByTestId('block-edit'), { moveTo: 50 });
+      expect(ticked()).toEqual([false, false, false, true]);
+    });
 
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Remove');
-    expect(screen.getAllByTestId('block-edit')).toHaveLength(2);
+    it('a press that never got its click does not eat a later tap or a keyboard Enter (the leftover flag)', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      // Android's own long-press gesture: the pointer is cancelled and no click follows.
+      const edit = within(rowEl(0)).getByTestId('block-edit');
+      fireEvent.pointerDown(edit, pt());
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      fireEvent.pointerCancel(edit, pt());
+      expect(ticked()).toEqual([true, false, false, false]);
+      // A keyboard Enter (a click with no pointer, detail 0) on another row ticks it at once.
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[1], { detail: 0 });
+      expect(ticked()).toEqual([true, true, false, false]);
+      // A tap well after the lift is a new tap.
+      fireEvent.pointerDown(edit, pt());
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+      fireEvent.pointerUp(edit, pt());
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[3], { detail: 1 });
+      expect(ticked()).toEqual([true, true, false, true]);
+    });
 
-    // The last removal ends the mode (and the link goes with the rows).
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    for (let n = 3; n > 0; n--) fireEvent.click(screen.getAllByTestId('block-delete')[0]);
-    expect(screen.queryByTestId('session-block')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('session-delete-mode')).not.toBeInTheDocument();
-    act(() => mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick());
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-delete-mode')).toHaveTextContent('Remove');
+    it('"Valitse" starts the same mode with nothing ticked; the last untick, ✕, Escape and back end it', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      // The live regions are mounted (empty) before the mode starts, so the first count is read out.
+      expect(screen.getByTestId('selection-live-count')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('selection-live-reason')).toBeEmptyDOMElement();
+      const actions = screen.getByTestId('session-list-actions');
+      expect(within(actions).getByTestId('session-split')).toHaveTextContent('Split evenly');
+      const start = within(actions).getByTestId('session-select');
+      expect(start).toHaveTextContent('Select');
+      expect(start).toHaveAccessibleName('Select drills to remove or make stations');
+      fireEvent.click(start);
+      expect(ticked()).toEqual([false, false, false, false]);
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('0 selected');
+      expect(screen.getByTestId('selection-live-count')).toHaveTextContent('0 selected');
+      expect(screen.getByTestId('selection-reason')).toHaveTextContent('Press the drills you want to select.');
+      expect(screen.getByTestId('selection-delete')).toBeDisabled();
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      expect(screen.getByTestId('selection-live-count')).toHaveTextContent('1 selected');
+      expect(screen.getByTestId('selection-live-reason')).toHaveTextContent('Stations need at least 2.');
+      // Unticking the last row ends the mode.
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('selection-live-count')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('session-save')).toBeInTheDocument();
+      // ✕
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.click(screen.getByTestId('selection-end'));
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      // Escape ends the mode, not the editor.
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    it('Rasteiksi needs 2-6 drills and no break or empty row; otherwise it is off and says why', () => {
+      const blocks = [...plain(), row('', 10, { title: '' }), ...['d', 'e', 'f', 'g'].map((id) => row(id, 5))];
+      renderEditor(blank({ blocks }), false);
+      fireEvent.click(screen.getByTestId('session-select'));
+      const pick = (i: number) => fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
+      const off = (reason: string) => {
+        expect(mark()).toHaveAttribute('aria-disabled', 'true');
+        expect(mark()).toHaveAttribute('aria-describedby', 'session-select-reason');
+        expect(screen.getByTestId('selection-reason')).toHaveTextContent(reason);
+        expect(screen.getByTestId('selection-reason')).toHaveAttribute('id', 'session-select-reason');
+      };
+      pick(0);
+      off('Stations need at least 2.');
+      // T36: no standing hint line - pressing it while off says why in a short note and changes nothing.
+      expect(screen.getByTestId('selection-reason')).toHaveClass('sr-only');
+      mockShowToast.mockClear();
+      fireEvent.click(mark());
+      expect(mockShowToast.mock.calls.map((c) => c.slice(0, 2))).toEqual([['Stations need at least 2.', 'info']]);
+      expect(screen.getByTestId('selection-bar')).toBeInTheDocument();
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      pick(1);
+      expect(mark()).toHaveAttribute('aria-disabled', 'false');
+      expect(mark()).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByTestId('selection-reason')).not.toBeInTheDocument();
+      pick(2);
+      off("A break can't be a station.");
+      pick(2);
+      pick(4);
+      off("An empty row can't be a station.");
+      pick(4);
+      for (const i of [3, 5, 6, 7, 8]) pick(i);
+      expect(screen.getByTestId('selection-count')).toHaveTextContent('7 selected');
+      off('6 stations at most.');
+      // Poista still works for any number.
+      expect(screen.getByTestId('selection-delete')).toBeEnabled();
+    });
+
+    /** r35 rules 4-6 through the new bar: one set at the topmost pick with its minutes; Kumoa puts the plan back. */
+    it('Rasteiksi makes one set at the topmost pick; Kumoa puts the plan back; a saved plan keeps the marks', async () => {
+      const { onSave } = renderEditor(blank({ blocks: plain() }), false);
+      press(within(rowEl(0)).getByTestId('block-edit'));
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[3], { detail: 1 });
+      fireEvent.click(mark());
+      expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations');
+      // r38 A16: the set lasts as long as the drills it replaced (8 + 15 = 23 -> 2 × 12); the toast says so.
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('12');
+      expect(screen.getByTestId('rasti-rounds-prefix')).toHaveTextContent('2 ×');
+      expect(names()).toEqual(['A', 'C', 'B', 'Tauko']);
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations: 2 × 12 min. Length changed by +1 min.', 'info', expect.objectContaining({ durationMs: 6000 }));
+      act(() => lastToastAction().onClick());
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[1], { detail: 1 });
+      fireEvent.click(mark());
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('session-save'));
+      });
+      const saved = onSave.mock.calls[0][0] as TrainingSession;
+      expect(saved.blocks.map((b) => (b.type === 'activity' ? b.rasti?.groups ?? null : null))).toEqual([2, 2, null, null]);
+    });
+
+    /** Verifier (r35): a marking that takes an earlier set apart says so; Kumoa brings it back. */
+    it('picking rows of an existing set uses the merge rule and says the earlier set was taken apart', () => {
+      const set = { rasti: { section: 'old', groups: 3 } };
+      renderEditor(blank({ blocks: [row('A', 8, set), row('B', 8, set), row('C', 8, set), row('D', 8), row('E', 8)] }), false);
+      fireEvent.click(screen.getByTestId('session-select'));
+      for (const i of [1, 2, 3]) fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
+      fireEvent.click(mark());
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations: 3 × 8 min. The earlier stations were taken apart.', 'info', expect.anything());
+      act(() => lastToastAction().onClick());
+      expect(screen.getAllByTestId('rasti-section')).toHaveLength(1);
+      expect(screen.getAllByTestId('session-block')).toHaveLength(5);
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('8');
+    });
+
+    it('Poista removes the ticked rows with "Removed: <name>" and Kumoa; after a later edit Kumoa puts them back in place', () => {
+      renderEditor(blank({ blocks: plain() }), false);
+      press(within(rowEl(1)).getByTestId('block-edit'));
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(names()).toEqual(['A', 'Tauko', 'C']);
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: B', 'info', expect.objectContaining({ durationMs: 6000 }));
+      const undoB = lastToastAction();
+      // A later edit (the first row's minutes): Kumoa keeps it and puts B back after A.
+      fireEvent.click(screen.getAllByTestId('block-minutes-more')[0]);
+      act(() => undoB.onClick());
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      expect(screen.getAllByTestId('block-minutes')[0]).toHaveValue('13');
+      // Twice is not two rows.
+      act(() => undoB.onClick());
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      // Two names, then more.
+      fireEvent.click(screen.getByTestId('session-select'));
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[0], { detail: 1 });
+      fireEvent.click(screen.getAllByTestId('rasti-pick')[2], { detail: 1 });
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: A and Tauko', 'info', expect.anything());
+      // Nothing changed since: Kumoa is the plan as it was.
+      act(() => lastToastAction().onClick());
+      expect(names()).toEqual(['A', 'B', 'Tauko', 'C']);
+      fireEvent.click(screen.getByTestId('session-select'));
+      for (const i of [0, 1, 3]) fireEvent.click(screen.getAllByTestId('rasti-pick')[i], { detail: 1 });
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: A and 2 more', 'info', expect.anything());
+      expect(names()).toEqual(['Tauko']);
+    });
+
+    it('two removals with the same name each keep their own Kumoa', () => {
+      renderEditor(blank({ blocks: [row('Pelit', 10, { id: 'p1' }), row('X', 10), row('Pelit', 10, { id: 'p2' })] }), false);
+      press(within(rowEl(0)).getByTestId('block-edit'));
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      const first = lastToastAction();
+      press(within(rowEl(1)).getByTestId('block-edit'));
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(mockShowToast.mock.calls.slice(-2).map((c) => c[0])).toEqual(['Removed: Pelit', 'Removed: Pelit']);
+      expect(names()).toEqual(['X']);
+      // The second toast replaces the first in the ToastProvider; its Kumoa brings back the second row.
+      act(() => lastToastAction().onClick());
+      expect(screen.getAllByTestId('session-block').map((r) => r.getAttribute('data-block-id'))).toEqual(['X', 'p2']);
+      act(() => first.onClick());
+      expect(screen.getAllByTestId('session-block').map((r) => r.getAttribute('data-block-id'))).toEqual(['p1', 'X', 'p2']);
+    });
+
+    /**
+     * T29 "H2": the set header is one line - "▦ Rastit 17:40–18:10 [− 10 +] min ⋯" - with "Pura rastit" behind ⋯
+     * (Kumoa). r35 rule 8: ONE "min / kierros" stepper (minimum 1); rule 9f: a removal that ends a set comes back whole.
+     * @critical
+     */
+    it('the set header: the stepper, ⋯ → Pura rastit with Kumoa; a removal that ended a set comes back whole', () => {
+      const set = { rasti: { section: 's1', groups: 2 } };
+      renderEditor(blank({ startTime: '17:30', blocks: [row('A', 8, set), row('B', 8, set), row('G', 20)] }), false);
+      const head = screen.getByTestId('rasti-section');
+      expect(screen.getByTestId('rasti-section-title')).toHaveTextContent('Stations');
+      expect(within(head).getByTestId('rasti-section-times')).toHaveTextContent('17:30–17:46');
+      expect(head).not.toHaveTextContent('groups rotate');
+      expect(screen.getAllByTestId('block-minutes')).toHaveLength(1); // only G's
+      // r38 D8: one press is one minute per round.
+      fireEvent.click(screen.getByTestId('rasti-minutes-more'));
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('9');
+      for (let i = 0; i < 8; i++) fireEvent.click(screen.getByTestId('rasti-minutes-less'));
+      expect(screen.getByTestId('rasti-minutes')).toHaveValue('1');
+      expect(screen.getByTestId('rasti-minutes-less')).toBeDisabled();
+
+      // Each set's ⋯ has its own name; Pura rastit is behind it, with Kumoa.
+      const more = screen.getByTestId('rasti-set-menu');
+      expect(more).toHaveAccessibleName('Stations 17:30–17:32: more');
+      expect(screen.queryByTestId('rasti-unmark')).not.toBeInTheDocument();
+      fireEvent.click(more);
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(screen.getByTestId('rasti-unmark'));
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Stations unmarked.', 'info', expect.objectContaining({ durationMs: 6000 }));
+      const undoUnmark = lastToastAction();
+      // A later edit: Kumoa marks the rows again and keeps the edit.
+      fireEvent.click(screen.getAllByTestId('block-minutes-more')[2]);
+      act(() => undoUnmark.onClick());
+      expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
+      expect(screen.getAllByTestId('block-minutes')[0]).toHaveValue('25');
+
+      // In the selection the header shows the minutes as text; the stepper and ⋯ keep their room
+      // (T31: the header's height never changes) but are faded and out of reach.
+      press(within(rowEl(0)).getByTestId('block-edit'));
+      const controls = screen.getByTestId('rasti-section-controls');
+      expect(controls.className).toContain('opacity-0');
+      expect(controls).toHaveAttribute('aria-hidden', 'true');
+      expect(controls).toHaveAttribute('inert');
+      expect(within(controls).getByTestId('rasti-minutes')).toBeInTheDocument();
+      expect(within(controls).getByTestId('rasti-set-menu')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /: more$/ })).not.toBeInTheDocument();
+      expect(screen.getByTestId('rasti-section-minutes')).toHaveTextContent('1 min / round');
+      fireEvent.click(screen.getByTestId('selection-delete'));
+      expect(screen.queryByTestId('rasti-section')).not.toBeInTheDocument();
+      expect(mockShowToast).toHaveBeenLastCalledWith('Removed: A. Stations removed: only one was left.', 'info', expect.anything());
+      act(() => lastToastAction().onClick());
+      expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
+      expect(names()).toEqual(['A', 'B', 'G']);
+    });
+
+    it('the rows: a big picture, two title lines always reserved, the caption wraps, the stepper under the name', () => {
+      renderEditor(blank({ blocks: [row('A', 8, { drillId: 'drill_1', title: 'Hännänryöstö kahdessa ryhmässä' }), row('B', 8)] }), false);
+      const r = rowEl(0);
+      expect(r.className).toContain('[--pic:max(84px,min(30cqw,6.5rem))]');
+      expect(r.querySelector('[data-drill-picture]')?.className).toContain('w-[var(--pic)]');
+      const name = within(r).getByTestId('block-name');
+      expect(name.className).toContain('min-h-[2.4em]');
+      expect(name.className).toContain('line-clamp-4');
+      expect(within(r).getByTestId('block-kind').className).not.toContain('truncate');
+      // The stepper sits in the name's column, under it.
+      expect(name.parentElement).toContainElement(within(r).getByTestId('block-minutes'));
+      expect(within(r).getByTestId('block-edit')).toHaveAccessibleName(/Hännänryöstö kahdessa ryhmässä Edit$/);
+    });
   });
+
+
+
+
+
+  /** r35 rule 9a: ↑ on the row under a set steps over the whole set. */
+  it('a row moved with ↑ / ↓ never lands inside a set', () => {
+    const set = { rasti: { section: 's1', groups: 2 } };
+    renderEditor(blank({ blocks: [row('A', 8, set), row('B', 8, set), row('G', 20)] }), false);
+    fireEvent.click(screen.getAllByTestId('block-up')[2]);
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['G', 'A', 'B']);
+    expect(screen.getByTestId('rasti-section')).toBeInTheDocument();
+  });
+
+  /** r35 rule 10: the steppers' floor is 1 min; a stored 0 shows in amber until changed. */
+  it('the minutes floor is 1; a stored 0 is amber', () => {
+    renderEditor(blank({ blocks: [row('A', 5), row('Z', 0)] }), false);
+    const [a, z] = screen.getAllByTestId('block-minutes');
+    fireEvent.click(screen.getAllByTestId('block-minutes-less')[0]);
+    expect(a).toHaveValue('1');
+    expect(z.className).toContain('text-action');
+    expect(a.className).not.toContain('text-action');
+  });
+
+
 
   /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title. r25: the ⋯ menu keeps only the rare "delete". */
   it('has a back arrow before the title, and a ⋯ menu with only the delete, which explains itself', () => {
@@ -640,26 +1031,33 @@ describe('SessionEditor: the harjoitteet', () => {
 describe('SessionEditor: the warm-up and starter drills', () => {
   /**
    * #18: no "Warm-up" button (it copied the match warm-up plan as text only);
-   * the first harjoite of an empty practice opens the picker on the warm-up shelf.
+   * (r38 A23: the picker no longer opens on the warm-up shelf; a first-time coach took it for all drills.)
    * @critical
    */
-  it('an empty practice opens the picker on the warm-up shelf; later ones on all shelves', () => {
+  it('the picker opens on all shelves, also for an empty practice (r38 A23); it stays open to add several (r38 B1)', () => {
     renderEditor(blank());
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('add-drill'));
-    let picker = screen.getByTestId('drill-picker');
-    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
-    // Only warm-up / ball routines are listed (the own drills are on other shelves).
-    expect(within(picker).queryAllByTestId('drill-picker-item')).toHaveLength(0);
-    const starters = within(picker).getAllByTestId('drill-picker-starter');
-    expect(starters.length).toBeGreaterThan(0);
-    fireEvent.click(starters[0]);
-    expect(blockTypes()).toEqual(['activity']);
-
-    fireEvent.click(screen.getByTestId('add-drill'));
-    picker = screen.getByTestId('drill-picker');
+    const picker = screen.getByTestId('drill-picker');
     expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
     expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'false');
+    const starters = within(picker).getAllByTestId('drill-picker-starter');
+    expect(starters.length).toBeGreaterThan(1);
+    expect(screen.queryByTestId('drill-picker-done')).not.toBeInTheDocument();
+    fireEvent.click(starters[0]);
+    fireEvent.click(starters[1]);
+    expect(blockTypes()).toEqual(['activity', 'activity']);
+    expect(starters[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(within(starters[0]).getByTestId('drill-picker-added')).toHaveTextContent('Added');
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('2 added · Done');
+    // A second tap takes it out again.
+    fireEvent.click(starters[0]);
+    expect(blockTypes()).toEqual(['activity']);
+    expect(starters[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('drill-picker-done')).toHaveTextContent('1 added · Done');
+    fireEvent.click(screen.getByTestId('drill-picker-done'));
+    expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
+    expect(blockTypes()).toEqual(['activity']);
   });
 
   /** A6c: a starter drill can go straight into a session (the harjoite keeps a copy). */
@@ -1007,9 +1405,9 @@ describe('TrainingHomePanel', () => {
     it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       const card = screen.getByTestId('training-intro');
-      expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { name: 'A practice session ready in minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
-      expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
+      expect(card).toHaveTextContent(/from \d+ starter drills/);
       fireEvent.click(within(card).getByTestId('training-intro-close'));
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
       unmount();
@@ -1039,7 +1437,7 @@ describe('TrainingHomePanel', () => {
 
     it('"Browse the starter drills" switches to Drills, on the starter drills', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
-      fireEvent.click(screen.getByTestId('training-intro-starters'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-intro-starters')));
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       // r13: one library; the starter drills are shown by its Valmiit view chip (on; a tap lets go).
@@ -1066,7 +1464,7 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       // r28 O5: its own short label (one line on a phone), not the theme sheet's long title.
       expect(screen.getByTestId('training-intro-theme')).toHaveTextContent(/^Start from a theme$/);
-      fireEvent.click(screen.getByTestId('training-intro-theme'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-intro-theme')));
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
 
@@ -1084,7 +1482,7 @@ describe('TrainingHomePanel', () => {
     render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
     const modal = screen.getByTestId('training-panel-modal');
     expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
-    fireEvent.click(within(modal).getByTestId('training-segment-drills'));
+    await openLazy(() => fireEvent.click(within(modal).getByTestId('training-segment-drills')));
     expect(await within(modal).findByTestId('drill-library')).toBeInTheDocument();
     fireEvent.click(within(modal).getByTestId('training-segment-sessions'));
     fireEvent.click(screen.getByTestId('training-new-session'));
@@ -1111,11 +1509,10 @@ describe('TrainingHomePanel', () => {
       // No separate "Drills" row any more: the segment is the way in.
       expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-segment-drills')));
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       const panel = screen.getByRole('tabpanel', { name: 'Drills' });
-      // The library loads lazily (its first import takes a moment in jsdom).
-      expect(await within(panel).findByTestId('drill-library', {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(await within(panel).findByTestId('drill-library')).toBeInTheDocument();
       // r5 / r13: no view chip and no filter on - the own drills and the starter drills in one library.
       within(panel).queryAllByRole('button', { pressed: true }).forEach((b) => expect(b.getAttribute('data-testid') ?? '').not.toMatch(/^drill-view-/));
       expect(within(panel).queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
@@ -1125,7 +1522,7 @@ describe('TrainingHomePanel', () => {
       expect(window.localStorage.getItem('matchops.training.segment')).toBe('drills');
 
       unmount();
-      render(<TrainingHomePanel t={t} locale="fi" />);
+      await openLazy(() => render(<TrainingHomePanel t={t} locale="fi" />));
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('training-segment-sessions'));
@@ -1138,8 +1535,8 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       const row = screen.getByTestId('training-segments').parentElement as HTMLElement;
       expect(within(row).getByTestId('training-new-session')).toHaveAccessibleName('New practice session');
-      fireEvent.click(screen.getByTestId('training-segment-drills'));
-      const library = await screen.findByTestId('drill-library', {}, { timeout: 5000 });
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-segment-drills')));
+      const library = await screen.findByTestId('drill-library');
       // The same place: the drill's "+" in the segment's row; the search row is search + filter only.
       expect(within(row).getByTestId('drill-new')).toHaveAccessibleName('New drill');
       expect(within(row).queryByTestId('training-new-session')).not.toBeInTheDocument();
@@ -1199,7 +1596,7 @@ describe('TrainingHomePanel', () => {
     it('From a theme opens the theme sheet and closes this one', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-new-session'));
-      fireEvent.click(screen.getByTestId('training-new-from-theme'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-theme')));
       expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
@@ -1248,9 +1645,9 @@ describe('TrainingHomePanel', () => {
     fireEvent.click(screen.getByTestId('sessions-past'));
     expect(screen.getAllByTestId('session-row')[1]).toHaveTextContent('Laukaukset');
 
-    fireEvent.click(screen.getAllByTestId('session-row')[1]);
+    await openLazy(() => fireEvent.click(screen.getAllByTestId('session-row')[1]));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('card-edit'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('card-edit')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
     // The card stays underneath, hidden from assistive tech while the editor is on top.
@@ -1328,8 +1725,11 @@ describe('TrainingHomePanel', () => {
       const link = within(screen.getByTestId('sessions-empty')).getByTestId('sessions-empty-video');
       // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
       expect(link).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
-      expect(link).toHaveAttribute('target', '_blank');
+      // r33 T10: it plays in the app's own player, not in YouTube.
+      expect(link).not.toHaveAttribute('target');
       expect(link).toHaveTextContent(`Watch the video (${FEATURE_VIDEOS.treenit.fi.length})`);
+      fireEvent.click(link);
+      expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.treenit.fi));
       expect(screen.queryByTestId('training-video')).not.toBeInTheDocument();
     });
 
@@ -1351,7 +1751,7 @@ describe('TrainingHomePanel', () => {
     render(<TrainingHomePanel t={t} />);
     expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('training-new-session'));
-    fireEvent.click(screen.getByTestId('training-new-blank'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
   });
@@ -1359,7 +1759,7 @@ describe('TrainingHomePanel', () => {
   /** @critical #3 / #13: the training settings - attendance on / off, level names, each player's level. */
   it('training settings: the attendance switch saves at once; levels and player levels are saved together', async () => {
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     expect(within(sheet).getByTestId('settings-attendance')).not.toBeChecked();
     // X6: one switch needs no Save - the change is stored on the tap.
@@ -1393,7 +1793,7 @@ describe('TrainingHomePanel', () => {
   it('the attendance switch goes back and shows an error when the save fails', async () => {
     mockUpdateSettings.mockResolvedValueOnce(false);
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('settings-attendance'));
@@ -1406,7 +1806,7 @@ describe('TrainingHomePanel', () => {
     mockSettings.levels = [{ id: 'k', name: 'Kilpa' }];
     mockSettings.playerLevels = { p1: 'k' };
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Remove level Kilpa' }));
     await act(async () => {
@@ -1457,10 +1857,10 @@ describe('Training part 5 on Home', () => {
     fireEvent.click(screen.getByTestId('week-next-game'));
     expect(onOpenGame).toHaveBeenCalledWith('game_1');
 
-    fireEvent.click(training);
+    await openLazy(() => fireEvent.click(training));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('card-edit'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('card-edit')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
   });
 
@@ -1490,8 +1890,9 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' })];
     mockRemove.mockResolvedValueOnce(false);
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-    fireEvent.click(screen.getByTestId('week-training-row'));
-    fireEvent.click(await screen.findByTestId('card-edit'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('week-training-row')));
+    const cardEdit = await screen.findByTestId('card-edit');
+    await openLazy(() => fireEvent.click(cardEdit));
     fireEvent.click(await screen.findByTestId('session-menu'));
     fireEvent.click(screen.getByTestId('session-delete'));
     await act(async () => {
@@ -1519,9 +1920,9 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
-    expect(row).toHaveTextContent('Next practice session');
+    expect(row).toHaveTextContent('Next practice');
     expect(row).toHaveTextContent('Tomorrow · Syötöt');
-    fireEvent.click(row);
+    await openLazy(() => fireEvent.click(row));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
     // Attendance is off by default (#3): no attendance step.
@@ -1539,7 +1940,7 @@ describe('Training part 5 on Home', () => {
     expect(within(hero).getByTestId('practice-hero-expected')).toHaveTextContent('16 players');
     expect(within(hero).getAllByTestId('hero-tile-drill')).toHaveLength(3);
     expect(within(hero).queryByTestId('practice-hero-edit')).not.toBeInTheDocument();
-    fireEvent.click(within(hero).getByTestId('practice-hero-primary'));
+    await openLazy(() => fireEvent.click(within(hero).getByTestId('practice-hero-primary')));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
   });
@@ -1567,7 +1968,7 @@ describe('Training part 5 on Home', () => {
     mockSettings.attendanceEnabled = true;
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
-    fireEvent.click(screen.getByTestId('basic-next-training'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('basic-next-training')));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     // Attendance is part of the light version.
     expect(screen.getByTestId('practice-card')).toHaveTextContent(/attendance/i);
@@ -1683,7 +2084,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];
     render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-new-session'));
-    fireEvent.click(screen.getByTestId('training-new-blank'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
     expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
@@ -1701,11 +2102,11 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
-    expect(row).toHaveAccessibleName('Next practice session: Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next practice: Tomorrow 18:00 · Syötöt');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    fireEvent.click(row);
+    await openLazy(() => fireEvent.click(row));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
   });
 
@@ -1714,7 +2115,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Plan a practice session');
-    fireEvent.click(row);
+    await openLazy(() => fireEvent.click(row));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
     // A new practice has nothing to delete: no ⋯ menu at all (r25).
@@ -1794,8 +2195,9 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
   it('the even split stays by the total, centred, also when the total matches the length; Undo still works', () => {
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
     const split = screen.getByTestId('session-split');
-    expect(split).toHaveTextContent('Split the time evenly');
-    expect(split.className).toContain('self-center');
+    // T28 "D": a small "⚖ Jaa tasan" link at the start of the row, "Valitse" at its end.
+    expect(split).toHaveTextContent('Split evenly');
+    expect(screen.getByTestId('session-list-actions').className).toContain('justify-between');
     fireEvent.click(split);
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
     expect(screen.getByTestId('session-split')).toBeInTheDocument();
@@ -1810,6 +2212,55 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(heading()).toHaveTextContent('90 / 90 min');
+  });
+
+  /**
+   * Verifier S1: "Jaa tasan" twice, then Kumoa. The second tap changes nothing, so it shows no toast:
+   * an identical Kumoa toast would replace the first one, whose Kumoa holds the original minutes.
+   * @critical @edge-case
+   */
+  it('a second "Split evenly" that changes nothing shows no toast, so Kumoa still brings the original minutes back', () => {
+    mockShowToast.mockClear();
+    const minutes = () => screen.getAllByTestId('block-minutes').map((m) => (m as HTMLInputElement).value);
+    const blocks = act3([10, 10, 10, 10, 5, 15]);
+    blocks[4] = { ...blocks[4], phase: 'break' as never, title: 'Juomatauko' };
+    renderEditor(blank({ durationMinutes: 70, blocks }), false);
+    const original = minutes();
+    fireEvent.click(screen.getByTestId('session-split'));
+    const afterFirst = minutes();
+    expect(afterFirst).not.toEqual(original);
+    const splitToasts = () => mockShowToast.mock.calls.filter((c) => c[0] === 'Time split evenly.');
+    expect(splitToasts()).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(minutes()).toEqual(afterFirst);
+    expect(splitToasts()).toHaveLength(1);
+    act(() => splitToasts()[0][2].action.onClick());
+    expect(minutes()).toEqual(original);
+  });
+
+  /**
+   * Verifier S2: the editor's Kumoa toasts go when the editor closes (here: Tallenna right after a
+   * removal), so a Kumoa that can no longer do anything never stays up. Plain toasts are left alone.
+   * @critical @edge-case
+   */
+  it('closing the editor takes its Kumoa toasts down', async () => {
+    mockShowToast.mockClear();
+    mockDismissToast.mockClear();
+    let n = 0;
+    mockShowToast.mockImplementation((_m: string, _t: string, o?: { action?: unknown }) => (o?.action ? `undo-${++n}` : `plain-${++n}`));
+    const { onSave, onClose } = renderEditor(blank({ durationMinutes: 70, blocks: act3([10, 10, 10]) }), false);
+    fireEvent.click(screen.getByTestId('session-split'));
+    expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.anything() }));
+    expect(mockDismissToast).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    cleanup();
+    expect(mockDismissToast).toHaveBeenCalledWith('undo-1');
+    expect(mockDismissToast.mock.calls.every(([id]) => String(id).startsWith('undo-'))).toBe(true);
+    mockShowToast.mockReset();
   });
 
   /** r25: two practices at the same date and time are allowed; the date row says so, quietly, and saving works. */
@@ -1997,7 +2448,7 @@ describe('SessionEditor: Ryhmissä hidden', () => {
   it('the training settings have no levels', async () => {
     mockSettings.levels = [{ id: 'lvl_1', name: 'Kilpa' }];
     render(<TrainingHomePanel t={mockT as unknown as TFunction} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     const sheet = await screen.findByTestId('training-settings');
     expect(within(sheet).getByTestId('settings-attendance')).toBeInTheDocument();
     expect(within(sheet).queryByTestId('settings-level')).not.toBeInTheDocument();
@@ -2073,7 +2524,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
   const openSheet = async () => {
     render(<TrainingHomePanel t={t} locale="fi" />);
     fireEvent.click(screen.getByTestId('training-new-session'));
-    fireEvent.click(screen.getByTestId('training-new-from-photo'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-photo')));
     expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
   };
   const pickPhoto = async () => {
@@ -2276,21 +2727,52 @@ describe('SessionEditor r5: the timeline editor', () => {
  */
 describe('Treenit: the device back, one step at a time', () => {
   const t = mockT as unknown as TFunction;
-  const deviceBack = async () => {
-    await act(async () => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  /**
+   * Lets the hook's deferred work and jsdom's history traversal land. It waits on the hook's own
+   * state (__historyBusyForTests: no re-arm / retire / top-up timer, none of its traversals in
+   * flight), one task turn at a time, plus one quiet turn. A fixed count of turns (4) was not
+   * enough under load: the settings test below then went on while a retire traversal was still
+   * in flight and failed now and then ("Discard changes?" never showed). A chain that never
+   * settles fails here, with a clear message.
+   */
+  const settle = () =>
+    act(async () => {
+      let quiet = 0;
+      for (let turn = 0; quiet < 2; turn += 1) {
+        if (turn > 200) throw new Error('settle: the back hook still has history work pending after 200 task turns');
+        await nextTask();
+        quiet = __historyBusyForTests() ? 0 : quiet + 1;
+      }
     });
+  // A real traversal of jsdom's history (not a bare popstate): the entries the
+  // back stack pushes, retires and keeps in reserve stay in step with it (back guard).
+  // It waits for the back's own popstate (jsdom fires it a task or two later), then settles.
+  const deviceBack = async () => {
+    await settle();
+    await act(async () => {
+      const popped = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
+      window.history.back();
+      await popped;
+    });
+    await settle();
   };
   const drillBlock = { id: 'b1', type: 'activity' as const, phase: 'main' as const, minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' };
 
-  /** r28 O7 @critical: in the delete mode the first back ends the mode, the editor stays. */
-  it('session editor: back in the delete mode ends the mode first', async () => {
-    const { onClose } = renderEditor(blank({ blocks: [drillBlock, { ...drillBlock, id: 'b2', title: 'Peli' }] }), false);
-    fireEvent.click(screen.getByTestId('session-delete-mode'));
-    expect(screen.getAllByTestId('block-delete')).toHaveLength(2);
+  /** T28 "D" @critical: back closes the set ⋯ first, then ends the selection; the editor stays until the last back. */
+  it('session editor: back closes the set ⋯, then ends the selection, then the editor', async () => {
+    const set = { rasti: { section: 's1', groups: 2 } };
+    const { onClose } = renderEditor(blank({ blocks: [{ ...drillBlock, ...set }, { ...drillBlock, id: 'b2', title: 'Peli', ...set }] }), false);
+    fireEvent.click(screen.getByTestId('rasti-set-menu'));
+    expect(screen.getByTestId('rasti-unmark')).toBeInTheDocument();
     await deviceBack();
-    expect(screen.queryByTestId('block-delete')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rasti-unmark')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('session-select'));
+    fireEvent.click(screen.getAllByTestId('rasti-pick')[0]);
+    await deviceBack();
+    expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('session-block')).toHaveLength(2);
     expect(screen.getByTestId('session-editor')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await deviceBack();
@@ -2377,7 +2859,39 @@ describe('Treenit: the device back, one step at a time', () => {
       const chip = screen.getByTestId(testId);
       expect(chip).toHaveAttribute('data-kind', 'running');
       expect(chip.textContent).toMatch(/Practice running · 7:5\d/);
-      fireEvent.click(chip);
+      await openLazy(() => fireEvent.click(chip));
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('matchops.training.timer.ts_run');
+    }
+  });
+
+  /**
+   * Owner D2 (final review S3): the app-wide guard (AppRunBackGuard, rendered by the start screen)
+   * asks the Treenit panel to reopen the running practice on back; here with the panel itself.
+   * The tabs and the basic layout are covered in StartScreen.test.tsx.
+   * @critical
+   */
+  it('a running practice: back at the Treenit root reopens the run view, round after round', async () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'ts_run', date: today, startTime: '23:59', theme: 'Syötöt' })];
+    const startedAt = Date.now() - 2 * 60_000 - 5_000;
+    window.localStorage.setItem('matchops.training.timer.ts_run', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    try {
+      render(
+        <>
+          <TrainingHomePanel t={t} />
+          <AppRunBackGuard onReopen={() => undefined} />
+        </>,
+      );
+      await waitFor(() => expect(screen.getByTestId(/running-practice$/)).toHaveAttribute('data-kind', 'running'));
+      expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument();
+      await deviceBack();
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+      await deviceBack();
+      await waitFor(() => expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument());
+      await deviceBack();
       expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
     } finally {
       window.localStorage.removeItem('matchops.training.timer.ts_run');
@@ -2405,26 +2919,108 @@ describe('Treenit: the device back, one step at a time', () => {
   /** @critical owner 2026-12-11: Treenien asetukset asks before dropping unsaved changes; clean just closes. */
   it('training settings: unsaved slot changes ask on back and on X; clean closes', async () => {
     render(<TrainingHomePanel t={t} />);
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     let sheet = await screen.findByTestId('training-settings');
     fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
     // Opening the form alone is no change.
     await deviceBack();
     expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('training-settings-row'));
+    await openLazy(() => fireEvent.click(screen.getByTestId('training-settings-row')));
     sheet = await screen.findByTestId('training-settings');
     fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
     fireEvent.change(within(sheet).getByTestId('slot-start'), { target: { value: '18:00' } });
     await deviceBack();
-    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    // Wait for the dialog: the back is a history event, and a loaded machine can take more than one settle.
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
     await deviceBack(); // = Keep editing
     expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('training-settings')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
     expect(mockUpdateSettings).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * T30 (owner 2026-12-19): a rasti set's ⋯ menu opened off the screen's left edge and was clipped when
+ * the header wrapped (⋯ at the left). It is now right-aligned to ⋯ and clamped inside the screen.
+ * @edge-case
+ */
+describe('placeSetMenu (T30)', () => {
+  const rect = (left: number, top: number, width: number, height: number) =>
+    ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  function place(buttonLeft: number, buttonTop: number, viewport: { w: number; h: number }, menu = { w: 280, h: 64 }) {
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: viewport.w });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewport.h });
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    button.getBoundingClientRect = () => rect(buttonLeft, buttonTop, 44, 44);
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'offsetWidth', { value: menu.w });
+    Object.defineProperty(el, 'offsetHeight', { value: menu.h });
+    const result = placeSetMenu(button, el);
+    button.remove();
+    return { ...result, screenLeft: buttonLeft + result.left };
+  }
+  const innerHeight = window.innerHeight;
+  afterEach(() => {
+    delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
+  });
+
+  it('⋯ at the right: right-aligned to ⋯', () => {
+    const p = place(360, 200, { w: 412, h: 915 });
+    expect(p.screenLeft).toBe(360 + 44 - 280);
+    expect(p.above).toBe(false);
+  });
+
+  it('⋯ at the left (a wrapped header, 360 px, large text): clamped 8 px from the left edge, never off-screen', () => {
+    for (const w of [360, 412]) {
+      const p = place(165, 200, { w, h: 740 });
+      expect(p.screenLeft).toBe(8);
+      expect(p.screenLeft + 280).toBeLessThanOrEqual(w - 8);
+    }
+  });
+
+  it('a narrow screen keeps the right margin too', () => {
+    const p = place(250, 200, { w: 290, h: 740 }, { w: 258, h: 64 });
+    expect(p.screenLeft).toBeGreaterThanOrEqual(8);
+    expect(p.screenLeft + 258).toBeLessThanOrEqual(290 - 8);
+  });
+
+  it('opens above ⋯ when there is no room below', () => {
+    expect(place(300, 700, { w: 412, h: 740 }).above).toBe(true);
+    expect(place(300, 100, { w: 412, h: 740 }).above).toBe(false);
+  });
+});
+
+/**
+ * Verifier (r36): an overdue pause on the Home / Treenit row looked like the ordinary running row
+ * (amber too). It takes the status line's overdue look; the words stay "paused" (owner 2026-12-19:
+ * paused or not, no "still").
+ * @edge-case
+ */
+describe('RunningPracticeChip: the overdue pause is clearly its own state', () => {
+  const t = mockT as unknown as TFunction;
+  const run = (paused?: { seconds: number; overdue: boolean }) => ({ kind: 'running' as const, session: session({ id: 's1' }), remainingSeconds: 300, paused });
+  const chip = () => screen.getByTestId('running-practice-chip');
+
+  it('running, paused and overdue each read and look different', () => {
+    const view = render(<RunningPracticeChip t={t} live={run()} onOpen={jest.fn()} />);
+    const runningClass = chip().className;
+    expect(chip()).toHaveTextContent('Practice running · 5:00');
+    view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 70, overdue: false })} onOpen={jest.fn()} />);
+    expect(chip()).toHaveTextContent('Practice paused 1:10');
+    expect(chip()).toHaveAttribute('data-paused', 'true');
+    view.rerender(<RunningPracticeChip t={t} live={run({ seconds: 200, overdue: true })} onOpen={jest.fn()} />);
+    expect(chip()).toHaveTextContent('Practice paused 3:20');
+    expect(chip()).not.toHaveTextContent(/still|running/);
+    expect(chip()).toHaveAttribute('data-paused', 'overdue');
+    expect(chip().className).not.toBe(runningClass);
+    expect(chip().className).toContain('ring-2');
+    expect(chip().querySelector('.text-action')).not.toBeNull();
   });
 });

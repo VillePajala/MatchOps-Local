@@ -2,13 +2,16 @@
  * Tests for createSyncExecutor
  */
 
-import { createSyncExecutor } from '../createSyncExecutor';
+import { createSyncExecutor, isConnectionFailure } from '../createSyncExecutor';
+import logger from '@/utils/logger';
+import * as Sentry from '@sentry/nextjs';
 import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, gameReplacementCount } from '../syncEvents';
 import type { AppState } from '@/types';
-import { AlreadyExistsError, ConflictError } from '@/interfaces/DataStoreErrors';
+import { AlreadyExistsError, ConflictError, NetworkError } from '@/interfaces/DataStoreErrors';
 import type { SyncOperation } from '../types';
 import type { DataStore } from '@/interfaces/DataStore';
 import { TestFixtures } from '../../../tests/fixtures';
+import { mergeRunsAfterRefusedWrite } from '@/training/types';
 
 // Mock logger to prevent console.error in tests
 jest.mock('@/utils/logger', () => ({
@@ -19,6 +22,11 @@ jest.mock('@/utils/logger', () => ({
     warn: jest.fn(),
     error: jest.fn(),
   },
+}));
+
+jest.mock('@sentry/nextjs', () => ({
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
 }));
 
 describe('createSyncExecutor', () => {
@@ -144,6 +152,9 @@ describe('createSyncExecutor', () => {
     getTrainingSessions: jest.fn().mockResolvedValue([]),
     saveTrainingSession: jest.fn(async (t: never) => t),
     deleteTrainingSession: jest.fn().mockResolvedValue(true),
+    getActiveTimeRecords: jest.fn().mockResolvedValue([]),
+    saveActiveTimeRecord: jest.fn(async (r: never) => r),
+    deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
     } as jest.Mocked<DataStore>;
 
     executor = createSyncExecutor(mockStore);
@@ -429,6 +440,7 @@ describe('createSyncExecutor', () => {
         upsertPlayer: jest.fn().mockResolvedValue(undefined),
         deletePlayer: jest.fn().mockResolvedValue(true),
         saveSettings: jest.fn().mockResolvedValue(undefined),
+        updateSettings: jest.fn().mockResolvedValue(undefined),
         getSettings: jest.fn().mockResolvedValue({ currentGameId: 'game_here', language: 'fi' }),
         getSeasonReferences: jest.fn(),
         deleteSeason: jest.fn().mockResolvedValue(true),
@@ -459,6 +471,283 @@ describe('createSyncExecutor', () => {
       mockStore.getSettings = jest.fn().mockResolvedValue({ currentGameId: 'game_there', language: 'en' });
       await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: { currentGameId: 'game_here' } }));
       expect(local.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ language: 'en', currentGameId: 'game_here' }));
+    });
+
+    /**
+     * Final review S4: a practice finished offline on this device (its run record in the settings
+     * row) survives a newer cloud settings copy from another device, and the cloud's own newer runs
+     * are kept too. The merged row is written back so the next pull does not drop the run again.
+     * @critical
+     */
+    it('stale settings keep both devices\' practice runs and push the merged row back', async () => {
+      checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1], rating: 'good' };
+      const tabletRun = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0] };
+      mockStore.getSettings = jest.fn().mockResolvedValue({
+        currentGameId: 'game_there',
+        language: 'fi',
+        training: { attendanceEnabled: true, favoriteStarters: ['starter_a'], runs: { s_tablet: tabletRun } },
+      });
+      local.getSettings.mockResolvedValue({
+        currentGameId: 'game_here',
+        language: 'fi',
+        training: { attendanceEnabled: false, runs: { s_phone: phoneRun } },
+      });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: { currentGameId: 'game_here' } }));
+
+      const stored = local.saveSettings.mock.calls[0][0];
+      expect(stored.currentGameId).toBe('game_here');
+      // The cloud's other training settings win (newer edit); both runs are kept.
+      expect(stored.training).toEqual({
+        attendanceEnabled: true,
+        favoriteStarters: ['starter_a'],
+        runs: { s_tablet: tabletRun, s_phone: phoneRun },
+      });
+      // Written back: built on the cloud copy (its currentGameId), with the merged runs.
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const pushed = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      expect(pushed.currentGameId).toBe('game_there');
+      expect(pushed.training.runs).toEqual({ s_tablet: tabletRun, s_phone: phoneRun });
+    });
+
+    /**
+     * Final review S4 (second verifier pass): the push-back never overwrites a settings write another
+     * device makes between the read and the write - the merge is redone on the newer copy.
+     * @critical
+     */
+    it('the push-back redoes the merge when another device writes the settings in between', async () => {
+      checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const before = { language: 'en', training: { favoriteStarters: ['a'], runs: {} } };
+      const after = { language: 'sv', training: { favoriteStarters: ['a', 'b'], runs: {} } };
+      // The adopt read, then the push-back's read, a re-read that differs (another device), and two stable reads.
+      mockStore.getSettings = jest.fn()
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(after)
+        .mockResolvedValue(after);
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: {} }));
+
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const pushed = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      // The push-back is checked too, and stamped with its read time (not "now").
+      expect(checkSyncWrite).toHaveBeenLastCalledWith('user_settings', 'app', expect.any(Number));
+      expect(pushed.language).toBe('sv');
+      expect(pushed.training).toEqual({ favoriteStarters: ['a', 'b'], runs: { s_phone: phoneRun } });
+    });
+
+    it('a push-back the check finds stale is merged again on the newer copy', async () => {
+      // The op's own check is stale; the push-back's first check is stale too (another device wrote), the second applies.
+      checkSyncWrite
+        .mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' })
+        .mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' })
+        .mockResolvedValueOnce({ verdict: 'apply', editedAt: '2027-01-15T07:59:59.000Z' });
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const older = { language: 'en', training: { runs: {} } };
+      const newer = { language: 'sv', training: { runs: {} } };
+      mockStore.getSettings = jest.fn()
+        .mockResolvedValueOnce(older) // adopt
+        .mockResolvedValueOnce(older) // push-back read
+        .mockResolvedValueOnce(older) // re-read (same) -> check says stale
+        .mockResolvedValue(newer);
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+      expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      const [pushed, options] = (mockStore.saveSettings as jest.Mock).mock.calls[0];
+      expect(pushed.language).toBe('sv');
+      expect(pushed.training.runs).toEqual({ s_phone: phoneRun });
+      expect(options).toEqual({ editedAt: '2027-01-15T07:59:59.000Z' });
+    });
+
+    it('the push-back gives up without writing while the cloud row keeps changing', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      let n = 0;
+      (mockStore as unknown as { getSettings: jest.Mock }).getSettings = jest.fn(async () => ({ language: 'en', n: (n += 1), training: { runs: {} } }));
+      const T = 1_765_000_000_000;
+      local.getSettings.mockResolvedValue({ currentGameId: 'g', training: { runs: { s: { startedAt: T, endedAt: T + 1000, done: [] } } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: {} }));
+      expect(mockStore.saveSettings).not.toHaveBeenCalled();
+      // This device still holds the run (written locally with the adopted copy).
+      expect(local.saveSettings.mock.calls[0][0].training.runs.s).toBeDefined();
+    });
+
+    /**
+     * Final review S4 (third pass, migration 088): the push-back is one server transaction
+     * (merge_settings_runs) - no read-then-write window, and not stamped as a settings edit.
+     * @critical
+     */
+    describe('server-side runs merge (merge_settings_runs)', () => {
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1], rating: 'good' as const, savedAt: T + 3_700_000 };
+      let mergeSettingsRuns: jest.Mock;
+      beforeEach(() => {
+        mergeSettingsRuns = jest.fn().mockResolvedValue({ status: 'merged', runs: {} });
+        (mockStore as unknown as { mergeSettingsRuns: jest.Mock }).mergeSettingsRuns = mergeSettingsRuns;
+        checkSyncWrite.mockResolvedValueOnce({ verdict: 'stale', editedAt: 'x' });
+        mockStore.getSettings = jest.fn().mockResolvedValue({ language: 'en', training: { runs: {} } });
+        local.getSettings.mockResolvedValue({ currentGameId: 'g', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      });
+
+      it('the push-back uses the RPC with this device\'s runs; no full-row write, no second check', async () => {
+        await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+        expect(mergeSettingsRuns).toHaveBeenCalledWith({ s_phone: phoneRun });
+        expect(mockStore.saveSettings).not.toHaveBeenCalled();
+        expect(checkSyncWrite).toHaveBeenCalledTimes(1); // the op's own check only
+        // This device still adopted the cloud copy with its run merged in.
+        expect(local.saveSettings.mock.calls[0][0].training.runs).toEqual({ s_phone: phoneRun });
+      });
+
+      it('falls back to the client merge when the database has no merge_settings_runs (null)', async () => {
+        mergeSettingsRuns.mockResolvedValue(null);
+        await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+        expect(mergeSettingsRuns).toHaveBeenCalledTimes(1);
+        expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+        expect((mockStore.saveSettings as jest.Mock).mock.calls[0][0].training.runs).toEqual({ s_phone: phoneRun });
+      });
+
+      it('falls back to the client merge when the account has no settings row (no_row)', async () => {
+        mergeSettingsRuns.mockResolvedValue({ status: 'no_row', runs: null });
+        await exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }));
+        expect(mockStore.saveSettings).toHaveBeenCalledTimes(1);
+      });
+
+      it('an RPC failure is not swallowed: the op fails and is retried like any write', async () => {
+        mergeSettingsRuns.mockRejectedValue(new NetworkError('offline'));
+        await expect(exec(createOperation({ entityType: 'settings', entityId: 'app', data: {} }))).rejects.toThrow();
+        expect(mockStore.saveSettings).not.toHaveBeenCalled();
+      });
+    });
+
+    /**
+     * The independent verifier's scenario: tablet B edits the settings at t1 (synced), makes an
+     * offline change at t2, phone A's push-back runs at t3, then B comes online. The push-back
+     * must not count as a newer edit of the other settings: B's t2 change survives.
+     * The fake cloud mirrors migration 059's check (30 s tolerance) and 088's merge.
+     * @critical
+     */
+    describe('a push-back does not outrank an older queued edit of other settings', () => {
+      const T0 = 1_800_000_000_000;
+      const MIN = 60_000;
+      const run = { startedAt: 1_765_000_000_000, endedAt: 1_765_003_600_000, done: [0], rating: 'ok' as const };
+      let clock: number;
+      let row: { settings: Record<string, unknown>; editedAt: number };
+
+      const setUpCloud = (withRpc: boolean) => {
+        clock = T0;
+        jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        row = { settings: { language: 'fi', training: { runs: {} } }, editedAt: T0 };
+        const cloud = mockStore as unknown as Record<string, jest.Mock | undefined>;
+        cloud.checkSyncWrite = jest.fn(async (_table: string, _id: string, age: number) => {
+          const editAt = clock - age;
+          return { verdict: editAt < row.editedAt - 30_000 ? 'stale' : 'apply', editedAt: new Date(editAt).toISOString() };
+        });
+        cloud.getSettings = jest.fn(async () => JSON.parse(JSON.stringify(row.settings)));
+        cloud.saveSettings = jest.fn(async (settings: Record<string, unknown>, options?: { editedAt?: string }) => {
+          row = { settings: JSON.parse(JSON.stringify(settings)), editedAt: options?.editedAt ? Date.parse(options.editedAt) : clock };
+        });
+        cloud.mergeSettingsRuns = withRpc
+          ? jest.fn(async (runs: Record<string, unknown>) => {
+              // 088: only training.runs changes; edited_at is not moved (+1 us in SQL).
+              const merged = mergeRunsAfterRefusedWrite(row.settings.training, { runs });
+              if (merged.changed) row.settings = { ...row.settings, training: merged.training };
+              return { status: merged.changed ? 'merged' : 'unchanged', runs: null };
+            })
+          : undefined;
+      };
+      const device = (settings: Record<string, unknown>) => {
+        let stored = settings;
+        const store = {
+          getSettings: jest.fn(async () => stored),
+          saveSettings: jest.fn(async (s: Record<string, unknown>) => { stored = s; }),
+          updateSettings: jest.fn(async (u: Record<string, unknown>) => { stored = { ...stored, ...u }; return stored; }),
+        };
+        return createSyncExecutor(mockStore, store as unknown as DataStore, { isOperationSuperseded: jest.fn().mockResolvedValue(false) });
+      };
+      const settingsOp = (timestamp: number, data: Record<string, unknown>) =>
+        createOperation({ entityType: 'settings', entityId: 'app', timestamp, data });
+
+      const runScenario = async () => {
+        const tablet = device({ language: 'fi', training: { runs: {} } });
+        const phone = device({ language: 'fi', training: { runs: { s_phone: run } } });
+        // t1: the tablet's edit syncs.
+        clock = T0 + 1 * MIN;
+        await tablet(settingsOp(clock, { language: 'en', training: { runs: {} } }));
+        // t2: the tablet makes another change while offline (queued, not synced yet).
+        const offlineEdit = settingsOp(T0 + 2 * MIN, { language: 'sv', training: { runs: {} } });
+        // t3: the phone's old queued settings write (made before t1) is refused -> it adopts the
+        // cloud copy and pushes its practice result back.
+        clock = T0 + 5 * MIN;
+        await phone(settingsOp(T0 - 10 * MIN, { language: 'de', training: { runs: { s_phone: run } } }));
+        // t4: the tablet is back online; its t2 change is checked against the row.
+        clock = T0 + 6 * MIN;
+        await tablet(offlineEdit);
+      };
+
+      it('with merge_settings_runs: the tablet\'s t2 edit survives and the phone\'s run is kept', async () => {
+        setUpCloud(true);
+        await runScenario();
+        expect(row.settings.language).toBe('sv');
+        expect((row.settings.training as { runs: Record<string, unknown> }).runs).toEqual({ s_phone: run });
+      });
+
+      it('the fallback (no RPC) stamps the push-back as an edit, so the t2 edit is lost - the gap 088 closes', async () => {
+        setUpCloud(false);
+        await runScenario();
+        expect(row.settings.language).toBe('en');
+      });
+    });
+
+    /**
+     * Final review S4 (verifier): an ACCEPTED settings write replaces the whole cloud row, so the
+     * runs another device put there are merged in first; this device gets them too.
+     * @critical
+     */
+    it('an accepted settings write keeps the practice runs another device put in the cloud', async () => {
+      const T = 1_765_000_000_000;
+      const phoneRun = { startedAt: T, endedAt: T + 3_600_000, done: [0, 1] };
+      const tabletRun = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0], rating: 'good' };
+      mockStore.getSettings = jest.fn().mockResolvedValue({
+        currentGameId: 'game_there',
+        language: 'en',
+        training: { attendanceEnabled: true, runs: { s_tablet: tabletRun } },
+      });
+      local.getSettings.mockResolvedValue({ currentGameId: 'game_here', language: 'fi', training: { runs: { s_phone: phoneRun } } });
+      await exec(createOperation({
+        entityType: 'settings',
+        entityId: 'settings',
+        data: { currentGameId: 'game_here', language: 'fi', training: { attendanceEnabled: false, runs: { s_phone: phoneRun } } },
+      }));
+
+      // This device's settings win (the newer edit); the tablet's run is kept.
+      const written = (mockStore.saveSettings as jest.Mock).mock.calls[0][0];
+      expect(written.language).toBe('fi');
+      expect(written.training).toEqual({ attendanceEnabled: false, runs: { s_phone: phoneRun, s_tablet: tabletRun } });
+      // ... and shows on this device too (only its training key is updated).
+      expect(local.updateSettings).toHaveBeenCalledWith({ training: { runs: { s_phone: phoneRun, s_tablet: tabletRun } } });
+    });
+
+    it('an accepted settings write is sent as it is when the cloud has no other runs', async () => {
+      mockStore.getSettings = jest.fn().mockResolvedValue({ language: 'en', training: { runs: {} } });
+      const data = { language: 'fi', training: { runs: {} } };
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data }));
+      expect((mockStore.saveSettings as jest.Mock).mock.calls[0][0]).toEqual(data);
+      expect(local.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('stale settings: a run the cloud holds newer wins, and nothing is pushed back when the cloud has it all', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      const T = 1_765_000_000_000;
+      const older = { startedAt: T, endedAt: T + 1_000, done: [0] };
+      const newer = { startedAt: T, endedAt: T + 2_000, done: [0, 1], rating: 'ok' };
+      mockStore.getSettings = jest.fn().mockResolvedValue({ currentGameId: 'g', training: { runs: { s1: newer } } });
+      local.getSettings.mockResolvedValue({ currentGameId: 'game_here', training: { runs: { s1: older } } });
+      await exec(createOperation({ entityType: 'settings', entityId: 'settings', data: { currentGameId: 'game_here' } }));
+      expect(local.saveSettings.mock.calls[0][0].training).toEqual({ runs: { s1: newer } });
+      expect(mockStore.saveSettings).not.toHaveBeenCalled();
     });
 
     it('deleted: the record is removed here too', async () => {
@@ -907,6 +1196,8 @@ describe('createSyncExecutor', () => {
         deleteDrill: jest.fn().mockResolvedValue(true),
         saveTrainingSession: jest.fn(async (t: unknown) => t),
         deleteTrainingSession: jest.fn().mockResolvedValue(true),
+        saveActiveTimeRecord: jest.fn(async (r: unknown) => r),
+        deleteActiveTimeRecord: jest.fn().mockResolvedValue(true),
       };
       exec = createSyncExecutor(mockStore, local as unknown as DataStore, {
         isOperationSuperseded: jest.fn().mockResolvedValue(false),
@@ -949,6 +1240,25 @@ describe('createSyncExecutor', () => {
       expect(mockStore.saveTrainingSession).not.toHaveBeenCalled();
     });
 
+    it('an active time measurement save is checked on active_time_records (086)', async () => {
+      const record = { id: 'active_1', source: 'clock', startedAt: NOW - 3_600_000, endedAt: NOW, pauses: [], createdAt: 'x', updatedAt: 'x' };
+      await exec(createOperation({ entityType: 'activeTimeRecord', entityId: record.id, timestamp: NOW - 2_000, data: record }));
+      expect(checkSyncWrite).toHaveBeenCalledWith('active_time_records', 'active_1', 2_000);
+      expect(mockStore.saveActiveTimeRecord).toHaveBeenCalledWith(record, { editedAt: '2027-01-15T08:00:00.000Z' });
+    });
+
+    it('a measurement deleted elsewhere is removed here; a delete is sent without a check', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const record = { id: 'active_1', source: 'clock', startedAt: NOW - 60_000, endedAt: NOW, pauses: [], createdAt: 'x', updatedAt: 'x' };
+      await exec(createOperation({ entityType: 'activeTimeRecord', entityId: 'active_1', data: record }));
+      expect(local.deleteActiveTimeRecord).toHaveBeenCalledWith('active_1');
+      expect(mockStore.saveActiveTimeRecord).not.toHaveBeenCalled();
+      checkSyncWrite.mockClear();
+      await exec(createOperation({ entityType: 'activeTimeRecord', entityId: 'active_1', operation: 'delete', data: null }));
+      expect(checkSyncWrite).not.toHaveBeenCalled();
+      expect(mockStore.deleteActiveTimeRecord).toHaveBeenCalledWith('active_1');
+    });
+
     it('deletes are sent without a check', async () => {
       await exec(createOperation({ entityType: 'drill', entityId: 'drill_1', operation: 'delete', data: null }));
       await exec(createOperation({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'delete', data: null }));
@@ -977,6 +1287,62 @@ describe('createSyncExecutor', () => {
       });
 
       await expect(executor(op)).rejects.toThrow('Database error');
+    });
+
+    /**
+     * Sentry triage 2026-12: no signal at the field made each queued save a
+     * Sentry event. The operation stays queued and retries, so it is a warning;
+     * real failures still report.
+     */
+    const playerUpdate = () => createOperation({
+      entityType: 'player',
+      entityId: 'player-1',
+      operation: 'update',
+      data: { id: 'player-1', name: 'Test' },
+    });
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('logs a connection failure as a warning, without a Sentry event, and rethrows it', async () => {
+      const offline = new NetworkError('Network error', undefined, new TypeError('Failed to fetch'));
+      mockStore.upsertPlayer.mockRejectedValue(offline);
+
+      await expect(executor(playerUpdate())).rejects.toBe(offline);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no connection'), expect.objectContaining({ entityId: 'player-1' }));
+      expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining('FULL DETAILS'), expect.anything());
+      expect(Sentry.captureException).not.toHaveBeenCalled();
+    });
+
+    it('still reports a real failure to Sentry', async () => {
+      mockStore.upsertPlayer.mockRejectedValue(new Error('violates check constraint'));
+
+      await expect(executor(playerUpdate())).rejects.toThrow('violates check constraint');
+
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('FULL DETAILS'), expect.anything());
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('isConnectionFailure', () => {
+    it.each([
+      ['app NetworkError', new NetworkError('Network error')],
+      ['browser fetch failure', new TypeError('Failed to fetch')],
+      ['iOS fetch failure', new TypeError('Load failed')],
+      ['cancelled fetch', Object.assign(new Error('signal is aborted without reason'), { name: 'AbortError' })],
+      ['NETWORK_ERROR code', Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' })],
+    ])('%s is a connection failure', (_label, error) => {
+      expect(isConnectionFailure(error)).toBe(true);
+    });
+
+    it.each([
+      ['statement timeout', new Error('canceling statement due to statement timeout')],
+      ['constraint violation', new Error('violates check constraint')],
+      ['not an Error', 'Failed to fetch'],
+    ])('%s is not', (_label, error) => {
+      expect(isConnectionFailure(error)).toBe(false);
     });
   });
 

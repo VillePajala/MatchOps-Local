@@ -4,6 +4,7 @@ import logger from '@/utils/logger';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import { TRAINING_FEATURE } from '@/training/feature';
+import { createRefreshWatcher } from '@/utils/accountRefreshWatcher';
 
 /**
  * Per-account feature flags the SERVER controls (Supabase `account_features`,
@@ -16,7 +17,10 @@ import { TRAINING_FEATURE } from '@/training/feature';
  *
  * - Cloud mode, signed in: the account's rows are fetched in the background
  *   once per session after sign-in, and again when the app returns from the
- *   background ('app-resume'). The last answer is kept in localStorage per
+ *   background ('app-resume'). A "no answer" (no session yet right after a
+ *   fresh sign-in, no signal) is retried after 1 s, 3 s and 10 s, and on a
+ *   cold start again when the auth session arrives (accountRefreshWatcher.ts).
+ *   The last answer is kept in localStorage per
  *   user, so a tablet in an arena with no signal still shows what the account
  *   was granted.
  * - Local mode (or signed out): nothing is granted, unless
@@ -35,7 +39,7 @@ const EMPTY: ReadonlySet<string> = new Set();
 
 const byUser = new Map<string, ReadonlySet<string>>();
 const listeners = new Set<() => void>();
-const inFlight = new Map<string, Promise<void>>();
+const inFlight = new Map<string, Promise<boolean>>();
 /** Users whose flags were fetched in this page session (the "once after sign-in"). */
 const fetchedThisSession = new Set<string>();
 
@@ -100,11 +104,14 @@ async function fetchEnabledFeatures(userId: string): Promise<ReadonlySet<string>
 
 /**
  * Fetch the account's flags (deduplicated per user). A failure keeps the last
- * known answer; nothing is thrown to the caller.
+ * known answer; nothing is thrown to the caller. Resolves true when the server
+ * answered, false on "no answer".
+ * `fresh`: a fetch already running may have started before the session
+ * arrived, so a new one follows it instead of reusing it.
  */
-export function refreshAccountFeatures(userId: string): Promise<void> {
+export function refreshAccountFeatures(userId: string, { fresh = false }: { fresh?: boolean } = {}): Promise<boolean> {
   const running = inFlight.get(userId);
-  if (running) return running;
+  if (running) return fresh ? running.then(() => refreshAccountFeatures(userId)) : running;
   const run = fetchEnabledFeatures(userId)
     .then((features) => {
       fetchedThisSession.add(userId);
@@ -113,9 +120,11 @@ export function refreshAccountFeatures(userId: string): Promise<void> {
         byUser.set(userId, features);
         listeners.forEach((l) => l());
       }
+      return true;
     })
     .catch((error: unknown) => {
       logger.debug('[accountFeatures] fetch failed; keeping the last known flags', error);
+      return false;
     })
     .finally(() => {
       inFlight.delete(userId);
@@ -124,8 +133,14 @@ export function refreshAccountFeatures(userId: string): Promise<void> {
   return run;
 }
 
+const watcher = createRefreshWatcher({
+  refresh: refreshAccountFeatures,
+  needsAnswer: (userId) => !fetchedThisSession.has(userId),
+});
+
 /** Tests only. */
 export function __resetAccountFeaturesForTests(): void {
+  watcher.reset();
   byUser.clear();
   listeners.clear();
   inFlight.clear();
@@ -159,10 +174,9 @@ export function useAccountFeatures(): AccountFeatures {
 
   useEffect(() => {
     if (!userId) return;
-    if (!fetchedThisSession.has(userId)) void refreshAccountFeatures(userId);
-    const onResume = () => void refreshAccountFeatures(userId);
-    window.addEventListener('app-resume', onResume);
-    return () => window.removeEventListener('app-resume', onResume);
+    const release = watcher.watch(userId);
+    if (!fetchedThisSession.has(userId)) watcher.kick(userId);
+    return release;
   }, [userId]);
 
   const hasFeature = useCallback(

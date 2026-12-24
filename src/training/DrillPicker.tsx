@@ -2,10 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiCheck, HiMagnifyingGlass, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
+  ModalStickyPrimary,
   Z_LAYER,
   chipSelectedStyle,
   chipStyle,
@@ -18,7 +19,7 @@ import {
   subtextStyle,
   useCollapsingHeader,
 } from '@/styles/modalStyles';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import TrainingModal from './TrainingModal';
 import DrillPreviewSheet, { useLongPress } from './DrillPreviewSheet';
 import { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
@@ -127,6 +128,8 @@ export default function DrillPicker({
   sessionId,
   title,
   onPick,
+  onUnpick,
+  keepOpen = false,
   onNew,
   onClose,
   initialShelf,
@@ -144,6 +147,12 @@ export default function DrillPicker({
   sessionId?: string;
   title: string;
   onPick: (drill: Drill) => void;
+  /**
+   * r38 B1: the picker stays open after a pick ("3 lisätty · Valmis"), so a 5-drill practice is not
+   * 15 taps. A second tap on a drill added here takes it out again (`onUnpick`).
+   */
+  keepOpen?: boolean;
+  onUnpick?: (drill: Drill) => void;
   /** "New drill": design one in the drill editor; it goes to the practice and the library. */
   onNew?: () => void;
   onClose: () => void;
@@ -174,6 +183,21 @@ export default function DrillPicker({
   const age = useMemo(() => parseAgeKey(ageValue), [ageValue]);
   // P: the preview sheet over the list owns Escape and back while it is open.
   const [preview, setPreview] = useState<Drill | null>(null);
+  // r38 B1: the drills added in this visit (keepOpen), in order.
+  const [added, setAdded] = useState<string[]>([]);
+  const choose = (d: Drill) => {
+    if (!keepOpen) {
+      onPick(d);
+      return;
+    }
+    if (added.includes(d.id) && onUnpick) {
+      onUnpick(d);
+      setAdded((a) => a.filter((id) => id !== d.id));
+      return;
+    }
+    onPick(d);
+    setAdded((a) => [...a, d.id]);
+  };
   useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
@@ -238,20 +262,21 @@ export default function DrillPicker({
   const row = (d: Drill, inShelf: boolean) => {
     const note = noteText(d);
     const range = playerRangeText(d);
+    const isAdded = keepOpen && added.includes(d.id);
     return (
-      <li key={d.id} className={`${ROW} flex items-stretch`}>
+      <li key={d.id} className={`${ROW} flex items-stretch ${isAdded ? 'bg-action/[0.07]' : ''}`}>
         <button
           type="button"
-          onClick={() => onPick(d)}
+          onClick={() => choose(d)}
+          aria-pressed={keepOpen ? isAdded : undefined}
+          data-added={isAdded || undefined}
           {...longPress}
           className="flex min-h-[72px] min-w-0 flex-1 items-start gap-3 py-3 pl-4 pr-1 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
           data-testid={d.source === 'starter' ? 'drill-picker-starter' : 'drill-picker-item'}
           data-drill-id={d.id}
         >
           {/* Polish #2: one square shape for every row; a drill without a drawing shows the no-picture tile. */}
-          <div className="drill-pic w-[76px] flex-shrink-0 overflow-hidden" data-testid="drill-picker-thumb">
-            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={76} square kind={d.category} />
-          </div>
+          <DrillPicture diagram={d.diagram} shape="square" fallbackWidth={76} kind={d.category} className="w-[76px]" testId="drill-picker-thumb" />
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-1.5">
               {d.isFavorite && <HiStar className="mt-0.5 h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}
@@ -270,15 +295,22 @@ export default function DrillPicker({
                       range,
                     })
                   : null,
-                drillAgeLabel(t, d) || (d.source === 'starter' ? t('training.picker.starter', 'Starter') : null),
+                drillAgeLabel(t, d) || (d.source === 'starter' ? t('training.picker.starter', 'Starter drill') : null),
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
-            {note && (
-              <span className="mt-0.5 block text-[13px] font-medium text-ink-2" data-testid="drill-picker-note">
-                {note}
+            {isAdded ? (
+              <span className="mt-0.5 flex items-center gap-1 text-[13px] font-semibold text-action" data-testid="drill-picker-added">
+                <HiCheck className="h-4 w-4" aria-hidden="true" />
+                {t('training.picker.addedRow', 'Added')}
               </span>
+            ) : (
+              note && (
+                <span className="mt-0.5 block text-[13px] font-medium text-ink-2" data-testid="drill-picker-note">
+                  {note}
+                </span>
+              )
             )}
           </span>
         </button>
@@ -308,6 +340,13 @@ export default function DrillPicker({
       zClass={Z_LAYER.modalNested}
       testId="drill-picker"
       collapse={collapse}
+      footer={
+        keepOpen && added.length > 0 ? (
+          <ModalStickyPrimary onClick={onClose} dataTestId="drill-picker-done">
+            {t('training.picker.addedDone', '{{count}} added · Done', { count: added.length })}
+          </ModalStickyPrimary>
+        ) : undefined
+      }
       header={
         <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-4 pt-1 pb-3">
           {/* Not amber: this screen is for picking; a new drill is the side road (P3). */}
@@ -481,7 +520,8 @@ export default function DrillPicker({
           drill={preview}
           onAdd={() => {
             setPreview(null);
-            onPick(preview);
+            // The preview only ever adds (never the second-tap removal).
+            if (!(keepOpen && added.includes(preview.id))) choose(preview);
           }}
           onClose={() => setPreview(null)}
         />

@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
+import { useHardwareBackReserve } from '@/hooks/useModalHardwareBack';
 import {
   CollapsibleModalHeader,
   MODAL_BACKDROP,
@@ -24,6 +25,11 @@ const setAreaTag = (value: string | undefined) => {
  * Counted, so a closing nested surface does not clear the tag under another.
  */
 export function useTrainingSentryArea(): void {
+  // Every Treenit surface (the tab's panel, a Treenit modal, the drill view)
+  // calls this, so the back stack keeps its spare entries while Treenit is
+  // shown: a back can never run out of entries and leave the app from inside
+  // Treenit (back guard, see useModalHardwareBack's reserve).
+  useHardwareBackReserve();
   useEffect(() => {
     trainingAreaDepth += 1;
     if (trainingAreaDepth === 1) setAreaTag('training');

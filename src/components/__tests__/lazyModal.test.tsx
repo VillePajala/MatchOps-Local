@@ -77,6 +77,21 @@ describe('lazyModal', () => {
     expect(await screen.findByText('Stats modal')).toBeInTheDocument();
   });
 
+  /** r38 A22: a preloaded modal renders in the same commit as the tap (no empty Suspense moment). */
+  it('after preload() the modal renders at once on its first open; a failed preload changes nothing', async () => {
+    const Modal = lazyModal<ModalProps>(() => Promise.resolve({ default: RealModal }));
+    await Modal.preload();
+    render(<Host Modal={Modal} />);
+    act(() => {
+      fireEvent.click(screen.getByText('Open stats'));
+    });
+    // Synchronously there, without awaiting a load.
+    expect(screen.getByText('Stats modal')).toBeInTheDocument();
+
+    const Failing = lazyModal<ModalProps>(() => Promise.reject(new Error('Failed to load chunk')));
+    await expect(Failing.preload()).resolves.toBeUndefined();
+  });
+
   it('keeps the screen, closes the modal and shows a toast when the code cannot be fetched; the next open retries', async () => {
     const loader = jest
       .fn<Promise<{ default: React.ComponentType<ModalProps> }>, []>()

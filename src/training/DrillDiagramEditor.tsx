@@ -38,7 +38,7 @@ import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalH
 import type { GameType } from '@/types/game';
 import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import { chipSelectedStyle, chipStyle, inlineFieldStyle, matchCapsuleButtonStyle } from '@/styles/modalStyles';
-import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, displayLinesInset, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
   DIAGRAM_SIZE_STEPS,
@@ -95,7 +95,6 @@ import {
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
 import {
   TRAINING_FRAME_NAVY,
-  TRAINING_LINE_MARGIN,
   hasGoals,
   hasPitchLines,
   metresPerPx,
@@ -128,6 +127,7 @@ import {
 } from './DiagramFullscreen';
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
+import VideoPlayerSheet from '@/components/VideoPlayerSheet';
 import { featureVideo } from '@/config/featureVideos';
 import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
@@ -487,11 +487,8 @@ export function fitEditorPitch(
     const fit = fitBoard(room, area, fallbackW);
     return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH, top: 0 } };
   }
-  // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
-  const m = hasPitchLines(areaOf(area)) ? TRAINING_LINE_MARGIN : 0;
-  const own = { t: m, l: m, r: m, b: areaOf(area) === 'half' ? 0 : m };
-  const turned = displayTurned(area);
-  const ins = turned ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
+  // The lines' inset from the board's edges on the screen (turned: the goal line is on the right).
+  const ins = displayLinesInset(area);
   const { run, sides } = editorMargins(room, area, fallbackW);
   const bandTop = barBottom;
   const bandBottom = room.h - sheetPx;
@@ -1246,7 +1243,7 @@ const LinesPreview = React.memo(function LinesPreview({ area, lines, court }: { 
     [area, lines, court],
   );
   return (
-    <span className="block overflow-hidden rounded-[6px]" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
+    <span className="drill-pic block overflow-hidden" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
       <DisplayBoard diagram={diagram} boxWidth={78} still />
     </span>
   );
@@ -1604,6 +1601,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * where focus goes back to.
    */
   const [menu, setMenu] = useState<'actions' | 'size' | 'item' | null>(null);
+  // The drawing video from the "..." menu (r33 T10): plays over the editor, which stays as it was.
+  const [drawVideoOpen, setDrawVideoOpen] = useState(false);
   /** The active phase's menu (r9 phase popover), under the bar. */
   const [phaseMenu, setPhaseMenu] = useState(false);
   /** The guide ("Näin piirrät", the "?" on the sheet's edge), opened at its "Draw a drill" section over the editor. */
@@ -2081,6 +2080,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     switch (g.target.kind) {
       case 'item':
         dispatch({ type: 'dragEnd' });
+        // r38 A24: a moved item is not left selected - the tool row (Syöttö, Kuljetus…) comes straight
+        // back. A plain tap still selects; "select several" (a long press, or the mode) keeps its picks.
+        if (!g.held && !multi) dispatch({ type: 'deselect' });
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
@@ -2736,13 +2738,15 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             </span>
             <span className="flex-1">{t('training.diagram.howToDraw', 'How to draw')}</span>
           </button>
-          {/* r28 O2 (owner option C): the drawing video, right under the guide; it opens outside the app. */}
+          {/* r28 O2 (owner option C): the drawing video, right under the guide; it plays in the app (r33 T10). */}
           <a
             href={drawVideo.url}
-            target="_blank"
-            rel="noopener noreferrer"
             role="menuitem"
-            onClick={closeMenu}
+            onClick={(e) => {
+              e.preventDefault();
+              closeMenu();
+              setDrawVideoOpen(true);
+            }}
             className={menuItem}
             data-testid="diagram-video-open"
           >
@@ -2752,7 +2756,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <span className="flex flex-1 flex-col">
               <span>{t('training.video.watch', 'Watch the video')}</span>
               <span className="text-[12.5px] font-medium leading-snug text-ink-3">
-                {t('training.video.drawMenuSub', 'Draw a drill · {{length}} · YouTube', { length: drawVideo.length })}
+                {t('training.video.drawMenuSub', 'Draw a drill · {{length}}', { length: drawVideo.length })}
               </span>
             </span>
           </a>
@@ -2993,7 +2997,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }
 
   // ---- the full screen (match view style, owner r6c): the solid navy bar, the grass band, the magnet sheet ----
-  const roundBtn = `${matchCapsuleButtonStyle} ${FLAT_DISABLED}`;
+  // r38 A28: the bar has a fixed px height, so its controls are px too - with a large system text
+  // (rem-sized) they grew past the bar and the round Valmis ran off its top edge.
+  const roundBtn = `${matchCapsuleButtonStyle} ${FLAT_DISABLED} h-[44px]! w-[44px]!`;
   const doneLabel = t('training.diagram.fullscreenDone', 'Done');
   const capsuleProps = {
     t,
@@ -3067,7 +3073,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         onClick={closeFullscreen}
         aria-label={barMode === 'tight' ? doneLabel : undefined}
         title={barMode === 'tight' ? doneLabel : undefined}
-        className={barMode === 'tight' ? `s1-primary flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}` : `${DONE_CLASS} ${BTN_FOCUS}`}
+        className={barMode === 'tight' ? `s1-primary flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}` : `${DONE_CLASS} ${BTN_FOCUS}`}
         data-testid="diagram-fullscreen-done"
       >
         <HiCheck className={barMode === 'tight' ? 'h-5 w-5' : 'h-[18px] w-[18px]'} aria-hidden="true" />
@@ -3331,7 +3337,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     zoomBits = (
       <>
         <div
-          className="pointer-events-none absolute z-[5] overflow-hidden rounded-[6px] shadow-[0_0_0_1px_rgb(255_255_255/0.35),0_6px_14px_-4px_rgb(0_0_0/0.7)]"
+          className="drill-pic pointer-events-none absolute z-[5] overflow-hidden shadow-[0_0_0_1px_rgb(255_255_255/0.35),0_6px_14px_-4px_rgb(0_0_0/0.7)]"
           style={{ width: mmW, height: mmH, left: EDGE_PX, top: barBottom + 10 }}
           aria-hidden="true"
           data-testid="diagram-minimap"
@@ -3452,6 +3458,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   return (
     <div data-testid="drill-diagram-editor" data-fullscreen="true">
+      {drawVideoOpen && <VideoPlayerSheet id="drawDrill" onClose={() => setDrawVideoOpen(false)} />}
       {/* Keeps the form's width measured for the way back. */}
       <div ref={wrapRef} className="w-full" />
       <p className="bg-surface px-4 py-6 text-center text-[14px] text-ink-3">{t('training.diagram.fullscreenOpen', 'The picture is open on the full screen.')}</p>
@@ -3844,7 +3851,7 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
 }
 
 /** Valmis in the bar: the orange pill with its word (DONE_CLASS); in the tightest bar a round ✓ instead. */
-const DONE_CLASS = 's1-primary flex h-11 flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-full pl-[11px] pr-[14px] text-[15px] font-bold';
+const DONE_CLASS = 's1-primary flex h-[44px] flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-full pl-[11px] pr-[14px] text-[15px] font-bold';
 
 /** How the bar fits (owner r6d): the phases as numbers, the inactive ones as dots, or dots and a round Valmis. */
 export type CapsuleMode = 'numbers' | 'dots' | 'tight';
@@ -3963,7 +3970,7 @@ function PhaseCapsule({
       role={measure ? undefined : 'group'}
       aria-label={measure ? undefined : t('training.phases.label', 'Phases')}
       // U15: a drag on the board that slides over the capsule never selects its text.
-      className="flex h-11 min-w-0 max-w-full flex-shrink select-none items-center rounded-full bg-white/[0.07] p-[3px]"
+      className="flex h-[44px] min-w-0 max-w-full flex-shrink select-none items-center rounded-full bg-white/[0.07] p-[3px]"
       data-testid={id('diagram-frames')}
       data-compact={compact ? 'true' : undefined}
     >
@@ -3977,7 +3984,7 @@ function PhaseCapsule({
             aria-label={playLabel}
             aria-pressed={previewing}
             title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
-            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink ${FLAT_DISABLED} ${BTN_FOCUS}`}
+            className={`flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full text-ink ${FLAT_DISABLED} ${BTN_FOCUS}`}
             data-testid={id('diagram-frame-play')}
           >
             {previewing ? <HiPause className="h-[18px] w-[18px]" aria-hidden="true" /> : <HiPlay className="h-[18px] w-[18px]" aria-hidden="true" />}
@@ -4033,7 +4040,7 @@ function PhaseCapsule({
           onClick={onAdd}
           aria-label={addLabel}
           title={addLabel}
-          className={`ml-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${BTN_FOCUS}`}
+          className={`ml-[2px] flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${BTN_FOCUS}`}
           data-testid={id('diagram-frame-add')}
         >
           <HiPlus className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -4743,7 +4750,8 @@ function SelectionPanel({
     if (player) {
       const teamOf = (side: 'A' | 'B' | 'N'): DiagramTool => (side === 'A' ? 'playerA' : side === 'B' ? 'playerB' : 'playerN');
       rows.push(
-        <div key="player" className={SEL_ROW}>
+        // With large text the No. field wraps under the swatches instead of running off the screen.
+        <div key="player" className={`${SEL_ROW} flex-wrap gap-y-2`}>
           <div role="group" aria-label={label('team', 'Team')} className="flex items-center gap-1" data-testid="diagram-player-team">
             {(['A', 'B', 'N'] as const).map((side) => (
               <button
@@ -5047,9 +5055,11 @@ function SelectionPanel({
   );
   const moreLabel = label('itemMore', 'More for the selection');
   const actionRow = (
-    <div key="actions" className={`${SEL_ROW} justify-between`} data-testid="diagram-selection-actions">
+    // Final review S8: with large text "90°" and "Peilaa" no longer fit beside the round buttons (Peilaa
+    // covered the copy and ⋯ buttons): the row wraps, the round buttons then go under them on the right.
+    <div key="actions" className={`${SEL_ROW} flex-wrap justify-between gap-y-2`} data-testid="diagram-selection-actions">
       <div className="flex min-w-0 items-center gap-2">{turns || (!allLocked && sizeStepper)}</div>
-      <div className="flex flex-shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex flex-shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => dispatch({ type: 'duplicate' })}

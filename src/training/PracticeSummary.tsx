@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiCheck, HiXMark } from 'react-icons/hi2';
-import { errorBoxStyle } from '@/styles/modalStyles';
+import { errorBoxStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
-import { isDiagramEmpty } from './diagram';
+import DrillPicture from './DrillPicture';
 import { IdeaDictation } from './DrillSketchSheet';
 import { BREAK_BLUE, BreakDropIcon, RunShell, runItem } from './PracticeRun';
 import { clockOf, isBreakBlock, runSummary, type RunFinish } from './practiceRun';
 import { TRAINING_LIMITS, TRAINING_RUN_RATINGS, type TrainingRunRating, type TrainingSession } from './types';
+import { ActiveTimeCard } from './ActiveTimeViews';
+import type { ActiveTimeRecord } from './activeTime';
 
 /**
  * The end of a practice (r5, owner-approved design 2026-12-11): a green
@@ -107,18 +108,12 @@ export function RunStrip({ t, session, done }: { t: T; session: TrainingSession;
           <li key={b.id} className={`flex flex-shrink-0 flex-col gap-1 pt-2 pr-2 ${brk ? 'w-[44px]' : 'w-[72px]'}`} data-testid="summary-strip-item" data-done={isDone ? 'true' : undefined}>
             <span className="relative block h-[48px]">
               {brk ? (
-                <span className="flex h-full w-full items-center justify-center rounded-[10px] border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
+                <span className="drill-pic flex h-full w-full items-center justify-center border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
                   <BreakDropIcon className="h-5 w-5" />
                 </span>
               ) : (
-                <span className="relative block h-full overflow-hidden rounded-[10px]">
-                  {!isDiagramEmpty(item?.diagram) ? (
-                    <DrillDiagramThumb diagram={item?.diagram} fallbackWidth={72} />
-                  ) : (
-                    // No picture: the no-picture tile with the name (the strip has no names beside it).
-                    <NoDiagramThumb label={name} kind={b.phase} width={64} />
-                  )}
-                </span>
+                // No picture: the no-picture tile with the name (the strip has no names beside it).
+                <DrillPicture diagram={item?.diagram} label={name} kind={b.phase} fallbackWidth={64} className="h-full w-full" phaseBadge={false} />
               )}
               {isDone && !brk && (
                 <span className="absolute -right-2 -top-2 rounded-full ring-2 ring-carbon">
@@ -144,11 +139,20 @@ export interface PracticeSummaryProps {
   /** Ohita / Tallenna: the practice is held. Resolves false when the save failed. */
   onSave: (result: { note?: string; rating?: TrainingRunRating }) => Promise<boolean>;
   covered?: boolean;
+  /** The run's Aktiivinen aika measurement (owner 2026-12-18). */
+  activeRecord?: ActiveTimeRecord | null;
+  /** "Muokkaa mittausta" on the measurement's card (the Practice Card opens the editor). */
+  onEditActive?: () => void;
+  /**
+   * r38 A26: the note and rating typed so far, for the device back (handled by the Practice Card):
+   * back saves them with the held practice instead of dropping them silently.
+   */
+  inputRef?: React.MutableRefObject<{ note?: string; rating?: TrainingRunRating }>;
 }
 
 const RATING_DOT: Record<TrainingRunRating, string> = { rough: 'bg-loss', ok: 'bg-action', good: 'bg-win' };
 
-export default function PracticeSummary({ session, run, here, onSave, covered }: PracticeSummaryProps) {
+export default function PracticeSummary({ session, run, here, onSave, covered, activeRecord, onEditActive, inputRef }: PracticeSummaryProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
   const [note, setNote] = useState('');
@@ -157,22 +161,28 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
   const [dictating, setDictating] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const input = { ...(note.trim() ? { note: note.trim() } : {}), ...(rating ? { rating } : {}) };
+  const trimmed = note.trim();
+  useEffect(() => {
+    if (inputRef) inputRef.current = { ...(trimmed ? { note: trimmed } : {}), ...(rating ? { rating } : {}) };
+  }, [inputRef, trimmed, rating]);
   const finish = async (withInput: boolean) => {
     if (busy) return;
     setBusy(true);
-    const ok = await onSave(withInput ? { ...(note.trim() ? { note: note.trim() } : {}), ...(rating ? { rating } : {}) } : {});
+    const ok = await onSave(withInput ? input : {});
     setBusy(false);
     setFailed(!ok);
   };
 
-  // Escape = Ohita (owner 2026-12-11), like the device back on the card: the
-  // practice is saved as held, without the note or the rating. Never dropped.
-  useEscapeToClose(!covered && !busy && !dictating, () => void finish(false));
+  // Escape and ✕, like the device back on the card: the practice is saved as held (owner
+  // 2026-12-11), never dropped. r38 A26: a note or rating already given is saved with it, not lost
+  // silently; only "Tallenna ilman arviota" leaves them out on purpose.
+  useEscapeToClose(!covered && !busy && !dictating, () => void finish(true));
 
   const line = [shortDay(session.date, i18n?.language), session.theme?.trim() || null, `${clockOf(run.startedAt)}–${clockOf(run.endedAt)}`]
     .filter(Boolean)
     .join(' · ');
-  const title = t('training.summary.title', 'Practice done');
+  const title = t('training.summary.title', 'Practice over');
 
   return (
     <RunShell
@@ -180,24 +190,26 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
       testId="practice-summary"
       covered={covered}
       footer={
-        <div className="flex gap-2.5">
-          <button
-            type="button"
-            onClick={() => void finish(false)}
-            disabled={busy || dictating}
-            className="flex h-14 flex-1 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-[18px] font-bold text-ink-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="summary-skip"
-          >
-            {t('training.summary.skip', 'Skip')}
-          </button>
+        // Stacked (r38 owner video): "Tallenna ilman arviota" wrapped onto three lines beside the
+        // primary. The primary takes the full width, the secondary sits below it on one line.
+        <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => void finish(true)}
             disabled={busy || dictating}
-            className="s1-primary flex h-14 flex-[2.3] items-center justify-center rounded-full font-display text-[22px] font-extrabold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="s1-primary flex h-14 w-full items-center justify-center rounded-full font-display text-[22px] font-extrabold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             data-testid="summary-save"
           >
             {t('training.summary.save', 'Save')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void finish(false)}
+            disabled={busy || dictating}
+            className={`${secondaryButtonStyle} min-h-12 w-full text-center leading-tight`}
+            data-testid="summary-skip"
+          >
+            {t('training.summary.skip', 'Save without a rating')}
           </button>
         </div>
       }
@@ -205,8 +217,8 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
       <div className="relative flex flex-col gap-4 px-4 pt-4 pb-4">
         <button
           type="button"
-          // X = Ohita (owner 2026-12-11): the practice is saved as held, never dropped.
-          onClick={() => void finish(false)}
+          // X (owner 2026-12-11): the practice is saved as held, never dropped; r38 A26: with what was typed.
+          onClick={() => void finish(true)}
           disabled={busy || dictating}
           aria-label={t('common.close', 'Close')}
           className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
@@ -224,12 +236,13 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
 
         <RunTiles t={t} session={session} run={run} here={here} />
         <RunStrip t={t} session={session} done={run.done} />
+        {activeRecord && <ActiveTimeCard t={t} record={activeRecord} onEdit={onEditActive} />}
 
         <section className="flex flex-col gap-1 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="summary-next-title" data-testid="summary-next">
           <h3 id="summary-next-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
-            {t('training.summary.nextTitle', 'What next?')}
+            {t('training.summary.nextTitle', 'What next time?')}
           </h3>
-          <p className="text-[15px] text-ink-2">{t('training.summary.nextHint', 'Shows when you plan the next practice.')}</p>
+          <p className="text-[15px] text-ink-2">{t('training.summary.nextHint', 'The comment shows next time you plan a practice.')}</p>
           <div className="relative mt-2 rounded-[16px] border border-white/10 bg-carbon/70">
             <textarea
               rows={3}
@@ -259,10 +272,11 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
 
         <section className="flex flex-col gap-2.5" aria-labelledby="summary-rating-title" data-testid="summary-rating">
           <h3 id="summary-rating-title" className="flex items-baseline gap-2.5">
-            <span className="font-display text-[22px] font-extrabold text-ink">{t('training.summary.ratingTitle', 'How did it go?')}</span>
-            <span className="text-[15px] font-medium text-ink-3">{t('training.summary.optional', 'optional')}</span>
+            <span className="font-display text-[22px] font-extrabold text-ink">{t('training.summary.ratingTitle', 'How did the practice go?')}</span>
+            <span className="text-[15px] font-medium text-ink-3">({t('training.summary.optional', 'optional')})</span>
           </h3>
-          <div className="flex gap-2">
+          {/* Equal widths while the three fit; with large text a chip that no longer fits moves to the next row rather than clipping. */}
+          <div className="flex flex-wrap gap-2">
             {TRAINING_RUN_RATINGS.map((r) => {
               const on = rating === r;
               return (
@@ -271,13 +285,13 @@ export default function PracticeSummary({ session, run, here, onSave, covered }:
                   type="button"
                   aria-pressed={on}
                   onClick={() => setRating(on ? null : r)}
-                  className={`flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full border text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                  className={`flex min-h-12 min-w-fit flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-2.5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
                     on ? 'border-action bg-action/15 text-ink' : 'border-white/10 bg-surface/80 text-ink'
                   }`}
                   data-testid={`summary-rating-${r}`}
                 >
                   <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${RATING_DOT[r]}`} aria-hidden="true" />
-                  <span className="truncate">{ratingLabel(t, r)}</span>
+                  <span>{ratingLabel(t, r)}</span>
                 </button>
               );
             })}

@@ -21,6 +21,7 @@ import {
   HiOutlinePlayCircle,
 } from 'react-icons/hi2';
 import { featureVideo, type FeatureVideoId } from '@/config/featureVideos';
+import VideoPlayerSheet from '@/components/VideoPlayerSheet';
 
 /** A section the guide can be opened at (expanded and scrolled to the top). */
 export type GuideSectionId = 'drawDrill';
@@ -119,6 +120,8 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
   // Dictating the report and AI drafts are experimental (labs switch); plain
   // voice notes are for everyone, so only the report line depends on it.
   const labsEnabled = useLabsEnabled();
+  // A video plays over the guide (r33 T10); closing it returns to the same spot.
+  const [playing, setPlaying] = useState<FeatureVideoId | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -142,11 +145,13 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
           closeLabel={t('common.doneButton', 'Done')}
         />
 
+        {playing && <VideoPlayerSheet id={playing} onClose={() => setPlaying(null)} />}
         <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-2 pb-8 space-y-3 font-ui">
-          {/* === VIDEOS (r28 O2, owner option B): first, closed like the rest; they open in YouTube. === */}
+          {/* === VIDEOS (r28 O2, owner option B): first, closed like the rest; they play in the app (r33 T10). === */}
           <GuideSection title={t('appGuide.videosTitle', 'Videos')} testId="guide-videos">
             <ul className="-mx-2 -my-1">
               {([
+                ['ottelupaiva', t('appGuide.matchDayTitle', 'Match day')],
                 ['treenit', t('appGuide.trainingTitle', 'Training')],
                 ['drawDrill', t('appGuide.drawTitle', 'Draw a drill')],
               ] as [FeatureVideoId, string][]).map(([id, name], i) => {
@@ -155,15 +160,17 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
                   <li key={id} className={i ? 'border-t border-hairline' : undefined}>
                     <a
                       href={video.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setPlaying(id);
+                      }}
                       className="flex min-h-14 items-center gap-3.5 rounded-xl px-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                       data-testid={`guide-video-${id}`}
                     >
                       <HiOutlinePlayCircle aria-hidden="true" className="h-[26px] w-[26px] flex-shrink-0 text-action" />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="text-base font-semibold text-ink">{name}</span>
-                        <span className="text-[13px] text-ink-3">{t('appGuide.videoSub', '{{length}} · opens in YouTube', { length: video.length })}</span>
+                        <span className="text-[13px] text-ink-3">{t('appGuide.videoSub', 'Video · {{length}}', { length: video.length })}</span>
                       </span>
                     </a>
                   </li>
@@ -219,7 +226,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
             <div>
               <ul className={list}>
                 <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Practice time repeats weekly" saves a practice slot.')}</li>
-                <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
+                <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
                 <li>{t('appGuide.trainingSport', 'Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.')}</li>
                 <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>

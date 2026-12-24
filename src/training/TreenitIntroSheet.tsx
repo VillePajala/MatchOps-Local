@@ -9,7 +9,7 @@ import { MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { isSafeToApplyUpdate, isUpdatePromptActive } from '@/components/ServiceWorkerRegistration';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
-import { markTreenitIntroSeen, readTreenitIntro, subscribeTreenitIntro } from './treenitIntro';
+import { STARTER_DRILL_COUNT, markTreenitIntroSeen, readTreenitIntro, subscribeTreenitIntro } from './treenitIntro';
 
 /** How often Home looks for a calm moment to show the intro (ms). */
 export const TREENIT_INTRO_CHECK_MS = 1500;
@@ -67,9 +67,9 @@ export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => v
     return false;
   });
   const points = [
-    { title: t('treenitIntro.point1Title', 'Ready-made drills'), body: t('treenitIntro.point1Body', 'Pick from 45 drills, copy and edit.') },
+    { title: t('treenitIntro.point1Title', 'Starter drills'), body: t('treenitIntro.point1Body', 'Pick from {{count}} drills, copy and edit.', { count: STARTER_DRILL_COUNT }) },
     { title: t('treenitIntro.point2Title', 'Your own drills'), body: t('treenitIntro.point2Body', 'Draw players, equipment and passes step by step.') },
-    { title: t('treenitIntro.point3Title', 'Practice on the pitch'), body: t('treenitIntro.point3Body', 'Run the practice one drill at a time with the clock.') },
+    { title: t('treenitIntro.point3Title', 'Practice on the pitch'), body: t('treenitIntro.point3Body', 'Run the practice one drill at a time.') },
   ];
   return (
     <BodyLayer>
@@ -110,7 +110,7 @@ export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => v
             {SHOTS.map((shot, i) => (
               <div
                 key={shot}
-                className="relative h-[158px] overflow-hidden rounded-[14px] bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_14px_24px_-14px_rgb(2_6_23/0.9)]"
+                className="relative h-[158px] overflow-hidden rounded-none bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_14px_24px_-14px_rgb(2_6_23/0.9)]"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- a small static webp; next/image adds nothing here */}
                 <img src={`/images/treenit-intro/${shot}.webp`} alt="" width={118} height={158} loading="lazy" decoding="async" className="block h-full w-full object-cover" />

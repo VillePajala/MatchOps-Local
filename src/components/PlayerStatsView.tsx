@@ -33,7 +33,7 @@ import { buildPlayerEvidence, DEFAULT_EVIDENCE_SECTIONS, type EvidenceSections }
 import GameRecapModal from '@/components/GameRecapModal';
 import MetricAreaChart from './MetricAreaChart';
 import { computePositionDiversity } from '@/utils/positionDiversity';
-import { POSITION_IDS } from '@/config/positions';
+import { POSITION_IDS, positionAbbrevKey, positionSportOf } from '@/config/positions';
 import ExternalGamesSection from './ExternalGamesSection';
 import logger from '@/utils/logger';
 import { getClubSeasonForDate, currentClubSeasonForPlayer } from '@/utils/clubSeason';
@@ -378,6 +378,15 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
     () => (player ? adjustmentsInScope.filter(a => a.playerId === player.id && (a.positions?.length ?? 0) > 0) : []),
     [player, adjustmentsInScope],
   );
+  // Futsal texts only when every game this player has positions in is futsal (T35).
+  const positionSummarySport = useMemo(
+    () =>
+      positionSportOf([
+        ...Object.values(filteredGamesByClubSeason).filter(g => (player ? (g.playerPositions?.[player.id]?.length ?? 0) > 0 : false)),
+        ...externalPositionGames,
+      ]),
+    [player, filteredGamesByClubSeason, externalPositionGames],
+  );
   const positionSummary = useMemo(() => {
     if (!player) return null;
     const external = externalPositionGames.map(a => ({ playerPositions: { [player.id]: a.positions ?? [] } }));
@@ -414,6 +423,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           homeScore: g.homeScore ?? 0,
           awayScore: g.awayScore ?? 0,
           positions: g.playerPositions?.[player.id] ?? [],
+          gameType: g.gameType,
         };
       });
     const teamName = teamId && teamId !== 'legacy' ? teams.find((x) => x.id === teamId)?.name : undefined;
@@ -578,7 +588,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {POSITION_IDS.filter(id => (positionSummary.byPosition[id] ?? 0) > 0).map(id => (
                 <span key={id} className="text-ink-2">
-                  {t(`playingPositions.${id}.abbrev` as TranslationKey, id.toUpperCase())}{' '}
+                  {t(positionAbbrevKey(id, positionSummarySport).key as TranslationKey, positionAbbrevKey(id, positionSummarySport).fallback)}{' '}
                   <span className="text-ink font-semibold">{positionSummary.byPosition[id]}</span>
                 </span>
               ))}
@@ -606,6 +616,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           countedIds={countedAdjustmentIds}
           onAdjustmentsChange={setAdjustments}
           opponentPool={opponentPool}
+          clubSeasonStartDate={clubSeasonStartDate}
         />
 
         {/* Game by Game Stats - Title and Chart */}

@@ -4,11 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { session } from '../../../tests/fixtures/training';
 import { useTrainingSessions } from '../useTrainingSessions';
 import type { TrainingSession } from '../types';
+import type { ActiveTimeRecord } from '../activeTime';
 
 const mockStore = {
   getTrainingSessions: jest.fn<Promise<TrainingSession[]>, []>(),
   saveTrainingSession: jest.fn<Promise<TrainingSession>, [TrainingSession]>(),
   deleteTrainingSession: jest.fn<Promise<boolean>, [string]>(),
+  getActiveTimeRecords: jest.fn<Promise<ActiveTimeRecord[]>, []>(),
+  saveActiveTimeRecord: jest.fn<Promise<ActiveTimeRecord>, [ActiveTimeRecord]>(),
 };
 const mockGetStore = async () => mockStore;
 jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: 'u1', getStore: mockGetStore }) }));
@@ -29,6 +32,8 @@ describe('useTrainingSessions', () => {
     mockStore.getTrainingSessions.mockResolvedValue([session()]);
     mockStore.saveTrainingSession.mockImplementation(async (s) => ({ ...s, updatedAt: '2026-12-04T00:00:00.000Z' }));
     mockStore.deleteTrainingSession.mockResolvedValue(true);
+    mockStore.getActiveTimeRecords.mockResolvedValue([]);
+    mockStore.saveActiveTimeRecord.mockImplementation(async (r) => r);
   });
 
   it('reads the sessions from the store', async () => {
@@ -99,5 +104,29 @@ describe('useTrainingSessions', () => {
     expect(ok).toBe(true);
     expect(mockStore.deleteTrainingSession).toHaveBeenLastCalledWith('ts_1');
     await waitFor(() => expect(result.current.sessions).toHaveLength(0));
+  });
+
+  /** Owner T4 (2026-12-18): deleting a practice keeps its Aktiivinen aika measurement, unattached. */
+  it('remove: the practice\'s measurements stay, detached from it', async () => {
+    const measured = (id: string, sessionId?: string): ActiveTimeRecord => ({
+      id,
+      source: 'run',
+      startedAt: Date.UTC(2026, 11, 8, 16),
+      endedAt: Date.UTC(2026, 11, 8, 17),
+      pauses: [],
+      ...(sessionId ? { sessionId } : {}),
+      createdAt: '2026-12-08T17:00:00.000Z',
+      updatedAt: '2026-12-08T17:00:00.000Z',
+    });
+    mockStore.getActiveTimeRecords.mockResolvedValue([measured('a1', 'ts_1'), measured('a2', 'ts_other'), measured('a3')]);
+    const { result } = setup();
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1));
+    await act(async () => {
+      await result.current.remove('ts_1');
+    });
+    expect(mockStore.saveActiveTimeRecord).toHaveBeenCalledTimes(1);
+    const saved = mockStore.saveActiveTimeRecord.mock.calls[0][0];
+    expect(saved.id).toBe('a1');
+    expect(saved.sessionId).toBeUndefined();
   });
 });

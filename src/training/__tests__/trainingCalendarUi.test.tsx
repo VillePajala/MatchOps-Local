@@ -47,6 +47,12 @@ let mockGames: CalendarGame[] = [];
 jest.mock('../useCalendarGames', () => ({ useCalendarGames: () => mockGames }));
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
+/** Aktiivinen aika's saved measurements: none (the live one stays real, in localStorage). */
+jest.mock('../useActiveTime', () => ({
+  ...jest.requireActual('../liveActiveTime'),
+  useActiveTimeRecords: () => ({ records: [], isLoading: false, save: jest.fn(async (r: unknown) => r) }),
+  detachActiveTimeFrom: jest.fn(async () => 0),
+}));
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: jest.fn() }),
 }));
@@ -245,8 +251,9 @@ describe('the Treenit panel with the calendar', () => {
     expect(screen.getByTestId('session-date')).toHaveValue(today);
     expect(screen.getByTestId('session-time')).toHaveValue('17:00');
     expect(screen.getByRole('button', { name: 'Kimpinen', pressed: true })).toBeInTheDocument();
-    // r5: a new practice starts with "Practice time repeats weekly" off, also on a slot day (it was on: a bug).
-    expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'false');
+    // r38 A25: a practice on a slot says so instead of the switch (it showed OFF and read as a second slot).
+    expect(screen.queryByTestId('session-repeat')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-on-slot')).toHaveTextContent(/Weekly practice slot: .+17:00–18:15/);
   });
 
   it('Month / Week is a small toggle, remembered; there is no List any more (the agenda is always under the calendar)', () => {
@@ -445,40 +452,33 @@ describe('"Treeniaika toistuu viikoittain" in the practice form (#26)', () => {
   });
 
   /**
-   * r5 bug fix: a NEW practice on a slot day starts with the switch OFF; saving it untouched,
-   * or turned on and back off, leaves the slots alone.
+   * r38 A25: a practice on a slot day (new or saved) shows "Weekly practice slot: tue 17:00–18:15" and
+   * no switch; saving it changes no slot. Off the slot's time, the switch is back.
    * @critical
    */
-  it('a new practice on a slot day: off by default; untouched or on-and-off, no slot changes', async () => {
+  it('a practice on a slot shows the slot as a line, not the switch; saving changes no slot', async () => {
     mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
     renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
-    const repeat = screen.getByTestId('session-repeat');
-    expect(repeat).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(repeat);
-    fireEvent.click(repeat);
-    expect(repeat).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByTestId('session-repeat')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-on-slot')).toHaveTextContent('Change or remove it in the training settings.');
     await save();
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('a new practice on a slot day turned on: the slot is kept as one (updated, not doubled)', async () => {
-    mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
-    renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
-    fireEvent.click(screen.getByTestId('session-repeat'));
-    await save();
-    const slots = mockUpdate.mock.calls[0][0].slots;
-    expect(slots).toHaveLength(2);
-    expect((slots ?? []).map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining([tue.id, thu.id]));
-  });
-
-  it('an existing practice on a slot shows on; untouched, saving changes no slot; turned off, the slot goes', async () => {
+  it('a saved practice on a slot: the same line; saving changes no slot', async () => {
     mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
     renderEditor(session({ id: 'ts_1', date: '2026-12-15', startTime: '17:00' }), false);
-    const repeat = screen.getByTestId('session-repeat');
-    expect(repeat).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(repeat);
+    expect(screen.getByTestId('session-on-slot')).toBeInTheDocument();
     await save();
-    expect(mockUpdate).toHaveBeenCalledWith({ slots: [thu] });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('moved off the slot time, the switch is back (off)', () => {
+    mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
+    renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
+    fireEvent.change(screen.getByTestId('session-time'), { target: { value: '18:30' } });
+    expect(screen.queryByTestId('session-on-slot')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'false');
   });
 
   it('needs a time', () => {

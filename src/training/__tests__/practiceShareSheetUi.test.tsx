@@ -24,7 +24,7 @@ jest.mock('../useDrills', () => ({
   useCoachSports: () => ({ main: 'soccer' }),
   useDrills: () => ({ drills: [drill({ equipment: [{ type: 'cones', quantity: 6 }, { type: 'bibs', quantity: 4 }] })], isLoading: false, isError: false }),
 }));
-jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn(), useHardwareBackSubLevel: jest.fn() }));
+jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn(), useHardwareBackSubLevel: jest.fn(), useHardwareBackReserve: jest.fn() }));
 jest.mock('@/utils/logger', () => ({
   __esModule: true,
   default: { log: jest.fn(), debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },

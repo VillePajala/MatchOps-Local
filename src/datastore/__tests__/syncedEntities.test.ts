@@ -64,6 +64,8 @@ const WRITER_ENTITY: Record<string, SyncedEntityType | null> = {
   restoreDrills: 'drills',
   saveTrainingSession: 'trainingSessions',
   restoreTrainingSessions: 'trainingSessions',
+  saveActiveTimeRecord: 'activeTimeRecords',
+  restoreActiveTimeRecords: 'activeTimeRecords',
   // Device-only: the running match clock of this device.
   saveTimerState: null,
 };
@@ -96,8 +98,8 @@ describe('syncedEntities - the one list of synced entity types', () => {
   });
 
   it('counts the training planner as content and its failures as critical', () => {
-    expect(CONTENT_ENTITY_TYPES).toEqual(expect.arrayContaining(['drills', 'trainingSessions']));
-    expect(CRITICAL_RECORD_KINDS).toEqual(expect.arrayContaining(['drill', 'trainingSession']));
+    expect(CONTENT_ENTITY_TYPES).toEqual(expect.arrayContaining(['drills', 'trainingSessions', 'activeTimeRecords']));
+    expect(CRITICAL_RECORD_KINDS).toEqual(expect.arrayContaining(['drill', 'trainingSession', 'activeTimeRecord']));
   });
 
   it('the cloud "has data" check asks every content table exactly once', () => {

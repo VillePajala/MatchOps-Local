@@ -13,6 +13,8 @@
 
 import { blockMinutes, type PracticeTimer } from './practiceCard';
 import { TRAINING_LIMITS, type TrainingBlock, type TrainingRunRecord, type TrainingSession } from './types';
+import { pauseOverdue, waitingSince } from './activeTime';
+import { readLiveActiveTime } from './liveActiveTime';
 
 /** The run is over: what the summary shows and the record keeps. */
 export interface RunFinish {
@@ -25,6 +27,8 @@ export interface RunFinish {
 export const isBreakBlock = (block: TrainingBlock | undefined): boolean => !!block && block.type === 'activity' && block.phase === 'break';
 
 const runStart = (timer: PracticeTimer): number => timer.runStartedAt ?? timer.startedAt;
+/** The run's mode carried from block to block (the rasti start question). */
+const modeOf = (timer: PracticeTimer): Pick<PracticeTimer, 'mode'> => (timer.mode ? { mode: timer.mode } : {});
 const withDone = (done: readonly number[] | undefined, index: number): number[] => [...new Set([...(done ?? []), index])].sort((a, b) => a - b);
 
 /** This block's whole length in seconds, "+1 min" included. */
@@ -65,7 +69,7 @@ export function advanceTimer(timer: PracticeTimer, blocks: readonly TrainingBloc
     advanced += 1;
     const done = withDone(t.done, t.blockIndex);
     if (t.blockIndex + 1 >= blocks.length) return { timer: null, finished: { startedAt: runStart(t), endedAt: end, done }, advanced };
-    t = { blockIndex: t.blockIndex + 1, startedAt: end, runStartedAt: runStart(t), done };
+    t = { blockIndex: t.blockIndex + 1, startedAt: end, runStartedAt: runStart(t), done, ...modeOf(t) };
   }
   return { timer: t, finished: null, advanced };
 }
@@ -74,14 +78,14 @@ export function advanceTimer(timer: PracticeTimer, blocks: readonly TrainingBloc
 export function skipToNext(timer: PracticeTimer, blocks: readonly TrainingBlock[], now: number): AdvanceResult {
   const done = withDone(timer.done, timer.blockIndex);
   if (timer.blockIndex + 1 >= blocks.length) return { timer: null, finished: { startedAt: runStart(timer), endedAt: now, done }, advanced: 1 };
-  return { timer: { blockIndex: timer.blockIndex + 1, startedAt: now, runStartedAt: runStart(timer), done }, finished: null, advanced: 1 };
+  return { timer: { blockIndex: timer.blockIndex + 1, startedAt: now, runStartedAt: runStart(timer), done, ...modeOf(timer) }, finished: null, advanced: 1 };
 }
 
 /** "⏮": back to the previous block, from its start (it is no longer done). Null on the first block. */
 export function backToPrevious(timer: PracticeTimer, now: number): PracticeTimer | null {
   if (timer.blockIndex <= 0) return null;
   const index = timer.blockIndex - 1;
-  return { blockIndex: index, startedAt: now, runStartedAt: runStart(timer), done: (timer.done ?? []).filter((i) => i < index) };
+  return { blockIndex: index, startedAt: now, runStartedAt: runStart(timer), done: (timer.done ?? []).filter((i) => i < index), ...modeOf(timer) };
 }
 
 /** "+1 min": this block runs a minute longer (the plan is not changed). */
@@ -230,6 +234,7 @@ function parseTimer(value: unknown): PracticeTimer | null {
     ...(typeof parsed.runStartedAt === 'number' ? { runStartedAt: parsed.runStartedAt } : {}),
     ...(typeof parsed.extraSeconds === 'number' && parsed.extraSeconds > 0 ? { extraSeconds: parsed.extraSeconds } : {}),
     ...(Array.isArray(parsed.done) ? { done: parsed.done.filter((n): n is number => Number.isInteger(n)) } : {}),
+    ...(parsed.mode === 'rasti' || parsed.mode === 'flow' ? { mode: parsed.mode } : {}),
   };
 }
 
@@ -266,7 +271,16 @@ export const writeRunFinish = (sessionId: string, run: RunFinish | null): void =
 
 /** What the "Treeni käynnissä" chip shows: a live run (with the current drill's time left) or one waiting to be saved. */
 export type LiveRun =
-  | { kind: 'running'; session: TrainingSession; remainingSeconds: number }
+  | {
+      kind: 'running';
+      session: TrainingSession;
+      remainingSeconds: number;
+      /**
+       * r36 T32: its measurement waits for the coach (a Tauko, a rasti change): how long, and whether
+       * past the 3-minute reminder. The buzz needs the card open; the Home / Treenit row shows it anyway.
+       */
+      paused?: { seconds: number; overdue: boolean };
+    }
   | { kind: 'finished'; session: TrainingSession };
 
 /**
@@ -295,6 +309,61 @@ export function findLiveRun(sessions: readonly TrainingSession[], now: number = 
     const run = readRunFinish(session.id, now);
     if (run && (!finished || run.endedAt > finished.at)) finished = { session, at: run.endedAt };
   }
-  if (running) return { kind: 'running', session: running.session, remainingSeconds: running.remainingSeconds };
+  if (running) {
+    const live = readLiveActiveTime(running.session.id, now);
+    const since = live ? waitingSince(live) : null;
+    return {
+      kind: 'running',
+      session: running.session,
+      remainingSeconds: running.remainingSeconds,
+      ...(since !== null ? { paused: { seconds: Math.max(0, Math.floor((now - since) / 1000)), overdue: pauseOverdue(live, now) } } : {}),
+    };
+  }
   return finished ? { kind: 'finished', session: finished.session } : null;
+}
+
+// ---- Owner D2 (final review S3): back at any root while a practice or the clock runs ----
+
+/**
+ * How many run surfaces (a Practice Card, the Aktiivinen aika clock) are open. While one is, it
+ * handles back itself and the app-wide root guard stays off.
+ */
+let runCovers = 0;
+const runCoverListeners = new Set<() => void>();
+export const runRootCovered = (): boolean => runCovers > 0;
+export function subscribeRunCover(listener: () => void): () => void {
+  runCoverListeners.add(listener);
+  return () => {
+    runCoverListeners.delete(listener);
+  };
+}
+/** Marks a run surface open; the returned function marks it closed (an effect's cleanup). */
+export function coverRunRoot(): () => void {
+  runCovers += 1;
+  runCoverListeners.forEach((l) => l());
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    runCovers -= 1;
+    runCoverListeners.forEach((l) => l());
+  };
+}
+
+/** What a back at a root reopens: the running practice's card or the clock. */
+export type RunReopen = { kind: 'practice'; id: string } | { kind: 'clock' };
+export const RUN_REOPEN_EVENT = 'matchops:training-run-reopen';
+let pendingReopen: RunReopen | null = null;
+/**
+ * Asks the Treenit panel to open the run view. Kept until the panel takes it: the panel may mount
+ * only after this (the app switches to the Treenit tab, or opens the basic layout's panel).
+ */
+export function requestRunReopen(what: RunReopen): void {
+  pendingReopen = what;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(RUN_REOPEN_EVENT));
+}
+export function takeRunReopen(): RunReopen | null {
+  const what = pendingReopen;
+  pendingReopen = null;
+  return what;
 }

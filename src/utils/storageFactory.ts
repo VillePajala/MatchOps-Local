@@ -73,6 +73,50 @@ export { DEFAULT_STORAGE_CONFIG } from './storageConfigManager';
 export { MAX_MIGRATION_FAILURES } from './storageConfigManager';
 
 /**
+ * Text carried in the message of every transient storage-open failure. It survives
+ * the wrapping layers (StorageError re-wraps keep the inner message), so callers can
+ * recognise the case even after several re-throws.
+ */
+export const TRANSIENT_STORAGE_OPEN_MESSAGE = 'IndexedDB temporarily unavailable';
+
+/**
+ * Error names from `indexedDB.open()` that mean storage is really unavailable here:
+ * blocked by browser settings, private mode or an insecure context. Retrying cannot
+ * help. Every other failure (a timeout, AbortError "The connection was closed",
+ * UnknownError, a blocked open) is a transient hiccup - the Chrome-on-Android family
+ * behind CLAUDE.md #262 - and the existing retries handle it.
+ */
+const DEFINITIVE_OPEN_ERROR_NAMES = new Set(['SecurityError', 'InvalidStateError']);
+
+/**
+ * A transient failure to open IndexedDB: a slow or interrupted open, not missing
+ * support. Thrown by StorageFactory.isIndexedDBSupported() so that the retries take
+ * it, and so that it is never reported or shown as "IndexedDB not supported".
+ */
+export class TransientStorageError extends StorageError {
+  constructor(reason: string, cause?: Error) {
+    super(StorageErrorType.OPERATION_FAILED, `${TRANSIENT_STORAGE_OPEN_MESSAGE} (${reason})`, cause);
+    this.name = 'TransientStorageError';
+  }
+}
+
+/**
+ * Whether an error, or any error it wraps (`cause` chain), is a transient
+ * storage-open failure. Also matches the message text, because some layers re-wrap
+ * with a plain Error that keeps only the message.
+ */
+export function isTransientStorageError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current instanceof Error; depth++) {
+    if (current.name === 'TransientStorageError' || current.message.includes(TRANSIENT_STORAGE_OPEN_MESSAGE)) {
+      return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/**
  * Storage Factory for creating appropriate storage adapters
  *
  * Handles IndexedDB adapter selection and configuration management (IndexedDB-only)
@@ -90,7 +134,10 @@ export { MAX_MIGRATION_FAILURES } from './storageConfigManager';
  */
 export class StorageFactory {
   // Default configuration constants
-  private static readonly DEFAULT_INDEXEDDB_TIMEOUT_MS = 1000;
+  // 5 s, not 1 s (Sentry triage 2026-12): on Android, creating the probe database
+  // can take over a second at a cold start or right after a resume, and a slow open
+  // is not "unsupported". A timeout is reported as transient (see isIndexedDBSupported).
+  private static readonly DEFAULT_INDEXEDDB_TIMEOUT_MS = 5000;
   private static readonly DEFAULT_MAX_KEY_SIZE = 1024; // 1KB
   private static readonly DEFAULT_MAX_VALUE_SIZE = 10485760; // 10MB
   private static readonly DEFAULT_BACKOFF_BASE_DELAY_MS = 1000; // 1 second
@@ -128,6 +175,8 @@ export class StorageFactory {
   // Maximum recovery attempts to prevent infinite recursion
   private static readonly MAX_RECOVERY_ATTEMPTS = 3;
   private recoveryAttemptCount = 0;
+  /** Why the last isIndexedDBSupported() answered false, for the error message. */
+  private lastUnsupportedReason: string | null = null;
 
   /**
    * Create and return the appropriate storage adapter based on configuration
@@ -197,7 +246,13 @@ export class StorageFactory {
         error instanceof StorageError ? error.type : StorageErrorType.ACCESS_DENIED
       );
 
-      this.logger.error('Failed to create storage adapter', { error, forceMode });
+      // A transient open failure is retried by the caller (storage.ts), which sends the
+      // one Sentry error if every attempt fails; here it is only a warning.
+      if (isTransientStorageError(error)) {
+        this.logger.warn('Failed to create storage adapter (transient, will be retried)', { error, forceMode });
+      } else {
+        this.logger.error('Failed to create storage adapter', { error, forceMode });
+      }
 
       // Attempt recovery for corruption errors (with retry limit to prevent infinite loops)
       if (error instanceof StorageError && error.type === StorageErrorType.CORRUPTED_DATA) {
@@ -434,73 +489,132 @@ export class StorageFactory {
   }
 
   /**
-   * Check if IndexedDB is supported and available in the current environment
+   * Check if IndexedDB is supported and available in the current environment.
    *
-   * @returns Promise resolving to true if IndexedDB is available
+   * Opens a throw-away database and deletes it again. The answer is three-way:
+   * - `true`: the open worked.
+   * - `false`: storage is really unavailable - `window.indexedDB` is missing, or the
+   *   open failed with SecurityError / InvalidStateError (private mode, blocked site
+   *   data). Retrying cannot help.
+   * - throws TransientStorageError: the open timed out, was aborted ("The connection
+   *   was closed"), blocked, or failed with any other error. This is the Android
+   *   hiccup at a cold start or a resume (Sentry triage 2026-12, CLAUDE.md #262), and
+   *   the existing retries recover from it. It must never read as "not supported".
+   *
+   * The throw-away probe is kept, rather than relying on the real adapter's open,
+   * because the adapter's open and testAdapter() do not tell "unsupported" from
+   * "slow" apart, and they have their own retry paths. The fix is the classification
+   * plus a 5 s timeout, a smaller change on the hot path than removing the probe.
+   *
+   * @returns Promise resolving to true if IndexedDB is available, false if it is not
+   * @throws {TransientStorageError} If the probe failed for a transient reason
    */
   async isIndexedDBSupported(): Promise<boolean> {
-    try {
-      // Check for IndexedDB availability
-      if (typeof window === 'undefined' || !window.indexedDB) {
-        this.logger.debug('IndexedDB not available: missing window.indexedDB');
-        return false;
-      }
+    this.lastUnsupportedReason = null;
 
-      // Test basic IndexedDB functionality
-      const testDbName = `test_${Date.now()}_${Math.random()}`;
-
-      return new Promise<boolean>((resolve) => {
-        const request = window.indexedDB.open(testDbName, 1);
-
-        const cleanup = () => {
-          try {
-            if (request.result) {
-              request.result.close();
-              window.indexedDB.deleteDatabase(testDbName);
-            }
-          } catch (error) {
-            this.logger.debug('Cleanup error during IndexedDB test', { error });
-          }
-        };
-
-        const timeout = setTimeout(() => {
-          this.logger.warn('[StorageFactory] IndexedDB support test timed out', {
-            timeoutMs: this.indexedDBTimeout,
-          });
-          cleanup();
-          resolve(false);
-        }, this.indexedDBTimeout); // Configurable timeout via NEXT_PUBLIC_INDEXEDDB_TIMEOUT_MS
-
-        request.onerror = () => {
-          const err = request.error;
-          this.logger.error('[StorageFactory] IndexedDB support test failed', {
-            errorName: err?.name,
-            errorMessage: err?.message,
-          });
-          clearTimeout(timeout);
-          cleanup();
-          resolve(false);
-        };
-
-        request.onsuccess = () => {
-          this.logger.debug('IndexedDB support test passed');
-          clearTimeout(timeout);
-          cleanup();
-          resolve(true);
-        };
-
-        request.onblocked = () => {
-          this.logger.warn('[StorageFactory] IndexedDB support test blocked (another connection is open)');
-          clearTimeout(timeout);
-          cleanup();
-          resolve(false);
-        };
-      });
-
-    } catch (error) {
-      this.logger.debug('IndexedDB support check failed', { error });
+    // Check for IndexedDB availability
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      this.logger.debug('IndexedDB not available: missing window.indexedDB');
       return false;
     }
+
+    // Test basic IndexedDB functionality
+    const testDbName = `test_${Date.now()}_${Math.random()}`;
+
+    let request: IDBOpenDBRequest;
+    try {
+      request = window.indexedDB.open(testDbName, 1);
+    } catch (error) {
+      // open() itself can throw synchronously (e.g. SecurityError in a sandboxed frame)
+      const errName = error instanceof Error ? error.name : 'Unknown';
+      if (DEFINITIVE_OPEN_ERROR_NAMES.has(errName)) {
+        this.logger.warn('[StorageFactory] IndexedDB unavailable', { errorName: errName });
+        this.lastUnsupportedReason = errName;
+        return false;
+      }
+      this.logger.warn('[StorageFactory] IndexedDB support test threw, treating as transient', { errorName: errName });
+      throw new TransientStorageError(`probe open threw ${errName}`, error instanceof Error ? error : undefined);
+    }
+
+    return new Promise<boolean>((resolve, reject) => {
+      let settled = false;
+
+      const closeAndDelete = () => {
+        try {
+          if (request.result) {
+            request.result.close();
+            window.indexedDB.deleteDatabase(testDbName);
+          }
+        } catch (error) {
+          this.logger.debug('Cleanup error during IndexedDB test', { error });
+        }
+      };
+
+      const timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        this.logger.warn('[StorageFactory] IndexedDB support test timed out', {
+          timeoutMs: this.indexedDBTimeout,
+        });
+        closeAndDelete();
+        reject(new TransientStorageError(`probe timed out after ${this.indexedDBTimeout}ms`));
+      }, this.indexedDBTimeout); // Configurable timeout via NEXT_PUBLIC_INDEXEDDB_TIMEOUT_MS
+
+      request.onerror = () => {
+        const err = request.error;
+        const errName = err?.name ?? 'Unknown';
+        if (settled) {
+          // A late error after the timeout already answered (e.g. AbortError on resume)
+          this.logger.debug('IndexedDB support test failed after timeout', { errorName: errName });
+          return;
+        }
+        settled = true;
+        clearTimeout(timeout);
+        if (DEFINITIVE_OPEN_ERROR_NAMES.has(errName)) {
+          this.logger.warn('[StorageFactory] IndexedDB unavailable', {
+            errorName: errName,
+            errorMessage: err?.message,
+          });
+          this.lastUnsupportedReason = errName;
+          resolve(false);
+          return;
+        }
+        this.logger.warn('[StorageFactory] IndexedDB support test failed, treating as transient', {
+          errorName: errName,
+          errorMessage: err?.message,
+        });
+        reject(new TransientStorageError(`probe failed with ${errName}`, err ?? undefined));
+      };
+
+      request.onsuccess = () => {
+        // Always close and delete, also when the open finishes after the timeout,
+        // so a slow probe does not leave a database behind.
+        closeAndDelete();
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        this.logger.debug('IndexedDB support test passed');
+        resolve(true);
+      };
+
+      request.onblocked = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        this.logger.warn('[StorageFactory] IndexedDB support test held up by another open connection');
+        reject(new TransientStorageError('probe open held up by another connection'));
+      };
+    });
+  }
+
+  /**
+   * The message for a definitive "not supported" answer, with the reason the probe
+   * saw (missing API, SecurityError, InvalidStateError) so the user-facing mapping in
+   * storage.ts can tell private mode / blocked storage from an old browser.
+   */
+  private unsupportedError(): Error {
+    const reason = this.lastUnsupportedReason ? ` (${this.lastUnsupportedReason})` : '';
+    return new Error(`IndexedDB not supported${reason}. This application requires IndexedDB to function.`);
   }
 
   /**
@@ -638,7 +752,7 @@ export class StorageFactory {
     // Check IndexedDB support
     const isSupported = await this.isIndexedDBSupported();
     if (!isSupported) {
-      const error = new Error('IndexedDB not supported. This application requires IndexedDB to function. Please disable private mode or use a modern browser.');
+      const error = this.unsupportedError();
       this.logger.error('IndexedDB not supported - no fallback available', { error });
 
       throw error;
@@ -778,7 +892,7 @@ export class StorageFactory {
       // Check IndexedDB support
       const isSupported = await this.isIndexedDBSupported();
       if (!isSupported) {
-        throw new Error('IndexedDB not supported. This application requires IndexedDB to function.');
+        throw this.unsupportedError();
       }
 
       // Create IndexedDB adapter with user-specific database name
@@ -797,39 +911,59 @@ export class StorageFactory {
         error instanceof StorageError ? error.type : StorageErrorType.ACCESS_DENIED
       );
 
-      this.logger.error('Failed to create user-scoped adapter', { userId, error });
+      if (isTransientStorageError(error)) {
+        // Retried by the callers (hydration retries, query retries). A breadcrumb
+        // only: one recovered hiccup used to become 4-6 Sentry issues.
+        this.logger.warn('Failed to create user-scoped adapter (transient, will be retried)', { userId, error });
+        try {
+          import('@sentry/nextjs').then((Sentry) => {
+            Sentry.addBreadcrumb({
+              category: 'storage',
+              message: 'User-scoped adapter creation failed (transient)',
+              level: 'warning',
+              data: { errorMessage: error instanceof Error ? error.message : String(error) },
+            });
+          }).catch(() => {
+            // Sentry import failed - continue without the breadcrumb
+          });
+        } catch {
+          // Sentry not available - continue
+        }
+      } else {
+        this.logger.error('Failed to create user-scoped adapter', { userId, error });
 
-      // Capture detailed error info to Sentry for debugging
-      try {
-        // Dynamic import to avoid circular dependencies
-        import('@sentry/nextjs').then((Sentry) => {
-          Sentry.addBreadcrumb({
-            category: 'storage',
-            message: 'User-scoped adapter creation failed',
-            level: 'error',
-            data: {
-              userId,
-              errorMessage: error instanceof Error ? error.message : String(error),
-              errorName: error instanceof Error ? error.name : 'Unknown',
-              errorStack: error instanceof Error ? error.stack?.slice(0, 500) : undefined,
-            },
+        // Capture detailed error info to Sentry for debugging
+        try {
+          // Dynamic import to avoid circular dependencies
+          import('@sentry/nextjs').then((Sentry) => {
+            Sentry.addBreadcrumb({
+              category: 'storage',
+              message: 'User-scoped adapter creation failed',
+              level: 'error',
+              data: {
+                userId,
+                errorMessage: error instanceof Error ? error.message : String(error),
+                errorName: error instanceof Error ? error.name : 'Unknown',
+                errorStack: error instanceof Error ? error.stack?.slice(0, 500) : undefined,
+              },
+            });
+            Sentry.captureException(error, {
+              tags: { component: 'storageFactory', action: 'createUserAdapter' },
+              extra: {
+                userId,
+                errorDetails: error instanceof Error ? {
+                  message: error.message,
+                  name: error.name,
+                  stack: error.stack,
+                } : String(error),
+              },
+            });
+          }).catch(() => {
+            // Sentry import failed - continue without reporting
           });
-          Sentry.captureException(error, {
-            tags: { component: 'storageFactory', action: 'createUserAdapter' },
-            extra: {
-              userId,
-              errorDetails: error instanceof Error ? {
-                message: error.message,
-                name: error.name,
-                stack: error.stack,
-              } : String(error),
-            },
-          });
-        }).catch(() => {
-          // Sentry import failed - continue without reporting
-        });
-      } catch {
-        // Sentry not available - continue
+        } catch {
+          // Sentry not available - continue
+        }
       }
 
       throw new StorageError(
@@ -857,7 +991,7 @@ export class StorageFactory {
       // Check IndexedDB support
       const isSupported = await this.isIndexedDBSupported();
       if (!isSupported) {
-        throw new Error('IndexedDB not supported. This application requires IndexedDB to function.');
+        throw this.unsupportedError();
       }
 
       // Create IndexedDB adapter with legacy database name
@@ -876,7 +1010,11 @@ export class StorageFactory {
         error instanceof StorageError ? error.type : StorageErrorType.ACCESS_DENIED
       );
 
-      this.logger.error('Failed to create legacy adapter', { error });
+      if (isTransientStorageError(error)) {
+        this.logger.warn('Failed to create legacy adapter (transient, will be retried)', { error });
+      } else {
+        this.logger.error('Failed to create legacy adapter', { error });
+      }
 
       throw new StorageError(
         StorageErrorType.ACCESS_DENIED,

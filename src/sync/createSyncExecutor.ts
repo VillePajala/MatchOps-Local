@@ -34,6 +34,8 @@ import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
+import { mergeRunsAfterRefusedWrite, normalizeRuns, type TrainingRunRecord } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
 import {
@@ -46,6 +48,7 @@ import {
   type LocalRecordWriter,
 } from './conflictResolution';
 import logger from '@/utils/logger';
+import { isNetworkLikeMessage } from '@/utils/transientErrors';
 import { ConflictError } from '@/interfaces/DataStoreErrors';
 
 import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT, markGameReplacedByCloud } from './syncEvents';
@@ -83,13 +86,14 @@ const SYNC_CHECKED_TABLES: Partial<Record<SyncEntityType, SyncCheckedTable>> = {
   warmupPlan: 'warmup_plans',
   drill: 'drills',
   trainingSession: 'training_sessions',
+  activeTimeRecord: 'active_time_records',
 };
 
 /** The cloud write methods that accept the checked edit time. */
 const SYNC_WRITE_METHODS = new Set([
   'upsertPlayer', 'upsertTeam', 'upsertSeason', 'upsertTournament',
   'upsertPersonnelMember', 'saveSettings', 'upsertPlayerAdjustment', 'saveWarmupPlan',
-  'saveDrill', 'saveTrainingSession',
+  'saveDrill', 'saveTrainingSession', 'saveActiveTimeRecord',
 ]);
 
 interface SyncWriteAwareStore {
@@ -118,6 +122,15 @@ function withSyncWriteOptions(store: DataStore, options: SyncWriteOptions): Data
     },
   });
 }
+
+/** The cloud store's server-side merge of the practice results (migration 088). */
+interface RunsMergeAwareStore {
+  mergeSettingsRuns(
+    runs: Record<string, TrainingRunRecord>,
+  ): Promise<{ status: 'merged' | 'unchanged' | 'no_row'; runs: unknown } | null>;
+}
+const isRunsMergeAware = (store: unknown): store is RunsMergeAwareStore =>
+  typeof (store as Partial<RunsMergeAwareStore>)?.mergeSettingsRuns === 'function';
 
 /** The SupabaseDataStore methods used for game version checks (review 3.7). */
 interface VersionAwareGameStore {
@@ -285,12 +298,25 @@ export function createSyncExecutor(
       const cloudRecord = await cloudFetcher(entityType, entityId, data);
       if (cloudRecord) {
         let record = cloudRecord;
+        let pushBack: AppSettings | null = null; // this device's settings, whose runs the cloud lacks
         if (entityType === 'settings') {
           // Which game this device has open is per device (review 3.13b, #7).
           const local = await localStore.getSettings();
-          record = { ...cloudRecord, currentGameId: local.currentGameId } as typeof cloudRecord;
+          const cloudSettings = cloudRecord as unknown as AppSettings;
+          // Final review S4: the practice results in the settings row are kept from both devices
+          // (a practice finished offline here is not lost to a star set on another device).
+          const runs = mergeRunsAfterRefusedWrite(cloudSettings.training, local.training);
+          const training = runs.training as AppSettings['training'];
+          record = { ...cloudRecord, currentGameId: local.currentGameId, ...(runs.changed ? { training } : {}) } as typeof cloudRecord;
+          // The cloud lacks this device's runs: write the merged row back, else the next pull of the
+          // cloud copy would drop them again. Built on the cloud copy just read, so only runs are added.
+          if (runs.changed) pushBack = local;
         }
         await localWriter!(entityType, entityId, record);
+        if (pushBack) {
+          logger.info('[SyncExecutor] Settings adopted from the cloud; pushing this device\'s practice results back');
+          await pushBackRuns(cloudStore, pushBack.training);
+        }
         return;
       }
       // Gone from the cloud since the check: treat as deleted.
@@ -316,6 +342,9 @@ export function createSyncExecutor(
         return;
       case 'trainingSession':
         await localStore.deleteTrainingSession(entityId);
+        return;
+      case 'activeTimeRecord':
+        await localStore.deleteActiveTimeRecord(entityId);
         return;
       case 'season':
       case 'tournament':
@@ -513,6 +542,15 @@ export function createSyncExecutor(
         errorDetails: (error as { details?: string })?.details,
         errorHint: (error as { hint?: string })?.hint,
       };
+      // No connection (a field with no signal, a cancelled fetch): the operation stays
+      // queued and is retried, so it is a warning, not a Sentry event (Sentry triage
+      // 2026-12). Every other failure still reports - that is the "one item stuck"
+      // diagnostic this log exists for.
+      if (isConnectionFailure(error)) {
+        logger.warn('[SyncExecutor] Sync operation failed (no connection, will retry)', errorDetails);
+        throw error;
+      }
+
       logger.error('[SyncExecutor] Sync operation failed - FULL DETAILS', errorDetails);
 
       // Report to Sentry with full context
@@ -533,6 +571,19 @@ export function createSyncExecutor(
       throw error;
     }
   };
+}
+
+/**
+ * Whether a sync failure only means there was no connection: an app NetworkError
+ * (code NETWORK_ERROR), a browser fetch failure or a cancelled fetch (AbortError,
+ * common on Chrome for Android). A timeout is deliberately NOT included: a request
+ * that keeps timing out on the server is a real problem and must still report.
+ */
+export function isConnectionFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'NetworkError' || error.name === 'AbortError') return true;
+  if ((error as { code?: string }).code === 'NETWORK_ERROR') return true;
+  return isNetworkLikeMessage(error.message) || /aborterror|signal is aborted/i.test(error.message);
 }
 
 /**
@@ -577,7 +628,7 @@ async function executeSyncOperation(
       break;
 
     case 'settings':
-      await syncSettings(cloudStore, operation, data);
+      await syncSettings(cloudStore, operation, await withCloudRuns(cloudStore, operation, data, localStore));
       break;
 
     case 'playerAdjustment':
@@ -610,6 +661,10 @@ async function executeSyncOperation(
 
     case 'trainingSession':
       await syncTrainingSession(cloudStore, operation, entityId, data);
+      break;
+
+    case 'activeTimeRecord':
+      await syncActiveTimeRecord(cloudStore, operation, entityId, data);
       break;
 
     default: {
@@ -741,6 +796,93 @@ async function syncGame(
       await store.saveGame(entityId, data as AppState);
     }
   }
+}
+
+const PUSH_BACK_TRIES = 3;
+const sameRow = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Final review S4: adds this device's practice results to the cloud settings row.
+ *
+ * Normally the database merges them in one transaction (migration 088, merge_settings_runs):
+ * the row is locked, so no settings write of another device can land between the read and the
+ * write, and only the runs are written - not stamped as a newer edit of the other settings, so
+ * an older queued edit of them from an offline device is still applied.
+ *
+ * Fallback (a database without 088 - prod before the release - or no settings row): the client
+ * merge. The row is read, the runs merged in, and the row read again just before the write: if it
+ * changed, the merge is redone on the new copy (a few tries). If the row keeps changing, the runs
+ * stay on this device and go with its next settings write (which merges the cloud's runs in, see
+ * withCloudRuns).
+ */
+async function pushBackRuns(cloudStore: DataStore, localTraining: unknown): Promise<void> {
+  if (isRunsMergeAware(cloudStore)) {
+    const localRuns = normalizeRuns((localTraining as { runs?: unknown } | null | undefined)?.runs);
+    if (!localRuns) return;
+    const merged = await cloudStore.mergeSettingsRuns(localRuns);
+    if (merged && merged.status !== 'no_row') return;
+  }
+  let read: AppSettings | undefined;
+  for (let attempt = 0; attempt < PUSH_BACK_TRIES; attempt += 1) {
+    const base = read ?? (await cloudStore.getSettings());
+    const runs = mergeRunsAfterRefusedWrite(base?.training, localTraining);
+    if (!runs.changed) return;
+    const readAt = Date.now();
+    const now = await cloudStore.getSettings();
+    if (!sameRow(now, base)) {
+      read = now;
+      continue;
+    }
+    // Stamped with the time of that read, not "now": an edit made after it (queued on any device)
+    // still wins its own check. 'stale' means someone wrote since: merge again on the new copy.
+    let writeStore = cloudStore;
+    if (isSyncWriteAware(cloudStore)) {
+      const check = await cloudStore.checkSyncWrite('user_settings', 'app', Date.now() - readAt);
+      if (check && check.verdict !== 'apply') {
+        read = undefined;
+        continue;
+      }
+      if (check) writeStore = withSyncWriteOptions(cloudStore, { editedAt: check.editedAt });
+    }
+    await syncSettings(writeStore, 'update', { ...base, training: runs.training as AppSettings['training'] });
+    return;
+  }
+  logger.warn('[SyncExecutor] The cloud settings kept changing; this device\'s practice results go with its next settings write');
+}
+
+/**
+ * Final review S4: settings are written as a whole row, and the practice results (training.runs)
+ * live in it. Before an accepted settings write, the runs already in the cloud copy (another
+ * device's practices) are merged in, so this write does not drop them; this device then gets them
+ * too (with migration 088 the database's trigger also keeps the stored runs on any update; this
+ * merge still brings them to this device). This device's other settings still win (it is the newer edit), and so does its copy of a
+ * practice both have at the same end time. A failed read throws: the op is retried like any write.
+ */
+async function withCloudRuns(
+  cloudStore: DataStore,
+  operation: SyncOperation['operation'],
+  data: unknown,
+  localStore?: DataStore,
+): Promise<unknown> {
+  if (operation === 'delete' || !data || typeof data !== 'object') return data;
+  const settings = data as AppSettings;
+  const cloud = await cloudStore.getSettings();
+  const runs = mergeRunsAfterRefusedWrite(settings.training, cloud?.training);
+  if (!runs.changed) return data;
+  const training = runs.training as AppSettings['training'];
+  if (localStore) {
+    try {
+      const local = await localStore.getSettings();
+      const mine = mergeRunsAfterRefusedWrite(local.training, cloud?.training);
+      // Only the training key: a setting saved meanwhile on this device is not overwritten.
+      if (mine.changed) await localStore.updateSettings({ training: mine.training as AppSettings['training'] });
+    } catch (error) {
+      logger.warn('[SyncExecutor] Could not add the cloud\'s practice results on this device', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ...settings, training };
 }
 
 /**
@@ -926,6 +1068,20 @@ async function syncTrainingSession(
   } else {
     validateObjectData(data, 'trainingSession', operation, entityId);
     await store.saveTrainingSession(data as TrainingSession);
+  }
+}
+
+async function syncActiveTimeRecord(
+  store: DataStore,
+  operation: SyncOperation['operation'],
+  entityId: string,
+  data: unknown
+): Promise<void> {
+  if (operation === 'delete') {
+    await store.deleteActiveTimeRecord(entityId);
+  } else {
+    validateObjectData(data, 'activeTimeRecord', operation, entityId);
+    await store.saveActiveTimeRecord(data as ActiveTimeRecord);
   }
 }
 
@@ -1134,6 +1290,12 @@ function createCloudFetcher(cloudStore: DataStore): CloudRecordFetcher {
           return { ...session, id: session.id, updatedAt: session.updatedAt };
         }
 
+        case 'activeTimeRecord': {
+          const record = (await cloudStore.getActiveTimeRecords()).find(r => r.id === entityId);
+          if (!record) return null;
+          return { ...record, id: record.id, updatedAt: record.updatedAt };
+        }
+
         default: {
           const _exhaustive: never = entityType;
           throw new Error(`Unknown entity type for cloud fetch: ${_exhaustive}`);
@@ -1235,6 +1397,11 @@ function createCloudWriter(cloudStore: DataStore): CloudRecordWriter {
       case 'trainingSession':
         validateObjectData(data, 'trainingSession', 'upsert', entityId);
         await cloudStore.saveTrainingSession(data as TrainingSession);
+        break;
+
+      case 'activeTimeRecord':
+        validateObjectData(data, 'activeTimeRecord', 'upsert', entityId);
+        await cloudStore.saveActiveTimeRecord(data as ActiveTimeRecord);
         break;
 
       default: {
@@ -1344,6 +1511,10 @@ function createCloudDeleter(cloudStore: DataStore): CloudRecordDeleter {
         await cloudStore.deleteTrainingSession(entityId);
         break;
 
+      case 'activeTimeRecord':
+        await cloudStore.deleteActiveTimeRecord(entityId);
+        break;
+
       default: {
         const _exhaustive: never = entityType;
         throw new Error(`Unknown entity type for cloud delete: ${_exhaustive}`);
@@ -1448,6 +1619,11 @@ function createLocalWriter(localStore: DataStore): LocalRecordWriter {
       case 'trainingSession':
         validateObjectData(data, 'trainingSession', 'upsert', entityId);
         await localStore.saveTrainingSession(data as TrainingSession);
+        break;
+
+      case 'activeTimeRecord':
+        validateObjectData(data, 'activeTimeRecord', 'upsert', entityId);
+        await localStore.saveActiveTimeRecord(data as ActiveTimeRecord);
         break;
 
       default: {

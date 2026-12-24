@@ -1,5 +1,6 @@
 // This file configures the initialization of Sentry on the server side
 import * as Sentry from '@sentry/nextjs';
+import { resolveSentryEnvironment } from '@/utils/sentryFilters';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const isForceEnabled = process.env.NEXT_PUBLIC_SENTRY_FORCE_ENABLE === 'true';
@@ -19,8 +20,9 @@ if (dsn && (isProduction || isForceEnabled)) {
     // because the privacy policy depends on it).
     sendDefaultPii: false,
 
-    // Environment
-    environment: process.env.NODE_ENV,
+    // Environment: Vercel's production / preview / development (preview builds
+    // otherwise report as production, since NODE_ENV is production there too).
+    environment: resolveSentryEnvironment(process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV),
 
     // Release tracking — use build-time env var (npm_package_version is undefined at runtime)
     release: process.env.NEXT_PUBLIC_APP_VERSION,

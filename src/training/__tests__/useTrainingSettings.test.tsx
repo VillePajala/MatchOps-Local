@@ -72,3 +72,17 @@ describe('useTrainingSettings: starred starter drills (fix C)', () => {
     expect(ok).toBe(false);
   });
 });
+
+describe('useTrainingSettings: saving a practice result', () => {
+  /** @critical Final review S4 (second verifier pass): each save is stamped, so a re-rating wins the merge. */
+  it('stamps the save time on the run', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1_766_000_000_000);
+    const { result } = renderHook(() => useTrainingSettings(), { wrapper });
+    await act(async () => {
+      await result.current.saveRun('s1', { startedAt: 1_765_000_000_000, endedAt: 1_765_003_600_000, done: [0], rating: 'good' });
+    });
+    const last = mockUpdate.mock.calls[mockUpdate.mock.calls.length - 1][0] as { training: { runs: Record<string, { savedAt?: number }> } };
+    expect(last.training.runs.s1.savedAt).toBe(1_766_000_000_000);
+    jest.restoreAllMocks();
+  });
+});

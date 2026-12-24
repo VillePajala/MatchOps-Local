@@ -56,6 +56,7 @@ import TransitionOverlay from './TransitionOverlay';
 import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { formatAppDateTime } from '@/utils/localeFormat';
 import NumericInput from '@/components/NumericInput';
+import { checkForUpdateNow } from './ServiceWorkerRegistration';
 
 /**
  * MarketingConsentToggle - Toggle for granting/withdrawing marketing consent.
@@ -427,7 +428,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const restorePointSummary = (summary: SnapshotMeta['summary']): string => {
     const drills = summary.drills ?? 0;
     const practices = summary.trainingSessions ?? 0;
-    const hasTraining = drills > 0 || practices > 0;
+    const measurements = summary.activeTimeRecords ?? 0;
+    const hasTraining = drills > 0 || practices > 0 || measurements > 0;
     const parts: string[] = [];
     if (!hasTraining || summary.games > 0 || summary.players > 0) {
       parts.push(
@@ -437,6 +439,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     if (drills > 0) parts.push(t('settingsModal.restorePoints.summaryDrills', { count: drills, defaultValue: '{{count}} drills' }));
     if (practices > 0) parts.push(t('settingsModal.restorePoints.summaryPractices', { count: practices, defaultValue: '{{count}} practices' }));
+    if (measurements > 0) parts.push(t('common.activeTimeCount', { count: measurements, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' }));
     return parts.join(', ');
   };
 
@@ -511,35 +514,43 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }, 100);
   };
 
+  // T19 (r35 rule 30): one check, shared with the Home card's classification, so
+  // this toast and the "Päivitys saatavilla" card never disagree.
   const handleCheckForUpdates = async () => {
     setCheckingForUpdates(true);
     logger.log('[PWA] Manual update check triggered from Settings');
-
     try {
-      if ('serviceWorker' in navigator) {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (registration) {
-          logger.log('[PWA] Manual check - forcing registration.update()');
-          await registration.update();
-
-          // After update(), a new SW may be waiting (installed) or installing.
-          // Either way ServiceWorkerRegistration asks about it at the next calm
-          // moment (Home in front, no match, no dialog) - say so.
-          if (registration.waiting || registration.installing) {
-            logger.log('[PWA] Update found - the prompt asks on Home');
-            showToast(t('settingsModal.updateDownloaded', 'Update downloaded. You can update the app on Home.'), 'info');
-          } else {
-            logger.log('[PWA] No update available - app is up to date');
-            showToast(t('settingsModal.upToDate', 'App is up to date!'), 'success');
-          }
-        } else {
-          logger.error('[PWA] No service worker registration found');
-          showToast(t('settingsModal.noServiceWorker', 'Service worker not registered'), 'error');
-        }
+      const outcome = await checkForUpdateNow();
+      logger.log(`[PWA] Manual update check: ${outcome}`);
+      switch (outcome) {
+        case 'unsupported':
+          showToast(t('settingsModal.updateCheckUnsupported', "Updates can't be checked in this browser."), 'info');
+          break;
+        case 'no-registration':
+          showToast(t('settingsModal.noServiceWorker', "Couldn't check for updates. Close the app and open it again."), 'error');
+          break;
+        case 'check-failed':
+          showToast(t('settingsModal.updateCheckFailed', "Couldn't check for updates. Check your connection and try again."), 'error');
+          break;
+        case 'up-to-date':
+          showToast(t('settingsModal.upToDate', 'The app is up to date.'), 'success');
+          break;
+        case 'update-ready':
+          showToast(t('settingsModal.updateReady', 'An update is ready. Update it on Home with Update now.'), 'info');
+          break;
+        case 'internal-update':
+          showToast(t('settingsModal.updateInternal', 'A small fix has been downloaded. It is applied the next time you open the app.'), 'info');
+          break;
+        case 'install-failed':
+          showToast(t('settingsModal.updateInstallFailed', "The update couldn't be downloaded. Try again later."), 'error');
+          break;
+        case 'still-installing':
+          showToast(t('settingsModal.updateStillDownloading', "The update is downloading. The update card appears on Home when it's ready."), 'info');
+          break;
       }
     } catch (error) {
       logger.error('[PWA] Manual update check failed:', error);
-      showToast(t('settingsModal.updateCheckFailed', 'Failed to check for updates'), 'error');
+      showToast(t('settingsModal.updateCheckFailed', "Couldn't check for updates. Check your connection and try again."), 'error');
     } finally {
       setCheckingForUpdates(false);
     }

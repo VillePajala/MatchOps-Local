@@ -6,6 +6,7 @@ import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testi
 import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
 import { TREENIT_INTRO_CHECK_MS } from '@/training/TreenitIntroSheet';
 import '@testing-library/jest-dom';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 
 jest.mock('@/i18n', () => ({
   __esModule: true,
@@ -138,6 +139,22 @@ import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
 import { getPlan } from '@/utils/playtimePlanner/storage';
 import { buildFirstPlan } from '@/services/nextGamePair';
 import { APP_VERSION } from '@/config/constants';
+import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+
+// The Aktiivinen aika clock as the back stack sees it (the real one is tested in activeClockUi).
+jest.mock('@/training/ActiveClock', () => {
+  const R = jest.requireActual<typeof import('react')>('react');
+  const { coverRunRoot } = jest.requireActual<typeof import('@/training/practiceRun')>('@/training/practiceRun');
+  const back = jest.requireActual<typeof import('@/hooks/useModalHardwareBack')>('@/hooks/useModalHardwareBack');
+  function MockActiveClock({ onClose }: { onClose: () => void }) {
+    R.useEffect(() => coverRunRoot(), []);
+    back.useHardwareBackReserve();
+    back.useModalHardwareBack(true, onClose);
+    return R.createElement('div', { 'data-testid': 'active-clock' });
+  }
+  return { __esModule: true, default: MockActiveClock };
+});
 
 describe('StartScreen', () => {
   /** Phase 3 entry point: "Add to player stats" is the last row of the Stats tab, live even before the first match. */
@@ -1088,6 +1105,105 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
   });
 
+  /**
+   * Final review S1 / D6: the phone's back on the gear sheet closes the sheet; it used to leave the app.
+   * @critical
+   */
+  it('the phone\'s back closes the gear sheet instead of leaving the app', async () => {
+    const h = new AndroidBackHistory().install();
+    __resetModalHardwareBackForTests();
+    try {
+      render(<StartScreen {...shellProps()} />);
+      await h.tap(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.getByRole('dialog', { name: 'App & account' })).toBeInTheDocument();
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
+      // Nothing of ours is left above the page.
+      expect(h.depth).toBe(0);
+    } finally {
+      cleanup();
+      h.uninstall();
+      __resetModalHardwareBackForTests();
+    }
+  });
+
+  /**
+   * Owner D2 (final review S3, third verifier): while the Aktiivinen aika clock runs, back at ANY
+   * root reopens it (on the Treenit tab) instead of leaving the app; with nothing running, back is
+   * the page's own as before.
+   * @critical
+   */
+  describe('back while the clock runs', () => {
+    const CLOCK_KEY = 'matchops.training.activeTime.clock';
+    const startClock = () =>
+      window.localStorage.setItem(
+        CLOCK_KEY,
+        JSON.stringify({ id: 'active_clock', source: 'clock', startedAt: Date.now() - 60_000, plannedMinutes: 75, pauses: [] }),
+      );
+    let h: AndroidBackHistory;
+    beforeEach(() => {
+      h = new AndroidBackHistory().install();
+      __resetModalHardwareBackForTests();
+    });
+    afterEach(() => {
+      cleanup();
+      h.uninstall();
+      __resetModalHardwareBackForTests();
+      window.localStorage.removeItem(CLOCK_KEY);
+    });
+
+    it.each([
+      ['Pelit', null],
+      ['Seura', 'tour-tab-club'],
+      ['Kilpailut', 'Competitions'],
+      ['Tilastot', 'Stats'],
+    ])('tab layout, %s: back opens the clock on the Treenit tab; back closes it; back opens it again', async (_name, tab) => {
+      startClock();
+      render(<StartScreen {...shellProps()} />);
+      // A tap first (as when the coach started the clock): the back stack's spares are filled after taps.
+      if (tab === 'tour-tab-club') await h.tap(screen.getByTestId(tab));
+      else if (tab) await h.tap(screen.getByRole('tab', { name: tab }));
+      else await h.tap(screen.getByTestId('tour-tab-games'));
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+      expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
+      await h.userBack();
+      await waitFor(() => expect(screen.queryByTestId('active-clock')).not.toBeInTheDocument());
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+    });
+
+    it('basic layout: back on Home opens the panel with the clock; back closes the clock, then the panel; back opens them again', async () => {
+      startClock();
+      render(<StartScreen {...shellProps()} appLayout="basic" />);
+      await h.tap(screen.getByTestId('home-tab-content'));
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+      expect(screen.getByTestId('training-panel-modal')).toBeInTheDocument();
+      await h.userBack();
+      await waitFor(() => expect(screen.queryByTestId('active-clock')).not.toBeInTheDocument());
+      expect(screen.getByTestId('training-panel-modal')).toBeInTheDocument();
+      await h.userBack();
+      await waitFor(() => expect(screen.queryByTestId('training-panel-modal')).not.toBeInTheDocument());
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['tab layout', undefined],
+      ['basic layout', 'basic' as const],
+    ])('%s, nothing running: no guard - back is the page\'s own', async (_name, appLayout) => {
+      render(<StartScreen {...shellProps()} {...(appLayout ? { appLayout } : {})} />);
+      expect(h.depth).toBe(0);
+      expect(screen.queryByTestId('active-clock')).not.toBeInTheDocument();
+    });
+  });
+
   it('gear sheet routes backup to its opener', () => {
     const props = { ...shellProps(), onOpenBackup: jest.fn() };
     render(<StartScreen {...props} />);
@@ -1138,6 +1254,17 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(taso).toHaveTextContent('lineups & results');
     expect(taso).toHaveAttribute('href', 'https://taso.palloliitto.fi');
     expect(taso).toHaveAttribute('target', '_blank');
+  });
+
+  /** D4 (owner 2026-12-21): the Pelit tab ends with the Ottelupäivä video, like Treenit ends with its own. */
+  it('the Match day video link sits at the end of the games front page and plays in the app', () => {
+    render(<StartScreen {...shellProps()} />);
+    // This suite's i18n mock has no app language, so the link takes the default (Finnish) upload.
+    const link = screen.getByTestId('home-match-video');
+    expect(link).toHaveAttribute('href', FEATURE_VIDEOS.ottelupaiva.fi.url);
+    expect(link).toHaveTextContent(`Watch the Match day video (${FEATURE_VIDEOS.ottelupaiva.fi.length})`);
+    fireEvent.click(link);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.ottelupaiva.fi));
   });
 
   it('the Coaching Materials link sits on the Team panel (training scope)', () => {
@@ -1290,17 +1417,20 @@ describe('Home dashboard view (opt-in)', () => {
 
   /**
    * Owner, 2026-11-21: Home is about teams - no top scorer on the club card.
-   * r29 O14 (V2): the record reads "8 games · 5 W · 2 D · 1 L", labelled, read out in words.
+   * r33 T11 (owner option B): a thin bar split by result in proportion (green / grey / red) and the
+   * record in words, "8 games · 5 wins · 2 draws · 1 loss" - no pills; labelled, read out in words.
    */
-  it('Club card shows the season record in words and no top scorer', () => {
+  it('Club card shows the season record as a bar and in words, and no top scorer', () => {
     render(<StartScreen {...dashProps()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     const season = screen.getByTestId('club-card-season');
     expect(season).toHaveTextContent('Season record · all teams');
-    expect(season).toHaveTextContent('8 games');
-    expect(screen.getByTestId('club-record-wins')).toHaveTextContent('5W');
-    expect(screen.getByTestId('club-record-draws')).toHaveTextContent('2D');
-    expect(screen.getByTestId('club-record-losses')).toHaveTextContent('1L');
+    expect(screen.getByTestId('club-record-text')).toHaveTextContent('8 games · 5 wins · 2 draws · 1 loss');
+    // The bar's parts grow by their share: 5 : 2 : 1.
+    expect(screen.getByTestId('club-record-bar-wins')).toHaveStyle({ flexGrow: '5' });
+    expect(screen.getByTestId('club-record-bar-draws')).toHaveStyle({ flexGrow: '2' });
+    expect(screen.getByTestId('club-record-bar-losses')).toHaveStyle({ flexGrow: '1' });
+    expect(screen.queryByTestId('club-record-wins')).not.toBeInTheDocument();
     // Read out in words (the test's i18n mock skips plural forms; the locale test checks them).
     expect(season).toHaveAccessibleName(/^Season record · all teams: 8 games, 5 wins, 2 draws, 1 loss/);
     expect(season).not.toHaveTextContent(/scorer/i);
@@ -1324,12 +1454,23 @@ describe('Home dashboard view (opt-in)', () => {
     expect(onViewStatsTab).toHaveBeenCalledWith('overall');
   });
 
-  it('Club card hides the record line before a game is played', () => {
+  it('Club card shows no bar before a game is played, only a quiet "no games" line', () => {
     const noGames = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 0, wins: 0, ties: 0, losses: 0, goalDifference: 0 } };
     render(<StartScreen {...dashProps({ homeSummary: noGames })} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     expect(screen.getByTestId('club-card')).toBeInTheDocument();
     expect(screen.queryByTestId('club-card-season')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('club-record-bar')).not.toBeInTheDocument();
+    expect(screen.getByTestId('club-card-no-games')).toHaveTextContent('No games this season');
+  });
+
+  it('Club card bar leaves out a result with none (no zero-width sliver)', () => {
+    const allWins = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 3, wins: 3, ties: 0, losses: 0 } };
+    render(<StartScreen {...dashProps({ homeSummary: allWins })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    expect(screen.getByTestId('club-record-bar-wins')).toBeInTheDocument();
+    expect(screen.queryByTestId('club-record-bar-draws')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('club-record-bar-losses')).not.toBeInTheDocument();
   });
 
   it('Club card title is the club name every team shares, otherwise the neutral "Club"', () => {

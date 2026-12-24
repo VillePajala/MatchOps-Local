@@ -16,11 +16,14 @@ interface Toast {
 }
 
 interface ToastContextValue {
+  /** Shows a toast and returns its id (for dismissToast), or undefined when an identical plain toast is already up. */
   showToast: (
     message: string,
     type?: Toast['type'],
     options?: { action?: ToastAction; durationMs?: number },
-  ) => void;
+  ) => string | undefined;
+  /** Takes a toast down at once (e.g. an Undo that belongs to a view that has closed). Unknown ids are ignored. */
+  dismissToast: (id: string) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
@@ -55,6 +58,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
   const timeoutRefs = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
   const removeToast = useCallback((id: string) => {
+    toastsRef.current = toastsRef.current.filter(toast => toast.id !== id);
     setToasts(prev => prev.filter(toast => toast.id !== id));
     const timeoutId = timeoutRefs.current.get(id);
     if (timeoutId) {
@@ -73,9 +77,22 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     type: Toast['type'] = 'success',
     options?: { action?: ToastAction; durationMs?: number },
   ) => {
-    // Deduplicate: skip if identical message+type already visible (synchronous ref read)
-    if (toastsRef.current.some(toast => toast.message === message && toast.type === type)) {
-      return;
+    // Deduplicate identical message+type (synchronous ref read). A plain toast is skipped (no
+    // repeated read-out of the same words). An action toast REPLACES the visible one: its action
+    // belongs to the newer change, so skipping it would lose that Undo (T28: two removals of rows
+    // with the same name, "Poistettu: Pelit" twice - the second Kumoa must work).
+    const same = toastsRef.current.filter(toast => toast.message === message && toast.type === type);
+    if (same.length > 0) {
+      if (!options?.action && !same.some(toast => toast.action)) return undefined;
+      for (const old of same) {
+        const oldTimeout = timeoutRefs.current.get(old.id);
+        if (oldTimeout) clearTimeout(oldTimeout);
+        timeoutRefs.current.delete(old.id);
+      }
+      const gone = new Set(same.map(toast => toast.id));
+      // Keep the ref in step at once, so a third identical call in the same tick sees the change.
+      toastsRef.current = toastsRef.current.filter(toast => !gone.has(toast.id));
+      setToasts(prev => prev.filter(toast => !gone.has(toast.id)));
     }
 
     // Create a robust unique ID: timestamp + global counter + random component
@@ -87,9 +104,11 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     // and can always be closed with its X.
     const durationMs = options?.durationMs ?? (type === 'error' ? errorToastDurationMs(message) : 3000);
 
+    const toast: Toast = { id, message, type, action: options?.action, durationMs };
+    toastsRef.current = [...toastsRef.current, toast];
     setToasts(prev => {
       // Cap at 5 visible toasts to prevent accumulation during rapid errors
-      const next = [...prev, { id, message, type, action: options?.action, durationMs }];
+      const next = [...prev, toast];
       return next.length > 5 ? next.slice(-5) : next;
     });
 
@@ -102,6 +121,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     }, durationMs);
 
     timeoutRefs.current.set(id, timeoutId);
+    return id;
   }, []);
 
   // Cleanup timeouts on unmount
@@ -116,7 +136,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
-  const contextValue = useMemo(() => ({ showToast }), [showToast]);
+  const contextValue = useMemo(() => ({ showToast, dismissToast: removeToast }), [showToast, removeToast]);
 
   return (
     <ToastContext.Provider value={contextValue}>

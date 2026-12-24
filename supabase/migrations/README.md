@@ -27,6 +27,9 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `082_competition_venue.sql` | Adds nullable `location_address`, `location_lat`, `location_lng` (+ both-or-neither / range CHECK) to `seasons` and `tournaments`, so a competition's venue address and pin are picked once and copied to its games. Apply BEFORE releasing the client that writes it. |
 | `084_stats_name_style.sql` | Adds nullable `user_settings.stats_name_style` (CHECK `'full'` / `'nickname'`; NULL = full name): how player names appear in the statistics. Apply BEFORE releasing the client that writes it. |
 | `085_drill_technical_tactical_points.sql` | Adds nullable `drills.technical_points` / `drills.tactical_points` (JSONB arrays, CHECK array): a drill's "Tekninen sisältö" and "Taktinen sisältö" lists beside the Painopisteet (`coaching_points`). `points_heading` (080) is no longer read or written. Apply BEFORE releasing the client that writes them. |
+| `086_active_time_records.sql` | New table `active_time_records` (Aktiivinen aika measurements: start, end, pauses, optional practice id - not a FK - and age group snapshot), RLS own rows, 059 sync triggers; replaces `sync_write_check` (071 + the table) and `clear_all_user_data` (current body + one DELETE). Apply BEFORE releasing the client that reads it. |
+| `087_active_time_original.sql` | Adds nullable `active_time_records.original` (JSONB object: the raw measurement `{startedAt, endedAt, pauses}` kept on the first "Muokkaa mittausta" edit) and `measure_edited_at` (when the coach last saved an edit; not the sync `edited_at`). Additive, no function change. An older client's upsert omits both keys, so it never wipes them. Apply BEFORE releasing the client that writes them (its saves fail on the unknown column until then). |
+| `088_merge_settings_runs.sql` | New RPC `merge_settings_runs(p_runs jsonb)`: locks the caller's `user_settings` row and merges a device's practice results into `training_settings.runs` per run (later end / later save wins, a rating beats none, never removes one; 100 cap), writing only that key and not counting as a newer edit of the other settings (`edited_at` +1 us). SECURITY INVOKER, EXECUTE to authenticated only. Also a BEFORE UPDATE trigger `user_settings_keep_runs` that merges the stored runs into every settings update (no save can drop one); both use `merge_training_runs`. No schema change. The app falls back to its client merge while the RPC is missing. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -37,7 +40,7 @@ explains what it does and what it depends on.
 `sync_write_check` replaced with both tables in its allow-list, `clear_all_user_data`
 replaced to delete both). 072 is the club layer part 2 (`072_club_coaches.sql`, PR #1149),
 073 the drill player count and focus tags (`073_drill_players_and_focus_tags.sql`, additive
-columns on `drills`; staging only, goes to prod together with 071). 074 is the club layer
+columns on `drills`; on prod since 2026-12-05, together with 071). 074 is the club layer
 part 3 (`074_club_invitations_requests.sql`: invitations, access requests, removal RPCs;
 staging only). 075 is the club layer part 4 (`075_club_taso_sync.sql`: the club's Taso key in
 Vault, `club_fixtures`, `club_team_players`, `club_team_obstacles`, `club_sync_runs`, the
@@ -70,8 +73,19 @@ them merges, PROD before that merge). 084 is the stats name style
 name; applied to staging and PROD before the PR that writes it merges). 085 is a drill's technical and
 tactical lists (`085_drill_technical_tactical_points.sql`: `drills.technical_points`,
 `drills.tactical_points`, JSONB arrays, NULL = none; `points_heading` is no longer read or written;
-applied to STAGING 2026-12-17, PROD before the release that writes them).
-Next free number: 086.
+applied to STAGING 2026-12-17, PROD before the release that writes them). 086 is the Aktiivinen aika
+measurements (`086_active_time_records.sql`: table `active_time_records`, own rows, `session_id` not a
+FK; replaces `sync_write_check` and `clear_all_user_data` - the latter picks 077's or 071's body by
+whether the club layer is there; applied to STAGING 2026-12-18, PROD before the release that reads it:
+the hydration, migration and "has cloud data" checks list the table for every account). 087 is
+"Muokkaa mittausta" (`087_active_time_original.sql`: `active_time_records.original` jsonb +
+`measure_edited_at`, nullable, additive; applied to STAGING 2026-12-19, PROD before the release that
+writes them). 088 is the practice results' server-side merge (`088_merge_settings_runs.sql`: RPC
+`merge_settings_runs(p_runs jsonb)`, SECURITY INVOKER, authenticated only, + trigger
+`user_settings_keep_runs`; no schema change; applied
+to STAGING 2026-12-24, PROD with the release that calls it - an app without it falls back to the
+client merge).
+Next free number: 089 (reserved by the own-concepts plan, Issue #1270).
 
 ## Deployment Order
 

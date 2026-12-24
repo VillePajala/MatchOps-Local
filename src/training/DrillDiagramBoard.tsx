@@ -966,6 +966,29 @@ export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
 });
 
 /**
+ * How far in from the board's edges (px, as SHOWN: turned when the display is) its pitch lines run.
+ * Every area with lines keeps them TRAINING_LINE_MARGIN in on all four sides, except the half pitch:
+ * its halfway line is ON the board's bottom edge (trainingPitch's lines rectangle), which turned is
+ * the left edge. Ruutu has no lines (0). The editor fits the lines with it, the thumbnails centre them.
+ */
+export function displayLinesInset(area: AreaSpec): { l: number; r: number; t: number; b: number } {
+  const m = hasPitchLines(areaOf(area)) ? TRAINING_LINE_MARGIN : 0;
+  const own = { t: m, l: m, r: m, b: areaOf(area) === 'half' ? 0 : m };
+  return displayTurn(area) ? { l: own.b, r: own.t, t: own.l, b: own.r } : own;
+}
+
+/**
+ * The shift (px) that puts the pitch lines in the middle of the board's box (T40, owner 2026-12-20):
+ * 0 for every area but the half pitch, whose lines sit half a margin towards the halfway line - a
+ * whole 5 px margin is a lot on a 56 px card, so an own drill on the default half pitch looked
+ * off-centre beside the ready drills.
+ */
+export function linesCentreShift(area: AreaSpec): { x: number; y: number } {
+  const ins = displayLinesInset(area);
+  return { x: (ins.r - ins.l) / 2, y: (ins.b - ins.t) / 2 };
+}
+
+/**
  * The board as every still surface shows it (owner round 2: the ONE display
  * transform, `displayTurn`): `boxWidth` is the width on the screen. A half
  * pitch is turned 90 degrees clockwise (goal on the right) with what is read
@@ -975,6 +998,7 @@ export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
 export const DisplayBoard = memo(function DisplayBoard({
   boxWidth,
   runoff = false,
+  centreLines = false,
   ...props
 }: Omit<DrillDiagramBoardProps, 'width' | 'turn' | 'bleed'> & {
   boxWidth: number;
@@ -983,7 +1007,20 @@ export const DisplayBoard = memo(function DisplayBoard({
    * goal's net and the items on the edge lines are never cut. The board is drawn that much smaller.
    */
   runoff?: boolean;
+  /**
+   * T40: move the board so its pitch LINES sit in the middle of the box (linesCentreShift), for
+   * surfaces that paint their grass behind the board (`grass="lines"` or a backing of their own).
+   */
+  centreLines?: boolean;
 }) {
+  const shift = centreLines ? linesCentreShift(props.diagram) : { x: 0, y: 0 };
+  if (shift.x || shift.y) {
+    return (
+      <div style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }} data-testid="display-board-centred" data-shift={`${shift.x},${shift.y}`}>
+        <DisplayBoard {...props} boxWidth={boxWidth} runoff={runoff} />
+      </div>
+    );
+  }
   const turn = displayTurn(props.diagram);
   // Without a run-off frame a goal on a line still gets room for its net (never cut at the edge).
   const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : goalLineBleed(props.diagram, boxWidth, !!props.still);
@@ -1190,8 +1227,132 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     >
       {/* A square: the grass fills the whole square (as the match view's pitch), the board's lines on it. */}
       {square && near && <TrainingGrassBacking width={side} height={side} court={courtOf(diagram)} />}
-      <DisplayBoard diagram={first} boxWidth={width} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} />
+      <DisplayBoard diagram={first} boxWidth={width} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} centreLines={square} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
+      {frames > 1 && (
+        <span
+          className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+          data-testid="diagram-phases-badge"
+        >
+          <HiPlay className="h-2.5 w-2.5" />
+          {frames}
+        </span>
+      )}
+    </div>
+  );
+});
+
+/** The drill card's picture frame (owner r33 T1, option E1): 2:3, sized to the tallest pitch shape. */
+export const DRILL_CARD_ASPECT = 2 / 3;
+/** The edge space round the pitch in a framed picture, as a share of the frame's width (the same on every card). */
+const FRAME_EDGE_SHARE = 0.05;
+
+/**
+ * Where the whole board sits in a `w` x `h` frame (r33 E1: no zoom): the board and its run-off frame
+ * fitted inside the frame with the same edge space on every card, centred. `dw` is the board's
+ * display width (board only), `left` / `top` its top-left corner in the frame.
+ */
+export function framedBoardBox(d: DrillDiagram, w: number, h: number): { dw: number; left: number; top: number } {
+  const da = displayAspect(d);
+  const p = Math.max(displayBleed(d, Math.min(w, h * da), true), Math.round(w * FRAME_EDGE_SHARE));
+  const dw = Math.max(1, Math.min(w - 2 * p, (h - 2 * p) * da));
+  return { dw, left: (w - dw) / 2, top: (h - dw / da) / 2 };
+}
+
+/**
+ * A drill's picture in a fixed frame (r33 T1/T3/T5, option E1): every card the same shape (2:3 by
+ * default), the whole pitch fitted (no zoom), and the sport's surface (grass or the futsal floor)
+ * painted once across the whole frame - the board draws only its lines on it, so there is no seam and
+ * no edge bar. A drill with nothing drawn shows the same frame on its sport's own surface (`court`:
+ * the drill's sport) with the theme's glyph and `label`. Sharp corners (.drill-pic, owner O13).
+ */
+export const FramedDrillThumb = memo(function FramedDrillThumb({
+  diagram,
+  court = 'soccer',
+  label,
+  kind,
+  aspect = DRILL_CARD_ASPECT,
+  fallbackWidth = 160,
+}: {
+  diagram: DrillDiagram | null | undefined;
+  /** The drill's sport: the empty frame's surface (a drawn picture follows its own drawing). */
+  court?: GameType;
+  /** No picture: the theme's name on the frame (leave out where the name is already beside it). */
+  label?: string;
+  /** No picture: the drill's type, for the glyph. */
+  kind?: ThumbKind;
+  aspect?: number;
+  fallbackWidth?: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setW(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // As DrillDiagramThumb: the canvases only while the frame is on or near the screen.
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => setNear(entries.some((e) => e.isIntersecting)), { rootMargin: '300px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const first = useMemo(() => (diagram && !isDiagramEmpty(diagram) ? diagramAtFrame(diagram, 0) : null), [diagram]);
+  const W = Math.floor(w > 0 ? w : fallbackWidth);
+  const H = Math.round(W / aspect);
+  const frames = frameCount(diagram);
+  let inner: React.ReactNode = null;
+  if (!first) {
+    const disc = Math.round(Math.max(22, Math.min(40, Math.min(W, H) * 0.3)));
+    inner = (
+      <>
+        {near && <TrainingGrassBacking width={W} height={H} court={court} />}
+        <span className="absolute inset-0 bg-black/25" />
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-1 text-center" data-testid="drill-thumb-none" data-kind={kind} data-court={court}>
+          <MagnetDisc px={disc} testId="drill-thumb-none-glyph">
+            <ObjectIcon type={kind ? KIND_GLYPH[kind] : 'cone'} id={`framed-none-${id}`} px={Math.round(disc * 0.62)} />
+          </MagnetDisc>
+          {label && W >= 64 && (
+            <span className="max-w-full truncate text-[12.5px] font-semibold leading-tight text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]" data-testid="drill-thumb-none-label">
+              {label}
+            </span>
+          )}
+        </span>
+      </>
+    );
+  } else {
+    const f = framedBoardBox(first, W, H);
+    // The board element is its width plus a goal's net on a line (b) each side.
+    let b = goalLineBleed(first, f.dw, true);
+    b = goalLineBleed(first, f.dw + 2 * b, true);
+    inner = (
+      <>
+        {near && <TrainingGrassBacking width={W} height={H} court={courtOf(first)} />}
+        <div className="absolute" style={{ left: Math.round(f.left - b), top: Math.round(f.top - b) }}>
+          <DisplayBoard diagram={first} boxWidth={Math.round(f.dw + 2 * b)} still grass={near ? 'lines' : false} centreLines />
+        </div>
+      </>
+    );
+  }
+  return (
+    <div
+      ref={ref}
+      className="drill-pic relative w-full overflow-hidden"
+      style={{ aspectRatio: String(aspect), background: TRAINING_FRAME_NAVY }}
+      aria-hidden="true"
+      data-testid="drill-frame"
+      data-near={near ? 'true' : 'false'}
+    >
+      {inner}
       {frames > 1 && (
         <span
           className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"

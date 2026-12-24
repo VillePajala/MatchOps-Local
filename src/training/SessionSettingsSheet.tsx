@@ -49,6 +49,11 @@ export interface SessionSettingsSheetProps {
   setNewPlace: (open: boolean) => void;
   repeat: boolean;
   onToggleRepeat: () => void;
+  /**
+   * r38 A25: the practice sits on a weekly slot ("pe 17:30–18:45"): a line saying so instead of the
+   * switch (it showed OFF for a practice made from a slot, and turning it on read as a second slot).
+   */
+  onSlot?: string | null;
   onClose: () => void;
 }
 
@@ -73,6 +78,7 @@ export default function SessionSettingsSheet({
   setNewPlace,
   repeat,
   onToggleRepeat,
+  onSlot = null,
   onClose,
 }: SessionSettingsSheetProps) {
   const { t } = useTranslation();
@@ -106,8 +112,11 @@ export default function SessionSettingsSheet({
           </button>
         </div>
 
-        {/* Date + time: side by side from 360 px; stacked on a narrower phone so the date shows whole (E6). */}
-        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {/* Date + time: side by side when the sheet has room; stacked on a narrower phone so the date shows
+            whole (E6). Final review S12: the room is measured in rem (a container query), so with large
+            text they stack too ("18." / "17.12.20:" were cut). */}
+        <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @min-[18rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col">
             <label htmlFor="session-date" className={labelStyle}>
               {t('training.session.date', 'Date')}
@@ -135,6 +144,7 @@ export default function SessionSettingsSheet({
               data-testid="session-time"
             />
           </div>
+        </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -261,6 +271,12 @@ export default function SessionSettingsSheet({
         </div>
 
         {/* "Treeniaika toistuu viikoittain" (#26): this practice's weekday, time, length and place as a slot. */}
+        {onSlot ? (
+          <div className="flex flex-col gap-0.5 rounded-[14px] border border-white/10 bg-surface/80 px-4 py-3" data-testid="session-on-slot">
+            <span className="text-[16px] font-semibold text-ink">{t('training.slots.onSlot', 'Weekly practice slot: {{slot}}', { slot: onSlot })}</span>
+            <span className="text-[13px] leading-snug text-ink-3">{t('training.slots.onSlotHint', 'Change or remove it in the training settings.')}</span>
+          </div>
+        ) : (
         <div className="-my-2">
           <ModalSwitch
             checked={repeat}
@@ -276,6 +292,7 @@ export default function SessionSettingsSheet({
             {t('training.slots.repeat', 'Practice time repeats weekly')}
           </ModalSwitch>
         </div>
+        )}
 
         <button type="button" onClick={onClose} className={`${primaryButtonStyle} min-h-12 w-full`} data-testid="session-settings-done">
           {t('training.session.settingsDone', 'Done')}
