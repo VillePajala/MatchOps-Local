@@ -120,7 +120,9 @@ export default function ConceptStepsEditor({ base, isNew, onSave, onClose }: Pro
         if (first.code === 'stepTextLong') return { message, frame: first.step, field: 'text' };
         return { message, ...(first.code === 'picture' && first.step !== undefined ? { frame: first.step } : {}) };
       }
-      if (!force && warnings[0]) return { message: saveWarningMessage(warnings[0], t), frame: warnings[0].step, warning: true };
+      // A run-through is shown on the step the players run to.
+      const warn = warnings[0];
+      if (!force && warn) return { message: saveWarningMessage(warn, t), frame: warn.code === 'runThrough' ? warn.step + 1 : warn.step, warning: true };
       const ok = await onSave(concept);
       if (!ok) return { message: t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), handled: true };
       onClose();

@@ -14,7 +14,9 @@ import {
 import type { DrillDiagram } from '@/training/types';
 import { BUILT_IN_COLLECTIONS } from '../builtInPlaybooks';
 import { FUTSAL_CONCEPT_COURT } from '../conceptDiagram';
-import { conceptToEditor, editorToConcept, keepOf, keptTeaching, newConceptDraft, newConceptPlayers } from '../conceptEditorModel';
+import { conceptSaveCheck, conceptToEditor, editorToConcept, keepOf, keptTeaching, newConceptDraft, newConceptPlayers } from '../conceptEditorModel';
+import { lintConceptMotion } from '../lintMotion';
+import { OWN_CONCEPT_BODY_MAX_BYTES, ownConceptBodyBytes } from '../ownConcepts';
 import { resolveStep } from '../resolveStep';
 import { lintConcept, validateConcept } from '../validateConcept';
 import type { Concept } from '../types';
@@ -255,4 +257,62 @@ describe('conceptEditorModel', () => {
     expect(s.doc.stepNotes).toBeUndefined();
     expect(s.concept).toBeUndefined();
   });
+
+  it('"Uusi vaihtoehto": a step takes step 1\'s places (players and ball) in one undo step', () => {
+    let s = run(editorOf(SIMPLE), { type: 'frame', index: 2 });
+    const before = s.doc;
+    s = run(s, { type: 'placesFrom', from: 0 });
+    const first = diagramAtFrame(s.doc, 0);
+    const third = diagramAtFrame(s.doc, 2);
+    expect(third.players.map((p) => [p.id, p.x, p.y])).toEqual(first.players.map((p) => [p.id, p.x, p.y]));
+    expect(third.objects.find((o) => o.type === 'ball')).toMatchObject({ x: first.objects.find((o) => o.type === 'ball')?.x });
+    // The step's words stay; one undo brings the places back.
+    expect(s.doc.stepNotes?.[2].title).toBe('Juoksu');
+    s = run(s, { type: 'undo' });
+    expect(s.doc).toEqual(before);
+    // Step 1 itself: nothing to take.
+    const one = run(editorOf(SIMPLE), { type: 'placesFrom', from: 0 });
+    expect(one.past).toHaveLength(0);
+  });
 });
+
+describe('conceptSaveCheck', () => {
+  const limits = { titleMax: 36, stepTitleMax: 36, textMax: 600, bodyMaxBytes: OWN_CONCEPT_BODY_MAX_BYTES, bodyBytes: ownConceptBodyBytes };
+  const lints = { lint: lintConcept, motion: lintConceptMotion };
+  const check = (c: Concept) => conceptSaveCheck(c, limits, lints);
+
+  it('a concept from the library passes with no problems', () => {
+    for (const { concept } of ALL) expect(check(roundTrip(concept)).problems).toEqual([]);
+  });
+
+  it('blocks: no name, no players of ours, a step without a title or with a too long one, a too long text', () => {
+    expect(check({ ...SIMPLE, title: '  ' }).problems).toEqual([{ code: 'name' }]);
+    expect(check({ ...SIMPLE, players: SIMPLE.players.filter((p) => p.side === 'opp'), steps: [{ title: 'A', text: '' }] }).problems).toEqual([{ code: 'noPlayers' }]);
+    const steps = SIMPLE.steps.map((st, i) => (i === 1 ? { ...st, title: '' } : i === 2 ? { ...st, title: 'x'.repeat(37), text: 'y'.repeat(601) } : st));
+    expect(check({ ...SIMPLE, steps }).problems).toEqual([
+      { code: 'stepTitle', step: 1 },
+      { code: 'stepTitleLong', step: 2, count: 37 },
+      { code: 'stepTextLong', step: 2 },
+    ]);
+  });
+
+  it('a picture validateConcept refuses blocks, named by its step', () => {
+    const steps = SIMPLE.steps.map((st, i) => (i === 1 ? { ...st, ball: 'nobody' } : st));
+    expect(check({ ...SIMPLE, steps }).problems).toEqual([{ code: 'picture', step: 1 }]);
+  });
+
+  it('too big for the store blocks', () => {
+    expect(conceptSaveCheck(SIMPLE, { ...limits, bodyMaxBytes: 10 }, lints).problems).toEqual([{ code: 'tooBig' }]);
+  });
+
+  it('only warns about discs on top of each other and players running through each other', () => {
+    const overlap = { ...SIMPLE, steps: SIMPLE.steps.map((st, i) => (i === 2 ? { ...st, positions: { ...st.positions, a: [52, 50] as [number, number] } } : st)) };
+    const r = check(overlap);
+    expect(r.problems).toEqual([]);
+    expect(r.warnings).toContainEqual({ code: 'overlap', step: 2 });
+    // An arrow drawn from a player without the ball is not shown to the coach.
+    const noBall = { ...SIMPLE, steps: SIMPLE.steps.map((st, i) => (i === 2 ? { ...st, arrows: [{ kind: 'pass' as const, from: 'x', to: 'a' }] } : st)) };
+    expect(check(noBall).warnings).toEqual([]);
+  });
+});
+

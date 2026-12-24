@@ -25,6 +25,7 @@ import type { WarmupPlan } from '@/types/warmupPlan';
 import type { AppSettings } from '@/types/settings';
 import { TestFixtures } from '../../../tests/fixtures';
 import { copyAsOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
+import { conceptToEditor, editorToConcept, newConceptDraft } from '@/playbook/conceptEditorModel';
 import { DEMO_CONCEPT } from '@/playbook/__tests__/demoConcept.fixture';
 
 // Mock logger to avoid console noise
@@ -928,6 +929,23 @@ describe('SyncedDataStore', () => {
       queueEnqueueSpy.mockClear();
       await expect(store.deleteOwnConcept('own_1')).resolves.toBe(false);
       expect(queueEnqueueSpy).not.toHaveBeenCalled();
+    });
+
+    /** The steps editor (PR 3): what it saves - a new concept, an edited one - is stored locally and queued (works offline). */
+    it('a concept made or edited in the steps editor is written locally and queued', async () => {
+      const draft = newConceptDraft({ id: 'own_new', title: 'Oma avaus', phase: 'Hyökkääminen', format: '8v8' });
+      const doc = conceptToEditor(draft);
+      const made = editorToConcept(draft, { ...doc, stepNotes: [{ title: 'Pallo maalivahdilla', text: '' }] }, { title: 'Oma avaus', phase: 'Hyökkääminen' });
+      const now = '2026-12-24T10:00:00.000Z';
+      const savedNew = await store.saveOwnConcept({ id: made.id, concept: made, createdAt: now, updatedAt: now });
+      const edited = editorToConcept(DEMO_CONCEPT, conceptToEditor(DEMO_CONCEPT), { title: 'Muokattu', phase: DEMO_CONCEPT.phase });
+      const copy = ownConcept();
+      const savedEdit = await store.saveOwnConcept({ ...copy, concept: { ...edited, id: copy.id } });
+      await expect(store.getOwnConcepts()).resolves.toEqual(expect.arrayContaining([savedNew, savedEdit]));
+      expect(queueEnqueueSpy).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'ownConcept', entityId: 'own_new', operation: 'update', data: savedNew }));
+      expect(queueEnqueueSpy).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'ownConcept', entityId: 'own_1', operation: 'update', data: savedEdit }));
+      // The local store is shared by this describe's tests: leave it as found.
+      await store.deleteOwnConcept('own_new');
     });
   });
 
