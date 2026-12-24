@@ -4563,9 +4563,9 @@
       "saveFailed": "Konseptia ei voitu tallentaa. Yritä uudelleen.",
       "deleteTitle": "Poistetaanko konsepti?",
       "deleteChecking": "Tarkistetaan otteluita…",
-      "deleteBody": "\"{{title}}\" poistetaan Omista. Pelatuissa otteluissa se näkyy poistettuna.",
-      "deleteInGames_one": "\"{{title}}\" on teemana tulevassa ottelussa ({{games}}). Se poistetaan ottelun teemoista. Pelatuissa otteluissa se näkyy poistettuna.",
-      "deleteInGames_other": "\"{{title}}\" on teemana {{count}} tulevassa ottelussa ({{games}}). Se poistetaan otteluiden teemoista. Pelatuissa otteluissa se näkyy poistettuna.",
+      "deleteBody": "\"{{title}}\" poistetaan Omista.",
+      "deleteInGames_one": "\"{{title}}\" on teemana tulevassa ottelussa ({{games}}). Se poistetaan ottelun teemoista.",
+      "deleteInGames_other": "\"{{title}}\" on teemana {{count}} tulevassa ottelussa ({{games}}). Se poistetaan otteluiden teemoista.",
       "deleted": "Konsepti poistettu",
       "deleteFailed": "Konseptia ei voitu poistaa. Yritä uudelleen.",
       "undoFailed": "Konseptia ei voitu palauttaa. Yritä uudelleen.",
@@ -4574,7 +4574,10 @@
       "emptyTitle": "Ei vielä omia konsepteja",
       "emptyHint": "Avaa konsepti ja valitse \"Kopioi omaksi\". Kopion tekstejä voi muokata.",
       "browseMatchOps": "Selaa MatchOpsin konsepteja",
-      "keptAsNew": "\"{{title}}\" poistettiin toisella laitteella. Muutokset tallennettiin uutena konseptina."
+      "keptAsNew": "\"{{title}}\" poistettiin toisella laitteella. Muutokset tallennettiin uutena konseptina.",
+      "copySuffix": "(kopio)",
+      "aMatch": "ottelu",
+      "deletePlayedNote": "Pelatuissa otteluissa se näkyy poistettuna."
     }
   },
   "planCreateGames": {

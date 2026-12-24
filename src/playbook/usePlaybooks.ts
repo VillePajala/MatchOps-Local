@@ -59,6 +59,8 @@ export interface PlaybooksResult {
   status: PlaybooksStatus;
   /** The club collections' own status (without the own concepts' first read). */
   clubStatus?: PlaybooksStatus;
+  /** The own concepts' first read has not answered yet. */
+  ownLoading?: boolean;
   /** Fetch again (deduplicated). */
   refresh: () => void;
   /**
@@ -310,6 +312,7 @@ export function usePlaybooks(): PlaybooksResult {
     playbooks,
     status: own.isLoading ? 'loading' : remoteStatus,
     clubStatus: remoteStatus,
+    ownLoading: own.isLoading,
     refresh: userId ? refresh : noop,
     redeemCode: userId ? redeemCode : undefined,
   };

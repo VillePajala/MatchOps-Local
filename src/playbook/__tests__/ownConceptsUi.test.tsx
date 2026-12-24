@@ -343,4 +343,29 @@ describe('own concepts in the library', () => {
     expect(mockDrills).toHaveLength(1);
     expect(mockDrills[0]).toMatchObject({ name: KOLMIO.title, source: 'own' });
   });
+  /** @edge-case */
+  it('a copy of an own concept is named apart; the delete dialog: an undated match by its opponent, the played note only with a played match', async () => {
+    renderLibrary();
+    await openCard(KOLMIO.title);
+    await copyAsConcept();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('playbook-own-copy'));
+    });
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('playbook-copy-sheet')).getByTestId('playbook-copy-as-concept'));
+    });
+    await waitFor(() => expect(document.getElementById('playbook-title')).toHaveTextContent(`${KOLMIO.title} (copy)`));
+    const records = await mockOwnStore.getOwnConcepts();
+    expect(records.map((r) => r.concept.title).sort()).toEqual([KOLMIO.title, `${KOLMIO.title} (copy)`].sort());
+
+    const shown = records.find((r) => r.concept.title.endsWith('(copy)'));
+    mockGames = { undated: { gameDate: '', opponentName: 'FC Ilman Päivää', isPlayed: false } };
+    mockThemes = { undated: [{ playbookId: OWN_PLAYBOOK_ID, conceptId: shown?.id ?? '' }] };
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('playbook-own-delete'));
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the concept?' });
+    await waitFor(() => expect(dialog).toHaveTextContent('(FC Ilman Päivää)'));
+    expect(dialog).not.toHaveTextContent('Played matches');
+  });
 });

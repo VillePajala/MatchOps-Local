@@ -309,7 +309,7 @@ function SectionHead({ children, count }: { children: React.ReactNode; count: nu
 
 export default function PlaybookLibrary({ isOpen, onClose, selection, team, nextGame }: PlaybookLibraryProps) {
   const { t } = useTranslation();
-  const { playbooks, status, clubStatus, redeemCode } = usePlaybooks();
+  const { playbooks, status, clubStatus, ownLoading, redeemCode } = usePlaybooks();
   const [codeOpen, setCodeOpen] = useState(false);
   const closeCode = useCallback(() => setCodeOpen(false), []);
   const selecting = !!selection;
@@ -462,11 +462,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
               });
               setOpened({ concept: record.concept, playbookId: OWN_PLAYBOOK_ID });
             },
-            onDeleted: () => {
-              const theme: GameTheme = { playbookId: OWN_PLAYBOOK_ID, conceptId: opened.concept.id };
-              setPicked((list) => list.filter((p) => !sameGameTheme(p, theme)));
-              setOpened(null);
-            },
+            // Picking themes: the pick stays (listed as deleted, removable) - Undo brings it back as it was,
+            // and a played match keeps it, as the dialog says.
+            onDeleted: () => setOpened(null),
           }
         : undefined,
     [opened, teamFormat],
@@ -730,7 +728,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
 
           {/* Concepts. */}
           {ownEmpty ? (
-            status === 'loading' ? null : (
+            ownLoading ? null : (
               <div className="flex flex-col items-center gap-3 px-2 py-14 text-center" data-testid="playbook-own-empty">
                 <HiOutlineDocumentDuplicate className="h-10 w-10 text-ink-3" aria-hidden="true" />
                 <p className="font-display text-[22px] font-extrabold leading-tight text-ink">{t('playbook.own.emptyTitle', 'No concepts of your own yet')}</p>

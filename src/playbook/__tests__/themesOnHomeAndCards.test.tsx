@@ -327,3 +327,37 @@ const mockStore: { current: unknown } = { current: null };
 jest.mock('@/hooks/useDataStore', () => ({
   useDataStore: () => ({ userId: 'u1', getStore: () => Promise.resolve(mockStore.current) }),
 }));
+
+/**
+ * The coach's own concepts (Issue #1270, PR 2) as themes ({ playbookId: 'own' }) in every theme view:
+ * the Home row, the theme cards and the match view's launcher.
+ * @critical
+ */
+describe('own concepts as match themes', () => {
+  const OWN: Playbook = { id: 'own', name: 'Omat', builtIn: false, own: true, concepts: [concept('own_1')] };
+  const ownTheme: GameTheme = { playbookId: 'own', conceptId: 'own_1' };
+  beforeAll(() => mockPlaybooks.unshift(OWN));
+  afterAll(() => mockPlaybooks.splice(mockPlaybooks.indexOf(OWN), 1));
+
+  it('the Home next-match row names and plays an own concept', () => {
+    mockThemes = [ownTheme, T('a')];
+    render(<NextMatchThemes gameId="g1" />);
+    expect(screen.getByTestId('next-match-themes-names')).toHaveTextContent('Title own_1 · Title a');
+    act(() => {
+      fireEvent.click(screen.getByTestId('next-match-themes-show'));
+    });
+    expect(screen.getByTestId('presenting')).toHaveTextContent('own_1');
+  });
+
+  it('the theme cards show an own concept', () => {
+    render(<GameThemeCards themes={[ownTheme]} onClose={jest.fn()} />);
+    expect(within(screen.getByTestId('theme-card')).getByTestId('theme-card-title')).toHaveTextContent('Title own_1');
+  });
+
+  it('the match view\'s launcher opens the cards for an own concept', async () => {
+    mockThemes = [ownTheme];
+    const { default: GameThemesLauncher } = await import('../GameThemesLauncher');
+    render(<GameThemesLauncher gameId="g1" isOpen onClose={jest.fn()} />);
+    expect(within(screen.getByTestId('theme-cards')).getByTestId('theme-card-title')).toHaveTextContent('Title own_1');
+  });
+});

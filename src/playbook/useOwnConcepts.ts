@@ -5,9 +5,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
 import logger from '@/utils/logger';
-import { normalizeGameThemes, sameGameTheme, type GameTheme } from './gameThemeTypes';
+import { hasMatchStarted, isFixtureDayOver } from '@/utils/homeSummary';
+import type { AppState } from '@/types';
+import { MAX_GAME_THEMES, normalizeGameThemes, sameGameTheme, type GameTheme } from './gameThemeTypes';
 import {
+  OWN_CONCEPT_TITLE_MAX,
   OWN_PLAYBOOK_ID,
+  charCount,
+  clampChars,
   compareOwnConcepts,
   copyAsOwnConcept,
   withConceptTexts,
@@ -46,6 +51,8 @@ export function useOwnConceptsData(enabled: boolean): OwnConceptsData {
   const query = useQuery({
     queryKey: key,
     enabled,
+    // Local data (IndexedDB): read also when the device is offline (the default would pause the query).
+    networkMode: 'always',
     queryFn: async () => {
       const store = await getStore();
       const [records, deletedTitles] = await Promise.all([store.getOwnConcepts(), store.getDeletedOwnConceptTitles()]);
@@ -60,9 +67,13 @@ export function useOwnConceptsData(enabled: boolean): OwnConceptsData {
   };
 }
 
-/** A match that has not been played yet: planned (isPlayed false) or dated after today. */
-export function isUpcomingGame(game: { isPlayed?: boolean; gameDate?: string }, today: string): boolean {
-  return game.isPlayed === false || (!!game.gameDate && game.gameDate > today);
+/**
+ * A match still ahead of the coach, as Home's next-match card decides it (homeSummary's isAhead):
+ * not begun, and its day not over (or marked not played).
+ */
+export function isUpcomingGame(game: AppState, today: string, nowMinutes?: number): boolean {
+  if (hasMatchStarted(game, today)) return false;
+  return !isFixtureDayOver(game, today, nowMinutes) || game.isPlayed === false;
 }
 
 /** What a delete took out of upcoming matches, for Undo. */
@@ -73,12 +84,15 @@ export interface OwnConceptDeletion {
 }
 
 export interface OwnConceptActions {
-  /** "Kopioi omaksi konseptiksi": a new own concept from any concept. Null when the save failed. */
-  copyAsOwn: (concept: Concept, playbookId: string) => Promise<OwnConcept | null>;
+  /**
+   * "Kopioi omaksi konseptiksi": a new own concept from any concept (`titleSuffix`, e.g. "(kopio)",
+   * names a copy of an own concept apart from it). Null when the save failed.
+   */
+  copyAsOwn: (concept: Concept, playbookId: string, titleSuffix?: string) => Promise<OwnConcept | null>;
   /** "Muokkaa": new texts (title, step titles and texts, question). Null when the save failed. */
   saveTexts: (record: OwnConcept, texts: OwnConceptTexts) => Promise<OwnConcept | null>;
-  /** The upcoming matches that have this concept as a theme (the delete dialog names them). */
-  upcomingThemeGames: (id: string) => Promise<Array<{ id: string; date: string; opponent: string }>>;
+  /** The matches that have this concept as a theme: the upcoming ones (the delete dialog names them) and how many played. */
+  themeGames: (id: string) => Promise<{ upcoming: Array<{ id: string; date: string; opponent: string }>; played: number }>;
   /**
    * "Poista": the concept goes, and with it its place in UPCOMING matches' themes (owner
    * 2026-12-24); played matches keep the theme, shown as "<title> (poistettu)". Null when it failed.
@@ -125,7 +139,14 @@ export function useOwnConceptActions(): OwnConceptActions {
   );
 
   const copyAsOwn = useCallback(
-    (concept: Concept, playbookId: string) => save(copyAsOwnConcept(concept, { playbookId })),
+    (concept: Concept, playbookId: string, titleSuffix?: string) => {
+      const made = copyAsOwnConcept(concept, { playbookId });
+      if (!titleSuffix) return save(made);
+      // The suffix always shows: the name is shortened to make room (36 at most).
+      const room = OWN_CONCEPT_TITLE_MAX - charCount(titleSuffix) - 1;
+      const title = `${clampChars(concept.title.trim(), Math.max(1, room)).trim()} ${titleSuffix}`;
+      return save({ ...made, concept: { ...made.concept, title: clampChars(title, OWN_CONCEPT_TITLE_MAX) } });
+    },
     [save],
   );
 
@@ -134,34 +155,44 @@ export function useOwnConceptActions(): OwnConceptActions {
     [save],
   );
 
-  const themeGames = useCallback(
+  /** The games that have this own concept as a theme, split into upcoming and played. */
+  const gamesWith = useCallback(
     async (id: string) => {
       const store = await getStore();
       const [all, games] = await Promise.all([store.getAllGameThemes(), store.getGames()]);
       const theme: GameTheme = { playbookId: OWN_PLAYBOOK_ID, conceptId: id };
       const today = todayIso();
-      return Object.entries(all)
-        .filter(([gameId, themes]) => {
-          const game = games[gameId];
-          return !!game && isUpcomingGame(game, today) && themes.some((t) => sameGameTheme(t, theme));
-        })
-        .map(([gameId, themes]) => ({ gameId, themes, game: games[gameId] }));
+      const now = new Date();
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      const upcoming: Array<{ gameId: string; themes: GameTheme[]; game: AppState }> = [];
+      let played = 0;
+      for (const [gameId, themes] of Object.entries(all)) {
+        const game = games[gameId];
+        if (!game || !themes.some((t) => sameGameTheme(t, theme))) continue;
+        if (isUpcomingGame(game, today, nowMinutes)) upcoming.push({ gameId, themes, game });
+        else played++;
+      }
+      return { upcoming, played };
     },
     [getStore],
   );
 
-  const upcomingThemeGames = useCallback(
+  const themeGames = useCallback(
     async (id: string) => {
       try {
-        return (await themeGames(id))
-          .map(({ gameId, game }) => ({ id: gameId, date: game.gameDate ?? '', opponent: game.opponentName ?? '' }))
-          .sort((a, b) => a.date.localeCompare(b.date));
+        const { upcoming, played } = await gamesWith(id);
+        return {
+          upcoming: upcoming
+            .map(({ gameId, game }) => ({ id: gameId, date: game.gameDate ?? '', opponent: game.opponentName ?? '' }))
+            .sort((a, b) => a.date.localeCompare(b.date)),
+          played,
+        };
       } catch (error) {
         logger.warn('[Playbook] Could not read the matches of an own concept', error);
-        return [];
+        return { upcoming: [], played: 0 };
       }
     },
-    [themeGames],
+    [gamesWith],
   );
 
   const refreshThemes = useCallback(
@@ -176,7 +207,7 @@ export function useOwnConceptActions(): OwnConceptActions {
       try {
         const store = await getStore();
         // The upcoming matches first: a failure here leaves the concept in place (nothing half-done).
-        for (const { gameId, themes } of await themeGames(record.id)) {
+        for (const { gameId, themes } of (await gamesWith(record.id)).upcoming) {
           await store.setGameThemes(gameId, themes.filter((t) => !sameGameTheme(t, theme)));
           removedFrom[gameId] = themes;
         }
@@ -193,7 +224,7 @@ export function useOwnConceptActions(): OwnConceptActions {
       }));
       return { record, removedFrom };
     },
-    [getStore, themeGames, queryClient, key, refreshThemes],
+    [getStore, gamesWith, queryClient, key, refreshThemes],
   );
 
   const undoRemove = useCallback(
@@ -206,7 +237,8 @@ export function useOwnConceptActions(): OwnConceptActions {
         for (const [gameId, before] of Object.entries(removedFrom)) {
           // Back in its own place, on the game's list as it is now (other changes kept).
           const now = await store.getGameThemes(gameId);
-          if (now.some((t) => sameGameTheme(t, theme))) continue;
+          // Already back, or the match got a full list meanwhile (an insert would push another theme out).
+          if (now.some((t) => sameGameTheme(t, theme)) || now.length >= MAX_GAME_THEMES) continue;
           const at = before.findIndex((t) => sameGameTheme(t, theme));
           const next = [...now];
           next.splice(Math.min(Math.max(at, 0), next.length), 0, theme);
@@ -222,5 +254,5 @@ export function useOwnConceptActions(): OwnConceptActions {
     [save, getStore, refreshThemes],
   );
 
-  return { copyAsOwn, saveTexts, upcomingThemeGames, remove, undoRemove };
+  return { copyAsOwn, saveTexts, themeGames, remove, undoRemove };
 }

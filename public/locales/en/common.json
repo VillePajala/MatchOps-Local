@@ -4563,9 +4563,9 @@
       "saveFailed": "Could not save the concept. Try again.",
       "deleteTitle": "Delete the concept?",
       "deleteChecking": "Checking the matches…",
-      "deleteBody": "\"{{title}}\" is removed from Own. Played matches show it as deleted.",
-      "deleteInGames_one": "\"{{title}}\" is a theme of an upcoming match ({{games}}). It is removed from that match. Played matches show it as deleted.",
-      "deleteInGames_other": "\"{{title}}\" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them. Played matches show it as deleted.",
+      "deleteBody": "\"{{title}}\" is removed from Own.",
+      "deleteInGames_one": "\"{{title}}\" is a theme of an upcoming match ({{games}}). It is removed from that match.",
+      "deleteInGames_other": "\"{{title}}\" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them.",
       "deleted": "Concept deleted",
       "deleteFailed": "Could not delete the concept. Try again.",
       "undoFailed": "Could not bring the concept back. Try again.",
@@ -4574,7 +4574,10 @@
       "emptyTitle": "No concepts of your own yet",
       "emptyHint": "Open a concept and choose \"Copy as your own\". You can edit the copy's texts.",
       "browseMatchOps": "Browse the MatchOps concepts",
-      "keptAsNew": "\"{{title}}\" was deleted on another device. Your changes were saved as a new concept."
+      "keptAsNew": "\"{{title}}\" was deleted on another device. Your changes were saved as a new concept.",
+      "copySuffix": "(copy)",
+      "aMatch": "a match",
+      "deletePlayedNote": "Played matches show it as deleted."
     }
   },
   "planCreateGames": {

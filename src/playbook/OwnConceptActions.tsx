@@ -67,7 +67,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
 
   const [sheet, setSheet] = useState<'copy' | 'edit' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
-  const [deleteGames, setDeleteGames] = useState<Array<{ id: string; date: string; opponent: string }> | null>(null);
+  const [deleteGames, setDeleteGames] = useState<{ upcoming: Array<{ id: string; date: string; opponent: string }>; played: number } | null>(null);
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -101,7 +101,8 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
   const copyAsConcept = useCallback(
     () =>
       once(async () => {
-        const made = await actions.copyAsOwn(concept, playbookId);
+        // A copy of an own concept is named apart from it ("<title> (kopio)").
+        const made = await actions.copyAsOwn(concept, playbookId, own ? t('playbook.own.copySuffix', '(copy)') : undefined);
         if (!made) {
           showToast(t('playbook.own.copyFailed', 'Could not copy the concept. Try again.'), 'error');
           return;
@@ -110,7 +111,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
         showToast(t('playbook.own.copied', 'Copied to Own'), 'success');
         onCopiedAsOwn?.(made);
       }),
-    [once, actions, concept, playbookId, showToast, t, onCopiedAsOwn],
+    [once, actions, concept, playbookId, own, showToast, t, onCopiedAsOwn],
   );
 
   const copyAsDrill = useCallback(() => {
@@ -136,7 +137,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
     if (!record) return;
     setDeleteGames(null);
     setSheet('delete');
-    void actions.upcomingThemeGames(record.id).then((games) => {
+    void actions.themeGames(record.id).then((games) => {
       if (mounted.current) setDeleteGames(games);
     });
   }, [record, actions]);
@@ -167,21 +168,30 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
   );
 
   const title = concept.title;
-  const games = deleteGames ?? [];
+  const games = deleteGames?.upcoming ?? [];
+  // "la 17.1. vs FC X"; a match without a date by its opponent, one with neither by "ottelu".
   const gameList = games
-    .map((g) => (g.opponent ? `${shortDate(g.date, i18n?.language)} vs ${g.opponent}` : shortDate(g.date, i18n?.language)))
+    .map((g) => {
+      const date = g.date ? shortDate(g.date, i18n?.language) : '';
+      if (date && g.opponent) return `${date} vs ${g.opponent}`;
+      return date || g.opponent || t('playbook.own.aMatch', 'a match');
+    })
     .join(', ');
-  const deleteMessage =
+  const deleteText =
     games.length > 0
       ? t('playbook.own.deleteInGames', {
           count: games.length,
           title,
           games: gameList,
-          defaultValue_one: '"{{title}}" is a theme of an upcoming match ({{games}}). It is removed from that match. Played matches show it as deleted.',
-          defaultValue_other: '"{{title}}" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them. Played matches show it as deleted.',
-          defaultValue: '"{{title}}" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them. Played matches show it as deleted.',
+          defaultValue_one: '"{{title}}" is a theme of an upcoming match ({{games}}). It is removed from that match.',
+          defaultValue_other: '"{{title}}" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them.',
+          defaultValue: '"{{title}}" is a theme of {{count}} upcoming matches ({{games}}). It is removed from them.',
         })
-      : t('playbook.own.deleteBody', '"{{title}}" is removed from Own. Played matches show it as deleted.', { title });
+      : t('playbook.own.deleteBody', '"{{title}}" is removed from Own.', { title });
+  // Only when a played match has it: there it stays, named as deleted.
+  const deleteMessage = deleteGames?.played
+    ? `${deleteText} ${t('playbook.own.deletePlayedNote', 'Played matches show it as deleted.')}`
+    : deleteText;
 
   // As wide as its label at least (never cut, never over the edge): on a narrow screen or with large
   // text the three wrap onto two rows instead.
@@ -189,7 +199,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
 
   return (
     <>
-      {own && record ? (
+      {own && !record ? null : own && record ? (
         <div className="mt-2 flex flex-wrap gap-2" data-testid="playbook-own-actions">
           <button type="button" onClick={() => setSheet('edit')} disabled={busy} className={rowButton} data-testid="playbook-own-edit">
             <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
