@@ -30,6 +30,7 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `086_active_time_records.sql` | New table `active_time_records` (Aktiivinen aika measurements: start, end, pauses, optional practice id - not a FK - and age group snapshot), RLS own rows, 059 sync triggers; replaces `sync_write_check` (071 + the table) and `clear_all_user_data` (current body + one DELETE). Apply BEFORE releasing the client that reads it. |
 | `087_active_time_original.sql` | Adds nullable `active_time_records.original` (JSONB object: the raw measurement `{startedAt, endedAt, pauses}` kept on the first "Muokkaa mittausta" edit) and `measure_edited_at` (when the coach last saved an edit; not the sync `edited_at`). Additive, no function change. An older client's upsert omits both keys, so it never wipes them. Apply BEFORE releasing the client that writes them (its saves fail on the unknown column until then). |
 | `088_merge_settings_runs.sql` | New RPC `merge_settings_runs(p_runs jsonb)`: locks the caller's `user_settings` row and merges a device's practice results into `training_settings.runs` per run (later end / later save wins, a rating beats none, never removes one; 100 cap), writing only that key and not counting as a newer edit of the other settings (`edited_at` +1 us). SECURITY INVOKER, EXECUTE to authenticated only. Also a BEFORE UPDATE trigger `user_settings_keep_runs` that merges the stored runs into every settings update (no save can drop one); both use `merge_training_runs`. No schema change. The app falls back to its client merge while the RPC is missing. |
+| `089_own_concepts.sql` | New table `own_concepts` (Pelikirja own concepts "Omat": title 1-36, format, sport, phase, `body` JSONB object <= 64 KB, `source` 'copy:<playbook>/<concept>'), RLS own rows, 059 sync triggers; replaces `sync_write_check` (086 + the table) and `clear_all_user_data` (086's body + one DELETE, 077 / 071 variant by environment). Apply BEFORE releasing the client that reads it. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -84,8 +85,11 @@ writes them). 088 is the practice results' server-side merge (`088_merge_setting
 `merge_settings_runs(p_runs jsonb)`, SECURITY INVOKER, authenticated only, + trigger
 `user_settings_keep_runs`; no schema change; applied
 to STAGING 2026-12-24, PROD with the release that calls it - an app without it falls back to the
-client merge).
-Next free number: 089 (reserved by the own-concepts plan, Issue #1270).
+client merge). 089 is the Pelikirja own concepts (`089_own_concepts.sql`: table `own_concepts`, own
+rows; replaces `sync_write_check` and `clear_all_user_data` like 086; applied to STAGING 2026-12-24,
+PROD before the release that reads it: the hydration, migration and "has cloud data" checks list the
+table for every account).
+Next free number: 090.
 
 ## Deployment Order
 

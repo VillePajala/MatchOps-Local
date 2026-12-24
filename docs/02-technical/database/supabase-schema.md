@@ -110,6 +110,7 @@ users (Supabase Auth)
  ├── game_themes (migration 066; Pelikirja (Playbook) concepts picked for a game, own rows CRUD)
  ├── drills, training_sessions (migration 071; training planner, own rows CRUD)
  ├── active_time_records (migration 086; Aktiivinen aika measurements, own rows CRUD)
+ ├── own_concepts (migration 089; Pelikirja own concepts "Omat", own rows CRUD)
  └── sync_tombstones (migration 059; no client access)
 rate_limits (migration 024; Edge Functions only, not user-owned)
 playbooks ─── playbook_concepts (migration 065; shared content, not user-owned, read via playbook_access)
@@ -1642,6 +1643,42 @@ CREATE TABLE active_time_records (
 - **Covered by** the full backup (schema 3, written only when there are measurements), the
   local <-> cloud migrations, hydration and the cross-device deletion pass (the shared entity
   list, `src/datastore/syncedEntities.ts`).
+
+### 24c. `own_concepts` (migration 089)
+
+Pelikirja own concepts ("Omat", Issue #1270): the coach's own copies of a MatchOps or club
+concept ("Kopioi omaksi konseptiksi"), later also concepts made from scratch. Never shared. The
+app model and its rules are in `src/playbook/ownConcepts.ts`.
+
+```sql
+CREATE TABLE own_concepts (
+  user_id     uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  id          text NOT NULL,          -- 1..200 chars, client-generated
+  title       text NOT NULL,          -- 1..36 chars (trimmed)
+  format      text NOT NULL,          -- '5v5' | '8v8' | '11v11'; fixed after creation
+  sport       text,                   -- NULL = football, 'futsal' = the futsal court
+  phase       text NOT NULL,          -- 1..100 chars
+  body        jsonb NOT NULL,         -- {players, steps, question?, tags?}; object, <= 64 KB
+  source      text,                   -- 'copy:<playbookId>/<conceptId>' for a copy; NULL from scratch
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  edited_at   timestamptz,            -- the sync clock (059)
+  PRIMARY KEY (user_id, id)
+);
+```
+
+- **Transforms**: `ownConceptToDb` / `ownConceptFromDb` (`src/playbook/ownConcepts.ts`): the
+  concept's id / title / format / sport / phase are columns, the rest is `body`; absent sport ->
+  NULL (Rule 1); read ends in `validateConcept` (an invalid row is skipped, never shown).
+- **Match themes** point at an own concept as `game_themes (playbook_id 'own', concept_id)`; no
+  change to 066. A deleted own concept leaves upcoming matches and shows as "(poistettu)" on
+  played ones (app rule).
+- **RLS** own rows only, anon no privileges. **Sync**: the 059 non-game rule (`edited_at`, both
+  triggers, `sync_write_check` allow-list - 089 replaces it as 086 + the table).
+- **Lifetime**: `clear_all_user_data()` deletes it (089 replaces it: 086's body - its 077 or 071
+  variant - plus one DELETE); account deletion cascades.
+- **Covered by** the full backup (schema 4, written only when there are own concepts), the
+  local <-> cloud migrations, hydration and the cross-device deletion pass.
 
 ### 25. Service tables (no client access)
 

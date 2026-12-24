@@ -38,6 +38,9 @@
 #      old app without savedAt, malformed skipped, 100 cap), keeps the other settings and does
 #      not count as a newer edit; concurrent merges all kept; own row only; anon refused;
 #      the trigger keeps the stored runs on another device's plain save (a newer copy still wins).
+#      089: own_concepts own rows only (B reads / writes / changes nothing, anon refused), title
+#      1-36, format, body object <= 64 KB, source shape; newer edit wins (stale), a delete leaves
+#      a deletion record (old edit -> deleted, re-create clears it); clear_all_user_data covers it.
 #  12. club invitations, requests, removal (074; skipped until applied): a club user
 #      invites by email, the invited account (only) sees and accepts it, a duplicate /
 #      invalid / foreign-team invite is refused, cancel; club search + teams in use, one
@@ -524,6 +527,46 @@ else
   code=$(rest POST rpc/merge_settings_runs "$ANON" '{"p_runs":{}}' | cut -d' ' -f1)
   case "$code" in 401|403|404) ok "088: anon cannot call merge_settings_runs ($code)";; *) bad "088: anon cannot call merge_settings_runs" "$code";; esac
   expect "088: executable by authenticated only" "$(sql "select has_function_privilege('anon','public.merge_settings_runs(jsonb)','execute') || '/' || has_function_privilege('authenticated','public.merge_settings_runs(jsonb)','execute') as r" | jq -r '.[0].r')" "false/true"
+fi
+
+echo "11d. Pelikirja own concepts (089)"
+if [ "$(sql "select to_regclass('public.own_concepts') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 089 is not applied to staging"
+else
+  OC_BODY='{"players":[{"id":"a","side":"us","start":[34,60]}],"steps":[{"title":"Alku","text":"Teksti"}],"question":"Mitä?"}'
+  OC="{\"user_id\":\"$UID_A\",\"id\":\"smoke_oc\",\"title\":\"Oma kulma\",\"format\":\"8v8\",\"phase\":\"Erikoistilanteet\",\"body\":$OC_BODY,\"source\":\"copy:matchops-8v8/corner\"}"
+  expect "089: user A inserts an own concept" "$(rest POST own_concepts "$JWT_A" "$OC" | cut -d' ' -f1)" "201"
+  expect "089: user A reads it back" "$(rest GET "own_concepts?id=eq.smoke_oc&select=title,format,sport,source,step:body->steps->0->>title" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"title":"Oma kulma","format":"8v8","sport":null,"source":"copy:matchops-8v8/corner","step":"Alku"}]'
+  code=$(rest POST own_concepts "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_ocf\",\"title\":\"Futsal\",\"format\":\"5v5\",\"sport\":\"futsal\",\"phase\":\"Perusteet\",\"body\":$OC_BODY}" | cut -d' ' -f1)
+  expect "089: a futsal concept made from scratch (no source) is stored" "$code" "201"
+  code=$(rest POST own_concepts "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_oc1\",\"title\":\"$(printf 'x%.0s' $(seq 37))\",\"format\":\"8v8\",\"phase\":\"P\",\"body\":$OC_BODY}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "089: a 37-character title is refused ($code)";; *) bad "089: a 37-character title is refused" "$code";; esac
+  code=$(rest POST own_concepts "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_oc2\",\"title\":\"X\",\"format\":\"7v7\",\"phase\":\"P\",\"body\":$OC_BODY}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "089: an unknown format is refused ($code)";; *) bad "089: an unknown format is refused" "$code";; esac
+  code=$(rest POST own_concepts "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_oc3\",\"title\":\"X\",\"format\":\"8v8\",\"phase\":\"P\",\"body\":[1]}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "089: a body that is not an object is refused ($code)";; *) bad "089: a body that is not an object is refused" "$code";; esac
+  code=$(rest POST own_concepts "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_oc4\",\"title\":\"X\",\"format\":\"8v8\",\"phase\":\"P\",\"body\":{\"q\":\"$(head -c 200000 /dev/urandom | base64 -w0 | head -c 90000)\"}}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "089: a body over 64 KB is refused ($code)";; *) bad "089: a body over 64 KB is refused" "$code";; esac
+  code=$(rest POST own_concepts "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_oc5\",\"title\":\"X\",\"format\":\"8v8\",\"phase\":\"P\",\"body\":$OC_BODY,\"source\":\"club:x\"}" | cut -d' ' -f1)
+  case "$code" in 400|409|422) ok "089: a malformed source is refused ($code)";; *) bad "089: a malformed source is refused" "$code";; esac
+  expect "089: user B cannot read A's concept" "$(rest GET "own_concepts?id=eq.smoke_oc&select=id" "$JWT_B" | cut -d' ' -f2-)" "[]"
+  code=$(rest POST own_concepts "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_ocb\",\"title\":\"X\",\"format\":\"8v8\",\"phase\":\"P\",\"body\":$OC_BODY}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "089: user B cannot write a concept as A ($code)";; *) bad "089: user B cannot write a concept as A" "$code";; esac
+  rest PATCH "own_concepts?id=eq.smoke_oc" "$JWT_B" '{"title":"hacked"}' >/dev/null
+  rest DELETE "own_concepts?id=eq.smoke_ocf" "$JWT_B" >/dev/null
+  expect "089: user B cannot change or delete A's concepts" "$(sql "select count(*) as n from public.own_concepts where user_id='$UID_A' and title in ('Oma kulma','Futsal')" | jq -r '.[0].n')" "2"
+  expect "089: anon cannot read own_concepts" "$(rest GET "own_concepts?select=id" "$ANON" | cut -d' ' -f2- | jq -r 'if type == "array" then "rows" else "denied" end')" "denied"
+  expect "089: an insert stamps edited_at (059 trigger)" "$(sql "select edited_at is not null as t from public.own_concepts where user_id='$UID_A' and id='smoke_oc'" | jq -r '.[0].t')" "true"
+  expect "089: sync_write_check: fresh edit -> apply" "$(check "$JWT_A" own_concepts smoke_oc 0)" "apply"
+  expect "089: sync_write_check: 1 h old edit -> stale (the newer edit wins)" "$(check "$JWT_A" own_concepts smoke_oc 3600000)" "stale"
+  rest DELETE "own_concepts?id=eq.smoke_oc" "$JWT_A" >/dev/null
+  expect "089: a delete leaves a deletion record" "$(sql "select count(*) as n from public.sync_tombstones where user_id='$UID_A' and table_name='own_concepts' and row_id='smoke_oc'" | jq -r '.[0].n')" "1"
+  expect "089: sync_write_check: old edit to a deleted concept -> deleted (stays deleted)" "$(check "$JWT_A" own_concepts smoke_oc 3600000)" "deleted"
+  expect "089: sync_write_check: an edit newer than the deletion -> apply" "$(check "$JWT_A" own_concepts smoke_oc 0)" "apply"
+  rest POST own_concepts "$JWT_A" "$OC" >/dev/null
+  expect "089: re-creating the concept clears its deletion record" "$(sql "select count(*) as n from public.sync_tombstones where user_id='$UID_A' and table_name='own_concepts' and row_id='smoke_oc'" | jq -r '.[0].n')" "0"
+  code=$(rest POST rpc/clear_all_user_data "$JWT_A" '{}' | cut -d' ' -f1)
+  expect "089: clear_all_user_data deletes A's own concepts ($code)" "$(sql "select count(*) as n from public.own_concepts where user_id='$UID_A'" | jq -r '.[0].n')" "0"
 fi
 
 echo "12. club invitations, requests, removal (074)"
