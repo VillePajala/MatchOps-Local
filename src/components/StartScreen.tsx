@@ -19,6 +19,7 @@ import HomeBasic from '@/components/HomeBasic';
 import { useNextGamePlan } from '@/hooks/useNextGamePlan';
 import type { AppLayout } from '@/types/settings';
 import { isAndroid } from '@/utils/platform';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   HiOutlineArrowTopRightOnSquare,
   HiOutlineChevronRight,
@@ -62,6 +63,7 @@ import TrainingHomePanel, { TrainingPanelModal } from '@/training/TrainingHomePa
 import BodyLayer from '@/training/BodyLayer';
 import TreenitIntroSheet, { useTreenitIntro } from '@/training/TreenitIntroSheet';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
+import { AppRunBackGuard } from '@/training/PracticeHero';
 import { lazyModal } from '@/components/lazyModal';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 
@@ -506,9 +508,21 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // Which way the last SWIPE moved, for the content's slide-in (null after a
   // tab tap: a tap needs no motion to explain it). Reduced motion: none.
   const [slideDir, setSlideDir] = useState<'fwd' | 'back' | null>(null);
+  // Owner D2: the app-wide back guard brings the Treenit panel into view to reopen the run view.
+  const reopenRunView = useCallback(() => {
+    if (isBasic) {
+      setBasicTrainingOpen(true);
+    } else {
+      setSlideDir(null);
+      setActiveTab('training');
+    }
+  }, [isBasic]);
   // Gear sheet (restructure PR 1.4): the app/account bucket. Everything
   // device- or account-scoped lives here, off the front page.
   const [showGearSheet, setShowGearSheet] = useState(false);
+  // Final review S1: a hardware back closes the sheet instead of leaving the app.
+  const closeGearSheet = useCallback(() => setShowGearSheet(false), []);
+  useModalHardwareBack(showGearSheet, closeGearSheet);
 
   const isCloudMode = mode === 'cloud' && user;
 
@@ -1327,6 +1341,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
           }}
         />
       )}
+
+      {/* Owner D2: one app-wide back guard while a practice or the clock runs - back at any root
+          reopens the run view on the Treenit tab (the basic layout: in its panel). */}
+      {trainingOn && layoutKnown && <AppRunBackGuard suspended={isBasic && basicTrainingOpen} onReopen={reopenRunView} />}
 
       {/* Treenit in the basic layout (release review U1): the panel, full screen. */}
       {trainingOn && isBasic && basicTrainingOpen && (

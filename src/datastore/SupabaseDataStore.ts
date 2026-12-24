@@ -117,6 +117,7 @@ import {
   normalizeTrainingSession,
   normalizeTrainingSettings,
   type Drill,
+  type TrainingRunRecord,
   type TrainingSession,
   type TrainingSessionRange,
 } from '@/training/types';
@@ -3185,6 +3186,45 @@ export class SupabaseDataStore implements DataStore {
     return updated;
   }
 
+  /**
+   * Merges this device's practice results into the cloud settings row in one server
+   * transaction (migration 088, `merge_settings_runs`): the row is locked, the runs merged
+   * per run (newer end / save wins, a rating beats none, none removed), and only
+   * training_settings.runs written - not counted as a newer edit of the other settings.
+   * Returns 'merged' / 'unchanged' with the stored runs after it, 'no_row' when the account
+   * has no settings row yet, or null when the database has no such function (088 not
+   * applied): the caller then merges on the client. Transient failures throw as usual.
+   */
+  async mergeSettingsRuns(
+    runs: Record<string, TrainingRunRecord>,
+  ): Promise<{ status: 'merged' | 'unchanged' | 'no_row'; runs: unknown } | null> {
+    this.ensureInitialized();
+    checkOnline();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await (this.getClient().rpc as unknown as (
+        fn: string,
+        params: unknown,
+      ) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>)(
+        'merge_settings_runs',
+        { p_runs: runs },
+      );
+      throwIfTransient(result as never);
+      return result;
+    }, 'mergeSettingsRuns');
+    if (error && (error.code === 'PGRST202' || error.code === '42883')) {
+      logger.warn('[SupabaseDataStore] merge_settings_runs not available; practice results are merged on the device');
+      return null;
+    }
+    if (error) this.classifyAndThrowError(error as never, 'Failed to merge practice results');
+    const row = (Array.isArray(data) ? data[0] : data) as { status?: string; runs?: unknown } | null;
+    const status = row?.status;
+    if (status !== 'merged' && status !== 'unchanged' && status !== 'no_row') {
+      throw new ValidationError('mergeSettingsRuns: unexpected response');
+    }
+    if (status === 'merged') this.invalidateSettingsCache();
+    return { status, runs: row?.runs ?? null };
+  }
+
   // Settings transform helpers
   private transformSettingsFromDb(row: UserSettingsRow): AppSettings {
     return {
@@ -4709,8 +4749,9 @@ export class SupabaseDataStore implements DataStore {
   }
 
   /**
-   * Every drill and training session id this account has in the cloud - complete or
-   * throws, like getAllEntityIds. Callers ask only for accounts with the training flag.
+   * Every drill, training session and active-time record id this account has in the cloud -
+   * complete or throws, like getAllEntityIds. Asked for every account (never gated by the
+   * Treenit UI switch): gating the callers again would bring back the T1 data loss.
    */
   async getTrainingEntityIds(): Promise<TrainingEntityIds> {
     this.ensureInitialized();
@@ -4721,6 +4762,32 @@ export class SupabaseDataStore implements DataStore {
       this.listAllIds('active_time_records'),
     ]);
     return { drills, trainingSessions, activeTimeRecords };
+  }
+
+  /**
+   * The same lists one table at a time (final review S5): a table that cannot be listed
+   * completely is left out (undefined) instead of failing the others, so one late or broken
+   * table (active_time_records before 086, a transient error) never holds back the drills' and
+   * practices' deletion pass. Each list present is complete.
+   */
+  async getTrainingEntityIdsPerTable(): Promise<Partial<TrainingEntityIds>> {
+    this.ensureInitialized();
+    checkOnline();
+    const tables = [
+      ['drills', 'drills'],
+      ['trainingSessions', 'training_sessions'],
+      ['activeTimeRecords', 'active_time_records'],
+    ] as const;
+    const settled = await Promise.allSettled(tables.map(([, table]) => this.listAllIds(table)));
+    const out: Partial<TrainingEntityIds> = {};
+    settled.forEach((result, i) => {
+      const [kind, table] = tables[i];
+      if (result.status === 'fulfilled') out[kind] = result.value;
+      else logger.warn(`[SupabaseDataStore] Could not list ${table}; its deletion pass waits`, {
+        error: result.reason instanceof Error ? result.reason.message : 'Unknown error',
+      });
+    });
+    return out;
   }
 
   private async listAllIds(

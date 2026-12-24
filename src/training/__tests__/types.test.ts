@@ -5,6 +5,8 @@
 import { TestFixtures } from '../../../tests/fixtures';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 import {
+  mergeRunsAfterRefusedWrite,
+  normalizeRuns,
   compareTrainingSessions,
   isInTrainingRange,
   normalizeDrill,
@@ -806,3 +808,59 @@ describe('save validation', () => {
     expect(() => validateTrainingSessionForSave(session())).not.toThrow();
   });
 });
+
+/**
+ * Final review S4: the practice results in the settings row are merged per practice when a queued
+ * settings write loses to a newer cloud copy - neither device's runs are lost.
+ * @critical
+ */
+describe('mergeRunsAfterRefusedWrite', () => {
+  const T = 1_765_000_000_000;
+  const run = (endOffset: number, extra: Record<string, unknown> = {}) => ({ startedAt: T, endedAt: T + endOffset, done: [0], ...extra });
+
+  it('keeps the cloud as it is when this device has no runs', () => {
+    const cloud = { attendanceEnabled: true, runs: { a: run(1000) } };
+    expect(mergeRunsAfterRefusedWrite(cloud, { attendanceEnabled: false })).toEqual({ training: cloud, changed: false });
+    expect(mergeRunsAfterRefusedWrite(undefined, undefined)).toEqual({ training: undefined, changed: false });
+  });
+
+  it('adds this device\'s run the cloud lacks; the cloud\'s other settings win', () => {
+    const cloud = { attendanceEnabled: true, favoriteStarters: ['x'], runs: { a: run(1000) } };
+    const out = mergeRunsAfterRefusedWrite(cloud, { attendanceEnabled: false, favoriteStarters: ['y'], runs: { b: run(2000, { rating: 'good' }) } });
+    expect(out.changed).toBe(true);
+    expect(out.training).toEqual({ attendanceEnabled: true, favoriteStarters: ['x'], runs: { a: run(1000), b: run(2000, { rating: 'good' }) } });
+  });
+
+  it('per practice the later end wins; at the same end a rating beats none, else the cloud\'s', () => {
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000) } }, { runs: { a: run(2000) } })).toEqual({ training: { runs: { a: run(2000) } }, changed: true });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: run(2000) } }, { runs: { a: run(1000) } }).changed).toBe(false);
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000) } }, { runs: { a: run(1000, { rating: 'ok' }) } }).training).toEqual({ runs: { a: run(1000, { rating: 'ok' }) } });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: run(1000, { rating: 'good' }) } }, { runs: { a: run(1000, { rating: 'rough' }) } }).changed).toBe(false);
+  });
+
+  it('at the same end the later saved copy wins - a re-rating on either device (second verifier pass)', () => {
+    const cloudRated = run(1000, { rating: 'good', savedAt: T + 5000 });
+    const localReRated = run(1000, { rating: 'rough', savedAt: T + 9000 });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: cloudRated } }, { runs: { a: localReRated } })).toEqual({ training: { runs: { a: localReRated } }, changed: true });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: localReRated } }, { runs: { a: cloudRated } }).changed).toBe(false);
+    // An older app version strips savedAt: then a rating beats no rating, either way round.
+    const oldAppRated = run(1000, { rating: 'good' });
+    const newUnrated = run(1000, { savedAt: T + 9000 });
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: oldAppRated } }, { runs: { a: newUnrated } }).changed).toBe(false);
+    expect(mergeRunsAfterRefusedWrite({ runs: { a: newUnrated } }, { runs: { a: oldAppRated } }).training).toEqual({ runs: { a: oldAppRated } });
+    // The save time survives the read check.
+    expect(normalizeRuns({ a: localReRated })).toEqual({ a: localReRated });
+  });
+
+  it('keeps at most RUNS_MAX, the oldest dropped - never the cloud\'s newer ones', () => {
+    const cloudRuns = Object.fromEntries(Array.from({ length: TRAINING_LIMITS.RUNS_MAX }, (_, i) => [`c${i}`, run(10_000 + i)]));
+    const out = mergeRunsAfterRefusedWrite({ runs: cloudRuns }, { runs: { old: run(1), fresh: run(50_000) } });
+    const runs = (out.training as { runs: Record<string, unknown> }).runs;
+    expect(Object.keys(runs)).toHaveLength(TRAINING_LIMITS.RUNS_MAX);
+    expect(runs.fresh).toBeDefined();
+    expect(runs.old).toBeUndefined();
+    expect(runs.c0).toBeUndefined(); // the oldest cloud run makes room for the newer local one
+    expect(runs[`c${TRAINING_LIMITS.RUNS_MAX - 1}`]).toBeDefined();
+  });
+});
+

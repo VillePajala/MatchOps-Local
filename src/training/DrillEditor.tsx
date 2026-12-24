@@ -625,11 +625,12 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
               className="w-[218px] flex-shrink-0"
             />
           </div>
-          <div className={`${META_ROW} ${META_DIVIDER}`}>
+          {/* With large text the stepper wraps under its label instead of running past the card. */}
+          <div className={`${META_ROW} flex-wrap ${META_DIVIDER}`}>
             <span id="drill-minutes-label" className={META_LABEL}>
               {t('training.drills.minutes', 'Minutes')}
             </span>
-            <div role="group" aria-labelledby="drill-minutes-label" className={STEPPER_WELL}>
+            <div role="group" aria-labelledby="drill-minutes-label" className={`${STEPPER_WELL} ml-auto`}>
               <button
                 type="button"
                 onClick={() => set('durationMinutes', Math.max(0, draft.durationMinutes - MINUTES_STEP))}
@@ -666,11 +667,14 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
             <span id="drill-players-label" className={META_LABEL}>
               {t('training.drills.players', 'Players')}
             </span>
-            <div role="group" aria-labelledby="drill-players-label" className="flex w-full min-w-0 items-center gap-2">
+            {/* Final review S14: with large text the two fields shrank to nothing: below 16 rem of room (a
+                container query, so it follows the text size) min and max take a row each, the dash hidden. */}
+            <div className="@container w-full min-w-0">
+            <div role="group" aria-labelledby="drill-players-label" className="flex w-full min-w-0 flex-col gap-2 @min-[16rem]:flex-row @min-[16rem]:items-center">
               {(['playersMin', 'playersMax'] as const).map((key, i) => (
                 <React.Fragment key={key}>
                   {i === 1 && (
-                    <span aria-hidden="true" className="text-ink-3">
+                    <span aria-hidden="true" className="hidden text-ink-3 @min-[16rem]:inline">
                       –
                     </span>
                   )}
@@ -709,6 +713,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                   </div>
                 </React.Fragment>
               ))}
+            </div>
             </div>
           </div>
 

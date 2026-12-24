@@ -363,6 +363,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   // Suosikit only once there is a favourite (or while it is on: it can always be let go).
   const viewChips = LIBRARY_VIEWS.filter((v) => v !== 'favorites' || anyFavorite || filters.views.includes('favorites'));
 
+  // Final review S2: the phone's back closes an open search (and lets its words go) instead of leaving the app.
+  useModalHardwareBack(searchOpen, closeSearch);
   // The phone's back answers an open delete question ("keep it"); the question has no back handling of its own.
   useModalHardwareBack(!!deleting, () => {
     setDeleting(null);

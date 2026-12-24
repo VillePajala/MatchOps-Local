@@ -73,7 +73,8 @@ export function useTrainingSettings(): TrainingSettingsState {
     async (sessionId: string, record: TrainingRunRecord): Promise<boolean> => {
       try {
         const current = normalizeTrainingSettings((await getAppSettings(userId)).training) ?? {};
-        return await update({ runs: withRunRecord(current.runs, sessionId, record) });
+        // savedAt: the newer save of the same practice wins when two devices' copies merge (S4).
+        return await update({ runs: withRunRecord(current.runs, sessionId, { ...record, savedAt: Date.now() }) });
       } catch {
         return false;
       }

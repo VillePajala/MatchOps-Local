@@ -20,7 +20,7 @@ import { LocalDataStore } from '@/datastore/LocalDataStore';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
-import type { Drill, TrainingSession } from '@/training/types';
+import { mergeRunsAfterRefusedWrite, type Drill, type TrainingSession } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
 import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
@@ -1637,10 +1637,19 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
     const settings = await cloudStore.getSettings();
     // The training planner (r31): for a coach who uses only Treenit, all there is.
     logger.info('[ReverseMigrationService] getCloudDataSummary: fetching training planner');
+    // Final review S5: the active-time records are read on their own - a failure there (086
+    // late, a transient error) counts none instead of failing the whole check (the sign-in's
+    // "has data" question). Drills and practices stay required like the other core data: a
+    // count of 0 for an unread type could call a full account empty.
     const [drills, trainingSessions, activeTimeRecords] = await Promise.all([
       cloudStore.getDrills(),
       cloudStore.getTrainingSessions(),
-      cloudStore.getActiveTimeRecords(),
+      cloudStore.getActiveTimeRecords().catch((err: unknown) => {
+        logger.warn('[ReverseMigrationService] getCloudDataSummary: active-time records unread; counted as none', {
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+        return [] as ActiveTimeRecord[];
+      }),
     ]);
     logger.info('[ReverseMigrationService] getCloudDataSummary: all core data fetched');
 
@@ -2052,29 +2061,36 @@ async function removeItemsDeletedElsewhere(
   await pass('players', 'player', players, (p) => p.id, (p) => p.updatedAt, (p) => localStore.deletePlayer(p.id));
 
   // Training planner (071): always (never gated by the Treenit UI switch). Its own
-  // listing, so a failure there skips only the training types: their earlier "seen"
-  // record is kept for the next launch.
+  // listings, one per type (final review S5): a type whose listing or pass fails is
+  // skipped alone - its earlier "seen" record is kept for the next launch - and the
+  // other training types still get their pass.
+  let training: Partial<TrainingEntityIds> = {};
   try {
-    const [training, drills, sessions, measurements] = await Promise.all([
-      cloudStore.getTrainingEntityIds(),
-      localStore.getDrills(),
-      localStore.getTrainingSessions(),
-      localStore.getActiveTimeRecords(),
-    ]);
-    await pass('drills', 'drill', drills, (d) => d.id, (d) => d.updatedAt,
-      (d) => localStore.deleteDrill(d.id), training.drills);
-    await pass('trainingSessions', 'trainingSession', sessions, (t) => t.id, (t) => t.updatedAt,
-      (t) => localStore.deleteTrainingSession(t.id), training.trainingSessions);
-    await pass('activeTimeRecords', 'activeTimeRecord', measurements, (r) => r.id, (r) => r.updatedAt,
-      (r) => localStore.deleteActiveTimeRecord(r.id), training.activeTimeRecords);
+    training = await cloudStore.getTrainingEntityIdsPerTable();
   } catch (error) {
     logger.warn('[ReverseMigrationService] Training deletion pass skipped', {
       error: error instanceof Error ? error.message : 'Unknown error',
     });
-    if (seen.drills) nextSeen.drills = seen.drills;
-    if (seen.trainingSessions) nextSeen.trainingSessions = seen.trainingSessions;
-    if (seen.activeTimeRecords) nextSeen.activeTimeRecords = seen.activeTimeRecords;
   }
+  const trainingPass = async (kind: keyof TrainingEntityIds, run: (cloudIds: Set<string>) => Promise<void>) => {
+    const cloudIds = training[kind];
+    try {
+      if (!cloudIds) throw new Error('no complete listing');
+      await run(cloudIds);
+    } catch (error) {
+      logger.warn(`[ReverseMigrationService] Training deletion pass skipped for ${kind}`, {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      if (seen[kind]) nextSeen[kind] = seen[kind];
+      else delete nextSeen[kind];
+    }
+  };
+  await trainingPass('drills', async (ids) => pass('drills', 'drill', await localStore.getDrills(), (d) => d.id, (d) => d.updatedAt,
+    (d) => localStore.deleteDrill(d.id), ids));
+  await trainingPass('trainingSessions', async (ids) => pass('trainingSessions', 'trainingSession', await localStore.getTrainingSessions(),
+    (t) => t.id, (t) => t.updatedAt, (t) => localStore.deleteTrainingSession(t.id), ids));
+  await trainingPass('activeTimeRecords', async (ids) => pass('activeTimeRecords', 'activeTimeRecord', await localStore.getActiveTimeRecords(),
+    (r) => r.id, (r) => r.updatedAt, (r) => localStore.deleteActiveTimeRecord(r.id), ids));
   await writeSeenCloudIds(userId, nextSeen);
   if (emptyReportedChanged) await writeEmptyReported(userId, emptyReported);
   return removed;
@@ -2539,12 +2555,19 @@ export async function hydrateLocalFromCloud(
           // clock for this device's game was discarded). Decided by whether this device
           // HAS an open game - not by its settings' updatedAt, which settings saved by
           // older versions lack. A device with no open game starts from the cloud's.
+          // Final review S4: the practice results in the row are kept from both devices - a
+          // practice finished here and not yet in the cloud copy is not dropped by the pull.
+          const runs = mergeRunsAfterRefusedWrite(cloudData.settings.training, localSettings.training);
           await localStore.saveSettings({
             ...cloudData.settings,
+            ...(runs.changed ? { training: runs.training as AppSettings['training'] } : {}),
             currentGameId: localSettings.currentGameId || cloudData.settings.currentGameId,
           });
           counts.settings = true;
         } else {
+          // This device's settings are newer, but another device's practice results still come in.
+          const runs = mergeRunsAfterRefusedWrite(localSettings.training, cloudData.settings.training);
+          if (runs.changed) await localStore.saveSettings({ ...localSettings, training: runs.training as AppSettings['training'] });
           skipped.settings = true;
         }
       } catch (err) {
@@ -2591,20 +2614,35 @@ export async function hydrateLocalFromCloud(
     // on this device is left alone - the queue pushes it. Best effort like the
     // themes: not a hydration error; the next launch tries again.
     try {
-      const [cloudDrills, cloudSessions, cloudMeasurements] = await Promise.all([
+      // Final review S5: each type read and stored on its own (allSettled), so one failing
+      // read (active-time records before 086, a transient error) never holds back the others.
+      const [cloudDrills, cloudSessions, cloudMeasurements] = await Promise.allSettled([
         cloudStore.getDrills(),
         cloudStore.getTrainingSessions(),
         cloudStore.getActiveTimeRecords(),
       ]);
-      counts.drills = await localStore.restoreDrills(
-        cloudDrills.filter((d) => !isQueued(queued, 'drill', d.id)),
-      );
-      counts.trainingSessions = await localStore.restoreTrainingSessions(
-        cloudSessions.filter((t) => !isQueued(queued, 'trainingSession', t.id)),
-      );
-      counts.activeTimeRecords = await localStore.restoreActiveTimeRecords(
-        cloudMeasurements.filter((r) => !isQueued(queued, 'activeTimeRecord', r.id)),
-      );
+      const failed: string[] = [];
+      if (cloudDrills.status === 'fulfilled') {
+        counts.drills = await localStore.restoreDrills(
+          cloudDrills.value.filter((d) => !isQueued(queued, 'drill', d.id)),
+        );
+      } else failed.push('drills');
+      if (cloudSessions.status === 'fulfilled') {
+        counts.trainingSessions = await localStore.restoreTrainingSessions(
+          cloudSessions.value.filter((t) => !isQueued(queued, 'trainingSession', t.id)),
+        );
+      } else failed.push('trainingSessions');
+      if (cloudMeasurements.status === 'fulfilled') {
+        counts.activeTimeRecords = await localStore.restoreActiveTimeRecords(
+          cloudMeasurements.value.filter((r) => !isQueued(queued, 'activeTimeRecord', r.id)),
+        );
+      } else failed.push('activeTimeRecords');
+      if (failed.length > 0) {
+        const reasons = [cloudDrills, cloudSessions, cloudMeasurements]
+          .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+          .map((r) => (r.reason instanceof Error ? r.reason.message : 'Unknown error'));
+        logger.warn('[ReverseMigrationService] Could not hydrate some training data', { failed, error: reasons.join('; ') });
+      }
     } catch (err) {
       logger.warn('[ReverseMigrationService] Could not hydrate training data', {
         error: err instanceof Error ? err.message : 'Unknown error',

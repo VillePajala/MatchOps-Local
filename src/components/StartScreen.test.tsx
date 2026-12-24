@@ -139,6 +139,22 @@ import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
 import { getPlan } from '@/utils/playtimePlanner/storage';
 import { buildFirstPlan } from '@/services/nextGamePair';
 import { APP_VERSION } from '@/config/constants';
+import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+
+// The Aktiivinen aika clock as the back stack sees it (the real one is tested in activeClockUi).
+jest.mock('@/training/ActiveClock', () => {
+  const R = jest.requireActual<typeof import('react')>('react');
+  const { coverRunRoot } = jest.requireActual<typeof import('@/training/practiceRun')>('@/training/practiceRun');
+  const back = jest.requireActual<typeof import('@/hooks/useModalHardwareBack')>('@/hooks/useModalHardwareBack');
+  function MockActiveClock({ onClose }: { onClose: () => void }) {
+    R.useEffect(() => coverRunRoot(), []);
+    back.useHardwareBackReserve();
+    back.useModalHardwareBack(true, onClose);
+    return R.createElement('div', { 'data-testid': 'active-clock' });
+  }
+  return { __esModule: true, default: MockActiveClock };
+});
 
 describe('StartScreen', () => {
   /** Phase 3 entry point: "Add to player stats" is the last row of the Stats tab, live even before the first match. */
@@ -1087,6 +1103,105 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
     // The sheet closes after routing.
     expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Final review S1 / D6: the phone's back on the gear sheet closes the sheet; it used to leave the app.
+   * @critical
+   */
+  it('the phone\'s back closes the gear sheet instead of leaving the app', async () => {
+    const h = new AndroidBackHistory().install();
+    __resetModalHardwareBackForTests();
+    try {
+      render(<StartScreen {...shellProps()} />);
+      await h.tap(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.getByRole('dialog', { name: 'App & account' })).toBeInTheDocument();
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
+      // Nothing of ours is left above the page.
+      expect(h.depth).toBe(0);
+    } finally {
+      cleanup();
+      h.uninstall();
+      __resetModalHardwareBackForTests();
+    }
+  });
+
+  /**
+   * Owner D2 (final review S3, third verifier): while the Aktiivinen aika clock runs, back at ANY
+   * root reopens it (on the Treenit tab) instead of leaving the app; with nothing running, back is
+   * the page's own as before.
+   * @critical
+   */
+  describe('back while the clock runs', () => {
+    const CLOCK_KEY = 'matchops.training.activeTime.clock';
+    const startClock = () =>
+      window.localStorage.setItem(
+        CLOCK_KEY,
+        JSON.stringify({ id: 'active_clock', source: 'clock', startedAt: Date.now() - 60_000, plannedMinutes: 75, pauses: [] }),
+      );
+    let h: AndroidBackHistory;
+    beforeEach(() => {
+      h = new AndroidBackHistory().install();
+      __resetModalHardwareBackForTests();
+    });
+    afterEach(() => {
+      cleanup();
+      h.uninstall();
+      __resetModalHardwareBackForTests();
+      window.localStorage.removeItem(CLOCK_KEY);
+    });
+
+    it.each([
+      ['Pelit', null],
+      ['Seura', 'tour-tab-club'],
+      ['Kilpailut', 'Competitions'],
+      ['Tilastot', 'Stats'],
+    ])('tab layout, %s: back opens the clock on the Treenit tab; back closes it; back opens it again', async (_name, tab) => {
+      startClock();
+      render(<StartScreen {...shellProps()} />);
+      // A tap first (as when the coach started the clock): the back stack's spares are filled after taps.
+      if (tab === 'tour-tab-club') await h.tap(screen.getByTestId(tab));
+      else if (tab) await h.tap(screen.getByRole('tab', { name: tab }));
+      else await h.tap(screen.getByTestId('tour-tab-games'));
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+      expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
+      await h.userBack();
+      await waitFor(() => expect(screen.queryByTestId('active-clock')).not.toBeInTheDocument());
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+    });
+
+    it('basic layout: back on Home opens the panel with the clock; back closes the clock, then the panel; back opens them again', async () => {
+      startClock();
+      render(<StartScreen {...shellProps()} appLayout="basic" />);
+      await h.tap(screen.getByTestId('home-tab-content'));
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+      expect(screen.getByTestId('training-panel-modal')).toBeInTheDocument();
+      await h.userBack();
+      await waitFor(() => expect(screen.queryByTestId('active-clock')).not.toBeInTheDocument());
+      expect(screen.getByTestId('training-panel-modal')).toBeInTheDocument();
+      await h.userBack();
+      await waitFor(() => expect(screen.queryByTestId('training-panel-modal')).not.toBeInTheDocument());
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(await screen.findByTestId('active-clock')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['tab layout', undefined],
+      ['basic layout', 'basic' as const],
+    ])('%s, nothing running: no guard - back is the page\'s own', async (_name, appLayout) => {
+      render(<StartScreen {...shellProps()} {...(appLayout ? { appLayout } : {})} />);
+      expect(h.depth).toBe(0);
+      expect(screen.queryByTestId('active-clock')).not.toBeInTheDocument();
+    });
   });
 
   it('gear sheet routes backup to its opener', () => {

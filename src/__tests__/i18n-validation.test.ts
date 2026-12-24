@@ -989,7 +989,8 @@ describe('Translation File Validation', () => {
       // Pelikirja header fix round 1 (owner 2026-12-23): +library.builtInAll, matchopsFormat, futsal,
       // teamFormat, showN, filter, filterFormat, code.prompt, openShort; -library.builtInShort.* (4),
       // code.open; then +themes.chosenCountHidden, -library.showAll. 5557. Then -code.prompt, -code.openShort (the header pill reuses code.label + code.title). 5555.
-      expect(enKeys.length).toBe(5555);
+      // Final review S23: +training.measureEdit.clockPlaceholder ("tt.mm.ss" in FI). 5556.
+      expect(enKeys.length).toBe(5556);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1303,8 +1304,9 @@ describe('Translation File Validation', () => {
       // r36 owner review (see EN above): 5546.
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529.
-      // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553.
-      expect(fiKeys.length).toBe(5555);
+      // Pelikirja basics (+7) and the Pelikirja usability batch (+17, see EN above): 5553. Header fix: 5555.
+      // Final review S23 (+1, see EN above): 5556.
+      expect(fiKeys.length).toBe(5556);
     });
   });
 });

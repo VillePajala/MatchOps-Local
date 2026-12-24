@@ -265,6 +265,10 @@ describe('reverseMigrationService', () => {
       }),
       close: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<SupabaseDataStore>;
+    // The per-table listing (final review S5) answers what the combined one is set to, unless a test says otherwise.
+    (mockSupabaseDataStore as unknown as { getTrainingEntityIdsPerTable: jest.Mock }).getTrainingEntityIdsPerTable = jest.fn(
+      () => mockSupabaseDataStore.getTrainingEntityIds(),
+    );
 
     mockLocalDataStore = {
       initialize: jest.fn().mockResolvedValue(undefined),
@@ -360,6 +364,16 @@ describe('reverseMigrationService', () => {
       (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValueOnce([measurement('a1'), measurement('a2')]);
       const summary = await getCloudDataSummary();
       expect(summary.activeTimeRecords).toBe(2);
+    });
+
+    /** @critical Final review S5: a failed active-time read (086 late, a blip) no longer fails the sign-in's check. */
+    it('an active-time read failure counts none; the drills and practices are still counted', async () => {
+      (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockRejectedValueOnce(new Error('relation "active_time_records" does not exist'));
+      mockSupabaseDataStore.getDrills.mockResolvedValueOnce([TestFixtures.training.drill({ id: 'd1' })]);
+      const summary = await getCloudDataSummary();
+      expect(summary.activeTimeRecords).toBe(0);
+      expect(summary.drills).toBe(1);
+      expect(summary.players).toBe(1);
     });
 
     it('should initialize SupabaseDataStore', async () => {
@@ -1194,6 +1208,26 @@ describe('reverseMigrationService', () => {
       expect(mockLocalDataStore.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ language: 'en', currentGameId: 'game-on-this-device' }));
     });
 
+    /**
+     * Final review S4 (verifier): the pull keeps the practice results of both devices, whichever
+     * settings copy is newer.
+     * @critical
+     */
+    it('settings: practice runs from both devices survive the pull, either way round', async () => {
+      const T = 1_765_000_000_000;
+      const here = { startedAt: T, endedAt: T + 3_600_000, done: [0] };
+      const there = { startedAt: T + 86_400_000, endedAt: T + 90_000_000, done: [0, 1] };
+      mockLocalDataStore.getSettings.mockResolvedValue({ language: 'fi', currentGameId: null, updatedAt: '2026-06-01T00:00:00Z', training: { runs: { s_here: here } } } as never);
+      // Newer cloud copy: adopted, with this device's run kept.
+      (mockSupabaseDataStore.getSettings as jest.Mock).mockResolvedValue({ language: 'en', currentGameId: null, updatedAt: '2026-07-01T00:00:00Z', training: { runs: { s_there: there } } });
+      await hydrateLocalFromCloudWithRetry('test-user-id');
+      expect(mockLocalDataStore.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'en', training: { runs: { s_there: there, s_here: here } } }));
+      // Older cloud copy: this device's settings stay, the other device's run comes in.
+      (mockSupabaseDataStore.getSettings as jest.Mock).mockResolvedValue({ language: 'en', currentGameId: null, updatedAt: '2026-05-01T00:00:00Z', training: { runs: { s_there: there } } });
+      await hydrateLocalFromCloudWithRetry('test-user-id');
+      expect(mockLocalDataStore.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'fi', training: { runs: { s_here: here, s_there: there } } }));
+    });
+
     it('a cloud settings copy without a date does not replace a dated device copy', async () => {
       mockLocalDataStore.getSettings.mockResolvedValue({ language: 'fi', currentGameId: null, updatedAt: '2026-06-01T00:00:00Z' } as never);
       (mockSupabaseDataStore.getSettings as jest.Mock).mockResolvedValue({ language: 'en', currentGameId: 'game-1' });
@@ -1376,6 +1410,23 @@ describe('reverseMigrationService', () => {
           expect(mockLocalDataStore.deleteGame).not.toHaveBeenCalled();
           expect(mockSupabaseDataStore.checkSyncWrite).not.toHaveBeenCalledWith('games', expect.anything(), expect.anything());
         });
+      });
+
+      /** @critical Final review S5: a table that cannot be listed skips only its own pass. */
+      it('an unlisted active-time table skips only its pass: drills and practices deleted elsewhere still go', async () => {
+        seenBefore({ drills: ['d1', 'd2'], trainingSessions: ['ts_1', 'ts_2'], activeTimeRecords: ['a1', 'a2'] });
+        (mockLocalDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue([measurement('a1', { updatedAt: OLD })]);
+        (mockSupabaseDataStore as unknown as { getTrainingEntityIdsPerTable: jest.Mock }).getTrainingEntityIdsPerTable.mockResolvedValue({
+          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']),
+        });
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledWith('d2');
+        expect(mockLocalDataStore.deleteTrainingSession).toHaveBeenCalledWith('ts_2');
+        expect(mockLocalDataStore.deleteActiveTimeRecord).not.toHaveBeenCalled();
+        const seen = JSON.parse(mockUserStore.matchops_cloud_ids_seen);
+        expect(seen.drills).toEqual(['d1']);
+        // The unlisted type keeps its earlier record for the next launch.
+        expect(seen.activeTimeRecords).toEqual(['a1', 'a2']);
       });
 
       it('a failed training listing skips only training; the other types still run', async () => {
@@ -1632,6 +1683,35 @@ describe('reverseMigrationService', () => {
         expect(result.success).toBe(true);
         expect(mockLocalDataStore.restoreActiveTimeRecords).toHaveBeenCalledWith([list[0]]);
         expect(result.counts.activeTimeRecords).toBe(1);
+      });
+
+      /** @critical Final review S5: each training type is read on its own - one failure never blocks the others. */
+      it('a failed active-time read still stores the drills and practices from the other device', async () => {
+        const drills = [TestFixtures.training.drill()];
+        const sessions = [TestFixtures.training.session()];
+        (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue(drills);
+        (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue(sessions);
+        (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockRejectedValue(new Error('no table'));
+        (mockLocalDataStore.restoreDrills as jest.Mock).mockResolvedValue(1);
+        (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockResolvedValue(1);
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(mockLocalDataStore.restoreDrills).toHaveBeenCalledWith(drills);
+        expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith(sessions);
+        expect(mockLocalDataStore.restoreActiveTimeRecords).not.toHaveBeenCalled();
+      });
+
+      it('a failed drills read still stores the practices and measurements', async () => {
+        const sessions = [TestFixtures.training.session()];
+        const list = [measurement('a1')];
+        (mockSupabaseDataStore.getDrills as jest.Mock).mockRejectedValue(new Error('Failed to fetch'));
+        (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue(sessions);
+        (mockSupabaseDataStore.getActiveTimeRecords as jest.Mock).mockResolvedValue(list);
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(mockLocalDataStore.restoreDrills).not.toHaveBeenCalled();
+        expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith(sessions);
+        expect(mockLocalDataStore.restoreActiveTimeRecords).toHaveBeenCalledWith(list);
       });
 
       it('a failed training read does not fail the pull', async () => {

@@ -112,8 +112,11 @@ export default function SessionSettingsSheet({
           </button>
         </div>
 
-        {/* Date + time: side by side from 360 px; stacked on a narrower phone so the date shows whole (E6). */}
-        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {/* Date + time: side by side when the sheet has room; stacked on a narrower phone so the date shows
+            whole (E6). Final review S12: the room is measured in rem (a container query), so with large
+            text they stack too ("18." / "17.12.20:" were cut). */}
+        <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @min-[18rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col">
             <label htmlFor="session-date" className={labelStyle}>
               {t('training.session.date', 'Date')}
@@ -141,6 +144,7 @@ export default function SessionSettingsSheet({
               data-testid="session-time"
             />
           </div>
+        </div>
         </div>
 
         <div className="flex items-center gap-3">

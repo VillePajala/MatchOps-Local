@@ -839,8 +839,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       new Date(`${draft.date}T12:00:00`),
     );
     const date = day.charAt(0).toLocaleUpperCase() + day.slice(1);
-    if (startMinute === null) return date;
-    return `${date} · ${minutesToClock(startMinute)}–${minutesToClock(startMinute + (planned ?? total))}`;
+    // Final review S10: the date and the time range each stay whole (the range broke after its dash).
+    if (startMinute === null) return <span className="whitespace-nowrap">{date}</span>;
+    return (
+      <>
+        <span className="whitespace-nowrap">{date} ·</span>{' '}
+        <span className="whitespace-nowrap">{`${minutesToClock(startMinute)}–${minutesToClock(startMinute + (planned ?? total))}`}</span>
+      </>
+    );
   })();
   const teamName = practiceTeamName(teams, draft.teamId);
   /** "Viimeksi: …" (r5): the "Mitä seuraavaksi?" note of the latest practice before this one. */

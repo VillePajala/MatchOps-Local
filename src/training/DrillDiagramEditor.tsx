@@ -4750,7 +4750,8 @@ function SelectionPanel({
     if (player) {
       const teamOf = (side: 'A' | 'B' | 'N'): DiagramTool => (side === 'A' ? 'playerA' : side === 'B' ? 'playerB' : 'playerN');
       rows.push(
-        <div key="player" className={SEL_ROW}>
+        // With large text the No. field wraps under the swatches instead of running off the screen.
+        <div key="player" className={`${SEL_ROW} flex-wrap gap-y-2`}>
           <div role="group" aria-label={label('team', 'Team')} className="flex items-center gap-1" data-testid="diagram-player-team">
             {(['A', 'B', 'N'] as const).map((side) => (
               <button
@@ -5054,9 +5055,11 @@ function SelectionPanel({
   );
   const moreLabel = label('itemMore', 'More for the selection');
   const actionRow = (
-    <div key="actions" className={`${SEL_ROW} justify-between`} data-testid="diagram-selection-actions">
+    // Final review S8: with large text "90°" and "Peilaa" no longer fit beside the round buttons (Peilaa
+    // covered the copy and ⋯ buttons): the row wraps, the round buttons then go under them on the right.
+    <div key="actions" className={`${SEL_ROW} flex-wrap justify-between gap-y-2`} data-testid="diagram-selection-actions">
       <div className="flex min-w-0 items-center gap-2">{turns || (!allLocked && sizeStepper)}</div>
-      <div className="flex flex-shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex flex-shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => dispatch({ type: 'duplicate' })}

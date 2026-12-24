@@ -4886,6 +4886,7 @@ export type TranslationKey =
   | 'training.measureEdit.change'
   | 'training.measureEdit.chooseSeam'
   | 'training.measureEdit.clockMeta'
+  | 'training.measureEdit.clockPlaceholder'
   | 'training.measureEdit.discard'
   | 'training.measureEdit.discardBody'
   | 'training.measureEdit.discardTitle'

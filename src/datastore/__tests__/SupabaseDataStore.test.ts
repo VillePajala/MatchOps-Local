@@ -6778,4 +6778,30 @@ describe('SupabaseDataStore', () => {
       await expect(dataStore.checkSyncWrite('players', 'p1', 0)).rejects.toThrow(ValidationError);
     });
   });
+
+  /** Final review S4: the practice results merged into the settings row in one transaction (migration 088). */
+  describe('mergeSettingsRuns', () => {
+    const runs = { s1: { startedAt: 1_765_000_000_000, endedAt: 1_765_003_600_000, done: [0], rating: 'ok' as const } };
+
+    it('calls merge_settings_runs with the runs and returns its status', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: [{ status: 'merged', runs }], error: null });
+      expect(await dataStore.mergeSettingsRuns(runs)).toEqual({ status: 'merged', runs });
+      expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('merge_settings_runs', { p_runs: runs });
+    });
+
+    it('returns null when the database has no such function (088 not applied)', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+      expect(await dataStore.mergeSettingsRuns(runs)).toBeNull();
+    });
+
+    it('rejects a malformed reply', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: [{ status: 'maybe' }], error: null });
+      await expect(dataStore.mergeSettingsRuns(runs)).rejects.toThrow(ValidationError);
+    });
+
+    it('throws on a real database error (not read as "missing")', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'Invalid runs' } });
+      await expect(dataStore.mergeSettingsRuns(runs)).rejects.toThrow();
+    });
+  });
 });
