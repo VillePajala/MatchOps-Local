@@ -286,16 +286,32 @@ describe('ConceptBoard disc size', () => {
     expect(radiusOf(container, 'x')).toBeCloseTo(W * DISC_RADIUS_RATIO * OPP_DISC_SCALE, 1);
   });
 
-  it('focus mode and thumbnails are unclamped; the normal view clamps to 12..30 px', () => {
-    for (const W of [300, 760, 1400]) {
+  /** Owner 2026-12-25: names ran over the small discs of the players' view at a large text size. @edge-case */
+  it('a 7-letter name fits inside the disc in the coach view and the players\' view alike, at the same proportions', () => {
+    for (const focus of [false, true]) {
+      for (const W of [260, 315, 760]) {
+        const { container, unmount } = render(<ConceptBoard concept={concept()} index={0} width={W} focus={focus} names={{ a: 'Fredrik', b: 'Ola' }} />);
+        const r = radiusOf(container, 'a');
+        expect(r).toBeCloseTo(W * DISC_RADIUS_RATIO, 1);
+        const long = container.querySelector('[data-player="a"] [data-testid="diagram-player-name"]') as SVGTextElement;
+        const size = parseFloat(long.style.font.split(' ')[1]);
+        // Held to the disc's room: no wider than the disc minus its rim.
+        expect(Number(long.getAttribute('textLength'))).toBeLessThanOrEqual(2 * r - 6 + 0.1);
+        // The font follows the disc (never the page's text size).
+        expect(size).toBeLessThanOrEqual(r * 0.78 + 0.1);
+        // A short name keeps its natural width.
+        expect(container.querySelector('[data-player="b"] [data-testid="diagram-player-name"]')?.getAttribute('textLength')).toBeNull();
+        unmount();
+      }
+    }
+  });
+
+  it('every view draws the discs at DISC_RADIUS_RATIO of the pitch (no clamp: the picture keeps its proportions)', () => {
+    for (const W of [200, 300, 760, 1400]) {
       expect(conceptDiscRadius(W, { focus: true })).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
       expect(conceptDiscRadius(W, { still: true })).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
+      expect(conceptDiscRadius(W)).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
     }
-    expect(conceptDiscRadius(200)).toBe(12);
-    // Large text on a phone (2026-12-25): a 300 px pitch keeps its true proportions (was 16 px).
-    expect(conceptDiscRadius(300)).toBeCloseTo(300 * DISC_RADIUS_RATIO, 5);
-    expect(conceptDiscRadius(600)).toBeCloseTo(600 * DISC_RADIUS_RATIO, 5);
-    expect(conceptDiscRadius(1400)).toBe(30);
   });
 
   it('lintConcept checks spacing with the same ratio, in concept units', () => {

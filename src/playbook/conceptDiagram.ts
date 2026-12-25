@@ -45,19 +45,15 @@ const courtFields = (concept: Pick<Concept, 'sport'>): Pick<DrillDiagram, 'court
   concept.sport === 'futsal' ? { court: 'futsal', courtSize: FUTSAL_CONCEPT_COURT } : {};
 
 /**
- * Our disc radius (px) on a board `width` wide. Thumbnails and focus mode use exactly
- * DISC_RADIUS_RATIO of the pitch width (the size lintConcept checks against), so a focus-mode board's
- * discs grow with it; the normal view clamps it so discs stay tappable and do not balloon. The floor is
- * CONCEPT_DISC_MIN_PX: at 16 px a small pitch (large text on a phone, ~270 px wide) drew the discs a
- * third too big and they covered each other (owner 2026-12-25).
+ * Our disc radius (px) on a board `width` wide: DISC_RADIUS_RATIO of the pitch width (the size
+ * lintConcept checks against) in every view - the coach view, the players' view and the thumbnails
+ * alike, so the picture keeps its proportions whatever the pitch's size (owner 2026-12-25: at large
+ * text the coach view's 16..30 px clamp drew the discs a third too big on a small pitch, and they
+ * covered each other). The options are kept for the callers that name their view.
  */
-export function conceptDiscRadius(width: number, { still = false, focus = false }: { still?: boolean; focus?: boolean } = {}): number {
-  const exact = width * DISC_RADIUS_RATIO;
-  return still || focus ? exact : Math.max(CONCEPT_DISC_MIN_PX, Math.min(30, exact));
+export function conceptDiscRadius(width: number, _view: { still?: boolean; focus?: boolean } = {}): number {
+  return width * DISC_RADIUS_RATIO;
 }
-
-/** The normal view's smallest disc radius (px). */
-export const CONCEPT_DISC_MIN_PX = 12;
 
 /** The ball as the board draws it: at a point, at its holder's feet, or on its way between them. */
 export type ConceptBall = NonNullable<BoardTeaching['ball']>;

@@ -289,11 +289,24 @@ function discName(name: string): string {
   const chars = Array.from(name.trim());
   return chars.length > DISC_NAME_MAX_CHARS ? chars.slice(0, DISC_NAME_MAX_CHARS).join('') : chars.join('');
 }
+/** The room a name has across a disc of radius `r` (px). */
+const discNameRoom = (r: number): number => Math.max(4, r * 2 - 6);
+/**
+ * A name's font size on a disc of radius `r`: proportional to the disc, never to the text size of the
+ * page, and small enough for the name to fit inside it (owner 2026-12-25: a 9 px floor let 7-letter
+ * names run over small discs in the players' view).
+ */
 function discNameFont(name: string, r: number): number {
   const chars = Array.from(name).length;
   // Barlow Condensed 700 averages ~0.5em per character.
-  const fit = (r * 2 - 6) / (Math.max(chars, 1) * 0.5);
-  return Math.max(9, Math.min(r * 0.78, fit));
+  const fit = discNameRoom(r) / (Math.max(chars, 1) * 0.5);
+  return Math.max(5, Math.min(r * 0.78, fit));
+}
+/** A name the estimate fills the disc with is held to the disc's room exactly (the font's real widths vary). */
+function discNameFitProps(name: string, r: number): { textLength?: number; lengthAdjust?: 'spacingAndGlyphs' } {
+  const room = discNameRoom(r);
+  const estimate = Array.from(name).length * 0.5 * discNameFont(name, r);
+  return estimate >= room * 0.9 ? { textLength: Number(room.toFixed(1)), lengthAdjust: 'spacingAndGlyphs' } : {};
 }
 const ARROW_WHITE = '#ffffff';
 /** The dribble's wave: a tighter, smoother wave than the old zigzag (the routes' sine, at this share of the unit). */
@@ -1175,6 +1188,7 @@ function DrillDiagramBoard({
                   fill={p.gk ? NAVY : labelInk(fill)}
                   textRendering="geometricPrecision"
                   style={{ font: font(discNameFont(name, r)) }}
+                  {...discNameFitProps(name, r)}
                   data-testid="diagram-player-name"
                 >
                   {name}
