@@ -220,7 +220,7 @@ export default function PlaybookPresentation({
   copyToDrill = false,
   ownHost,
 }: PlaybookPresentationProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { userId, getStore } = useDataStore();
   const validation = useMemo(() => validateConcept(concept), [concept]);
   useEffect(() => {
@@ -639,7 +639,8 @@ export default function PlaybookPresentation({
             onClick={() => playStep(i)}
             aria-label={t('playbook.stepN', 'Step {{n}}', { n: i + 1 })}
             aria-current={on ? 'step' : undefined}
-            className={`group flex flex-1 items-center focus-visible:outline-none ${big ? 'h-11' : 'h-6'}`}
+            // The small row's tap area is 40 px tall in a 24 px slot (-my-2): easy to hit, no room taken from the pitch.
+            className={`group flex flex-1 items-center focus-visible:outline-none ${big ? 'h-11' : '-my-2 h-10'}`}
           >
             <span
               className={`block w-full rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-action ${big ? 'h-2' : 'h-1.5'} ${
@@ -756,7 +757,7 @@ export default function PlaybookPresentation({
               slow ? 'bg-action/15 text-action ring-1 ring-action/60' : 'border border-white/10 bg-surface-2 text-ink-2'
             }`}
           >
-            ×0.6
+            ×{(0.6).toLocaleString(i18n?.language === 'fi' ? 'fi-FI' : 'en-GB')}
           </button>
         </div>
         </div>
@@ -835,7 +836,7 @@ export default function PlaybookPresentation({
             Näytä pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
         <div ref={headerRef} className="mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }} data-testid="playbook-header">
           <div className="min-w-[11rem] flex-1">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
+            <p className="line-clamp-2 break-words text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
               {sequence && sequence.total > 1 && (
                 <span className="text-action">
                   {t('playbook.themeOf', 'Theme {{n}}/{{total}}', { n: sequence.index + 1, total: sequence.total })} ·{' '}
@@ -897,7 +898,7 @@ export default function PlaybookPresentation({
                 title={t('playbook.fullScreen', 'Show full screen')}
                 data-testid="playbook-enlarge"
                 // Beside the pitch's top right corner when there is room, else inside it (it must not hide a goal).
-                className={`absolute ${area.w - boardW >= 88 ? '-right-[42px] top-0 bg-surface-2' : 'right-[6px] top-[6px] bg-carbon/75'} flex h-9 w-9 items-center justify-center rounded-[5px] border border-white/15 text-ink ${FOCUS_RING}`}
+                className={`absolute ${area.w - boardW >= 92 ? '-right-[46px] top-0 bg-surface-2' : 'right-[6px] top-[6px] bg-carbon/75'} flex h-10 w-10 items-center justify-center rounded-[5px] border border-white/15 text-ink ${FOCUS_RING}`}
               >
                 <HiArrowsPointingOut className="h-[18px] w-[18px]" aria-hidden="true" />
               </button>
