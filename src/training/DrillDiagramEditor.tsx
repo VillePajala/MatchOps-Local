@@ -4278,7 +4278,8 @@ function PhaseCapsule({
             aria-label={playLabel}
             aria-pressed={previewing}
             title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
-            className={`flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full text-ink ${FLAT_DISABLED} ${BTN_FOCUS}`}
+            // HIT_40: a 40 px tap area around the 32 px look (final review 2026-12-25), no layout change.
+            className={`relative flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full text-ink ${HIT_40} ${FLAT_DISABLED} ${BTN_FOCUS}`}
             data-testid={id('diagram-frame-play')}
           >
             {previewing ? <HiPause className="h-[18px] w-[18px]" aria-hidden="true" /> : <HiPlay className="h-[18px] w-[18px]" aria-hidden="true" />}
@@ -4334,7 +4335,7 @@ function PhaseCapsule({
           onClick={onAdd}
           aria-label={addLabel}
           title={addLabel}
-          className={`ml-[2px] flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${BTN_FOCUS}`}
+          className={`relative ml-[2px] flex h-[32px] w-[32px] flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${HIT_40} ${BTN_FOCUS}`}
           data-testid={id('diagram-frame-add')}
         >
           <HiPlus className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -4343,6 +4344,9 @@ function PhaseCapsule({
     </div>
   );
 }
+
+/** An invisible 40 px tap area around a 32 px button (the strip's play and "+"). */
+const HIT_40 = "after:absolute after:-inset-1 after:content-['']";
 
 /** The phase popover's width (px; owner-approved r15 mockup: 300, less on a narrow phone). */
 const PHASE_POPOVER_W = 300;
