@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chipSelectedStyle, chipStyle, fieldErrorStyle, inputBaseStyle, inputErrorStyle, labelStyle, textareaStyle } from '@/styles/modalStyles';
 import { ConceptSheet } from '@/training/ConceptModeParts';
@@ -86,6 +86,14 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
   const [phase, setPhase] = useState('');
   // Continue says what is missing instead of staying grey with no reason (final review 2026-12-25).
   const [tried, setTried] = useState(false);
+  // Each refused tap brings the first message into view (at 150 % text it is below the fold).
+  const [triedAt, setTriedAt] = useState(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (triedAt === 0) return;
+    const first = bodyRef.current?.querySelector('[role="alert"]');
+    first?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [triedAt]);
   const ready = !!title.trim() && !!format && !!phase;
   const missing = (bad: boolean, text: string) =>
     tried && bad ? (
@@ -104,7 +112,10 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
             type="button"
             onClick={() => {
               if (ready && format) onContinue({ title: title.trim(), phase, format });
-              else setTried(true);
+              else {
+                setTried(true);
+                setTriedAt((n) => n + 1);
+              }
             }}
             className={PRIMARY}
             data-testid="concept-new-continue"
@@ -117,7 +128,7 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
         </>
       }
     >
-      <div className="flex flex-col gap-5 pb-2">
+      <div ref={bodyRef} className="flex flex-col gap-5 pb-2">
         <NameField value={title} onChange={setTitle} error={tried && !title.trim() ? t('playbook.own.nameRequired', 'Give the game concept a name.') : null} />
         <div className="flex flex-col gap-2">
           <span className={labelStyle}>{t('playbook.library.formats', 'Format')}</span>

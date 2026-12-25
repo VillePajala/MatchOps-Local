@@ -167,7 +167,15 @@ describe('own concepts: the steps editor', () => {
     expect(within(sheet).getByText('Give the game concept a name.')).toBeInTheDocument();
     expect(within(sheet).getByText('Choose the phase of play.')).toBeInTheDocument();
     fireEvent.change(within(sheet).getByTestId('concept-name'), { target: { value: 'Oma avaus' } });
+    // The first message is brought into view (below the fold at 150 % text).
+    const scrolled: Element[] = [];
+    const scrollSpy = jest.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    Element.prototype.scrollIntoView = scrollSpy;
     await tap(go);
+    expect(scrolled.at(-1)).toHaveTextContent('Choose the phase of play.');
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     expect(screen.getByTestId('concept-new-sheet')).toBeInTheDocument(); // still here: no phase yet
     expect(within(sheet).queryByText('Give the game concept a name.')).toBeNull();
     expect(within(sheet).getByTestId('concept-phase-chips')).toHaveAttribute('aria-invalid', 'true');
