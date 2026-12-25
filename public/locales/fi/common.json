@@ -4591,7 +4591,7 @@
       "cutHint": "Sama tilanne, eri ratkaisu. Pelaajat siirtyvät uusille paikoille juoksematta.",
       "placesFromFirst": "Siirrä pelaajat vaiheen 1 paikoille",
       "placesFromFirstDone": "Pelaajat siirtyvät, kun painat OK",
-      "keptNote": "Tämän vaiheen kuvassa on pelaajien väliin piirrettyjä viivoja tai alueita. Niitä ei voi vielä muokata täällä, ja ne säilyvät ennallaan.",
+      "keptNote": "Tässä vaiheessa on viivoja tai alueita, joita ei voi vielä muokata. Ne säilyvät ennallaan.",
       "menuTitle": "Pelikonsepti",
       "replay": "Toista alusta",
       "replayHint": "Näytä kaikki vaiheet liikkeenä",
@@ -4605,8 +4605,8 @@
       "problemStepTitle": "Vaiheelta {{n}} puuttuu otsikko.",
       "problemStepTitleLong": "Vaiheen {{n}} otsikko on liian pitkä ({{count}}/{{max}}).",
       "problemStepTextLong": "Vaiheen {{n}} teksti on liian pitkä.",
-      "problemPictureStep": "Vaiheen {{n}} kuvassa on jotain, mitä ei voi tallentaa. Tarkista pelaajat ja merkinnät.",
-      "problemPicture": "Kuvassa on jotain, mitä ei voi tallentaa. Tarkista pelaajat ja merkinnät.",
+      "problemPictureStep": "Tallennus ei onnistunut. Tarkista vaiheen {{n}} pelaajat ja merkinnät.",
+      "problemPicture": "Tallennus ei onnistunut. Tarkista kuvan pelaajat ja merkinnät.",
       "problemTooBig": "Vaiheita tai merkintöjä on liikaa. Poista osa ja tallenna sitten.",
       "warnOverlap": "Vaiheessa {{n}} kaksi pelaajaa on päällekkäin.",
       "warnRunThrough": "Vaiheesta {{n}} vaiheeseen {{m}} kaksi pelaajaa juoksee toistensa läpi.",
@@ -4636,12 +4636,12 @@
         "shot": "Laukaus",
         "highlight": "Korostus"
       },
-      "hintHighlight": "Paina pelaajaa: rengas tulee tai lähtee tässä vaiheessa.",
-      "zoneShows": "Näkyy",
+      "hintHighlight": "Paina pelaajaa, jota korostat tässä vaiheessa.",
+      "zoneShows": "Alue näkyy",
       "zoneThisStep": "Tässä vaiheessa",
-      "zoneAllSteps": "Kaikissa vaiheissa",
+      "zoneAllSteps": "Joka vaiheessa",
       "zoneLabel": "Alueen teksti",
-      "zoneLabelPlaceholder": "Teksti alueelle, esim. Tilaa"
+      "zoneLabelPlaceholder": "Teksti alueelle, esim. Vapaa tila"
     }
   },
   "planCreateGames": {

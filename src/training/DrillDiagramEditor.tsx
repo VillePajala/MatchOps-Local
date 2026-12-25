@@ -1069,10 +1069,13 @@ function PeekRow({
   fallbackWidth,
   className = '',
   align = 'start',
+  padX = 0,
   testId,
 }: {
   children: React.ReactNode;
   minItem: number;
+  /** The row's own horizontal padding in px (its className's pl-4 = 16). */
+  padX?: number;
   gap: number;
   /** The row's width before it has been measured (jsdom, the first paint). */
   fallbackWidth: number;
@@ -1090,7 +1093,9 @@ function PeekRow({
     [sizeRef],
   );
   const items = React.Children.toArray(children);
-  const width = peekItemWidth(size.w || fallbackWidth, items.length, minItem, gap);
+  // clientWidth counts the row's own padding: the items share what is left, so a row whose items all
+  // fit shows the last one whole instead of cut by the padding.
+  const width = peekItemWidth(size.w ? size.w - padX : fallbackWidth, items.length, minItem, gap);
   const [edges, setEdges] = useState({ start: true, end: true });
   const readEdges = useCallback(() => {
     const node = el.current;
@@ -2307,7 +2312,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (tool === 'highlight') {
-    hint = t('playbook.steps.hintHighlight', 'Press a player: their ring goes on or off in this step.');
+    hint = t('playbook.steps.hintHighlight', 'Press the player you highlight in this step.');
   } else if (isZoneTool(tool)) {
     hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.', { tool: toolLabel(t, tool) });
   } else {
@@ -3329,7 +3334,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const sheetRows: Record<SheetRow, React.ReactNode> = {
     magnets: (
       <div key="magnets" className="flex items-center" style={{ height: SHEET_ROW_PX.magnets }} data-testid="diagram-sheet-row-magnets">
-        <PeekRow minItem={MAGNET_MIN_PX} gap={2} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] min-w-0 flex-1 py-1 pl-4" testId="diagram-magnet-row">
+        <PeekRow minItem={MAGNET_MIN_PX} gap={2} padX={16} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] min-w-0 flex-1 py-1 pl-4" testId="diagram-magnet-row">
           <MagnetButton
             key="select"
             label={selectTileLabel}
@@ -3351,7 +3356,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     ),
     tiles: (
       <div key="tiles" className="flex items-center" style={{ height: SHEET_ROW_PX.tiles }} data-testid="diagram-sheet-row-tiles">
-        <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-4" testId="diagram-tile-row">
+        <PeekRow minItem={TILE_MIN_PX} gap={6} padX={16} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-4" testId="diagram-tile-row">
           {(conceptMode ? CONCEPT_TILES : TILE_TOOLS).map((k) => (
             <TileButton key={k} label={toolLabel(t, k, court, conceptMode)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
               <TileIcon tool={k} />
@@ -5205,7 +5210,7 @@ function SelectionPanel({
         rows.push(
           <div key="zone-step" className={SEL_ROW}>
             <Segmented
-              label={t('playbook.steps.zoneShows', 'Shows')}
+              label={t('playbook.steps.zoneShows', 'Area shows')}
               value={zone.step ? 'step' : 'all'}
               onPick={(v) => dispatch({ type: 'setZone', patch: { step: v === 'step' } })}
               options={[
@@ -5222,8 +5227,8 @@ function SelectionPanel({
               key={`zone-label-${only?.index}-${state.frame}`}
               maxLength={ZONE_LABEL_MAX}
               onChange={(e) => dispatch({ type: 'setZone', patch: { label: e.target.value } })}
-              placeholder={t('playbook.steps.zoneLabelPlaceholder', 'A word in the area (e.g. Space)')}
-              aria-label={t('playbook.steps.zoneLabel', 'Word in the area')}
+              placeholder={t('playbook.steps.zoneLabelPlaceholder', 'Text for the area, e.g. Free space')}
+              aria-label={t('playbook.steps.zoneLabel', 'Area text')}
               className={`${FIELD} flex-1`}
               data-testid="diagram-zone-label-input"
             />

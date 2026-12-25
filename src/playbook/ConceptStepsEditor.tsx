@@ -34,8 +34,8 @@ export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string 
       return t('playbook.steps.problemStepTextLong', 'The text of step {{n}} is too long.', { n: p.step + 1 });
     case 'picture':
       return p.step !== undefined
-        ? t('playbook.steps.problemPictureStep', 'Something in the picture of step {{n}} cannot be saved. Check its players and marks.', { n: p.step + 1 })
-        : t('playbook.steps.problemPicture', 'Something in the picture cannot be saved. Check the players and marks.');
+        ? t('playbook.steps.problemPictureStep', 'Saving did not work. Check the players and marks of step {{n}}.', { n: p.step + 1 })
+        : t('playbook.steps.problemPicture', 'Saving did not work. Check the players and marks in the picture.');
     case 'tooBig':
       return t('playbook.steps.problemTooBig', 'There are too many steps or marks. Remove some, then save.');
   }

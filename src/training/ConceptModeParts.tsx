@@ -288,7 +288,7 @@ export function StepSheet({
         {kept && (
           <p className="flex gap-2 text-[13.5px] leading-snug text-ink-3" data-testid="concept-step-kept">
             <HiOutlineInformationCircle className="mt-0.5 h-5 w-5 flex-shrink-0" aria-hidden="true" />
-            {t('playbook.steps.keptNote', "This step's picture has lines or shapes drawn between players. They cannot be edited here yet and stay as they are.")}
+            {t('playbook.steps.keptNote', 'This step has lines or areas that cannot be edited yet. They stay as they are.')}
           </p>
         )}
       </div>
