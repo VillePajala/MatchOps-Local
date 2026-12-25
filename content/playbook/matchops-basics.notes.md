@@ -6,10 +6,10 @@ Four built-in collections, 43 concepts:
 
 | File | Name | Format | Age tag | Concepts | Steps |
 |---|---|---|---|---|---|
-| `matchops-5v5.json` | MatchOps: 5v5 perusteet | football 5v5 (4 + keeper) | U8–U10 | 11 | 3–4 |
-| `matchops-8v8.json` | MatchOps: 8v8 perusteet | football 8v8 (7 + keeper) | U11–U13 | 17 | 4–6 |
-| `matchops-futsal.json` | MatchOps: futsal perusteet | futsal 5v5 (4 + keeper) | U9–U13 | 7 | 3–5 |
-| `matchops-11v11.json` | MatchOps: 11v11 perusteet | football 11v11 (10 + keeper) | U14–U17 | 8 | 4–5 |
+| `matchops-5v5.json` | MatchOps: 5v5-perusteet | football 5v5 (4 + keeper) | U8–U10 | 11 | 3–4 |
+| `matchops-8v8.json` | MatchOps: 8v8-perusteet | football 8v8 (7 + keeper) | U11–U13 | 17 | 4–6 |
+| `matchops-futsal.json` | MatchOps: futsalin perusteet | futsal 5v5 (4 + keeper) | U9–U13 | 7 | 3–5 |
+| `matchops-11v11.json` | MatchOps: 11v11-perusteet | football 11v11 (10 + keeper) | U14–U17 | 8 | 4–5 |
 
 All four ship built-in with the app (`src/playbook/builtInPlaybooks.ts`, in the lazily loaded playbook chunk, so they work offline), not seeded into the database. The authoring workspace is outside the repo (`~/matchops-design/pelikirja/content/`, the source these files are copied from). Renders there: `renders/<collection>/<concept id>.png`, one strip per concept, every step, drawn with the app's own `PlaybookPitch` (static SVG) over a drawn pitch; the grey line under each step lists how far each player and the ball moved into it (grid units). The authoring scripts are in `tools/` (`c8.py`, `c5.py`, `cf.py`, `c11.py` generate the JSON; `zzAuthorCheck.test.tsx` + `run.sh` run the checks; `render.mjs` draws the PNGs).
 
