@@ -297,10 +297,20 @@ export function StepSheet({
 }
 
 /** The "…" sheet in concept mode: the caller's rows, "Toista alusta" and "Hylkää muutokset". */
+/** A small on / off pill inside a menu row (the row itself is the checkbox). */
+export function MenuSwitch({ on }: { on: boolean }) {
+  return (
+    <span className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-action' : 'bg-white/15'}`} aria-hidden="true">
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+    </span>
+  );
+}
+
 export function ConceptMenuSheet({
   items,
   canReplay,
   changed,
+  ghosts,
   onReplay,
   onDiscard,
   onClose,
@@ -308,6 +318,8 @@ export function ConceptMenuSheet({
   items: readonly ConceptMenuItem[];
   changed: boolean;
   canReplay: boolean;
+  /** The previous step's arrows drawn faintly (the editor only; on by default, not saved). */
+  ghosts?: { on: boolean; onToggle: () => void };
   onReplay: () => void;
   onDiscard: () => void;
   onClose: () => void;
@@ -332,6 +344,22 @@ export function ConceptMenuSheet({
             {item.sub && <span className="block truncate text-[14px] text-ink-3">{item.sub}</span>}
           </button>
         ))}
+        {ghosts && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ghosts.on}
+            onClick={ghosts.onToggle}
+            className={`${row} !flex-row items-center justify-between gap-3`}
+            data-testid="concept-menu-ghosts"
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="block text-[17px] font-semibold text-ink">{t('playbook.steps.ghosts', "Show the previous step's arrows")}</span>
+              <span className="block text-[14px] text-ink-3">{t('playbook.steps.ghostsSub', 'Faint, only while editing')}</span>
+            </span>
+            <MenuSwitch on={ghosts.on} />
+          </button>
+        )}
         <button type="button" onClick={onReplay} disabled={!canReplay} className={row} data-testid="concept-menu-replay">
           <span className="block text-[17px] font-semibold text-ink">{t('playbook.steps.replay', 'Play from the start')}</span>
           <span className="block text-[14px] text-ink-3">

@@ -15,6 +15,7 @@ import {
   initialEditorState,
   keptZoneAt,
   zoneLabelY,
+  ballHolderAt,
   type DiagramEditorState,
 } from '@/training/diagram';
 import { normalizeDrillDiagram, type DrillDiagram } from '@/training/types';
@@ -22,10 +23,11 @@ import { BUILT_IN_COLLECTIONS } from '../builtInPlaybooks';
 import { FUTSAL_CONCEPT_COURT } from '../conceptDiagram';
 import { conceptSaveCheck, conceptToEditor, editorToConcept, keepOf, stepTeaching, newConceptDraft, newConceptPlayers } from '../conceptEditorModel';
 import { lintConceptMotion } from '../lintMotion';
+import { PATH_MATCH_TOLERANCE, planMotion, stepEnd } from '../motion';
 import { conceptDrillDiagram } from '../conceptToDrill';
 import { OWN_CONCEPT_BODY_MAX_BYTES, ownConceptBodyBytes } from '../ownConcepts';
 import { resolveStep } from '../resolveStep';
-import { lintConcept, validateConcept } from '../validateConcept';
+import { LINT_DISC_RADIUS, lintConcept, validateConcept } from '../validateConcept';
 import type { Concept } from '../types';
 
 const pepoConcepts = (): Concept[] => {
@@ -749,5 +751,130 @@ describe('a built-in concept area full of players (Levitä muodostelma isoksi)',
     const cy = poly.points.reduce((a, p) => a + p[1], 0) / poly.points.length;
     expect(keptZoneAt(zones, [cx, cy], W, H, 10)).toBe(true);
     expect(keptZoneAt(zones, [2, 2], W, H, 10)).toBe(false);
+  });
+});
+
+/**
+ * The steps editor's "+" (owner 2026-12-25): the new step starts where the step shown ENDS - its
+ * runs, dribbles and presses carried out, the ball at the end of its pass - by the same rule the
+ * playback follows (stepEnd in motion.ts). Concept mode only; a drill's "+" is unchanged.
+ */
+describe('"+" in the steps editor carries out the step\'s moves', () => {
+  const pt = (p: { x: number; y: number }): [number, number] => [p.x, p.y];
+  const d2 = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const ballOf = (d: DrillDiagram) => d.objects.find((o) => o.type === 'ball');
+
+  /** @critical */
+  it('for every step of every built-in and PePo concept: the new step is stepEnd, and playback follows its arrows', () => {
+    let steps = 0;
+    for (const { concept: full } of ALL) {
+      // Room for one more step (at most six).
+      const concept: Concept = full.steps.length >= 6 ? { ...full, steps: full.steps.slice(0, 5) } : full;
+      const side = new Map(concept.players.map((p) => [p.id, p.side]));
+      const radius = (id: string) => LINT_DISC_RADIUS[side.get(id) ?? 'us'];
+      const count = Math.min(concept.steps.length, 5);
+      for (let n = 0; n < count; n++) {
+        const here = resolveStep(concept, n);
+        if (here.arrows.length === 0) continue;
+        steps++;
+        const want = stepEnd(here, here.arrows, radius);
+        const s = run(editorOf(concept), { type: 'frame', index: n }, { type: 'addFrame' });
+        expect(s.frame).toBe(n + 1);
+        expect(s.diagram.arrows).toEqual([]);
+        expect(s.doc.stepNotes?.[n + 1]).toEqual({ title: '', text: '' });
+        for (const p of s.diagram.players) {
+          const off = d2(pt(p), want.positions[p.id]);
+          if (off > 0.1) throw new Error(`${concept.id} s${n} ${p.id}: ${pt(p)} vs ${want.positions[p.id]} (${here.arrows.map((a) => `${a.kind}:${a.fromId ?? a.from}>${a.toId ?? a.to}`).join(' ')})`);
+        }
+        // Saved, the new step has the ball where stepEnd puts it.
+        const out = editorToConcept(concept, s.doc, fieldsOf(concept));
+        const got = resolveStep(out, n + 1);
+        if (want.ball?.holder !== undefined) expect(`${concept.id} s${n} ${got.ball?.holder}`).toBe(`${concept.id} s${n} ${want.ball.holder}`);
+        else if (want.ball) {
+          // On open grass - or, the editor's own rule for a ball (ballHolderAt), at the feet of a player
+          // standing right there (within ATTACH_REACH discs: under 5 units).
+          const holder = got.ball!.holder;
+          if (holder !== undefined) expect(d2(got.positions[holder], want.ball.at)).toBeLessThan(5);
+          else expect(d2(got.ball!.at, want.ball.at)).toBeLessThanOrEqual(PATH_MATCH_TOLERANCE);
+        }
+        // Playback goes along the step's run arrows into the new step (not as the crow flies).
+        const motion = planMotion(out, n, n + 1);
+        for (const a of here.arrows) {
+          if (a.kind !== 'run' || !a.fromId || !motion.players[a.fromId] || a.toId) continue;
+          if (here.arrows.filter((b) => b.fromId === a.fromId && ['run', 'drib', 'press'].includes(b.kind)).length !== 1) continue;
+          expect(motion.players[a.fromId].bend).toBe(a.bend);
+        }
+      }
+    }
+    expect(steps).toBeGreaterThan(150);
+  });
+
+  it('a pass in step 1, then "+": the ball is at the receiver\'s feet in step 2; step 1 keeps its line', () => {
+    let s = editorOf(newConceptDraft({ id: 'own_p', title: 'P', phase: 'Hyökkääminen', format: '5v5' }));
+    const gk = s.diagram.players.find((p) => p.id === 'o1')!;
+    const b = s.diagram.players.find((p) => p.id === 'o3')!;
+    s = run(s, { type: 'drawArrow', kind: 'pass', from: pt(gk), to: pt(b) });
+    s = run(s, { type: 'addFrame' });
+    expect(s.frame).toBe(1);
+    const ball = ballOf(s.diagram)!;
+    expect(ballHolderAt(s.diagram, pt(ball))?.id).toBe('o3');
+    expect(diagramAtFrame(s.doc, 0).arrows).toHaveLength(1);
+    expect(editorToConcept(newConceptDraft({ id: 'own_p', title: 'P', phase: 'Hyökkääminen', format: '5v5' }), s.doc, { title: 'P', phase: 'Hyökkääminen' }).steps[1].ball).toBe('o3');
+  });
+
+  it('a run and a dribble: the runner and the dribbler (with the ball) move to their lines\' ends; one undo takes the whole step away', () => {
+    let s = editorOf(newConceptDraft({ id: 'own_r', title: 'R', phase: 'Hyökkääminen', format: '5v5' }));
+    const gk = s.diagram.players.find((p) => p.id === 'o1')!;
+    const a = s.diagram.players.find((p) => p.id === 'o2')!;
+    s = run(s, { type: 'drawArrow', kind: 'drib', from: pt(gk), to: [30, 80] }, { type: 'drawArrow', kind: 'run', from: pt(a), to: [12, 60] });
+    const before = s.doc;
+    s = run(s, { type: 'addFrame' });
+    const now = (id: string) => pt(s.diagram.players.find((p) => p.id === id)!);
+    expect(now('o1')).toEqual([30, 80]);
+    expect(now('o2')).toEqual([12, 60]);
+    expect(ballHolderAt(s.diagram, pt(ballOf(s.diagram)!))?.id).toBe('o1');
+    s = run(s, { type: 'undo' });
+    expect(s.doc).toEqual(before);
+    expect(s.frame).toBe(0);
+  });
+
+  it('"Monista" is unchanged: a copy of the same step with its arrows, nobody moved', () => {
+    const concept = ALL.find((e) => (e.concept.steps[0].arrows ?? []).some((a) => a.kind === 'run'))!.concept;
+    const s = run(editorOf(concept), { type: 'duplicateFrame' });
+    const first = diagramAtFrame(s.doc, 0);
+    expect(s.frame).toBe(1);
+    expect(s.diagram.players.map((p) => [p.id, p.x, p.y])).toEqual(first.players.map((p) => [p.id, p.x, p.y]));
+    expect(ballOf(s.diagram)).toEqual(ballOf(first));
+    expect(s.diagram.arrows).toEqual(first.arrows);
+  });
+
+  it('futsal: "+" carries the moves out on the court', () => {
+    const futsal = ALL.find((e) => e.concept.sport === 'futsal' && e.concept.steps.some((st) => (st.arrows ?? []).some((a) => a.kind === 'run' || a.kind === 'drib')))!.concept;
+    const n = futsal.steps.findIndex((st) => (st.arrows ?? []).some((a) => a.kind === 'run' || a.kind === 'drib'));
+    const s = run(editorOf(futsal), { type: 'frame', index: n }, { type: 'addFrame' });
+    expect(s.doc.court).toBe('futsal');
+    const here = resolveStep(futsal, n);
+    const side = new Map(futsal.players.map((p) => [p.id, p.side]));
+    const want = stepEnd(here, here.arrows, (id) => LINT_DISC_RADIUS[side.get(id) ?? 'us']);
+    const moved = s.diagram.players.filter((p) => d2(pt(p), here.positions[p.id]) > 0.1);
+    expect(moved.length).toBeGreaterThan(0);
+    for (const p of moved) expect(d2(pt(p), want.positions[p.id])).toBeLessThanOrEqual(0.1);
+  });
+
+  it('a drill\'s "+" is unchanged: everyone where they stood, no arrows', () => {
+    const drill: DrillDiagram = {
+      v: 2,
+      area: 'half',
+      players: [{ id: 'p1', x: 10, y: 10, side: 'A' }],
+      objects: [{ id: 'b1', type: 'ball', x: 12, y: 10 }],
+      arrows: [{ kind: 'drib', from: [10, 10], to: [40, 40] }, { kind: 'pass', from: [10, 10], to: [50, 20] }],
+      zones: [],
+      texts: [],
+    };
+    const s = run(initialEditorState(drill), { type: 'addFrame' });
+    expect(s.frame).toBe(1);
+    expect(s.diagram.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(s.diagram.objects[0]).toMatchObject({ x: 12, y: 10 });
+    expect(s.diagram.arrows).toEqual([]);
   });
 });

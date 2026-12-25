@@ -10,7 +10,16 @@ import {
   planMotion,
   pointOnPath,
   quadPoint,
+  PATH_MATCH_TOLERANCE,
+  STOP_BESIDE_GAP,
+  stepEnd,
+  type StepPlaces,
 } from '../motion';
+import { readFileSync } from 'fs';
+import path from 'path';
+import { BUILT_IN_COLLECTIONS } from '../builtInPlaybooks';
+import { resolveStep } from '../resolveStep';
+import { validateConcept } from '../validateConcept';
 import ConceptBoard, { MARKS_FADE_MS, type ConceptTransition } from '../ConceptBoard';
 import { conceptDiscRadius } from '../conceptDiagram';
 import { GrassCanvas } from '@/training/boardDrawing';
@@ -352,5 +361,211 @@ describe('GrassCanvas repaint', () => {
     });
     // Double-rAF repaint + the late repaint.
     expect(paintsOnCanvas()).toHaveLength(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// stepEnd: where a step's arrows lead (the steps editor's "+", owner 2026-12-25)
+// ---------------------------------------------------------------------------
+
+describe('stepEnd: the places a step ends at', () => {
+  const R = (id: string) => (id.startsWith('x') ? LINT_DISC_RADIUS.opp : LINT_DISC_RADIUS.us);
+  const start = (ball: StepPlaces['ball'] = { at: [34, 95], holder: 'gk' }): StepPlaces => ({
+    positions: { gk: [34, 95], a: [20, 70], b: [48, 70], x: [26, 55] },
+    ball,
+  });
+
+  it('a pass at a player gives that player the ball; nobody moves', () => {
+    const end = stepEnd(start(), [{ kind: 'pass', from: [34, 95], to: [20, 70], fromId: 'gk', toId: 'a' }], R);
+    expect(end.ball).toEqual({ at: [20, 70], holder: 'a' });
+    expect(end.positions).toEqual(start().positions);
+  });
+
+  it.each(['pass', 'long', 'shot'] as const)('a %s to a point leaves the ball at the line\'s end', (kind) => {
+    const end = stepEnd(start(), [{ kind, from: [34, 95], to: [30, 40], fromId: 'gk' }], R);
+    expect(end.ball).toEqual({ at: [30, 40] });
+  });
+
+  it('a run takes the runner to the line\'s end', () => {
+    const end = stepEnd(start(), [{ kind: 'run', from: [20, 70], to: [20, 40], fromId: 'a' }], R);
+    expect(end.positions.a).toEqual([20, 40]);
+    expect(end.ball).toEqual({ at: [34, 95], holder: 'gk' });
+  });
+
+  it('a dribble takes the dribbler and the ball to the line\'s end', () => {
+    const end = stepEnd(start({ at: [20, 70], holder: 'a' }), [{ kind: 'drib', from: [20, 70], to: [22, 45], fromId: 'a' }], R);
+    expect(end.positions.a).toEqual([22, 45]);
+    expect(end.ball).toEqual({ at: [22, 45], holder: 'a' });
+  });
+
+  it('a press to a point takes the presser to the bar\'s end', () => {
+    const end = stepEnd(start(), [{ kind: 'press', from: [26, 55], to: [22, 62], fromId: 'x' }], R);
+    expect(end.positions.x).toEqual([22, 62]);
+  });
+
+  it('a press at a player stops beside that player (the discs do not overlap)', () => {
+    const end = stepEnd(start({ at: [20, 70], holder: 'a' }), [{ kind: 'press', from: [26, 55], to: [20, 70], fromId: 'x', toId: 'a' }], R);
+    expect(dist(end.positions.x, [20, 70])).toBeCloseTo(R('x') + R('a') + STOP_BESIDE_GAP, 5);
+    // On the line it comes in on.
+    const along = (end.positions.x[0] - 26) / (20 - 26);
+    expect((end.positions.x[1] - 55) / (70 - 55)).toBeCloseTo(along, 5);
+    expect(end.ball?.holder).toBe('a');
+  });
+
+  it('a pass then a run (give and go): the passer runs, the receiver has the ball', () => {
+    const end = stepEnd(
+      start({ at: [20, 70], holder: 'a' }),
+      [
+        { kind: 'pass', from: [20, 70], to: [48, 70], fromId: 'a', toId: 'b' },
+        { kind: 'run', from: [20, 70], to: [24, 45], fromId: 'a' },
+      ],
+      R,
+    );
+    expect(end.positions.a).toEqual([24, 45]);
+    expect(end.ball).toEqual({ at: [48, 70], holder: 'b' });
+  });
+
+  it('a chain: a pass, then the receiver\'s dribble - the ball ends with the receiver at the dribble\'s end', () => {
+    const end = stepEnd(
+      start(),
+      [
+        { kind: 'pass', from: [34, 95], to: [48, 70], fromId: 'gk', toId: 'b' },
+        { kind: 'drib', from: [48, 70], to: [50, 50], fromId: 'b' },
+      ],
+      R,
+    );
+    expect(end.positions.b).toEqual([50, 50]);
+    expect(end.ball).toEqual({ at: [50, 50], holder: 'b' });
+  });
+
+  it('a chain: a long ball into space, then a pass on from there', () => {
+    const end = stepEnd(
+      start(),
+      [
+        { kind: 'long', from: [34, 95], to: [40, 50], fromId: 'gk' },
+        { kind: 'pass', from: [40, 50], to: [20, 70], toId: 'a' },
+      ],
+      R,
+    );
+    expect(end.ball).toEqual({ at: [20, 70], holder: 'a' });
+  });
+
+  it('a pass into a run: the runner receives it where the run ends', () => {
+    const end = stepEnd(
+      start(),
+      [
+        { kind: 'pass', from: [34, 95], to: [21, 41], fromId: 'gk' },
+        { kind: 'run', from: [20, 70], to: [20, 40], fromId: 'a' },
+      ],
+      R,
+    );
+    expect(end.positions.a).toEqual([20, 40]);
+    expect(end.ball).toEqual({ at: [20, 40], holder: 'a' });
+  });
+
+  it('options: two passes from the holder leave the ball; two runs from a player leave the player', () => {
+    const end = stepEnd(
+      start(),
+      [
+        { kind: 'pass', from: [34, 95], to: [20, 70], fromId: 'gk', toId: 'a' },
+        { kind: 'pass', from: [34, 95], to: [48, 70], fromId: 'gk', toId: 'b' },
+        { kind: 'run', from: [20, 70], to: [20, 40], fromId: 'a' },
+        { kind: 'run', from: [20, 70], to: [5, 60], fromId: 'a' },
+      ],
+      R,
+    );
+    expect(end.ball).toEqual({ at: [34, 95], holder: 'gk' });
+    expect(end.positions.a).toEqual([20, 70]);
+  });
+
+  it('options: a dribble beside passes from the same player is an option too (the dribbler stays)', () => {
+    const end = stepEnd(
+      start({ at: [20, 70], holder: 'a' }),
+      [
+        { kind: 'pass', from: [20, 70], to: [48, 70], fromId: 'a', toId: 'b' },
+        { kind: 'drib', from: [20, 70], to: [20, 40], fromId: 'a' },
+      ],
+      R,
+    );
+    expect(end.positions.a).toEqual([20, 70]);
+    expect(end.ball).toEqual({ at: [20, 70], holder: 'a' });
+  });
+
+  it('no ball yet: nothing to carry', () => {
+    expect(stepEnd(start(null), [{ kind: 'pass', from: [34, 95], to: [20, 70], fromId: 'gk', toId: 'a' }], R).ball).toBeNull();
+  });
+
+  it('playback follows the arrows into a step made from stepEnd (planMotion matches each one as the path)', () => {
+    const c = concept();
+    const at0 = resolveStep(c, 0);
+    const end = stepEnd(at0, at0.arrows, R);
+    const next: Concept = { ...c, steps: [c.steps[0], { title: 'Two', text: '', positions: end.positions, ball: end.ball!.holder! }] };
+    const m = planMotion(next, 0, 1);
+    // The curved run of a and the long ball (its default curve) are the paths.
+    expect(m.players.a).toEqual({ from: [20, 70], to: [20, 40], bend: 0.3 });
+    expect(m.ball).toMatchObject({ fromHolder: 'gk', toHolder: 'b', bend: 0.18 });
+  });
+});
+
+/**
+ * Parity with the built-in and PePo content: for every step N (not followed by a cut), the places
+ * stepEnd gives from step N's start and arrows are step N+1's for every player the arrows move and
+ * for the ball, within planMotion's tolerance - except where the content draws on purpose what
+ * arrows cannot say (listed below, with the reason).
+ * @critical
+ */
+describe('stepEnd parity with the content (built-in + PePo)', () => {
+  const pepo = (JSON.parse(readFileSync(path.join(process.cwd(), 'content/playbook/pepo-8v8.json'), 'utf8')) as { concepts: unknown[] }).concepts.map((raw) => {
+    const v = validateConcept(raw);
+    if (!v.ok) throw new Error(v.errors.join('; '));
+    return v.concept;
+  });
+  const ALL: Concept[] = [...BUILT_IN_COLLECTIONS.flatMap((b) => b.concepts), ...pepo];
+
+  /**
+   * `<concept> s<N> <player | BALL>` where step N+1 differs from where the arrows lead, on purpose.
+   * - TURNOVER: the next step shows the other team winning the ball (an interception, a tackle, a
+   *   press that wins it): no arrow draws that, so "+" leaves the ball where the arrows take it and
+   *   the coach moves it.
+   * - PRESS AT A PLAYER: the content keeps the presser in place (the press marks the pressure); "+"
+   *   moves the presser to the bar's end, beside the player, as the owner asked (2026-12-25).
+   */
+  const INTENDED = new Set([
+    // TURNOVER
+    'heti-takaisin s0 BALL', 'heti-takaisin s2 BALL', 'puolusta-1v1 s1 BALL', 'tiiviina-ja-yhdessa s0 BALL',
+    'paine-tuki-tasapaino s4 BALL', 'hyokkaa-vai-turvaa s0 BALL', 'vastaprassi s0 BALL', 'vastaprassi s2 BALL',
+    'prassataan-yhdessa s1 BALL', 'prassi s3 BALL', 'triggerit s1 BALL', 'triggerit-lisaa s2 BALL', 'tvplus s0 BALL',
+    'tvmprassi s0 BALL', 'tvmprassi s0 5', 'tvmprassi s2 BALL',
+    // PRESS AT A PLAYER
+    'kolme-kahta-vastaan s1 a3', 'avaa-maalivahdilta s3 a6', 'hyokkaa-vai-turvaa s3 a6', 'kaanto s2 a8', 'tvmprassi s1 5',
+  ]);
+
+  it('the next step starts where the arrows lead, but for the listed cases', () => {
+    const differs: string[] = [];
+    let checked = 0;
+    for (const c of ALL) {
+      const side = new Map(c.players.map((p) => [p.id, p.side]));
+      const radius = (id: string) => LINT_DISC_RADIUS[side.get(id) ?? 'us'];
+      for (let i = 0; i + 1 < c.steps.length; i++) {
+        if (c.steps[i + 1].cut) continue;
+        const here = resolveStep(c, i);
+        const next = resolveStep(c, i + 1);
+        const end = stepEnd(here, here.arrows, radius);
+        for (const [id, p] of Object.entries(end.positions)) {
+          if (dist(p, here.positions[id]) < 0.01) continue;
+          checked++;
+          if (dist(p, next.positions[id]) > PATH_MATCH_TOLERANCE) differs.push(`${c.id} s${i} ${id}`);
+        }
+        if (end.ball && next.ball) {
+          checked++;
+          const same = end.ball.holder !== undefined && next.ball.holder !== undefined ? end.ball.holder === next.ball.holder : dist(end.ball.at, next.ball.at) <= PATH_MATCH_TOLERANCE;
+          if (!same) differs.push(`${c.id} s${i} BALL`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(400);
+    expect(differs.filter((k) => !INTENDED.has(k))).toEqual([]);
+    // Every listed case still differs (a content fix takes it off the list).
+    expect([...INTENDED].filter((k) => !differs.includes(k))).toEqual([]);
   });
 });

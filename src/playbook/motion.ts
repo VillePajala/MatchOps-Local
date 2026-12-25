@@ -1,4 +1,4 @@
-import { resolveStep } from './resolveStep';
+import { resolveStep, type ResolvedArrow } from './resolveStep';
 import type { ArrowKind, Concept, Point } from './types';
 
 /**
@@ -180,4 +180,123 @@ export function planMotion(concept: Concept, from: number, to: number): StepMoti
 
   const longest = Math.max(0, ...Object.values(players).map(pathLength), ball ? pathLength(ball) : 0);
   return { players, ball, durationMs: moveDuration(b.step.durationMs, longest) };
+}
+
+// ---------------------------------------------------------------------------
+// Where a step ENDS (the steps editor's "+", owner 2026-12-25): the places its
+// arrows lead to, which the next step starts from. The inverse of planMotion's
+// matching above - the same arrow kinds (RUN_KINDS, BALL_KINDS) and the same
+// tolerance (PATH_MATCH_TOLERANCE) - so a step drawn from it plays back along
+// exactly these arrows.
+// ---------------------------------------------------------------------------
+
+/** Where the players and the ball stand (a step's start, or its end). */
+export interface StepPlaces {
+  positions: Record<string, Point>;
+  ball: { at: Point; holder?: string } | null;
+}
+
+/** What stepEnd reads of an arrow: its kind, its ends and the players at them (as resolveStep gives them). */
+export type EndArrow = Pick<ResolvedArrow, 'kind' | 'from' | 'to' | 'fromId' | 'toId'>;
+
+/** A press at a player stops this far beyond the two discs' edges (more than lintConcept's gap). */
+export const STOP_BESIDE_GAP = 0.5;
+
+/** The arrows that move a player: a run, a dribble (RUN_KINDS) and a press. */
+const MOVE_KINDS: readonly ArrowKind[] = [...RUN_KINDS, 'press'];
+
+/**
+ * The places at the end of a step, from its start and its arrows (both at the step's own places, as
+ * resolveStep gives them). Pure; `radius` = a player's disc radius in concept units.
+ *
+ * - A run, a dribble or a press from a player takes that player to the arrow's end (the press bar's
+ *   end). A press AT a player stops beside that player instead (the discs never sit on top of each
+ *   other).
+ * - The ball follows the ball arrows (BALL_KINDS) that start from it - from its holder, or from its
+ *   spot when no one has it (within PATH_MATCH_TOLERANCE) - one after another: a pass and then the
+ *   receiver's dribble, a long ball into space and a pass on from there. A pass at a player gives the
+ *   ball to that player, at their new place if they move too; a dribble keeps it at the dribbler's
+ *   feet. A ball left on open grass goes to a player whose move ends there.
+ * - Options: two or more moves drawn from one player, or two or more ball arrows from the ball (a
+ *   dribble among them included), show choices rather than one play. Then that player, or the ball,
+ *   stays where it is.
+ */
+export function stepEnd(start: StepPlaces, arrows: readonly EndArrow[], radius: (id: string) => number): StepPlaces {
+  const positions: Record<string, Point> = {};
+  for (const [id, p] of Object.entries(start.positions)) positions[id] = [p[0], p[1]];
+
+  // The players: one move each; two or more from the same player are options.
+  const movesOf = new Map<string, EndArrow[]>();
+  for (const a of arrows) {
+    if (!MOVE_KINDS.includes(a.kind) || a.fromId === undefined || !start.positions[a.fromId]) continue;
+    movesOf.set(a.fromId, [...(movesOf.get(a.fromId) ?? []), a]);
+  }
+  const ballArrowsFrom = (id: string) => arrows.filter((a) => BALL_KINDS.includes(a.kind) && a.fromId === id).length;
+  for (const [id, moves] of movesOf) {
+    if (moves.length !== 1) continue;
+    const a = moves[0];
+    // A dribble beside a pass from the same player is one of the ball's options too.
+    if (a.kind === 'drib' && ballArrowsFrom(id) > 1) continue;
+    const from = start.positions[id];
+    // A press at a player presses THAT player: the presser stops beside them. (A run may end where a
+    // player stands now - one who moves away; it goes all the way.)
+    const target = a.kind === 'press' && a.toId !== undefined && a.toId !== id ? start.positions[a.toId] : undefined;
+    if (!target) {
+      positions[id] = [a.to[0], a.to[1]];
+      continue;
+    }
+    // Ends on another player: stop beside them, on the line the arrow comes in on.
+    const keep = radius(id) + radius(a.toId!) + STOP_BESIDE_GAP;
+    const d = dist(from, target);
+    if (d > keep) {
+      const s = (d - keep) / d;
+      positions[id] = [from[0] + (target[0] - from[0]) * s, from[1] + (target[1] - from[1]) * s];
+    }
+  }
+
+  // The ball: along its arrows, one after another, while exactly one starts from it.
+  if (!start.ball) return { positions, ball: null };
+  let holder = start.ball.holder;
+  let spot: Point = [start.ball.at[0], start.ball.at[1]];
+  const used = new Set<number>();
+  // Where the ball is on the step's picture (the arrows are drawn at the step's own places).
+  const here = (): Point => (holder !== undefined ? start.positions[holder] : spot);
+  for (;;) {
+    const next = arrows
+      .map((a, i) => ({ a, i }))
+      .filter(
+        ({ a, i }) =>
+          !used.has(i) &&
+          BALL_KINDS.includes(a.kind) &&
+          // As planMotion matches a pass: from the holder, or from where the ball is.
+          ((holder !== undefined && a.fromId === holder) || ((a.fromId === undefined || holder === undefined) && near(a.from, here()))),
+      );
+    if (next.length !== 1) break;
+    const { a, i } = next[0];
+    used.add(i);
+    if (a.kind === 'drib') {
+      // The dribbler has it and keeps it: it goes where they go.
+      if (a.fromId !== undefined && start.positions[a.fromId]) holder = a.fromId;
+      else spot = [a.to[0], a.to[1]];
+      continue;
+    }
+    if (a.toId !== undefined && start.positions[a.toId]) {
+      holder = a.toId;
+    } else {
+      holder = undefined;
+      spot = [a.to[0], a.to[1]];
+    }
+  }
+  if (holder !== undefined) return { positions, ball: { at: positions[holder], holder } };
+  // On open grass: a player whose move ends there receives it (the nearest).
+  let receiver: string | undefined;
+  let best = Infinity;
+  for (const id of movesOf.keys()) {
+    const d = dist(positions[id], spot);
+    if (d <= PATH_MATCH_TOLERANCE && d < best) {
+      receiver = id;
+      best = d;
+    }
+  }
+  return receiver !== undefined ? { positions, ball: { at: positions[receiver], holder: receiver } } : { positions, ball: { at: spot } };
 }

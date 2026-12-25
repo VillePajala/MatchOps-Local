@@ -24,7 +24,7 @@
  */
 
 import type { BoardTeaching, TeachArrow, TeachZone } from '@/training/DrillDiagramBoard';
-import { DISC_SHARE, LONG_BALL_BEND, ballFeetSpot, ballHolderAt, diagramAtFrame, evenK, frameCount, itemScaleOf, ownScale } from '@/training/diagram';
+import { LONG_BALL_BEND, ballFeetSpot, ballOwnerAt, diagramAtFrame, frameCount, playerNear } from '@/training/diagram';
 import {
   DRILL_DIAGRAM_VERSION,
   TRAINING_LIMITS,
@@ -363,7 +363,7 @@ export function editorToConcept(base: Concept, doc: DrillDiagram, fields: Concep
       const origHolder = orig?.holder && exists(orig.holder) ? view.players.find((p) => p.id === orig.holder) : undefined;
       if (origHolder && samePoint(ballFeetSpot(view, origHolder), spot, 0.15)) ball = orig!.holder;
       else if (orig && !orig.holder && samePoint(orig.at, spot)) ball = [orig.at[0], orig.at[1]];
-      else ball = ballHolderAt(view, spot)?.id ?? [spot[0], spot[1]];
+      else ball = ballOwnerAt(view, spot)?.id ?? [spot[0], spot[1]];
     }
     const saidBall = srcStep && 'ball' in srcStep ? srcStep.ball : undefined;
     const writeBall = ball !== undefined && (!sameBall(ball, prevBall) || (saidBall !== undefined && sameBall(saidBall, ball)));
@@ -373,7 +373,7 @@ export function editorToConcept(base: Concept, doc: DrillDiagram, fields: Concep
     const origDrawn = (srcStep?.arrows ?? []).filter(drawable);
     const origAt = (end: string | Point): Point => (typeof end === 'string' ? (srcResolved?.positions[end] ?? [34, 50]) : [end[0], end[1]]);
     const endOf = (pt: Point, which: 'from' | 'to'): string | Point => {
-      const p = nearestPlayer(view, pt, which === 'from' ? 1.8 : 1);
+      const p = playerNear(view, pt, which === 'from' ? 1.8 : 1);
       return p ? p.id : [pt[0], pt[1]];
     };
     const convArrow = (a: DrillDiagramArrow, i: number): ConceptArrow => {
@@ -464,22 +464,6 @@ function merge<D, C>(
     while (next[l] < list.length) take(l);
   });
   return out;
-}
-
-/** The player whose middle is within `reach` discs of the point (the nearest), in even units. */
-function nearestPlayer(d: DrillDiagram, pt: Point, reach: number): DrillDiagramPlayer | null {
-  const k = evenK(d);
-  const r = 68 * DISC_SHARE[d.area] * itemScaleOf(d);
-  let best: DrillDiagramPlayer | null = null;
-  let bestDist = Infinity;
-  for (const p of d.players) {
-    const dist = Math.hypot(pt[0] - p.x, (pt[1] - p.y) * k);
-    if (dist <= r * ownScale(p) * reach && dist < bestDist) {
-      best = p;
-      bestDist = dist;
-    }
-  }
-  return best;
 }
 
 /**

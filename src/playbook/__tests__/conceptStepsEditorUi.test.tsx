@@ -17,6 +17,9 @@ import GameThemesControl from '../GameThemesControl';
 import { MATCHOPS_8V8 } from '../builtInPlaybooks';
 import { createLocalOwnConceptStore } from '../localOwnConceptStore';
 import { validateConcept } from '../validateConcept';
+import { conceptToEditor } from '../conceptEditorModel';
+import { GHOST_ARROW_OPACITY } from '@/training/DrillDiagramBoard';
+import { diagramAtFrame } from '@/training/diagram';
 import { OWN_PLAYBOOK_ID, type OwnConcept } from '../ownConcepts';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { AndroidBackHistory } from '../../../tests/utils/androidBackHistory';
@@ -426,6 +429,70 @@ describe('own concepts: the steps editor', () => {
     // Everyone stands in step 2 where step 1 had them.
     const step1 = Object.fromEntries(KOLMIO.players.map((p) => [p.id, KOLMIO.steps[0].positions?.[p.id] ?? p.start]));
     for (const [id, at] of Object.entries(record.concept.steps[1].positions ?? {})) expect(at).toEqual(step1[id]);
+  });
+
+  /**
+   * Owner 2026-12-25: the previous step's arrows show faintly in the editor only - from step 2 on,
+   * never hit or saved, off and on again from "…"; gone while playing and outside the editor.
+   * @critical
+   */
+  it('the previous step\'s arrows show faintly from step 2 on; "…" turns them off; never saved', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_g' });
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    // The first step with arrows (n), and the step after it.
+    const editorDoc = conceptToEditor(KOLMIO);
+    const n = KOLMIO.steps.findIndex((_, i) => diagramAtFrame(editorDoc, i).arrows.length > 0);
+    const step1Arrows = diagramAtFrame(editorDoc, n).arrows.length;
+    expect(step1Arrows).toBeGreaterThan(0);
+    // Step 1 has no step before it.
+    expect(screen.queryByTestId('diagram-ghost-arrows')).toBeNull();
+    await tap(screen.getByTestId(`diagram-frame-${n + 2}`));
+    const ghosts = screen.getByTestId('diagram-ghost-arrows');
+    expect(within(ghosts).getAllByTestId('diagram-ghost-arrow')).toHaveLength(step1Arrows);
+    expect(ghosts).toHaveAttribute('opacity', String(GHOST_ARROW_OPACITY));
+    expect(ghosts).toHaveAttribute('pointer-events', 'none');
+    // Not the step's own arrows (those are selectable; these are not among them).
+    for (const layer of screen.getAllByTestId('diagram-arrows')) expect(within(layer as HTMLElement).queryAllByTestId('diagram-ghost-arrow')).toHaveLength(0);
+
+    // "…": off, then on again.
+    await tap(screen.getByTestId('diagram-actions-open'));
+    const toggle = within(await screen.findByTestId('concept-menu')).getByTestId('concept-menu-ghosts');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await tap(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByTestId('diagram-ghost-arrows')).toBeNull();
+    await tap(toggle);
+    expect(screen.getByTestId('diagram-ghost-arrows')).toBeInTheDocument();
+    await tap(within(screen.getByTestId('concept-menu')).getByTestId('concept-menu-close'));
+
+    // Nothing changed: Valmis closes without saving, and nothing faint is left outside the editor.
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    expect(mockStore.saveOwnConcept).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('diagram-ghost-arrows')).toBeNull();
+  });
+
+  it('"+" on a step with a pass: the new step has the ball at the receiver, the pass shows faintly', async () => {
+    // Step 1 of a fresh own concept with one pass: gk -> the player it points at.
+    const base: Concept = {
+      ...KOLMIO,
+      id: 'own_pass',
+      steps: [{ title: 'Syöttö', text: '', ball: KOLMIO.players[0].id, arrows: [{ kind: 'pass', from: KOLMIO.players[0].id, to: KOLMIO.players[1].id }] }],
+    };
+    await saveOwn(base);
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    await tap(screen.getByTestId('diagram-frame-add'));
+    expect(screen.getByTestId('concept-step-strip')).toHaveTextContent('2');
+    expect(within(screen.getByTestId('diagram-ghost-arrows')).getAllByTestId('diagram-ghost-arrow')).toHaveLength(1);
+    await setStep('Vastaanotto');
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    const [record] = await mockOwnStore.getOwnConcepts();
+    expect(record.concept.steps).toHaveLength(2);
+    expect(record.concept.steps[1].ball).toBe(KOLMIO.players[1].id);
+    expect(record.concept.steps[1].arrows).toBeUndefined();
   });
 
   it('the coach view follows an edit that removed the step on screen (no "5/4")', async () => {

@@ -228,7 +228,17 @@ interface DrillDiagramBoardProps {
   spill?: boolean;
   /** The Pelikirja's marks (BoardTeaching); absent for every drill. */
   teaching?: BoardTeaching;
+  /**
+   * The steps editor (concept mode, owner 2026-12-25): the previous step's arrows, drawn faintly under
+   * this step's so the coach sees where everyone came from. The editor only: never saved, never
+   * selected or hit (hitTest reads the diagram's own arrows), never in a picture or the coach's view.
+   */
+  ghostArrows?: readonly DrillDiagramArrow[];
 }
+
+/** How visible the previous step's arrows are (ghostArrows): faint, and thinner than the real ones. */
+export const GHOST_ARROW_OPACITY = 0.35;
+const GHOST_ARROW_WIDTH = 0.7;
 
 /** Still pictures paint the grass at no more than this pixel ratio (T11). */
 const STILL_MAX_DPR = 1.5;
@@ -355,6 +365,7 @@ function DrillDiagramBoard({
   bleed = 0,
   spill = false,
   teaching,
+  ghostArrows,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -677,6 +688,34 @@ function DrillDiagramBoard({
         )}
         <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? SEL : ARROW_WHITE} data-testid="diagram-arrow-head" />
         {pressBar && <path d={pressBar} stroke={selectedArrow ? SEL : ARROW_WHITE} strokeWidth={pressBarW} strokeLinecap="round" data-testid="diagram-press-bar" />}
+      </g>
+    );
+  };
+
+  /** A previous step's arrow (ghostArrows): its line and head only, thin, no shadow, never selected. */
+  const ghostShape = (a: DrillDiagramArrow, i: number) => {
+    const style = arrowStyleOf(a.kind);
+    const sw = lineBase * k * style.width * GHOST_ARROW_WIDTH;
+    const press = a.kind === 'press';
+    const head = (still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1)) * (press ? 0.72 : 1) * GHOST_ARROW_WIDTH;
+    const g = arrowGeom(a, head);
+    const shaft = arrowShaft(g.d, g.end, g.dir, head);
+    const dashes = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw) : null;
+    const barHalf = head * 0.85;
+    return (
+      <g key={`g${i}`} data-arrow-kind={a.kind} data-testid="diagram-ghost-arrow">
+        {shaft.d && (
+          <path d={shaft.d} fill="none" stroke={ARROW_WHITE} strokeWidth={sw} strokeDasharray={dashes ? dashes.join(' ') : undefined} strokeDashoffset={dashes ? dashEndOffset(shaft.len, dashes) : undefined} strokeLinecap="round" strokeLinejoin="round" />
+        )}
+        <path d={headPath(g.end, g.dir, head)} fill={ARROW_WHITE} />
+        {press && (
+          <path
+            d={`M${(g.end[0] - g.dir[1] * barHalf).toFixed(1)} ${(g.end[1] + g.dir[0] * barHalf).toFixed(1)} L${(g.end[0] + g.dir[1] * barHalf).toFixed(1)} ${(g.end[1] - g.dir[0] * barHalf).toFixed(1)}`}
+            stroke={ARROW_WHITE}
+            strokeWidth={Math.max(1.2, sw * 0.8)}
+            strokeLinecap="round"
+          />
+        )}
       </g>
     );
   };
@@ -1047,6 +1086,12 @@ function DrillDiagramBoard({
         )}
 
         {(diagram.drawings ?? []).map(drawingShape)}
+
+        {ghostArrows && ghostArrows.length > 0 && !still && (
+          <g opacity={GHOST_ARROW_OPACITY} pointerEvents="none" aria-hidden="true" data-testid="diagram-ghost-arrows">
+            {ghostArrows.map(ghostShape)}
+          </g>
+        )}
 
         <g opacity={arrowOpacity < 1 ? arrowOpacity : undefined} data-testid="diagram-arrows">
           {diagram.arrows.map(arrowShape)}

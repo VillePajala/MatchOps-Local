@@ -131,6 +131,7 @@ import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import {
   ConceptMenuSheet,
   ConceptWarningSheet,
+  MenuSwitch,
   STEP_STRIP_PX,
   StepSheet,
   StepStrip,
@@ -2627,6 +2628,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     setSheet('formations');
   };
 
+  // Concept mode (owner 2026-12-25): the previous step's arrows faintly under this step's, so the coach
+  // sees where everyone came from. Editing only (not while playing); "…" turns them off.
+  const [showGhosts, setShowGhosts] = useState(true);
+  const ghostArrows = useMemo(
+    () => (conceptMode && showGhosts && !previewing && frame > 0 ? diagramAtFrame(doc, frame - 1).arrows : undefined),
+    [conceptMode, showGhosts, previewing, frame, doc],
+  );
   const teachingOf = concept?.teaching;
   const conceptTeaching = useMemo(() => {
     if (!teachingOf) return undefined;
@@ -2680,6 +2688,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             spill
             // Concept mode: the marks the editor cannot edit yet, read-only at this frame's places.
             teaching={conceptTeaching}
+            ghostArrows={ghostArrows}
           />
         </div>
       </div>
@@ -3181,6 +3190,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       dispatch({ type: 'addFrame' });
     },
     onPlay: startPreview,
+    concept: conceptMode,
   };
   const bar = (
     <div
@@ -3244,6 +3254,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           t={t}
           frame={frame}
           count={frames}
+          concept={conceptMode}
           onClose={() => setPhaseMenu(false)}
           onDuplicate={() => {
             dispatch({ type: 'duplicateFrame' });
@@ -3746,6 +3757,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             },
           }))}
           canReplay={frames > 1 && !playback.reduced}
+          ghosts={{ on: showGhosts, onToggle: () => setShowGhosts((v) => !v) }}
           changed={concept.changed ?? true}
           onReplay={() => {
             setConceptSheet(null);
@@ -4211,6 +4223,7 @@ function PhaseCapsule({
   compact,
   phaseMenuOpen = false,
   measure = false,
+  concept = false,
 }: {
   t: T;
   count: number;
@@ -4225,6 +4238,8 @@ function PhaseCapsule({
   /** The active phase's menu is open (its number ringed). */
   phaseMenuOpen?: boolean;
   measure?: boolean;
+  /** Concept mode: "+" starts the new step where this one's arrows end (addConceptFrame). */
+  concept?: boolean;
 }) {
   const cellsRef = useRef<HTMLDivElement>(null);
   // The active phase scrolled into view (only where even the dots do not fit).
@@ -4240,7 +4255,9 @@ function PhaseCapsule({
   }, [frame, count, compact, measure]);
   const id = (testId: string) => (measure ? undefined : testId);
   const playLabel = previewing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
-  const addLabel = t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 });
+  const addLabel = concept
+    ? t('training.phases.addConcept', 'Add the next step: the players and the ball move to the arrow ends')
+    : t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 });
   const amber = 'bg-[linear-gradient(180deg,#ffc64f,#ff9a1f)] text-on-action shadow-[inset_0_1px_0_rgb(255_255_255/0.5)]';
   return (
     <div
@@ -4332,7 +4349,8 @@ const PHASE_POPOVER_W = 300;
 
 /**
  * The active phase's menu (owner-approved r9, 2026-12-13; r15 frame): under the bar, 16 px from the left, "VAIHE n / N".
- * Monista vaihe (a copy WITH its arrows right after it; "+" keeps making one without arrows), Aiemmaksi /
+ * Monista vaihe (a copy WITH its arrows right after it; "+" makes one without arrows - in concept mode
+ * one that starts where the arrows end, so Monista says nobody moves), Aiemmaksi /
  * Myöhemmäksi in one row, and the red Poista vaihe. With one phase: only Monista and a line on what two
  * phases give. The back button, Escape and a tap outside close it.
  */
@@ -4344,10 +4362,13 @@ function PhasePopover({
   onDuplicate,
   onMove,
   onDelete,
+  concept = false,
 }: {
   t: T;
   frame: number;
   count: number;
+  /** Concept mode: the line under Monista says how it differs from "+" (which carries the moves out). */
+  concept?: boolean;
   onClose: () => void;
   onDuplicate: () => void;
   onMove: (dir: -1 | 1) => void;
@@ -4397,7 +4418,9 @@ function PhasePopover({
             <span className="text-[12.5px] font-medium leading-snug text-ink-3">
               {atCap
                 ? t('training.phases.duplicateCap', 'At most {{max}} phases', { max: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX })
-                : t('training.phases.duplicateSub', 'a copy with its arrows, after this one')}
+                : concept
+                  ? t('training.phases.duplicateSubConcept', 'the same picture with its arrows, the players and the ball where they are')
+                  : t('training.phases.duplicateSub', 'a copy with its arrows, after this one')}
             </span>
           </span>
         </button>
@@ -4428,15 +4451,6 @@ function PhasePopover({
         )}
       </div>
     </>
-  );
-}
-
-/** A small on / off pill inside a menu row (the row itself is the checkbox). */
-function MenuSwitch({ on }: { on: boolean }) {
-  return (
-    <span className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-action' : 'bg-white/15'}`} aria-hidden="true">
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
-    </span>
   );
 }
 

@@ -27,8 +27,8 @@
  * Every change is one undo step (a drag is one step, not one per frame).
  */
 
-import { bendControl, easeStandard, quadPoint } from '@/playbook/motion';
-import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
+import { bendControl, easeStandard, quadPoint, stepEnd, type EndArrow } from '@/playbook/motion';
+import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type ArrowKind } from '@/playbook/types';
 import type { GameType } from '@/types/game';
 import {
   DIAGRAM_ITEM_SCALE_MAX,
@@ -1442,6 +1442,19 @@ export function ballHolderAt(d: DrillDiagram, pt: DiagramPoint): DrillDiagramPla
   return best;
 }
 
+/**
+ * Whose ball it is (concept mode): the player at whose feet it sits exactly (where the editor puts a
+ * holder's ball), else the nearest within reach (ballHolderAt). With two players close together, the
+ * feet spot tells them apart.
+ */
+export function ballOwnerAt(d: DrillDiagram, pt: DiagramPoint): DrillDiagramPlayer | null {
+  const exact = d.players.find((p) => {
+    const [fx, fy] = ballFeetSpot(d, p);
+    return Math.abs(fx - pt[0]) <= 0.15 && Math.abs(fy - pt[1]) <= 0.15;
+  });
+  return exact ?? ballHolderAt(d, pt);
+}
+
 /** These balls (object indexes) moved onto their holders' feet, when they have one (concept mode). */
 export function settleBalls(d: DrillDiagram, indexes: readonly number[]): DrillDiagram {
   let objects = d.objects;
@@ -2809,6 +2822,88 @@ export function addFrame(doc: DrillDiagram, k: number): FrameResult {
   return { ok: true, diagram: { ...fromSnapshots(d, frames), ...notes }, frame: frame + 1 };
 }
 
+/** The arrow kinds a concept has (a drill's other kinds, if any, move nothing). */
+const CONCEPT_ARROW_KINDS: readonly string[] = ['pass', 'long', 'run', 'drib', 'press', 'shot'] satisfies readonly ArrowKind[];
+
+/**
+ * The player whose middle is within `reach` discs of the point (the nearest), in even units. How the
+ * steps editor reads an arrow's end as a player (Issue #1270): `reach` 1.8 for a start (snapped to the
+ * middle, or drawn from the ball at the feet), 1 for an end (on the disc).
+ */
+export function playerNear(d: DrillDiagram, pt: DiagramPoint, reach: number): DrillDiagramPlayer | null {
+  const k = evenK(d);
+  const r = discUnits(d);
+  let best: DrillDiagramPlayer | null = null;
+  let bestDist = Infinity;
+  for (const p of d.players) {
+    const dist = Math.hypot(pt[0] - p.x, (pt[1] - p.y) * k);
+    if (dist <= r * ownScale(p) * reach && dist < bestDist) {
+      best = p;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/**
+ * Where frame `view`'s arrows take its players and its ball (concept mode): the Pelikirja's own rule
+ * (stepEnd, src/playbook/motion.ts - the same one its playback follows), read off the drawing. Returns
+ * the new spot of every player and ball that moves, by id.
+ */
+export function frameEnd(view: DrillDiagram): Map<string, DiagramPoint> {
+  const positions: Record<string, [number, number]> = {};
+  for (const p of view.players) positions[p.id] = [p.x, p.y];
+  const ballObj = view.objects.find((o) => o.type === 'ball' && o.id);
+  const holder = ballObj ? ballOwnerAt(view, [ballObj.x, ballObj.y]) : null;
+  const arrows: EndArrow[] = view.arrows
+    .filter((a) => CONCEPT_ARROW_KINDS.includes(a.kind))
+    .map((a) => {
+      const from = playerNear(view, a.from, 1.8);
+      const to = playerNear(view, a.to, 1);
+      return { kind: a.kind as ArrowKind, from: [a.from[0], a.from[1]], to: [a.to[0], a.to[1]], ...(from ? { fromId: from.id } : {}), ...(to ? { toId: to.id } : {}) };
+    });
+  // The Pelikirja's disc sizes (what its lint and board use): ours, and the opponents' smaller.
+  const side = new Map(view.players.map((p) => [p.id, p]));
+  const radius = (id: string) => {
+    const p = side.get(id);
+    return DISC_RADIUS_RATIO * PITCH_WIDTH * (p?.side === 'B' ? OPP_DISC_SCALE : 1) * (p ? ownScale(p) : 1);
+  };
+  const end = stepEnd({ positions, ball: ballObj ? { at: [ballObj.x, ballObj.y], ...(holder ? { holder: holder.id } : {}) } : null }, arrows, radius);
+
+  const out = new Map<string, DiagramPoint>();
+  const moved = view.players.map((p) => {
+    const q = end.positions[p.id];
+    if (!q || (Math.abs(q[0] - p.x) < 0.05 && Math.abs(q[1] - p.y) < 0.05)) return p;
+    const [x, y] = clampPoint(q);
+    out.set(p.id, [x, y]);
+    return { ...p, x, y };
+  });
+  if (ballObj?.id && end.ball) {
+    const after: DrillDiagram = { ...view, players: moved };
+    const h = end.ball.holder !== undefined ? moved.find((p) => p.id === end.ball!.holder) : ballHolderAt(after, end.ball.at);
+    const spot = h ? ballFeetSpot(after, h) : clampPoint(end.ball.at);
+    if (Math.abs(spot[0] - ballObj.x) >= 0.05 || Math.abs(spot[1] - ballObj.y) >= 0.05) out.set(ballObj.id, spot);
+  }
+  return out;
+}
+
+/**
+ * "+" in concept mode (the steps editor, owner 2026-12-25): a new step after `k` that starts where
+ * step `k` ENDS - its runs, dribbles and presses carried out and the ball at the end of its pass
+ * (frameEnd) - and without arrows, like the drill's "+" (addFrame). One undo step.
+ */
+export function addConceptFrame(doc: DrillDiagram, k: number): FrameResult {
+  if (frameCount(doc) >= TRAINING_LIMITS.DIAGRAM_FRAMES_MAX) return { ok: false };
+  const d = withObjectIds(doc);
+  const frame = clampFrame(d, k);
+  const frames = snapshots(d);
+  const at = new Map(frames[frame].at);
+  for (const [id, [x, y]] of frameEnd(diagramAtFrame(d, frame))) if (at.has(id)) at.set(id, { ...at.get(id)!, x, y });
+  frames.splice(frame + 1, 0, { at, arrows: [] });
+  const notes = notesAfter(d, (n) => n.splice(frame + 1, 0, { title: '', text: '' }));
+  return { ok: true, diagram: { ...fromSnapshots(d, frames), ...notes }, frame: frame + 1 };
+}
+
 /**
  * "Monista vaihe" (the phase menu, owner 2026-12-13): a copy of frame `k` right after it - the players
  * and things where they stand AND its arrows (unlike "+", which starts without arrows). The coach then
@@ -4154,7 +4249,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return { ...state, frame: index, diagram: diagramAtFrame(state.doc, index), selected: [], arrowStart: null, full: false, mergeKey: null, dragBase: null };
     }
     case 'addFrame': {
-      const result = addFrame(state.doc, state.frame);
+      // Concept mode: the new step starts where this one's arrows lead (addConceptFrame).
+      const result = state.concept ? addConceptFrame(state.doc, state.frame) : addFrame(state.doc, state.frame);
       return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
     }
     case 'duplicateFrame': {

@@ -998,7 +998,8 @@ describe('Translation File Validation', () => {
       // Finnish pass 2026-12-25: +4 playbook.steps.tool.* (concept-mode names for the players and keepers). 5652.
       // Pelikirja marks (#1270 PR 4): +4 tool.* (long, press, shot, highlight), hintHighlight, zoneShows/ThisStep/AllSteps, zoneLabel(Placeholder). 5662.
       // Pelikirja scroll fix (2026-12-25): playbook.steps.keptArea. 5663.
-      expect(enKeys.length).toBe(5663);
+      // Steps editor "+" carries the moves out (2026-12-25): playbook.steps.ghosts/ghostsSub, training.phases.addConcept/duplicateSubConcept. 5667.
+      expect(enKeys.length).toBe(5667);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1317,7 +1318,8 @@ describe('Translation File Validation', () => {
       // Own concepts (#1270 PR 2, +39, see EN above): 5599. Review +3: 5602.
       // Steps editor (#1270 PR 3, +46, see EN above): 5648.
       // Finnish pass 2026-12-25: +4 playbook.steps.tool.* (concept-mode names for the players and keepers). 5652.
-      expect(fiKeys.length).toBe(5663);
+      // Steps editor "+" (2026-12-25): 4 keys. 5667.
+      expect(fiKeys.length).toBe(5667);
     });
   });
 });
