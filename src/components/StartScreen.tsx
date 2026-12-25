@@ -60,6 +60,7 @@ import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel from '@/training/TrainingHomePanel';
 import { NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
 import { lazyModal } from '@/components/lazyModal';
+import { IosInstallCard } from '@/components/IosInstallGuide';
 
 /**
  * Playbook (hidden behind the server-side playbook account flag): its own
@@ -600,6 +601,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
           {/* Club layer: invitations to club teams addressed to this account
               (plan 3.2), in both layouts so a coach sees them on sign-in. */}
           {layoutKnown && clubLayerOn && <ClubInvitationsCard />}
+          {/* iPhone Safari only: how to add the app to the Home Screen (D2). */}
+          {layoutKnown && <IosInstallCard />}
           {!layoutKnown ? null : showBasicBody ? (
             /* Kevennetty näkymä (Onboarding v3): its own body, no tab bar. */
             <HomeBasic

@@ -2128,7 +2128,9 @@
     "seasonSaveFailed": "Could not save the season start. Please try again.",
     "restoringReloading": "Backup restored. Reloading...",
     "labsOn": "Experimental features on",
-    "labsOff": "Experimental features off"
+    "labsOff": "Experimental features off",
+    "iosInstallTitle": "Add to Home Screen",
+    "iosInstallDesc": "MatchOps opens from its icon like other apps."
   },
   "playerAssessmentModal": {
     "title": "Record Performance",
@@ -5515,5 +5517,24 @@
     "slow": "Storage took too long to respond. Close the app and open it again.",
     "corrupted": "Stored data appears damaged. Clear browser data and open the app again.",
     "unavailable": "Storage is temporarily unavailable. Close the app and open it again."
+  },
+  "iosInstall": {
+    "cardTitle": "Add MatchOps to the Home Screen",
+    "cardBody": "Then MatchOps opens from its icon full screen, without the Safari bars.",
+    "showGuide": "Show how",
+    "dismissCard": "Don't show again",
+    "title": "Add MatchOps to the Home Screen",
+    "intro": "Then MatchOps opens from its icon full screen, like your other apps.",
+    "ios26Title": "iOS 26",
+    "ios26Step1": "Press the three-dot button (⋯) next to the address bar.",
+    "ios26Step2": "Choose Share.",
+    "ios26Step3": "Scroll down and choose Add to Home Screen.",
+    "ios26Step4": "Leave the Open as Web App option on and press Add.",
+    "ios18Title": "iOS 18 and earlier",
+    "ios18Step1": "Press the Share icon (a square with an arrow pointing up).",
+    "ios18Step2": "Scroll down and choose Add to Home Screen.",
+    "ios18Step3": "Press Add.",
+    "after": "Then open MatchOps from its Home Screen icon and sign in again with the same email. Your games and players load from your account.",
+    "close": "Close"
   }
 }
