@@ -1000,7 +1000,8 @@ describe('Translation File Validation', () => {
       // Pelikirja scroll fix (2026-12-25): playbook.steps.keptArea. 5663.
       // Steps editor "+" carries the moves out (2026-12-25): playbook.steps.ghosts/ghostsSub, training.phases.addConcept/duplicateSubConcept. 5667.
       // Pelikirja presentation (option A, 2026-12-25): +playbook.showPlayers, closePresentation, fullScreen, appGuide.draw.phasesConcept; -playbook.playersView, coachView. 5669.
-      expect(enKeys.length).toBe(5669);
+      // Pelikirja final review (2026-12-25): +playbook.steps.formatRequired, phaseRequired. 5671.
+      expect(enKeys.length).toBe(5671);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1320,7 +1321,7 @@ describe('Translation File Validation', () => {
       // Steps editor (#1270 PR 3, +46, see EN above): 5648.
       // Finnish pass 2026-12-25: +4 playbook.steps.tool.* (concept-mode names for the players and keepers). 5652.
       // Steps editor "+" (2026-12-25): 4 keys. 5667.
-      expect(fiKeys.length).toBe(5669);
+      expect(fiKeys.length).toBe(5671);
     });
   });
 });

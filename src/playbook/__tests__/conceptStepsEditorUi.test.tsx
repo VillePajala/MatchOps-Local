@@ -162,11 +162,17 @@ describe('own concepts: the steps editor', () => {
     expect(within(sheet).getByTestId('concept-format-8v8')).toHaveAttribute('aria-checked', 'true');
     expect(within(sheet).getAllByTestId('concept-phase-chip').filter((c) => c.getAttribute('aria-checked') === 'true')).toHaveLength(0);
     const go = within(sheet).getByTestId('concept-new-continue');
-    expect(go).toBeDisabled();
+    // Continue says what is missing instead of staying grey (final review 2026-12-25).
+    await tap(go);
+    expect(within(sheet).getByText('Give the game concept a name.')).toBeInTheDocument();
+    expect(within(sheet).getByText('Choose the phase of play.')).toBeInTheDocument();
     fireEvent.change(within(sheet).getByTestId('concept-name'), { target: { value: 'Oma avaus' } });
-    expect(go).toBeDisabled();
+    await tap(go);
+    expect(screen.getByTestId('concept-new-sheet')).toBeInTheDocument(); // still here: no phase yet
+    expect(within(sheet).queryByText('Give the game concept a name.')).toBeNull();
+    expect(within(sheet).getByTestId('concept-phase-chips')).toHaveAttribute('aria-invalid', 'true');
     await tap(within(sheet).getByRole('radio', { name: 'Hyökkääminen' }));
-    expect(go).toBeEnabled();
+    expect(within(sheet).queryByText('Choose the phase of play.')).toBeNull();
     await tap(go);
 
     // The editor: straight on the full screen, the step strip asks for the title; only a concept's tools.

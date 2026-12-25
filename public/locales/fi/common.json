@@ -4582,6 +4582,8 @@
       "deletePlayedNote": "Pelatuissa otteluissa se näkyy poistettuna."
     },
     "steps": {
+      "formatRequired": "Valitse pelimuoto.",
+      "phaseRequired": "Valitse pelin vaihe.",
       "stripLabel": "Vaihe {{n}}: {{title}}. Muokkaa otsikkoa ja tekstiä",
       "noTitle": "ei otsikkoa",
       "titlePlaceholder": "Lisää otsikko",

@@ -4582,6 +4582,8 @@
       "deletePlayedNote": "Played matches show it as deleted."
     },
     "steps": {
+      "formatRequired": "Choose the format.",
+      "phaseRequired": "Choose the phase of play.",
       "stripLabel": "Step {{n}}: {{title}}. Edit the title and text",
       "noTitle": "no title",
       "titlePlaceholder": "Add a title",

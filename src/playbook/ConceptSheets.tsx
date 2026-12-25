@@ -84,7 +84,15 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
   const [title, setTitle] = useState('');
   const [format, setFormat] = useState<FormatKey | null>(teamFormat);
   const [phase, setPhase] = useState('');
+  // Continue says what is missing instead of staying grey with no reason (final review 2026-12-25).
+  const [tried, setTried] = useState(false);
   const ready = !!title.trim() && !!format && !!phase;
+  const missing = (bad: boolean, text: string) =>
+    tried && bad ? (
+      <p role="alert" className="text-[14px] font-semibold text-loss">
+        {text}
+      </p>
+    ) : null;
   return (
     <ConceptSheet
       title={t('playbook.steps.newTitle', 'New game concept')}
@@ -94,8 +102,10 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
         <>
           <button
             type="button"
-            disabled={!ready}
-            onClick={() => format && onContinue({ title: title.trim(), phase, format })}
+            onClick={() => {
+              if (ready && format) onContinue({ title: title.trim(), phase, format });
+              else setTried(true);
+            }}
             className={PRIMARY}
             data-testid="concept-new-continue"
           >
@@ -108,7 +118,7 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
       }
     >
       <div className="flex flex-col gap-5 pb-2">
-        <NameField value={title} onChange={setTitle} error={null} />
+        <NameField value={title} onChange={setTitle} error={tried && !title.trim() ? t('playbook.own.nameRequired', 'Give the game concept a name.') : null} />
         <div className="flex flex-col gap-2">
           <span className={labelStyle}>{t('playbook.library.formats', 'Format')}</span>
           <div role="radiogroup" aria-label={t('playbook.library.formats', 'Format')} className="flex flex-wrap gap-2" data-testid="concept-format-chips">
@@ -118,11 +128,13 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
               </button>
             ))}
           </div>
+          {missing(!format, t('playbook.steps.formatRequired', 'Choose the format.'))}
           <p className="text-[13.5px] leading-snug text-ink-3">{t('playbook.steps.formatHint', 'The format decides how many players are on the pitch. It cannot be changed later.')}</p>
         </div>
         <div className="flex flex-col gap-2">
           <span className={labelStyle}>{t('playbook.library.phases', 'Phase of play')}</span>
-          <PhaseChips value={phase} onChange={setPhase} invalid={false} />
+          <PhaseChips value={phase} onChange={setPhase} invalid={tried && !phase} />
+          {missing(!phase, t('playbook.steps.phaseRequired', 'Choose the phase of play.'))}
         </div>
       </div>
     </ConceptSheet>
