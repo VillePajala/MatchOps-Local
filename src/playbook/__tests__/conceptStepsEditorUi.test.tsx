@@ -449,3 +449,169 @@ describe('own concepts: the steps editor', () => {
   });
 });
 
+
+// jsdom has no PointerEvent: without one fireEvent.pointer* drops clientX / pointerId / isPrimary.
+if (typeof window.PointerEvent === 'undefined') {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
+}
+
+/** A small own concept for drawing on (the team's 8v8; four of ours, one opponent). */
+const SMALL: Concept = {
+  id: 'own_small',
+  title: 'Pieni kuvio',
+  phase: 'Hyökkääminen',
+  format: '8v8',
+  version: 1,
+  players: [
+    { id: 'mv', side: 'us', role: 'gk', start: [34, 92] },
+    { id: 'a', side: 'us', start: [14, 70] },
+    { id: 'b', side: 'us', start: [54, 60] },
+    { id: 'x', side: 'opp', start: [34, 40] },
+  ],
+  steps: [
+    { title: 'Alku', text: 'Pallo maalivahdilla.', ball: 'mv' },
+    { title: 'Toinen', text: 'B liikkuu.', positions: { b: [54, 50] } },
+  ],
+};
+
+/** The board as a 340 x 500 px picture (a full pitch, upright): diagram units to the screen. */
+const BOARD = { w: 340, h: 500 };
+const surface = () => {
+  const el = screen.getByTestId('drill-diagram-surface');
+  el.getBoundingClientRect = () => ({ left: 0, top: 0, width: BOARD.w, height: BOARD.h, right: BOARD.w, bottom: BOARD.h, x: 0, y: 0, toJSON: () => ({}) });
+  return el;
+};
+const onBoard = ([x, y]: [number, number]) => ({ clientX: (x / 68) * BOARD.w, clientY: (y / 100) * BOARD.h, pointerId: 1, isPrimary: true, button: 0 });
+const pressBoard = async (at: [number, number]) => {
+  const el = surface();
+  await act(async () => {
+    fireEvent.pointerDown(el, onBoard(at));
+    fireEvent.pointerUp(el, onBoard(at));
+  });
+};
+const dragOnBoard = async (from: [number, number], to: [number, number]) => {
+  const el = surface();
+  await act(async () => {
+    fireEvent.pointerDown(el, onBoard(from));
+    fireEvent.pointerMove(el, onBoard([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]));
+    fireEvent.pointerMove(el, onBoard(to));
+    fireEvent.pointerUp(el, onBoard(to));
+  });
+};
+
+describe('own concepts: the Pelikirja marks in the steps editor (Issue #1270 PR 4)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockKv.clear();
+    mockThemes = {};
+    mockGames = {};
+    mockSaveFails = false;
+    __resetModalHardwareBackForTests();
+    h = new AndroidBackHistory().install();
+    localStorage.setItem('matchops_pelitapa_focus_mode', '0');
+  });
+  afterEach(() => {
+    h.uninstall();
+    localStorage.clear();
+    __resetModalHardwareBackForTests();
+  });
+
+  /**
+   * Every new tool is in the open sheet with its name under it; a long pass, a press, a shot, a ring
+   * and a step's own area with a word are drawn and saved; the "kept" note is gone for them.
+   * @critical
+   */
+  it('the tool rows name every mark; a long pass, a shot, a press, a ring and an area with a word are saved', async () => {
+    await saveOwn(SMALL);
+    renderLibrary();
+    await openStepsEditor('Pieni kuvio');
+    await tap(screen.getByTestId('diagram-sheet-expand'));
+    const tiles = screen.getByTestId('diagram-tile-row');
+    expect(within(tiles).getAllByTestId('tile-label').map((el) => el.textContent?.replace(/\u00ad/g, ''))).toEqual(['Pass', 'Long pass', 'Shot', 'Dribble', 'Run']);
+    const marks = screen.getByTestId('diagram-mark-row');
+    expect(within(marks).getAllByTestId('tile-label').map((el) => el.textContent?.replace(/\u00ad/g, ''))).toEqual(['Press', 'Highlight', 'Area', 'Circle']);
+    // Nothing of this concept is read-only.
+    await tap(screen.getByTestId('concept-step-strip'));
+    expect(within(await screen.findByTestId('concept-step-sheet')).queryByTestId('concept-step-kept')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('concept-step-sheet')).toBeNull());
+
+    // A long pass from the keeper to B, a shot from B.
+    await tap(screen.getByTestId('diagram-tool-long'));
+    await dragOnBoard([34, 92], [54, 60]);
+    await tap(screen.getByTestId('diagram-sheet-expand'));
+    await tap(screen.getByTestId('diagram-tool-shot'));
+    await dragOnBoard([54, 60], [34, 2]);
+    // A ring on A.
+    await tap(screen.getByTestId('diagram-sheet-expand'));
+    await tap(screen.getByTestId('diagram-tool-highlight'));
+    await pressBoard([14, 70]);
+    // Step 2: X presses B; an area with a word, only in step 2.
+    await tap(screen.getByTestId('diagram-frame-2'));
+    await tap(screen.getByTestId('diagram-sheet-expand'));
+    await tap(screen.getByTestId('diagram-tool-press'));
+    await dragOnBoard([34, 40], [54, 50]);
+    // The press selected: its panel offers all six kinds by name.
+    await pressBoard([44, 45]);
+    const arrowPanel = await screen.findByTestId('diagram-selection');
+    const kinds = within(arrowPanel).getByTestId('diagram-arrow-kinds');
+    expect(within(kinds).getAllByRole('button').map((el) => el.textContent)).toEqual(['Pass', 'Long pass', 'Shot', 'Dribble', 'Run', 'Press']);
+    expect(within(kinds).getByTestId('diagram-arrow-kind-press')).toHaveAttribute('aria-pressed', 'true');
+    await tap(within(arrowPanel).getByTestId('diagram-done'));
+    await tap(screen.getByTestId('diagram-sheet-expand'));
+    await tap(screen.getByTestId('diagram-tool-zone_rect'));
+    await dragOnBoard([40, 20], [60, 34]);
+    const panel = await screen.findByTestId('diagram-selection');
+    expect(within(panel).getByTestId('diagram-zone-step-this')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(within(panel).getByTestId('diagram-zone-label-input'), { target: { value: 'Tilaa' } });
+
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    const [record] = await mockOwnStore.getOwnConcepts();
+    const [one, two] = record.concept.steps;
+    expect(one.arrows).toEqual([
+      { kind: 'long', from: 'mv', to: 'b' },
+      { kind: 'shot', from: 'b', to: [34, 2] },
+    ]);
+    expect(one.highlights).toEqual(['a']);
+    expect(one.zones).toBeUndefined();
+    expect(two.arrows).toEqual([{ kind: 'press', from: 'x', to: 'b' }]);
+    expect(two.zones).toEqual([{ kind: 'rect', x: 40, y: 20, w: 20, h: 14, label: 'Tilaa' }]);
+    expect(validateConcept(record.concept).ok).toBe(true);
+  });
+
+  it('a selected player\'s "Highlight" switch takes a built-in copy\'s ring off; the other steps stay as they were', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_k4' });
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    const ringed = KOLMIO.steps[0].highlights ?? [];
+    expect(ringed.length).toBeGreaterThan(0);
+    // The first ringed player: select it (Valitse is on), its panel's switch is on; off, then saved.
+    const first = KOLMIO.players.find((p) => p.id === ringed[0])!;
+    const at = (KOLMIO.steps[0].positions?.[first.id] ?? first.start) as [number, number];
+    await pressBoard(at);
+    const panel = await screen.findByTestId('diagram-selection');
+    const ring = within(panel).getByTestId('diagram-player-highlight');
+    expect(ring).toHaveTextContent('Highlight');
+    expect(ring).toHaveAttribute('aria-pressed', 'true');
+    await tap(ring);
+    expect(ring).toHaveAttribute('aria-pressed', 'false');
+    await tap(within(panel).getByTestId('diagram-done'));
+    await done();
+    await waitFor(() => expect(editorOpen()).toBeNull());
+    const [record] = await mockOwnStore.getOwnConcepts();
+    expect(record.concept.steps[0].highlights ?? []).toEqual(ringed.slice(1));
+    expect(record.concept.steps.slice(1)).toEqual(KOLMIO.steps.slice(1));
+  });
+});

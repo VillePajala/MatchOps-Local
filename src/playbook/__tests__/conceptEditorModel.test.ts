@@ -4,18 +4,21 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
+  LONG_BALL_BEND,
   diagramAtFrame,
   diagramEditorReducer,
   duplicateFrame,
+  tweenFrames,
   frameCount,
   initialEditorState,
   type DiagramEditorState,
 } from '@/training/diagram';
-import type { DrillDiagram } from '@/training/types';
+import { normalizeDrillDiagram, type DrillDiagram } from '@/training/types';
 import { BUILT_IN_COLLECTIONS } from '../builtInPlaybooks';
 import { FUTSAL_CONCEPT_COURT } from '../conceptDiagram';
-import { conceptSaveCheck, conceptToEditor, editorToConcept, keepOf, keptTeaching, newConceptDraft, newConceptPlayers } from '../conceptEditorModel';
+import { conceptSaveCheck, conceptToEditor, editorToConcept, keepOf, stepTeaching, newConceptDraft, newConceptPlayers } from '../conceptEditorModel';
 import { lintConceptMotion } from '../lintMotion';
+import { conceptDrillDiagram } from '../conceptToDrill';
 import { OWN_CONCEPT_BODY_MAX_BYTES, ownConceptBodyBytes } from '../ownConcepts';
 import { resolveStep } from '../resolveStep';
 import { lintConcept, validateConcept } from '../validateConcept';
@@ -204,21 +207,27 @@ describe('conceptEditorModel', () => {
     expect(JSON.stringify(out.steps)).not.toContain(`"${gone}"`);
   });
 
-  it('the kept marks draw read-only at the frame\'s places', () => {
+  it('the step\'s rings and its kept marks draw at the frame\'s places', () => {
     const concept = ALL.find((e) => (e.concept.steps[0].highlights ?? []).length > 0)!.concept;
     const doc = conceptToEditor(concept);
-    const t = keptTeaching(doc, 0);
-    expect(t?.highlights).toEqual(concept.steps[0].highlights);
+    const t = stepTeaching(doc, 0);
+    expect(t.highlights).toEqual(concept.steps[0].highlights);
+    expect(t.conceptZones).toBe(true);
     expect(keepOf(doc.stepNotes?.[0]).src).toBe(0);
   });
 
-  it('a zone drawn in the editor is written into every step and opens editable again', () => {
+  it('a zone drawn in the editor belongs to its step; "In every step" writes it into every step and it opens shared again', () => {
     let s = editorOf(SIMPLE);
     s = run(s, { type: 'drawZone', tool: 'zone_rect', from: [10, 10], to: [30, 30] });
-    const out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+    let out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+    expect(out.steps[0].zones).toEqual([{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }]);
+    expect(out.steps[1].zones).toBeUndefined();
+    s = run(s, { type: 'setZone', patch: { step: false } });
+    out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
     for (const step of out.steps) expect(step.zones).toEqual([{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }]);
     const again = conceptToEditor(out);
     expect(again.zones).toEqual([{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }]);
+    expect(again.stepNotes?.every((n) => n.zones === undefined)).toBe(true);
     expect(editorToConcept(out, again, fieldsOf(out))).toEqual(out);
   });
 
@@ -316,3 +325,299 @@ describe('conceptSaveCheck', () => {
   });
 });
 
+
+/** An own concept with every mark part 4 adds: a long ball, a press, a shot, rings, a step's own area with a word. */
+const MARKS: Concept = {
+  id: 'own_marks',
+  title: 'Prässi ja laukaus',
+  phase: 'Puolustaminen',
+  format: '5v5',
+  version: 1,
+  players: [
+    { id: 'mv', side: 'us', role: 'gk', start: [34, 92] },
+    { id: 'a', side: 'us', start: [16, 70] },
+    { id: 'b', side: 'us', start: [52, 62] },
+    { id: 'x', side: 'opp', start: [34, 48] },
+    { id: 'y', side: 'opp', start: [30, 24] },
+  ],
+  steps: [
+    {
+      title: 'Pitkä pallo',
+      text: 'Maalivahti potkaisee pitkälle.',
+      ball: 'mv',
+      arrows: [{ kind: 'long', from: 'mv', to: 'b' }],
+      zones: [{ kind: 'ellipse', cx: 52, cy: 56, rx: 8, ry: 6, label: 'Tilaa' }],
+      highlights: ['b'],
+    },
+    {
+      title: 'Prässi ja laukaus',
+      text: 'X prässää, B laukoo.',
+      ball: 'b',
+      arrows: [
+        { kind: 'press', from: 'x', to: 'b' },
+        { kind: 'shot', from: 'b', to: [36, 1] },
+      ],
+      zones: [{ kind: 'rect', x: 20, y: 0, w: 28, h: 16, label: 'Maali' }],
+      highlights: ['x'],
+    },
+  ],
+};
+
+describe('conceptEditorModel: the Pelikirja marks (Issue #1270 PR 4)', () => {
+  /**
+   * Every built-in and PePo concept opens with its long balls, presses, shots, rings and areas editable:
+   * only a band, a poly or a link (and an arrow with a word) stays read-only.
+   * @critical
+   */
+  it.each(ALL.map((e) => [`${e.book}/${e.concept.id}`, e.concept] as const))('%s opens with every arrow, ring and box/ellipse area editable', (_n, concept) => {
+    const doc = conceptToEditor(concept);
+    concept.steps.forEach((step, k) => {
+      const note = doc.stepNotes![k];
+      const keep = keepOf(note);
+      expect(keep.arrows).toEqual([]);
+      expect(keep.zones.every((z) => z.kind === 'band' || z.kind === 'poly' || z.kind === 'link')).toBe(true);
+      expect(note.highlights).toEqual(step.highlights);
+      // Drawn: every arrow of the step, its kind kept.
+      expect(diagramAtFrame(doc, k).arrows.map((a) => a.kind)).toEqual((step.arrows ?? []).map((a) => a.kind));
+    });
+  });
+
+  /** @critical */
+  it('an own concept with every new mark round trips deep-equal, and the editor draws them', () => {
+    expect(roundTrip(MARKS)).toEqual(MARKS);
+    expect(validateConcept(MARKS).ok).toBe(true);
+    const doc = conceptToEditor(MARKS);
+    const f0 = diagramAtFrame(doc, 0);
+    expect(f0.arrows).toEqual([{ kind: 'long', from: [34, 92], to: [52, 62], bend: LONG_BALL_BEND }]);
+    expect(f0.zones).toEqual([{ kind: 'circle', x: 44, y: 50, w: 16, h: 12, label: 'Tilaa', step: true }]);
+    expect(doc.stepNotes?.[0].highlights).toEqual(['b']);
+    const f1 = diagramAtFrame(doc, 1);
+    expect(f1.arrows.map((a) => a.kind)).toEqual(['press', 'shot']);
+    expect(f1.zones).toEqual([{ kind: 'rect', x: 20, y: 0, w: 28, h: 16, label: 'Maali', step: true }]);
+    expect(stepTeaching(doc, 1).highlights).toEqual(['x']);
+  });
+
+  describe.each(['long', 'press', 'shot'] as const)('the %s tool', (kind) => {
+    const pos = (s: DiagramEditorState, id: string) => {
+      const p = s.diagram.players.find((q) => q.id === id)!;
+      return [p.x, p.y] as [number, number];
+    };
+    it('draws from a player to a player (their ids saved), moves, deletes and undoes', () => {
+      let s = run(editorOf(SIMPLE), { type: 'tool', tool: kind });
+      s = run(s, { type: 'drawArrow', kind, from: pos(s, 'a'), to: pos(s, 'x') });
+      let out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      // A long ball is drawn with the Pelikirja's default curve and saved without a bend (the default).
+      expect(out.steps[0].arrows).toEqual([SIMPLE.steps[0].arrows![0], { kind, from: 'a', to: 'x' }]);
+      expect(s.diagram.arrows[1].bend).toBe(kind === 'long' ? LONG_BALL_BEND : undefined);
+      expect(validateConcept(out).ok).toBe(true);
+      // Moved off the players: its ends are points.
+      s = run(s, { type: 'select', refs: [{ list: 'arrows', index: 1 }] }, { type: 'dragStart' }, { type: 'dragMove', dx: 0, dy: -10 }, { type: 'dragEnd' });
+      out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      expect(out.steps[0].arrows?.[1]).toEqual({ kind, from: [20, 60], to: [34, 40], ...(kind === 'long' ? {} : {}) });
+      // Deleted, then undone.
+      s = run(s, { type: 'select', refs: [{ list: 'arrows', index: 1 }] }, { type: 'deleteSelected' });
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE)).steps[0].arrows).toEqual(SIMPLE.steps[0].arrows);
+      s = run(s, { type: 'undo' });
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE)).steps[0].arrows?.[1]).toEqual({ kind, from: [20, 60], to: [34, 40] });
+      s = run(s, { type: 'undo' }, { type: 'undo' });
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE))).toEqual(SIMPLE);
+    });
+
+    it('turns another arrow into this kind (and back) from its panel', () => {
+      let s = run(editorOf(SIMPLE), { type: 'select', refs: [{ list: 'arrows', index: 0 }] }, { type: 'setArrow', patch: { kind } });
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE)).steps[0].arrows).toEqual([{ kind, from: 'mv', to: 'a', ...(kind === 'long' ? { bend: 0 } : {}) }]);
+      s = run(s, { type: 'undo' });
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE))).toEqual(SIMPLE);
+    });
+  });
+
+  it('a long ball keeps its own bend, and a straightened one is saved straight', () => {
+    const bent: Concept = { ...MARKS, steps: [{ ...MARKS.steps[0], arrows: [{ kind: 'long', from: 'mv', to: 'b', bend: -0.3 }] }, MARKS.steps[1]] };
+    expect(roundTrip(bent)).toEqual(bent);
+    let s = run(editorOf(MARKS), { type: 'select', refs: [{ list: 'arrows', index: 0 }] }, { type: 'setArrow', patch: { bend: 0 } });
+    expect(editorToConcept(MARKS, s.doc, fieldsOf(MARKS)).steps[0].arrows).toEqual([{ kind: 'long', from: 'mv', to: 'b', bend: 0 }]);
+    s = run(s, { type: 'setArrow', patch: { bend: LONG_BALL_BEND } });
+    expect(editorToConcept(MARKS, s.doc, fieldsOf(MARKS)).steps[0].arrows).toEqual([{ kind: 'long', from: 'mv', to: 'b' }]);
+  });
+
+  describe('the highlight ring', () => {
+    const tapPlayer = (s: DiagramEditorState, id: string) =>
+      run(s, { type: 'tap', at: [0, 0], hit: { list: 'players', index: s.diagram.players.findIndex((p) => p.id === id) } });
+
+    it('"Highlight": a press on a player puts its ring on, again takes it off - in the step shown only; each one undo step', () => {
+      let s = run(editorOf(SIMPLE), { type: 'frame', index: 1 }, { type: 'tool', tool: 'highlight' });
+      s = tapPlayer(s, 'b');
+      expect(s.selected).toEqual([]);
+      expect(s.doc.stepNotes?.[1].highlights).toEqual(['b']);
+      expect(stepTeaching(s.doc, 1).highlights).toEqual(['b']);
+      expect(stepTeaching(s.doc, 0).highlights).toEqual([]);
+      let out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      expect(out.steps[1].highlights).toEqual(['b']);
+      expect(out.steps[0].highlights).toBeUndefined();
+      s = tapPlayer(s, 'x');
+      s = tapPlayer(s, 'b');
+      out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      expect(out.steps[1].highlights).toEqual(['x']);
+      s = run(s, { type: 'undo' });
+      expect(s.doc.stepNotes?.[1].highlights).toEqual(['b', 'x']);
+      s = run(s, { type: 'undo' }, { type: 'undo' });
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE))).toEqual(SIMPLE);
+      // A press on the grass places nothing.
+      const grass = run(s, { type: 'tap', at: [30, 30], hit: null });
+      expect(grass.doc).toBe(s.doc);
+    });
+
+    it('the player panel\'s ring switch does the same, and a moved player keeps it', () => {
+      let s = editorOf(SIMPLE);
+      s = run(s, { type: 'highlight', id: 'a' });
+      expect(s.doc.stepNotes?.[0].highlights).toEqual(['a']);
+      const a = s.diagram.players.findIndex((p) => p.id === 'a');
+      s = run(s, { type: 'select', refs: [{ list: 'players', index: a }] }, { type: 'dragStart' }, { type: 'dragMove', dx: 2, dy: 0 }, { type: 'dragEnd' });
+      expect(s.doc.stepNotes?.[0].highlights).toEqual(['a']);
+      s = run(s, { type: 'highlight', id: 'nobody' });
+      expect(s.doc.stepNotes?.[0].highlights).toEqual(['a']);
+    });
+
+    it('a deleted player\'s ring goes (a new player with the same id never gets it)', () => {
+      let s = run(editorOf(MARKS), { type: 'frame', index: 1 });
+      const x = s.diagram.players.findIndex((p) => p.id === 'x');
+      s = run(s, { type: 'select', refs: [{ list: 'players', index: x }] }, { type: 'deleteSelected' });
+      expect(s.doc.stepNotes?.[1].highlights).toEqual([]);
+      const out = editorToConcept(MARKS, s.doc, fieldsOf(MARKS));
+      expect(out.steps[1].highlights).toBeUndefined();
+      expect(out.players.map((p) => p.id)).not.toContain('x');
+      // Its press arrow stays where it was drawn, from the spot (a drawn arrow is not the player's).
+      expect(out.steps[1].arrows?.[0]).toEqual({ kind: 'press', from: [34, 48], to: 'b' });
+      expect(validateConcept(out).ok).toBe(true);
+      s = run(s, { type: 'undo' });
+      expect(s.doc.stepNotes?.[1].highlights).toEqual(['x']);
+    });
+
+    it('is concept mode only: a drill\'s editor ignores it', () => {
+      const drill: DrillDiagram = { v: 2, area: 'half', players: [{ id: 'p1', x: 10, y: 10, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] };
+      let s = initialEditorState(drill);
+      s = run(s, { type: 'highlight', id: 'p1' }, { type: 'tool', tool: 'highlight' }, { type: 'tap', at: [10, 10], hit: { list: 'players', index: 0 } });
+      expect(s.doc).toBe(drill);
+    });
+  });
+
+  describe('a step\'s own area', () => {
+    it('shows only in its step; moved, given a word, made shared and back, deleted and undone', () => {
+      let s = run(editorOf(SIMPLE), { type: 'frame', index: 1 }, { type: 'drawZone', tool: 'zone_circle', from: [10, 20], to: [30, 40] });
+      expect(s.selected).toEqual([{ list: 'zones', index: 0 }]);
+      const views = () => [0, 1, 2].map((k) => diagramAtFrame(s.doc, k).zones.length);
+      expect(views()).toEqual([0, 1, 0]);
+      expect(s.doc.zones).toEqual([]);
+      // Moved: only in its step.
+      s = run(s, { type: 'dragStart', hit: { list: 'zones', index: 0 } }, { type: 'dragMove', dx: 4, dy: 0 }, { type: 'dragEnd' });
+      expect(diagramAtFrame(s.doc, 1).zones[0]).toMatchObject({ kind: 'circle', x: 14, y: 20, step: true });
+      // A word.
+      s = run(s, { type: 'select', refs: [{ list: 'zones', index: 0 }] }, { type: 'setZone', patch: { label: 'Tila' } }, { type: 'setZone', patch: { label: 'Tilaa' } });
+      let out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      expect(out.steps.map((st) => st.zones)).toEqual([undefined, [{ kind: 'ellipse', cx: 24, cy: 30, rx: 10, ry: 10, label: 'Tilaa' }], undefined]);
+      // The word typed letter by letter is one undo step.
+      const typed = run(s, { type: 'undo' });
+      expect(diagramAtFrame(typed.doc, 1).zones[0]).not.toHaveProperty('label');
+      // "In every step": every step has it, still selected.
+      s = run(s, { type: 'setZone', patch: { step: false } });
+      expect(views()).toEqual([1, 1, 1]);
+      expect(s.selected).toEqual([{ list: 'zones', index: 0 }]);
+      out = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      expect(out.steps.every((st) => st.zones?.[0]?.kind === 'ellipse')).toBe(true);
+      // Back to this step (step 3 shown): only step 3 has it.
+      s = run(s, { type: 'frame', index: 2 }, { type: 'select', refs: [{ list: 'zones', index: 0 }] }, { type: 'setZone', patch: { step: true } });
+      expect(views()).toEqual([0, 0, 1]);
+      // Deleted, undone.
+      s = run(s, { type: 'deleteSelected' });
+      expect(views()).toEqual([0, 0, 0]);
+      s = run(s, { type: 'undo' });
+      expect(views()).toEqual([0, 0, 1]);
+    });
+
+    it('a step\'s own area follows its step: duplicated, moved and deleted with it', () => {
+      let s = run(editorOf(MARKS), { type: 'frame', index: 1 }, { type: 'duplicateFrame' });
+      expect(s.doc.stepNotes?.[2].zones).toEqual(s.doc.stepNotes?.[1].zones);
+      s = run(s, { type: 'moveFrame', dir: -1 });
+      expect(diagramAtFrame(s.doc, 1).zones.map((z) => z.kind === 'line' ? '' : z.label)).toEqual(['Maali']);
+      expect(diagramAtFrame(s.doc, 0).zones.map((z) => z.kind === 'line' ? '' : z.label)).toEqual(['Tilaa']);
+      s = run(s, { type: 'removeFrame' });
+      expect(frameCount(s.doc)).toBe(2);
+      expect(editorToConcept(MARKS, s.doc, fieldsOf(MARKS)).steps.map((st) => st.zones?.length)).toEqual([1, 1]);
+      // Playback: the area changes with the step's arrows, at the middle.
+      expect(tweenFrames(s.doc, 0, 1, 0.25).diagram.zones).toEqual(diagramAtFrame(s.doc, 0).zones);
+      expect(tweenFrames(s.doc, 0, 1, 0.75).diagram.zones).toEqual(diagramAtFrame(s.doc, 1).zones);
+    });
+
+    it('a shared area and a step\'s own keep the step\'s order on save', () => {
+      const mixed: Concept = {
+        ...SIMPLE,
+        steps: SIMPLE.steps.map((st, i) => ({
+          ...st,
+          zones: [
+            ...(i === 1 ? [{ kind: 'rect' as const, x: 1, y: 2, w: 10, h: 10, label: 'A' }] : []),
+            { kind: 'ellipse' as const, cx: 30, cy: 30, rx: 5, ry: 5 },
+            ...(i === 1 ? [{ kind: 'poly' as const, ids: ['a', 'b', 'x'] }] : []),
+          ],
+        })),
+      };
+      const doc = conceptToEditor(mixed);
+      expect(doc.zones).toHaveLength(1);
+      expect(diagramAtFrame(doc, 1).zones).toHaveLength(2);
+      expect(roundTrip(mixed)).toEqual(mixed);
+    });
+
+    it('a drill\'s areas stay shared (no step marks in a drill)', () => {
+      const drill: DrillDiagram = { v: 2, area: 'half', players: [], objects: [], arrows: [], zones: [], texts: [] };
+      const s = run(initialEditorState(drill), { type: 'drawZone', tool: 'zone_rect', from: [10, 10], to: [20, 20] }, { type: 'setZone', patch: { step: true, label: 'x' } });
+      expect(s.doc.zones).toEqual([{ kind: 'rect', x: 10, y: 10, w: 10, h: 10 }]);
+      expect(normalizeDrillDiagram({ ...s.doc, zones: [{ kind: 'rect', x: 1, y: 1, w: 5, h: 5, label: 'x', step: true }], arrows: [{ kind: 'long', from: [1, 1], to: [5, 5] }] })).toMatchObject({
+        zones: [{ kind: 'rect', x: 1, y: 1, w: 5, h: 5 }],
+        arrows: [],
+      });
+    });
+  });
+
+  describe('the checks', () => {
+    it('the motion lint reads the new marks: a press onto its player and a long ball over players are fine, a shot through a player is not', () => {
+      expect(lintConceptMotion(MARKS)).toEqual([]);
+      const blocked: Concept = { ...MARKS, steps: [MARKS.steps[0], { ...MARKS.steps[1], arrows: [{ kind: 'shot', from: 'b', to: [10, 2] }], positions: { y: [26, 22] } }] };
+      expect(lintConceptMotion(blocked).some((w) => w.includes('shot arrow crosses "y"'))).toBe(true);
+    });
+
+    it('a concept with the new marks passes the save check; running through each other still only asks', () => {
+      const limits = { titleMax: 36, stepTitleMax: 36, textMax: 600, bodyMaxBytes: OWN_CONCEPT_BODY_MAX_BYTES, bodyBytes: ownConceptBodyBytes };
+      const lints = { lint: lintConcept, motion: lintConceptMotion };
+      expect(conceptSaveCheck(MARKS, limits, lints)).toEqual({ problems: [], warnings: [] });
+      const through: Concept = { ...MARKS, steps: [MARKS.steps[0], { ...MARKS.steps[1], positions: { x: [52, 62], b: [34, 48] } }] };
+      expect(conceptSaveCheck(through, limits, lints).warnings).toContainEqual({ code: 'runThrough', step: 0 });
+      // A ring on a player that is not there is a broken picture (named by its step).
+      const ghost: Concept = { ...MARKS, steps: [MARKS.steps[0], { ...MARKS.steps[1], highlights: ['ghost'] }] };
+      expect(conceptSaveCheck(ghost, limits, lints).problems).toEqual([{ code: 'picture', step: 1 }]);
+    });
+  });
+
+  it('copy to a drill: a long ball and a shot become passes, a press a run, step 1\'s boxes stay (no word), rings go', () => {
+    const d = conceptDrillDiagram(MARKS);
+    expect(d.arrows.map((a) => a.kind)).toEqual(['pass']);
+    expect(d.arrows[0].bend).toBe(LONG_BALL_BEND);
+    expect(d.phases?.[0].arrows.map((a) => a.kind)).toEqual(['run', 'pass']);
+    expect(d.zones).toEqual([{ kind: 'circle', x: 44, y: 50, w: 16, h: 12, shade: 'light' }]);
+    expect(JSON.stringify(d)).not.toContain('highlight');
+    expect(normalizeDrillDiagram(d)).toEqual(d);
+  });
+
+  it('futsal: the marks draw and round trip on the futsal court', () => {
+    const futsal: Concept = { ...MARKS, sport: 'futsal' };
+    const doc = conceptToEditor(futsal);
+    expect(doc.court).toBe('futsal');
+    expect(roundTrip(futsal)).toEqual(futsal);
+    let s = run(editorOf(futsal), { type: 'tool', tool: 'shot' });
+    s = run(s, { type: 'drawArrow', kind: 'shot', from: [16, 70], to: [34, 1] }, { type: 'tool', tool: 'highlight' });
+    s = run(s, { type: 'tap', at: [0, 0], hit: { list: 'players', index: s.diagram.players.findIndex((p) => p.id === 'a') } });
+    const out = editorToConcept(futsal, s.doc, fieldsOf(futsal));
+    expect(out.sport).toBe('futsal');
+    expect(out.steps[0].arrows?.at(-1)).toEqual({ kind: 'shot', from: 'a', to: [34, 1] });
+    expect(out.steps[0].highlights).toEqual(['b', 'a']);
+    expect(validateConcept(out).ok).toBe(true);
+  });
+});
