@@ -888,6 +888,28 @@ describe("importFullBackup", () => {
       expect(result?.warnings?.some((w) => /2 own game concepts were not restored/.test(w))).toBe(true);
     });
 
+    /** @edge-case a record the store's save check refuses (a 37-char step title) is skipped, not a failed restore */
+    it("skips an own concept whose step title the store would refuse, and the restore still succeeds", async () => {
+      const good = ownConceptFixture();
+      const longStep = {
+        ...good,
+        id: "long_step",
+        concept: { ...good.concept, id: "long_step", steps: good.concept.steps.map((st, i) => (i === 0 ? { ...st, title: "a".repeat(37) } : st)) },
+      };
+      const backupData = {
+        meta: { schema: 4, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {}, [OWN_CONCEPTS_KEY]: [longStep, good] },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      expect(mockDataStore.saveOwnConcept).toHaveBeenCalledTimes(1);
+      expect(mockDataStore.saveOwnConcept).toHaveBeenCalledWith(good);
+      expect(result?.warnings).toContain(i18n.t("fullBackup.ownConceptsSkipped", { count: 1 }));
+    });
+
     it("a backup without own concepts imports none and warns nothing about them", async () => {
       const backupData = {
         meta: { schema: 3, exportedAt: new Date().toISOString() },
@@ -1936,6 +1958,19 @@ describe("generateFullBackupJson - planner stores", () => {
 
     expect(json.localStorage[TRAINING_DRILLS_KEY]).toBeUndefined();
     expect(json.localStorage[SAVED_GAMES_KEY]).toBeNull();
+  });
+
+  /** @edge-case a failed own-concepts read never takes the drills out of the cloud download */
+  it("the cloud-data download keeps the drills when only the own concepts cannot be read", async () => {
+    (mockDataStore.getDrills as jest.Mock).mockResolvedValue([TestFixtures.training.drill()]);
+    (mockDataStore.getOwnConcepts as jest.Mock).mockRejectedValue(new Error('own concepts read failed'));
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const json = JSON.parse(await generateFullBackupJson(undefined, mockDataStore, { trainingBestEffort: true }));
+    warnSpy.mockRestore();
+
+    expect(json.localStorage[TRAINING_DRILLS_KEY]).toHaveLength(1);
+    expect(json.localStorage[OWN_CONCEPTS_KEY]).toBeUndefined();
   });
 
   /**

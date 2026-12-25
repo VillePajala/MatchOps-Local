@@ -22,7 +22,7 @@ import {
   OWN_CONCEPTS_KEY,
 } from "@/config/storageKeys";
 import { normalizeActiveTimeRecord, type ActiveTimeRecord } from '@/training/activeTime';
-import { normalizeOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
+import { normalizeOwnConcept, validateOwnConceptForSave, type OwnConcept } from '@/playbook/ownConcepts';
 import {
   normalizeDrill,
   normalizeTrainingSession,
@@ -1024,7 +1024,10 @@ async function restoreTraining(
   if (Array.isArray(ownConcepts)) {
     for (const raw of ownConcepts) {
       const record = normalizeOwnConcept(raw);
-      if (!record) {
+      // The store's save check is stricter than the shape check (step titles, size):
+      // run it here so a record it would refuse is skipped, not a failed restore
+      // after the games and drills are already written (final review 2026-12-25).
+      if (!record || !passesOwnConceptSaveCheck(record)) {
         counts.ownConceptsSkipped++;
         continue;
       }
@@ -1035,6 +1038,15 @@ async function restoreTraining(
   if (dropped > 0) logger.warn(`[Restore] Skipped ${dropped} invalid training entries`);
   if (counts.ownConceptsSkipped > 0) logger.warn(`[Restore] Skipped ${counts.ownConceptsSkipped} invalid own concepts`);
   return counts;
+}
+
+function passesOwnConceptSaveCheck(record: OwnConcept): boolean {
+  try {
+    validateOwnConceptForSave(record);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
