@@ -40,6 +40,8 @@ import {
   stretchHalfPx,
   resizeSideOf,
   zoneCentre,
+  zoneLabelFontPx,
+  zoneLabelY,
   dashEndOffset,
   routePoints,
   smoothPathD,
@@ -563,11 +565,11 @@ function DrillDiagramBoard({
           // Sharp corners (owner r11): an "Alue" is a marked-out area, square like the lines.
           <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />
         )}
-        {/* An area's word (concept mode), where the Pelikirja puts it: a box's top, an ellipse's middle. */}
+        {/* An area's word (concept mode), where the Pelikirja puts it: a box's free edge (zoneLabelY), an ellipse's middle. */}
         {z.label && !still && (
           <text
             x={cx}
-            y={z.kind === 'circle' ? cy : y + unit * 2.6}
+            y={z.kind === 'circle' ? cy : z.rot ? y + unit * 2.6 : zoneLabelY(y, y2, H, W)}
             textAnchor="middle"
             dominantBaseline="central"
             fill="#fff"
@@ -575,7 +577,7 @@ function DrillDiagramBoard({
             strokeWidth={3.5}
             paintOrder="stroke"
             transform={z.rot ? `rotate(${-z.rot} ${cx.toFixed(1)} ${cy.toFixed(1)})` : undefined}
-            style={{ font: font(Math.max(12, unit * 2.4)) }}
+            style={{ font: font(zoneLabelFontPx(W)) }}
             data-testid="diagram-zone-label"
           >
             {z.label}
@@ -915,7 +917,10 @@ function DrillDiagramBoard({
       </g>
     );
   };
-  const teachZoneShape = (z: TeachZone, i: number) => {
+  /** A teaching zone's label size. */
+  const teachZoneFont = zoneLabelFontPx(W);
+  /** A teaching zone's shape and where its word goes. */
+  const teachZoneGeom = (z: TeachZone): { shape: React.ReactNode; labelAt: DiagramPoint } => {
     const gold = COLOR_HEX.gold;
     const common = {
       fill: withAlpha(gold, 0.14),
@@ -923,54 +928,54 @@ function DrillDiagramBoard({
       strokeWidth: Math.max(1.2, unit * 0.32),
       strokeDasharray: `${unit * 1.2} ${unit * 0.9}`,
     };
-    let shape: React.ReactNode;
-    let labelAt: DiagramPoint;
     switch (z.kind) {
       case 'rect': {
         const [x, y] = px([z.x, z.y]);
         const [x2, y2] = px([z.x + z.w, z.y + z.h]);
-        shape = <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />;
-        labelAt = [(x + x2) / 2, y + unit * 2.6];
-        break;
+        // The word on the box's free edge (zoneLabelY), the same place as in the editor.
+        return { shape: <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />, labelAt: [(x + x2) / 2, zoneLabelY(y, y2, H, W)] };
       }
       case 'ellipse': {
         const [cx, cy] = px([z.cx, z.cy]);
         const [ex, ey] = px([z.cx + z.rx, z.cy + z.ry]);
-        shape = <ellipse cx={cx} cy={cy} rx={ex - cx} ry={ey - cy} {...common} />;
-        labelAt = [cx, cy];
-        break;
+        return { shape: <ellipse cx={cx} cy={cy} rx={ex - cx} ry={ey - cy} {...common} />, labelAt: [cx, cy] };
       }
       case 'band': {
         const h = z.h ?? 8;
         const [, y] = px([0, z.y - h / 2]);
         const [, y2] = px([0, z.y + h / 2]);
-        shape = <rect x={0} y={y} width={W} height={y2 - y} {...common} />;
-        labelAt = [W / 2, (y + y2) / 2];
-        break;
+        return { shape: <rect x={0} y={y} width={W} height={y2 - y} {...common} />, labelAt: [W / 2, (y + y2) / 2] };
       }
       case 'poly': {
         const pts = z.points.map(px);
-        shape = <polygon points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} {...common} strokeLinejoin="round" />;
-        labelAt = [pts.reduce((sum, q) => sum + q[0], 0) / pts.length, pts.reduce((sum, q) => sum + q[1], 0) / pts.length];
-        break;
+        return {
+          shape: <polygon points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} {...common} strokeLinejoin="round" />,
+          labelAt: [pts.reduce((sum, q) => sum + q[0], 0) / pts.length, pts.reduce((sum, q) => sum + q[1], 0) / pts.length],
+        };
       }
       case 'link': {
         const [[x1, y1], [x2, y2]] = z.points.map(px);
         // The drill's dividing line: white, dashed.
-        shape = <path d={`M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}`} stroke="rgba(255,255,255,0.9)" strokeWidth={Math.max(1.5, unit * 0.45)} strokeDasharray={`${unit * 2} ${unit * 1.2}`} strokeLinecap="round" />;
-        labelAt = [(x1 + x2) / 2, (y1 + y2) / 2];
-        break;
+        return {
+          shape: <path d={`M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}`} stroke="rgba(255,255,255,0.9)" strokeWidth={Math.max(1.5, unit * 0.45)} strokeDasharray={`${unit * 2} ${unit * 1.2}`} strokeLinecap="round" />,
+          labelAt: [(x1 + x2) / 2, (y1 + y2) / 2],
+        };
       }
     }
+  };
+  const teachZoneShape = (z: TeachZone, i: number) => (
+    <g key={`tz${i}`} data-testid="diagram-teach-zone" data-zone-kind={z.kind}>
+      {teachZoneGeom(z).shape}
+    </g>
+  );
+  /** A teaching zone's word: drawn over the players (never hidden behind a disc). */
+  const teachZoneLabel = (z: TeachZone, i: number) => {
+    if (!z.label || still) return null;
+    const { labelAt } = teachZoneGeom(z);
     return (
-      <g key={`tz${i}`} data-testid="diagram-teach-zone" data-zone-kind={z.kind}>
-        {shape}
-        {z.label && !still && (
-          <text x={labelAt[0]} y={labelAt[1]} textAnchor="middle" dominantBaseline="central" fill="#fff" stroke="rgba(15,23,42,0.85)" strokeWidth={3.5} paintOrder="stroke" style={{ font: font(Math.max(12, unit * 2.4)) }}>
-            {z.label}
-          </text>
-        )}
-      </g>
+      <text key={`tzl${i}`} x={labelAt[0]} y={labelAt[1]} textAnchor="middle" dominantBaseline="central" fill="#fff" stroke="rgba(15,23,42,0.85)" strokeWidth={3.5} paintOrder="stroke" style={{ font: font(teachZoneFont) }} data-testid="diagram-teach-zone-label">
+        {z.label}
+      </text>
     );
   };
   const teachBall = () => {
@@ -1011,7 +1016,9 @@ function DrillDiagramBoard({
         height={H}
         viewBox={`0 0 ${W} ${H}`}
         // With a run-off the items may reach past the board into it (overflow), never cut at the board's edge.
-        style={{ position: 'absolute', left: b, top: b, overflow: b || spill ? 'visible' : undefined, touchAction: still ? undefined : 'none' }}
+        // A teaching board (Pelikirja) only takes taps and its host's sideways swipe: a vertical drag
+        // scrolls the page (owner 2026-12-25). The editors wrap their board in touch-action: none.
+        style={{ position: 'absolute', left: b, top: b, overflow: b || spill ? 'visible' : undefined, touchAction: still ? undefined : teaching ? 'pan-y' : 'none' }}
         role={still ? undefined : teaching?.onPlayerTap ? 'group' : 'img'}
         aria-label={still ? undefined : ariaLabel}
         aria-hidden={still ? true : undefined}
@@ -1226,6 +1233,12 @@ function DrillDiagramBoard({
             </g>
           );
         })}
+
+        {teaching?.zones && teaching.zones.some((z) => z.label) && !still && (
+          <g opacity={marksOpacity} data-testid="diagram-teach-zone-labels">
+            {teaching.zones.map(teachZoneLabel)}
+          </g>
+        )}
 
         {/* Order badges last but the editing aids: never covered by a label, a player or a thing. */}
         <g data-testid="diagram-arrow-numbers" opacity={arrowOpacity < 1 ? arrowOpacity : undefined}>

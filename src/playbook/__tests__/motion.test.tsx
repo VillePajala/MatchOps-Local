@@ -286,12 +286,14 @@ describe('ConceptBoard disc size', () => {
     expect(radiusOf(container, 'x')).toBeCloseTo(W * DISC_RADIUS_RATIO * OPP_DISC_SCALE, 1);
   });
 
-  it('focus mode and thumbnails are unclamped; the normal view clamps to 16..30 px', () => {
+  it('focus mode and thumbnails are unclamped; the normal view clamps to 12..30 px', () => {
     for (const W of [300, 760, 1400]) {
       expect(conceptDiscRadius(W, { focus: true })).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
       expect(conceptDiscRadius(W, { still: true })).toBeCloseTo(W * DISC_RADIUS_RATIO, 5);
     }
-    expect(conceptDiscRadius(200)).toBe(16);
+    expect(conceptDiscRadius(200)).toBe(12);
+    // Large text on a phone (2026-12-25): a 300 px pitch keeps its true proportions (was 16 px).
+    expect(conceptDiscRadius(300)).toBeCloseTo(300 * DISC_RADIUS_RATIO, 5);
     expect(conceptDiscRadius(600)).toBeCloseTo(600 * DISC_RADIUS_RATIO, 5);
     expect(conceptDiscRadius(1400)).toBe(30);
   });

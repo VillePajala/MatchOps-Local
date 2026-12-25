@@ -2478,6 +2478,7 @@ export type TranslationKey =
   | 'playbook.steps.formatFixed'
   | 'playbook.steps.formatHint'
   | 'playbook.steps.hintHighlight'
+  | 'playbook.steps.keptArea'
   | 'playbook.steps.keptNote'
   | 'playbook.steps.menuTitle'
   | 'playbook.steps.nameAndPhase'

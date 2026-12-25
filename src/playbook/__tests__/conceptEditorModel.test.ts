@@ -11,7 +11,10 @@ import {
   foldFrame,
   tweenFrames,
   frameCount,
+  hitTest,
   initialEditorState,
+  keptZoneAt,
+  zoneLabelY,
   type DiagramEditorState,
 } from '@/training/diagram';
 import { normalizeDrillDiagram, type DrillDiagram } from '@/training/types';
@@ -669,5 +672,82 @@ describe('conceptEditorModel: the Pelikirja marks (Issue #1270 PR 4)', () => {
     expect(out.steps[0].arrows?.at(-1)).toEqual({ kind: 'shot', from: 'a', to: [34, 1] });
     expect(out.steps[0].highlights).toEqual(['b', 'a']);
     expect(validateConcept(out).ok).toBe(true);
+  });
+});
+
+/**
+ * Owner 2026-12-25: "Levitä muodostelma isoksi" (8v8) step 1's "Ahdasta" area could not be edited at
+ * all: its edge was under the players' discs and a tap inside reached only the grass.
+ * @critical
+ * @edge-case
+ */
+describe('a built-in concept area full of players (Levitä muodostelma isoksi)', () => {
+  const W = 340;
+  const H = 500;
+  const concept = ALL.find((e) => e.book === 'matchops-8v8' && e.concept.title === 'Levitä muodostelma isoksi')?.concept as Concept;
+  const ahdasta = (s: DiagramEditorState) => s.diagram.zones.findIndex((z) => z.kind !== 'line' && z.label === 'Ahdasta');
+  /** A point inside the area that reaches no player, thing or the area's edge. */
+  const freeInside = (s: DiagramEditorState): [number, number] => {
+    const z = s.diagram.zones[ahdasta(s)];
+    if (!z || z.kind === 'line') throw new Error('no area');
+    for (let y = z.y + 2; y < z.y + z.h - 2; y += 1)
+      for (let x = z.x + 2; x < z.x + z.w - 2; x += 1) if (hitTest(s.diagram, [x, y], W, H, 22) === null) return [x, y];
+    throw new Error('no free point');
+  };
+
+  it('step 1 has it as the step\'s own editable area, and it round-trips unchanged', () => {
+    expect(concept).toBeDefined();
+    expect(concept.steps[0].zones).toEqual([{ kind: 'rect', x: 14, y: 46, w: 40, h: 34, label: 'Ahdasta' }]);
+    const s = editorOf(concept);
+    expect(s.diagram.zones[ahdasta(s)]).toMatchObject({ kind: 'rect', label: 'Ahdasta', step: true });
+    expect(keepOf(s.doc.stepNotes?.[0]).zones).toEqual([]);
+    expect(roundTrip(concept)).toEqual(concept);
+  });
+
+  it('a tap on its free grass selects it with Valitse (zoneInside); without it the tap fell through', () => {
+    const s = editorOf(concept);
+    const at = freeInside(s);
+    expect(hitTest(s.diagram, at, W, H, 22)).toBeNull();
+    expect(hitTest(s.diagram, at, W, H, 22, undefined, 0, 22, false, true)).toEqual({ list: 'zones', index: ahdasta(s) });
+  });
+
+  it('a tap on its word (above the box, on its free edge) selects it too', () => {
+    const s = editorOf(concept);
+    const z = s.diagram.zones[ahdasta(s)];
+    if (z.kind === 'line') throw new Error('no area');
+    const yPx = zoneLabelY((z.y / 100) * H, ((z.y + z.h) / 100) * H, H, W);
+    expect(yPx).toBeLessThan((z.y / 100) * H);
+    const at: [number, number] = [z.x + z.w / 2, (yPx / H) * 100];
+    expect(hitTest(s.diagram, at, W, H, 22, undefined, 0, 22, false, true)).toEqual({ list: 'zones', index: ahdasta(s) });
+  });
+
+  it('moved, renamed and deleted in the editor, the step saves it so; the other steps keep none', () => {
+    let s = editorOf(concept);
+    const hit = { list: 'zones' as const, index: ahdasta(s) };
+    const at = freeInside(s);
+    s = run(s, { type: 'tap', at, hit }, { type: 'dragStart', hit }, { type: 'dragMove', dx: 4, dy: -3 }, { type: 'dragEnd' });
+    s = run(s, { type: 'setZone', patch: { label: 'Ahdas' } });
+    const moved = editorToConcept(concept, s.doc, fieldsOf(concept));
+    expect(moved.steps[0].zones).toEqual([{ kind: 'rect', x: 18, y: 43, w: 40, h: 34, label: 'Ahdas' }]);
+    expect(moved.steps.slice(1).map((st) => (st.zones ?? []).some((z) => z.kind === 'rect'))).toEqual([false, false, false]);
+    expect(validateConcept(moved).ok).toBe(true);
+    expect(roundTrip(moved)).toEqual(moved);
+
+    s = run(editorOf(concept), { type: 'tap', at, hit }, { type: 'deleteSelected' });
+    const gone = editorToConcept(concept, s.doc, fieldsOf(concept));
+    expect(gone.steps[0].zones ?? []).toEqual([]);
+    // Step 3's players' area (a poly: kept, read-only) is untouched.
+    expect(gone.steps[2].zones).toEqual(concept.steps[2].zones);
+  });
+
+  it("a tap on a kept (read-only) area is recognised, so the editor can say it can't be edited yet", () => {
+    const s = run(editorOf(concept), { type: 'frame', index: 2 });
+    const zones = stepTeaching(s.doc, 2).zones ?? [];
+    expect(zones.map((z) => z.kind)).toEqual(['poly']);
+    const poly = zones[0] as { kind: 'poly'; points: [number, number][] };
+    const cx = poly.points.reduce((a, p) => a + p[0], 0) / poly.points.length;
+    const cy = poly.points.reduce((a, p) => a + p[1], 0) / poly.points.length;
+    expect(keptZoneAt(zones, [cx, cy], W, H, 10)).toBe(true);
+    expect(keptZoneAt(zones, [2, 2], W, H, 10)).toBe(false);
   });
 });

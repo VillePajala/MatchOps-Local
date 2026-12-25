@@ -4637,6 +4637,7 @@
         "highlight": "Highlight"
       },
       "hintHighlight": "Press the player you highlight in this step.",
+      "keptArea": "This area can't be edited yet.",
       "zoneShows": "Area shows",
       "zoneThisStep": "In this step",
       "zoneAllSteps": "In every step",

@@ -2107,6 +2107,12 @@ export function hitTest(
   lineRadiusPx = radiusPx,
   /** Leave locked items out (owner r14: a drag on one, or a placing tap, goes to what is under it). */
   skipLocked = false,
+  /**
+   * A press inside a zone (off its edge, nothing else there) takes the zone: the concept editor's
+   * Valitse (owner 2026-12-25: a concept's area is full of players, its edge under their discs, so
+   * a tap on its free grass must reach it). The smallest zone under the press wins.
+   */
+  zoneInside = false,
 ): DiagramItemRef | null {
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
@@ -2155,7 +2161,105 @@ export function hitTest(
     })),
   );
   if (stroke) return stroke;
-  return nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
+  const edge = nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
+  if (edge || !zoneInside) return edge;
+  let inside: { ref: DiagramItemRef; size: number } | null = null;
+  diagram.zones.forEach((z, index) => {
+    if (z.kind === 'line' || (skipLocked && isLocked(diagram, { list: 'zones', index }))) return;
+    const [x1, y1] = px([z.x, z.y]);
+    const [x2, y2] = px([z.x + z.w, z.y + z.h]);
+    const size = Math.abs((x2 - x1) * (y2 - y1));
+    if (!inside || size <= inside.size) {
+      if (zoneContains(z, tap, px) || zoneLabelContains(z, tap, px, width, height)) inside = { ref: { list: 'zones', index }, size };
+    }
+  });
+  return (inside as { ref: DiagramItemRef } | null)?.ref ?? null;
+}
+
+/** An area's word's font size (concept mode) on a board `width` px wide. */
+export const zoneLabelFontPx = (width: number): number => Math.max(12, (width / 100) * 2.4);
+
+/**
+ * Where an upright box's word stands (concept mode; the Pelikirja's view and its editor alike): just
+ * outside the box's top edge, on its free side (owner 2026-12-25: inside, "Ahdasta" was hidden behind
+ * the players' discs); below the box when the top has no room, inside the top edge when neither has.
+ * Board pixels: the box's top `y`, its bottom `y2`, the board's height `H`.
+ */
+export function zoneLabelY(y: number, y2: number, H: number, width: number): number {
+  const half = zoneLabelFontPx(width) * 0.6 + 2;
+  if (y - half >= half) return y - half;
+  if (y2 + half <= H - half) return y2 + half;
+  return y + (width / 100) * 2.6;
+}
+
+/** Is `tap` (board pixels) on an upright box's word (drawn by zoneLabelY, outside the box)? */
+function zoneLabelContains(z: Exclude<DrillDiagramZone, { kind: 'line' }>, tap: DiagramPoint, px: (p: DiagramPoint) => DiagramPoint, width: number, height: number): boolean {
+  if (!z.label || z.kind !== 'rect' || z.rot) return false;
+  const [x1, y1] = px([z.x, z.y]);
+  const [x2, y2] = px([z.x + z.w, z.y + z.h]);
+  const fs = zoneLabelFontPx(width);
+  const ly = zoneLabelY(Math.min(y1, y2), Math.max(y1, y2), height, width);
+  const hw = textHalfWidth(z.label, fs) + 6;
+  return Math.abs(tap[0] - (x1 + x2) / 2) <= hw && Math.abs(tap[1] - ly) <= fs * 0.6 + 6;
+}
+
+/** Is `tap` (board pixels) inside the zone (a box or an ellipse, turned or not)? */
+function zoneContains(z: Exclude<DrillDiagramZone, { kind: 'line' }>, tap: DiagramPoint, px: (p: DiagramPoint) => DiagramPoint): boolean {
+  const [cx, cy] = px(zoneCentre(z));
+  const [x2, y2] = px([z.x + z.w, z.y + z.h]);
+  const hw = Math.abs(x2 - cx);
+  const hh = Math.abs(y2 - cy);
+  const rad = ((z.rot ?? 0) * Math.PI) / 180;
+  const ex = tap[0] - cx;
+  const ey = tap[1] - cy;
+  const lx = ex * Math.cos(rad) + ey * Math.sin(rad);
+  const ly = -ex * Math.sin(rad) + ey * Math.cos(rad);
+  if (z.kind === 'circle') return hw > 0 && hh > 0 && (lx / hw) ** 2 + (ly / hh) ** 2 <= 1;
+  return Math.abs(lx) <= hw && Math.abs(ly) <= hh;
+}
+
+/** A read-only teaching area in diagram units (the board's TeachZone; concept mode's kept marks). */
+export type KeptZoneShape =
+  | { kind: 'rect'; x: number; y: number; w: number; h: number }
+  | { kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number }
+  | { kind: 'band'; y: number; h?: number }
+  | { kind: 'poly'; points: DiagramPoint[] }
+  | { kind: 'link'; points: [DiagramPoint, DiagramPoint] };
+
+/**
+ * Is a press at `at` on one of these read-only areas (concept mode: a band, a players' area, a
+ * dividing line the editor cannot edit yet)? Board pixels `width` x `height`; a line reaches
+ * `reachPx`. The editor says so instead of ignoring the tap (owner 2026-12-25).
+ */
+export function keptZoneAt(zones: readonly KeptZoneShape[], at: DiagramPoint, width: number, height: number, reachPx: number): boolean {
+  const sx = width / PITCH_WIDTH;
+  const sy = height / PITCH_LENGTH;
+  const px = (p: DiagramPoint): DiagramPoint => [p[0] * sx, p[1] * sy];
+  const tap = px(at);
+  return zones.some((z) => {
+    switch (z.kind) {
+      case 'rect':
+        return at[0] >= z.x && at[0] <= z.x + z.w && at[1] >= z.y && at[1] <= z.y + z.h;
+      case 'ellipse':
+        return z.rx > 0 && z.ry > 0 && ((at[0] - z.cx) / z.rx) ** 2 + ((at[1] - z.cy) / z.ry) ** 2 <= 1;
+      case 'band': {
+        const h = z.h ?? 8;
+        return at[1] >= z.y - h / 2 && at[1] <= z.y + h / 2;
+      }
+      case 'poly': {
+        const pts = z.points.map(px);
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [xi, yi] = pts[i];
+          const [xj, yj] = pts[j];
+          if (yi > tap[1] !== yj > tap[1] && tap[0] < ((xj - xi) * (tap[1] - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+      }
+      case 'link':
+        return distToSegment(tap, px(z.points[0]), px(z.points[1])) <= reachPx;
+    }
+  });
 }
 
 /** The position of a player near the tap (an arrow end snaps onto it), else the tap itself. */

@@ -53,6 +53,7 @@ import {
   handlesFor,
   hitHandle,
   hitTest,
+  keptZoneAt,
   initialEditorState,
   insertVia,
   isArrowTool,
@@ -1950,9 +1951,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     /** `skipLocked`: a locked item is not there (owner r14: a drag on it, or another tool's tap, goes through it). */
     (at: DiagramPoint, w: number, h: number, skipLocked = false) => {
       const r = reachAt(w);
-      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
+      // Concept mode, Valitse: a press on an area's free grass takes the area (its edge is often
+      // under the players' discs, owner 2026-12-25).
+      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked, conceptMode && tool === 'select');
     },
-    [diagram, reachAt, turnDeg],
+    [diagram, reachAt, turnDeg, conceptMode, tool],
   );
   const snapAt = useCallback(
     (at: DiagramPoint, w: number, h: number) => snapToPlayer(diagram, at, w, h, reachAt(w).snap),
@@ -1977,15 +1980,22 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     return undefined;
   };
 
+  /** Concept mode: this step's read-only areas (the kept marks), for the "can't be edited yet" note. */
+  const keptTeachingOf = concept?.teaching;
+  const conceptKeptZones = useMemo(() => (keptTeachingOf ? (keptTeachingOf(doc, frame)?.zones ?? []) : []), [keptTeachingOf, doc, frame]);
   const tapAt = useCallback(
     /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
     (at: DiagramPoint, w: number, h: number, pick = true) => {
       // Lukitse (owner r14): Valitse selects a locked item with a tap; any other tool reaches what is under it.
       const hit = pick || tool === 'select' ? hitAt(at, w, h, tool !== 'select') : null;
       const snapPoint = isArrowTool(tool) ? snapAt(at, w, h) : undefined;
+      // Concept mode, Valitse: a tap on an area the editor cannot edit yet (a band, a players' area, a
+      // dividing line) says so instead of doing nothing (owner 2026-12-25).
+      const kept = !hit && tool === 'select' && conceptKeptZones.length > 0 && keptZoneAt(conceptKeptZones, at, w, h, reachAt(w).line);
+      if (kept) setNotice(t('playbook.steps.keptArea', "This area can't be edited yet."));
       dispatch({ type: 'tap', at, hit, snap: snapPoint, text: newText });
     },
-    [hitAt, snapAt, tool, newText],
+    [hitAt, snapAt, tool, newText, conceptKeptZones, reachAt, t],
   );
 
   /** The two fingers' middle in the box's own pixels, and their distance. */
@@ -3333,7 +3343,15 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const selectTileLabel = multi ? t('training.diagram.multiTile', 'Several · {{n}}', { n: selected.length }) : toolLabel(t, 'select');
   const sheetRows: Record<SheetRow, React.ReactNode> = {
     magnets: (
-      <div key="magnets" className="flex items-center" style={{ height: SHEET_ROW_PX.magnets }} data-testid="diagram-sheet-row-magnets">
+      // A two-line name at a large text size makes the magnets taller than the row: open, the row grows
+      // with them; collapsed (a fixed height) they hang from its top. Never centred past the top edge,
+      // where the rows' scroller cut the tool in use's ring flat (owner 2026-12-25).
+      <div
+        key="magnets"
+        className={`flex ${sheetOpen ? 'items-center' : 'items-start'}`}
+        style={sheetOpen ? { minHeight: SHEET_ROW_PX.magnets } : { height: SHEET_ROW_PX.magnets }}
+        data-testid="diagram-sheet-row-magnets"
+      >
         <PeekRow minItem={MAGNET_MIN_PX} gap={2} padX={16} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] min-w-0 flex-1 py-1 pl-4" testId="diagram-magnet-row">
           <MagnetButton
             key="select"

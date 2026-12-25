@@ -228,6 +228,29 @@ describe('PlaybookPresentation', () => {
     expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[0].title);
   });
 
+  /**
+   * Owner 2026-12-25 (Android): a drag that started on the title or the pitch did not scroll. The header sat
+   * outside the scroll area and the pitch's SVG had touch-action: none.
+   * @critical
+   * @edge-case
+   */
+  it('a vertical drag scrolls from anywhere: the header is inside the scroll area and nothing on the pitch blocks a pan', async () => {
+    await renderView();
+    const scroll = screen.getByTestId('playbook-coach-scroll');
+    expect(scroll).toContainElement(screen.getByTestId('playbook-header'));
+    expect(scroll).toContainElement(screen.getByRole('heading', { level: 2 }));
+    expect(scroll).toContainElement(screen.getByTestId('playbook-focus-enter'));
+    const pitch = screen.getByRole('group', { name: /Pitch, step 1 of/ });
+    expect(scroll).toContainElement(pitch);
+    // Between the scroll area and the pitch's drawing, a vertical pan is always allowed.
+    const blocking: string[] = [];
+    for (let el: HTMLElement | null = screen.getByTestId('drill-diagram-board').querySelector('svg') as unknown as HTMLElement; el && el !== scroll; el = el.parentElement) {
+      const ta = el.style.touchAction;
+      if (ta && ta !== 'auto' && !ta.includes('pan-y') && ta !== 'manipulation') blocking.push(`${el.tagName}:${ta}`);
+    }
+    expect(blocking).toEqual([]);
+  });
+
   /** @critical the team's own names are on our discs, not the opponents' */
   it("puts the team's own names on our discs (keeper on the keeper disc, nickname first)", async () => {
     await renderView();

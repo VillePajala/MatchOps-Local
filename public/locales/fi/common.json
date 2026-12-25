@@ -4637,6 +4637,7 @@
         "highlight": "Korostus"
       },
       "hintHighlight": "Paina pelaajaa, jota korostat tässä vaiheessa.",
+      "keptArea": "Tätä aluetta ei voi vielä muokata.",
       "zoneShows": "Alue näkyy",
       "zoneThisStep": "Tässä vaiheessa",
       "zoneAllSteps": "Joka vaiheessa",

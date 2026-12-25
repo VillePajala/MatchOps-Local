@@ -351,6 +351,8 @@ export default function PlaybookPresentation({
   const belowRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const textReserveRef = useRef<HTMLDivElement>(null);
+  /** The coach view's header (it scrolls with the rest, but the pitch is sized under it). */
+  const headerRef = useRef<HTMLDivElement>(null);
   /** The coach view scrolls on below the fold: a fade at the bottom says so. */
   const [moreBelow, setMoreBelow] = useState(false);
   const updateMoreBelow = useCallback(() => {
@@ -374,7 +376,8 @@ export default function PlaybookPresentation({
       const text = textRef.current?.offsetHeight ?? 0;
       const reserve = textReserveRef.current?.offsetHeight ?? text;
       const below = (belowRef.current?.offsetHeight ?? 0) - text + reserve;
-      setArea({ w: Math.max(0, w), h: Math.max(0, el.clientHeight - below) });
+      const header = headerRef.current?.offsetHeight ?? 0;
+      setArea({ w: Math.max(0, w), h: Math.max(0, el.clientHeight - header - below) });
       updateMoreBelow();
     };
     measure();
@@ -386,6 +389,7 @@ export default function PlaybookPresentation({
     ro.observe(el);
     if (columnRef.current) ro.observe(columnRef.current);
     if (belowRef.current) ro.observe(belowRef.current);
+    if (headerRef.current) ro.observe(headerRef.current);
     return () => ro.disconnect();
   }, [isOpen, focus, updateMoreBelow]);
   // The pitch keeps its true aspect (a stretched pitch would distort the distances and angles the
@@ -846,49 +850,50 @@ export default function PlaybookPresentation({
     >
       <style>{MOTION_CSS}</style>
 
-      {/* Header */}
-      {/* Large text (owner 2026-12-24): the title keeps at least 8rem; with less (150 % text at 360 px) the
-          Pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
-      <div className="flex w-full flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
-        <div className="min-w-[8rem] flex-1">
-          <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
-            {sequence && sequence.total > 1 && (
-              <span className="text-action">
-                {t('playbook.themeOf', 'Theme {{n}}/{{total}}', { n: sequence.index + 1, total: sequence.total })} ·{' '}
-              </span>
-            )}
-            {ownHost?.playbookId === OWN_PLAYBOOK_ID && <>{t('playbook.own.collection', 'Own')} · </>}
-            {c.phase} · {formatLabel(c)}
-          </p>
-          <h2 id="playbook-title" className="line-clamp-2 break-words font-display text-[clamp(24px,4vw,32px)] font-extrabold leading-[1.05]">
-            {c.title}
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={enterFocus}
-          className={`s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
-          data-testid="playbook-focus-enter"
-        >
-          <HiPlay className="h-4 w-4" aria-hidden="true" />
-          {t('playbook.playersView', 'For the players')}
-        </button>
-        {showClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', 'Close')}
-            title={t('common.close', 'Close')}
-            className={`${ROUND_BUTTON} h-11 w-11`}
-            data-testid="playbook-close"
-          >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
       {/* The board, the step's text under it, then Painopisteet (scrolls). */}
       <div ref={areaRef} onScroll={updateMoreBelow} className="relative min-h-0 w-full flex-1 overflow-y-auto overscroll-contain" data-testid="playbook-coach-scroll">
+        {/* Header: inside the scroll area, so a drag that starts on the title scrolls too (owner 2026-12-25:
+            the first try to scroll from the title or the pitch did nothing). */}
+        {/* Large text (owner 2026-12-24): the title keeps at least 8rem; with less (150 % text at 360 px) the
+            Pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
+        <div ref={headerRef} className="mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }} data-testid="playbook-header">
+          <div className="min-w-[8rem] flex-1">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
+              {sequence && sequence.total > 1 && (
+                <span className="text-action">
+                  {t('playbook.themeOf', 'Theme {{n}}/{{total}}', { n: sequence.index + 1, total: sequence.total })} ·{' '}
+                </span>
+              )}
+              {ownHost?.playbookId === OWN_PLAYBOOK_ID && <>{t('playbook.own.collection', 'Own')} · </>}
+              {c.phase} · {formatLabel(c)}
+            </p>
+            <h2 id="playbook-title" className="line-clamp-2 break-words font-display text-[clamp(24px,4vw,32px)] font-extrabold leading-[1.05]">
+              {c.title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={enterFocus}
+            className={`s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
+            data-testid="playbook-focus-enter"
+          >
+            <HiPlay className="h-4 w-4" aria-hidden="true" />
+            {t('playbook.playersView', 'For the players')}
+          </button>
+          {showClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close', 'Close')}
+              title={t('common.close', 'Close')}
+              className={`${ROUND_BUTTON} h-11 w-11`}
+              data-testid="playbook-close"
+            >
+              <HiXMark className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
         <div ref={columnRef} className="mx-auto flex w-full flex-col px-4 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
           <div className="flex justify-center">
             <div
@@ -1018,7 +1023,7 @@ export default function PlaybookPresentation({
         {moreBelow && (
           <div
             aria-hidden="true"
-            className="pointer-events-none sticky bottom-0 -mt-10 h-10 w-full bg-gradient-to-t from-carbon to-transparent"
+            className="pointer-events-none sticky bottom-0 -mt-6 h-6 w-full bg-gradient-to-t from-carbon to-transparent"
             data-testid="playbook-more-below"
           />
         )}
