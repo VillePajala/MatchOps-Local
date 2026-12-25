@@ -358,7 +358,7 @@ describe("picker: the game's age-group pre-filter", () => {
     fireEvent.click(screen.getByTestId('game-theme-edit'));
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('matchops-8v8');
     // The 11v11 pick is out of view: the bar says so.
-    expect(screen.getByTestId('playbook-pick-count')).toHaveTextContent('1 chosen · 1 elsewhere');
+    expect(screen.getByTestId('playbook-pick-count')).toHaveTextContent('1 chosen · 1 hidden');
     fireEvent.click(screen.getAllByTestId('playbook-card')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Club' }));
     fireEvent.click(screen.getAllByTestId('playbook-card')[0]);

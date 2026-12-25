@@ -14,7 +14,7 @@ import type { Concept, ConceptSport } from './types';
  * collection) and checked by playbookContent.test.ts, which is strict: no
  * validation errors and no lint warnings.
  *
- * "MatchOps: <format> perusteet", one per age band (owner 2026-12-22): 5v5
+ * "MatchOps: <format>-perusteet", one per age band (owner 2026-12-22): 5v5
  * (U8-U10, 11 concepts), 8v8 (U11-U13, 17), 11v11 (U14+, 8) and futsal (7, on
  * the futsal court). See content/playbook/matchops-basics.notes.md.
  *

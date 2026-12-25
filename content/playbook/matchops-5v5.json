@@ -1,7 +1,7 @@
 {
   "playbook": {
     "id": "matchops-5v5",
-    "name": "MatchOps: 5v5 perusteet",
+    "name": "MatchOps: 5v5-perusteet",
     "ownerNote": "Our own universal collection for 5v5 football (U8-U10): one idea per concept, 3-4 steps. General football in a neutral diamond (1-2-1); see matchops-basics.notes.md."
   },
   "concepts": [

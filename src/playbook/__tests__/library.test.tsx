@@ -343,10 +343,10 @@ describe('format pre-filter', () => {
   });
 
   const builtIns: Playbook[] = [
-    { id: 'matchops-5v5', name: 'MatchOps: 5v5 perusteet', builtIn: true, concepts: [c('f1', 'Hyökkääminen', '5v5')] },
-    { id: 'matchops-8v8', name: 'MatchOps: 8v8 perusteet', builtIn: true, concepts: [c('e1', 'Hyökkääminen', '8v8')] },
-    { id: 'matchops-11v11', name: 'MatchOps: 11v11 perusteet', builtIn: true, concepts: [c('l1', 'Hyökkääminen', '11v11')] },
-    { id: 'matchops-futsal', name: 'MatchOps: futsal perusteet', builtIn: true, concepts: [c('fu1', 'Hyökkääminen', '5v5', { sport: 'futsal' })] },
+    { id: 'matchops-5v5', name: 'MatchOps: 5v5-perusteet', builtIn: true, concepts: [c('f1', 'Hyökkääminen', '5v5')] },
+    { id: 'matchops-8v8', name: 'MatchOps: 8v8-perusteet', builtIn: true, concepts: [c('e1', 'Hyökkääminen', '8v8')] },
+    { id: 'matchops-11v11', name: 'MatchOps: 11v11-perusteet', builtIn: true, concepts: [c('l1', 'Hyökkääminen', '11v11')] },
+    { id: 'matchops-futsal', name: 'MatchOps: futsalin perusteet', builtIn: true, concepts: [c('fu1', 'Hyökkääminen', '5v5', { sport: 'futsal' })] },
   ];
   const segments = () =>
     within(screen.getByRole('group', { name: 'Collection' }))
@@ -361,7 +361,7 @@ describe('format pre-filter', () => {
 
   it("a U12 team: 8v8 chosen, on MatchOps 8v8 beside the club collection; no 'Show all' and no divider row", () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'soccer' }} />);
-    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8 perusteet');
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: 8v8-perusteet');
     expect(titles()).toEqual(['Title e1']);
     expect(segments()).toEqual(['Own', 'Club book', 'MatchOps 8v8']);
     expect(screen.getByRole('button', { name: 'MatchOps 8v8' })).toHaveAttribute('aria-pressed', 'true');
@@ -410,7 +410,7 @@ describe('format pre-filter', () => {
 
   it('a futsal team opens on the futsal basics; a club collection without futsal stays offered and brings its formats', () => {
     render(<PlaybookLibrary isOpen onClose={jest.fn()} team={{ ageGroup: 'U12', gameType: 'futsal' }} />);
-    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: futsal perusteet');
+    expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('MatchOps: futsalin perusteet');
     expect(titles()).toEqual(['Title fu1']);
     expect(segments()).toEqual(['Own', 'Club book', 'MatchOps Futsal']);
     // Two formats (5v5, 8v8): Kaikki.

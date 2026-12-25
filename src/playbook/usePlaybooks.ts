@@ -35,7 +35,7 @@ import type { Concept } from './types';
  *   names). While they are read for the first time the status is 'loading',
  *   so a theme pointing at one never reads as unavailable meanwhile.
  * - Always (for flagged accounts) our own universal collections "MatchOps:
- *   <format> perusteet" (5v5, 8v8, 11v11, futsal), built into the app
+ *   <format>-perusteet" (5v5, 8v8, 11v11, futsal), built into the app
  *   (builtInPlaybooks.ts), last in the list.
  */
 

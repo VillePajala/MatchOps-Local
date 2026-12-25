@@ -2,7 +2,7 @@ import type { Concept } from '../types';
 
 /**
  * A test concept for the engine and presentation tests (it was the app's one
- * built-in demo until the built-in collection "MatchOps: 8v8 perusteet"
+ * built-in demo until the built-in collection "MatchOps: 8v8-perusteet"
  * replaced it; see builtInPlaybooks.ts). Not shipped with the app.
  *
  * 8v8, our team defends the bottom goal. The keeper starts with the ball, the

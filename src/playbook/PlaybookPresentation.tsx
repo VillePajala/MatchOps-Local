@@ -39,7 +39,7 @@ import type { Concept } from './types';
  *
  * Steps: ‹ goes back a step (the move plays backwards), ↻ Uudestaan replays the CURRENT step's move
  * from its start (the most common need: kids miss the move the first time), Seuraava goes on. A step
- * dot jumps to that step's start and plays its move. "Alusta" (start over) is the end screen's
+ * dot jumps to that step's start and plays its move. "Alkuun" (start over) is the end screen's
  * button and a long press on ↻. Arrow keys step too. The screen stays awake while open.
  *
  * Which view opens: the one the coach chose last on this device (MODE_PREF_KEY), written only once
@@ -671,7 +671,7 @@ export default function PlaybookPresentation({
           <HiChevronLeft className={big ? 'h-7 w-7' : 'h-6 w-6'} aria-hidden="true" />
         </button>
         {inQuestion ? (
-          // The end screen: "Alusta" here when the primary moves on to the next theme.
+          // The end screen: "Alkuun" here when the primary moves on to the next theme.
           toNextTheme && (
             <button
               type="button"

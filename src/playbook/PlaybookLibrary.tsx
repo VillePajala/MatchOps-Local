@@ -415,7 +415,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     },
     [t],
   );
-  // Ours: the header names the format's collection ("MatchOps: 8v8 perusteet"), the row "MatchOps 8v8".
+  // Ours: the header names the format's collection ("MatchOps: 8v8-perusteet"), the row "MatchOps 8v8".
   const ownName = t('playbook.own.collection', 'Own');
   const sourceName = (src: Source) =>
     src.own
@@ -831,7 +831,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
               {picked.length === 0
                 ? t('playbook.themes.noneChosen', 'No theme chosen')
                 : hiddenPicks > 0
-                  ? t('playbook.themes.chosenCountHidden', '{{n}} chosen · {{hidden}} elsewhere', { n: picked.length, hidden: hiddenPicks })
+                  ? t('playbook.themes.chosenCountHidden', '{{n}} chosen · {{hidden}} hidden', { n: picked.length, hidden: hiddenPicks })
                   : t('playbook.themes.chosenCount', '{{n}} chosen', { n: picked.length })}
             </p>
             <button

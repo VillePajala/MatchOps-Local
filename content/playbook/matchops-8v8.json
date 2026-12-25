@@ -1,7 +1,7 @@
 {
   "playbook": {
     "id": "matchops-8v8",
-    "name": "MatchOps: 8v8 perusteet",
+    "name": "MatchOps: 8v8-perusteet",
     "ownerNote": "Our own universal collection, shipped built-in with the app (src/playbook/builtInPlaybooks.ts), not seeded into the database. General football in a neutral 2-3-2; see content/playbook/matchops-basics.notes.md."
   },
   "concepts": [

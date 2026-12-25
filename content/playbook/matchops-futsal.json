@@ -1,7 +1,7 @@
 {
   "playbook": {
     "id": "matchops-futsal",
-    "name": "MatchOps: futsal perusteet",
+    "name": "MatchOps: futsalin perusteet",
     "ownerNote": "Our own universal collection for 5v5 futsal (pohja, two laitapelaajat, pivot): one idea per concept, drawn on the futsal court; see matchops-basics.notes.md.",
     "sport": "futsal"
   },

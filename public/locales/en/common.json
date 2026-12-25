@@ -4495,7 +4495,7 @@
       "remove": "Remove",
       "noneChosen": "No theme chosen",
       "chosenCount": "{{n}} chosen",
-      "chosenCountHidden": "{{n}} chosen · {{hidden}} elsewhere",
+      "chosenCountHidden": "{{n}} chosen · {{hidden}} hidden",
       "done": "Done",
       "themeN": "Theme {{n}}",
       "showToPlayers": "Show the players",

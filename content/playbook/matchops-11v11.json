@@ -1,7 +1,7 @@
 {
   "playbook": {
     "id": "matchops-11v11",
-    "name": "MatchOps: 11v11 perusteet",
+    "name": "MatchOps: 11v11-perusteet",
     "ownerNote": "Our own universal collection for 11v11 football (U14+): core team concepts, basic, not tactics-heavy. General football in a neutral 4-3-3 against a 4-4-2; see matchops-basics.notes.md."
   },
   "concepts": [
