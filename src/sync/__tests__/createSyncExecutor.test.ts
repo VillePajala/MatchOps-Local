@@ -1431,14 +1431,15 @@ describe('createSyncExecutor', () => {
       expect([...cloudRows.keys()]).toEqual([KEPT_ID]);
     });
 
-    /** @edge-case a long id is cut so the new id stays under the 200-character limit */
-    it('cuts a long entity id to 150 characters in the new id', async () => {
+    /** @edge-case a long id is cut so the new id fits both the own concept (200) and a match theme's concept_id (128) */
+    it('cuts a long entity id to 100 characters in the new id', async () => {
       checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
       const longId = 'o'.repeat(200);
       const record = ownConcept(longId);
       localRows.set(longId, record);
       await exec(createOperation({ entityType: 'ownConcept', entityId: longId, operation: 'update', timestamp: OP_TIME, data: record }));
-      const newId = `${'o'.repeat(150)}_k${OP_TIME.toString(36)}`;
+      const newId = `${'o'.repeat(100)}_k${OP_TIME.toString(36)}`;
+      expect(newId.length).toBeLessThanOrEqual(128);
       expect(cloudRows.has(newId)).toBe(true);
       expect(localRows.has(newId)).toBe(true);
       expect(localRows.has(longId)).toBe(false);

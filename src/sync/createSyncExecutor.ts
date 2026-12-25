@@ -355,7 +355,9 @@ export function createSyncExecutor(
         // retry after a failed write makes no second copy.
         const edited = op.operation === 'delete' ? null : normalizeOwnConcept(data);
         if (edited) {
-          const id = `${entityId.slice(0, 150)}_k${op.timestamp.toString(36)}`;
+          // Cut to 100 so the new id also fits a match theme's concept_id (at most
+          // 128, migration 066), not only the own concept's own 200 limit.
+          const id = `${entityId.slice(0, 100)}_k${op.timestamp.toString(36)}`;
           const kept: OwnConcept = { ...edited, id, concept: { ...edited.concept, id } };
           await cloudStore.saveOwnConcept(kept);
           await localStore.saveOwnConcept(kept);
