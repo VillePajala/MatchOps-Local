@@ -146,8 +146,8 @@
     },
     "pwaFeatures": {
       "title": "PWA Capabilities",
-      "installable": "Google Play and the iPhone Home Screen",
-      "installableDesc": "On Android phones from Google Play, on iPhone from Safari to the Home Screen",
+      "installable": "Google Play and Safari on iPhone",
+      "installableDesc": "On Android from Google Play, on iPhone from Safari to the Home Screen",
       "offline": "Works offline",
       "offlineDesc": "Signing in needs a connection. After that, games work offline and changes sync when you are back online.",
       "autoUpdate": "Auto Updates",

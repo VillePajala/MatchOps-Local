@@ -146,8 +146,8 @@
     },
     "pwaFeatures": {
       "title": "PWA-ominaisuudet",
-      "installable": "Google Play ja iPhonen Koti-valikko",
-      "installableDesc": "Android-puhelimeen Google Playsta, iPhonessa Safarista Koti-valikkoon",
+      "installable": "Google Play ja iPhonen Safari",
+      "installableDesc": "Androidiin Google Playsta, iPhoneen Safarista Koti-valikkoon",
       "offline": "Toimii ilman verkkoa",
       "offlineDesc": "Kirjautumiseen tarvitaan verkkoyhteys. Sen jälkeen ottelut toimivat ilman verkkoa, ja muutokset synkronoituvat, kun yhteys palaa.",
       "autoUpdate": "Automaattiset päivitykset",
