@@ -314,6 +314,33 @@ describe('own concepts in the library', () => {
     expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
   });
 
+  /**
+   * @edge-case another device deletes the concept while its text editor is open here: the
+   * editor and the coach's typing stay (final review 2026-12-25).
+   */
+  it('a concept deleted elsewhere keeps the open text editor and its typing', async () => {
+    const { client } = renderLibrary();
+    await openCard(KOLMIO.title);
+    await copyAsConcept();
+    const [record] = await mockOwnStore.getOwnConcepts();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('playbook-own-edit'));
+    });
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('playbook-edit-sheet')).getByTestId('playbook-edit-texts'));
+    });
+    const editor = await screen.findByTestId('own-concept-editor');
+    fireEvent.change(within(editor).getByTestId('own-concept-title'), { target: { value: 'Kesken kirjoitettu' } });
+
+    await act(async () => {
+      await mockOwnStore.deleteOwnConcept(record.id);
+      await client.invalidateQueries({ queryKey: ['ownConcepts'] });
+    });
+    await waitFor(() => expect(client.getQueryData<{ records: unknown[] }>(['ownConcepts', 'local'])?.records).toEqual([]));
+    expect(screen.getByTestId('own-concept-editor')).toBeInTheDocument();
+    expect(within(screen.getByTestId('own-concept-editor')).getByTestId('own-concept-title')).toHaveValue('Kesken kirjoitettu');
+  });
+
   it('futsal: the copy is a futsal concept in Own', async () => {
     renderLibrary({ gameType: 'futsal' });
     const futsal = MATCHOPS_FUTSAL.concepts[0];

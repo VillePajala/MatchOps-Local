@@ -80,6 +80,12 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
     };
   }, []);
 
+  // A choice or delete sheet whose concept went away (deleted on another device) closes,
+  // so nothing stays "covered" with no sheet on screen (Escape and the arrows work again).
+  useEffect(() => {
+    if (!record && (sheet === 'editChoice' || sheet === 'delete')) setSheet(null);
+  }, [record, sheet]);
+
   const covered = !!sheet || !!drill.editing;
   useEffect(() => {
     onEditingChange(covered);
@@ -122,10 +128,14 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
     void drill.copy();
   }, [drill]);
 
+  // The text editor, like the steps editor below, works on the record as it was opened:
+  // one deleted on another device meanwhile never closes it under the coach's typing
+  // (Tallenna keeps the work; the sync keeps it as a new concept). Final review 2026-12-25.
+  const [textsRecord, setTextsRecord] = useState<OwnConcept | null>(null);
   const saveTexts = useCallback(
     async (texts: OwnConceptTexts): Promise<boolean> => {
-      if (!record) return false;
-      const saved = await actions.saveTexts(record, texts);
+      if (!textsRecord) return false;
+      const saved = await actions.saveTexts(textsRecord, texts);
       if (!saved) {
         showToast(t('playbook.own.saveFailed', 'Saving failed. Try again.'), 'error');
         return false;
@@ -133,8 +143,12 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
       showToast(t('playbook.own.saved', 'Game concept saved'), 'success');
       return true;
     },
-    [record, actions, showToast, t],
+    [textsRecord, actions, showToast, t],
   );
+  const closeTexts = useCallback(() => {
+    setSheet(null);
+    setTextsRecord(null);
+  }, []);
 
   // The steps editor works on the record as it was opened: one deleted or refreshed by sync meanwhile
   // never closes the editor or re-bases the drawing under the coach (Valmis saves it back).
@@ -268,7 +282,10 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
               setStepsRecord(record);
               setSheet('steps');
             }}
-            onTexts={() => setSheet('edit')}
+            onTexts={() => {
+              setTextsRecord(record);
+              setSheet('edit');
+            }}
             onClose={closeSheet}
           />
         </BodyLayer>
@@ -278,9 +295,9 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
           <ConceptStepsEditor base={stepsRecord.concept} isNew={false} onSave={saveSteps} onClose={closeSteps} />
         </BodyLayer>
       )}
-      {sheet === 'edit' && record && (
+      {sheet === 'edit' && textsRecord && (
         <BodyLayer>
-          <OwnConceptEditor record={record} onSave={saveTexts} onClose={closeSheet} />
+          <OwnConceptEditor record={textsRecord} onSave={saveTexts} onClose={closeTexts} />
         </BodyLayer>
       )}
       {sheet === 'delete' && record && (
