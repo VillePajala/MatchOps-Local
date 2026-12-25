@@ -47,7 +47,10 @@ export interface ConceptEditorMode {
   onExit: () => void;
   /** Rows at the top of the "…" sheet (the concept's name and phase, the question). */
   menuItems: readonly ConceptMenuItem[];
-  /** The marks the editor does not draw yet on this frame, shown read-only over the board. */
+  /**
+   * What the board draws over the drawing on this frame: the step's highlight rings, the areas in the
+   * Pelikirja's look, and the marks the editor does not draw yet (read-only).
+   */
   teaching?: (doc: DrillDiagram, frame: number) => BoardTeaching | undefined;
   /** Does this step carry such marks (the step sheet says they are kept)? */
   hasKeptMarks?: (note: DiagramStepNote | undefined) => boolean;
@@ -285,7 +288,7 @@ export function StepSheet({
         {kept && (
           <p className="flex gap-2 text-[13.5px] leading-snug text-ink-3" data-testid="concept-step-kept">
             <HiOutlineInformationCircle className="mt-0.5 h-5 w-5 flex-shrink-0" aria-hidden="true" />
-            {t('playbook.steps.keptNote', "This step's picture has marks that cannot be edited here yet. They stay as they are.")}
+            {t('playbook.steps.keptNote', "This step's picture has lines or shapes drawn between players. They cannot be edited here yet and stay as they are.")}
           </p>
         )}
       </div>

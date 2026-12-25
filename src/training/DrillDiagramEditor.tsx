@@ -56,6 +56,7 @@ import {
   initialEditorState,
   insertVia,
   isArrowTool,
+  ZONE_LABEL_MAX,
   isDiagramEmpty,
   isObjectTool,
   isRotatable,
@@ -681,6 +682,11 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   zone_line: 'Line',
   text: 'Text',
   pen: 'Pen',
+  // Concept mode only (Issue #1270 PR 4); named by CONCEPT_TOOL_FALLBACK there.
+  long: 'Long pass',
+  press: 'Press',
+  shot: 'Shot',
+  highlight: 'Highlight',
 };
 
 /** English fallbacks of a goal's sizes (owner r17): the name and the measures. */
@@ -743,6 +749,11 @@ const CONCEPT_TOOL_FALLBACK = {
   playerB: 'Opponent',
   gkA: 'Own keeper',
   gkB: "Opponents' keeper",
+  // The Pelikirja's own marks (Issue #1270 PR 4).
+  long: 'Long pass',
+  press: 'Press',
+  shot: 'Shot',
+  highlight: 'Highlight',
 } as const;
 
 /**
@@ -990,13 +1001,28 @@ function MagnetButton({
 }
 
 /** A labelled chalk tile (Syöttö, Kuljetus, Juoksu, Teksti, Alue, Kynä): a well with the tool's line picture. */
-function TileButton({ label, on, onClick, testId, children }: { label: string; on: boolean; onClick: () => void; testId: string; children: React.ReactNode }) {
+function TileButton({
+  label,
+  on,
+  onClick,
+  testId,
+  children,
+  compact = false,
+}: {
+  label: string;
+  on: boolean;
+  onClick: () => void;
+  testId: string;
+  children: React.ReactNode;
+  /** In the 56 px chips row (concept mode's marks): 48 px tall. */
+  compact?: boolean;
+}) {
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`flex h-[56px] w-full min-w-0 flex-col items-center justify-center gap-[3px] rounded-[16px] px-0.5 text-[11.5px] font-semibold leading-tight ${BTN_FOCUS} ${
+      className={`flex ${compact ? 'h-[48px] gap-[2px]' : 'h-[56px] gap-[3px]'} w-full min-w-0 flex-col items-center justify-center rounded-[16px] px-0.5 text-[11.5px] font-semibold leading-tight ${BTN_FOCUS} ${
         on ? `${ACTION_RING} text-ink` : 'bg-white/[0.07] text-[#e2e8f0]'
       }`}
       data-testid={testId}
@@ -1301,9 +1327,17 @@ interface DrillDiagramEditorProps {
   concept?: ConceptEditorMode;
 }
 
-/** The tools a concept stores (concept mode): the players, the goalkeepers, the ball; the movements and the plain areas. */
+/**
+ * The tools a concept stores (concept mode): the players, the goalkeepers, the ball; the arrows (where
+ * the ball goes: pass, long ball, shot; with the ball: dribble; without it: run); and the Pelikirja's
+ * marks - the press, the highlight ring and the areas (Issue #1270 PR 4). Five tiles a row: every one
+ * shows whole on a 360 px phone (no sideways scroll), its name under it.
+ */
 const CONCEPT_MAGNETS: readonly DiagramTool[] = ['playerA', 'playerB', 'gkA', 'gkB', 'ball'];
-const CONCEPT_TILES: readonly DiagramTool[] = ['pass', 'drib', 'run', 'zone_rect', 'zone_circle'];
+const CONCEPT_TILES: readonly DiagramTool[] = ['pass', 'long', 'shot', 'drib', 'run'];
+export const CONCEPT_MARK_TILES: readonly DiagramTool[] = ['press', 'highlight', 'zone_rect', 'zone_circle'];
+/** A concept arrow's kind chooser (the selection panel), in the tool rows' order. */
+const CONCEPT_ARROW_ORDER = ['pass', 'long', 'shot', 'drib', 'run', 'press'] as const;
 
 type Target =
   | { kind: 'handle'; handle: HandleKind; index?: number; offset?: number }
@@ -2272,6 +2306,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap where the arrow starts.');
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
+  } else if (tool === 'highlight') {
+    hint = t('playbook.steps.hintHighlight', 'Press a player: their ring goes on or off in this step.');
   } else if (isZoneTool(tool)) {
     hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.', { tool: toolLabel(t, tool) });
   } else {
@@ -3251,7 +3287,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       )}
       <PanelHeader
         glyph={
-          TILE_TOOLS.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
+          TILE_TOOLS.includes(tool) || CONCEPT_TILES.includes(tool) || CONCEPT_MARK_TILES.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
         }
         name={toolLabel(t, tool, court, conceptMode)}
         testId="diagram-edge-hint"
@@ -3317,7 +3353,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <div key="tiles" className="flex items-center" style={{ height: SHEET_ROW_PX.tiles }} data-testid="diagram-sheet-row-tiles">
         <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-4" testId="diagram-tile-row">
           {(conceptMode ? CONCEPT_TILES : TILE_TOOLS).map((k) => (
-            <TileButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
+            <TileButton key={k} label={toolLabel(t, k, court, conceptMode)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
               <TileIcon tool={k} />
             </TileButton>
           ))}
@@ -3326,7 +3362,18 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     ),
     chips: (
       <div key="chips" className="relative flex items-center gap-2 px-4" style={{ height: SHEET_ROW_PX.chips }} data-testid="diagram-sheet-row-chips">
-        {/* Concept mode: a concept has no size of marks, lines or layouts. */}
+        {/* Concept mode: a concept has no size of marks, lines or layouts; its own marks stand here instead. */}
+        {conceptMode && (
+          <div className="flex min-w-0 flex-1 items-center gap-2" data-testid="diagram-mark-row">
+            {CONCEPT_MARK_TILES.map((k) => (
+              <div key={k} className="min-w-0 flex-1">
+                <TileButton label={toolLabel(t, k, court, conceptMode)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} compact>
+                  <TileIcon tool={k} />
+                </TileButton>
+              </div>
+            ))}
+          </div>
+        )}
         {!conceptMode && (
           <>
           <button
@@ -3988,6 +4035,40 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
           <path d="M11 6 H18 V13" strokeDasharray="none" />
         </svg>
       );
+    case 'long':
+      // A long ball: a high curve.
+      return (
+        <svg {...p}>
+          <path d="M4 20 Q6 4 19 6" />
+          <path d="M13.5 3.5 L19 6 L15 10.5" />
+        </svg>
+      );
+    case 'shot':
+      // A shot: a thick line into a goal.
+      return (
+        <svg {...p}>
+          <path d="M4 20 L15 9" strokeWidth={2.8} />
+          <path d="M10 9 H15 V14" strokeWidth={2.4} />
+          <path d="M14 3 H22 V6" strokeWidth={1.5} />
+        </svg>
+      );
+    case 'press':
+      // A press: a short thick arrow with a bar across its tip (⊣), as the board draws it.
+      return (
+        <svg {...p}>
+          <path d="M4 18 L14 8" strokeWidth={2.6} />
+          <path d="M10.5 7.5 L14.5 7.5 L14.5 11.5" strokeWidth={2.2} />
+          <path d="M14 3.5 L20.5 10" strokeWidth={2.4} />
+        </svg>
+      );
+    case 'highlight':
+      // A disc with the amber highlight ring.
+      return (
+        <svg {...p}>
+          <circle cx={12} cy={12} r={5} fill="#e2e8f0" stroke="none" />
+          <circle cx={12} cy={12} r={9} stroke="#ffb224" strokeWidth={2} />
+        </svg>
+      );
     case 'text':
       return (
         <svg {...p}>
@@ -4626,7 +4707,7 @@ function itemName(t: T, diagram: DrillDiagram, ref: DiagramItemRef, concept?: bo
     case 'objects':
       return toolLabel(t, diagram.objects[ref.index].type, courtOf(diagram));
     case 'arrows':
-      return toolLabel(t, diagram.arrows[ref.index].kind);
+      return toolLabel(t, diagram.arrows[ref.index].kind, undefined, concept);
     case 'zones': {
       const z = diagram.zones[ref.index];
       return toolLabel(t, z.kind === 'line' ? 'zone_line' : z.kind === 'circle' ? 'zone_circle' : 'zone_rect');
@@ -4845,6 +4926,8 @@ function SelectionPanel({
   const rotatable = free.some((r) => isRotatable(diagram, r));
   const canTurn = transformable || rotatable;
   const player = only?.list === 'players' ? diagram.players[only.index] : null;
+  /** Concept mode: the player has its highlight ring in the step shown. */
+  const highlighted = !!player && !!state.doc.stepNotes?.[state.frame]?.highlights?.includes(player.id);
   const object = only?.list === 'objects' ? diagram.objects[only.index] : null;
   const arrow = only?.list === 'arrows' ? diagram.arrows[only.index] : null;
   const zone = only?.list === 'zones' ? diagram.zones[only.index] : null;
@@ -4960,6 +5043,20 @@ function SelectionPanel({
               </svg>
             </button>
           </div>
+          {conceptMode && (
+            <button
+              type="button"
+              aria-pressed={highlighted}
+              onClick={() => dispatch({ type: 'highlight', id: player.id })}
+              className={`ml-auto flex min-h-11 flex-shrink-0 items-center gap-2 rounded-full px-3 text-[14px] font-semibold ${BTN_FOCUS} ${
+                highlighted ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-black/30 text-ink-2'
+              }`}
+              data-testid="diagram-player-highlight"
+            >
+              <TileIcon tool="highlight" />
+              {t('playbook.steps.tool.highlight', 'Highlight')}
+            </button>
+          )}
           {!conceptMode && (
             <label className="ml-auto flex h-11 w-[72px] flex-shrink-0 items-center gap-1.5 rounded-[12px] bg-black/30 px-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] focus-within:ring-2 focus-within:ring-action">
               <span className="text-[11px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
@@ -5023,14 +5120,34 @@ function SelectionPanel({
       );
     } else if (arrow) {
       rows.push(
-        <div key="kind" className={SEL_ROW}>
-          <Segmented
-            label={label('arrowKind', 'Arrow')}
-            value={arrow.kind}
-            onPick={(k) => dispatch({ type: 'setArrow', patch: { kind: k } })}
-            options={(['pass', 'run', 'drib'] as const).map((k) => ({ key: k, label: toolLabel(t, k), testId: `diagram-arrow-kind-${k}` }))}
-          />
-        </div>,
+        conceptMode ? (
+          // A concept's six arrows: three a row (the tool row's order), each name whole at 360 px.
+          <div key="kind" role="group" aria-label={label('arrowKind', 'Arrow')} className="grid grid-cols-3 gap-1.5 px-4" data-testid="diagram-arrow-kinds">
+            {CONCEPT_ARROW_ORDER.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={arrow.kind === k}
+                onClick={() => dispatch({ type: 'setArrow', patch: { kind: k } })}
+                className={`min-h-11 min-w-0 rounded-[12px] px-1 text-center text-[14px] font-semibold leading-tight ${BTN_FOCUS} ${
+                  arrow.kind === k ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-black/30 text-ink-2'
+                }`}
+                data-testid={`diagram-arrow-kind-${k}`}
+              >
+                {toolLabel(t, k, undefined, true)}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div key="kind" className={SEL_ROW}>
+            <Segmented
+              label={label('arrowKind', 'Arrow')}
+              value={arrow.kind}
+              onPick={(k) => dispatch({ type: 'setArrow', patch: { kind: k } })}
+              options={(['pass', 'run', 'drib'] as const).map((k) => ({ key: k, label: toolLabel(t, k), testId: `diagram-arrow-kind-${k}` }))}
+            />
+          </div>
+        ),
       );
       const bent = arrow.bend !== undefined || (arrow.via?.length ?? 0) > 0;
       rows.push(
@@ -5083,7 +5200,36 @@ function SelectionPanel({
         </div>,
       );
     } else if (zone && conceptMode) {
-      // A concept's area is a plain box or ellipse (no shading or colour).
+      // A concept's area is a plain box or ellipse (no shading or colour): where it shows, and its word.
+      if (zone.kind !== 'line') {
+        rows.push(
+          <div key="zone-step" className={SEL_ROW}>
+            <Segmented
+              label={t('playbook.steps.zoneShows', 'Shows')}
+              value={zone.step ? 'step' : 'all'}
+              onPick={(v) => dispatch({ type: 'setZone', patch: { step: v === 'step' } })}
+              options={[
+                { key: 'step' as const, label: t('playbook.steps.zoneThisStep', 'In this step'), testId: 'diagram-zone-step-this' },
+                { key: 'all' as const, label: t('playbook.steps.zoneAllSteps', 'In every step'), testId: 'diagram-zone-step-all' },
+              ]}
+              testId="diagram-zone-step"
+            />
+          </div>,
+          <div key="zone-label" className={SEL_ROW}>
+            <input
+              type="text"
+              defaultValue={zone.label ?? ''}
+              key={`zone-label-${only?.index}-${state.frame}`}
+              maxLength={ZONE_LABEL_MAX}
+              onChange={(e) => dispatch({ type: 'setZone', patch: { label: e.target.value } })}
+              placeholder={t('playbook.steps.zoneLabelPlaceholder', 'A word in the area (e.g. Space)')}
+              aria-label={t('playbook.steps.zoneLabel', 'Word in the area')}
+              className={`${FIELD} flex-1`}
+              data-testid="diagram-zone-label-input"
+            />
+          </div>,
+        );
+      }
     } else if (zone) {
       if (zone.kind !== 'line') {
         rows.push(

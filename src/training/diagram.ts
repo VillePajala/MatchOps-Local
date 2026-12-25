@@ -93,11 +93,17 @@ export type DiagramPoint = [number, number];
 export const PLAYER_TOOLS = ['playerA', 'playerB', 'playerN', 'gkA', 'gkB'] as const;
 export type PlayerTool = (typeof PLAYER_TOOLS)[number];
 export const ARROW_TOOLS = ['pass', 'run', 'drib'] as const;
+/** The concept mode's arrows besides those (Issue #1270 PR 4): a long ball, a press, a shot. */
+export const CONCEPT_ARROW_TOOLS = ['long', 'press', 'shot'] as const;
 export type ArrowTool = DrillDiagramArrow['kind'];
 export const ZONE_TOOLS = ['zone_rect', 'zone_circle', 'zone_line'] as const;
 export type ZoneTool = (typeof ZONE_TOOLS)[number];
 
-export type DiagramTool = 'select' | PlayerTool | DrillObjectType | ArrowTool | ZoneTool | 'text' | 'pen';
+/**
+ * `highlight` (concept mode only, Issue #1270 PR 4): a press on a player puts its highlight ring on
+ * or off in the step shown.
+ */
+export type DiagramTool = 'select' | PlayerTool | DrillObjectType | ArrowTool | ZoneTool | 'text' | 'pen' | 'highlight';
 
 export const DIAGRAM_TOOLS: readonly DiagramTool[] = [
   'select',
@@ -109,7 +115,11 @@ export const DIAGRAM_TOOLS: readonly DiagramTool[] = [
   'pen',
 ];
 
-export const isArrowTool = (tool: DiagramTool): tool is ArrowTool => (ARROW_TOOLS as readonly string[]).includes(tool);
+export const isArrowTool = (tool: DiagramTool): tool is ArrowTool =>
+  (ARROW_TOOLS as readonly string[]).includes(tool) || (CONCEPT_ARROW_TOOLS as readonly string[]).includes(tool);
+
+/** A long ball's curve when it is drawn (the Pelikirja's default bend for a long pass, resolveStep). */
+export const LONG_BALL_BEND = 0.18;
 export const isZoneTool = (tool: DiagramTool): tool is ZoneTool => (ZONE_TOOLS as readonly string[]).includes(tool);
 export const isPlayerTool = (tool: DiagramTool): tool is PlayerTool => (PLAYER_TOOLS as readonly string[]).includes(tool);
 export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
@@ -673,7 +683,7 @@ export const NEW_TEXT = 'Teksti';
 /** Puts one item of a placing tool at the point. Lists are capped (TRAINING_LIMITS.DIAGRAM_ITEMS_MAX). */
 export function placeItem(
   diagram: DrillDiagram,
-  tool: Exclude<DiagramTool, 'select' | ArrowTool | 'pen'>,
+  tool: Exclude<DiagramTool, 'select' | ArrowTool | 'pen' | 'highlight'>,
   at: DiagramPoint,
   opts: PlaceOptions = {},
 ): PlaceResult {
@@ -712,7 +722,8 @@ export function placeItem(
 
 export function addArrow(diagram: DrillDiagram, kind: ArrowTool, from: DiagramPoint, to: DiagramPoint): PlaceResult {
   if (diagram.arrows.length >= CAP) return { ok: false, reason: 'full' };
-  const arrow: DrillDiagramArrow = { kind, from: clampPoint(from), to: clampPoint(to) };
+  // A long ball is drawn curved, as the Pelikirja draws one (concept mode; a drill has no long ball).
+  const arrow: DrillDiagramArrow = { kind, from: clampPoint(from), to: clampPoint(to), ...(kind === 'long' ? { bend: LONG_BALL_BEND } : {}) };
   return { ok: true, diagram: { ...diagram, arrows: [...diagram.arrows, arrow] }, ref: { list: 'arrows', index: diagram.arrows.length } };
 }
 
@@ -2525,6 +2536,24 @@ const clampFrame = (d: DrillDiagram, k: number): number => Math.max(0, Math.min(
  * phases is returned as it is.
  */
 export function diagramAtFrame(d: DrillDiagram, k: number): DrillDiagram {
+  const view = viewAtFrame(d, k);
+  return d.stepNotes ? withStepZones(view, d.stepNotes[clampFrame(d, k)]) : view;
+}
+
+/** A zone that belongs to one step (concept mode: `step` in a frame's view). */
+export const isStepZone = (z: DrillDiagramZone): boolean => z.kind !== 'line' && z.step === true;
+
+/**
+ * Concept mode (Issue #1270 PR 4): the frame's own areas (its note's `zones`) after the shared ones,
+ * marked `step` so a fold puts them back into that note.
+ */
+function withStepZones(view: DrillDiagram, note: DiagramStepNote | undefined): DrillDiagram {
+  const own = note?.zones;
+  if (!own || own.length === 0) return view;
+  return { ...view, zones: [...view.zones, ...own.map((z): DrillDiagramZone => (z.kind === 'line' ? z : { ...z, step: true }))] };
+}
+
+function viewAtFrame(d: DrillDiagram, k: number): DrillDiagram {
   if (!d.phases || d.phases.length === 0) return asView(d);
   const frame = clampFrame(d, k);
   const base = asView(d);
@@ -2571,7 +2600,30 @@ function prunePhases(phases: DrillDiagramFrame[], d: DrillDiagram): DrillDiagram
  * stands on the same spot in the frames before it.
  */
 export function foldFrame(doc: DrillDiagram, k: number, view: DrillDiagram): DrillDiagram {
-  return withNotesOf(doc, foldFrameView(doc, k, asView(view)));
+  if (doc.stepNotes === undefined) return withNotesOf(doc, foldFrameView(doc, k, asView(view)));
+  // Concept mode: the frame's own areas go back to its note, the rest of the areas are shared; a
+  // highlight of a player that is gone is let go (a new player may later get the same id).
+  const frame = clampFrame(doc, k);
+  const own: DrillDiagramZone[] = [];
+  const shared: DrillDiagramZone[] = [];
+  for (const z of view.zones) {
+    if (isStepZone(z)) {
+      const { step: _s, ...rest } = z as Extract<DrillDiagramZone, { kind: 'rect' | 'circle' }>;
+      own.push(rest);
+    } else shared.push(z);
+  }
+  const folded = foldFrameView(doc, frame, asView({ ...view, zones: shared }));
+  const ids = new Set(folded.players.map((p) => p.id));
+  const stepNotes = Array.from({ length: frameCount(folded) }, (_, i): DiagramStepNote => {
+    let note = doc.stepNotes?.[i] ?? { title: '', text: '' };
+    if (i === frame && (own.length > 0 || note.zones !== undefined)) {
+      const { zones: _z, ...rest } = note;
+      note = own.length > 0 ? { ...rest, zones: own } : rest;
+    }
+    if (note.highlights?.some((id) => !ids.has(id))) note = { ...note, highlights: note.highlights.filter((id) => ids.has(id)) };
+    return note;
+  });
+  return { ...folded, stepNotes };
 }
 
 function foldFrameView(doc: DrillDiagram, k: number, view: DrillDiagram): DrillDiagram {
@@ -2826,7 +2878,8 @@ function followPlan(d: DrillDiagram, a: DrillDiagram, b: DrillDiagram, from: num
       if (o.type !== 'ball' || !q || (q.x === o.x && q.y === o.y)) return;
       const start: DiagramPoint = [o.x, o.y];
       const end: DiagramPoint = [q.x, q.y];
-      const arrow = matchArrow(early.arrows, ['pass', 'drib'], start, end, disc * ATTACH_REACH, k);
+      // A long ball and a shot carry the ball too (concept mode; a drill has neither).
+      const arrow = matchArrow(early.arrows, ['pass', 'drib', 'long', 'shot'], start, end, disc * ATTACH_REACH, k);
       if (arrow) plan.objects.set(i, followPath(arrow, start, end, k, reverse));
     });
   }
@@ -2877,6 +2930,8 @@ export function tweenFrames(d: DrillDiagram, from: number, to: number, t: number
       return { ...rest, x: r1(x), y: r1(y), ...(rot ? { rot } : {}) };
     }),
     arrows: k < 0.5 ? a.arrows : b.arrows,
+    // A step's own areas (concept mode) change with its arrows, at the middle; a drill's are the same in both.
+    zones: k < 0.5 ? a.zones : b.zones,
   };
   return { diagram, arrowOpacity: k < 0.5 ? 1 - k * 2 : k * 2 - 1 };
 }
@@ -3220,7 +3275,8 @@ export function alignDrag(t: AlignTargets, dx: number, dy: number): { dx: number
 export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
 export type ObjectPatch = { color?: DiagramColor; label?: string; goalSize?: GoalSize };
 export type ArrowPatch = { n?: number | null; bend?: number; kind?: ArrowTool };
-export type ZonePatch = { shade?: ZoneShade | null; color?: DiagramColor | null };
+/** `step` / `label`: concept mode only (this step alone or every step; the area's word, '' = none). */
+export type ZonePatch = { shade?: ZoneShade | null; color?: DiagramColor | null; step?: boolean; label?: string };
 export type DrawingPatch = { color?: PenColor; w?: PenWidth };
 
 export type DiagramEditorAction =
@@ -3237,6 +3293,8 @@ export type DiagramEditorAction =
   | { type: 'stepNote'; index: number; note: DiagramStepNote; placesFrom?: number }
   /** Concept mode ("Uusi vaihtoehto"): the frame shown gets frame `from`'s places (its players and its ball); one undo step. */
   | { type: 'placesFrom'; from: number }
+  /** Concept mode: player `id`'s highlight ring on or off in the frame shown; one undo step. */
+  | { type: 'highlight'; id: string }
   /**
    * A handle of the single selected item dragged to the point. `index` = which
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
@@ -3351,7 +3409,8 @@ const snapshot = (state: DiagramEditorState): EditorSnapshot => ({ doc: state.do
 /** The drill with the edited frame put back, and that frame drawn again from it. */
 function folded(state: DiagramEditorState, diagram: DrillDiagram): { doc: DrillDiagram; diagram: DrillDiagram } {
   const doc = foldFrame(state.doc, state.frame, diagram);
-  return { doc, diagram: hasPhases(doc) ? diagramAtFrame(doc, state.frame) : diagram };
+  // Concept mode always draws the frame again: its own areas follow the shared ones.
+  return { doc, diagram: hasPhases(doc) || doc.stepNotes ? diagramAtFrame(doc, state.frame) : diagram };
 }
 
 /** A frame operation (#33): one undo step; the selection and a pending arrow are let go. */
@@ -3464,6 +3523,57 @@ function applyHandle(
 const indexesOf = (state: DiagramEditorState, list: DiagramList): Set<number> =>
   new Set(state.selected.filter((r) => r.list === list).map((r) => r.index));
 
+/** Concept mode: a new area belongs to the step it is drawn on (its "Näkyy" switch makes it shared). */
+function conceptZone(state: DiagramEditorState, diagram: DrillDiagram, ref: DiagramItemRef): DrillDiagram {
+  if (!state.concept || ref.list !== 'zones') return diagram;
+  const z = diagram.zones[ref.index];
+  if (!z || z.kind === 'line') return diagram;
+  return { ...diagram, zones: patchAt(diagram.zones, ref.index, () => ({ ...z, step: true })) };
+}
+
+/** The longest word an area may carry (concept mode; the Pelikirja's longest is 16). */
+export const ZONE_LABEL_MAX = 24;
+
+/**
+ * Concept mode: the one selected area to this step alone / every step (`step`), or its word (`label`,
+ * '' = none). The area stays selected where the fold puts it (the shared areas come first).
+ */
+function patchConceptZone(state: DiagramEditorState, step: boolean | undefined, label: string | undefined): DiagramEditorState {
+  const ref = single(state);
+  if (!state.concept || !ref || ref.list !== 'zones') return state;
+  const z = state.diagram.zones[ref.index];
+  if (!z || z.kind === 'line') return state;
+  let next: DrillDiagramZone = { ...z };
+  if (step !== undefined) {
+    const { step: _s, ...rest } = next;
+    next = step ? { ...rest, step: true } : rest;
+  }
+  if (label !== undefined) {
+    const { label: _l, ...rest } = next;
+    const word = label.slice(0, ZONE_LABEL_MAX);
+    next = word.trim() ? { ...rest, label: word } : rest;
+  }
+  if (JSON.stringify(next) === JSON.stringify(z)) return state;
+  const others = state.diagram.zones.filter((_, i) => i !== ref.index);
+  // Where the fold will put it: the shared areas first, then the step's own (only a new word: where it is).
+  const moved = isStepZone(next) !== isStepZone(z);
+  const at = !moved ? ref.index : isStepZone(next) ? others.length : others.filter((o) => !isStepZone(o)).length;
+  const zones = [...others.slice(0, at), next, ...others.slice(at)];
+  return commit(state, { ...state.diagram, zones }, { selected: [{ list: 'zones', index: at }], ...(label !== undefined ? { mergeKey: `label:${at}` } : {}) });
+}
+
+/** Concept mode, "Korostus": player `id`'s ring on or off in the step shown (one undo step). */
+function toggleHighlight(state: DiagramEditorState, id: string): DiagramEditorState {
+  const notes = state.doc.stepNotes;
+  if (!notes) return state;
+  const count = frameCount(state.doc);
+  const all = Array.from({ length: count }, (_, i) => notes[i] ?? { title: '', text: '' });
+  const note = all[state.frame];
+  const had = note.highlights ?? [];
+  all[state.frame] = { ...note, highlights: had.includes(id) ? had.filter((h) => h !== id) : [...had, id] };
+  return { ...state, doc: { ...state.doc, stepNotes: all }, past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), full: false, mergeKey: null };
+}
+
 export function diagramEditorReducer(state: DiagramEditorState, action: DiagramEditorAction): DiagramEditorState {
   switch (action.type) {
     case 'tool':
@@ -3482,6 +3592,14 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // Round 5 (owner 2026-12-11): a tap on an existing item selects it whatever tool is on (the
       // tool stays). One exception: the second tap of a tapped arrow ends the arrow there (on a
       // player it snaps onto them), so "tap the start, tap the end" still reaches a player.
+      // Concept mode, "Korostus": a tap on a player puts its ring on or off in this step (one undo step).
+      if (tool === 'highlight' && state.concept) {
+        if (action.hit?.list === 'players') {
+          const id = state.diagram.players[action.hit.index]?.id;
+          return id ? toggleHighlight(state, id) : state;
+        }
+        return state.selected.length > 0 ? { ...state, selected: [], full: false, mergeKey: null } : state;
+      }
       if (action.hit && !(isArrowTool(tool) && state.arrowStart)) {
         const hit = action.hit;
         const one = single(state);
@@ -3501,7 +3619,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // before (the sticky tool places its item).
       if (state.selected.length > 0) return { ...state, selected: [], full: false, mergeKey: null };
       // The pen draws with a moving finger only: a tap on the grass leaves no mark.
-      if (tool === 'pen' || tool === 'select') return state;
+      if (tool === 'pen' || tool === 'select' || tool === 'highlight') return state;
       if (isArrowTool(tool)) {
         const end = clampPoint(snapIf(state, action.snap ?? action.at));
         if (!state.arrowStart) return { ...state, arrowStart: end, full: false, selected: [] };
@@ -3516,7 +3634,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       if (!result.ok) return { ...state, full: true };
       // A new text or coach is selected so its words / name tag can be typed straight away.
       const pick = tool === 'text' || tool === 'coach';
-      return commit(state, result.diagram, { selected: pick ? [result.ref] : [] });
+      return commit(state, conceptZone(state, result.diagram, result.ref), { selected: pick ? [result.ref] : [] });
     }
     case 'dragStart': {
       let selected = state.selected;
@@ -3606,6 +3724,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         }),
       });
     }
+    case 'highlight':
+      return state.concept && state.diagram.players.some((p) => p.id === action.id) ? toggleHighlight(state, action.id) : state;
     case 'stepNote': {
       if (!state.doc.stepNotes) return state;
       const count = frameCount(state.doc);
@@ -3626,7 +3746,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'drawZone': {
       const result = addZone(state.diagram, action.tool, snapIf(state, action.from), snapIf(state, action.to));
-      return result.ok ? commit(state, result.diagram, { selected: [result.ref] }) : { ...state, full: true };
+      return result.ok ? commit(state, conceptZone(state, result.diagram, result.ref), { selected: [result.ref] }) : { ...state, full: true };
     }
     case 'drawStroke': {
       const points = strokeFromPath(action.points, state.diagram);
@@ -3805,7 +3925,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'setZone': {
       const idx = indexesOf(state, 'zones');
       if (idx.size === 0) return state;
-      const { shade, color } = action.patch;
+      const { shade, color, step, label } = action.patch;
+      if (step !== undefined || label !== undefined) return patchConceptZone(state, step, label);
       const zones = state.diagram.zones.map((z, i): DrillDiagramZone => {
         if (!idx.has(i)) return z;
         let next: DrillDiagramZone = { ...z };

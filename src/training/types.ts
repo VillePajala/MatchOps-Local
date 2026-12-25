@@ -216,8 +216,13 @@ export type GoalSize = (typeof GOAL_SIZES)[number];
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
 export const DRILL_ARROW_KINDS = ['pass', 'run', 'drib'] as const;
+/**
+ * The Pelikirja's other arrow kinds (a long ball, a press, a shot): drawn only in the editor's concept
+ * mode (Issue #1270 PR 4). Never part of a drill: normalizeDrillDiagram keeps DRILL_ARROW_KINDS only.
+ */
+export const CONCEPT_ARROW_KINDS = ['long', 'press', 'shot'] as const;
 export interface DrillDiagramArrow {
-  kind: (typeof DRILL_ARROW_KINDS)[number];
+  kind: (typeof DRILL_ARROW_KINDS)[number] | (typeof CONCEPT_ARROW_KINDS)[number];
   from: [number, number];
   to: [number, number];
   /** Sideways bend as a fraction of the arrow's length (-1..1), as in the Pelikirja; absent = straight. */
@@ -269,7 +274,24 @@ export type ZoneShade = (typeof ZONE_SHADES)[number];
  * is a dividing line from (x, y) to (x2, y2).
  */
 export type DrillDiagramZone =
-  | { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number; rot?: number; shade?: ZoneShade; color?: DiagramColor; locked?: true }
+  | {
+      kind: 'rect' | 'circle';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      rot?: number;
+      shade?: ZoneShade;
+      color?: DiagramColor;
+      locked?: true;
+      /** Concept mode only (Issue #1270 PR 4): the area's word ("Tilaa"), drawn in it. A drill has none. */
+      label?: string;
+      /**
+       * Concept mode only, in a frame's view (diagramAtFrame): the area belongs to this step alone
+       * (kept in the step's note, DiagramStepNote.zones) rather than standing in every step.
+       */
+      step?: true;
+    }
   | { kind: 'line'; x: number; y: number; x2: number; y2: number; color?: DiagramColor; locked?: true };
 
 /** A short text on the field ("20 m", "Aloitus"). */
@@ -319,6 +341,13 @@ export interface DiagramStepNote {
   text: string;
   /** "Uusi vaihtoehto": the step starts a new variation (the players jump to their places). */
   cut?: boolean;
+  /**
+   * The step's own areas (Issue #1270 PR 4): shown only in this frame, after the shared `zones`
+   * (diagramAtFrame marks them `step`); edited like any area there and folded back here (foldFrame).
+   */
+  zones?: DrillDiagramZone[];
+  /** The players with a highlight ring in this step (player ids; a deleted player's id is let go). */
+  highlights?: string[];
   keep?: unknown;
 }
 

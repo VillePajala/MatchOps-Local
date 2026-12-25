@@ -147,6 +147,11 @@ export interface BoardTeaching {
   oppScale?: number;
   /** The teaching arrows' line this much thicker (the Pelikirja's players' view: arrows that survive glare). */
   arrowScale?: number;
+  /**
+   * The editor's concept mode (Issue #1270 PR 4): the drawing's own areas in the Pelikirja's gold, as a
+   * concept's areas are drawn, their word (`label`) in them.
+   */
+  conceptZones?: boolean;
   /** A tap on a team A disc (the name picker). */
   onPlayerTap?: (id: string) => void;
   /** The tappable disc's accessible name. */
@@ -252,7 +257,6 @@ const TRAINING_ARROW: Record<'pass' | 'run' | 'drib', { width: number; dash?: st
   run: { width: 1.05, dash: '2.6 1.9' },
   drib: { width: 0.95 },
 };
-const arrowStyleOf = (kind: string) => TRAINING_ARROW[kind as keyof typeof TRAINING_ARROW] ?? { width: 1 };
 /**
  * The Pelikirja's arrows in the same match style (owner 2026-12-22): white, the line tells the kind.
  * A long ball solid (and curved: its default bend), a shot thick, a press a short thick arrow with a
@@ -264,6 +268,8 @@ const TEACH_ARROW: Record<TeachArrowKind, { width: number; dash?: string }> = {
   shot: { width: 2 },
   press: { width: 1.7 },
 };
+/** A drawing's arrow style: the drill's three, and in concept mode a long ball, a shot and a press as the Pelikirja draws them. */
+const arrowStyleOf = (kind: string) => TEACH_ARROW[kind as TeachArrowKind] ?? { width: 1 };
 /** The highlight ring's amber (the Pelikirja's). */
 const HIGHLIGHT = '#ffb224';
 /** A press arrow's least shaft, in disc radii (plus its head). */
@@ -512,7 +518,8 @@ function DrillDiagramBoard({
   );
 
   const zoneShape = (z: DrillDiagramZone, i: number, selectedZone: boolean) => {
-    const base = z.color ? COLOR_HEX[z.color] : ZONE_BASE;
+    const gold = !z.color && !!teaching?.conceptZones;
+    const base = z.color ? COLOR_HEX[z.color] : gold ? COLOR_HEX.gold : ZONE_BASE;
     if (z.kind === 'line') {
       const [x1, y1] = px([z.x, z.y]);
       const [x2, y2] = px([z.x2, z.y2]);
@@ -534,8 +541,8 @@ function DrillDiagramBoard({
     const cx = (x + x2) / 2;
     const cy = (y + y2) / 2;
     // Version 1 zones (no colour, no shade) keep their exact look.
-    const fill = z.color || z.shade ? withAlpha(base, z.shade === 'dark' ? 0.34 : 0.14) : 'rgba(255,255,255,0.1)';
-    const stroke = z.color ? withAlpha(base, 0.75) : 'rgba(255,255,255,0.75)';
+    const fill = z.color || z.shade || gold ? withAlpha(base, z.shade === 'dark' ? 0.34 : 0.14) : 'rgba(255,255,255,0.1)';
+    const stroke = z.color || gold ? withAlpha(base, 0.75) : 'rgba(255,255,255,0.75)';
     const common = {
       fill,
       stroke: selectedZone ? SEL : stroke,
@@ -555,6 +562,24 @@ function DrillDiagramBoard({
         ) : (
           // Sharp corners (owner r11): an "Alue" is a marked-out area, square like the lines.
           <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />
+        )}
+        {/* An area's word (concept mode), where the Pelikirja puts it: a box's top, an ellipse's middle. */}
+        {z.label && !still && (
+          <text
+            x={cx}
+            y={z.kind === 'circle' ? cy : y + unit * 2.6}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#fff"
+            stroke="rgba(15,23,42,0.85)"
+            strokeWidth={3.5}
+            paintOrder="stroke"
+            transform={z.rot ? `rotate(${-z.rot} ${cx.toFixed(1)} ${cy.toFixed(1)})` : undefined}
+            style={{ font: font(Math.max(12, unit * 2.4)) }}
+            data-testid="diagram-zone-label"
+          >
+            {z.label}
+          </text>
         )}
         {selectedZone && <g data-testid="diagram-selected" />}
       </g>
@@ -586,8 +611,15 @@ function DrillDiagramBoard({
     const selectedArrow = isSel({ list: 'arrows', index: i });
     const sw = lineBase * k * style.width * (selectedArrow ? 1.6 : 1);
     const bend = a.bend ?? 0;
-    const head = still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1);
+    // A press (concept mode): a shorter head and a bar across its tip (⊣), as the Pelikirja draws it.
+    const press = a.kind === 'press';
+    const head = (still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1)) * (press ? 0.72 : 1);
     const g = arrowGeom(a, head);
+    const barHalf = head * 0.85;
+    const pressBar = press
+      ? `M${(g.end[0] - g.dir[1] * barHalf).toFixed(1)} ${(g.end[1] + g.dir[0] * barHalf).toFixed(1)} L${(g.end[0] + g.dir[1] * barHalf).toFixed(1)} ${(g.end[1] - g.dir[0] * barHalf).toFixed(1)}`
+      : null;
+    const pressBarW = Math.max(1.5, sw * 0.8);
     // Owner r13: the shaft stops at the head's base (its round cap inside the head, never past the
     // tip); the head is one filled triangle, its tip exactly at the end. A dashed shaft ends on a dash.
     const shaft = arrowShaft(g.d, g.end, g.dir, head);
@@ -610,6 +642,7 @@ function DrillDiagramBoard({
             <path d={shaft.d} fill="none" stroke="#000" strokeWidth={sw + shadowGrow} strokeDasharray={dash} strokeDashoffset={dashOffset} strokeLinecap="round" strokeLinejoin="round" />
           )}
           <path d={headPath(g.end, g.dir, head)} fill="#000" stroke="#000" strokeWidth={shadowGrow} strokeLinejoin="round" />
+          {pressBar && <path d={pressBar} stroke="#000" strokeWidth={pressBarW + shadowGrow} strokeLinecap="round" />}
         </g>
         {!selectedArrow && isLinked({ list: 'arrows', index: i }) && (
           <path d={g.d} fill="none" stroke={SEL} strokeOpacity={0.35} strokeWidth={sw + Math.max(6, unit * 1.5)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-linked" />
@@ -628,6 +661,7 @@ function DrillDiagramBoard({
           />
         )}
         <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? SEL : ARROW_WHITE} data-testid="diagram-arrow-head" />
+        {pressBar && <path d={pressBar} stroke={selectedArrow ? SEL : ARROW_WHITE} strokeWidth={pressBarW} strokeLinecap="round" data-testid="diagram-press-bar" />}
       </g>
     );
   };
