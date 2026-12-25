@@ -28,6 +28,8 @@ export const OWN_PLAYBOOK_ID = 'own';
 export const OWN_CONCEPT_TITLE_MAX = 36;
 /** A step title's length at most (the players' view's big title, two lines at 360 px). */
 export const OWN_STEP_TITLE_MAX = 36;
+/** The phase's length at most (the DB checks the same: migration 089). */
+export const OWN_PHASE_MAX = 100;
 /** Texts: a step text and the question (generous; the board shows them on one screen). */
 export const OWN_TEXT_MAX = 600;
 /** The DB's size guard of the body (migration 089), in bytes. */
@@ -107,6 +109,9 @@ export function validateOwnConceptForSave(record: OwnConcept): void {
   if (record.concept.steps.some((s) => charCount(s.title) > OWN_STEP_TITLE_MAX)) {
     throw new ValidationError('A step title is too long', 'ownConcept', record);
   }
+  if (charCount(record.concept.phase.trim()) > OWN_PHASE_MAX) {
+    throw new ValidationError('Own concept phase is too long', 'ownConcept', record);
+  }
   if (ownConceptBodyBytes(record.concept) > OWN_CONCEPT_BODY_MAX_BYTES) throw new ValidationError('Own concept is too large', 'ownConcept', record);
 }
 
@@ -139,10 +144,14 @@ export function copyAsOwnConcept(original: Concept, from: { playbookId: string }
   const id = newOwnConceptId();
   const copy = JSON.parse(JSON.stringify(original)) as Concept;
   const title = clampChars(original.title.trim(), OWN_CONCEPT_TITLE_MAX).trim() || original.title.trim().slice(0, 1);
+  // A club concept comes from the database without the own limits: cut its step
+  // titles and phase to them too, or the copy could never be saved or synced.
+  const steps = copy.steps.map((s) => (charCount(s.title) > OWN_STEP_TITLE_MAX ? { ...s, title: clampChars(s.title, OWN_STEP_TITLE_MAX).trim() } : s));
+  const phase = clampChars(copy.phase.trim(), OWN_PHASE_MAX).trim() || copy.phase;
   const now = new Date().toISOString();
   return {
     id,
-    concept: { ...copy, id, title },
+    concept: { ...copy, id, title, steps, phase },
     source: ownConceptSource(from.playbookId, original.id),
     createdAt: now,
     updatedAt: now,

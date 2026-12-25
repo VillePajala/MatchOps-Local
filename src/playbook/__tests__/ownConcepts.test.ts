@@ -9,6 +9,8 @@ import { BUILT_IN_COLLECTIONS, MATCHOPS_FUTSAL } from '../builtInPlaybooks';
 import { validateConcept } from '../validateConcept';
 import {
   OWN_CONCEPT_TITLE_MAX,
+  OWN_PHASE_MAX,
+  OWN_STEP_TITLE_MAX,
   conceptTexts,
   copyAsOwnConcept,
   normalizeOwnConcept,
@@ -68,6 +70,27 @@ describe('ownConcepts', () => {
       expect(normalizeOwnConcept(copy)).toEqual(copy);
       expect(() => validateOwnConceptForSave(copy)).not.toThrow();
       expect(roundTrip(copy)).toEqual(copy);
+    });
+
+    /**
+     * @edge-case a club concept from the database has no own limits: a long step title and
+     * phase are cut on copy, so the copy can be saved and synced (final review 2026-12-25)
+     */
+    it('a club concept with a 40-character step title and a 120-character phase copies into a savable own concept', () => {
+      const club: Concept = {
+        ...DEMO_CONCEPT,
+        phase: 'p'.repeat(120),
+        steps: DEMO_CONCEPT.steps.map((st, i) => (i === 0 ? { ...st, title: 'Ä'.repeat(40) } : st)),
+      };
+      const copy = copyAsOwnConcept(club, { playbookId: 'club-x' });
+      expect(Array.from(copy.concept.steps[0].title)).toHaveLength(OWN_STEP_TITLE_MAX);
+      expect(copy.concept.phase).toHaveLength(OWN_PHASE_MAX);
+      expect(copy.concept.steps.slice(1)).toEqual(DEMO_CONCEPT.steps.slice(1));
+      expect(() => validateOwnConceptForSave(copy)).not.toThrow();
+    });
+
+    it('the save check refuses a phase over the database limit', () => {
+      expect(() => validateOwnConceptForSave(own({ phase: 'p'.repeat(OWN_PHASE_MAX + 1) }))).toThrow(ValidationError);
     });
 
     /** Every PePo 8v8 concept too (titles over 36 characters are cut on copy). @critical */
