@@ -180,7 +180,7 @@ export function IosInstallCard() {
               dismissIosInstallCard();
               setDismissedNow(true);
             }}
-            aria-label={t('iosInstall.dismissCard', 'Do not show again')}
+            aria-label={t('iosInstall.dismissCard', "Don't show again")}
             className="-mr-2 -mt-1 grid h-11 w-11 flex-shrink-0 place-items-center rounded-full text-ink-3 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
             data-testid="ios-install-card-dismiss"
           >
