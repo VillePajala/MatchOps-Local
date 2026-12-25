@@ -4591,7 +4591,7 @@
       "cutHint": "Same situation, a different solution. The players move to their new places without running.",
       "placesFromFirst": "Move the players to their step 1 places",
       "placesFromFirstDone": "The players move when you press OK",
-      "keptNote": "This step's picture has marks that cannot be edited here yet. They stay as they are.",
+      "keptNote": "This step's picture has lines or shapes drawn between players. They cannot be edited here yet and stay as they are.",
       "menuTitle": "Game concept",
       "replay": "Play from the start",
       "replayHint": "Show every step moving",
@@ -4605,8 +4605,8 @@
       "problemStepTitle": "Step {{n}} has no title.",
       "problemStepTitleLong": "The title of step {{n}} is too long ({{count}}/{{max}}).",
       "problemStepTextLong": "The text of step {{n}} is too long.",
-      "problemPictureStep": "Something in the picture of step {{n}} cannot be saved. Check its players and arrows.",
-      "problemPicture": "Something in the picture cannot be saved. Check the players and arrows.",
+      "problemPictureStep": "Something in the picture of step {{n}} cannot be saved. Check its players and marks.",
+      "problemPicture": "Something in the picture cannot be saved. Check the players and marks.",
       "problemTooBig": "There are too many steps or marks. Remove some, then save.",
       "warnOverlap": "In step {{n}} two players are on top of each other.",
       "warnRunThrough": "From step {{n}} to step {{m}} two players run through each other.",
@@ -4630,8 +4630,18 @@
         "playerA": "Own player",
         "playerB": "Opponent",
         "gkA": "Own keeper",
-        "gkB": "Opponents' keeper"
-      }
+        "gkB": "Opponents' keeper",
+        "long": "Long pass",
+        "press": "Press",
+        "shot": "Shot",
+        "highlight": "Highlight"
+      },
+      "hintHighlight": "Press a player: their ring goes on or off in this step.",
+      "zoneShows": "Shows",
+      "zoneThisStep": "In this step",
+      "zoneAllSteps": "In every step",
+      "zoneLabel": "Word in the area",
+      "zoneLabelPlaceholder": "A word in the area (e.g. Space)"
     }
   },
   "planCreateGames": {

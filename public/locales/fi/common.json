@@ -4591,7 +4591,7 @@
       "cutHint": "Sama tilanne, eri ratkaisu. Pelaajat siirtyvät uusille paikoille juoksematta.",
       "placesFromFirst": "Siirrä pelaajat vaiheen 1 paikoille",
       "placesFromFirstDone": "Pelaajat siirtyvät, kun painat OK",
-      "keptNote": "Tämän vaiheen kuvassa on merkintöjä, joita ei voi vielä muokata täällä. Ne säilyvät ennallaan.",
+      "keptNote": "Tämän vaiheen kuvassa on pelaajien väliin piirrettyjä viivoja tai alueita. Niitä ei voi vielä muokata täällä, ja ne säilyvät ennallaan.",
       "menuTitle": "Pelikonsepti",
       "replay": "Toista alusta",
       "replayHint": "Näytä kaikki vaiheet liikkeenä",
@@ -4605,8 +4605,8 @@
       "problemStepTitle": "Vaiheelta {{n}} puuttuu otsikko.",
       "problemStepTitleLong": "Vaiheen {{n}} otsikko on liian pitkä ({{count}}/{{max}}).",
       "problemStepTextLong": "Vaiheen {{n}} teksti on liian pitkä.",
-      "problemPictureStep": "Vaiheen {{n}} kuvassa on jotain, mitä ei voi tallentaa. Tarkista pelaajat ja nuolet.",
-      "problemPicture": "Kuvassa on jotain, mitä ei voi tallentaa. Tarkista pelaajat ja nuolet.",
+      "problemPictureStep": "Vaiheen {{n}} kuvassa on jotain, mitä ei voi tallentaa. Tarkista pelaajat ja merkinnät.",
+      "problemPicture": "Kuvassa on jotain, mitä ei voi tallentaa. Tarkista pelaajat ja merkinnät.",
       "problemTooBig": "Vaiheita tai merkintöjä on liikaa. Poista osa ja tallenna sitten.",
       "warnOverlap": "Vaiheessa {{n}} kaksi pelaajaa on päällekkäin.",
       "warnRunThrough": "Vaiheesta {{n}} vaiheeseen {{m}} kaksi pelaajaa juoksee toistensa läpi.",
@@ -4630,8 +4630,18 @@
         "playerA": "Oma pelaaja",
         "playerB": "Vastustaja",
         "gkA": "Oma MV",
-        "gkB": "Vastustajan MV"
-      }
+        "gkB": "Vastustajan MV",
+        "long": "Pitkä syöttö",
+        "press": "Prässi",
+        "shot": "Laukaus",
+        "highlight": "Korostus"
+      },
+      "hintHighlight": "Paina pelaajaa: rengas tulee tai lähtee tässä vaiheessa.",
+      "zoneShows": "Näkyy",
+      "zoneThisStep": "Tässä vaiheessa",
+      "zoneAllSteps": "Kaikissa vaiheissa",
+      "zoneLabel": "Alueen teksti",
+      "zoneLabelPlaceholder": "Teksti alueelle, esim. Tilaa"
     }
   },
   "planCreateGames": {

@@ -4,15 +4,18 @@
  * is a step, its note (DiagramStepNote) holds the step's title, text and "Uusi vaihtoehto" (`cut`).
  * Pure: no React, no store.
  *
- * What the editor draws and edits (part 3): the players (team A = us, team B = the opponents, the
- * goalkeeper), the ball (a ball at a player's feet = that player has it), the pass / run / dribble
- * arrows (a numbered one keeps its number as the label), and plain rectangles and ellipses that stand
- * in every step (a drill's zones are shared by all its frames).
+ * What the editor draws and edits: the players (team A = us, team B = the opponents, the
+ * goalkeeper), the ball (a ball at a player's feet = that player has it), every arrow kind - pass,
+ * long ball, shot, dribble, run, press (part 4; a numbered one keeps its number as the label, a long
+ * ball its default curve), the highlight rings of each step (the step's note, `highlights`), and the
+ * areas: a plain rectangle or ellipse that every step has stands in every step (a drill's zones are
+ * shared by all its frames), any other rectangle or ellipse - a labelled one too - is the step's own
+ * (the note's `zones`, part 4).
  *
- * What it cannot draw yet (part 4: the long pass, the press, the shot, the highlights, a zone of its
- * own per step, a poly or a link through players, a labelled zone) is KEPT: it rides in the step's
- * note (`keep`), is shown read-only over the board (keptTeaching), moves, duplicates and is deleted with
- * its step, and is written back untouched - only marks that point at a deleted player go.
+ * What it cannot draw yet (a band across the pitch, a poly or a link through players, an arrow with
+ * a label that is not a number) is KEPT: it rides in the step's note (`keep`), is shown read-only over
+ * the board (stepTeaching), moves, duplicates and is deleted with its step, and is written back
+ * untouched - only marks that point at a deleted player go.
  *
  * Round trip: a concept opened and saved without an edit comes back deep-equal (every built-in and
  * PePo concept, conceptEditorModel.test.ts). Where the drawing can say a thing two ways (a player id
@@ -21,7 +24,7 @@
  */
 
 import type { BoardTeaching, TeachArrow, TeachZone } from '@/training/DrillDiagramBoard';
-import { DISC_SHARE, ballFeetSpot, ballHolderAt, diagramAtFrame, evenK, frameCount, itemScaleOf, ownScale } from '@/training/diagram';
+import { DISC_SHARE, LONG_BALL_BEND, ballFeetSpot, ballHolderAt, diagramAtFrame, evenK, frameCount, itemScaleOf, ownScale } from '@/training/diagram';
 import {
   DRILL_DIAGRAM_VERSION,
   TRAINING_LIMITS,
@@ -38,11 +41,14 @@ import { resolveStep } from './resolveStep';
 import { validateConcept } from './validateConcept';
 import type { ArrowKind, Concept, ConceptArrow, ConceptFormat, ConceptPlayer, ConceptSport, ConceptStep, ConceptZone, Point } from './types';
 
-/** The arrow kinds the editor draws (part 3). The rest are kept untouched. */
-const DRAWN_KINDS: readonly ArrowKind[] = ['pass', 'run', 'drib'];
+/** The arrow kinds the editor draws: all of them (part 4). */
+const DRAWN_KINDS: readonly ArrowKind[] = ['pass', 'long', 'run', 'drib', 'press', 'shot'];
 
-/** A token of a step's arrow / zone order: 'e' = the next one the editor draws, a number = kept[n]. */
-type OrderToken = 'e' | number;
+/**
+ * A token of a step's arrow / zone order: 'e' = the next one the editor draws (an arrow, or a shared
+ * area), 's' = the next of the step's own areas (note.zones), a number = kept[n].
+ */
+type OrderToken = 'e' | 's' | number;
 
 /** What a step keeps that the editor does not draw (DiagramStepNote.keep). */
 export interface StepKeep {
@@ -52,7 +58,6 @@ export interface StepKeep {
   arrowOrder: OrderToken[];
   zones: ConceptZone[];
   zoneOrder: OrderToken[];
-  highlights?: string[];
   durationMs?: number;
   /** Any other field of the step, as it was. */
   extra?: Record<string, unknown>;
@@ -70,7 +75,6 @@ export function keepOf(note: DiagramStepNote | undefined): StepKeep {
     arrowOrder: Array.isArray(k.arrowOrder) ? k.arrowOrder : [],
     zones: Array.isArray(k.zones) ? k.zones : [],
     zoneOrder: Array.isArray(k.zoneOrder) ? k.zoneOrder : [],
-    ...(Array.isArray(k.highlights) ? { highlights: k.highlights } : {}),
     ...(typeof k.durationMs === 'number' ? { durationMs: k.durationMs } : {}),
     ...(k.extra && typeof k.extra === 'object' ? { extra: k.extra } : {}),
   };
@@ -85,7 +89,7 @@ const json = (v: unknown): string => JSON.stringify(v);
  */
 const courtOfConcept = (sport: ConceptSport | undefined): Pick<DrillDiagram, 'court'> => (sport === 'futsal' ? { court: 'futsal' } : {});
 
-/** Can the editor draw this arrow? Pass / run / dribble, without a label or with a number (its order). */
+/** Can the editor draw this arrow? Any kind, without a label or with a number (its order). */
 function drawable(a: ConceptArrow): boolean {
   if (!DRAWN_KINDS.includes(a.kind)) return false;
   if (a.label === undefined) return true;
@@ -96,16 +100,31 @@ function drawable(a: ConceptArrow): boolean {
 /** Can a zone stand as a drill zone (shared by every step)? A plain rectangle or ellipse. */
 const shareableZone = (z: ConceptZone): boolean => (z.kind === 'rect' || z.kind === 'ellipse') && z.label === undefined;
 
+/** Can the editor draw this zone as a step's own area? A rectangle or an ellipse, with a word or without. */
+const stepDrawableZone = (z: ConceptZone): boolean => z.kind === 'rect' || z.kind === 'ellipse';
+
+const labelOf = (label: string | undefined) => (label !== undefined ? { label } : {});
+
 function toDrillZone(z: ConceptZone): DrillDiagramZone {
-  if (z.kind === 'rect') return { kind: 'rect', x: z.x, y: z.y, w: z.w, h: z.h };
-  if (z.kind === 'ellipse') return { kind: 'circle', x: z.cx - z.rx, y: z.cy - z.ry, w: z.rx * 2, h: z.ry * 2 };
-  throw new Error('not a shareable zone');
+  if (z.kind === 'rect') return { kind: 'rect', x: z.x, y: z.y, w: z.w, h: z.h, ...labelOf(z.label) };
+  if (z.kind === 'ellipse') return { kind: 'circle', x: z.cx - z.rx, y: z.cy - z.ry, w: z.rx * 2, h: z.ry * 2, ...labelOf(z.label) };
+  throw new Error('not a drawable zone');
 }
 
 function fromDrillZone(z: DrillDiagramZone): ConceptZone | null {
-  if (z.kind === 'rect') return { kind: 'rect', x: z.x, y: z.y, w: z.w, h: z.h };
-  if (z.kind === 'circle') return { kind: 'ellipse', cx: z.x + z.w / 2, cy: z.y + z.h / 2, rx: z.w / 2, ry: z.h / 2 };
-  return null;
+  if (z.kind === 'line') return null;
+  const label = z.label?.trim() ? { label: z.label.trim() } : {};
+  if (z.kind === 'rect') return { kind: 'rect', x: z.x, y: z.y, w: z.w, h: z.h, ...label };
+  return { kind: 'ellipse', cx: z.x + z.w / 2, cy: z.y + z.h / 2, rx: z.w / 2, ry: z.h / 2, ...label };
+}
+
+/** A drawing's arrow bend for a concept arrow: a long ball without a bend has the Pelikirja's default curve. */
+const drawnBend = (a: ConceptArrow): number | undefined => (a.kind === 'long' && a.bend === undefined ? LONG_BALL_BEND : a.bend);
+
+/** A concept arrow's bend from the drawing's: a long ball at the default curve says none, a straight one 0. */
+function conceptBend(kind: ArrowKind, bend: number | undefined): Pick<ConceptArrow, 'bend'> {
+  if (kind === 'long') return bend === LONG_BALL_BEND ? {} : { bend: bend ?? 0 };
+  return bend ? { bend } : {};
 }
 
 /**
@@ -143,11 +162,12 @@ function ballId(concept: Concept): string {
 
 /** A concept arrow drawn at this step's places (its player ends at the players' middles). */
 function toDrillArrow(a: ConceptArrow, at: (end: string | Point) => Point): DrillDiagramArrow {
+  const bend = drawnBend(a);
   return {
-    kind: a.kind as DrillDiagramArrow['kind'],
+    kind: a.kind,
     from: at(a.from),
     to: at(a.to),
-    ...(a.bend ? { bend: a.bend } : {}),
+    ...(bend ? { bend } : {}),
     ...(a.label !== undefined ? { n: Number(a.label) } : {}),
   };
 }
@@ -196,10 +216,14 @@ export function conceptToEditor(concept: Concept): DrillDiagram {
       }
     }
     const keptZones: ConceptZone[] = [];
+    const ownZones: DrillDiagramZone[] = [];
     const zoneOrder: OrderToken[] = [];
     for (const z of step.zones ?? []) {
       if (sharedKeys.includes(json(z))) zoneOrder.push('e');
-      else {
+      else if (stepDrawableZone(z)) {
+        zoneOrder.push('s');
+        ownZones.push(toDrillZone(z));
+      } else {
         zoneOrder.push(keptZones.length);
         keptZones.push(z);
       }
@@ -211,11 +235,17 @@ export function conceptToEditor(concept: Concept): DrillDiagram {
       arrowOrder,
       zones: keptZones,
       zoneOrder,
-      ...(highlights !== undefined ? { highlights: [...highlights] } : {}),
       ...(durationMs !== undefined ? { durationMs } : {}),
       ...(Object.keys(extra).length > 0 || cut === false ? { extra: { ...extra, ...(cut === false ? { cut: false } : {}) } } : {}),
     };
-    const note: DiagramStepNote = { title, text, ...(cut === true ? { cut: true } : {}), keep };
+    const note: DiagramStepNote = {
+      title,
+      text,
+      ...(cut === true ? { cut: true } : {}),
+      ...(ownZones.length > 0 ? { zones: ownZones } : {}),
+      ...(highlights !== undefined ? { highlights: [...highlights] } : {}),
+      keep,
+    };
     return { positions: r.positions, ball: hasBall ? ballSpot(base, r.ball, placed) : null, arrows, note };
   });
 
@@ -300,6 +330,7 @@ export function editorToConcept(base: Concept, doc: DrillDiagram, fields: Concep
   const ids = players.map((p) => p.id);
   const startPos = new Map(players.map((p) => [p.id, p.start]));
   const shared = sharedZones(base);
+  const sharedKeys = shared.map(json);
 
   // --- Steps.
   type BallRef = string | Point | undefined;
@@ -348,21 +379,30 @@ export function editorToConcept(base: Concept, doc: DrillDiagram, fields: Concep
         kind: a.kind,
         from: endOf(a.from, 'from'),
         to: endOf(a.to, 'to'),
-        ...(a.bend ? { bend: a.bend } : {}),
+        ...conceptBend(a.kind, a.bend),
         ...(a.n ? { label: String(a.n) } : {}),
       };
     };
-    const arrows = merge(view.arrows, keep.arrowOrder, keep.arrows, convArrow, (a) => refsOk(a.from) && refsOk(a.to));
+    const arrows = merge([view.arrows], keep.arrowOrder, keep.arrows, [convArrow], (a) => refsOk(a.from) && refsOk(a.to));
 
-    // Zones: the shared drill zones where the step had them, the kept ones between.
+    // Zones: the shared drill zones where the step had them, its own areas, the kept ones between.
     const convZone = (z: DrillDiagramZone, i: number): ConceptZone | null => {
       const o = shared[i];
       if (o && keep.src !== undefined && json(toDrillZone(o)) === json(z)) return o;
       return fromDrillZone(z);
     };
-    const zones = merge(doc.zones, keep.zoneOrder, keep.zones, convZone, (z) => (z.kind === 'poly' || z.kind === 'link' ? z.ids.every(exists) : true));
+    const origOwn = (srcStep?.zones ?? []).filter((z) => !sharedKeys.includes(json(z)) && stepDrawableZone(z));
+    const convOwn = (z: DrillDiagramZone, i: number): ConceptZone | null => {
+      const o = origOwn[i];
+      if (o && json(toDrillZone(o)) === json(z)) return o;
+      return fromDrillZone(z);
+    };
+    const zones = merge([doc.zones, note.zones ?? []], keep.zoneOrder, keep.zones, [convZone, convOwn], (z) =>
+      z.kind === 'poly' || z.kind === 'link' ? z.ids.every(exists) : true,
+    );
 
-    const highlights = keep.highlights?.filter(exists);
+    const highlights = note.highlights?.filter(exists);
+    const hadNoRings = Array.isArray(srcStep?.highlights) && srcStep.highlights.length === 0;
     const { cut: extraCut, ...extra } = (keep.extra ?? {}) as Record<string, unknown>;
     const had = (key: keyof ConceptStep) => !!srcStep && key in srcStep;
     return {
@@ -373,7 +413,7 @@ export function editorToConcept(base: Concept, doc: DrillDiagram, fields: Concep
       ...(writeBall ? { ball } : {}),
       ...(arrows.length > 0 || (had('arrows') && (srcStep!.arrows ?? []).length === 0) ? { arrows } : {}),
       ...(zones.length > 0 || (had('zones') && (srcStep!.zones ?? []).length === 0) ? { zones } : {}),
-      ...(highlights && (highlights.length > 0 || keep.highlights!.length === 0) ? { highlights } : {}),
+      ...(highlights && (highlights.length > 0 || hadNoRings) ? { highlights } : {}),
       ...(keep.durationMs !== undefined ? { durationMs: keep.durationMs } : {}),
       ...(note.cut ? { cut: true } : extraCut === false ? { cut: false } : {}),
     };
@@ -390,20 +430,35 @@ export function editorToConcept(base: Concept, doc: DrillDiagram, fields: Concep
   };
 }
 
-/** The drawn items in the step's kept order, the kept ones between them; drawn ones beyond the order at the end. */
-function merge<D, C>(drawn: readonly D[], order: readonly OrderToken[], kept: readonly C[], conv: (d: D, i: number) => C | null, keepOk: (c: C) => boolean): C[] {
+/**
+ * The drawn items in the step's kept order, the kept ones between them; drawn ones beyond the order at
+ * the end. `drawn[0]` is taken by 'e' tokens, `drawn[1]` (a step's own areas) by 's' tokens.
+ */
+function merge<D, C>(
+  drawn: readonly (readonly D[])[],
+  order: readonly OrderToken[],
+  kept: readonly C[],
+  conv: readonly ((d: D, i: number) => C | null)[],
+  keepOk: (c: C) => boolean,
+): C[] {
   const out: C[] = [];
-  let di = 0;
-  const push = (c: C | null) => {
-    if (c !== null) out.push(c);
+  const next = drawn.map(() => 0);
+  const take = (list: number) => {
+    const i = next[list]++;
+    if (i < drawn[list].length) {
+      const c = conv[list](drawn[list][i], i);
+      if (c !== null) out.push(c);
+    }
   };
   for (const tok of order) {
-    if (tok === 'e') {
-      if (di < drawn.length) push(conv(drawn[di], di));
-      di++;
+    if (tok === 'e') take(0);
+    else if (tok === 's') {
+      if (drawn.length > 1) take(1);
     } else if (kept[tok] !== undefined && keepOk(kept[tok])) out.push(kept[tok]);
   }
-  for (; di < drawn.length; di++) push(conv(drawn[di], di));
+  drawn.forEach((list, l) => {
+    while (next[l] < list.length) take(l);
+  });
   return out;
 }
 
@@ -424,12 +479,13 @@ function nearestPlayer(d: DrillDiagram, pt: Point, reach: number): DrillDiagramP
 }
 
 /**
- * What is kept on step `frame` (the long pass, press and shot arrows, the highlights, the per-step
- * zones), drawn read-only over the editor's board at the players' places in that frame.
+ * What the editor's board draws for step `frame` over the drawing: the step's highlight rings, the
+ * areas in the Pelikirja's gold, and what is kept (a band, a poly or a link, an arrow with a word),
+ * read-only, at the players' places in that frame.
  */
-export function keptTeaching(doc: DrillDiagram, frame: number): BoardTeaching | undefined {
-  const keep = keepOf(doc.stepNotes?.[frame]);
-  if (keep.arrows.length === 0 && keep.zones.length === 0 && !keep.highlights?.length) return undefined;
+export function stepTeaching(doc: DrillDiagram, frame: number): BoardTeaching {
+  const note = doc.stepNotes?.[frame];
+  const keep = keepOf(note);
   const view = diagramAtFrame(doc, frame);
   const where = new Map(view.players.map((p) => [p.id, [p.x, p.y] as Point]));
   const at = (end: string | Point): Point | null => (typeof end === 'string' ? (where.get(end) ?? null) : end);
@@ -460,13 +516,13 @@ export function keptTeaching(doc: DrillDiagram, frame: number): BoardTeaching | 
       if (a && b) zones.push({ kind: 'link', points: [a, b], ...(z.label ? { label: z.label } : {}) });
     } else zones.push(z);
   }
-  return { arrows, zones, highlights: (keep.highlights ?? []).filter((id) => where.has(id)) };
+  return { arrows, zones, highlights: (note?.highlights ?? []).filter((id) => where.has(id)), conceptZones: true };
 }
 
 /** Does this step carry marks the editor cannot edit yet (shown read-only)? */
 export const hasKeptMarks = (note: DiagramStepNote | undefined): boolean => {
   const k = keepOf(note);
-  return k.arrows.length > 0 || k.zones.length > 0 || !!k.highlights?.length;
+  return k.arrows.length > 0 || k.zones.length > 0;
 };
 
 // --- A new concept ("Uusi pelikonsepti") -------------------------------------------------------------

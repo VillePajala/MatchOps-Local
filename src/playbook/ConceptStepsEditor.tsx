@@ -9,7 +9,7 @@ import { Z_LAYER } from '@/styles/modalStyles';
 import DrillDiagramEditor from '@/training/DrillDiagramEditor';
 import type { ConceptDoneProblem, ConceptEditorMode } from '@/training/ConceptModeParts';
 import type { DrillDiagram } from '@/training/types';
-import { conceptSaveCheck, conceptToEditor, editorToConcept, hasKeptMarks, keptTeaching, type ConceptFields, type ConceptSaveProblem, type ConceptSaveWarning } from './conceptEditorModel';
+import { conceptSaveCheck, conceptToEditor, editorToConcept, hasKeptMarks, stepTeaching, type ConceptFields, type ConceptSaveProblem, type ConceptSaveWarning } from './conceptEditorModel';
 import { conceptFormatKey } from './library';
 import { NameSheet, QuestionSheet } from './ConceptSheets';
 import { OWN_CONCEPT_BODY_MAX_BYTES, OWN_CONCEPT_TITLE_MAX, OWN_STEP_TITLE_MAX, OWN_TEXT_MAX, ownConceptBodyBytes } from './ownConcepts';
@@ -34,8 +34,8 @@ export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string 
       return t('playbook.steps.problemStepTextLong', 'The text of step {{n}} is too long.', { n: p.step + 1 });
     case 'picture':
       return p.step !== undefined
-        ? t('playbook.steps.problemPictureStep', 'Something in the picture of step {{n}} cannot be saved. Check its players and arrows.', { n: p.step + 1 })
-        : t('playbook.steps.problemPicture', 'Something in the picture cannot be saved. Check the players and arrows.');
+        ? t('playbook.steps.problemPictureStep', 'Something in the picture of step {{n}} cannot be saved. Check its players and marks.', { n: p.step + 1 })
+        : t('playbook.steps.problemPicture', 'Something in the picture cannot be saved. Check the players and marks.');
     case 'tooBig':
       return t('playbook.steps.problemTooBig', 'There are too many steps or marks. Remove some, then save.');
   }
@@ -59,9 +59,10 @@ interface Props {
 }
 
 /**
- * The steps editor of an own concept (Issue #1270, PR 3): the Treenit drill editor in concept mode -
- * each phase a step with its title and text, the players dragged, the ball with its holder, passes,
- * dribbles, runs and plain areas. Valmis checks the concept (validateConcept and the limits must pass;
+ * The steps editor of an own concept (Issue #1270, PR 3-4): the Treenit drill editor in concept mode -
+ * each phase a step with its title and text, the players dragged, the ball with its holder, every
+ * Pelikirja arrow (pass, long ball, shot, dribble, run, press), the highlight rings and the areas (a
+ * step's own or shared by every step, with a word). Valmis checks the concept (validateConcept and the limits must pass;
  * players on top of each other or running through each other are only asked about) and saves it;
  * the way out without saving asks first when something changed.
  */
@@ -152,7 +153,7 @@ export default function ConceptStepsEditor({ base: opened, isNew, onSave, onClos
         { id: 'name', label: t('playbook.steps.nameAndPhase', 'Name and phase of play'), sub: `${fields.title || '—'} · ${fields.phase || '—'}`, onSelect: () => setSheet({ kind: 'name', nameError: false }) },
         { id: 'question', label: t('playbook.steps.question', 'Think about it'), sub: fields.question || t('playbook.steps.noQuestion', 'No question'), onSelect: () => setSheet({ kind: 'question' }) },
       ],
-      teaching: keptTeaching,
+      teaching: stepTeaching,
       hasKeptMarks,
       covered: !!sheet || confirmDiscard,
       onLayersChange: setEditorLayers,
