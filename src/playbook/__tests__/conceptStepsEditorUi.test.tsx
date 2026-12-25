@@ -173,9 +173,12 @@ describe('own concepts: the steps editor', () => {
       scrolled.push(this);
     });
     Element.prototype.scrollIntoView = scrollSpy;
-    await tap(go);
-    expect(scrolled.at(-1)).toHaveTextContent('Choose the phase of play.');
-    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    try {
+      await tap(go);
+      expect(scrolled.at(-1)).toHaveTextContent('Choose the phase of play.');
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
     expect(screen.getByTestId('concept-new-sheet')).toBeInTheDocument(); // still here: no phase yet
     expect(within(sheet).queryByText('Give the game concept a name.')).toBeNull();
     expect(within(sheet).getByTestId('concept-phase-chips')).toHaveAttribute('aria-invalid', 'true');
