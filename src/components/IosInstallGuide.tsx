@@ -109,7 +109,7 @@ export function IosInstallGuideSheet({ onClose }: { onClose: () => void }) {
         </p>
         {sections.map((section) => (
           <section key={section.title} className="mt-4 rounded-2xl s1-raised px-4 py-3">
-            <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{section.title}</h3>
+            <h3 className="text-[13px] font-bold tracking-[0.04em] text-ink-3">{section.title}</h3>
             <ol className="mt-2 space-y-1.5">
               {section.steps.map((step, i) => (
                 <li key={step} className="flex gap-3 text-[15px] leading-snug text-ink">
