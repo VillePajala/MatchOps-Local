@@ -51,7 +51,7 @@ export function useCopyConceptToDrill(concept: Concept): CopyConceptToDrill {
   }, []);
 
   const failed = useCallback(
-    () => showToast(t('playbook.copyToDrillFailed', 'Could not create the drill. Try again.'), 'error'),
+    () => showToast(t('playbook.copyToDrillFailed', 'Copying failed. Try again.'), 'error'),
     [showToast, t],
   );
 
@@ -77,7 +77,7 @@ export function useCopyConceptToDrill(concept: Concept): CopyConceptToDrill {
         return;
       }
       if (!mounted.current) return;
-      showToast(t('playbook.drillCreated', 'Drill created'), 'success');
+      showToast(t('playbook.drillCreated', 'Copied to your Treenit drills'), 'success');
       setEditing(saved);
     } finally {
       running.current = false;

@@ -169,7 +169,10 @@ describe('own concepts: the steps editor', () => {
 
     // The editor: straight on the full screen, the step strip asks for the title; only a concept's tools.
     expect(editorOpen()).toBeInTheDocument();
-    expect(screen.getByTestId('concept-step-strip-title')).toHaveTextContent("Add the step's title");
+    expect(screen.getByTestId('concept-step-strip-title')).toHaveTextContent("Add a title");
+    // Concept mode names the sides as us and the opponents (the drill editor keeps Team A / B).
+    expect(screen.getByTestId('diagram-tool-playerA')).toHaveTextContent('Own player');
+    expect(screen.getByTestId('diagram-tool-playerB')).toHaveTextContent('Opponent');
     expect(screen.queryByTestId('diagram-size-open')).toBeNull();
     expect(screen.queryByTestId('diagram-sheet-layouts')).toBeNull();
 
@@ -220,7 +223,7 @@ describe('own concepts: the steps editor', () => {
     expect(within(menu).getByTestId('concept-menu-discard')).toHaveTextContent('Discard changes');
     await tap(within(menu).getByTestId('concept-menu-name'));
     const nameSheet = await screen.findByTestId('concept-name-sheet');
-    expect(within(nameSheet).getByTestId('concept-format-fixed')).toHaveTextContent('Format: 8v8');
+    expect(within(nameSheet).getByTestId('concept-format-fixed')).toHaveTextContent('The format (8v8)');
     fireEvent.change(within(nameSheet).getByTestId('concept-name'), { target: { value: 'Kolmio omalla tavalla' } });
     await tap(within(nameSheet).getByTestId('concept-name-ok'));
 
@@ -258,7 +261,7 @@ describe('own concepts: the steps editor', () => {
     await done();
     const warning = await screen.findByTestId('concept-warning');
     // Moved onto a team-mate's place: they run through each other on the way (the first thing named).
-    expect(within(warning).getByTestId('concept-warning-message')).toHaveTextContent('Between steps 1 and 2 two players run through each other.');
+    expect(within(warning).getByTestId('concept-warning-message')).toHaveTextContent('From step 1 to step 2 two players run through each other.');
     await tap(within(warning).getByTestId('concept-warning-fix'));
     expect(screen.queryByTestId('concept-warning')).toBeNull();
     expect(screen.getByTestId('diagram-frame-2')).toHaveAttribute('data-active', 'true');
@@ -276,7 +279,7 @@ describe('own concepts: the steps editor', () => {
     await setStep('Muutettu otsikko');
     mockSaveFails = true;
     await done();
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not save the concept. Try again.', 'error'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Saving failed. Try again.', 'error'));
     expect(editorOpen()).toBeInTheDocument();
     expect(screen.getByTestId('concept-step-strip-title')).toHaveTextContent('Muutettu otsikko');
   });
@@ -358,12 +361,12 @@ describe('own concepts: the steps editor', () => {
   });
 
   /** Logic review: Valmis with nothing changed saves nothing (an older copy never overwrites a newer one). */
-  it('Valmis with nothing changed closes without saving; "…" then says "Close without changes"', async () => {
+  it('Valmis with nothing changed closes without saving; "…" then says "Stop editing"', async () => {
     await saveOwn({ ...KOLMIO, id: 'own_n' });
     renderLibrary();
     await openStepsEditor(KOLMIO.title);
     await tap(screen.getByTestId('diagram-actions-open'));
-    expect(screen.getByTestId('concept-menu-discard')).toHaveTextContent('Close without changes');
+    expect(screen.getByTestId('concept-menu-discard')).toHaveTextContent('Stop editing');
     await tap(screen.getByTestId('concept-menu-close'));
     await done();
     await waitFor(() => expect(editorOpen()).toBeNull());

@@ -37,7 +37,7 @@ export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string 
         ? t('playbook.steps.problemPictureStep', 'Something in the picture of step {{n}} cannot be saved. Check its players and arrows.', { n: p.step + 1 })
         : t('playbook.steps.problemPicture', 'Something in the picture cannot be saved. Check the players and arrows.');
     case 'tooBig':
-      return t('playbook.steps.problemTooBig', 'The concept is too big to save. Remove steps or marks.');
+      return t('playbook.steps.problemTooBig', 'The concept is too big. Remove steps or marks so that it can be saved.');
   }
 }
 
@@ -45,7 +45,7 @@ export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string 
 export function saveWarningMessage(w: ConceptSaveWarning, t: TFunction): string {
   return w.code === 'overlap'
     ? t('playbook.steps.warnOverlap', 'In step {{n}} two players are on top of each other.', { n: w.step + 1 })
-    : t('playbook.steps.warnRunThrough', 'Between steps {{n}} and {{m}} two players run through each other.', { n: w.step + 1, m: w.step + 2 });
+    : t('playbook.steps.warnRunThrough', 'From step {{n}} to step {{m}} two players run through each other.', { n: w.step + 1, m: w.step + 2 });
 }
 
 interface Props {
@@ -136,7 +136,7 @@ export default function ConceptStepsEditor({ base: opened, isNew, onSave, onClos
       const warn = warnings[0];
       if (!force && warn) return { message: saveWarningMessage(warn, t), frame: warn.code === 'runThrough' ? warn.step + 1 : warn.step, warning: true };
       const ok = await onSave(concept);
-      if (!ok) return { message: t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), handled: true };
+      if (!ok) return { message: t('playbook.own.saveFailed', 'Saving failed. Try again.'), handled: true };
       onClose();
       return null;
     },

@@ -735,11 +735,26 @@ const SECTION_FALLBACK: Record<string, string> = {
 };
 
 /**
+ * Concept mode (Pelikirja): team A is always us and team B the opponents, so the players are named
+ * that way instead of "Joukkue A / B" (Finnish pass 2026-12-25). The drill editor keeps A / B.
+ */
+const CONCEPT_TOOL_FALLBACK = {
+  playerA: 'Own player',
+  playerB: 'Opponent',
+  gkA: 'Own keeper',
+  gkB: "Opponents' keeper",
+} as const;
+
+/**
  * A tool's (and a thing's) name. On a futsal drawing the goal is "Futsalmaali" (owner r24): every goal
  * there is the 3 x 2 m futsal goal (goalShapeOf), so the one goal magnet is named for it.
  */
-const toolLabel = (t: T, k: DiagramTool, court?: GameType) =>
-  k === 'goal' && court === 'futsal' ? t('training.diagram.tool.futsalGoal', 'Futsal goal') : t(`training.diagram.tool.${k}`, TOOL_FALLBACK[k]);
+const toolLabel = (t: T, k: DiagramTool, court?: GameType, concept?: boolean) =>
+  concept && k in CONCEPT_TOOL_FALLBACK
+    ? t(`playbook.steps.tool.${k}`, CONCEPT_TOOL_FALLBACK[k as keyof typeof CONCEPT_TOOL_FALLBACK])
+    : k === 'goal' && court === 'futsal'
+      ? t('training.diagram.tool.futsalGoal', 'Futsal goal')
+      : t(`training.diagram.tool.${k}`, TOOL_FALLBACK[k]);
 const formationLabel = (t: T, id: FormationId) => t(`training.diagram.formation.${id}`, FORMATION_FALLBACK[id]);
 const colorLabel = (t: T, c: DiagramColor) => t(`training.diagram.color.${c}`, COLOR_FALLBACK[c]);
 
@@ -2240,11 +2255,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
   else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all. Tap the empty field to let go.', { n: selected.length });
   else if (only && isLocked(diagram, only))
-    hint = t('training.diagram.hintLocked', '{{name}} is locked. To move it, tap the lock in the bottom panel.', { name: itemName(t, diagram, only) });
+    hint = t('training.diagram.hintLocked', '{{name}} is locked. To move it, tap the lock in the bottom panel.', { name: itemName(t, diagram, only, conceptMode) });
   else if (only?.list === 'arrows') hint = t('training.diagram.hintRoute', 'Drag the line to add a bend point. Double-tap a point to remove it.');
   else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect')
-    hint = t('training.diagram.hintArea', '{{name}} · drag to move, or a corner or an edge to resize', { name: itemName(t, diagram, only) });
-  else if (only) hint = t('training.diagram.hintSelected', '{{name}} · drag to move', { name: itemName(t, diagram, only) });
+    hint = t('training.diagram.hintArea', '{{name}} · drag to move, or a corner or an edge to resize', { name: itemName(t, diagram, only, conceptMode) });
+  else if (only) hint = t('training.diagram.hintSelected', '{{name}} · drag to move', { name: itemName(t, diagram, only, conceptMode) });
   else if (tool === 'select' && frame > 0 && !multi) {
     hint = t('training.phases.hintFrame', 'Phase {{n}}: move the players and the ball to where they go.', { n: frame + 1 });
   } else if (tool === 'select') {
@@ -2260,7 +2275,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (isZoneTool(tool)) {
     hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.', { tool: toolLabel(t, tool) });
   } else {
-    hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool, court) });
+    hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool, court, conceptMode) });
   }
 
   // On the full screen Escape first lets go of the selection (its sheet), then closes.
@@ -2926,12 +2941,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           <div className="flex flex-col gap-3">
             {(['A', 'B'] as const).map((side) => (
               <div key={side} className="flex flex-col gap-1">
-                <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}</span>
+                <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{toolLabel(t, side === 'A' ? 'playerA' : 'playerB', undefined, conceptMode)}</span>
                 <ColorSwatches
                   t={t}
                   value={diagram.teams?.[side] ?? (side === 'A' ? 'white' : 'blue')}
                   onPick={(color) => dispatch({ type: 'teamColor', side, color })}
-                  label={toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}
+                  label={toolLabel(t, side === 'A' ? 'playerA' : 'playerB', undefined, conceptMode)}
                   testId={`diagram-team-${side}`}
                 />
               </div>
@@ -3238,7 +3253,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         glyph={
           TILE_TOOLS.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
         }
-        name={toolLabel(t, tool, court)}
+        name={toolLabel(t, tool, court, conceptMode)}
         testId="diagram-edge-hint"
         nameTestId="diagram-edge-tool"
         textHidden
@@ -3293,7 +3308,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" aria-hidden="true" />
           </MagnetButton>
           {(conceptMode ? CONCEPT_MAGNETS.filter((k) => k !== 'ball' || !doc.objects.some((o) => o.type === 'ball')) : magnetToolsFor(court)).map((k) => (
-            <MagnetButton key={k} tool={k} label={toolLabel(t, k, court)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
+            <MagnetButton key={k} tool={k} label={toolLabel(t, k, court, conceptMode)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
         </PeekRow>
       </div>
@@ -4601,12 +4616,12 @@ export function PenPanel({
 }
 
 /** What a selected item is called (the selection editor's name, the tip "Pelaaja 9 · vedä siirtääksesi"). */
-function itemName(t: T, diagram: DrillDiagram, ref: DiagramItemRef): string {
+function itemName(t: T, diagram: DrillDiagram, ref: DiagramItemRef, concept?: boolean): string {
   switch (ref.list) {
     case 'players': {
       const p = diagram.players[ref.index];
       const teamTool: DiagramTool = p.side === 'A' ? 'playerA' : p.side === 'B' ? 'playerB' : 'playerN';
-      return p.label ? t('training.diagram.selPlayer', 'Player {{n}}', { n: p.label }) : toolLabel(t, p.gk ? (p.side === 'B' ? 'gkB' : 'gkA') : teamTool);
+      return p.label ? t('training.diagram.selPlayer', 'Player {{n}}', { n: p.label }) : toolLabel(t, p.gk ? (p.side === 'B' ? 'gkB' : 'gkA') : teamTool, undefined, concept);
     }
     case 'objects':
       return toolLabel(t, diagram.objects[ref.index].type, courtOf(diagram));
@@ -4850,7 +4865,7 @@ function SelectionPanel({
   const FIELD = `${inlineFieldStyle} min-h-11! min-w-0`;
   const countText = label('selectedCount', '{{n}} selected', { n: selected.length });
   const percent = label('itemSizeValue', '{{n}}%', { n: Math.round(shownSize * 100) });
-  const title = only ? itemName(t, diagram, only) : countText;
+  const title = only ? itemName(t, diagram, only, conceptMode) : countText;
 
   // ---- the title row ----
   let glyph: React.ReactNode = null;
@@ -4920,8 +4935,8 @@ function SelectionPanel({
                 key={side}
                 type="button"
                 aria-pressed={player.side === side}
-                aria-label={toolLabel(t, teamOf(side))}
-                title={toolLabel(t, teamOf(side))}
+                aria-label={toolLabel(t, teamOf(side), undefined, conceptMode)}
+                title={toolLabel(t, teamOf(side), undefined, conceptMode)}
                 onClick={() => dispatch({ type: 'setPlayer', patch: { side } })}
                 className={swatchClass(player.side === side)}
                 data-testid={`diagram-player-side-${side}`}

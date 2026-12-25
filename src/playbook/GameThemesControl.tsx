@@ -144,7 +144,7 @@ export default function GameThemesControl({ themes, onChange, team }: GameThemes
                 ) : (
                   r.deletedTitle && (
                     <span className="block text-[13px] text-ink-3" data-testid="game-theme-deleted">
-                      {t('playbook.own.deletedNote', 'The concept was deleted')}
+                      {t('playbook.own.deletedNote', "Deleted from the Playbook's Own")}
                     </span>
                   )
                 )}

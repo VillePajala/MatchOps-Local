@@ -995,7 +995,8 @@ describe('Translation File Validation', () => {
       // Own concepts (#1270 PR 2): +playbook.own.* (34), backupRestore.ownConceptsCount,
       // migration.summary.ownConcepts_one/_other, fullBackup.ownConceptsSkipped_one/_other. 5599. Review: +own.copySuffix, aMatch, deletePlayedNote. 5602.
       // Own concepts' steps editor (#1270 PR 3): +44 playbook.steps.* (new concept, step strip/sheet, "…" sheet, save checks). 5646. Logic review +2 (closeEditor, tooManySteps): 5648.
-      expect(enKeys.length).toBe(5648);
+      // Finnish pass 2026-12-25: +4 playbook.steps.tool.* (concept-mode names for the players and keepers). 5652.
+      expect(enKeys.length).toBe(5652);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1313,7 +1314,8 @@ describe('Translation File Validation', () => {
       // Final review S23 (+1, see EN above): 5556. Kopioi omaksi harjoitteeksi (+4, see EN above): 5560.
       // Own concepts (#1270 PR 2, +39, see EN above): 5599. Review +3: 5602.
       // Steps editor (#1270 PR 3, +46, see EN above): 5648.
-      expect(fiKeys.length).toBe(5648);
+      // Finnish pass 2026-12-25: +4 playbook.steps.tool.* (concept-mode names for the players and keepers). 5652.
+      expect(fiKeys.length).toBe(5652);
     });
   });
 });

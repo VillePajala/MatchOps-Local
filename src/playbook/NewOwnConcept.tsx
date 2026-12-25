@@ -22,7 +22,7 @@ export default function NewOwnConcept({ draft, onClose }: { draft: Concept; onCl
     async (concept: Concept): Promise<boolean> => {
       const record = await actions.saveConcept(null, concept);
       if (!record) {
-        showToast(t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), 'error');
+        showToast(t('playbook.own.saveFailed', 'Saving failed. Try again.'), 'error');
         return false;
       }
       made.current = record;

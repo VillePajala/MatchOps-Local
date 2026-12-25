@@ -135,7 +135,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
             )}
             {/* The format is the picture's: fixed. */}
             <p className="mt-2 text-[13px] text-ink-3" data-testid="own-concept-format">
-              {t('playbook.own.formatFixed', '{{phase}} · {{format}}. The picture and format stay as they are.', { phase: c.phase, format: formatLabel(c) })}
+              {t('playbook.own.formatFixed', '{{phase}} · {{format}}. The picture and the format cannot be changed on this page.', { phase: c.phase, format: formatLabel(c) })}
             </p>
           </div>
 
@@ -173,7 +173,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
                   </div>
                   <div className="flex flex-col">
                     <label htmlFor={`own-step-text-${i}`} className={labelStyle}>
-                      {t('playbook.own.stepText', 'Text')}
+                      {t('playbook.own.stepText', 'Text for the players')}
                     </label>
                     <textarea
                       id={`own-step-text-${i}`}
@@ -192,7 +192,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
 
           <div className="flex flex-col">
             <label htmlFor="own-concept-question" className={labelStyle}>
-              {t('playbook.own.question', 'Think about it (optional)')}
+              {t('playbook.own.question', 'A question for the players')}
             </label>
             <textarea
               id="own-concept-question"

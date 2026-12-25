@@ -48,7 +48,7 @@ export default function CopyConceptToDrill({ concept, onEditingChange }: Props) 
         <HiOutlineClipboardDocumentList className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-semibold">{t('playbook.copyToDrill', 'Copy as your own drill')}</span>
-          <span className="block text-[13px] text-ink-3">{t('playbook.copyToDrillHint', 'To your Treenit drills. The picture with its phases.')}</span>
+          <span className="block text-[13px] text-ink-3">{t('playbook.copyToDrillHint', 'To your Treenit drills. The picture and the steps come along.')}</span>
         </span>
       </button>
       <CopiedDrillEditor copy={{ busy, editing, copy, save, close }} />

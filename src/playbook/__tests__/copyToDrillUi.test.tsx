@@ -98,7 +98,7 @@ describe('Kopioi omaksi harjoitteeksi', () => {
 
     // Saved before the editor opened (a back-out keeps it), with a toast.
     expect(mockSaveDrill).toHaveBeenCalledTimes(1);
-    expect(mockShowToast).toHaveBeenCalledWith('Drill created', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Copied to your Treenit drills', 'success');
     const created = mockDrills[0];
     expect(created).toMatchObject({ name: DEMO_CONCEPT.title, source: 'own', category: 'tactical', gameType: 'soccer' });
     expect(frameCount(created.diagram)).toBe(DEMO_CONCEPT.steps.length);
@@ -169,7 +169,7 @@ describe('Kopioi omaksi harjoitteeksi', () => {
     renderPresentation();
     await copy();
     expect(mockDrills).toHaveLength(1);
-    expect(mockShowToast).toHaveBeenCalledWith('Drill created', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Copied to your Treenit drills', 'success');
   });
 
   /** @edge-case */
@@ -180,7 +180,7 @@ describe('Kopioi omaksi harjoitteeksi', () => {
       fireEvent.click(screen.getByTestId('playbook-copy-to-drill'));
       fireEvent.click(screen.getByTestId('playbook-copy-to-drill'));
     });
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not create the drill. Try again.', 'error'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Copying failed. Try again.', 'error'));
     expect(mockSaveDrill).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
   });

@@ -107,7 +107,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
         // A copy of an own concept is named apart from it ("<title> (kopio)").
         const made = await actions.copyAsOwn(concept, playbookId, own ? t('playbook.own.copySuffix', '(copy)') : undefined);
         if (!made) {
-          showToast(t('playbook.own.copyFailed', 'Could not copy the concept. Try again.'), 'error');
+          showToast(t('playbook.own.copyFailed', 'Copying failed. Try again.'), 'error');
           return;
         }
         if (mounted.current) setSheet(null);
@@ -127,7 +127,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
       if (!record) return false;
       const saved = await actions.saveTexts(record, texts);
       if (!saved) {
-        showToast(t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), 'error');
+        showToast(t('playbook.own.saveFailed', 'Saving failed. Try again.'), 'error');
         return false;
       }
       showToast(t('playbook.own.saved', 'Concept saved'), 'success');
@@ -144,7 +144,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
       if (!stepsRecord) return false;
       const saved = await actions.saveConcept(stepsRecord, edited);
       if (!saved) {
-        showToast(t('playbook.own.saveFailed', 'Could not save the concept. Try again.'), 'error');
+        showToast(t('playbook.own.saveFailed', 'Saving failed. Try again.'), 'error');
         return false;
       }
       showToast(t('playbook.own.saved', 'Concept saved'), 'success');
@@ -172,7 +172,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
         if (!record) return;
         const deletion = await actions.remove(record);
         if (!deletion) {
-          showToast(t('playbook.own.deleteFailed', 'Could not delete the concept. Try again.'), 'error');
+          showToast(t('playbook.own.deleteFailed', 'Deleting failed. Try again.'), 'error');
           return;
         }
         if (mounted.current) setSheet(null);
@@ -182,7 +182,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
             label: t('controlBar.undo', 'Undo'),
             onClick: () =>
               void actions.undoRemove(deletion).then((ok) => {
-                if (!ok) showToast(t('playbook.own.undoFailed', 'Could not bring the concept back. Try again.'), 'error');
+                if (!ok) showToast(t('playbook.own.undoFailed', 'The concept could not be brought back. Try again.'), 'error');
               }),
           },
         });
@@ -250,7 +250,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
           <HiOutlineDocumentDuplicate className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-semibold">{t('playbook.own.copyAsOwn', 'Copy as your own')}</span>
-            <span className="block text-[13px] text-ink-3">{t('playbook.own.copyAsOwnHint', 'As a concept or a Treenit drill')}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.own.copyAsOwnHint', 'As a concept in the Playbook or a drill in Treenit')}</span>
           </span>
         </button>
       )}
@@ -335,7 +335,7 @@ function CopyChoiceSheet({ busy, onConcept, onDrill, onClose }: { busy: boolean;
           <HiOutlineClipboardDocumentList className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold">{t('playbook.own.asDrill', 'As your own drill')}</span>
-            <span className="block text-[13px] text-ink-3">{t('playbook.copyToDrillHint', 'To your Treenit drills. The picture with its phases.')}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.copyToDrillHint', 'To your Treenit drills. The picture and the steps come along.')}</span>
           </span>
         </button>
         <button
@@ -376,7 +376,7 @@ function EditChoiceSheet({ tooManySteps, onSteps, onTexts, onClose }: { tooManyS
             <span className="block text-[16px] font-semibold">{t('playbook.steps.editSteps', 'Picture and steps')}</span>
             <span className="block text-[13px] text-ink-3">
               {tooManySteps
-                ? t('playbook.steps.tooManySteps', 'The picture can be edited with at most {{max}} steps. Edit the texts.', { max: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX })
+                ? t('playbook.steps.tooManySteps', 'The picture can be edited only with at most {{max}} steps. You can edit the texts below.', { max: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX })
                 : t('playbook.steps.editStepsHint', 'Move the players, draw the movements, add steps.')}
             </span>
           </span>
@@ -385,7 +385,7 @@ function EditChoiceSheet({ tooManySteps, onSteps, onTexts, onClose }: { tooManyS
           <HiOutlineDocumentText className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold">{t('playbook.steps.editTexts', 'Texts only')}</span>
-            <span className="block text-[13px] text-ink-3">{t('playbook.steps.editTextsHint', 'The name and every step\'s title and text on one page.')}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.steps.editTextsHint', "Edit the name, the steps' texts and the question on one page.")}</span>
           </span>
         </button>
         <button

@@ -89,10 +89,10 @@ export function StepStrip({ n, note, onOpen }: { n: number; note: DiagramStepNot
       <span className="flex h-7 min-w-7 flex-shrink-0 items-center justify-center rounded-full bg-action px-2 text-[14px] font-extrabold tabular-nums text-on-action">{n}</span>
       <span className="min-w-0 flex-1">
         <span className={`block truncate font-display text-[16px] font-extrabold leading-tight ${title ? 'text-ink' : 'text-action'}`} data-testid="concept-step-strip-title">
-          {title || t('playbook.steps.titlePlaceholder', "Add the step's title")}
+          {title || t('playbook.steps.titlePlaceholder', "Add a title")}
         </span>
         <span className="block truncate text-[12.5px] leading-tight text-ink-3" data-testid="concept-step-strip-text">
-          {text || t('playbook.steps.textPlaceholder', 'Add the text the players see')}
+          {text || t('playbook.steps.textPlaceholder', 'Add the text for the players')}
         </span>
       </span>
       <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
@@ -256,9 +256,9 @@ export function StepSheet({
           <div className="rounded-[18px] bg-white/[0.05] px-4 py-3">
             <label className="flex min-h-11 cursor-pointer items-center gap-3">
               <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-semibold text-ink">{t('playbook.steps.cut', 'New option')}</span>
+                <span className="block text-[16px] font-semibold text-ink">{t('playbook.steps.cut', 'Another solution')}</span>
                 <span className="block text-[13.5px] leading-snug text-ink-3">
-                  {t('playbook.steps.cutHint', 'Another solution to the same situation. The players jump to their places.')}
+                  {t('playbook.steps.cutHint', 'Same situation, a different solution. The players move to their new places without running.')}
                 </span>
               </span>
               <input type="checkbox" role="switch" checked={cut} onChange={(e) => setCut(e.target.checked)} className="peer sr-only" data-testid="concept-step-cut" />
@@ -277,7 +277,7 @@ export function StepSheet({
                 className={`mt-2 min-h-11 w-full rounded-full border px-4 text-[15px] font-semibold ${placed ? 'border-action text-action' : 'border-white/15 text-ink'} ${FOCUS}`}
                 data-testid="concept-step-places-first"
               >
-                {placed ? t('playbook.steps.placesFromFirstDone', 'The players move to their step 1 places when you press OK') : t('playbook.steps.placesFromFirst', 'Players to their step 1 places')}
+                {placed ? t('playbook.steps.placesFromFirstDone', 'The players move when you press OK') : t('playbook.steps.placesFromFirst', 'Move the players to their step 1 places')}
               </button>
             )}
           </div>
@@ -285,7 +285,7 @@ export function StepSheet({
         {kept && (
           <p className="flex gap-2 text-[13.5px] leading-snug text-ink-3" data-testid="concept-step-kept">
             <HiOutlineInformationCircle className="mt-0.5 h-5 w-5 flex-shrink-0" aria-hidden="true" />
-            {t('playbook.steps.keptNote', 'This step has marks that cannot be edited here yet. They are kept as they are.')}
+            {t('playbook.steps.keptNote', "This step's picture has marks that cannot be edited here yet. They stay as they are.")}
           </p>
         )}
       </div>
@@ -332,11 +332,11 @@ export function ConceptMenuSheet({
         <button type="button" onClick={onReplay} disabled={!canReplay} className={row} data-testid="concept-menu-replay">
           <span className="block text-[17px] font-semibold text-ink">{t('playbook.steps.replay', 'Play from the start')}</span>
           <span className="block text-[14px] text-ink-3">
-            {canReplay ? t('playbook.steps.replayHint', 'Show every step moving') : t('playbook.steps.replayNeedsTwo', 'Add a step to see the movement')}
+            {canReplay ? t('playbook.steps.replayHint', 'Show every step moving') : t('playbook.steps.replayNeedsTwo', 'Add a second step to see the movement')}
           </span>
         </button>
         <button type="button" onClick={onDiscard} className={`min-h-12 rounded-full px-1 text-left text-[17px] font-semibold text-[#ff8a8a] ${FOCUS}`} data-testid="concept-menu-discard">
-          {changed ? t('playbook.steps.discard', 'Discard changes') : t('playbook.steps.closeEditor', 'Close without changes')}
+          {changed ? t('playbook.steps.discard', 'Discard changes') : t('playbook.steps.closeEditor', 'Stop editing')}
         </button>
       </div>
     </ConceptSheet>
@@ -351,7 +351,7 @@ export function ConceptWarningSheet({ message, onFix, onForce, busy }: { message
   const { t } = useTranslation();
   return (
     <ConceptSheet
-      title={onForce ? t('playbook.steps.checkTitle', 'Check before saving') : t('playbook.steps.cannotSaveTitle', 'The concept cannot be saved yet')}
+      title={onForce ? t('playbook.steps.checkTitle', 'Check before you save') : t('playbook.steps.cannotSaveTitle', 'The concept cannot be saved yet')}
       onClose={onFix}
       testId="concept-warning"
       footer={

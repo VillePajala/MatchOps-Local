@@ -762,7 +762,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                 <HiOutlineDocumentDuplicate className="h-10 w-10 text-ink-3" aria-hidden="true" />
                 <p className="font-display text-[22px] font-extrabold leading-tight text-ink">{t('playbook.own.emptyTitle', 'No concepts of your own yet')}</p>
                 <p className="max-w-[340px] text-[15px] leading-snug text-ink-2">
-                  {t('playbook.own.emptyHint', `Make a new one, or open a concept and choose "Copy as your own".`)}
+                  {t('playbook.own.emptyHint', `Make your own or copy a ready one: open it and choose "Copy as your own".`)}
                 </p>
                 {!selecting && (
                   <button

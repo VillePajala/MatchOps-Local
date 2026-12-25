@@ -242,7 +242,7 @@ describe('own concepts in the library', () => {
       </QueryClientProvider>,
     );
     await waitFor(() => expect(within(played.container).getByTestId('game-theme-list')).toHaveTextContent('Kolmio laidalla (deleted)'));
-    expect(within(played.container).getByTestId('game-theme-deleted')).toHaveTextContent('The concept was deleted');
+    expect(within(played.container).getByTestId('game-theme-deleted')).toHaveTextContent("Deleted from the Playbook's Own");
 
     // Undo: the concept and its place in the upcoming match come back.
     await act(async () => {

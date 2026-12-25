@@ -118,7 +118,7 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
               </button>
             ))}
           </div>
-          <p className="text-[13.5px] leading-snug text-ink-3">{t('playbook.steps.formatHint', 'The players come from the format. It cannot be changed later.')}</p>
+          <p className="text-[13.5px] leading-snug text-ink-3">{t('playbook.steps.formatHint', 'The format decides how many players are on the pitch. It cannot be changed later.')}</p>
         </div>
         <div className="flex flex-col gap-2">
           <span className={labelStyle}>{t('playbook.library.phases', 'Phase of play')}</span>
@@ -162,7 +162,7 @@ export function NameSheet({ fields, format, nameError, onOk, onClose }: { fields
           <PhaseChips value={phase} onChange={setPhase} invalid={false} />
         </div>
         <p className="text-[14px] text-ink-3" data-testid="concept-format-fixed">
-          {t('playbook.steps.formatFixed', 'Format: {{format}}. It does not change.', { format: formatKeyLabel(format) })}
+          {t('playbook.steps.formatFixed', 'The format ({{format}}) cannot be changed.', { format: formatKeyLabel(format) })}
         </p>
       </div>
     </ConceptSheet>
@@ -187,7 +187,7 @@ export function QuestionSheet({ value, onOk, onClose }: { value: string; onOk: (
     >
       <div className="flex flex-col gap-1.5 pb-2">
         <label htmlFor={id} className={labelStyle}>
-          {t('playbook.steps.questionLabel', 'A question for the players (optional)')}
+          {t('playbook.steps.questionLabel', 'A question for the players')}
         </label>
         <textarea id={id} value={q} rows={3} maxLength={OWN_TEXT_MAX} onChange={(e) => setQ(e.target.value)} className={textareaStyle} data-testid="concept-question" />
       </div>
