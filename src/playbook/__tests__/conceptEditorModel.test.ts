@@ -574,6 +574,16 @@ describe('conceptEditorModel: the Pelikirja marks (Issue #1270 PR 4)', () => {
       expect(roundTrip(one)).toEqual(one);
     });
 
+    it('"90°" on an area swaps its width and height round its centre (a concept stores no angle)', () => {
+      let s = run(editorOf(SIMPLE), { type: 'frame', index: 1 }, { type: 'drawZone', tool: 'zone_rect', from: [10, 10], to: [30, 20] });
+      s = run(s, { type: 'rotate', deg: 90 });
+      expect(diagramAtFrame(s.doc, 1).zones[0]).toMatchObject({ kind: 'rect', x: 15, y: 5, w: 10, h: 20 });
+      expect(diagramAtFrame(s.doc, 1).zones[0]).not.toHaveProperty('rot');
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE)).steps[1].zones).toEqual([{ kind: 'rect', x: 15, y: 5, w: 10, h: 20 }]);
+      s = run(s, { type: 'undo' });
+      expect(diagramAtFrame(s.doc, 1).zones[0]).toMatchObject({ x: 10, y: 10, w: 20, h: 10 });
+    });
+
     it('a step\'s own area follows its step: duplicated, moved and deleted with it', () => {
       let s = run(editorOf(MARKS), { type: 'frame', index: 1 }, { type: 'duplicateFrame' });
       expect(s.doc.stepNotes?.[2].zones).toEqual(s.doc.stepNotes?.[1].zones);

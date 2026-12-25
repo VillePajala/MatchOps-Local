@@ -3798,8 +3798,23 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const result = duplicateItems(state.diagram, state.selected);
       return result.ok ? commit(state, result.diagram, { selected: result.refs }) : { ...state, full: state.selected.length > 0 };
     }
-    case 'rotate':
-      return commit(state, rotateItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.deg));
+    case 'rotate': {
+      const refs = unlockedRefs(state.diagram, state.selected);
+      // A concept stores its areas upright: a quarter turn swaps an area's width and height round its
+      // centre instead of giving it an angle the concept would drop on save.
+      if (state.doc.stepNotes && Math.abs(action.deg) === 90) {
+        const zoneRefs = refs.filter((r) => r.list === 'zones');
+        const rest = refs.filter((r) => r.list !== 'zones');
+        let next = state.diagram;
+        // Each area turns round its own centre (the same quarter turn a selection's "90°" gives it).
+        for (const r of zoneRefs) {
+          const turned = transformSelection(next, [r], 'rotate');
+          if (turned.ok) next = turned.diagram;
+        }
+        return commit(state, rotateItems(next, rest, action.deg));
+      }
+      return commit(state, rotateItems(state.diagram, refs, action.deg));
+    }
     case 'align':
       return commit(state, alignItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.how));
     case 'numberPlayers':
