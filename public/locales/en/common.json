@@ -2346,7 +2346,7 @@
     "notReadyHint": "The update isn't ready yet. Try again in a moment."
   },
   "installPrompt": {
-    "message": "Install MatchOps Local for a faster, offline experience!",
+    "message": "Install MatchOps so it opens faster and works without a connection.",
     "installButton": "Install",
     "dismissButton": "Not now"
   },
