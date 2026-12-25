@@ -107,6 +107,26 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
     }
   });
 
+  /** Opened from Pelikirja's steps editor, the Vaiheet line says what its "+" does; the drill's line stays. */
+  it('"Draw a drill" has a Vaiheet line per editor: the drill editor\'s and the steps editor\'s', async () => {
+    await i18n.changeLanguage('fi');
+    const { unmount } = render(
+      <I18nextProvider i18n={i18n}>
+        <InstructionsModal isOpen onClose={jest.fn()} section="drawDrill" />
+      </I18nextProvider>,
+    );
+    expect(screen.getByTestId('guide-draw-phases')).toHaveTextContent('Vaiheet: + lisää vaiheen, jossa pelaajat ovat samoilla paikoilla.');
+    unmount();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <InstructionsModal isOpen onClose={jest.fn()} section="drawDrill" drawMode="concept" />
+      </I18nextProvider>,
+    );
+    const line = screen.getByTestId('guide-draw-phases');
+    expect(line).toHaveTextContent(i18n.t('appGuide.draw.phasesConcept'));
+    expect(line).not.toHaveTextContent('samoilla paikoilla');
+  });
+
   /** The drill editor's section (owner-approved r9, 2026-12-13): after Treenit, with the "Uusi" badge, 13 lines. */
   it('"Draw a drill" is in both languages after Training, with a New badge; opened at it, it starts open', async () => {
     for (const lng of ['fi', 'en']) {

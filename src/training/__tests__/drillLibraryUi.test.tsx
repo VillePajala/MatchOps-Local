@@ -1431,6 +1431,8 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveTextContent('Pick the colour and the line width in the bottom panel.');
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(section).toHaveTextContent("the opposite side stays put");
+    // The drill editor's own Vaiheet line ("+" copies the phase); the steps editor has its own.
+    expect(screen.getByTestId('guide-draw-phases')).toHaveTextContent('+ adds a phase with the players where they stand.');
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
     // The phone's back closes the guide; the editor stays open underneath.
     await act(async () => {

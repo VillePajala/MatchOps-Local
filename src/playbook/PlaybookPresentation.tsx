@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiChevronLeft, HiChevronRight, HiArrowPath, HiXMark, HiPlay, HiPlus, HiCheck } from 'react-icons/hi2';
+import { HiChevronLeft, HiChevronRight, HiArrowPath, HiXMark, HiPlay, HiPlus, HiCheck, HiArrowsPointingOut } from 'react-icons/hi2';
 import type { Player } from '@/types';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useWakeLock } from '@/hooks/useWakeLock';
@@ -64,7 +64,7 @@ export interface PresentationSequence {
   /** This concept's place in the sequence, 0-based. */
   index: number;
   total: number;
-  /** Move to the next concept; `focus` is the view to open it in (true = the players' view). */
+  /** Move to the next concept; `focus` is the view to open it in (true = the players' view, as it was opened). */
   onNext: (state: { focus: boolean }) => void;
   /** Move back to the previous concept (opened at its end); `focus` is the view to open it in. */
   onPrev?: (state: { focus: boolean }) => void;
@@ -84,7 +84,11 @@ interface PlaybookPresentationProps {
   onClose: () => void;
   concept: Concept;
   sequence?: PresentationSequence;
-  /** Open in this view (true = the players' view) instead of the remembered / default one. */
+  /**
+   * Open straight in the players' view (Home, Teemakortit, a match's themes): Sulje and the phone's
+   * back then close the whole presentation. Without it the concept opens in the coach view (the
+   * library), and the players' view opened from there returns to it.
+   */
   initialFocus?: boolean;
   /** Open at the concept's end (its question, else its last step): coming back from the next theme. */
   startAtEnd?: boolean;
@@ -134,13 +138,8 @@ export const SLOW_MOTION_SPEED = 0.6;
 /** A press this long on ↻ starts over. */
 const LONG_PRESS_MS = 600;
 
-/**
- * The view the coach last switched to on this device: '1' = the players' view, '0' = the coach
- * view, nothing = not chosen yet (the format decides). Written only after a switch. The stored key
- * keeps the feature's original name ("pelitapa") and the players' view's old name (focus mode), so
- * the preference saved before survives.
- */
-const MODE_PREF_KEY = 'matchops_pelitapa_focus_mode';
+// The view a concept opens in is no longer remembered (owner 2026-12-25, option A: the coach view is
+// home, the players' view its presentation). An old 'matchops_pelitapa_focus_mode' value is never read.
 /** Slow motion on ('1') in the players' view, on this device. */
 const SLOW_PREF_KEY = 'matchops_pelikirja_slow_motion';
 
@@ -162,17 +161,6 @@ function writePref(key: string, value: string | null): void {
   } catch {
     // Storage blocked: the choice just is not remembered.
   }
-}
-
-/** The view a concept opens in before the coach has chosen one: the players' view, except 11v11. */
-export function defaultPlayersView(concept: Pick<Concept, 'format'>): boolean {
-  return concept.format !== '11v11';
-}
-
-/** The remembered view (true = the players' view), or null when the coach has not switched yet. */
-function readModePreference(): boolean | null {
-  const v = readPref(MODE_PREF_KEY);
-  return v === '1' ? true : v === '0' ? false : null;
 }
 
 const MOTION_CSS = `
@@ -270,37 +258,16 @@ export default function PlaybookPresentation({
   // The drill editor of "Kopioi omaksi harjoitteeksi" is open over the presentation: it owns the keys.
   const [drillEditing, setDrillEditing] = useState(false);
 
-  // --- The view: players' (focus) or coach's.
-  const [focus, setFocus] = useState(() => initialFocus ?? readModePreference() ?? defaultPlayersView(concept));
-  /** The coach switched views while this concept was open: their choice is remembered on leaving. */
-  const switched = useRef(false);
-  /** Out of the players' view, and nothing done in the coach view yet: still "in the players' view" for leaving. */
-  const passingThrough = useRef(false);
-  const enterFocus = useCallback(() => {
-    switched.current = true;
-    passingThrough.current = false;
-    setFocus(true);
-  }, []);
-  const exitFocus = useCallback(() => {
-    switched.current = true;
-    setFocus(false);
-    passingThrough.current = true;
-  }, []);
+  // --- The view: the coach view is home; the players' view (focus) is its presentation.
+  /** Opened straight in the players' view: Sulje and back leave it to where it was opened from. */
+  const [direct] = useState(() => !!initialFocus);
+  const [focus, setFocus] = useState(direct);
+  const enterFocus = useCallback(() => setFocus(true), []);
+  const exitFocus = useCallback(() => setFocus(false), []);
   const focusRef = useRef(focus);
   useEffect(() => {
     focusRef.current = focus;
   }, [focus]);
-  // Any step change in the coach view means the coach is using it.
-  useEffect(() => {
-    if (!focusRef.current) passingThrough.current = false;
-  }, [nav]);
-  // Leaving the concept (closed or unmounted): remember the view it was left in - once the coach has chosen.
-  useEffect(() => {
-    if (!isOpen) return;
-    return () => {
-      if (switched.current) writePref(MODE_PREF_KEY, focusRef.current || passingThrough.current ? '1' : '0');
-    };
-  }, [isOpen]);
 
   // --- Slow motion (the players' view), per device.
   const [slow, setSlow] = useState(() => readPref(SLOW_PREF_KEY) === '1');
@@ -439,11 +406,14 @@ export default function PlaybookPresentation({
   const closePicker = useCallback(() => setPicking(null), []);
   const showClose = useModalCloseVisible();
   useEscapeToClose(isOpen && !picking && !focus && !drillEditing, onClose);
-  useEscapeToClose(isOpen && !picking && focus && !drillEditing, exitFocus);
+  /** "✕ Sulje" in the players' view: back to the coach view, or out when it was opened straight in it. */
+  const closePresentation = direct ? onClose : exitFocus;
+  useEscapeToClose(isOpen && !picking && focus && !drillEditing, closePresentation);
   useEscapeToClose(!!picking, closePicker);
-  // Order matters: the players' view's guard sits above the modal's, the picker's above both.
+  // Order matters: the players' view's guard sits above the modal's, the picker's above both. Opened
+  // straight in the players' view, the modal's own guard closes it.
   useModalHardwareBack(isOpen, onClose);
-  useHardwareBackSubLevel(isOpen && focus, exitFocus);
+  useHardwareBackSubLevel(isOpen && focus && !direct, exitFocus);
   useHardwareBackSubLevel(!!picking, closePicker);
 
   useEffect(() => {
@@ -491,6 +461,13 @@ export default function PlaybookPresentation({
     const rect = e.currentTarget.getBoundingClientRect();
     if (e.clientX - rect.left >= rect.width / 2) next();
     else prev();
+  };
+
+  // The coach view: a tap on the pitch (not a swipe, not a vertical scroll, which the browser takes
+  // over and never sends as a click) opens the players' view. The names are chosen there.
+  const onCoachPitchTap = () => {
+    if (swiped.current) return;
+    enterFocus();
   };
 
   // --- Names on the discs.
@@ -589,7 +566,8 @@ export default function PlaybookPresentation({
       width={boardW}
       transition={transition}
       names={names}
-      onDiscTap={pickable.length > 0 ? setPicking : undefined}
+      // Names are chosen in the players' view; in the coach view a tap on a disc opens it like the pitch.
+      onDiscTap={focus && pickable.length > 0 ? setPicking : undefined}
       discTapLabel={discTapLabel}
       focus={focus}
       speed={focus && slow ? SLOW_MOTION_SPEED : 1}
@@ -739,27 +717,26 @@ export default function PlaybookPresentation({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`${c.title} - ${t('playbook.playersView', 'For the players')}`}
+        aria-label={`${c.title} - ${t('playbook.showPlayers', 'Show the players')}`}
         data-testid="playbook-focus"
         className="fixed inset-0 z-[60] flex select-none flex-col overflow-hidden bg-carbon font-ui text-ink antialiased"
         style={{ paddingTop: 'max(8px, env(safe-area-inset-top))', paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
         <style>{MOTION_CSS}</style>
-        {/* Top: the way to the coach view, the step dots, the counter, slow motion.
-            A labelled pill, not a round ✕ (owner 2026-12-24): an ✕ read as "close" and the coach view was never
-            found. On a narrow row (under 24rem: a 360 px phone, or large text) the dots take a row of their own
-            under the pill, the counter and ×0.6, so the label is never cut. */}
+        {/* Top: ✕ Sulje, the step dots, the counter, slow motion. Sulje returns to where the presentation was
+            opened from (owner 2026-12-25, option A: the coach view from the library; else out). On a narrow
+            row (under 24rem: a 360 px phone, or large text) the dots take a row of their own under the pill,
+            the counter and ×0.6, so the label is never cut. */}
         <div className="@container mx-auto w-full max-w-[1040px] flex-shrink-0">
         <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-2 sm:px-6" data-testid="playbook-focus-top">
           <button
             type="button"
-            onClick={exitFocus}
-            title={t('playbook.coachView', 'Coach view')}
+            onClick={closePresentation}
             className={`s1-ghost flex h-11 flex-shrink-0 items-center gap-1 rounded-full pl-2.5 pr-4 text-[15px] font-semibold text-ink @max-[24rem]:mr-auto ${FOCUS_RING}`}
             data-testid="playbook-focus-exit"
           >
-            <HiChevronLeft className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{t('playbook.coachView', 'Coach view')}</span>
+            <HiXMark className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">{t('playbook.closePresentation', 'Close')}</span>
           </button>
           <div className="flex min-w-0 flex-1 @max-[24rem]:order-last @max-[24rem]:basis-full">{dots(true)}</div>
           <span
@@ -854,10 +831,10 @@ export default function PlaybookPresentation({
       <div ref={areaRef} onScroll={updateMoreBelow} className="relative min-h-0 w-full flex-1 overflow-y-auto overscroll-contain" data-testid="playbook-coach-scroll">
         {/* Header: inside the scroll area, so a drag that starts on the title scrolls too (owner 2026-12-25:
             the first try to scroll from the title or the pitch did nothing). */}
-        {/* Large text (owner 2026-12-24): the title keeps at least 8rem; with less (150 % text at 360 px) the
-            Pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
+        {/* Large text (owner 2026-12-24): the title keeps at least 11rem; with less (150 % text at 360 px) the
+            Näytä pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
         <div ref={headerRef} className="mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }} data-testid="playbook-header">
-          <div className="min-w-[8rem] flex-1">
+          <div className="min-w-[11rem] flex-1">
             <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
               {sequence && sequence.total > 1 && (
                 <span className="text-action">
@@ -871,14 +848,15 @@ export default function PlaybookPresentation({
               {c.title}
             </h2>
           </div>
+          {/* Dark with an orange ▶ (owner 2026-12-25): Seuraava stays the screen's only orange button. */}
           <button
             type="button"
             onClick={enterFocus}
-            className={`s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
+            className={`s1-ghost flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-[15px] font-bold text-ink ${FOCUS_RING}`}
             data-testid="playbook-focus-enter"
           >
-            <HiPlay className="h-4 w-4" aria-hidden="true" />
-            {t('playbook.playersView', 'For the players')}
+            <HiPlay className="h-4 w-4 text-action" aria-hidden="true" />
+            {t('playbook.showPlayers', 'Show the players')}
           </button>
           {showClose && (
             <button
@@ -896,15 +874,33 @@ export default function PlaybookPresentation({
 
         <div ref={columnRef} className="mx-auto flex w-full flex-col px-4 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
           <div className="flex justify-center">
+            {/* A tap opens the players' view, a sideways swipe changes the step, a vertical drag scrolls (pan-y). */}
             <div
               onPointerDown={onPointerDown}
               onPointerUp={onPointerUp}
               onPointerCancel={() => (swipeStart.current = null)}
+              onClick={onCoachPitchTap}
               style={{ touchAction: 'pan-y' }}
               aria-label={pitchLabel}
               role="group"
+              className="relative cursor-pointer"
+              data-testid="playbook-coach-pitch"
             >
               {pitch}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  enterFocus();
+                }}
+                aria-label={t('playbook.fullScreen', 'Show full screen')}
+                title={t('playbook.fullScreen', 'Show full screen')}
+                data-testid="playbook-enlarge"
+                // Beside the pitch's top right corner when there is room, else inside it (it must not hide a goal).
+                className={`absolute ${area.w - boardW >= 88 ? '-right-[42px] top-0 bg-surface-2' : 'right-[6px] top-[6px] bg-carbon/75'} flex h-9 w-9 items-center justify-center rounded-[5px] border border-white/15 text-ink ${FOCUS_RING}`}
+              >
+                <HiArrowsPointingOut className="h-[18px] w-[18px]" aria-hidden="true" />
+              </button>
             </div>
           </div>
 

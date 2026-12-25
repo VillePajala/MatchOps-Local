@@ -25,9 +25,10 @@ jest.mock('react-i18next', () => ({
 // The presentation view is tested on its own; here it only has to open and close.
 jest.mock('../PlaybookPresentation', () => ({
   __esModule: true,
-  default: ({ concept, onClose }: { concept: Concept; onClose: () => void }) => (
+  default: ({ concept, onClose, initialFocus }: { concept: Concept; onClose: () => void; initialFocus?: boolean }) => (
     <div data-testid="presentation">
       <span>{`showing ${concept.id}`}</span>
+      <span data-testid="initial-focus">{String(initialFocus)}</span>
       <button onClick={onClose}>close-presentation</button>
     </div>
   ),
@@ -233,6 +234,8 @@ describe('PlaybookLibrary', () => {
       fireEvent.click(screen.getAllByTestId('playbook-card')[0]);
     });
     expect(screen.getByText('showing a1')).toBeInTheDocument();
+    // The library opens a concept in the coach view (option A): no initialFocus.
+    expect(screen.getByTestId('initial-focus')).toHaveTextContent('undefined');
     act(() => {
       fireEvent.click(screen.getByText('close-presentation'));
     });

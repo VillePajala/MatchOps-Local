@@ -128,7 +128,6 @@ describe('own concepts in the library', () => {
     mockDrills = [];
     __resetModalHardwareBackForTests();
     // The coach view (where the actions are), as a coach who switched to it.
-    localStorage.setItem('matchops_pelitapa_focus_mode', '0');
   });
   afterEach(() => localStorage.clear());
 

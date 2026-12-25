@@ -3779,7 +3779,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         />
       )}
       {/* On the body, over the full screen's own layer (the editor may sit in a modal's stacking context). */}
-      {guideOpen && typeof document !== 'undefined' && createPortal(<EditorGuide onClose={() => setGuideOpen(false)} />, document.body)}
+      {guideOpen && typeof document !== 'undefined' && createPortal(<EditorGuide concept={conceptMode} onClose={() => setGuideOpen(false)} />, document.body)}
     </div>
   );
 }
@@ -3792,14 +3792,14 @@ const InstructionsModal = React.lazy(() => import('@/components/InstructionsModa
  * harjoite" section, over the editor's full screen. Back, Escape and its X close only the guide: the
  * editor stays open underneath.
  */
-function EditorGuide({ onClose }: { onClose: () => void }) {
+function EditorGuide({ onClose, concept }: { onClose: () => void; concept: boolean }) {
   useModalHardwareBack(true, () => {
     onClose();
     return false;
   });
   return (
     <React.Suspense fallback={null}>
-      <InstructionsModal isOpen onClose={onClose} section="drawDrill" layerClass="z-[95]" />
+      <InstructionsModal isOpen onClose={onClose} section="drawDrill" layerClass="z-[95]" drawMode={concept ? 'concept' : 'drill'} />
     </React.Suspense>
   );
 }

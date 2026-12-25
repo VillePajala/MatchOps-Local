@@ -4055,6 +4055,7 @@
       "zoom": "kahdella sormella. Kaksoispainallus palauttaa koko kuvan.",
       "phasesLabel": "Vaiheet:",
       "phases": "+ lisää vaiheen, jossa pelaajat ovat samoilla paikoilla. Siirrä heitä, niin ▶ näyttää liikkeen.",
+      "phasesConcept": "paina +, niin saat seuraavan vaiheen: pelaajat ja pallo ovat jo siirtyneet nuolten kärkiin. ▶ näyttää liikkeet.",
       "phaseMenuLabel": "Vaiheen valikko:",
       "phaseMenu": "paina oranssia numeroa, niin voit monistaa vaiheen nuolineen, siirtää tai poistaa sen.",
       "lookLabel": "Koko ja viivat:",
@@ -4525,8 +4526,9 @@
         "failed": "Jokin meni vikaan. Yritä uudelleen."
       }
     },
-    "playersView": "Pelaajille",
-    "coachView": "Valmentajalle",
+    "showPlayers": "Näytä pelaajille",
+    "closePresentation": "Sulje",
+    "fullScreen": "Näytä koko näytöllä",
     "replay": "Uudestaan",
     "replayHint": "Toistaa tämän vaiheen. Pitkä painallus aloittaa alusta.",
     "slowMotion": "Hidastus",

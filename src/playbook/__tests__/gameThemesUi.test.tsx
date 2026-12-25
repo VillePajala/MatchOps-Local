@@ -24,8 +24,21 @@ jest.mock('react-i18next', () => ({
 // The presentation is tested on its own; here: which concept, and the sequence's "next".
 jest.mock('../PlaybookPresentation', () => ({
   __esModule: true,
-  default: ({ concept, onClose, sequence, startAtEnd }: { concept: Concept; onClose: () => void; sequence?: PresentationSequence; startAtEnd?: boolean }) => (
+  default: ({
+    concept,
+    onClose,
+    sequence,
+    startAtEnd,
+    initialFocus,
+  }: {
+    concept: Concept;
+    onClose: () => void;
+    sequence?: PresentationSequence;
+    startAtEnd?: boolean;
+    initialFocus?: boolean;
+  }) => (
     <div data-testid="presentation">
+      <span data-testid="initial-focus">{String(initialFocus)}</span>
       <span data-testid="presenting">{concept.id}</span>
       {sequence && <span data-testid="sequence">{`${sequence.index + 1}/${sequence.total}`}</span>}
       {sequence && <button onClick={() => sequence.onNext({ focus: false })}>next-theme</button>}
@@ -192,6 +205,11 @@ describe('themes in the game forms', () => {
     fireEvent.click(screen.getByTestId('game-theme-show'));
     expect(screen.getByTestId('presenting')).toHaveTextContent('b');
     expect(screen.queryByTestId('sequence')).toBeNull();
+    // A match opens straight in the players' view (option A): Close returns to the match's themes.
+    expect(screen.getByTestId('initial-focus')).toHaveTextContent('true');
+    fireEvent.click(screen.getByText('close-presentation'));
+    expect(screen.queryByTestId('presentation')).toBeNull();
+    expect(screen.getByTestId('game-theme-field')).toBeInTheDocument();
   });
 
   it('many: the presentation steps through them in pick order', () => {

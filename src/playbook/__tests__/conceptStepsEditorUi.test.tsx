@@ -144,7 +144,6 @@ describe('own concepts: the steps editor', () => {
     mockSaveFails = false;
     __resetModalHardwareBackForTests();
     h = new AndroidBackHistory().install();
-    localStorage.setItem('matchops_pelitapa_focus_mode', '0');
   });
   afterEach(() => {
     h.uninstall();
@@ -495,6 +494,17 @@ describe('own concepts: the steps editor', () => {
     expect(record.concept.steps[1].arrows).toBeUndefined();
   });
 
+  /** The "?" guide's Vaiheet line in concept mode: "+" moves the players and the ball (the drill's line said they stay). */
+  it('the "?" guide says what "+" does in the steps editor: the players and the ball at their arrows\' ends', async () => {
+    await saveOwn({ ...KOLMIO, id: 'own_help' });
+    renderLibrary();
+    await openStepsEditor(KOLMIO.title);
+    await tap(screen.getByTestId('diagram-help'));
+    const line = await screen.findByTestId('guide-draw-phases');
+    expect(line).toHaveTextContent('tap + for the next phase: the players and the ball have already moved to the tips of their arrows.');
+    expect(line).not.toHaveTextContent('where they stand');
+  });
+
   it('the coach view follows an edit that removed the step on screen (no "5/4")', async () => {
     await saveOwn({ ...KOLMIO, id: 'own_s' });
     renderLibrary();
@@ -586,7 +596,6 @@ describe('own concepts: the Pelikirja marks in the steps editor (Issue #1270 PR 
     mockSaveFails = false;
     __resetModalHardwareBackForTests();
     h = new AndroidBackHistory().install();
-    localStorage.setItem('matchops_pelitapa_focus_mode', '0');
   });
   afterEach(() => {
     h.uninstall();

@@ -4055,6 +4055,7 @@
       "zoom": "with two fingers. A double tap shows the whole picture again.",
       "phasesLabel": "Phases:",
       "phases": "+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.",
+      "phasesConcept": "tap + for the next phase: the players and the ball have already moved to the tips of their arrows. ▶ shows the moves.",
       "phaseMenuLabel": "Phase menu:",
       "phaseMenu": "tap the orange number to duplicate the phase with its arrows, move it or delete it.",
       "lookLabel": "Size and lines:",
@@ -4525,8 +4526,9 @@
         "failed": "Something went wrong. Try again."
       }
     },
-    "playersView": "For the players",
-    "coachView": "Coach view",
+    "showPlayers": "Show the players",
+    "closePresentation": "Close",
+    "fullScreen": "Show full screen",
     "replay": "Again",
     "replayHint": "Plays this step again. Hold to start over.",
     "slowMotion": "Slow motion",

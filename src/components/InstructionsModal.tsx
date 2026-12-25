@@ -33,6 +33,11 @@ interface InstructionsModalProps {
   section?: GuideSectionId;
   /** The layer class (z-index): over the drill editor's full screen the guide sits higher than a modal. */
   layerClass?: string;
+  /**
+   * The editor that opened the guide: 'concept' = Pelikirja's steps editor, where "+" carries the
+   * arrows' moves out (its own Vaiheet line); else the drill editor.
+   */
+  drawMode?: 'drill' | 'concept';
 }
 
 /**
@@ -112,7 +117,10 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['more', 'Pitch, snap and colours', 'are in the ⋯ menu. ↶ undoes the last change.'],
 ];
 
-const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, section, layerClass }) => {
+/** The steps editor's own Vaiheet line: there "+" moves the players and the ball to their arrows' ends. */
+const DRAW_PHASES_CONCEPT = 'tap + for the next phase: the players and the ball have already moved to the tips of their arrows. ▶ shows the moves.';
+
+const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, section, layerClass, drawMode = 'drill' }) => {
   const { t, i18n } = useTranslation();
   // Basic layout has no tabs: describe its short Home instead (R8). Unknown
   // (loading) is treated as full, matching the app's default.
@@ -239,8 +247,11 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
           <GuideSection title={t('appGuide.drawTitle', 'Draw a drill')} badge={t('appGuide.newBadge', 'New')} initiallyOpen={section === 'drawDrill'} testId="guide-draw-drill">
             <ul className={list}>
               {DRAW_LINES.map(([key, label, text]) => (
-                <li key={key}>
-                  <span className="font-semibold text-ink">{t(`appGuide.draw.${key}Label`, label)}</span> {t(`appGuide.draw.${key}`, text)}
+                <li key={key} data-testid={`guide-draw-${key}`}>
+                  <span className="font-semibold text-ink">{t(`appGuide.draw.${key}Label`, label)}</span>{' '}
+                  {key === 'phases' && drawMode === 'concept'
+                    ? t('appGuide.draw.phasesConcept', DRAW_PHASES_CONCEPT)
+                    : t(`appGuide.draw.${key}`, text)}
                 </li>
               ))}
             </ul>

@@ -43,8 +43,8 @@ const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
  * Plays the concepts one after another; the last one ends as a normal
  * presentation. Back from a concept's first step reopens the previous one at
  * its end. `startIndex`: begin at that theme (a theme card's tap);
- * `initialFocus`: open in the players' view (true) or the coach view (false)
- * instead of the remembered one.
+ * `initialFocus`: open straight in the players' view (Sulje and back then leave
+ * the presentation); without it the coach view.
  */
 export function GameThemePresentation({
   concepts,
@@ -119,7 +119,7 @@ export default function GameThemesControl({ themes, onChange, team }: GameThemes
       : createPortal(
           <>
             {picking && <PlaybookLibrary isOpen onClose={closePicker} selection={{ initial: themes, onDone: done }} team={team} />}
-            {presenting && canShow && <GameThemePresentation concepts={concepts} onClose={closePresentation} />}
+            {presenting && canShow && <GameThemePresentation concepts={concepts} initialFocus onClose={closePresentation} />}
           </>,
           document.body,
         );
