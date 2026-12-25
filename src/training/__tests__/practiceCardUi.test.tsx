@@ -283,6 +283,15 @@ describe('PracticeCard: block timer', () => {
     expect(window.sessionStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
   });
 
+  /** @edge-case iPhone Safari has no navigator.vibrate: the switch is not shown at all. */
+  it('hides the vibration switch where the browser cannot vibrate', () => {
+    expect(typeof (window.navigator as unknown as { vibrate?: unknown }).vibrate).not.toBe('function');
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.getByTestId('timer-stop')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-vibrate')).not.toBeInTheDocument();
+  });
+
   /** @critical owner 2026-12-04: a short vibration at each station change and block end; can be turned off. */
   it('vibrates at a station change and at the block end, and not when turned off', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });

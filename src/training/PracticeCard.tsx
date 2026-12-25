@@ -40,7 +40,7 @@ import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
-import { practiceAgeGroup } from './drillLibrary';
+import { practiceAgeGroup } from './drillLibraryLogic';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -68,7 +68,7 @@ import {
   type PracticeTimer,
   type TimerStatus,
   type TimelineEntry,
-} from './practiceCard';
+} from './practiceCardLogic';
 import type { DrillCopy, DrillDiagram, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
@@ -206,6 +206,15 @@ function useVibrationSetting(): [boolean, (on: boolean) => void] {
 
 const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250] } as const;
 
+/**
+ * Whether this browser can vibrate at all. Safari on iPhone (any iOS version,
+ * also as a home-screen app) has no navigator.vibrate, so the switch is hidden
+ * there instead of pretending to work. Feature detection, not the user agent.
+ */
+export function canVibrate(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
+
 function vibrate(pattern: readonly number[]): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([...pattern]);
@@ -233,6 +242,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const [timer, setTimer] = usePracticeTimer(session.id);
   const now = useNow(!!timer);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
+  const [vibrationSupported] = useState(canVibrate);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { data: teams = [] } = useTeamsQuery();
@@ -377,16 +387,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </div>
         )}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setVibrateOn(!vibrateOn)}
-            aria-pressed={vibrateOn}
-            aria-label={t('training.card.vibrate', 'Vibrate at each change and when a drill ends')}
-            className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
-            data-testid="timer-vibrate"
-          >
-            {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
-          </button>
+          {vibrationSupported && (
+            <button
+              type="button"
+              onClick={() => setVibrateOn(!vibrateOn)}
+              aria-pressed={vibrateOn}
+              aria-label={t('training.card.vibrate', 'Vibrate at each change and when a drill ends')}
+              className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
+              data-testid="timer-vibrate"
+            >
+              {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
+            </button>
+          )}
           {status ? (
             <>
               <button type="button" onClick={() => setTimer(null)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">

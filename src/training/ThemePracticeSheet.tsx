@@ -39,7 +39,7 @@ import {
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
 import { drillAgeLabel } from './DrillEditor';
-import { ageKey, parseAgeKey } from './drillLibrary';
+import { ageKey, parseAgeKey } from './drillLibraryLogic';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
 /** Theme chips shown (the most used first; the text field takes any other). */

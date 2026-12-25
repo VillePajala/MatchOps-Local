@@ -251,4 +251,22 @@ describe('Manifest Generation', () => {
       expect(scriptContent).toContain('action=roster');
     });
   });
+
+  describe('Home-screen name', () => {
+    /**
+     * The name under the icon on an iPhone or Android home screen. The Play app
+     * (TWA) keeps its own launcher name from twa-manifest.json.
+     * @critical
+     */
+    it('production manifest and the iOS title are "MatchOps"', async () => {
+      const { manifestConfig } = await import('@/config/manifest.config.js');
+      expect(manifestConfig.master.appName).toBe('MatchOps');
+      expect(manifestConfig.master.shortName).toBe('MatchOps');
+      for (const branch of Object.keys(manifestConfig)) {
+        expect(manifestConfig[branch].appName).not.toContain('MatchOps Local');
+      }
+      const layout = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'layout.tsx'), 'utf8');
+      expect(layout).toContain('name="apple-mobile-web-app-title" content={config.shortName}');
+    });
+  });
 });

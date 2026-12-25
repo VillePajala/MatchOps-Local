@@ -114,3 +114,57 @@ export async function isDigitalGoodsAvailable(): Promise<boolean> {
     return false;
   }
 }
+
+/** Browsers on iOS that are not Safari (all WebKit, but their own share menus), and in-app browsers. */
+const IOS_NON_SAFARI_UA = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|LinkedInApp|Twitter/i;
+
+/**
+ * An iPhone, iPod or iPad. iPadOS Safari reports a Mac user agent by default,
+ * so a "Macintosh" with a touch screen counts as an iPad.
+ */
+export function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (isIOS()) return true;
+  return /Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints ?? 0) > 1;
+}
+
+/** Already opened as an installed app (home-screen web app, installed PWA, TWA). */
+export function isStandaloneDisplay(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((window.navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
+  try {
+    return (
+      window.matchMedia?.('(display-mode: standalone)').matches === true ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether to offer the "Add to Home Screen" guide: Safari on an iPhone or iPad,
+ * in a browser tab (not already on the home screen), not inside a native shell.
+ * Never true on Android (Play TWA, Chrome) or desktop. iOS has no
+ * beforeinstallprompt, so InstallPrompt never shows there and this guide is
+ * the only way to tell the coach how to install.
+ */
+export function shouldOfferIosHomeScreenGuide(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (!isIOSDevice() || isAndroid()) return false;
+  const ua = navigator.userAgent;
+  if (!/Safari\//.test(ua) || !/Version\/\d/.test(ua) || IOS_NON_SAFARI_UA.test(ua)) return false;
+  if (isNativeShell()) return false;
+  return !isStandaloneDisplay();
+}
+
+/**
+ * Safari's major version from the user agent (26 on iOS 26, 18 on iOS 18), or
+ * null. iOS 26 keeps the OS version in the UA frozen at 18_6, but Safari's own
+ * "Version/26" follows the release, so this is what tells the two menus apart.
+ */
+export function iosSafariMajorVersion(): number | null {
+  if (typeof navigator === 'undefined') return null;
+  const match = /Version\/(\d+)/.exec(navigator.userAgent);
+  return match ? Number(match[1]) : null;
+}

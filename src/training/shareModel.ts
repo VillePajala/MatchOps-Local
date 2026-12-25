@@ -15,7 +15,7 @@
 import type { TFunction } from 'i18next';
 import { pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, partDrillName } from './SessionBlocks';
-import { minutesToClock, sessionTimeline } from './practiceCard';
+import { minutesToClock, sessionTimeline } from './practiceCardLogic';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import type { DrillCopy, DrillDiagram, GroupsBlock, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';

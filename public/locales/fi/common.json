@@ -2128,7 +2128,9 @@
     "seasonSaveFailed": "Kauden alkua ei voitu tallentaa. Yritä uudelleen.",
     "restoringReloading": "Varmuuskopio palautettu. Ladataan uudelleen...",
     "labsOn": "Kokeelliset ominaisuudet päällä",
-    "labsOff": "Kokeelliset ominaisuudet pois"
+    "labsOff": "Kokeelliset ominaisuudet pois",
+    "iosInstallTitle": "Lisää Koti-valikkoon",
+    "iosInstallDesc": "MatchOps aukeaa kuvakkeesta kuin muutkin sovellukset."
   },
   "playerAssessmentModal": {
     "title": "Kirjaa ottelusuoritukset",
@@ -5515,5 +5517,24 @@
     "slow": "Tallennustila ei vastannut ajoissa. Sulje sovellus ja avaa se uudelleen.",
     "corrupted": "Tallennetut tiedot näyttävät vioittuneen. Tyhjennä selaimen tiedot ja avaa sovellus uudelleen.",
     "unavailable": "Tallennustila ei ole juuri nyt käytettävissä. Sulje sovellus ja avaa se uudelleen."
+  },
+  "iosInstall": {
+    "cardTitle": "Lisää MatchOps Koti-valikkoon",
+    "cardBody": "Silloin MatchOps aukeaa kuvakkeesta koko näytölle, ilman Safarin palkkeja.",
+    "showGuide": "Näytä ohje",
+    "dismissCard": "Älä näytä enää",
+    "title": "Lisää MatchOps Koti-valikkoon",
+    "intro": "Silloin MatchOps aukeaa kuvakkeesta koko näytölle kuin muutkin sovellukset.",
+    "ios26Title": "iOS 26",
+    "ios26Step1": "Paina osoiterivin vieressä kolmen pisteen painiketta (⋯).",
+    "ios26Step2": "Valitse Jaa.",
+    "ios26Step3": "Vieritä alas ja valitse Lisää Koti-valikkoon.",
+    "ios26Step4": "Jätä Avaa verkkoappina -valinta päälle ja paina Lisää.",
+    "ios18Title": "iOS 18 ja vanhemmat",
+    "ios18Step1": "Paina Jaa-kuvaketta (neliö, josta nuoli osoittaa ylös).",
+    "ios18Step2": "Vieritä alas ja valitse Lisää Koti-valikkoon.",
+    "ios18Step3": "Paina Lisää.",
+    "after": "Avaa sitten MatchOps Koti-valikon kuvakkeesta ja kirjaudu uudelleen samalla sähköpostilla. Pelit ja pelaajat latautuvat tililtä.",
+    "close": "Sulje"
   }
 }

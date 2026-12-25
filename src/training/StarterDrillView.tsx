@@ -9,7 +9,7 @@ import { ModalStickyPrimary, Z_LAYER, neutralBadgeStyle, sectionLabelStyle, subt
 import { PhasedDiagram } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
 import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
-import { playerRangeText } from './drillLibrary';
+import { playerRangeText } from './drillLibraryLogic';
 import type { Drill } from './types';
 
 

@@ -19,7 +19,7 @@ import {
   timerSignal,
   timerStatus,
   toggledAttendance,
-} from '../practiceCard';
+} from '../practiceCardLogic';
 import { attendingPlayerIds } from '../sessionBuilder';
 import { ATTENDANCE_STATUSES, normalizeTrainingSession, type GroupsBlock } from '../types';
 

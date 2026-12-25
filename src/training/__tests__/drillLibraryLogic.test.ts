@@ -21,7 +21,7 @@ import {
   practiceAgeGroup,
   practiceAgeOf,
   teamAgeRange,
-} from '../drillLibrary';
+} from '../drillLibraryLogic';
 import {
   DRILL_CATEGORIES,
   TRAINING_LIMITS,
