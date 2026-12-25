@@ -147,8 +147,9 @@ describe('Home next-match card: the themes row', () => {
     mockThemes = [T('b'), T('a'), T('c')];
     render(<NextMatchThemes gameId="g1" />);
     expect(mockUseGameThemes).toHaveBeenCalledWith('g1');
-    expect(screen.getByTestId('next-match-themes-names')).toHaveTextContent('Title b · Title a');
-    expect(screen.getByTestId('next-match-themes-more')).toHaveTextContent('+1');
+    // One name, the rest as a count: three themes read as "Title b +2" (final review 2026-12-25).
+    expect(screen.getByTestId('next-match-themes-names')).toHaveTextContent(/^Title b$/);
+    expect(screen.getByTestId('next-match-themes-more')).toHaveTextContent('+2');
     fireEvent.click(screen.getByTestId('next-match-themes-show'));
     expect(screen.getByTestId('presenting')).toHaveTextContent('b');
     expect(screen.getByTestId('sequence')).toHaveTextContent('1/3');
@@ -157,10 +158,14 @@ describe('Home next-match card: the themes row', () => {
     expect(screen.queryByTestId('presentation')).toBeNull();
   });
 
-  it('two themes: no "+N"', () => {
+  it('one theme: no "+N"; two themes: "+1"', () => {
+    mockThemes = [T('b')];
+    const { unmount } = render(<NextMatchThemes gameId="g1" />);
+    expect(screen.queryByTestId('next-match-themes-more')).toBeNull();
+    unmount();
     mockThemes = [T('b'), T('a')];
     render(<NextMatchThemes gameId="g1" />);
-    expect(screen.queryByTestId('next-match-themes-more')).toBeNull();
+    expect(screen.getByTestId('next-match-themes-more')).toHaveTextContent('+1');
   });
 
   it('the names open the theme cards; "Change" picks again and saves', () => {
@@ -342,7 +347,8 @@ describe('own concepts as match themes', () => {
   it('the Home next-match row names and plays an own concept', () => {
     mockThemes = [ownTheme, T('a')];
     render(<NextMatchThemes gameId="g1" />);
-    expect(screen.getByTestId('next-match-themes-names')).toHaveTextContent('Title own_1 · Title a');
+    expect(screen.getByTestId('next-match-themes-names')).toHaveTextContent(/^Title own_1$/);
+    expect(screen.getByTestId('next-match-themes-more')).toHaveTextContent('+1');
     act(() => {
       fireEvent.click(screen.getByTestId('next-match-themes-show'));
     });

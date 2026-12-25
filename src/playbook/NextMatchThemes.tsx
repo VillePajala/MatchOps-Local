@@ -26,8 +26,11 @@ export interface NextMatchThemesProps {
   eyebrow?: string;
 }
 
-/** The names shown on the row; the rest count as "+N". */
-const SHOWN_NAMES = 2;
+/**
+ * The names shown on the row; the rest count as "+N". One: two names in one truncated
+ * line hid the second and made "+1" read as two themes of three (final review 2026-12-25).
+ */
+const SHOWN_NAMES = 1;
 
 export default function NextMatchThemes({ gameId, team, eyebrow }: NextMatchThemesProps) {
   const { t } = useTranslation();
