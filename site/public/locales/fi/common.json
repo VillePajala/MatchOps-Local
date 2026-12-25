@@ -146,8 +146,8 @@
     },
     "pwaFeatures": {
       "title": "PWA-ominaisuudet",
-      "installable": "Google Playsta",
-      "installableDesc": "Asennetaan Android-puhelimeen Google Playsta",
+      "installable": "Google Play ja iPhonen Koti-valikko",
+      "installableDesc": "Android-puhelimeen Google Playsta, iPhonessa Safarista Koti-valikkoon",
       "offline": "Toimii ilman verkkoa",
       "offlineDesc": "Kirjautumiseen tarvitaan verkkoyhteys. Sen jälkeen ottelut toimivat ilman verkkoa, ja muutokset synkronoituvat, kun yhteys palaa.",
       "autoUpdate": "Automaattiset päivitykset",
@@ -213,7 +213,7 @@
     "requirements": {
       "title": "Järjestelmävaatimukset",
       "browser": "Laite",
-      "browserList": "Android-puhelin, sovellus asennetaan Google Playsta",
+      "browserList": "Android-puhelin (Google Play) tai iPhone (Safari)",
       "javascript": "JavaScript",
       "javascriptDesc": "Täytyy olla päällä (oletusarvoisesti kaikissa moderneissa selaimissa)",
       "storageSupport": "Tallennustuki",
@@ -1133,7 +1133,7 @@
         },
         {
           "q": "Toimiiko MatchOps iPhonessa?",
-          "a": "Ei. MatchOps on saatavilla vain Android-puhelimille Google Playsta. iPhone-versiota ei ole."
+          "a": "Toimii. Avaa Safarissa app.match-ops.com ja lisää MatchOps Koti-valikkoon, niin se aukeaa kuvakkeesta kuin muutkin sovellukset. Android-puhelimeen MatchOps asennetaan Google Playsta."
         },
         {
           "q": "Missä tiedot säilytetään?",
