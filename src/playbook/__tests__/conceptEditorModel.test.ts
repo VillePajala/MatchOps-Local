@@ -8,6 +8,7 @@ import {
   diagramAtFrame,
   diagramEditorReducer,
   duplicateFrame,
+  foldFrame,
   tweenFrames,
   frameCount,
   initialEditorState,
@@ -71,6 +72,19 @@ describe('conceptEditorModel', () => {
    */
   it.each(ALL.map((e) => [`${e.book}/${e.concept.id}`, e.concept] as const))('round trips %s deep-equal', (_name, concept) => {
     expect(roundTrip(concept)).toEqual(concept);
+  });
+
+  /**
+   * Every frame of every concept folded back unedited (what a drag that ends where it started does)
+   * loses nothing.
+   * @critical
+   */
+  it('folds every frame of every concept back without a loss', () => {
+    for (const { concept } of ALL) {
+      let doc = conceptToEditor(concept);
+      for (let k = 0; k < frameCount(doc); k++) doc = foldFrame(doc, k, diagramAtFrame(doc, k));
+      expect(editorToConcept(concept, doc, fieldsOf(concept))).toEqual(concept);
+    }
   });
 
   /** @critical */
@@ -425,10 +439,18 @@ describe('conceptEditorModel: the Pelikirja marks (Issue #1270 PR 4)', () => {
 
     it('turns another arrow into this kind (and back) from its panel', () => {
       let s = run(editorOf(SIMPLE), { type: 'select', refs: [{ list: 'arrows', index: 0 }] }, { type: 'setArrow', patch: { kind } });
-      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE)).steps[0].arrows).toEqual([{ kind, from: 'mv', to: 'a', ...(kind === 'long' ? { bend: 0 } : {}) }]);
+      // A pass turned into a long ball takes the long ball's curve (saved as the default: no bend).
+      expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE)).steps[0].arrows).toEqual([{ kind, from: 'mv', to: 'a' }]);
       s = run(s, { type: 'undo' });
       expect(editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE))).toEqual(SIMPLE);
     });
+  });
+
+  it('a long ball turned into a pass gives its curve back; a bent pass keeps its own bend', () => {
+    let s = run(editorOf(MARKS), { type: 'select', refs: [{ list: 'arrows', index: 0 }] }, { type: 'setArrow', patch: { kind: 'pass' } });
+    expect(editorToConcept(MARKS, s.doc, fieldsOf(MARKS)).steps[0].arrows?.[0]).toEqual({ kind: 'pass', from: 'mv', to: 'b' });
+    s = run(s, { type: 'setArrow', patch: { bend: 0.4 } }, { type: 'setArrow', patch: { kind: 'long' } });
+    expect(editorToConcept(MARKS, s.doc, fieldsOf(MARKS)).steps[0].arrows?.[0]).toEqual({ kind: 'long', from: 'mv', to: 'b', bend: 0.4 });
   });
 
   it('a long ball keeps its own bend, and a straightened one is saved straight', () => {
@@ -532,6 +554,24 @@ describe('conceptEditorModel: the Pelikirja marks (Issue #1270 PR 4)', () => {
       expect(views()).toEqual([0, 0, 0]);
       s = run(s, { type: 'undo' });
       expect(views()).toEqual([0, 0, 1]);
+    });
+
+    it('a shared area with a word opens shared again; a one-step concept\'s areas open as the step\'s own', () => {
+      // "Joka vaiheessa" on a labelled area, saved, reopened: still one shared area (no copies per step).
+      let s = run(editorOf(SIMPLE), { type: 'frame', index: 2 }, { type: 'drawZone', tool: 'zone_rect', from: [10, 10], to: [20, 20] });
+      s = run(s, { type: 'setZone', patch: { label: 'Tilaa' } }, { type: 'setZone', patch: { step: false } });
+      const saved = editorToConcept(SIMPLE, s.doc, fieldsOf(SIMPLE));
+      expect(saved.steps.every((st) => st.zones?.[0]?.label === 'Tilaa')).toBe(true);
+      const again = conceptToEditor(saved);
+      expect(again.zones).toEqual([{ kind: 'rect', x: 10, y: 10, w: 10, h: 10, label: 'Tilaa' }]);
+      expect(again.stepNotes?.every((n) => !n.zones?.length)).toBe(true);
+      expect(roundTrip(saved)).toEqual(saved);
+      // One step: its area is the step's own (the default of a new area), so a step added later starts without it.
+      const one: Concept = { ...SIMPLE, steps: [{ ...SIMPLE.steps[0], zones: [{ kind: 'rect', x: 10, y: 10, w: 10, h: 10 }] }] };
+      const doc = conceptToEditor(one);
+      expect(doc.zones).toEqual([]);
+      expect(diagramAtFrame(doc, 0).zones).toEqual([expect.objectContaining({ kind: 'rect', step: true })]);
+      expect(roundTrip(one)).toEqual(one);
     });
 
     it('a step\'s own area follows its step: duplicated, moved and deleted with it', () => {

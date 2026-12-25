@@ -97,8 +97,8 @@ function drawable(a: ConceptArrow): boolean {
   return Number(a.label) <= TRAINING_LIMITS.DIAGRAM_ORDER_MAX;
 }
 
-/** Can a zone stand as a drill zone (shared by every step)? A plain rectangle or ellipse. */
-const shareableZone = (z: ConceptZone): boolean => (z.kind === 'rect' || z.kind === 'ellipse') && z.label === undefined;
+/** Can a zone stand as a drill zone (shared by every step)? A rectangle or an ellipse, with a word or without. */
+const shareableZone = (z: ConceptZone): boolean => z.kind === 'rect' || z.kind === 'ellipse';
 
 /** Can the editor draw this zone as a step's own area? A rectangle or an ellipse, with a word or without. */
 const stepDrawableZone = (z: ConceptZone): boolean => z.kind === 'rect' || z.kind === 'ellipse';
@@ -128,10 +128,14 @@ function conceptBend(kind: ArrowKind, bend: number | undefined): Pick<ConceptArr
 }
 
 /**
- * The zones the editor edits as drill zones: plain rectangles / ellipses of the first step that every
- * step has, in the same order. Anything else (or zones in a different order) stays per step, kept.
+ * The zones the editor edits as shared ("Joka vaiheessa"): rectangles / ellipses of the first step
+ * that every step has, in the same order. Anything else (or zones in a different order) stays the
+ * step's own. A concept stores no "shared" flag, so this is read from the steps: an area identical in
+ * every step opens as shared (also one a duplicated step copied), and a one-step concept's areas open
+ * as the step's own (the default of a new area) - nothing else is there to share them with.
  */
 function sharedZones(concept: Concept): ConceptZone[] {
+  if (concept.steps.length < 2) return [];
   const first = concept.steps[0]?.zones ?? [];
   const candidates = first.filter((z) => shareableZone(z) && concept.steps.every((s) => (s.zones ?? []).some((o) => json(o) === json(z))));
   if (candidates.length === 0) return [];

@@ -3909,6 +3909,15 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         ...state.diagram,
         arrows: patchAt(state.diagram.arrows, ref.index, (a) => {
           let next: DrillDiagramArrow = kind ? { ...a, kind } : { ...a };
+          // A long ball takes the Pelikirja's curve when it becomes one (a straight line, no route),
+          // and gives the curve back when it stops being one, as if drawn with that tool.
+          if (kind && kind !== a.kind && bend === undefined && !a.via?.length) {
+            if (kind === 'long' && !a.bend) next = { ...next, bend: LONG_BALL_BEND };
+            else if (a.kind === 'long' && a.bend === LONG_BALL_BEND) {
+              const { bend: _b, ...rest } = next;
+              next = rest;
+            }
+          }
           if (bend !== undefined) {
             // "Straighten" (bend 0) takes a route's waypoints away too; a bend replaces them.
             const { bend: _b, via: _v, ...rest } = next;
