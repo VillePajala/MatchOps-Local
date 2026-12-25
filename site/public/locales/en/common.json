@@ -146,8 +146,8 @@
     },
     "pwaFeatures": {
       "title": "PWA Capabilities",
-      "installable": "From Google Play",
-      "installableDesc": "Installed on Android phones from Google Play",
+      "installable": "Google Play and Safari on iPhone",
+      "installableDesc": "On Android from Google Play, on iPhone from Safari to the Home Screen",
       "offline": "Works offline",
       "offlineDesc": "Signing in needs a connection. After that, games work offline and changes sync when you are back online.",
       "autoUpdate": "Auto Updates",
@@ -213,7 +213,7 @@
     "requirements": {
       "title": "System Requirements",
       "browser": "Device",
-      "browserList": "An Android phone; the app is installed from Google Play",
+      "browserList": "An Android phone (Google Play) or an iPhone (Safari)",
       "javascript": "JavaScript",
       "javascriptDesc": "Must be enabled (standard in all modern browsers)",
       "storageSupport": "Storage Support",
@@ -1133,7 +1133,7 @@
         },
         {
           "q": "Does MatchOps work on iPhone?",
-          "a": "No. MatchOps is only available for Android phones, on Google Play. There is no iPhone version."
+          "a": "Yes. Open app.match-ops.com in Safari and add MatchOps to the Home Screen, and it opens from its icon like your other apps. On an Android phone, install MatchOps from Google Play."
         },
         {
           "q": "Where is my data kept?",
