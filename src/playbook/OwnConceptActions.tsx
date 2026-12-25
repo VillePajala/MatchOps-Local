@@ -47,11 +47,11 @@ function shortDate(iso: string, lang: string | undefined): string {
 }
 
 /**
- * "Kopioi omaksi" (a sheet: "Omaksi periaatteeksi" / "Omaksi harjoitteeksi") under the coach view's
+ * "Kopioi omaksi" (a sheet: "Omaksi pelikonseptiksi" / "Omaksi harjoitteeksi") under the coach view's
  * step text; for the coach's own concept "Muokkaa · Kopioi · Poista" in its place. Everything is
  * labelled and in view (no icon-only button, nothing behind a menu).
  *
- * - Omaksi periaatteeksi: a new own concept (useOwnConcepts, local-first), any collection's concept,
+ * - Omaksi pelikonseptiksi: a new own concept (useOwnConcepts, local-first), any collection's concept,
  *   club ones too (the copy is the coach's own and keeps nothing of the collection but the source note).
  * - Omaksi harjoitteeksi: PR 1's copy as a Treenit drill (useCopyConceptToDrill, the drill editor opens).
  * - Muokkaa: a choice - "Kuva ja vaiheet" (the steps editor, PR 3: the drill editor in concept mode)
@@ -130,7 +130,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
         showToast(t('playbook.own.saveFailed', 'Saving failed. Try again.'), 'error');
         return false;
       }
-      showToast(t('playbook.own.saved', 'Principle saved'), 'success');
+      showToast(t('playbook.own.saved', 'Game concept saved'), 'success');
       return true;
     },
     [record, actions, showToast, t],
@@ -147,7 +147,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
         showToast(t('playbook.own.saveFailed', 'Saving failed. Try again.'), 'error');
         return false;
       }
-      showToast(t('playbook.own.saved', 'Principle saved'), 'success');
+      showToast(t('playbook.own.saved', 'Game concept saved'), 'success');
       return true;
     },
     [stepsRecord, actions, showToast, t],
@@ -176,13 +176,13 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
           return;
         }
         if (mounted.current) setSheet(null);
-        showToast(t('playbook.own.deleted', 'Principle deleted'), 'success', {
+        showToast(t('playbook.own.deleted', 'Game concept deleted'), 'success', {
           durationMs: 8000,
           action: {
             label: t('controlBar.undo', 'Undo'),
             onClick: () =>
               void actions.undoRemove(deletion).then((ok) => {
-                if (!ok) showToast(t('playbook.own.undoFailed', 'The principle could not be brought back. Try again.'), 'error');
+                if (!ok) showToast(t('playbook.own.undoFailed', 'The game concept could not be brought back. Try again.'), 'error');
               }),
           },
         });
@@ -250,7 +250,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
           <HiOutlineDocumentDuplicate className="h-5 w-5 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-semibold">{t('playbook.own.copyAsOwn', 'Copy as your own')}</span>
-            <span className="block text-[13px] text-ink-3">{t('playbook.own.copyAsOwnHint', 'As a principle in the Playbook or a drill in Treenit')}</span>
+            <span className="block text-[13px] text-ink-3">{t('playbook.own.copyAsOwnHint', 'As a game concept in the Playbook or a drill in Treenit')}</span>
           </span>
         </button>
       )}
@@ -288,7 +288,7 @@ export default function OwnConceptActions({ concept, playbookId, onCopiedAsOwn, 
           <ConfirmationModal
             isOpen
             hardwareBack
-            title={t('playbook.own.deleteTitle', 'Delete the principle?')}
+            title={t('playbook.own.deleteTitle', 'Delete the game concept?')}
             message={deleteGames === null ? t('playbook.own.deleteChecking', 'Checking the matches…') : deleteMessage}
             confirmLabel={t('common.delete', 'Delete')}
             cancelLabel={t('common.cancel', 'Cancel')}
@@ -327,7 +327,7 @@ function CopyChoiceSheet({ busy, onConcept, onDrill, onClose }: { busy: boolean;
         <button type="button" onClick={onConcept} disabled={busy} className={option} data-testid="playbook-copy-as-concept">
           <HiOutlineBookOpen className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold">{t('playbook.own.asConcept', 'As your own principle')}</span>
+            <span className="block text-[16px] font-semibold">{t('playbook.own.asConcept', 'As your own game concept')}</span>
             <span className="block text-[13px] text-ink-3">{t('playbook.own.asConceptHint', "To the Playbook's Own. You can edit the picture and the texts.")}</span>
           </span>
         </button>
@@ -368,7 +368,7 @@ function EditChoiceSheet({ tooManySteps, onSteps, onTexts, onClose }: { tooManyS
         onClick={(e) => e.stopPropagation()}
       >
         <h3 id="playbook-edit-title" className="mb-1 font-display text-[24px] font-extrabold leading-tight">
-          {t('playbook.own.editTitle', 'Edit the principle')}
+          {t('playbook.own.editTitle', 'Edit the game concept')}
         </h3>
         <button type="button" onClick={onSteps} disabled={tooManySteps} className={`${option} disabled:opacity-60`} data-testid="playbook-edit-steps">
           <HiOutlinePlayCircle className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />

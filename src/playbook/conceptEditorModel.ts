@@ -469,7 +469,7 @@ export const hasKeptMarks = (note: DiagramStepNote | undefined): boolean => {
   return k.arrows.length > 0 || k.zones.length > 0 || !!k.highlights?.length;
 };
 
-// --- A new concept ("Uusi periaate") -------------------------------------------------------------
+// --- A new concept ("Uusi pelikonsepti") -------------------------------------------------------------
 
 /**
  * Where a new concept's players start (x across 0..68, y along 0..100, our goal at the bottom): ours

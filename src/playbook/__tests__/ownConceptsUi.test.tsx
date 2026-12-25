@@ -143,7 +143,7 @@ describe('own concepts in the library', () => {
     await act(async () => {
       fireEvent.click(segment('Own'));
     });
-    expect(await screen.findByTestId('playbook-own-empty')).toHaveTextContent('No principles of your own yet');
+    expect(await screen.findByTestId('playbook-own-empty')).toHaveTextContent('No game concepts of your own yet');
     expect(screen.getByTestId('playbook-own-empty')).toHaveTextContent('Copy as your own');
     expect(screen.getByTestId('playbook-playbook-name')).toHaveTextContent('Own · 8v8');
     await act(async () => {
@@ -163,7 +163,7 @@ describe('own concepts in the library', () => {
       fireEvent.click(screen.getByTestId('playbook-copy-own'));
     });
     const sheet = screen.getByTestId('playbook-copy-sheet');
-    expect(within(sheet).getByTestId('playbook-copy-as-concept')).toHaveTextContent('As your own principle');
+    expect(within(sheet).getByTestId('playbook-copy-as-concept')).toHaveTextContent('As your own game concept');
     expect(within(sheet).getByTestId('playbook-copy-to-drill')).toHaveTextContent('As your own drill');
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('playbook-copy-as-concept'));
@@ -218,7 +218,7 @@ describe('own concepts in the library', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('playbook-own-delete'));
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Delete the principle?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the game concept?' });
     await waitFor(() => expect(dialog).toHaveTextContent('"Kolmio laidalla" is a theme of an upcoming match'));
     expect(dialog).toHaveTextContent('FC Esimerkki');
     expect(dialog).not.toHaveTextContent('Rantakylä');
@@ -229,7 +229,7 @@ describe('own concepts in the library', () => {
     expect(await mockOwnStore.getOwnConcepts()).toEqual([]);
     expect(mockThemes.next).toEqual([other]);
     expect(mockThemes.past).toEqual([theme]);
-    const deletedToast = mockShowToast.mock.calls.find((c) => c[0] === 'Principle deleted');
+    const deletedToast = mockShowToast.mock.calls.find((c) => c[0] === 'Game concept deleted');
     expect(deletedToast?.[2]?.action?.label).toBe('Undo');
     // Back in the library: Own is empty again.
     expect(await screen.findByTestId('playbook-own-empty')).toBeInTheDocument();
@@ -298,7 +298,7 @@ describe('own concepts in the library', () => {
     await act(async () => {
       fireEvent.click(within(editor).getByTestId('own-concept-save'));
     });
-    expect(within(editor).getByRole('alert')).toHaveTextContent('Give the principle a name.');
+    expect(within(editor).getByRole('alert')).toHaveTextContent('Give the game concept a name.');
     fireEvent.change(within(editor).getByTestId('own-concept-title'), { target: { value: 'Uusi' } });
     fireEvent.change(within(editor).getAllByTestId('own-step-title')[1], { target: { value: '' } });
     await act(async () => {
@@ -372,7 +372,7 @@ describe('own concepts in the library', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('playbook-own-delete'));
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Delete the principle?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the game concept?' });
     await waitFor(() => expect(dialog).toHaveTextContent('(FC Ilman Päivää)'));
     expect(dialog).not.toHaveTextContent('Played matches');
   });

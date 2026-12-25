@@ -552,7 +552,7 @@ export default function PlaybookPresentation({
   if (!validation.ok) {
     return (
       <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-carbon px-6 text-center text-ink">
-        <p className="text-lg">{t('playbook.invalidConcept', 'This principle cannot be shown.')}</p>
+        <p className="text-lg">{t('playbook.invalidConcept', 'This game concept cannot be shown.')}</p>
         <button type="button" onClick={onClose} className="s1-ghost h-12 rounded-full px-6 font-semibold">
           {t('common.close', 'Close')}
         </button>

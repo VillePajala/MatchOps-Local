@@ -127,7 +127,7 @@ export default function GameThemesControl({ themes, onChange, team }: GameThemes
   return (
     <div data-testid="game-theme-field">
       {themes.length === 0 ? (
-        <p className="px-1 text-[15px] text-ink-3">{t('playbook.themes.formEmpty', 'Pick the principles to go through with the players.')}</p>
+        <p className="px-1 text-[15px] text-ink-3">{t('playbook.themes.formEmpty', 'Pick the game concepts to go through with the players.')}</p>
       ) : (
         <ol className="flex flex-col gap-1" data-testid="game-theme-list">
           {resolved.map((r, i) => (

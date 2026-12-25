@@ -96,7 +96,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
   return (
     <>
       <TrainingModal
-        title={t('playbook.own.editTitle', 'Edit the principle')}
+        title={t('playbook.own.editTitle', 'Edit the game concept')}
         onClose={requestClose}
         closeLabel={t('common.cancel', 'Cancel')}
         closeTestId="own-concept-editor-cancel"
@@ -130,7 +130,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
             />
             {titleBad && (
               <p id="own-concept-title-error" role="alert" className={fieldErrorStyle}>
-                {t('playbook.own.nameRequired', 'Give the principle a name.')}
+                {t('playbook.own.nameRequired', 'Give the game concept a name.')}
               </p>
             )}
             {/* The format is the picture's: fixed. */}

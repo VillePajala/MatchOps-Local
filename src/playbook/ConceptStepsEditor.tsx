@@ -23,7 +23,7 @@ const fieldsOf = (c: Concept): ConceptFields => ({ title: c.title, phase: c.phas
 export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string {
   switch (p.code) {
     case 'name':
-      return t('playbook.own.nameRequired', 'Give the principle a name.');
+      return t('playbook.own.nameRequired', 'Give the game concept a name.');
     case 'noPlayers':
       return t('playbook.steps.problemNoPlayers', 'Add at least one of your own players to the pitch.');
     case 'stepTitle':
@@ -195,8 +195,8 @@ export default function ConceptStepsEditor({ base: opened, isNew, onSave, onClos
         isOpen={confirmDiscard}
         hardwareBack
         zClass={Z_LAYER.confirm}
-        title={isNew ? t('playbook.steps.discardNewTitle', 'Discard the new principle?') : t('training.drills.discardTitle', 'Discard changes?')}
-        message={isNew ? t('playbook.steps.discardNewBody', 'The principle has not been saved.') : t('playbook.own.discardBody', 'The changes are not saved.')}
+        title={isNew ? t('playbook.steps.discardNewTitle', 'Discard the new game concept?') : t('training.drills.discardTitle', 'Discard changes?')}
+        message={isNew ? t('playbook.steps.discardNewBody', 'It has not been saved yet.') : t('playbook.own.discardBody', 'The changes are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"

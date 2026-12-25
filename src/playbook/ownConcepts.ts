@@ -130,7 +130,7 @@ export function newOwnConceptId(): string {
 }
 
 /**
- * "Kopioi omaksi periaatteeksi": a deep copy of any concept (MatchOps, club or
+ * "Kopioi omaksi pelikonseptiksi": a deep copy of any concept (MatchOps, club or
  * own) as a new own concept. Its own id, the same picture and texts, the title
  * cut to the limit; the copy stays the coach's own even when the original or
  * the club access goes away (owner 2026-12-24).
