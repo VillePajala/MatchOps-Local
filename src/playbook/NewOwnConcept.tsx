@@ -10,7 +10,7 @@ import type { OwnConcept } from './ownConcepts';
 import type { Concept } from './types';
 
 /**
- * "Uusi konsepti"'s steps editor on the draft (the library's): Valmis saves it as a new own concept;
+ * "Uusi periaate"'s steps editor on the draft (the library's): Valmis saves it as a new own concept;
  * `onClose` gets the saved record (the library opens it in Omat) or null (thrown away).
  */
 export default function NewOwnConcept({ draft, onClose }: { draft: Concept; onClose: (made: OwnConcept | null) => void }) {
@@ -26,7 +26,7 @@ export default function NewOwnConcept({ draft, onClose }: { draft: Concept; onCl
         return false;
       }
       made.current = record;
-      showToast(t('playbook.own.saved', 'Concept saved'), 'success');
+      showToast(t('playbook.own.saved', 'Principle saved'), 'success');
       return true;
     },
     [actions, showToast, t],

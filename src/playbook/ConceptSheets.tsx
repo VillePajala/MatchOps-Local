@@ -9,7 +9,7 @@ import { FORMAT_KEYS, PHASES, samePhase, type FormatKey } from './library';
 import { OWN_CONCEPT_TITLE_MAX, OWN_TEXT_MAX, charCount } from './ownConcepts';
 
 /**
- * The own concept's sheets outside the picture (Issue #1270, PR 3): "Uusi konsepti" (in the library),
+ * The own concept's sheets outside the picture (Issue #1270, PR 3): "Uusi periaate" (in the library),
  * and in the steps editor's "…" sheet "Nimi ja pelin vaihe" and "Pohdittavaksi". Light: no editor here.
  */
 
@@ -76,7 +76,7 @@ function NameField({ value, onChange, error }: { value: string; onChange: (v: st
 }
 
 /**
- * "Uusi konsepti": the name, the format (the team's, preselected; fixed once made) and the phase
+ * "Uusi periaate": the name, the format (the team's, preselected; fixed once made) and the phase
  * (none preselected). "Jatka kentälle" opens the steps editor with the format's players.
  */
 export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamFormat: FormatKey | null; onContinue: (input: { title: string; phase: string; format: FormatKey }) => void; onClose: () => void }) {
@@ -87,7 +87,7 @@ export function NewConceptSheet({ teamFormat, onContinue, onClose }: { teamForma
   const ready = !!title.trim() && !!format && !!phase;
   return (
     <ConceptSheet
-      title={t('playbook.steps.newTitle', 'New concept')}
+      title={t('playbook.steps.newTitle', 'New principle')}
       onClose={onClose}
       testId="concept-new-sheet"
       footer={
@@ -156,7 +156,7 @@ export function NameSheet({ fields, format, nameError, onOk, onClose }: { fields
       }
     >
       <div className="flex flex-col gap-5 pb-2">
-        <NameField value={title} onChange={setTitle} error={tried && empty ? t('playbook.own.nameRequired', 'Give the concept a name.') : null} />
+        <NameField value={title} onChange={setTitle} error={tried && empty ? t('playbook.own.nameRequired', 'Give the principle a name.') : null} />
         <div className="flex flex-col gap-2">
           <span className={labelStyle}>{t('playbook.library.phases', 'Phase of play')}</span>
           <PhaseChips value={phase} onChange={setPhase} invalid={false} />

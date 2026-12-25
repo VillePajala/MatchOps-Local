@@ -308,7 +308,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       // The training planner (r31)
       { label: t('migration.summary.drills', 'Drills', { count: counts.drills ?? 0 }), count: counts.drills ?? 0 },
       { label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }), count: counts.trainingSessions ?? 0 },
-      { label: t('migration.summary.ownConcepts', 'Own concepts', { count: counts.ownConcepts ?? 0 }), count: counts.ownConcepts ?? 0 },
+      { label: t('migration.summary.ownConcepts', 'Own principles', { count: counts.ownConcepts ?? 0 }), count: counts.ownConcepts ?? 0 },
     ];
 
     const booleanItems = [
@@ -613,7 +613,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                     <li>&bull; {t('common.activeTimeCount', { count: dataSummary.activeTimeRecords, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}</li>
                   )}
                   {(dataSummary.ownConcepts ?? 0) > 0 && (
-                    <li>&bull; {dataSummary.ownConcepts} {t('migration.summary.ownConcepts', 'Own concepts', { count: dataSummary.ownConcepts })}</li>
+                    <li>&bull; {dataSummary.ownConcepts} {t('migration.summary.ownConcepts', 'Own principles', { count: dataSummary.ownConcepts })}</li>
                   )}
                   <li>&bull; {t('reverseMigration.confirm.allData', 'All associated data')}</li>
                 </ul>

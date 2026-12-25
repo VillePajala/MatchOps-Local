@@ -96,7 +96,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
   return (
     <>
       <TrainingModal
-        title={t('playbook.own.editTitle', 'Edit the concept')}
+        title={t('playbook.own.editTitle', 'Edit the principle')}
         onClose={requestClose}
         closeLabel={t('common.cancel', 'Cancel')}
         closeTestId="own-concept-editor-cancel"
@@ -130,7 +130,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
             />
             {titleBad && (
               <p id="own-concept-title-error" role="alert" className={fieldErrorStyle}>
-                {t('playbook.own.nameRequired', 'Give the concept a name.')}
+                {t('playbook.own.nameRequired', 'Give the principle a name.')}
               </p>
             )}
             {/* The format is the picture's: fixed. */}
@@ -211,7 +211,7 @@ export default function OwnConceptEditor({ record, onSave, onClose }: Props) {
         isOpen={confirmDiscard}
         hardwareBack
         title={t('training.drills.discardTitle', 'Discard changes?')}
-        message={t('playbook.own.discardBody', 'Your changes to this concept are not saved.')}
+        message={t('playbook.own.discardBody', 'The changes are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"

@@ -195,7 +195,7 @@ describe('own concepts: the steps editor', () => {
     expect(record.concept.steps).toEqual([expect.objectContaining({ title: 'Pallo maalivahdilla', ball: 'o1' })]);
     expect(validateConcept(record.concept).ok).toBe(true);
     expect(record.source).toBeUndefined();
-    expect(mockShowToast).toHaveBeenCalledWith('Concept saved', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Principle saved', 'success');
     // Opened at once, in Own.
     await screen.findByTestId('playbook-own-actions');
     expect(document.getElementById('playbook-title')).toHaveTextContent('Oma avaus');
@@ -348,8 +348,8 @@ describe('own concepts: the steps editor', () => {
 
     // Leaving a new concept asks (its name would be lost).
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(await screen.findByRole('dialog', { name: 'Discard the new concept?' })).toBeInTheDocument();
-    await tap(within(screen.getByRole('dialog', { name: 'Discard the new concept?' })).getByRole('button', { name: 'Keep editing' }));
+    expect(await screen.findByRole('dialog', { name: 'Discard the new principle?' })).toBeInTheDocument();
+    await tap(within(screen.getByRole('dialog', { name: 'Discard the new principle?' })).getByRole('button', { name: 'Keep editing' }));
 
     await setStep('Pallo liikkeelle');
     await done();

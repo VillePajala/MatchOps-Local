@@ -885,7 +885,7 @@ describe("importFullBackup", () => {
       expect(mockDataStore.saveOwnConcept).toHaveBeenCalledWith(good);
       expect(result?.statistics.ownConceptsImported).toBe(1);
       expect(result?.warnings).toContain(i18n.t("fullBackup.ownConceptsSkipped", { count: 2 }));
-      expect(result?.warnings?.some((w) => /2 own concepts were not restored/.test(w))).toBe(true);
+      expect(result?.warnings?.some((w) => /2 own principles were not restored/.test(w))).toBe(true);
     });
 
     it("a backup without own concepts imports none and warns nothing about them", async () => {

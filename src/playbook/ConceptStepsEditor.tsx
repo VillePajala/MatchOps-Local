@@ -23,7 +23,7 @@ const fieldsOf = (c: Concept): ConceptFields => ({ title: c.title, phase: c.phas
 export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string {
   switch (p.code) {
     case 'name':
-      return t('playbook.own.nameRequired', 'Give the concept a name.');
+      return t('playbook.own.nameRequired', 'Give the principle a name.');
     case 'noPlayers':
       return t('playbook.steps.problemNoPlayers', 'Add at least one of your own players to the pitch.');
     case 'stepTitle':
@@ -37,7 +37,7 @@ export function saveProblemMessage(p: ConceptSaveProblem, t: TFunction): string 
         ? t('playbook.steps.problemPictureStep', 'Something in the picture of step {{n}} cannot be saved. Check its players and arrows.', { n: p.step + 1 })
         : t('playbook.steps.problemPicture', 'Something in the picture cannot be saved. Check the players and arrows.');
     case 'tooBig':
-      return t('playbook.steps.problemTooBig', 'The concept is too big. Remove steps or marks so that it can be saved.');
+      return t('playbook.steps.problemTooBig', 'There are too many steps or marks. Remove some, then save.');
   }
 }
 
@@ -195,8 +195,8 @@ export default function ConceptStepsEditor({ base: opened, isNew, onSave, onClos
         isOpen={confirmDiscard}
         hardwareBack
         zClass={Z_LAYER.confirm}
-        title={isNew ? t('playbook.steps.discardNewTitle', 'Discard the new concept?') : t('training.drills.discardTitle', 'Discard changes?')}
-        message={isNew ? t('playbook.steps.discardNewBody', 'The concept has not been saved.') : t('playbook.own.discardBody', 'Your changes to this concept are not saved.')}
+        title={isNew ? t('playbook.steps.discardNewTitle', 'Discard the new principle?') : t('training.drills.discardTitle', 'Discard changes?')}
+        message={isNew ? t('playbook.steps.discardNewBody', 'The principle has not been saved.') : t('playbook.own.discardBody', 'The changes are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"

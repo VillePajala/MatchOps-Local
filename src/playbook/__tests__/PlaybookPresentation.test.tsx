@@ -339,7 +339,7 @@ describe('PlaybookPresentation', () => {
     await act(async () => {
       render(<PlaybookPresentation isOpen onClose={jest.fn()} concept={{ ...DEMO_CONCEPT, steps: [] }} />);
     });
-    expect(screen.getByText('This concept cannot be shown.')).toBeInTheDocument();
+    expect(screen.getByText('This principle cannot be shown.')).toBeInTheDocument();
     expect(screen.queryByTestId('playbook-board')).not.toBeInTheDocument();
     warn.mockRestore();
   });

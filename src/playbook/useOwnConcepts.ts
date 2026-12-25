@@ -85,7 +85,7 @@ export interface OwnConceptDeletion {
 
 export interface OwnConceptActions {
   /**
-   * "Kopioi omaksi konseptiksi": a new own concept from any concept (`titleSuffix`, e.g. "(kopio)",
+   * "Kopioi omaksi periaatteeksi": a new own concept from any concept (`titleSuffix`, e.g. "(kopio)",
    * names a copy of an own concept apart from it). Null when the save failed.
    */
   copyAsOwn: (concept: Concept, playbookId: string, titleSuffix?: string) => Promise<OwnConcept | null>;
@@ -93,7 +93,7 @@ export interface OwnConceptActions {
   saveTexts: (record: OwnConcept, texts: OwnConceptTexts) => Promise<OwnConcept | null>;
   /**
    * The steps editor's Valmis (PR 3): the whole edited concept over the record, or a new own concept
-   * ("Uusi konsepti", `record` null). Null when the save failed.
+   * ("Uusi periaate", `record` null). Null when the save failed.
    */
   saveConcept: (record: OwnConcept | null, concept: Concept) => Promise<OwnConcept | null>;
   /** The matches that have this concept as a theme: the upcoming ones (the delete dialog names them) and how many played. */

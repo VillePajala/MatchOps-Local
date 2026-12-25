@@ -313,7 +313,7 @@ export function ConceptMenuSheet({
   const row = `s1-raised flex min-h-14 w-full flex-col justify-center rounded-[18px] px-4 py-2 text-left disabled:opacity-60 ${FOCUS}`;
   return (
     <ConceptSheet
-      title={t('playbook.steps.menuTitle', 'Concept')}
+      title={t('playbook.steps.menuTitle', 'Principle')}
       onClose={onClose}
       testId="concept-menu"
       footer={
@@ -351,7 +351,7 @@ export function ConceptWarningSheet({ message, onFix, onForce, busy }: { message
   const { t } = useTranslation();
   return (
     <ConceptSheet
-      title={onForce ? t('playbook.steps.checkTitle', 'Check before you save') : t('playbook.steps.cannotSaveTitle', 'The concept cannot be saved yet')}
+      title={onForce ? t('playbook.steps.checkTitle', 'Check before you save') : t('playbook.steps.cannotSaveTitle', 'The principle cannot be saved yet')}
       onClose={onFix}
       testId="concept-warning"
       footer={

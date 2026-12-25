@@ -44,7 +44,7 @@ import type { OwnConceptHost } from './OwnConceptActions';
 import { NewConceptSheet } from './ConceptSheets';
 import { newConceptDraft } from './conceptEditorModel';
 
-/** "Uusi konsepti"'s editor: loaded when a coach makes one (the drill editor and the own-concept store). */
+/** "Uusi periaate"'s editor: loaded when a coach makes one (the drill editor and the own-concept store). */
 const NewOwnConcept = React.lazy(() => import('./NewOwnConcept'));
 
 /**
@@ -465,7 +465,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
     },
     [teamFormat],
   );
-  // "Uusi konsepti" (PR 3): the sheet (name, format, phase), then the steps editor on the draft.
+  // "Uusi periaate" (PR 3): the sheet (name, format, phase), then the steps editor on the draft.
   const [creating, setCreating] = useState<'sheet' | Concept | null>(null);
   const closeNew = (made: OwnConcept | null) => {
     setCreating(null);
@@ -598,7 +598,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
           <div className="flex items-center gap-1.5" data-testid="playbook-library-row">
             {searching ? (
               <label className="relative block min-w-0 flex-1">
-                <span className="sr-only">{t('playbook.library.searchLabel', 'Search situations')}</span>
+                <span className="sr-only">{t('playbook.library.searchLabel', 'Search principles')}</span>
                 <HiMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
                 <input
                   ref={searchRef}
@@ -612,7 +612,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                       closeSearch();
                     }
                   }}
-                  placeholder={t('playbook.library.searchPlaceholder', 'Search situations…')}
+                  placeholder={t('playbook.library.searchPlaceholder', 'Search principles…')}
                   className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
                   data-testid="playbook-search"
                 />
@@ -631,7 +631,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  aria-label={t('playbook.library.searchLabel', 'Search situations')}
+                  aria-label={t('playbook.library.searchLabel', 'Search principles')}
                   className={`s1-raised ${ROW_ICON_BUTTON}`}
                   data-testid="playbook-search-open"
                 >
@@ -742,7 +742,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             </p>
           )}
 
-          {/* Omat: "Uusi konsepti" first, above the list (never under it). */}
+          {/* Omat: "Uusi periaate" first, above the list (never under it). */}
           {source?.own && !ownEmpty && !selecting && (
             <button
               type="button"
@@ -751,7 +751,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
               data-testid="playbook-own-new"
             >
               <HiPlus className="h-5 w-5 text-action" aria-hidden="true" />
-              {t('playbook.steps.newTitle', 'New concept')}
+              {t('playbook.steps.newTitle', 'New principle')}
             </button>
           )}
 
@@ -760,9 +760,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
             ownLoading ? null : (
               <div className="flex flex-col items-center gap-3 px-2 py-14 text-center" data-testid="playbook-own-empty">
                 <HiOutlineDocumentDuplicate className="h-10 w-10 text-ink-3" aria-hidden="true" />
-                <p className="font-display text-[22px] font-extrabold leading-tight text-ink">{t('playbook.own.emptyTitle', 'No concepts of your own yet')}</p>
+                <p className="font-display text-[22px] font-extrabold leading-tight text-ink">{t('playbook.own.emptyTitle', 'No principles of your own yet')}</p>
                 <p className="max-w-[340px] text-[15px] leading-snug text-ink-2">
-                  {t('playbook.own.emptyHint', `Make your own or copy a ready one: open it and choose "Copy as your own".`)}
+                  {t('playbook.own.emptyHint', `Make a principle of your own or copy a ready one: open the principle and choose "Copy as your own".`)}
                 </p>
                 {!selecting && (
                   <button
@@ -772,7 +772,7 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                     data-testid="playbook-own-new-empty"
                   >
                     <HiPlus className="h-5 w-5" aria-hidden="true" />
-                    {t('playbook.steps.newTitle', 'New concept')}
+                    {t('playbook.steps.newTitle', 'New principle')}
                   </button>
                 )}
                 {sources.some((src) => src.builtIn) && (
@@ -782,14 +782,14 @@ export default function PlaybookLibrary({ isOpen, onClose, selection, team, next
                     className="s1-ghost mt-1 h-12 rounded-full px-5 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                     data-testid="playbook-own-browse"
                   >
-                    {t('playbook.own.browseMatchOps', 'Browse the MatchOps concepts')}
+                    {t('playbook.own.browseMatchOps', 'Browse the MatchOps principles')}
                   </button>
                 )}
               </div>
             )
           ) : shown.length === 0 ? (
             <div className="flex flex-col items-center gap-4 py-16 text-center" data-testid="playbook-empty">
-              <p className="text-[16px] text-ink-2">{t('playbook.library.noResults', 'No situations match.')}</p>
+              <p className="text-[16px] text-ink-2">{t('playbook.library.noResults', 'The search found no principles.')}</p>
               {filtered && (
                 <button
                   type="button"

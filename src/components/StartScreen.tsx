@@ -843,7 +843,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   <HomeRow
                     icon={HiOutlinePlayCircle}
                     label={t('startScreen.rowPlaybook', 'Playbook')}
-                    subtitle={t('startScreen.clubPlaybookSub', 'Animated game situations')}
+                    subtitle={t('startScreen.clubPlaybookSub', 'The principles of how we play, animated')}
                     onClick={() => setPlaybookOpen(true)}
                     testId="club-playbook"
                   />
