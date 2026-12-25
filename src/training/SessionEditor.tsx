@@ -55,13 +55,13 @@ import {
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
-import { newDrill, practiceAgeOf } from './drillLibrary';
+import { newDrill, practiceAgeOf } from './drillLibraryLogic';
 import { useDrills } from './useDrills';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import { matchingSlot, slotFromSession, upsertSlot } from './calendar';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import {
   DRILL_FOCUS_TAGS,
   TRAINING_LIMITS,

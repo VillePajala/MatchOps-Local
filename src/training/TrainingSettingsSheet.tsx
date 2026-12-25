@@ -6,7 +6,7 @@ import { HiOutlineTrash, HiPlus } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useToast } from '@/contexts/ToastProvider';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import {
   ModalStickyPrimary,
   ModalSwitch,

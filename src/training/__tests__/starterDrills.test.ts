@@ -1,5 +1,5 @@
-import { copyStarterDrill, filterDrills } from '../drillLibrary';
-import { AGE_PRESETS, filterByAge } from '../drillLibrary';
+import { copyStarterDrill, filterDrills } from '../drillLibraryLogic';
+import { AGE_PRESETS, filterByAge } from '../drillLibraryLogic';
 import { STARTER_DRILL_DEFS, getStarterDrills, isStarterDrill } from '../starterDrills';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, normalizeDrill, validateDrillForSave } from '../types';
 import { diagramAtFrame, frameCount } from '../diagram';

@@ -40,7 +40,7 @@ import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
-import { practiceAgeGroup } from './drillLibrary';
+import { practiceAgeGroup } from './drillLibraryLogic';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -68,7 +68,7 @@ import {
   type PracticeTimer,
   type TimerStatus,
   type TimelineEntry,
-} from './practiceCard';
+} from './practiceCardLogic';
 import type { DrillCopy, DrillDiagram, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 

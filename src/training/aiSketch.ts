@@ -43,7 +43,7 @@ import { getAiProviderState } from '@/utils/aiProvider';
 import logger from '@/utils/logger';
 import type { GameType } from '@/types/game';
 import { withObjectIds } from './diagram';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import { getStarterDrills } from './starterDrills';
 import {
   DIAGRAM_COLORS,

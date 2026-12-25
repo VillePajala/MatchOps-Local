@@ -22,9 +22,9 @@ import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
 import { useDrills } from './useDrills';
 import { getStarterDrills } from './starterDrills';
-import { practiceAgeOf } from './drillLibrary';
+import { practiceAgeOf } from './drillLibraryLogic';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
-import { attendanceSummary } from './practiceCard';
+import { attendanceSummary } from './practiceCardLogic';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import {
   groupedListStyle,

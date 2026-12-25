@@ -32,7 +32,7 @@ import {
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import TrainingModal from './TrainingModal';
-import { AGE_PRESETS, ageKey, ageRangeText, drillAgeRange, parseCoachingPoints, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, ageKey, ageRangeText, drillAgeRange, parseCoachingPoints, type AgeRange } from './drillLibraryLogic';
 import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
   DRILL_FOCUS_TAGS,

@@ -51,7 +51,7 @@ import {
   parseAgeKey,
   playerRangeText,
   tagsIn,
-} from './drillLibrary';
+} from './drillLibraryLogic';
 import { DRILL_SHELVES, matchesPickerQuery, shelfOf, type DrillShelf } from './drillBrowse';
 import { getStarterDrills } from './starterDrills';
 import StarterDrillView from './StarterDrillView';

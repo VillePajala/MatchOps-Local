@@ -23,7 +23,7 @@ import {
   subtextStyle,
 } from '@/styles/modalStyles';
 import { addDays, noonOf } from './calendar';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import { sessionPlaceOptions } from './sessionBuilder';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';

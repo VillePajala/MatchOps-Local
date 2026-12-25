@@ -31,7 +31,7 @@ import {
   type DrillShelf,
   type PickerSection,
 } from './drillBrowse';
-import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibraryLogic';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 
 /** The player-count filter's choices. */
