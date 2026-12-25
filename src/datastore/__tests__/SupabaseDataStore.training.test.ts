@@ -372,6 +372,32 @@ describe('SupabaseDataStore - training planner', () => {
       await expect(dataStore.deleteOwnConcept('missing')).resolves.toBe(false);
     });
 
+    /**
+     * @edge-case the app reached a database without migration 089: no table = no rows,
+     * so the download and the local→cloud check keep working (final review 2026-12-25)
+     */
+    it.each(['PGRST205', '42P01'])('a missing own_concepts table (%s) reads as empty', async (code) => {
+      mockQueryBuilder.range.mockResolvedValueOnce({ data: null, error: { message: 'missing table', code }, count: null });
+      await expect(dataStore.getOwnConcepts()).resolves.toEqual([]);
+    });
+
+    it('getTrainingEntityIds lists no own concepts when the table is missing, and the others as usual', async () => {
+      mockQueryBuilder.range.mockImplementation(async () => {
+        const table = (mockSupabaseClient.from as jest.Mock).mock.calls.at(-1)?.[0];
+        return table === 'own_concepts'
+          ? { data: null, error: { message: 'Could not find the table', code: 'PGRST205' }, count: null }
+          : { data: [{ id: `${table}_1` }], error: null, count: 1 };
+      });
+      const ids = await dataStore.getTrainingEntityIds();
+      expect(ids.ownConcepts.size).toBe(0);
+      expect([...ids.drills]).toEqual(['drills_1']);
+    });
+
+    it('any other read error still fails the read', async () => {
+      mockQueryBuilder.range.mockResolvedValueOnce({ data: null, error: { message: 'permission denied', code: '42501' }, count: null });
+      await expect(dataStore.getOwnConcepts()).rejects.toThrow();
+    });
+
     it('the cloud keeps no deleted titles', async () => {
       await expect(dataStore.getDeletedOwnConceptTitles()).resolves.toEqual({});
     });

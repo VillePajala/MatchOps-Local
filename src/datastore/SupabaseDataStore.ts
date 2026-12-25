@@ -371,6 +371,21 @@ function runExclusiveGameWrite<T>(
  * Default field position for players (center of field).
  * Used when player position data is missing or undefined.
  */
+/**
+ * A read of `own_concepts` on a database that does not have the table yet (migration 089
+ * not applied) reads as "no rows" instead of failing. A table that does not exist cannot
+ * hold rows, so this is exact, and it keeps the cloud→local download and the local→cloud
+ * check working for every account if the app ever goes live before the migration
+ * (final review 2026-12-25). Only the missing-table codes are mapped: any other error
+ * still fails the read.
+ */
+function emptyIfOwnConceptsTableMissing<P extends { error: { code?: string } | null }>(page: P): P {
+  const code = page.error?.code;
+  if (code !== 'PGRST205' && code !== '42P01') return page;
+  logger.warn('[SupabaseDataStore] own_concepts table not found; reading it as empty');
+  return { ...page, data: [], error: null, count: 0 };
+}
+
 const DEFAULT_FIELD_POSITION = { relX: 0.5, relY: 0.5 } as const;
 
 /**
@@ -4818,6 +4833,7 @@ export class SupabaseDataStore implements DataStore {
             .select('id', from === 0 ? { count: 'exact' } : undefined)
             .order('id', { ascending: true })
             .range(from, from + PAGE - 1)
+            .then((page) => (table === 'own_concepts' ? emptyIfOwnConceptsTableMissing(page) : page))
         );
       }, `listAllIds:${table}`);
       if (result.error) {
@@ -6151,7 +6167,8 @@ export class SupabaseDataStore implements DataStore {
         .eq('user_id', userId)
         .order('updated_at', { ascending: false })
         .order('id', { ascending: true })
-        .range(from, to),
+        .range(from, to)
+        .then(emptyIfOwnConceptsTableMissing),
     );
     const records: OwnConcept[] = [];
     for (const row of data) {
