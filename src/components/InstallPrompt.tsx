@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import { useTranslation } from "react-i18next";
 import styles from "./InstallPrompt.module.css";
 import logger from "@/utils/logger";
 import { getInstallPromptDismissedTime, setInstallPromptDismissed } from "@/utils/appSettings";
 import { useOptionalAuth } from "@/contexts/AuthProvider";
-import { IosInstallGuideSheet, useIosInstallGuideAvailable } from "./IosInstallGuide";
+import { IosInstallGuideSheet, useIosInstallGuideAvailable, useOpenInSafariSuggested } from "./IosInstallGuide";
 
 // Define proper interfaces for better type safety
 interface BeforeInstallPromptEvent extends Event {
@@ -31,17 +31,55 @@ interface IosNavigator extends Navigator {
  *   the account or sign in only in the home-screen app" (it does not share
  *   Safari's storage); signed in, with "sign in again with the same email".
  *   Closing the steps hides the overlay for 24 h, like Android's own dialog.
+ * - iPhone / iPad in another browser or an in-app browser (Chrome, Firefox,
+ *   Instagram, Facebook...; shouldSuggestOpenInSafari): Add to Home Screen is
+ *   possible only in Safari, so the overlay says "open this in Safari" and its
+ *   button copies the address to paste there. "Not now" works the same.
  * - Never once installed (standalone: home-screen app, installed PWA, the Play
  *   app TWA) or in a native shell.
  *
  * Mounted once in the root layout, inside AuthProvider, so it shows on every
  * screen, the sign-in screen included.
  */
+
+/**
+ * Copies text: the Clipboard API, else a hidden textarea and execCommand (older
+ * iOS WebKit and some in-app browsers without clipboard permission).
+ */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to the textarea fallback.
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 const InstallPrompt: React.FC = () => {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const iosGuide = useIosInstallGuideAvailable();
+  const openInSafari = useOpenInSafariSuggested();
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showIosSteps, setShowIosSteps] = useState(false);
   const auth = useOptionalAuth();
   const signedOut = !auth?.isAuthenticated;
@@ -89,7 +127,7 @@ const InstallPrompt: React.FC = () => {
         const shouldShow = await checkInstallationStatus();
         if (!shouldShow) {
           setIsVisible(false);
-        } else if (installPrompt || iosGuide) {
+        } else if (installPrompt || iosGuide || openInSafari) {
           setIsVisible(true);
         }
       } catch {
@@ -109,20 +147,33 @@ const InstallPrompt: React.FC = () => {
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [checkInstallationStatus, installPrompt, iosGuide]); // Rerun effect if installPrompt changes
+  }, [checkInstallationStatus, installPrompt, iosGuide, openInSafari]); // Rerun effect if installPrompt changes
 
   // Initial check - run once on mount
   React.useEffect(() => {
     checkInstallationStatus().then(shouldShow => {
       if (!shouldShow) {
         setIsVisible(false);
-      } else if (installPrompt || iosGuide) {
+      } else if (installPrompt || iosGuide || openInSafari) {
         setIsVisible(true);
       }
     }).catch(() => {
       // Silent fail - initial check is not critical
     });
-  }, [checkInstallationStatus, installPrompt, iosGuide]);
+  }, [checkInstallationStatus, installPrompt, iosGuide, openInSafari]);
+
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
+
+  const handleCopyLink = useCallback(async () => {
+    const ok = await copyText(`${window.location.origin}/`);
+    setCopyState(ok ? "copied" : "failed");
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    if (ok) {
+      copiedTimer.current = setTimeout(() => setCopyState("idle"), 2500);
+    }
+  }, []);
 
   const handleInstall = async () => {
     if (iosGuide && !installPrompt) {
@@ -182,6 +233,46 @@ const InstallPrompt: React.FC = () => {
   }
 
   if (!isVisible) return null;
+
+  // iPhone in another browser or an in-app browser: Add to Home Screen works
+  // only in Safari, so ask to open the page there and copy its address.
+  if (openInSafari && !installPrompt) {
+    const safariText = t(
+      "installPrompt.openInSafariMessage",
+      "You can add MatchOps to the Home Screen only in Safari. Copy the link and paste it into Safari's address bar.",
+    );
+    return (
+      <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={safariText} data-testid="open-in-safari">
+        <div className={styles.logoContainer}>
+          <Image
+            src="/logos/app-logo-yellow.png"
+            alt="MatchOps"
+            width={200}
+            height={200}
+            priority={true}
+            className={styles.logo}
+          />
+        </div>
+        <p className={styles.installPromptText}>{safariText}</p>
+        {copyState === "failed" && (
+          <p className={styles.installPromptHint} data-testid="open-in-safari-url">
+            {t("installPrompt.copyFailed", "Copying the link did not work. Copy it from here:")}{" "}
+            <span className={styles.selectableUrl}>{`${window.location.origin}/`}</span>
+          </p>
+        )}
+        <div className={styles.installPromptButtons}>
+          <button className={styles.installButton} onClick={handleCopyLink} aria-live="polite">
+            {copyState === "copied"
+              ? t("installPrompt.copied", "Copied")
+              : t("installPrompt.copyLink", "Copy link")}
+          </button>
+          <button className={styles.dismissButton} onClick={handleDismiss}>
+            {t("installPrompt.dismissButton")}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // iPhone can't install from a button (no beforeinstallprompt): say "add to the
   // Home Screen" and "show how" there, so the button never promises an install.

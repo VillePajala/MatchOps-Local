@@ -3,7 +3,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { iosSafariMajorVersion, shouldOfferIosHomeScreenGuide } from '@/utils/platform';
+import { iosSafariMajorVersion, shouldOfferIosHomeScreenGuide, shouldSuggestOpenInSafari } from '@/utils/platform';
 import { Z_LAYER } from '@/styles/modalStyles';
 
 /**
@@ -29,6 +29,15 @@ const noSubscribe = () => () => {};
  */
 export function useIosInstallGuideAvailable(): boolean {
   return useSyncExternalStore(noSubscribe, shouldOfferIosHomeScreenGuide, () => false);
+}
+
+/**
+ * Whether this is an iPhone or iPad in another browser or an in-app browser,
+ * where the coach first has to open the page in Safari. Same hydration rule as
+ * above: the server render says no.
+ */
+export function useOpenInSafariSuggested(): boolean {
+  return useSyncExternalStore(noSubscribe, shouldSuggestOpenInSafari, () => false);
 }
 
 type Steps = { title: string; steps: string[] };

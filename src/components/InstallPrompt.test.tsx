@@ -205,8 +205,8 @@ describe("InstallPrompt on iPhone Safari", () => {
     ["the iPhone home-screen app", UA_IOS26, true],
     ["the Play app (TWA, standalone)", UA_ANDROID, true],
     ["Android Chrome before beforeinstallprompt", UA_ANDROID, false],
-    ["Chrome on iPhone", UA_IOS_CHROME, false],
-  ])("shows nothing in %s", async (_label, ua, standalone) => {
+    ["Chrome on iPhone (it gets the open-in-Safari note instead)", UA_IOS_CHROME, false],
+  ])("shows no install steps in %s", async (_label, ua, standalone) => {
     setDevice(ua, standalone);
     await act(async () => {
       render(<InstallPrompt />);
@@ -232,5 +232,155 @@ describe("InstallPrompt on iPhone Safari", () => {
     });
     expect(promptMock).toHaveBeenCalled();
     expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * iPhone in another browser or an in-app browser: Add to Home Screen works only
+ * in Safari, so the overlay asks to open the page there and copies the link.
+ * @integration
+ */
+describe("InstallPrompt: open in Safari", () => {
+  const UA_IOS_CHROME =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
+  const UA_IOS_INSTAGRAM =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 360.0.0.32.110 (iPhone15,2; iOS 18_6; fi_FI; fi; scale=3.00; 1179x2556; 664211562)";
+  const UA_IOS_SAFARI =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+  const UA_ANDROID =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const MESSAGE =
+    "You can add MatchOps to the Home Screen only in Safari. Copy the link and paste it into Safari's address bar.";
+  const originalNavigator = global.navigator;
+  const originalExecCommand = document.execCommand;
+
+  function setDevice(userAgent: string, opts: { standalone?: boolean; clipboard?: unknown } = {}) {
+    Object.defineProperty(global, "navigator", {
+      value: { ...originalNavigator, userAgent, maxTouchPoints: 5, clipboard: opts.clipboard },
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: jest.fn().mockImplementation((query: string) => ({
+        matches: Boolean(opts.standalone) && query === "(display-mode: standalone)",
+        media: query,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      })),
+    });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetInstallPromptDismissedTime.mockResolvedValue(null);
+    mockSetInstallPromptDismissed.mockResolvedValue(undefined);
+    mockAuth = null;
+  });
+
+  afterEach(() => {
+    Object.defineProperty(global, "navigator", { value: originalNavigator, configurable: true, writable: true });
+    document.execCommand = originalExecCommand;
+  });
+
+  /** @critical Chrome on iPhone and Instagram's in-app browser get the Safari note, not the steps */
+  it.each([
+    ["Chrome on iPhone", UA_IOS_CHROME],
+    ["Instagram's in-app browser", UA_IOS_INSTAGRAM],
+  ])("shows the open-in-Safari note in %s", async (_label, ua) => {
+    setDevice(ua);
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText("Copy link")).toBeInTheDocument();
+    expect(screen.getByText("Not now")).toBeInTheDocument();
+    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
+  });
+
+  /** @critical Safari keeps the old install overlay; standalone, Android and desktop get neither */
+  it.each([
+    ["Safari (the install overlay instead)", UA_IOS_SAFARI, false],
+    ["the home-screen app", UA_IOS_CHROME, true],
+    ["Android Chrome", UA_ANDROID, false],
+    ["the Play app (TWA)", UA_ANDROID, true],
+  ])("does not show it in %s", async (_label, ua, standalone) => {
+    setDevice(ua, { standalone });
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    await act(async () => {});
+    expect(screen.queryByTestId("open-in-safari")).not.toBeInTheDocument();
+    expect(screen.queryByText("Copy link")).not.toBeInTheDocument();
+    if (ua === UA_IOS_SAFARI) {
+      expect(screen.getByText("Show how")).toBeInTheDocument();
+    }
+  });
+
+  /** @critical Copy link copies the app address and says Copied */
+  it("Copy link copies the address with the Clipboard API and says Copied", async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    setDevice(UA_IOS_CHROME, { clipboard: { writeText } });
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    const copy = await screen.findByText("Copy link");
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/`);
+    expect(screen.getByText("Copied")).toBeInTheDocument();
+    expect(screen.queryByTestId("open-in-safari-url")).not.toBeInTheDocument();
+  });
+
+  /** @edge-case no Clipboard API (or it refuses): the textarea + execCommand fallback */
+  it("falls back to execCommand when the Clipboard API is missing or refuses", async () => {
+    const execCommand = jest.fn().mockReturnValue(true);
+    document.execCommand = execCommand;
+    setDevice(UA_IOS_INSTAGRAM, { clipboard: { writeText: jest.fn().mockRejectedValue(new Error("denied")) } });
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Copy link"));
+    });
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(screen.getByText("Copied")).toBeInTheDocument();
+  });
+
+  /** @edge-case nothing can copy: the address shows on the card to copy by hand */
+  it("shows the address to copy by hand when copying fails", async () => {
+    document.execCommand = jest.fn().mockReturnValue(false);
+    setDevice(UA_IOS_INSTAGRAM, { clipboard: undefined });
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Copy link"));
+    });
+    const url = screen.getByTestId("open-in-safari-url");
+    expect(url).toHaveTextContent("Copying the link did not work. Copy it from here:");
+    expect(url).toHaveTextContent(`${window.location.origin}/`);
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+  });
+
+  /** @critical Not now hides it and is remembered for 24 h, like the install overlay */
+  it("Not now hides it; a dismissal under 24 h ago keeps it hidden", async () => {
+    setDevice(UA_IOS_CHROME);
+    const first = render(<InstallPrompt />);
+    const notNow = await screen.findByText("Not now");
+    await act(async () => {
+      fireEvent.click(notNow);
+    });
+    await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
+    expect(screen.queryByTestId("open-in-safari")).not.toBeInTheDocument();
+    first.unmount();
+
+    mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 23 * 60 * 60 * 1000);
+    render(<InstallPrompt />);
+    await act(async () => {});
+    expect(screen.queryByTestId("open-in-safari")).not.toBeInTheDocument();
   });
 });

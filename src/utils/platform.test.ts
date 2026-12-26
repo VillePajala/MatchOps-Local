@@ -14,6 +14,7 @@ import {
   isIOSDevice,
   isStandaloneDisplay,
   shouldOfferIosHomeScreenGuide,
+  shouldSuggestOpenInSafari,
   iosSafariMajorVersion,
 } from './platform';
 
@@ -461,6 +462,125 @@ describe('platform detection utilities', () => {
         getPlatform: () => 'ios',
       };
       expect(shouldOfferIosHomeScreenGuide()).toBe(false);
+    });
+  });
+
+  /**
+   * "Open this in Safari": an iPhone or iPad in another browser or an in-app
+   * browser. Real user agents; sources: Chrome / Firefox / Edge from the
+   * vendors' documented formats (developer.chrome.com "User-Agent strings",
+   * MDN "Firefox user agent string reference", learn.microsoft.com "Microsoft
+   * Edge user agent string"); the in-app ones (Instagram, Facebook, Messenger,
+   * LinkedIn, Line, Snapchat, TikTok, the Google app) follow the formats in
+   * the UA fixtures of the open-source detectors inapp-spy and detect-inapp
+   * (GitHub); version numbers here are illustrative. WhatsApp
+   * opens links in Safari View Controller, which sends Safari's own UA, so it
+   * cannot be told apart from Safari (last case).
+   * @critical never in Safari, standalone, the TWA, Android or desktop
+   */
+  describe('shouldSuggestOpenInSafari', () => {
+    const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    const OTHER: Record<string, string> = {
+      chrome: `${IOS} CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1`,
+      firefox: `${IOS} FxiOS/133.0 Mobile/15E148 Safari/605.1.15`,
+      edge: `${IOS} Version/18.0 EdgiOS/131.0.2903.92 Mobile/15E148 Safari/605.1.15`,
+      instagram: `${IOS} Mobile/15E148 Instagram 360.0.0.32.110 (iPhone15,2; iOS 18_3; fi_FI; fi; scale=3.00; 1179x2556; 664211562)`,
+      facebook: `${IOS} Mobile/15E148 [FBAN/FBIOS;FBAV/493.0.0.48.97;FBBV/668346453;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.3;FBSS/3;FBCR/;FBID/phone;FBLC/fi_FI;FBOP/80]`,
+      messenger: `${IOS} Mobile/15E148 LightSpeed [FBAN/MessengerLiteForiOS;FBAV/493.0.0.30.106;FBBV/667911214;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.3;FBSS/3;FBCR/;FBID/phone;FBLC/fi;FBOP/0]`,
+      linkedin: `${IOS} Mobile/15E148 [LinkedInApp]/9.30.2155`,
+      line: `${IOS} Mobile/15E148 Safari Line/14.20.0`,
+      snapchat: `${IOS} Mobile/15E148 Snapchat/13.20.0.39 (like Safari/8618.1.15.10.15, panda)`,
+      tiktok: `${IOS} Mobile/15E148 musical_ly_37.5.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/fi Region/FI isDarkMode/1 WKWebView/1 RevealType/Dialog BytedanceWebview/d8a21c6`,
+      googleApp: `${IOS} GSA/351.0.698498523 Mobile/15E148 Safari/604.1`,
+      bareWebView: `${IOS} Mobile/15E148`,
+    };
+    const SAFARI = `${IOS} Version/18.3 Mobile/15E148 Safari/604.1`;
+    const IPAD_SAFARI_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15';
+    const IPAD_CHROME = 'Mozilla/5.0 (iPad; CPU OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1';
+    const ANDROID_CHROME = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+    const ANDROID_INSTAGRAM = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.81 Mobile Safari/537.36 Instagram 360.0.0.52.192 Android';
+    const DESKTOP_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const MAC_WEBVIEW = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    const originalMatchMedia = window.matchMedia;
+
+    const setNavigator = (userAgent: string, extra: Record<string, unknown> = {}) => {
+      Object.defineProperty(global, 'navigator', {
+        value: { userAgent, maxTouchPoints: 5, ...extra },
+        configurable: true,
+        writable: true,
+      });
+    };
+    const setDisplayMode = (standalone: boolean) => {
+      window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+        matches: standalone && query === '(display-mode: standalone)',
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      })) as unknown as typeof window.matchMedia;
+    };
+
+    beforeEach(() => setDisplayMode(false));
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+      delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+    });
+
+    it.each(Object.entries(OTHER))('is suggested in %s on iPhone', (_name, ua) => {
+      setNavigator(ua);
+      expect(shouldSuggestOpenInSafari()).toBe(true);
+      // The two overlays never both apply.
+      expect(shouldOfferIosHomeScreenGuide()).toBe(false);
+    });
+
+    it('is suggested in Chrome on iPad', () => {
+      setNavigator(IPAD_CHROME);
+      expect(shouldSuggestOpenInSafari()).toBe(true);
+    });
+
+    it('is not suggested in Safari (iPhone, or iPad with its Mac UA), which gets the install overlay', () => {
+      setNavigator(SAFARI);
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+      expect(shouldOfferIosHomeScreenGuide()).toBe(true);
+      setNavigator(IPAD_SAFARI_AS_MAC);
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+    });
+
+    it('is not suggested once opened from the home screen or in the native shell', () => {
+      setDisplayMode(true);
+      setNavigator(OTHER.chrome);
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+      setDisplayMode(false);
+      setNavigator(OTHER.bareWebView, { standalone: true });
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+      setNavigator(`${OTHER.bareWebView} MatchOpsShell/ios`);
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+      setNavigator(OTHER.bareWebView);
+      (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+    });
+
+    it('is never suggested on Android (Chrome, in-app, the Play TWA) or desktop', () => {
+      for (const ua of [ANDROID_CHROME, ANDROID_INSTAGRAM, DESKTOP_CHROME]) {
+        setNavigator(ua);
+        expect(shouldSuggestOpenInSafari()).toBe(false);
+      }
+      setDisplayMode(true);
+      setNavigator(ANDROID_CHROME);
+      (window as unknown as { getDigitalGoodsService: () => void }).getDigitalGoodsService = jest.fn();
+      try {
+        expect(shouldSuggestOpenInSafari()).toBe(false);
+      } finally {
+        delete (window as unknown as { getDigitalGoodsService?: unknown }).getDigitalGoodsService;
+      }
+      // A Mac app's web view (no touch screen) is not an iPad.
+      setDisplayMode(false);
+      setNavigator(MAC_WEBVIEW, { maxTouchPoints: 0 });
+      expect(shouldSuggestOpenInSafari()).toBe(false);
+    });
+
+    it('cannot detect Safari View Controller (WhatsApp): it sends the Safari UA', () => {
+      setNavigator(SAFARI);
+      expect(shouldSuggestOpenInSafari()).toBe(false);
     });
   });
 });

@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-26",
+      "en": ["iPhone: if the link opens in another browser, the app tells you to switch to Safari."],
+      "fi": ["iPhone: jos linkki aukeaa muussa selaimessa, sovellus neuvoo siirtymään Safariin."]
+    },
+    {
+      "date": "2026-12-26",
       "en": ["iPhone: the Home Screen guide now shows before you sign in, so you sign in only once."],
       "fi": ["iPhone: Koti-valikon ohje näkyy jo ennen kirjautumista, joten kirjaudut vain kerran."]
     },
