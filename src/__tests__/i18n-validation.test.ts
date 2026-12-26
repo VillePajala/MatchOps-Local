@@ -842,7 +842,8 @@ describe('Translation File Validation', () => {
       // Update prompt back: -updateBanner.updatedTitle/okButton/dismissButton, +title/updateNowButton/updatingButton/laterButton/notReadyHint. 4819.
       // Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode, unsupportedBrowser, full, blocked, slow, corrupted, unavailable). 4827.
       // iPhone Track 1: +19 iosInstall.* (the Add to Home Screen guide card, sheet and steps). 4846.
-      expect(enKeys.length).toBe(4846);
+      // iPhone guide before sign-in: +iosInstall.startTitle / startBody / continueInSafari / afterSignedOut. 4850.
+      expect(enKeys.length).toBe(4850);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1115,7 +1116,8 @@ describe('Translation File Validation', () => {
       // Update prompt back (+2, see EN above). 4819.
       // Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode, unsupportedBrowser, full, blocked, slow, corrupted, unavailable). 4827.
       // iPhone Track 1: +19 iosInstall.* (the Add to Home Screen guide card, sheet and steps). 4846.
-      expect(fiKeys.length).toBe(4846);
+      // iPhone guide before sign-in (+4, see EN above). 4850.
+      expect(fiKeys.length).toBe(4850);
     });
   });
 });

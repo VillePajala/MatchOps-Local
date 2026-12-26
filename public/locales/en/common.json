@@ -5523,6 +5523,9 @@
     "cardBody": "Then MatchOps opens from its icon full screen, without the Safari bars.",
     "showGuide": "Show how",
     "dismissCard": "Don't show again",
+    "startTitle": "Add MatchOps to the Home Screen first",
+    "startBody": "Create your account or sign in only in MatchOps opened from the icon. Otherwise you sign in twice.",
+    "continueInSafari": "Continue in Safari",
     "title": "Add MatchOps to the Home Screen",
     "intro": "Then MatchOps opens from its icon full screen, like your other apps.",
     "ios26Title": "iOS 26",
@@ -5535,6 +5538,7 @@
     "ios18Step2": "Scroll down and choose Add to Home Screen.",
     "ios18Step3": "Press Add.",
     "after": "Then open MatchOps from its Home Screen icon and sign in again with the same email. Your games and players load from your account.",
+    "afterSignedOut": "Then open MatchOps from its Home Screen icon and create your account or sign in only there.",
     "close": "Close"
   }
 }

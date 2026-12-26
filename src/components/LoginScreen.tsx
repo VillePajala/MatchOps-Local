@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import AuthForm, { hasPendingSignUp } from './AuthForm';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { IosInstallStartCard } from './IosInstallGuide';
 
 /** The welcome step's four points (Onboarding v3, agreed word for word in fi). */
 const INTRO_POINTS = [
@@ -87,7 +88,10 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   const handleChangeLanguage = changeLanguage;
 
   return (
-    <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
+    // html/body are fixed at 100svh with overflow hidden (globals.css), so this
+    // screen scrolls itself: on a small iPhone, or with the iPhone install card
+    // on top, the account buttons sit below the fold and must stay reachable.
+    <div className="s1-canvas relative flex flex-col h-screen h-[100svh] font-ui text-ink overflow-x-hidden overflow-y-auto overscroll-contain">
       {/* === MAIN CONTENT === */}
       <div className="relative z-10 flex-1 flex flex-col px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
 
@@ -142,6 +146,13 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
             {/* The content block is centred; the two actions sit at the bottom
                 within thumb reach. */}
             <div className="flex-1 flex flex-col justify-center max-w-sm mx-auto w-full text-center">
+              {/* iPhone Safari: add to the Home Screen before signing in, so the
+                  coach signs in once, in the home-screen app (it does not share
+                  Safari's storage). First on the screen, so a small iPhone sees
+                  it without scrolling; renders nothing anywhere else. */}
+              <div className="empty:hidden mb-5">
+                <IosInstallStartCard />
+              </div>
               <Image
                 src="/icons/icon-512x512.png"
                 alt=""
@@ -225,6 +236,14 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
               draggable={false}
               className="mx-auto mb-2 select-none"
             />
+
+            {/* The first screen of a returning device is this form, so the
+                iPhone card sits here when there is no welcome step. */}
+            {!offerIntro && (
+              <div className="empty:hidden mb-4">
+                <IosInstallStartCard />
+              </div>
+            )}
 
             <AuthForm key={formMode} allowRegistration={allowRegistration} initialMode={formMode} />
 

@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { IosInstallCard, IosInstallGuideSheet } from '../IosInstallGuide';
+import { IosInstallCard, IosInstallGuideSheet, IosInstallStartCard } from '../IosInstallGuide';
 
 const UA_IOS26 =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
@@ -87,6 +87,68 @@ describe('IosInstallCard', () => {
   });
 });
 
+describe('IosInstallStartCard (first screen, signed out)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    Object.defineProperty(global, 'navigator', { value: originalNavigator, configurable: true, writable: true });
+    window.matchMedia = originalMatchMedia;
+    window.localStorage.clear();
+  });
+
+  /** @critical the signed-out coach in iPhone Safari is told to add first, with the sign-in wording */
+  it('shows in iPhone Safari and opens the sheet with the signed-out last step', async () => {
+    setDevice(UA_IOS26);
+    render(<IosInstallStartCard />);
+    expect(await screen.findByTestId('ios-install-start-card')).toBeInTheDocument();
+    expect(screen.getByText('Add MatchOps to the Home Screen first')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ios-install-start-open'));
+    });
+    expect(screen.getByTestId('ios-install-guide')).toBeInTheDocument();
+    expect(
+      screen.getByText('Then open MatchOps from its Home Screen icon and create your account or sign in only there.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/sign in again/)).not.toBeInTheDocument();
+  });
+
+  /** @critical "Continue in Safari" is remembered on this device, apart from the Home card */
+  it('stays hidden after "Continue in Safari", and the Home card still shows', async () => {
+    setDevice(UA_IOS26);
+    const { unmount } = render(<IosInstallStartCard />);
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('ios-install-start-dismiss'));
+    });
+    expect(screen.queryByTestId('ios-install-start-card')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('matchops.iosInstallGuide.startDismissed')).toBe('1');
+    unmount();
+
+    const { unmount: unmount2 } = render(<IosInstallStartCard />);
+    await act(async () => {});
+    expect(screen.queryByTestId('ios-install-start-card')).not.toBeInTheDocument();
+    unmount2();
+
+    // The Home card is the backup for a coach who skipped the first one.
+    render(<IosInstallCard />);
+    expect(await screen.findByTestId('ios-install-card')).toBeInTheDocument();
+  });
+
+  /** @critical never in the home-screen app, on Android or in the Play app */
+  it.each([
+    ['the iPhone home-screen app', UA_IOS26, true],
+    ['Android Chrome', UA_ANDROID, false],
+    ['the Play app (TWA, standalone)', UA_ANDROID, true],
+  ])('is not shown in %s', async (_label, ua, standalone) => {
+    setDevice(ua, standalone);
+    render(<IosInstallStartCard />);
+    await act(async () => {});
+    expect(screen.queryByTestId('ios-install-start-card')).not.toBeInTheDocument();
+  });
+});
+
 describe('IosInstallGuideSheet', () => {
   afterEach(() => {
     Object.defineProperty(global, 'navigator', { value: originalNavigator, configurable: true, writable: true });
@@ -105,6 +167,13 @@ describe('IosInstallGuideSheet', () => {
     render(<IosInstallGuideSheet onClose={onClose} />);
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['iOS 26', 'iOS 18 and earlier']);
     expect(screen.getByText('Leave the Open as Web App option on and press Add.')).toBeInTheDocument();
+  });
+
+  it('keeps the signed-in last step by default (Home and Settings)', () => {
+    setDevice(UA_IOS26);
+    render(<IosInstallGuideSheet onClose={jest.fn()} />);
+    expect(screen.getByText(/sign in again with the same email/)).toBeInTheDocument();
+    expect(screen.queryByText(/Create your account or sign in only there/)).not.toBeInTheDocument();
   });
 
   it('closes from the backdrop and Escape', async () => {
