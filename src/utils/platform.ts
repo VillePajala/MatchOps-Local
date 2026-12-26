@@ -115,8 +115,29 @@ export async function isDigitalGoodsAvailable(): Promise<boolean> {
   }
 }
 
-/** Browsers on iOS that are not Safari (all WebKit, but their own share menus), and in-app browsers. */
-const IOS_NON_SAFARI_UA = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|LinkedInApp|Twitter/i;
+/**
+ * Browsers on iOS that are not Safari (all WebKit, but their own share menus,
+ * without Add to Home Screen as a web app), and in-app browsers. Tokens from
+ * the vendors' documented user agents (Chrome: developer.chrome.com "User-Agent
+ * strings" (CriOS); Firefox: MDN "Firefox user agent string reference" (FxiOS);
+ * Edge: learn.microsoft.com "Microsoft Edge user agent string" (EdgiOS)) and
+ * from the in-app UA lists of the open-source detectors inapp-spy and
+ * detect-inapp (GitHub):
+ *   CriOS (Chrome), FxiOS (Firefox), EdgiOS (Edge), OPiOS / OPT/ (Opera),
+ *   YaBrowser, DuckDuckGo, GSA/ (the Google app; Gmail's in-app view),
+ *   FBAN / FBAV / FBIOS (Facebook and Messenger: FBAN/MessengerForiOS),
+ *   Instagram, Line/, Snapchat, LinkedInApp, Twitter, Pinterest,
+ *   musical_ly / BytedanceWebview / TikTok (TikTok).
+ */
+const IOS_NON_SAFARI_UA = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|FBIOS|Instagram|Line\/|Snapchat|LinkedInApp|Twitter|Pinterest|musical_ly|BytedanceWebview|TikTok/i;
+
+/**
+ * An app's own WKWebView: iOS WebKit without the "Safari/" token. Safari
+ * (iPhone, and iPad with its Mac UA) always sends "Safari/"; a bare WKWebView
+ * keeps the default "AppleWebKit/... (KHTML, like Gecko) Mobile/..." and stops
+ * there, unless the app appends its own name (the tokens above).
+ */
+const IOS_WKWEBVIEW_UA = /AppleWebKit\//;
 
 /**
  * An iPhone, iPod or iPad. iPadOS Safari reports a Mac user agent by default,
@@ -167,4 +188,27 @@ export function iosSafariMajorVersion(): number | null {
   if (typeof navigator === 'undefined') return null;
   const match = /Version\/(\d+)/.exec(navigator.userAgent);
   return match ? Number(match[1]) : null;
+}
+
+/**
+ * Whether to suggest opening the page in Safari: an iPhone or iPad in a tab of
+ * another browser (Chrome, Firefox, Edge...) or an app's in-app browser
+ * (Instagram, Facebook, Messenger, LinkedIn, Line, Snapchat, TikTok, the Google
+ * app), where Add to Home Screen as a web app is not possible. Never in Safari
+ * itself, once opened from the home screen, in a native shell, on Android or on
+ * desktop.
+ *
+ * Not detectable: an app that opens links in Safari View Controller (WhatsApp,
+ * often Gmail and X): it sends Safari's own user agent, so this is false and
+ * the Safari overlay shows there.
+ */
+export function shouldSuggestOpenInSafari(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (!isIOSDevice() || isAndroid()) return false;
+  if (isNativeShell()) return false;
+  const ua = navigator.userAgent;
+  const otherBrowser = IOS_NON_SAFARI_UA.test(ua);
+  const bareWebView = IOS_WKWEBVIEW_UA.test(ua) && !/Safari\//.test(ua);
+  if (!otherBrowser && !bareWebView) return false;
+  return !isStandaloneDisplay();
 }

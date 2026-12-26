@@ -51,6 +51,23 @@
   color: #ffffff;
 }
 
+.installPromptHint {
+  margin: -0.5rem 0 1rem;
+  font-size: 0.875rem;
+  text-align: center;
+  color: #d1d5db;
+}
+
+.selectableUrl {
+  display: block;
+  margin-top: 0.25rem;
+  font-weight: 600;
+  color: #ffffff;
+  user-select: all;
+  -webkit-user-select: all;
+  word-break: break-all;
+}
+
 .installPromptButtons {
   display: flex;
   gap: 0.75rem;
@@ -73,9 +90,18 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
-.installButton:hover {
-  background: linear-gradient(to bottom, #4c43d8 0%, #3728b9 100%);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+/* Hover only where there is a real pointer: on a touch screen :hover sticks
+   after a tap and left the button purple with dark text. */
+@media (hover: hover) {
+  .installButton:hover {
+    background: linear-gradient(to bottom, #4c43d8 0%, #3728b9 100%);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+  }
+
+  .dismissButton:hover {
+    background-color: #4d4d4d;
+    color: #ffffff;
+  }
 }
 
 .dismissButton {
@@ -91,8 +117,4 @@
   flex: 1;
   max-width: 150px;
 }
-
-.dismissButton:hover {
-  background-color: #4d4d4d;
-  color: #ffffff;
-} 
+ 

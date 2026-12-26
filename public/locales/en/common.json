@@ -2352,7 +2352,11 @@
     "iosMessage": "Add MatchOps to your Home Screen so it opens from its icon like your other apps.",
     "iosButton": "Show how",
     "installButton": "Install",
-    "dismissButton": "Not now"
+    "dismissButton": "Not now",
+    "openInSafariMessage": "You can add MatchOps to the Home Screen only in Safari. Copy the link and paste it into Safari's address bar.",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "copyFailed": "Copying the link did not work. Copy it from here:"
   },
   "backupReminder": {
     "message": "It's been a while since your last backup. Keep your data safe with an off-device copy.",

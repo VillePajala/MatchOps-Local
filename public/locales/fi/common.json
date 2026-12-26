@@ -2352,7 +2352,11 @@
     "iosMessage": "Lisää MatchOps Koti-valikkoon, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
     "iosButton": "Näytä miten",
     "installButton": "Asenna",
-    "dismissButton": "Ei nyt"
+    "dismissButton": "Ei nyt",
+    "openInSafariMessage": "MatchOpsin voi lisätä Koti-valikkoon vain Safarissa. Kopioi linkki ja liitä se Safarin osoiteriville.",
+    "copyLink": "Kopioi linkki",
+    "copied": "Kopioitu",
+    "copyFailed": "Linkin kopiointi ei onnistunut. Kopioi se tästä:"
   },
   "backupReminder": {
     "message": "Edellisestä varmuuskopiosta on aikaa. Pidä tietosi turvassa ottamalla kopio laitteen ulkopuolelle.",
