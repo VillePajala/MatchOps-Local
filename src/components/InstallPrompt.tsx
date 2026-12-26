@@ -183,8 +183,18 @@ const InstallPrompt: React.FC = () => {
 
   if (!isVisible) return null;
 
+  // iPhone can't install from a button (no beforeinstallprompt): say "add to the
+  // Home Screen" and "show how" there, so the button never promises an install.
+  const iosOnly = iosGuide && !installPrompt;
+  const messageText = iosOnly
+    ? t("installPrompt.iosMessage", "Add MatchOps to your Home Screen so it opens from its icon like your other apps.")
+    : t("installPrompt.message");
+  const actionText = iosOnly
+    ? t("installPrompt.iosButton", "Show how")
+    : t("installPrompt.installButton");
+
   return (
-    <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={t("installPrompt.message")}>
+    <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={messageText}>
       <div className={styles.logoContainer}>
         <Image
           src="/logos/app-logo-yellow.png"
@@ -195,10 +205,10 @@ const InstallPrompt: React.FC = () => {
           className={styles.logo}
         />
       </div>
-      <p className={styles.installPromptText}>{t("installPrompt.message")}</p>
+      <p className={styles.installPromptText}>{messageText}</p>
       <div className={styles.installPromptButtons}>
         <button className={styles.installButton} onClick={handleInstall}>
-          {t("installPrompt.installButton")}
+          {actionText}
         </button>
         <button className={styles.dismissButton} onClick={handleDismiss}>
           {t("installPrompt.dismissButton")}

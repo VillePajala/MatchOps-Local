@@ -3,8 +3,8 @@
   "releases": [
     {
       "date": "2026-12-26",
-      "en": ["iPhone: the Install button shows how to add MatchOps to the Home Screen."],
-      "fi": ["iPhone: Asenna-painike neuvoo, miten MatchOps lisätään Koti-valikkoon."]
+      "en": ["iPhone: the Home Screen guide now shows before you sign in, so you sign in only once."],
+      "fi": ["iPhone: Koti-valikon ohje näkyy jo ennen kirjautumista, joten kirjaudut vain kerran."]
     },
     {
       "date": "2026-12-26",

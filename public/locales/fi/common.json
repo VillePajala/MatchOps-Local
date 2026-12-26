@@ -2349,6 +2349,8 @@
   },
   "installPrompt": {
     "message": "Asenna MatchOps, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
+    "iosMessage": "Lisää MatchOps Koti-valikkoon, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
+    "iosButton": "Näytä miten",
     "installButton": "Asenna",
     "dismissButton": "Ei nyt"
   },

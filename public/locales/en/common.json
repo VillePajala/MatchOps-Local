@@ -2349,6 +2349,8 @@
   },
   "installPrompt": {
     "message": "Install MatchOps so it opens from its icon like your other apps.",
+    "iosMessage": "Add MatchOps to your Home Screen so it opens from its icon like your other apps.",
+    "iosButton": "Show how",
     "installButton": "Install",
     "dismissButton": "Not now"
   },

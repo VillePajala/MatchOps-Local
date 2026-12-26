@@ -1637,6 +1637,8 @@ export type TranslationKey =
   | 'importResults.warnings'
   | 'installPrompt.dismissButton'
   | 'installPrompt.installButton'
+  | 'installPrompt.iosButton'
+  | 'installPrompt.iosMessage'
   | 'installPrompt.message'
   | 'instructionsModal.controlBar.assessPlayers'
   | 'instructionsModal.tips.tip1'

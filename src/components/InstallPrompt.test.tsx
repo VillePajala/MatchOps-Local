@@ -91,7 +91,7 @@ describe("InstallPrompt", () => {
 
 /**
  * iPhone / iPad Safari: no beforeinstallprompt, so the same overlay shows on
- * its own and "Install" opens the Add to Home Screen steps.
+ * its own and "Show how" opens the Add to Home Screen steps.
  * @integration
  */
 describe("InstallPrompt on iPhone Safari", () => {
@@ -134,7 +134,7 @@ describe("InstallPrompt on iPhone Safari", () => {
     mockAuth = null;
   });
 
-  /** @critical signed out (sign-in screen): Install opens the steps with the sign-in-once wording */
+  /** @critical signed out (sign-in screen): Show how opens the steps with the sign-in-once wording */
   it("shows without beforeinstallprompt and opens the signed-out steps", async () => {
     setDevice(UA_IOS26);
     mockAuth = { isAuthenticated: false };
@@ -144,7 +144,7 @@ describe("InstallPrompt on iPhone Safari", () => {
 
     expect(await screen.findByText("Not now")).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByText("Install"));
+      fireEvent.click(screen.getByText("Show how"));
     });
 
     expect(screen.getByTestId("ios-install-guide")).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("InstallPrompt on iPhone Safari", () => {
       render(<InstallPrompt />);
     });
 
-    const install = await screen.findByText("Install");
+    const install = await screen.findByText("Show how");
     await act(async () => {
       fireEvent.click(install);
     });
@@ -173,7 +173,7 @@ describe("InstallPrompt on iPhone Safari", () => {
       fireEvent.click(screen.getByTestId("ios-install-guide-close"));
     });
     expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
-    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
     await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
   });
 
@@ -186,18 +186,18 @@ describe("InstallPrompt on iPhone Safari", () => {
       fireEvent.click(notNow);
     });
     await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
-    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
     first.unmount();
 
     mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 23 * 60 * 60 * 1000);
     const second = render(<InstallPrompt />);
     await act(async () => {});
-    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
     second.unmount();
 
     mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 25 * 60 * 60 * 1000);
     render(<InstallPrompt />);
-    expect(await screen.findByText("Install")).toBeInTheDocument();
+    expect(await screen.findByText("Show how")).toBeInTheDocument();
   });
 
   /** @critical never in the home-screen app, the Play app (TWA), Android Chrome without the event or other iOS browsers */
@@ -212,7 +212,7 @@ describe("InstallPrompt on iPhone Safari", () => {
       render(<InstallPrompt />);
     });
     await act(async () => {});
-    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
     expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
   });
 
