@@ -87,7 +87,10 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   const handleChangeLanguage = changeLanguage;
 
   return (
-    <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
+    // html/body are fixed at 100svh with overflow hidden (globals.css), so this
+    // screen scrolls itself: on a small iPhone the account buttons sit below
+    // the fold and must stay reachable.
+    <div className="s1-canvas relative flex flex-col h-screen h-[100svh] font-ui text-ink overflow-x-hidden overflow-y-auto overscroll-contain">
       {/* === MAIN CONTENT === */}
       <div className="relative z-10 flex-1 flex flex-col px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
 

@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import styles from "./InstallPrompt.module.css";
 import logger from "@/utils/logger";
 import { getInstallPromptDismissedTime, setInstallPromptDismissed } from "@/utils/appSettings";
+import { useOptionalAuth } from "@/contexts/AuthProvider";
+import { IosInstallGuideSheet, useIosInstallGuideAvailable } from "./IosInstallGuide";
 
 // Define proper interfaces for better type safety
 interface BeforeInstallPromptEvent extends Event {
@@ -18,11 +20,31 @@ interface IosNavigator extends Navigator {
   standalone?: boolean;
 }
 
-// This component shows a prompt to install the PWA when available
+/**
+ * The install overlay: the message, "Install" and "Not now" (hidden for 24 h).
+ *
+ * - Android / desktop Chrome: shown when the browser fires beforeinstallprompt;
+ *   "Install" opens the browser's own install dialog.
+ * - iPhone / iPad Safari in a browser tab (shouldOfferIosHomeScreenGuide): iOS
+ *   has no beforeinstallprompt, so the overlay shows on its own and "Install"
+ *   opens the Add to Home Screen steps. Signed out, the steps end with "create
+ *   the account or sign in only in the home-screen app" (it does not share
+ *   Safari's storage); signed in, with "sign in again with the same email".
+ *   Closing the steps hides the overlay for 24 h, like Android's own dialog.
+ * - Never once installed (standalone: home-screen app, installed PWA, the Play
+ *   app TWA) or in a native shell.
+ *
+ * Mounted once in the root layout, inside AuthProvider, so it shows on every
+ * screen, the sign-in screen included.
+ */
 const InstallPrompt: React.FC = () => {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isVisible, setIsVisible] = useState(false);
+  const iosGuide = useIosInstallGuideAvailable();
+  const [showIosSteps, setShowIosSteps] = useState(false);
+  const auth = useOptionalAuth();
+  const signedOut = !auth?.isAuthenticated;
 
   const checkInstallationStatus = useCallback(async () => {
     // Only run this in the browser
@@ -67,7 +89,7 @@ const InstallPrompt: React.FC = () => {
         const shouldShow = await checkInstallationStatus();
         if (!shouldShow) {
           setIsVisible(false);
-        } else if (installPrompt) {
+        } else if (installPrompt || iosGuide) {
           setIsVisible(true);
         }
       } catch {
@@ -87,22 +109,28 @@ const InstallPrompt: React.FC = () => {
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [checkInstallationStatus, installPrompt]); // Rerun effect if installPrompt changes
+  }, [checkInstallationStatus, installPrompt, iosGuide]); // Rerun effect if installPrompt changes
 
   // Initial check - run once on mount
   React.useEffect(() => {
     checkInstallationStatus().then(shouldShow => {
       if (!shouldShow) {
         setIsVisible(false);
-      } else if (installPrompt) {
+      } else if (installPrompt || iosGuide) {
         setIsVisible(true);
       }
     }).catch(() => {
       // Silent fail - initial check is not critical
     });
-  }, [checkInstallationStatus, installPrompt]);
+  }, [checkInstallationStatus, installPrompt, iosGuide]);
 
   const handleInstall = async () => {
+    if (iosGuide && !installPrompt) {
+      // iOS: no install dialog to call, so show the Safari menu steps.
+      setIsVisible(false);
+      setShowIosSteps(true);
+      return;
+    }
     if (!installPrompt) return;
 
     try {
@@ -138,12 +166,35 @@ const InstallPrompt: React.FC = () => {
     setIsVisible(false);
   };
 
+  const handleCloseIosSteps = useCallback(async () => {
+    setShowIosSteps(false);
+    try {
+      await setInstallPromptDismissed();
+    } catch (error) {
+      logger.warn('Failed to persist install prompt dismissal:', error);
+    }
+  }, []);
+
   const { t } = useTranslation();
+
+  if (showIosSteps) {
+    return <IosInstallGuideSheet signedOut={signedOut} onClose={handleCloseIosSteps} />;
+  }
 
   if (!isVisible) return null;
 
+  // iPhone can't install from a button (no beforeinstallprompt): say "add to the
+  // Home Screen" and "show how" there, so the button never promises an install.
+  const iosOnly = iosGuide && !installPrompt;
+  const messageText = iosOnly
+    ? t("installPrompt.iosMessage", "Add MatchOps to your Home Screen so it opens from its icon like your other apps.")
+    : t("installPrompt.message");
+  const actionText = iosOnly
+    ? t("installPrompt.iosButton", "Show how")
+    : t("installPrompt.installButton");
+
   return (
-    <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={t("installPrompt.message")}>
+    <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={messageText}>
       <div className={styles.logoContainer}>
         <Image
           src="/logos/app-logo-yellow.png"
@@ -154,10 +205,10 @@ const InstallPrompt: React.FC = () => {
           className={styles.logo}
         />
       </div>
-      <p className={styles.installPromptText}>{t("installPrompt.message")}</p>
+      <p className={styles.installPromptText}>{messageText}</p>
       <div className={styles.installPromptButtons}>
         <button className={styles.installButton} onClick={handleInstall}>
-          {t("installPrompt.installButton")}
+          {actionText}
         </button>
         <button className={styles.dismissButton} onClick={handleDismiss}>
           {t("installPrompt.dismissButton")}

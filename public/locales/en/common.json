@@ -2348,7 +2348,9 @@
     "notReadyHint": "The update isn't ready yet. Try again in a moment."
   },
   "installPrompt": {
-    "message": "Install MatchOps so it opens faster and works without a connection.",
+    "message": "Install MatchOps so it opens from its icon like your other apps.",
+    "iosMessage": "Add MatchOps to your Home Screen so it opens from its icon like your other apps.",
+    "iosButton": "Show how",
     "installButton": "Install",
     "dismissButton": "Not now"
   },
@@ -5519,10 +5521,6 @@
     "unavailable": "Storage is temporarily unavailable. Close the app and open it again."
   },
   "iosInstall": {
-    "cardTitle": "Add MatchOps to the Home Screen",
-    "cardBody": "Then MatchOps opens from its icon full screen, without the Safari bars.",
-    "showGuide": "Show how",
-    "dismissCard": "Don't show again",
     "title": "Add MatchOps to the Home Screen",
     "intro": "Then MatchOps opens from its icon full screen, like your other apps.",
     "ios26Title": "iOS 26",
@@ -5535,6 +5533,7 @@
     "ios18Step2": "Scroll down and choose Add to Home Screen.",
     "ios18Step3": "Press Add.",
     "after": "Then open MatchOps from its Home Screen icon and sign in again with the same email. Your games and players load from your account.",
+    "afterSignedOut": "Then open MatchOps from its Home Screen icon and create your account or sign in only there.",
     "close": "Close"
   }
 }

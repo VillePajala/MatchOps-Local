@@ -1133,7 +1133,7 @@
         },
         {
           "q": "Toimiiko MatchOps iPhonessa?",
-          "a": "Toimii. Avaa Safarissa app.match-ops.com ja lisää MatchOps Koti-valikkoon, niin se aukeaa kuvakkeesta kuin muutkin sovellukset. Android-puhelimeen MatchOps asennetaan Google Playsta."
+          "a": "Toimii. Avaa Safarissa app.match-ops.com ja lisää MatchOps Koti-valikkoon ennen kuin kirjaudut. Silloin se avautuu kuvakkeesta kuten muutkin sovellukset ja kirjaudut vain kerran. Android-puhelimeen MatchOpsin saa Google Playsta."
         },
         {
           "q": "Missä tiedot säilytetään?",

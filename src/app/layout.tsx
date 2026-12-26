@@ -116,9 +116,11 @@ export default function RootLayout({
       <body className={`${rajdhani.variable} ${barlowCondensed.variable} ${inter.variable}`}>
         <I18nInitializer>
           <ServiceWorkerRegistration />
-          <InstallPrompt />
           <QueryProvider>
             <AuthProvider>
+              {/* Inside AuthProvider: on iPhone its steps word the last step
+                  for a signed-out or a signed-in coach. */}
+              <InstallPrompt />
               <AccountFeaturesProvider>
                 <SubscriptionProvider>
                   <ClientWrapper>{children}</ClientWrapper>

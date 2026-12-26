@@ -176,6 +176,14 @@ export function useAuth(): AuthContextValue {
 }
 
 /**
+ * The auth context, or null outside AuthProvider. For components that only
+ * read the sign-in state and must not throw without a provider (InstallPrompt).
+ */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
+}
+
+/**
  * Authentication provider component.
  *
  * Wraps the app to provide authentication context.

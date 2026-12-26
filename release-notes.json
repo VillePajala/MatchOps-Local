@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-26",
+      "en": ["iPhone: the Home Screen guide now shows before you sign in, so you sign in only once."],
+      "fi": ["iPhone: Koti-valikon ohje näkyy jo ennen kirjautumista, joten kirjaudut vain kerran."]
+    },
+    {
+      "date": "2026-12-26",
       "en": ["iPhone: a guide shows how to add MatchOps to the Home Screen, so it opens like any other app."],
       "fi": ["iPhone: ohje näyttää, miten MatchOps lisätään Koti-valikkoon, niin se aukeaa kuin muutkin sovellukset."]
     },

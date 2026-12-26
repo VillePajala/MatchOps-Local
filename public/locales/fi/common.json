@@ -2348,7 +2348,9 @@
     "notReadyHint": "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen."
   },
   "installPrompt": {
-    "message": "Asenna MatchOps Local saadaksesi nopeamman ja offline-toimivan kokemuksen!",
+    "message": "Asenna MatchOps, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
+    "iosMessage": "Lisää MatchOps Koti-valikkoon, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
+    "iosButton": "Näytä miten",
     "installButton": "Asenna",
     "dismissButton": "Ei nyt"
   },
@@ -5519,10 +5521,6 @@
     "unavailable": "Tallennustila ei ole juuri nyt käytettävissä. Sulje sovellus ja avaa se uudelleen."
   },
   "iosInstall": {
-    "cardTitle": "Lisää MatchOps Koti-valikkoon",
-    "cardBody": "Silloin MatchOps aukeaa kuvakkeesta koko näytölle, ilman Safarin palkkeja.",
-    "showGuide": "Näytä ohje",
-    "dismissCard": "Älä näytä enää",
     "title": "Lisää MatchOps Koti-valikkoon",
     "intro": "Silloin MatchOps aukeaa kuvakkeesta koko näytölle kuin muutkin sovellukset.",
     "ios26Title": "iOS 26",
@@ -5535,6 +5533,7 @@
     "ios18Step2": "Vieritä alas ja valitse Lisää Koti-valikkoon.",
     "ios18Step3": "Paina Lisää.",
     "after": "Avaa sitten MatchOps Koti-valikon kuvakkeesta ja kirjaudu uudelleen samalla sähköpostilla. Pelit ja pelaajat latautuvat tililtä.",
+    "afterSignedOut": "Avaa sitten MatchOps Koti-valikon kuvakkeesta ja luo tili tai kirjaudu vasta siellä.",
     "close": "Sulje"
   }
 }

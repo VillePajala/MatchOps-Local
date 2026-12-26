@@ -1133,7 +1133,7 @@
         },
         {
           "q": "Does MatchOps work on iPhone?",
-          "a": "Yes. Open app.match-ops.com in Safari and add MatchOps to the Home Screen, and it opens from its icon like your other apps. On an Android phone, install MatchOps from Google Play."
+          "a": "Yes. Open app.match-ops.com in Safari and add MatchOps to the Home Screen before you sign in. Then it opens from its icon like your other apps, and you sign in only once. On an Android phone, install MatchOps from Google Play."
         },
         {
           "q": "Where is my data kept?",
