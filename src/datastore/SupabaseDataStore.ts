@@ -5815,19 +5815,26 @@ export class SupabaseDataStore implements DataStore {
     this.ensureInitialized();
     checkOnline();
     const userId = await this.getUserId();
-    const { data, error } = await this.withRetry(async () => {
-      const result = await this.getClient()
+    // Every row, page by page (final review D3: the launch pull removes a local list the cloud does
+    // not have, so a read cut at PostgREST's 1000 rows would remove real selections). Ordered on
+    // the whole primary key, so pages never overlap; the key also names the row for the count.
+    const data = await this.readAllRows('getAllGameThemes', 'Failed to fetch game themes', (from, to, withCount) =>
+      this.getClient()
         .from('game_themes')
-        .select('game_id, playbook_id, concept_id, sort')
+        .select('game_id, playbook_id, concept_id, sort', withCount ? { count: 'exact' } : undefined)
         .eq('user_id', userId)
         .order('game_id', { ascending: true })
-        .order('sort', { ascending: true });
-      throwIfTransient(result);
-      return result;
-    }, 'getAllGameThemes');
-    if (error) this.classifyAndThrowError(error, 'getAllGameThemes');
+        .order('sort', { ascending: true })
+        .order('playbook_id', { ascending: true })
+        .order('concept_id', { ascending: true })
+        .range(from, to)
+        .then((page) => ({
+          ...page,
+          data: page.data?.map((row) => ({ ...row, id: `${row.game_id}\u0000${row.playbook_id}\u0000${row.concept_id}` })) ?? null,
+        })),
+    );
     const raw: Record<string, GameTheme[]> = {};
-    for (const row of data ?? []) {
+    for (const row of data) {
       (raw[row.game_id] ??= []).push({ playbookId: row.playbook_id, conceptId: row.concept_id });
     }
     const collection: GameThemesCollection = {};

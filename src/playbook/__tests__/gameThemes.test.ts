@@ -125,4 +125,73 @@ describe('local game theme store', () => {
     expect(written).toBe(1);
     await expect(store.getAllGameThemes()).resolves.toEqual({ g1: [theme('local')], g2: [theme('avaus')] });
   });
+
+  /**
+   * Final review D3: the cloud's list is the newer one for a game this device has no change for
+   * (another device removed a deleted concept from it, or cleared it).
+   * @critical
+   */
+  describe('takeCloudGameThemes (cloud hydration, the cloud list wins)', () => {
+    const takeAll = { keep: () => false, canRemove: () => true };
+
+    it('replaces a different local list, adds a game only the cloud has, and skips an equal one', async () => {
+      const { io } = memoryIO({ [GAME_THEMES_KEY]: { g1: [theme('x'), theme('y')], g2: [theme('same')] } });
+      const store = createLocalGameThemeStore(io);
+      const written = await store.takeCloudGameThemes(
+        { g1: [theme('y')], g2: [theme('same')], g3: [theme('new')] },
+        { since: Date.now() + 60_000, ...takeAll },
+      );
+      expect(written).toBe(2);
+      await expect(store.getAllGameThemes()).resolves.toEqual({ g1: [theme('y')], g2: [theme('same')], g3: [theme('new')] });
+    });
+
+    it('removes a local list the cloud no longer has, only where the caller allows it', async () => {
+      const { io } = memoryIO({ [GAME_THEMES_KEY]: { cleared: [theme('x')], unknown: [theme('z')] } });
+      const store = createLocalGameThemeStore(io);
+      const written = await store.takeCloudGameThemes({}, {
+        since: Date.now() + 60_000,
+        keep: () => false,
+        canRemove: (gameId) => gameId === 'cleared',
+      });
+      expect(written).toBe(1);
+      await expect(store.getAllGameThemes()).resolves.toEqual({ unknown: [theme('z')] });
+    });
+
+    /** @critical an offline change (still queued) is never overwritten by the older cloud list */
+    it('keeps every game the caller marks (a queued change), both for a replace and a removal', async () => {
+      const { io } = memoryIO({ [GAME_THEMES_KEY]: { g1: [theme('mine')], g2: [theme('mine2')] } });
+      const store = createLocalGameThemeStore(io);
+      const keep = jest.fn((gameId: string) => gameId === 'g1' || gameId === 'g2');
+      const written = await store.takeCloudGameThemes({ g1: [theme('cloud')] }, { since: Date.now() + 60_000, keep, canRemove: () => true });
+      expect(written).toBe(0);
+      expect(keep).toHaveBeenCalledWith('g1', [theme('mine')]);
+      expect(keep).toHaveBeenCalledWith('g2', [theme('mine2')]);
+      await expect(store.getAllGameThemes()).resolves.toEqual({ g1: [theme('mine')], g2: [theme('mine2')] });
+    });
+
+    /** @edge-case a change made while the pull ran (not in the queue the pull read yet) stays */
+    it('keeps a game changed on this device at or after `since`', async () => {
+      const { io } = memoryIO();
+      const store = createLocalGameThemeStore(io);
+      const before = Date.now();
+      await store.setGameThemes('g1', [theme('fresh')]);
+      await store.setGameThemes('g2', [theme('fresh2')]);
+      await store.deleteGameThemes('g2');
+      const written = await store.takeCloudGameThemes({ g1: [theme('old')], g2: [theme('old2')] }, { since: before, ...takeAll });
+      expect(written).toBe(0);
+      await expect(store.getAllGameThemes()).resolves.toEqual({ g1: [theme('fresh')] });
+      // An older change is not protected.
+      await expect(store.takeCloudGameThemes({ g1: [theme('old')] }, { since: Date.now() + 60_000, ...takeAll })).resolves.toBe(1);
+    });
+
+    /** @critical a failed read never writes a partial map */
+    it('a failed read writes nothing and reports 0', async () => {
+      const { io, raw } = memoryIO({ [GAME_THEMES_KEY]: { g1: [theme('x')] } });
+      const store = createLocalGameThemeStore(io);
+      io.failReads = true;
+      await expect(store.takeCloudGameThemes({ g1: [theme('y')] }, { since: Date.now() + 60_000, ...takeAll })).resolves.toBe(0);
+      io.failReads = false;
+      expect(raw()).toEqual({ g1: [theme('x')] });
+    });
+  });
 });

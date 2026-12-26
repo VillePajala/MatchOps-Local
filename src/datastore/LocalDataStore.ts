@@ -24,7 +24,7 @@ import type { AppSettings } from '@/types/settings';
 import type { TimerState } from '@/utils/timerStateManager';
 import type { DataStore, EntityReferences } from '@/interfaces/DataStore';
 import { createLocalPlanStore, type LocalPlanStore } from '@/utils/playtimePlanner/localPlanStore';
-import { createLocalGameThemeStore, type LocalGameThemeStore } from '@/playbook/localGameThemeStore';
+import { createLocalGameThemeStore, type LocalGameThemeStore, type TakeCloudGameThemesOptions } from '@/playbook/localGameThemeStore';
 import { createLocalTrainingStore, type LocalTrainingStore } from '@/training/localTrainingStore';
 import { createLocalOwnConceptStore, type LocalOwnConceptStore } from '@/playbook/localOwnConceptStore';
 import type { OwnConcept } from '@/playbook/ownConcepts';
@@ -2804,6 +2804,11 @@ export class LocalDataStore implements DataStore {
   /** Cloud hydration / reverse migration: fill in games with no local entry (local edits win). */
   async restoreGameThemes(incoming: GameThemesCollection): Promise<number> {
     return this.themes().restoreGameThemes(incoming);
+  }
+
+  /** Cloud hydration: the cloud's list wins for a game with no change on its way (final review D3). */
+  async takeCloudGameThemes(cloud: GameThemesCollection, options: TakeCloudGameThemesOptions): Promise<number> {
+    return this.themes().takeCloudGameThemes(cloud, options);
   }
 
   // ==========================================================================

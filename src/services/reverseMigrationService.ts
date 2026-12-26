@@ -22,7 +22,7 @@ import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import { mergeRunsAfterRefusedWrite, type Drill, type TrainingSession } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
-import type { OwnConcept } from '@/playbook/ownConcepts';
+import { OWN_PLAYBOOK_ID, type OwnConcept } from '@/playbook/ownConcepts';
 import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
@@ -1798,13 +1798,13 @@ function withRestorableAgeGroup<T extends { id?: string; ageGroup?: string }>(
 }
 
 /** Ids with a change still waiting in this account's sync queue, per entity type. */
-type QueuedIds = Map<string, Set<string>>;
+export type QueuedIds = Map<string, Set<string>>;
 
 /**
  * Read the sync queue. Anything in it has not reached the cloud yet (completed operations
  * are removed), so hydration must not overwrite or delete it. Null when unreadable.
  */
-async function readQueuedIds(userId: string): Promise<QueuedIds | null> {
+export async function readQueuedIds(userId: string): Promise<QueuedIds | null> {
   try {
     const { SyncQueue } = await import('@/sync/SyncQueue');
     const queue = new SyncQueue(userId);
@@ -1838,6 +1838,36 @@ const anyQueued = (queued: QueuedIds | null, type: string): boolean =>
  * margin would also spare items pulled moments earlier and delay their removal.
  */
 const RECENT_LOCAL_CHANGE_MARGIN_MS = 10_000;
+
+/**
+ * The cloud's game themes onto this device (final review D3): the cloud list is the newer one
+ * for a game this device has no change on its way for - another device removed a deleted
+ * concept from it, or cleared it - so it replaces the local list, and a list the cloud no
+ * longer has is removed. Kept as they are ("anything uncertain means keep"):
+ * - a game whose themes have a change in the sync queue (an offline edit: the queue pushes it);
+ * - a game with an own concept that has a change in the queue (that edit may be kept as a new
+ *   concept, and the themes then move onto it - D4);
+ * - a game changed on this device since shortly before the pull started;
+ * - a list missing from the cloud for a game the cloud listing does not have (an incomplete or
+ *   emptied cloud is no proof the selection was cleared).
+ * An unreadable queue falls back to the old fill-in (only games with no local list are written).
+ * Exported for the two-device tests.
+ */
+export async function pullGameThemesFromCloud(
+  localStore: Pick<LocalDataStore, 'restoreGameThemes' | 'takeCloudGameThemes'>,
+  cloudStore: Pick<SupabaseDataStore, 'getAllGameThemes'>,
+  { queued, startedAt, cloudGameIds }: { queued: QueuedIds | null; startedAt: number; cloudGameIds: ReadonlySet<string> },
+): Promise<number> {
+  const cloud = await cloudStore.getAllGameThemes();
+  if (!queued) return localStore.restoreGameThemes(cloud);
+  return localStore.takeCloudGameThemes(cloud, {
+    since: startedAt - RECENT_LOCAL_CHANGE_MARGIN_MS,
+    keep: (gameId, local) =>
+      isQueued(queued, 'gameThemes', gameId)
+      || (local ?? []).some((t) => t.playbookId === OWN_PLAYBOOK_ID && isQueued(queued, 'ownConcept', t.conceptId)),
+    canRemove: (gameId) => cloudGameIds.has(gameId),
+  });
+}
 
 /** Ids this device has seen in a complete cloud listing, per type (user-scoped storage). */
 const CLOUD_IDS_SEEN_KEY = 'matchops_cloud_ids_seen';
@@ -2636,12 +2666,17 @@ export async function hydrateLocalFromCloud(
       errors.push(msg);
     }
     // Playbook game themes: only for accounts with the playbook flag (PLAYBOOK_FEATURE) (as last
-    // known on this device) - nobody else makes a request for them. Best effort:
+    // known on this device) - nobody else makes a request for them. The cloud's list wins for a
+    // game with no change on its way from here (final review D3). Best effort:
     // NOT a hydration error (that would also hold back the deletion pass below
     // for a selection that is quick to redo); the next launch tries again.
     if (hasCachedAccountFeature(userId, PLAYBOOK_FEATURE)) {
       try {
-        counts.gameThemes = await localStore.restoreGameThemes(await cloudStore.getAllGameThemes());
+        counts.gameThemes = await pullGameThemesFromCloud(localStore, cloudStore, {
+          queued,
+          startedAt,
+          cloudGameIds: new Set(Object.keys(cloudData.games)),
+        });
       } catch (err) {
         logger.warn('[ReverseMigrationService] Could not hydrate game themes', {
           error: err instanceof Error ? err.message : 'Unknown error',

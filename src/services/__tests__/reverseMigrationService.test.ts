@@ -309,6 +309,7 @@ describe('reverseMigrationService', () => {
       restorePlaytimePlanLinks: jest.fn().mockResolvedValue(0),
       restorePlaytimeGameSubs: jest.fn().mockResolvedValue(0),
       restoreGameThemes: jest.fn().mockResolvedValue(0),
+      takeCloudGameThemes: jest.fn().mockResolvedValue(0),
       deleteGameThemes: jest.fn().mockResolvedValue(true),
       restoreDrills: jest.fn().mockResolvedValue(0),
       restoreTrainingSessions: jest.fn().mockResolvedValue(0),
@@ -1659,15 +1660,58 @@ describe('reverseMigrationService', () => {
         expect(mockLocalDataStore.restoreGameThemes).not.toHaveBeenCalled();
       });
 
-      it('are pulled and merged (local wins) for a flagged account', async () => {
+      /**
+       * Final review D3: the cloud's list wins for a game with nothing on its way from this device.
+       * @critical
+       */
+      it('are pulled for a flagged account; the cloud list wins except where this device has a change on its way', async () => {
         mockPlaybookCached = true;
+        mockQueuedOps.push(
+          { entityType: 'gameThemes', entityId: 'game-queued' },
+          { entityType: 'ownConcept', entityId: 'own_edited' },
+        );
+        const themes = { 'game-1': [{ playbookId: 'pb', conceptId: 'c1' }] };
+        (mockSupabaseDataStore.getAllGameThemes as jest.Mock).mockResolvedValue(themes);
+        (mockLocalDataStore.takeCloudGameThemes as jest.Mock).mockResolvedValue(1);
+        const before = Date.now();
+        try {
+          const result = await hydrateLocalFromCloud('test-user-id');
+          expect(result.success).toBe(true);
+          expect(result.counts.gameThemes).toBe(1);
+        } finally {
+          mockQueuedOps.length = 0;
+        }
+        expect(mockLocalDataStore.restoreGameThemes).not.toHaveBeenCalled();
+        const [cloud, options] = (mockLocalDataStore.takeCloudGameThemes as jest.Mock).mock.calls[0];
+        expect(cloud).toBe(themes);
+        // Changes made since shortly before the pull started stay.
+        expect(options.since).toBeLessThan(before);
+        expect(options.since).toBeGreaterThan(before - 60_000);
+        // A queued theme change stays; so does a list with a queued own concept (D4 may move it).
+        expect(options.keep('game-queued', [{ playbookId: 'pb', conceptId: 'c1' }])).toBe(true);
+        expect(options.keep('game-1', [{ playbookId: 'own', conceptId: 'own_edited' }])).toBe(true);
+        expect(options.keep('game-1', [{ playbookId: 'pb', conceptId: 'own_edited' }])).toBe(false);
+        expect(options.keep('game-1', undefined)).toBe(false);
+        // A list the cloud no longer has is removed only for a game the cloud listing has.
+        expect(options.canRemove('game-1')).toBe(true);
+        expect(options.canRemove('game-not-in-cloud')).toBe(false);
+      });
+
+      /** @edge-case an unreadable queue: uncertain, so only the old fill-in (local lists never replaced) */
+      it('fall back to the fill-in when the sync queue cannot be read', async () => {
+        mockPlaybookCached = true;
+        mockQueueUnreadable = true;
         const themes = { 'game-1': [{ playbookId: 'pb', conceptId: 'c1' }] };
         (mockSupabaseDataStore.getAllGameThemes as jest.Mock).mockResolvedValue(themes);
         (mockLocalDataStore.restoreGameThemes as jest.Mock).mockResolvedValue(1);
-        const result = await hydrateLocalFromCloud('test-user-id');
-        expect(result.success).toBe(true);
+        try {
+          const result = await hydrateLocalFromCloud('test-user-id');
+          expect(result.counts.gameThemes).toBe(1);
+        } finally {
+          mockQueueUnreadable = false;
+        }
         expect(mockLocalDataStore.restoreGameThemes).toHaveBeenCalledWith(themes);
-        expect(result.counts.gameThemes).toBe(1);
+        expect(mockLocalDataStore.takeCloudGameThemes).not.toHaveBeenCalled();
       });
 
       it('a failed theme read does not fail the pull', async () => {

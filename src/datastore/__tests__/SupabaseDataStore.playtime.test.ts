@@ -24,6 +24,7 @@ interface MockQueryBuilder {
   eq: jest.Mock;
   maybeSingle: jest.Mock;
   order: jest.Mock;
+  range: jest.Mock;
 }
 
 const createMockQueryBuilder = (): MockQueryBuilder => {
@@ -36,6 +37,7 @@ const createMockQueryBuilder = (): MockQueryBuilder => {
     eq: jest.fn().mockReturnThis(),
     maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
     order: jest.fn().mockReturnThis(),
+    range: jest.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
   };
   return builder;
 };
@@ -297,17 +299,15 @@ describe('SupabaseDataStore — Playbook game themes (migration 066)', () => {
   });
 
   it('getAllGameThemes maps rows into the gameId-keyed collection, keeping the sort order', async () => {
-    // select().eq(user).order(game_id).order(sort): the last order resolves.
-    mockQueryBuilder.order
-      .mockReturnValueOnce(mockQueryBuilder)
-      .mockResolvedValueOnce({
-        data: [
-          { game_id: 'game_1', playbook_id: 'pepo', concept_id: 'laita', sort: 0 },
-          { game_id: 'game_1', playbook_id: 'matchops-examples', concept_id: 'demo', sort: 1 },
-          { game_id: 'game_2', playbook_id: 'pepo', concept_id: 'avaus', sort: 0 },
-        ],
-        error: null,
-      });
+    mockQueryBuilder.range.mockResolvedValueOnce({
+      data: [
+        { game_id: 'game_1', playbook_id: 'pepo', concept_id: 'laita', sort: 0 },
+        { game_id: 'game_1', playbook_id: 'matchops-examples', concept_id: 'demo', sort: 1 },
+        { game_id: 'game_2', playbook_id: 'pepo', concept_id: 'avaus', sort: 0 },
+      ],
+      error: null,
+      count: 3,
+    });
     await expect(dataStore.getAllGameThemes()).resolves.toEqual({
       game_1: [
         { playbookId: 'pepo', conceptId: 'laita' },
@@ -317,6 +317,31 @@ describe('SupabaseDataStore — Playbook game themes (migration 066)', () => {
     });
     expect(mockSupabaseClient.from).toHaveBeenCalledWith('game_themes');
     expect(mockQueryBuilder.eq).toHaveBeenCalledWith('user_id', mockUser.id);
+    // Ordered on the whole primary key, so pages never overlap.
+    expect(mockQueryBuilder.order.mock.calls.map(([col]) => col)).toEqual(['game_id', 'sort', 'playbook_id', 'concept_id']);
+  });
+
+  /**
+   * Final review D3: the pull removes a local list the cloud does not have, so the read must be
+   * complete - past PostgREST's 1000 rows, and an error (never a partial map) when it is not.
+   * @critical
+   */
+  it('getAllGameThemes reads past 1000 rows page by page; a short read throws instead of returning part', async () => {
+    const rows = (n: number, start: number) =>
+      Array.from({ length: n }, (_, i) => ({ game_id: `g${Math.floor((start + i) / 10)}`, playbook_id: 'pepo', concept_id: `c${(start + i) % 10}`, sort: (start + i) % 10 }));
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(1000, 0), error: null, count: 1005 })
+      .mockResolvedValueOnce({ data: rows(5, 1000), error: null, count: null });
+    const all = await dataStore.getAllGameThemes();
+    expect(Object.keys(all)).toHaveLength(101);
+    expect(all.g100).toHaveLength(5);
+    expect(mockQueryBuilder.range).toHaveBeenNthCalledWith(1, 0, 999);
+    expect(mockQueryBuilder.range).toHaveBeenNthCalledWith(2, 1000, 1999);
+
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(1000, 0), error: null, count: 1500 })
+      .mockResolvedValueOnce({ data: [], error: null, count: null });
+    await expect(dataStore.getAllGameThemes()).rejects.toThrow('Incomplete read');
   });
 
   it('getGameThemes reads one game by user AND game id, ordered by sort', async () => {
