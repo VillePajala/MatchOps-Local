@@ -1293,6 +1293,8 @@ describe('createSyncExecutor', () => {
     let checkSyncWrite: jest.Mock;
     let cloudRows: Map<string, OwnConcept>;
     let localRows: Map<string, OwnConcept>;
+    let localThemes: Record<string, Array<{ playbookId: string; conceptId: string }>>;
+    let localGames: Record<string, AppState>;
     let local: Record<string, jest.Mock>;
     let exec: ReturnType<typeof createSyncExecutor>;
 
@@ -1313,6 +1315,8 @@ describe('createSyncExecutor', () => {
       // Stateful stores, so a retry can be seen to make no second copy.
       cloudRows = new Map();
       localRows = new Map([['own_1', ownConcept()]]);
+      localThemes = {};
+      localGames = {};
       mockStore.getOwnConcepts.mockImplementation(async () => [...cloudRows.values()]);
       mockStore.saveOwnConcept.mockImplementation(async (r: OwnConcept) => {
         cloudRows.set(r.id, r);
@@ -1324,6 +1328,13 @@ describe('createSyncExecutor', () => {
           return r;
         }),
         deleteOwnConcept: jest.fn(async (id: string) => localRows.delete(id)),
+        getAllGameThemes: jest.fn(async () => ({ ...localThemes })),
+        getGameThemes: jest.fn(async (gameId: string) => localThemes[gameId] ?? []),
+        getGames: jest.fn(async () => localGames),
+        setGameThemes: jest.fn(async (gameId: string, themes: Array<{ playbookId: string; conceptId: string }>) => {
+          localThemes[gameId] = themes;
+          return true;
+        }),
       };
       exec = createSyncExecutor(mockStore, local as unknown as DataStore, {
         isOperationSuperseded: jest.fn().mockResolvedValue(false),
@@ -1443,6 +1454,76 @@ describe('createSyncExecutor', () => {
       expect(cloudRows.has(newId)).toBe(true);
       expect(localRows.has(newId)).toBe(true);
       expect(localRows.has(longId)).toBe(false);
+    });
+
+    /**
+     * Final review D4: the upcoming matches' themes that pointed to the old id move onto the new
+     * copy (same place), in the cloud and here; a played match keeps its history (the old id).
+     * @critical
+     */
+    it('deleted elsewhere: upcoming matches\' themes move onto the new copy, played matches keep the old id', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      const own = (conceptId: string) => ({ playbookId: 'own', conceptId });
+      const club = (conceptId: string) => ({ playbookId: 'matchops-8v8', conceptId });
+      localGames = {
+        upcoming: TestFixtures.games.newGame({ gameDate: '2099-05-01' }),
+        played: TestFixtures.games.completed({ gameDate: '2020-05-01' }),
+        other: TestFixtures.games.newGame({ gameDate: '2099-05-02' }),
+      };
+      localThemes = {
+        upcoming: [club('a'), own('own_1'), club('b')],
+        played: [own('own_1')],
+        other: [club('a')],
+      };
+      await exec(editOp());
+
+      const moved = [club('a'), own(KEPT_ID), club('b')];
+      expect(mockStore.setGameThemes).toHaveBeenCalledTimes(1);
+      expect(mockStore.setGameThemes).toHaveBeenCalledWith('upcoming', moved);
+      expect(localThemes.upcoming).toEqual(moved);
+      expect(localThemes.played).toEqual([own('own_1')]);
+      expect(localThemes.other).toEqual([club('a')]);
+      // The cloud first; the old local copy goes only after the themes have moved.
+      expect(mockStore.setGameThemes.mock.invocationCallOrder[0]).toBeLessThan(local.setGameThemes.mock.invocationCallOrder[0]);
+      expect(local.setGameThemes.mock.invocationCallOrder[0]).toBeLessThan(local.deleteOwnConcept.mock.invocationCallOrder[0]);
+    });
+
+    /** @edge-case a failed theme write fails the op (it is retried); the retry finishes the move, no second copy */
+    it('a failed cloud theme write keeps the old copy here; the retry moves the themes', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      localGames = { upcoming: TestFixtures.games.newGame({ gameDate: '2099-05-01' }) };
+      localThemes = { upcoming: [{ playbookId: 'own', conceptId: 'own_1' }] };
+      mockStore.setGameThemes.mockRejectedValueOnce(new Error('Failed to fetch'));
+      await expect(exec(editOp())).rejects.toThrow();
+      expect(localThemes.upcoming).toEqual([{ playbookId: 'own', conceptId: 'own_1' }]);
+      expect(localRows.has('own_1')).toBe(true);
+
+      await exec(editOp());
+      expect(localThemes.upcoming).toEqual([{ playbookId: 'own', conceptId: KEPT_ID }]);
+      expect([...localRows.keys()]).toEqual([KEPT_ID]);
+      expect([...cloudRows.keys()]).toEqual([KEPT_ID]);
+    });
+
+    /**
+     * D4 with a theme change of the same match still queued here (made offline before the move):
+     * its push sends the match's list as it is on this device now, so the moved theme is not
+     * overwritten by the queued (older) list with the deleted id.
+     * @critical
+     */
+    it('a queued theme push sends the match\'s current local list, not the list it was queued with', async () => {
+      localThemes = { upcoming: [{ playbookId: 'own', conceptId: KEPT_ID }] };
+      await exec(createOperation({
+        entityType: 'gameThemes', entityId: 'upcoming', operation: 'update',
+        data: [{ playbookId: 'own', conceptId: 'own_1' }],
+      }));
+      expect(mockStore.setGameThemes).toHaveBeenCalledWith('upcoming', [{ playbookId: 'own', conceptId: KEPT_ID }]);
+      // Cleared here since it was queued: the push clears the cloud too.
+      localThemes = {};
+      await exec(createOperation({
+        entityType: 'gameThemes', entityId: 'upcoming', operation: 'update',
+        data: [{ playbookId: 'own', conceptId: 'own_1' }],
+      }));
+      expect(mockStore.deleteGameThemes).toHaveBeenCalledWith('upcoming');
     });
 
     /** @edge-case data that is not a valid concept cannot be kept: the local copy is deleted */

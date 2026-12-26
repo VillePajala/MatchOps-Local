@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
 import logger from '@/utils/logger';
-import { hasMatchStarted, isFixtureDayOver } from '@/utils/homeSummary';
 import type { AppState } from '@/types';
 import { MAX_GAME_THEMES, normalizeGameThemes, sameGameTheme, type GameTheme } from './gameThemeTypes';
 import {
@@ -15,6 +14,8 @@ import {
   clampChars,
   compareOwnConcepts,
   copyAsOwnConcept,
+  isUpcomingGame,
+  localDayAndMinutes,
   withConceptTexts,
   type OwnConcept,
   type OwnConceptTexts,
@@ -67,14 +68,8 @@ export function useOwnConceptsData(enabled: boolean): OwnConceptsData {
   };
 }
 
-/**
- * A match still ahead of the coach, as Home's next-match card decides it (homeSummary's isAhead):
- * not begun, and its day not over (or marked not played).
- */
-export function isUpcomingGame(game: AppState, today: string, nowMinutes?: number): boolean {
-  if (hasMatchStarted(game, today)) return false;
-  return !isFixtureDayOver(game, today, nowMinutes) || game.isPlayed === false;
-}
+/** Moved to the data layer (the sync executor uses it too, final review D4); re-exported here. */
+export { isUpcomingGame };
 
 /** What a delete took out of upcoming matches, for Undo. */
 export interface OwnConceptDeletion {
@@ -106,11 +101,6 @@ export interface OwnConceptActions {
   /** Undo of a delete: the concept and the upcoming matches' themes back as they were. */
   undoRemove: (deletion: OwnConceptDeletion) => Promise<boolean>;
 }
-
-const todayIso = (): string => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 export function useOwnConceptActions(): OwnConceptActions {
   const { getStore } = useDataStore();
@@ -175,9 +165,7 @@ export function useOwnConceptActions(): OwnConceptActions {
       const store = await getStore();
       const [all, games] = await Promise.all([store.getAllGameThemes(), store.getGames()]);
       const theme: GameTheme = { playbookId: OWN_PLAYBOOK_ID, conceptId: id };
-      const today = todayIso();
-      const now = new Date();
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      const { today, nowMinutes } = localDayAndMinutes();
       const upcoming: Array<{ gameId: string; themes: GameTheme[]; game: AppState }> = [];
       let played = 0;
       for (const [gameId, themes] of Object.entries(all)) {

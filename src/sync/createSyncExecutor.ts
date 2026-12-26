@@ -36,7 +36,7 @@ import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
 import { mergeRunsAfterRefusedWrite, normalizeRuns, type TrainingRunRecord } from '@/training/types';
 import type { ActiveTimeRecord } from '@/training/activeTime';
-import { normalizeOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
+import { localDayAndMinutes, moveUpcomingOwnThemes, normalizeOwnConcept, type OwnConcept } from '@/playbook/ownConcepts';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
 import {
@@ -361,6 +361,14 @@ export function createSyncExecutor(
           const kept: OwnConcept = { ...edited, id, concept: { ...edited.concept, id } };
           await cloudStore.saveOwnConcept(kept);
           await localStore.saveOwnConcept(kept);
+          // Final review D4: the upcoming matches' themes follow the coach's edit onto the new copy
+          // (cloud first, then here); played matches keep the old id. Before the old copy goes, so a
+          // failure leaves it in place and the retry (same new id) finishes the move.
+          const [themes, games] = await Promise.all([localStore.getAllGameThemes(), localStore.getGames()]);
+          for (const [gameId, list] of Object.entries(moveUpcomingOwnThemes(themes, games, entityId, id, localDayAndMinutes()))) {
+            await cloudStore.setGameThemes(gameId, list);
+            await localStore.setGameThemes(gameId, list);
+          }
           await localStore.deleteOwnConcept(entityId);
           logger.info('[SyncExecutor] An own concept deleted elsewhere was edited here; kept as a new concept', { entityId, id });
           if (typeof window !== 'undefined') {
@@ -677,7 +685,7 @@ async function executeSyncOperation(
       break;
 
     case 'gameThemes':
-      await syncGameThemes(cloudStore, operation, entityId, data);
+      await syncGameThemes(cloudStore, operation, entityId, data, localStore);
       break;
 
     case 'drill':
@@ -1062,14 +1070,20 @@ async function syncGameThemes(
   store: DataStore,
   operation: SyncOperation['operation'],
   entityId: string,
-  data: unknown
+  data: unknown,
+  localStore?: DataStore,
 ): Promise<void> {
   if (operation === 'delete') {
     await store.deleteGameThemes(entityId);
-  } else {
-    validateArrayData(data, 'gameThemes', operation, entityId);
-    await store.setGameThemes(entityId, normalizeGameThemes(data as unknown[]));
+    return;
   }
+  validateArrayData(data, 'gameThemes', operation, entityId);
+  // The match's list as it is on this device NOW (final review D4): every local change queues the
+  // stored list anyway, but a change made here without the queue - an own concept kept as a new
+  // copy moves the themes onto it - must not be overwritten by the older list queued before it.
+  const list = localStore ? await localStore.getGameThemes(entityId) : normalizeGameThemes(data as unknown[]);
+  if (list.length === 0) await store.deleteGameThemes(entityId);
+  else await store.setGameThemes(entityId, list);
 }
 
 async function syncDrill(

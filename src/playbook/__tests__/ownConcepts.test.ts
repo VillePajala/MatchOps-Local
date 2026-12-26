@@ -13,6 +13,7 @@ import {
   OWN_STEP_TITLE_MAX,
   conceptTexts,
   copyAsOwnConcept,
+  moveUpcomingOwnThemes,
   normalizeOwnConcept,
   ownConceptFromDb,
   ownConceptTextsProblem,
@@ -23,6 +24,7 @@ import {
   type OwnConceptRow,
 } from '../ownConcepts';
 import type { Concept } from '../types';
+import type { AppState } from '@/types';
 import { DEMO_CONCEPT } from './demoConcept.fixture';
 
 jest.mock('@/utils/logger', () => {
@@ -280,5 +282,30 @@ describe('ownConcepts', () => {
       const longSteps = t.steps.map((s, i) => (i === 0 ? { ...s, title: 'b'.repeat(37) } : s));
       expect(ownConceptTextsProblem({ ...t, steps: longSteps })).toEqual({ field: 'stepTitle', step: 0 });
     });
+  });
+});
+
+/** Final review D4: the pure move of upcoming matches' themes onto a kept-as-new copy. */
+describe('moveUpcomingOwnThemes', () => {
+  const own = (conceptId: string) => ({ playbookId: 'own', conceptId });
+  const game = (gameDate: string, extra: Record<string, unknown> = {}) => ({ gameDate, ...extra }) as unknown as AppState;
+  const day = { today: '2026-12-26', nowMinutes: 600 };
+
+  it('moves only upcoming matches, keeps the place, and returns only the changed lists', () => {
+    const changed = moveUpcomingOwnThemes(
+      { next: [own('a'), own('x')], played: [own('x')], other: [own('a')], gone: [own('x')] },
+      { next: game('2026-12-30'), played: game('2026-12-01', { isPlayed: true }), other: game('2026-12-30') },
+      'x', 'x2', day,
+    );
+    expect(changed).toEqual({ next: [own('a'), own('x2')] });
+  });
+
+  /** @edge-case the new copy already on the list: the old entry just goes (no duplicate) */
+  it('drops the old entry when the new copy is already there', () => {
+    expect(moveUpcomingOwnThemes({ next: [own('x2'), own('x')] }, { next: game('2026-12-30') }, 'x', 'x2', day)).toEqual({ next: [own('x2')] });
+  });
+
+  it('a started match (status or score) counts as played', () => {
+    expect(moveUpcomingOwnThemes({ live: [own('x')] }, { live: game('2026-12-26', { gameStatus: 'inProgress' }) }, 'x', 'x2', day)).toEqual({});
   });
 });

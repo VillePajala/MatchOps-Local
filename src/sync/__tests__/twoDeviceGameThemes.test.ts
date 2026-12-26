@@ -225,4 +225,58 @@ describe('Pelikirja match themes on two devices', () => {
     await pull(b);
     await expect(b.store.getAllGameThemes()).resolves.toEqual({ m1: [club('old')], m2: [club('x')] });
   });
+
+  /**
+   * D4: B edits own concept X offline while A deletes it. B's edit is kept as a new copy X'; the
+   * upcoming match's theme moves onto X' on both devices; the played match keeps X (history).
+   * @critical
+   */
+  it('an offline edit kept as a new copy takes over the upcoming match\'s theme; played keeps its history', async () => {
+    await addGame('next', '2099-03-01');
+    await addGame('past', '2020-03-01', true);
+    await a.store.saveOwnConcept(ownConcept('own_x'));
+    await a.store.setGameThemes('next', [club('a'), own('own_x')]);
+    await a.store.setGameThemes('past', [own('own_x')]);
+    await push(a);
+    later();
+    // B has everything (as after its launch pull).
+    await b.local.saveOwnConcept(ownConcept('own_x'));
+    await pullWithQueue(b);
+    await expect(b.store.getAllGameThemes()).resolves.toEqual({ next: [club('a'), own('own_x')], past: [own('own_x')] });
+
+    // B, offline: edits the concept, and also reorders the next match's themes (queued with X).
+    later();
+    await b.store.saveOwnConcept(ownConcept('own_x', 'Muokattu kolmio'));
+    await b.store.setGameThemes('next', [own('own_x'), club('a')]);
+    // A, online: deletes X (off the upcoming match; the played match keeps it).
+    later();
+    await deleteOwnOnA('own_x', 'next');
+    await push(a);
+    expect(cloud.themes.next).toEqual([club('a')]);
+    expect(cloud.deleted.has('own_x')).toBe(true);
+
+    // B back online: the pull keeps B's list (a queued change), then the queue is sent.
+    later();
+    await pullWithQueue(b);
+    await expect(b.store.getGameThemes('next')).resolves.toEqual([own('own_x'), club('a')]);
+    await push(b);
+
+    const keptId = [...cloud.own.keys()].find((id) => id.startsWith('own_x_k'));
+    expect(keptId).toBeDefined();
+    expect(cloud.own.get(keptId!)?.concept.title).toBe('Muokattu kolmio');
+    expect(cloud.own.has('own_x')).toBe(false); // the deletion stays
+    // The upcoming match: the new copy in the old one's place, in the cloud and on B.
+    expect(cloud.themes.next).toEqual([own(keptId!), club('a')]);
+    await expect(b.store.getGameThemes('next')).resolves.toEqual([own(keptId!), club('a')]);
+    // The played match keeps its history (shown as "(poistettu)").
+    expect(cloud.themes.past).toEqual([own('own_x')]);
+    await expect(b.store.getGameThemes('past')).resolves.toEqual([own('own_x')]);
+    await expect(b.store.getDeletedOwnConceptTitles()).resolves.toHaveProperty('own_x');
+
+    // A's next pull: the moved theme reaches it too.
+    later();
+    await pullWithQueue(a);
+    await expect(a.store.getGameThemes('next')).resolves.toEqual([own(keptId!), club('a')]);
+    await expect(a.store.getGameThemes('past')).resolves.toEqual([own('own_x')]);
+  });
 });

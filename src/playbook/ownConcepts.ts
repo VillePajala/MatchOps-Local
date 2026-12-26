@@ -20,9 +20,54 @@ import type { Database, Json } from '@/types/supabase';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 import { validateConcept } from './validateConcept';
 import type { Concept, ConceptFormat } from './types';
+import { hasMatchStarted, isFixtureDayOver } from '@/utils/homeSummary';
+import type { AppState, SavedGamesCollection } from '@/types';
+import { normalizeGameThemes, sameGameTheme, type GameTheme, type GameThemesCollection } from './gameThemeTypes';
 
 /** The playbook id of the "Omat" collection (game themes point at it). */
 export const OWN_PLAYBOOK_ID = 'own';
+
+/**
+ * A match still ahead of the coach, as Home's next-match card decides it (homeSummary's isAhead):
+ * not begun, and its day not over (or marked not played).
+ */
+export function isUpcomingGame(game: AppState, today: string, nowMinutes?: number): boolean {
+  if (hasMatchStarted(game, today)) return false;
+  return !isFixtureDayOver(game, today, nowMinutes) || game.isPlayed === false;
+}
+
+/** The device's local date (YYYY-MM-DD) and minutes since midnight, for isUpcomingGame. */
+export function localDayAndMinutes(now = new Date()): { today: string; nowMinutes: number } {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return { today, nowMinutes: now.getHours() * 60 + now.getMinutes() };
+}
+
+/**
+ * Final review D4: an own concept kept as a new copy (this device's offline edit of a concept another
+ * device deleted) takes over the old one's place in the UPCOMING matches' themes - what the coach
+ * meant. Played matches keep the old id (their history: shown as "(poistettu)"). Returns only the
+ * games whose list changed, each with its new list (the new copy where the old one was; if the new
+ * copy was already there, the old entry just goes).
+ */
+export function moveUpcomingOwnThemes(
+  all: GameThemesCollection,
+  games: SavedGamesCollection,
+  fromId: string,
+  toId: string,
+  { today, nowMinutes }: { today: string; nowMinutes?: number },
+): Record<string, GameTheme[]> {
+  const from: GameTheme = { playbookId: OWN_PLAYBOOK_ID, conceptId: fromId };
+  const to: GameTheme = { playbookId: OWN_PLAYBOOK_ID, conceptId: toId };
+  const changed: Record<string, GameTheme[]> = {};
+  for (const [gameId, themes] of Object.entries(all)) {
+    const game = games[gameId];
+    if (!game || !themes.some((t) => sameGameTheme(t, from))) continue;
+    if (!isUpcomingGame(game, today, nowMinutes)) continue;
+    // normalizeGameThemes keeps each concept's first place, so a copy already on the list stays once.
+    changed[gameId] = normalizeGameThemes(themes.map((t) => (sameGameTheme(t, from) ? to : t)));
+  }
+  return changed;
+}
 
 /** A concept title's length at most (the DB checks the same: migration 089). */
 export const OWN_CONCEPT_TITLE_MAX = 36;

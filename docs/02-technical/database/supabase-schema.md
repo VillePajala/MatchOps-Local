@@ -1291,7 +1291,18 @@ set_game_themes(p_game_id text, p_themes jsonb)  -- [{ "playbookId", "conceptId"
 - **Conflicts**: the whole selection of a game is the unit, last write wins (no edit
   timestamp, the same scope decision as `playtime_game_subs`).
 - **Hydration** pulls `game_themes` only for accounts whose playbook flag (`pelitapa`) is known on
-  the device; nobody else makes the request. A failed theme read never fails hydration.
+  the device; nobody else makes the request. A failed theme read never fails hydration. The
+  read is paged (all rows, or an error). The cloud's list wins for every game with no change on
+  its way from this device (final review D3, no migration): it replaces the local list, and a
+  local list the cloud no longer has is removed when the cloud's game listing has that game.
+  Kept: a game whose themes are in the sync queue, a game with a queued own concept, a game
+  changed on this device since shortly before the pull. An unreadable queue only fills in
+  missing games. Known limit: a queued (offline) theme change still overwrites a newer cloud
+  list when it is sent (the queued list wins, as above).
+- **An own concept kept as a new copy** (this device's offline edit of a concept deleted on
+  another device, 089) takes the old one's place in the upcoming matches' themes, in the cloud
+  and on the device (final review D4); played matches keep the old id. A queued theme push
+  sends the game's list as stored on the device at push time.
 - **`clear_all_user_data()` deletes them** (redefined in 066 = 037 + one DELETE);
   account deletion cascades.
 
