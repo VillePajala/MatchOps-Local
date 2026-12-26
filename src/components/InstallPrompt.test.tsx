@@ -13,6 +13,12 @@ jest.mock("@/utils/appSettings", () => ({
   getInstallPromptDismissedTime: () => mockGetInstallPromptDismissedTime(),
 }));
 
+// Signed-in state for the iPhone steps' last line (null = outside AuthProvider).
+let mockAuth: { isAuthenticated: boolean } | null = null;
+jest.mock("@/contexts/AuthProvider", () => ({
+  useOptionalAuth: () => mockAuth,
+}));
+
 interface TestInstallEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -80,5 +86,151 @@ describe("InstallPrompt", () => {
     await waitFor(() => {
       expect(mockSetInstallPromptDismissed).toHaveBeenCalled();
     });
+  });
+});
+
+/**
+ * iPhone / iPad Safari: no beforeinstallprompt, so the same overlay shows on
+ * its own and "Install" opens the Add to Home Screen steps.
+ * @integration
+ */
+describe("InstallPrompt on iPhone Safari", () => {
+  const UA_IOS26 =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+  const UA_IOS_CHROME =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
+  const UA_ANDROID =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const originalNavigator = global.navigator;
+
+  function setDevice(userAgent: string, standalone = false) {
+    Object.defineProperty(global, "navigator", {
+      value: { ...originalNavigator, userAgent, maxTouchPoints: 5 },
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: jest.fn().mockImplementation((query: string) => ({
+        matches: standalone && query === "(display-mode: standalone)",
+        media: query,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      })),
+    });
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetInstallPromptDismissedTime.mockResolvedValue(null);
+    mockSetInstallPromptDismissed.mockResolvedValue(undefined);
+    mockAuth = null;
+  });
+
+  afterEach(() => {
+    Object.defineProperty(global, "navigator", { value: originalNavigator, configurable: true, writable: true });
+    mockAuth = null;
+  });
+
+  /** @critical signed out (sign-in screen): Install opens the steps with the sign-in-once wording */
+  it("shows without beforeinstallprompt and opens the signed-out steps", async () => {
+    setDevice(UA_IOS26);
+    mockAuth = { isAuthenticated: false };
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+
+    expect(await screen.findByText("Not now")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByText("Install"));
+    });
+
+    expect(screen.getByTestId("ios-install-guide")).toBeInTheDocument();
+    expect(
+      screen.getByText("Then open MatchOps from its Home Screen icon and create your account or sign in only there."),
+    ).toBeInTheDocument();
+    // The overlay gives way to the steps.
+    expect(screen.queryByText("Not now")).not.toBeInTheDocument();
+  });
+
+  /** @critical signed in: the steps end with "sign in again with the same email" */
+  it("opens the signed-in steps when signed in, and closing them hides the overlay for 24 h", async () => {
+    setDevice(UA_IOS26);
+    mockAuth = { isAuthenticated: true };
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+
+    const install = await screen.findByText("Install");
+    await act(async () => {
+      fireEvent.click(install);
+    });
+    expect(screen.getByText(/sign in again with the same email/)).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("ios-install-guide-close"));
+    });
+    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
+    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
+  });
+
+  /** @critical "Not now" hides it and is remembered for 24 h, as on Android */
+  it("Not now hides it; a dismissal under 24 h ago keeps it hidden, an older one does not", async () => {
+    setDevice(UA_IOS26);
+    const first = render(<InstallPrompt />);
+    const notNow = await screen.findByText("Not now");
+    await act(async () => {
+      fireEvent.click(notNow);
+    });
+    await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
+    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    first.unmount();
+
+    mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 23 * 60 * 60 * 1000);
+    const second = render(<InstallPrompt />);
+    await act(async () => {});
+    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    second.unmount();
+
+    mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 25 * 60 * 60 * 1000);
+    render(<InstallPrompt />);
+    expect(await screen.findByText("Install")).toBeInTheDocument();
+  });
+
+  /** @critical never in the home-screen app, the Play app (TWA), Android Chrome without the event or other iOS browsers */
+  it.each([
+    ["the iPhone home-screen app", UA_IOS26, true],
+    ["the Play app (TWA, standalone)", UA_ANDROID, true],
+    ["Android Chrome before beforeinstallprompt", UA_ANDROID, false],
+    ["Chrome on iPhone", UA_IOS_CHROME, false],
+  ])("shows nothing in %s", async (_label, ua, standalone) => {
+    setDevice(ua, standalone);
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    await act(async () => {});
+    expect(screen.queryByText("Install")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
+  });
+
+  /** @critical Android keeps calling the browser's own install dialog */
+  it("on Android, Install still calls the browser's install dialog, not the iPhone steps", async () => {
+    setDevice(UA_ANDROID);
+    const promptMock = jest.fn().mockResolvedValue(undefined);
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    act(() => {
+      dispatchInstallEvent(promptMock);
+    });
+    const install = await screen.findByText("Install");
+    await act(async () => {
+      fireEvent.click(install);
+    });
+    expect(promptMock).toHaveBeenCalled();
+    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
   });
 });

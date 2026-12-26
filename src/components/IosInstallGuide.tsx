@@ -1,69 +1,26 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineDevicePhoneMobile, HiOutlineXMark } from 'react-icons/hi2';
 import { iosSafariMajorVersion, shouldOfferIosHomeScreenGuide } from '@/utils/platform';
 import { Z_LAYER } from '@/styles/modalStyles';
 
 /**
  * "Add to Home Screen" for iPhone Safari (iOS readiness audit D2).
  *
- * iOS never fires beforeinstallprompt, so InstallPrompt cannot help there: the
- * coach has to find Safari's own menu. This file has the step-by-step sheet
- * (both menus: iOS 26 "⋯ → Jaa" and iOS 18 "Jaa"), a quiet card on Home that
- * opens it, and the helpers that decide when to show them.
+ * iOS never fires beforeinstallprompt, so there is no install dialog to call:
+ * the coach has to find Safari's own menu. This file has the step-by-step
+ * sheet (both menus: iOS 26 "⋯ → Jaa" and iOS 18 "Jaa") and the device check.
  *
- * Shown only in Safari on iOS in a browser tab (shouldOfferIosHomeScreenGuide):
- * never on Android, in the Play app (TWA), in a native shell or once opened
- * from the home screen. Closing the Home card is remembered on this device;
- * the sheet stays available from Settings → About.
- *
- * The first screen a signed-out visitor sees (LoginScreen) has its own card,
- * IosInstallStartCard: a home-screen app on iOS keeps its storage apart from
- * Safari, so a coach who signs in in Safari has to sign in again from the icon.
- * Adding first and signing in only in the home-screen app means one sign-in.
- * Its "continue in Safari" is remembered apart from the Home card, which stays
- * as the backup for a coach who skipped it.
+ * Opened from the install overlay's "Install" button (InstallPrompt, the same
+ * overlay Android shows, on every screen including sign-in) and from
+ * Settings → About. Offered only in Safari on iOS in a browser tab
+ * (shouldOfferIosHomeScreenGuide): never on Android, in the Play app (TWA), in
+ * a native shell or once opened from the home screen.
  */
 
-const DISMISSED_KEY = 'matchops.iosInstallGuide.dismissed';
-const START_DISMISSED_KEY = 'matchops.iosInstallGuide.startDismissed';
-
-function readFlag(key: string): boolean {
-  try {
-    return window.localStorage.getItem(key) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeFlag(key: string): void {
-  try {
-    window.localStorage.setItem(key, '1');
-  } catch {
-    // Storage unavailable: the card is hidden for this visit only.
-  }
-}
-
-export function isIosInstallCardDismissed(): boolean {
-  return readFlag(DISMISSED_KEY);
-}
-
-export function dismissIosInstallCard(): void {
-  writeFlag(DISMISSED_KEY);
-}
-
-export function isIosInstallStartCardDismissed(): boolean {
-  return readFlag(START_DISMISSED_KEY);
-}
-
-export function dismissIosInstallStartCard(): void {
-  writeFlag(START_DISMISSED_KEY);
-}
-
-/** Nothing to subscribe to: the device and the stored choice only change through this file. */
+/** Nothing to subscribe to: the device does not change during a visit. */
 const noSubscribe = () => () => {};
 
 /**
@@ -77,9 +34,9 @@ export function useIosInstallGuideAvailable(): boolean {
 type Steps = { title: string; steps: string[] };
 
 /**
- * The step-by-step sheet. `signedOut` is for the sign-in screen: the coach has
- * no session yet, so the last step tells them to create the account or sign in
- * in the home-screen app, not to sign in "again".
+ * The step-by-step sheet. `signedOut`: the coach has no session yet, so the
+ * last step tells them to create the account or sign in in the home-screen
+ * app (it does not share Safari's storage), not to sign in "again".
  */
 export function IosInstallGuideSheet({ onClose, signedOut = false }: { onClose: () => void; signedOut?: boolean }) {
   const { t } = useTranslation();
@@ -113,8 +70,8 @@ export function IosInstallGuideSheet({ onClose, signedOut = false }: { onClose: 
   const version = iosSafariMajorVersion();
   const sections = version !== null && version < 26 ? [ios18, ios26] : [ios26, ios18];
 
-  // Portalled to <body>: the Home card sits inside a transformed, z-indexed
-  // list, which would otherwise trap the sheet under the tab bar.
+  // Portalled to <body>, so no transformed or z-indexed parent can trap the
+  // sheet under the tab bar.
   return createPortal(
     <div
       className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/70`}
@@ -167,112 +124,5 @@ export function IosInstallGuideSheet({ onClose, signedOut = false }: { onClose: 
       </div>
     </div>,
     document.body,
-  );
-}
-
-/**
- * The quiet Home card. Renders nothing off iPhone Safari, in the home-screen
- * app or after the coach has closed it once.
- */
-export function IosInstallCard() {
-  const { t } = useTranslation();
-  const available = useIosInstallGuideAvailable();
-  const dismissedEarlier = useSyncExternalStore(noSubscribe, isIosInstallCardDismissed, () => true);
-  const [dismissedNow, setDismissedNow] = useState(false);
-  const dismissed = dismissedEarlier || dismissedNow;
-  const [open, setOpen] = useState(false);
-
-  if (!available || (dismissed && !open)) return null;
-
-  return (
-    <>
-      {!dismissed && (
-        <div className="s1-list flex items-start gap-3 rounded-2xl px-4 py-3" data-testid="ios-install-card">
-          <HiOutlineDevicePhoneMobile className="mt-0.5 h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-semibold leading-snug text-ink">
-              {t('iosInstall.cardTitle', 'Add MatchOps to the Home Screen')}
-            </p>
-            <p className="mt-0.5 text-sm leading-snug text-ink-2">
-              {t('iosInstall.cardBody', 'Then MatchOps opens from its icon full screen, without the Safari bars.')}
-            </p>
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              className="mt-2 -ml-1 rounded-full px-1 py-1 text-sm font-semibold text-action focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="ios-install-card-open"
-            >
-              {t('iosInstall.showGuide', 'Show how')}
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              dismissIosInstallCard();
-              setDismissedNow(true);
-            }}
-            aria-label={t('iosInstall.dismissCard', "Don't show again")}
-            className="-mr-2 -mt-1 grid h-11 w-11 flex-shrink-0 place-items-center rounded-full text-ink-3 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="ios-install-card-dismiss"
-          >
-            <HiOutlineXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      {open && <IosInstallGuideSheet onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-/**
- * The card on the first screen a signed-out visitor sees. Same device rule as
- * the Home card; "Continue in Safari" hides it on this device. Sign-in and
- * sign-up stay right below it: the card asks, it never blocks.
- */
-export function IosInstallStartCard() {
-  const { t } = useTranslation();
-  const available = useIosInstallGuideAvailable();
-  const dismissedEarlier = useSyncExternalStore(noSubscribe, isIosInstallStartCardDismissed, () => true);
-  const [dismissedNow, setDismissedNow] = useState(false);
-  const [open, setOpen] = useState(false);
-
-  if (!available || dismissedEarlier || dismissedNow) return null;
-
-  return (
-    <>
-      <div className="s1-raised flex items-start gap-3 rounded-2xl px-4 py-3 text-left" data-testid="ios-install-start-card">
-        <HiOutlineDevicePhoneMobile className="mt-0.5 h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold leading-snug text-ink">
-            {t('iosInstall.startTitle', 'Add MatchOps to the Home Screen first')}
-          </p>
-          <p className="mt-0.5 text-sm leading-snug text-ink-2">
-            {t('iosInstall.startBody', 'Create your account or sign in only in MatchOps opened from the icon. Otherwise you sign in twice.')}
-          </p>
-          <div className="mt-2 -ml-1 flex flex-wrap gap-x-4">
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              className="min-h-11 rounded-full px-1 text-sm font-semibold text-action focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="ios-install-start-open"
-            >
-              {t('iosInstall.showGuide', 'Show how')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                dismissIosInstallStartCard();
-                setDismissedNow(true);
-              }}
-              className="min-h-11 rounded-full px-1 text-sm font-semibold text-ink-3 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="ios-install-start-dismiss"
-            >
-              {t('iosInstall.continueInSafari', 'Continue in Safari')}
-            </button>
-          </div>
-        </div>
-      </div>
-      {open && <IosInstallGuideSheet signedOut onClose={() => setOpen(false)} />}
-    </>
   );
 }

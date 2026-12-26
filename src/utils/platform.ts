@@ -146,8 +146,8 @@ export function isStandaloneDisplay(): boolean {
  * Whether to offer the "Add to Home Screen" guide: Safari on an iPhone or iPad,
  * in a browser tab (not already on the home screen), not inside a native shell.
  * Never true on Android (Play TWA, Chrome) or desktop. iOS has no
- * beforeinstallprompt, so InstallPrompt never shows there and this guide is
- * the only way to tell the coach how to install.
+ * beforeinstallprompt, so InstallPrompt shows its overlay on this rule instead
+ * and its "Install" opens these steps.
  */
 export function shouldOfferIosHomeScreenGuide(): boolean {
   if (typeof navigator === 'undefined') return false;
