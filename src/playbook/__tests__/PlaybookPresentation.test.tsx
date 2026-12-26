@@ -359,6 +359,37 @@ describe('PlaybookPresentation', () => {
     expect(panel.className).toContain('overflow-y-auto');
   });
 
+  /**
+   * Final review D2: the bottom controls and the step strip keep one size at every text size (px,
+   * like the app's other fixed control bars), so at 150 % text on a 360 px phone the pitch keeps
+   * its room. 44 px+ targets; the labels stay px-sized and readable.
+   * @edge-case
+   */
+  it('the bottom controls and the step strip are px-sized in both views (they never grow with the text size)', async () => {
+    await renderView();
+    const remSize = /(^|\s|:)-?(h|w|my|gap|px|pt)-(1\.5|[1-9][0-9]*)(\s|$)/; // a rem step (0 is 0 at every size)
+    const check = () => {
+      const controls = screen.getByTestId('playbook-controls');
+      for (const el of [controls, ...controls.querySelectorAll('button, svg')]) expect(el.getAttribute('class') ?? '').not.toMatch(remSize);
+      expect(controls.parentElement!.parentElement!.className).not.toMatch(remSize);
+      for (const button of controls.querySelectorAll('button')) expect(button.className).toMatch(/h-\[(56|64)px\]/);
+      const dots = screen.getByTestId('playbook-dots');
+      for (const el of [dots, ...dots.querySelectorAll('button, span')]) expect(el.className).not.toMatch(remSize);
+      // The large-text wrap (primary on a row of its own) is decided in px too: never at 360 px.
+      expect(screen.getByTestId('playbook-next').className).toContain('@max-[320px]:basis-full');
+    };
+    check();
+    // The coach view's header too: its texts are px-sized, so its boxes are (no wrap at a large text size).
+    const header = screen.getByTestId('playbook-header');
+    for (const el of [header, ...header.querySelectorAll('div, button')]) expect(el.className).not.toMatch(remSize);
+    expect(screen.getByTestId('playbook-focus-enter').className).toContain('h-[44px]');
+    for (const button of screen.getByTestId('playbook-dots').querySelectorAll('button')) expect(button.className).toContain('h-[40px]');
+    expect(screen.getByTestId('playbook-dots').closest('[class*="pt-"]')!.className).toContain('pt-[12px]');
+    fireEvent.click(screen.getByTestId('playbook-focus-enter'));
+    check();
+    for (const button of screen.getByTestId('playbook-dots').querySelectorAll('button')) expect(button.className).toContain('h-[44px]');
+  });
+
   it('shows a message instead of the board for an invalid concept', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await act(async () => {

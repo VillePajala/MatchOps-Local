@@ -626,9 +626,12 @@ export default function PlaybookPresentation({
     </div>
   );
 
-  /** The step dots: a tap jumps to that step's start and plays its move. */
+  /**
+   * The step dots: a tap jumps to that step's start and plays its move. Sized in px (final review D2),
+   * like the controls: a large text size must not take the pitch's room.
+   */
   const dots = (big: boolean) => (
-    <div className={`flex min-w-0 flex-1 ${big ? 'gap-2' : 'gap-1.5'}`} data-testid="playbook-dots">
+    <div className={`flex min-w-0 flex-1 ${big ? 'gap-[8px]' : 'gap-[6px]'}`} data-testid="playbook-dots">
       {steps.map((_, i) => {
         const on = !inQuestion && i === index;
         const done = inQuestion || i < index;
@@ -640,10 +643,10 @@ export default function PlaybookPresentation({
             aria-label={t('playbook.stepN', 'Step {{n}}', { n: i + 1 })}
             aria-current={on ? 'step' : undefined}
             // The small row's tap area is 40 px tall in a 24 px slot (-my-2): easy to hit, no room taken from the pitch.
-            className={`group flex flex-1 items-center focus-visible:outline-none ${big ? 'h-11' : '-my-2 h-10'}`}
+            className={`group flex flex-1 items-center focus-visible:outline-none ${big ? 'h-[44px]' : '-my-[8px] h-[40px]'}`}
           >
             <span
-              className={`block w-full rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-action ${big ? 'h-2' : 'h-1.5'} ${
+              className={`block w-full rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-action ${big ? 'h-[8px]' : 'h-[6px]'} ${
                 on ? 'bg-action' : done ? 'bg-action/45' : 'bg-white/15'
               }`}
             />
@@ -653,22 +656,26 @@ export default function PlaybookPresentation({
     </div>
   );
 
-  /** ‹  ↻ Uudestaan  Seuraava ›: the same in both views, bigger for the players. */
+  /**
+   * ‹  ↻ Uudestaan  Seuraava ›: the same in both views, bigger for the players. Sized in px (final review
+   * D2, like the app's other fixed control bars): at 150 % text on a 360 px phone the rem sizes grew the
+   * row to two 84 px rows and left the coach view's pitch ~150 px wide. The labels are px-sized already.
+   */
   const controls = (big: boolean) => {
-    const h = big ? 'h-16 max-[419px]:h-14' : 'h-14';
+    const h = big ? 'h-[64px] max-[419px]:h-[56px]' : 'h-[56px]';
     return (
-      // Large text (owner 2026-12-24): when the row is under 20rem wide (150 % text on a 360 px phone) the
-      // primary takes a full row of its own above ‹ and ↻, so its label is never cut ("S…").
+      // A row under 320 px (a phone narrower than 352 px): the primary takes a full row of its own above
+      // ‹ and ↻, so its label is never cut ("S…").
       <div className="@container w-full">
-      <div className="flex w-full flex-wrap items-center gap-2" data-testid="playbook-controls">
+      <div className="flex w-full flex-wrap items-center gap-[8px]" data-testid="playbook-controls">
         <button
           type="button"
           onClick={prev}
           disabled={stage === 0 && !toPrevTheme}
           aria-label={toPrevTheme ? t('playbook.previousTheme', 'Previous theme') : t('playbook.previous', 'Previous step')}
-          className={`${ROUND_BUTTON} ${big ? 'h-16 w-16 max-[419px]:h-14 max-[419px]:w-14' : 'h-14 w-14'}`}
+          className={`${ROUND_BUTTON} ${big ? 'h-[64px] w-[64px] max-[419px]:h-[56px] max-[419px]:w-[56px]' : 'h-[56px] w-[56px]'}`}
         >
-          <HiChevronLeft className={big ? 'h-7 w-7' : 'h-6 w-6'} aria-hidden="true" />
+          <HiChevronLeft className={big ? 'h-[28px] w-[28px]' : 'h-[24px] w-[24px]'} aria-hidden="true" />
         </button>
         {inQuestion ? (
           // The end screen: "Alkuun" here when the primary moves on to the next theme.
@@ -677,9 +684,9 @@ export default function PlaybookPresentation({
               type="button"
               onClick={restart}
               data-testid="playbook-restart"
-              className={`s1-ghost flex ${h} flex-shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[16px] font-semibold text-ink ${FOCUS_RING}`}
+              className={`s1-ghost flex ${h} flex-shrink-0 items-center justify-center gap-[8px] rounded-full px-[20px] text-[16px] font-semibold text-ink ${FOCUS_RING}`}
             >
-              <HiArrowPath className="h-5 w-5" aria-hidden="true" />
+              <HiArrowPath className="h-[20px] w-[20px]" aria-hidden="true" />
               {t('playbook.restart', 'Start over')}
             </button>
           )
@@ -691,21 +698,21 @@ export default function PlaybookPresentation({
             title={replayHint}
             data-testid="playbook-replay"
             // Under 400 px the label would squeeze the primary's: the round ↻ alone (its name stays for screen readers).
-            className={`s1-ghost flex ${h} flex-shrink-0 select-none items-center justify-center gap-2 rounded-full px-4 font-semibold text-ink max-[399px]:w-14 max-[399px]:px-0 ${big ? 'text-[17px]' : 'text-[16px]'} ${FOCUS_RING}`}
+            className={`s1-ghost flex ${h} flex-shrink-0 select-none items-center justify-center gap-[8px] rounded-full px-[16px] font-semibold text-ink max-[399px]:w-[56px] max-[399px]:px-0 ${big ? 'text-[17px]' : 'text-[16px]'} ${FOCUS_RING}`}
             style={{ WebkitTouchCallout: 'none' }}
           >
-            <HiArrowPath className="h-5 w-5" aria-hidden="true" />
+            <HiArrowPath className="h-[20px] w-[20px]" aria-hidden="true" />
             <span className="max-[399px]:sr-only">{replayLabel}</span>
           </button>
         )}
         <button
           type="button"
           onClick={next}
-          className={`s1-primary flex ${h} min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-4 font-bold @max-[20rem]:order-first @max-[20rem]:basis-full ${big ? 'text-[18px]' : 'text-[16px]'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
+          className={`s1-primary flex ${h} min-w-0 flex-1 items-center justify-center gap-[4px] rounded-full px-[16px] font-bold @max-[320px]:order-first @max-[320px]:basis-full ${big ? 'text-[18px]' : 'text-[16px]'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white`}
           data-testid="playbook-next"
         >
           <span className="truncate">{primaryLabel}</span>
-          {primaryForward && <HiChevronRight className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
+          {primaryForward && <HiChevronRight className="h-[20px] w-[20px] flex-shrink-0" aria-hidden="true" />}
         </button>
       </div>
       </div>
@@ -811,7 +818,7 @@ export default function PlaybookPresentation({
           )}
         </div>
 
-        <div className="mx-auto w-full max-w-[760px] flex-shrink-0 px-3 pt-3 sm:px-6">{controls(true)}</div>
+        <div className="mx-auto w-full max-w-[760px] flex-shrink-0 px-[12px] pt-[12px] sm:px-[24px]">{controls(true)}</div>
         {picker}
       </div>
     );
@@ -832,10 +839,11 @@ export default function PlaybookPresentation({
       <div ref={areaRef} onScroll={updateMoreBelow} className="relative min-h-0 w-full flex-1 overflow-y-auto overscroll-contain" data-testid="playbook-coach-scroll">
         {/* Header: inside the scroll area, so a drag that starts on the title scrolls too (owner 2026-12-25:
             the first try to scroll from the title or the pitch did nothing). */}
-        {/* Large text (owner 2026-12-24): the title keeps at least 11rem; with less (150 % text at 360 px) the
-            Näytä pelaajille button wraps under it instead of cutting the title to "Perusmuoto …". */}
-        <div ref={headerRef} className="mx-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }} data-testid="playbook-header">
-          <div className="min-w-[11rem] flex-1">
+        {/* The title keeps at least 176 px; with less the Näytä pelaajille button wraps under it instead of
+            cutting the title to "Perusmuoto …" (owner 2026-12-24). In px like the title's own size (final
+            review D2): a large text size no longer wraps it and takes the pitch's room. */}
+        <div ref={headerRef} className="mx-auto flex w-full flex-wrap items-center gap-x-[12px] gap-y-[8px] px-[16px] pb-[12px] sm:px-[28px]" style={{ maxWidth: PANEL_MAX_W }} data-testid="playbook-header">
+          <div className="min-w-[176px] flex-1">
             <p className="line-clamp-2 break-words text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-eyebrow">
               {sequence && sequence.total > 1 && (
                 <span className="text-action">
@@ -853,10 +861,10 @@ export default function PlaybookPresentation({
           <button
             type="button"
             onClick={enterFocus}
-            className={`s1-ghost flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-[15px] font-bold text-ink ${FOCUS_RING}`}
+            className={`s1-ghost flex h-[44px] flex-shrink-0 items-center gap-[6px] rounded-full pl-[14px] pr-[16px] text-[15px] font-bold text-ink ${FOCUS_RING}`}
             data-testid="playbook-focus-enter"
           >
-            <HiPlay className="h-4 w-4 text-action" aria-hidden="true" />
+            <HiPlay className="h-[16px] w-[16px] text-action" aria-hidden="true" />
             {t('playbook.showPlayers', 'Show the players')}
           </button>
           {showClose && (
@@ -865,15 +873,15 @@ export default function PlaybookPresentation({
               onClick={onClose}
               aria-label={t('common.close', 'Close')}
               title={t('common.close', 'Close')}
-              className={`${ROUND_BUTTON} h-11 w-11`}
+              className={`${ROUND_BUTTON} h-[44px] w-[44px]`}
               data-testid="playbook-close"
             >
-              <HiXMark className="h-5 w-5" aria-hidden="true" />
+              <HiXMark className="h-[20px] w-[20px]" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <div ref={columnRef} className="mx-auto flex w-full flex-col px-4 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
+        <div ref={columnRef} className="mx-auto flex w-full flex-col px-[16px] sm:px-[28px]" style={{ maxWidth: PANEL_MAX_W }}>
           <div className="flex justify-center">
             {/* A tap opens the players' view, a sideways swipe changes the step, a vertical drag scrolls (pan-y). */}
             <div
@@ -905,7 +913,7 @@ export default function PlaybookPresentation({
             </div>
           </div>
 
-          <div ref={belowRef} className="flex flex-col gap-2 pt-3">
+          <div ref={belowRef} className="flex flex-col gap-[8px] pt-[12px]">
             <div className="flex">{dots(false)}</div>
             {/* The full box's height, measured: the pitch is sized against it (see the measure above). */}
             <div ref={textReserveRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0" style={{ height: TEXT_PANEL_HEIGHT }} />
@@ -1027,7 +1035,7 @@ export default function PlaybookPresentation({
       </div>
 
       {/* Controls */}
-      <div className="w-full flex-shrink-0 px-4 pt-3 sm:px-7" style={{ maxWidth: PANEL_MAX_W }}>
+      <div className="w-full flex-shrink-0 px-[16px] pt-[12px] sm:px-[28px]" style={{ maxWidth: PANEL_MAX_W }}>
         {controls(false)}
       </div>
 
