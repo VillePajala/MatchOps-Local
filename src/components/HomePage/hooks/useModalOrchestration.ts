@@ -89,6 +89,8 @@ export interface ModalHandlers {
   /** TRACKED place-all (counts toward the guided tour's formation signal). */
   handleExportOneExcel: (gameId: string) => void;
   handleExportOneJson: (gameId: string) => void;
+  /** C7: the finish screen's "Valmis" (save, close, Home, toast). Absent = no button. */
+  handleFinishDone?: () => void;
   // New-game handlers LIFTED to useNewGameSetupController (L.3b).
   // Roster modal handlers LIFTED to useRosterSettingsController (L.2).
   handleTeamNameChange: (name: string) => void;
@@ -202,6 +204,7 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
     handleApplyReportDraft,
     handleExportOneExcel,
     handleExportOneJson,
+    handleFinishDone,
     handleTeamNameChange,
     handleOpponentNameChange,
     handleGameDateChange,
@@ -419,6 +422,7 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
       toggleGameStatsModal: handleToggleGameStatsModal,
       exportOneExcel: handleExportOneExcel,
       exportOneJson: handleExportOneJson,
+      finishDone: handleFinishDone,
       closeGameSettingsModal: handleCloseGameSettingsModal,
       teamNameChange: handleTeamNameChange,
       opponentNameChange: handleOpponentNameChange,

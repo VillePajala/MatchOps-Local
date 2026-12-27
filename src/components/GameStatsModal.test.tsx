@@ -153,7 +153,10 @@ const minimalMockAppState: AppState = {
 
 // Use the minimal AppState object for the mockSavedGames collection
 const mockSavedGames: SavedGamesCollection = {
-   'game1': minimalMockAppState // Ensure the value conforms to AppState
+   'game1': minimalMockAppState, // Ensure the value conforms to AppState
+   // A finished match, so the aggregate tabs have a game that counts as played
+   // (the played rule: full time or a clock that ran, never the flag alone).
+   'game0': { ...minimalMockAppState, gameDate: '2024-01-01', gameStatus: 'gameEnd' },
 };
 
 // Define a proper interface for the props used in tests
@@ -185,6 +188,7 @@ interface TestProps {
   onOpenAssessments?: jest.Mock;
   onExportOneExcel?: jest.Mock;
   onOpenGameSettings?: jest.Mock;
+  onFinishDone?: jest.Mock;
   onUpdateGameEvent: jest.Mock;
   onExportOneJson: jest.Mock;
   onExportOneCsv: jest.Mock;
@@ -732,7 +736,7 @@ describe('GameStatsModal', () => {
     const props = {
       ...getDefaultProps(),
       masterRoster: [...samplePlayers, { id: 'p4', name: 'Diana' } as Player],
-      savedGames: { game1: { ...minimalMockAppState, selectedPlayerIds: ['p1', 'p2'], isPlayed: true } } as SavedGamesCollection,
+      savedGames: { game1: { ...minimalMockAppState, selectedPlayerIds: ['p1', 'p2'], isPlayed: true, gameStatus: 'gameEnd' as const } } as SavedGamesCollection,
       onExportPlayerExcel,
       initialTab: 'overall' as const,
     };
@@ -829,7 +833,7 @@ describe('GameStatsModal', () => {
         tacticalDiscs: [],
         tacticalDrawings: [],
         tacticalBallPosition: null,
-        isPlayed: true,      // Mark as played
+        isPlayed: true, // Mark as played
       };
 
       const mockSavedGamesWithTournament: SavedGamesCollection = {
@@ -1387,6 +1391,30 @@ describe('GameStatsModal', () => {
     });
 
     /**
+     * C7: the finish screen ends with a sticky "Valmis" that hands over to the
+     * host (close + Home + toast). It never changes the match status itself.
+     * @critical
+     */
+    it('offers a sticky Valmis on the finish screen that calls the host', async () => {
+      const onFinishDone = jest.fn();
+      const onUpdateGameEvent = jest.fn();
+      renderComponent({ ...getDefaultProps(), onFinishDone, onUpdateGameEvent } as TestProps);
+      await tabReady();
+      const done = screen.getByTestId('finish-done');
+      await act(async () => {
+        fireEvent.click(done);
+      });
+      expect(onFinishDone).toHaveBeenCalledTimes(1);
+      expect(onUpdateGameEvent).not.toHaveBeenCalled();
+    });
+
+    it('shows no Valmis when the host does not offer it', async () => {
+      renderComponent(getDefaultProps());
+      await tabReady();
+      expect(screen.queryByTestId('finish-done')).not.toBeInTheDocument();
+    });
+
+    /**
      * C9: there is no standalone recap button any more; the same text is the
      * report's Share.
      */
@@ -1586,7 +1614,7 @@ describe('GameStatsModal', () => {
       homeOrAway: 'home' as const,
       homeScore: our,
       awayScore: theirs,
-      isPlayed: true,
+      isPlayed: true, gameStatus: 'gameEnd' as const,
     });
 
     it('breaks the record down per opponent', async () => {

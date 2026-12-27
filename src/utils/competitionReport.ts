@@ -19,11 +19,11 @@
 import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
 import type { GameResult } from '@/utils/gameResult';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import {
   buildDayReport,
   formatDayRecord,
   formatDayScore,
-  isDayGamePlayed,
   positionsForGame,
   type DayReport,
   type DayReportGameInput,
@@ -34,12 +34,12 @@ import {
 export type CompetitionKind = 'tournament' | 'season';
 
 /**
- * Whether a competition's game belongs in its report: not a fixture marked
- * not-played, and played by the day report's own rule (started, play events
- * or a score).
+ * Whether a competition's game belongs in its report: the app's played rule
+ * (`countsAsPlayed`: full time, or a clock that ran and stopped). A match
+ * still under way, or one that never kicked off, is not a result.
  */
 export function isCompetitionGamePlayed(game: AppState): boolean {
-  return game.isPlayed !== false && isDayGamePlayed(game);
+  return countsAsPlayed(game);
 }
 
 /** "2026-09-20" + "18:30" -> a sortable key; a missing time sorts first within its day. */

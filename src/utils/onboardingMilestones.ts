@@ -167,6 +167,77 @@ export function recordGameFinished(
   });
 }
 
+/**
+ * The match clock started for the first time on a game (planning-first
+ * measurement). Like the game milestones, only for accounts that signed up
+ * under milestone tracking: on an older account this would stamp a "first"
+ * start that happened months ago.
+ */
+export function recordFirstMatchStarted(
+  userId: string | null | undefined,
+  at: Date = new Date(),
+): Promise<void> {
+  return enqueue(async () => {
+    const settings = await getAppSettings(toStoreId(userId));
+    if (!diagnosticsEnabledFromSettings(settings)) return;
+    if (!settings.onboardingMilestones?.signedUp) return;
+    const patch = milestonePatch(settings.onboardingMilestones, ['firstMatchStarted'], at);
+    if (patch) await updateAppSettings(patch, toStoreId(userId));
+  });
+}
+
+/**
+ * The milestones that follow from what exists, each stamped with the CREATION
+ * time of the plan or game that reached it - not with the moment this ran.
+ * Plans and games are made on several screens (the first-plan flow, the
+ * planner, "Luo ottelu", games from a plan), so reading them back is the one
+ * place that sees every path. Pure, for the tests: `null` when nothing is new.
+ *
+ * Times before the sign-up (a clock a little off on another phone) are moved
+ * to the sign-up time, so the order of milestones stays true.
+ */
+export function creationMilestonePatch(
+  current: OnboardingMilestones | undefined,
+  gameCreatedAts: ReadonlyArray<number>,
+  planCreatedAts: ReadonlyArray<number>,
+): Pick<AppSettings, 'onboardingMilestones'> | null {
+  const signedUpMs = current?.signedUp ? Date.parse(current.signedUp) : NaN;
+  if (Number.isNaN(signedUpMs)) return null;
+  const valid = (list: ReadonlyArray<number>) =>
+    list.filter((ms) => Number.isFinite(ms) && ms > 0).sort((a, b) => a - b);
+  const games = valid(gameCreatedAts);
+  const plans = valid(planCreatedAts);
+  const stamp = (ms: number) => new Date(Math.max(ms, signedUpMs)).toISOString();
+  const reached: Array<[OnboardingMilestone, number]> = [];
+  if (plans.length >= 1) reached.push(['firstPlanCreated', plans[0]]);
+  if (plans.length >= 2) reached.push(['secondPlanCreated', plans[1]]);
+  if (games.length >= 2) reached.push(['secondGameCreated', games[1]]);
+  const missing = reached.filter(([m]) => !current?.[m]);
+  if (missing.length === 0) return null;
+  const next: OnboardingMilestones = { ...current };
+  for (const [m, ms] of missing) next[m] = stamp(ms);
+  return { onboardingMilestones: next };
+}
+
+/**
+ * Record the plan and game creation milestones (see creationMilestonePatch).
+ * Times are milliseconds since the epoch; invalid ones are ignored. A no-op
+ * for accounts that predate milestone tracking, like recordGameFinished.
+ */
+export function recordCreationMilestones(
+  userId: string | null | undefined,
+  gameCreatedAts: ReadonlyArray<number>,
+  planCreatedAts: ReadonlyArray<number>,
+): Promise<void> {
+  if (gameCreatedAts.length < 2 && planCreatedAts.length < 1) return Promise.resolve();
+  return enqueue(async () => {
+    const settings = await getAppSettings(toStoreId(userId));
+    if (!diagnosticsEnabledFromSettings(settings)) return;
+    const patch = creationMilestonePatch(settings.onboardingMilestones, gameCreatedAts, planCreatedAts);
+    if (patch) await updateAppSettings(patch, toStoreId(userId));
+  });
+}
+
 /** Test seam: wait for every queued write. */
 export function flushMilestoneWrites(): Promise<void> {
   return writeChain;

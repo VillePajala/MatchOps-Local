@@ -12,7 +12,10 @@
  * (onboarding v3, D3c).
  *
  * A pure function of the clock and the schedule - advisory only. It never touches
- * the field, records nothing and keeps no state of its own:
+ * the field, records nothing and keeps no state of its own. (The card's "Make
+ * the sub" (C5) is the coach's own explicit action: only then is the field read
+ * and changed, by fieldSubstitution.applyPlannedPairs, whose skip rules make it
+ * safe to press again after a reload.)
  * - No dismissal: the block simply moves on when the next group falls due. Stored
  *   dismissals used to resurface or vanish wrongly after a resume. The coach's
  *   "Done ✓" (plannedClockAlertLevel) only quiets the clock colour; the caller
@@ -28,6 +31,7 @@ import { getGameSubs, waitingPositionLabels, type PlannedGameSub } from '@/utils
 import logger from '@/utils/logger';
 import { playerShortNames } from '@/utils/gamePlayerList';
 import type { Player } from '@/types';
+import type { PlannedPair } from '@/utils/fieldSubstitution';
 
 /**
  * Every planned sub due at one moment of the match, split by what really
@@ -53,6 +57,12 @@ export interface PlannedSubGroup {
   /** Display names of the players who stay on and change position, in plan order. */
   swapNames: string[];
   swapShortNames: string[];
+  /**
+   * The group's planned rows by player id, in plan order (position swaps
+   * included): what "Make the sub" carries out on the field (C5). An out-player
+   * who no longer resolves is null.
+   */
+  pairs: PlannedPair[];
 }
 
 /** The group the timer shows, and whether its time has come. */
@@ -187,18 +197,20 @@ export function groupDueSubs(
 export function groupSubs(subs: PlannedGameSub[], players: Player[]): PlannedSubGroup[] {
   const nameById = new Map(players.map((p) => [p.id, p.name]));
   const shortById = playerShortNames(players);
-  const byTime = new Map<number, { inIds: string[]; outIds: string[] }>();
+  const byTime = new Map<number, { inIds: string[]; outIds: string[]; pairs: PlannedPair[] }>();
   for (const s of subs) {
     if (!nameById.has(s.inPlayerId)) continue;
-    const ids = byTime.get(s.timeSeconds) ?? { inIds: [], outIds: [] };
+    const ids = byTime.get(s.timeSeconds) ?? { inIds: [], outIds: [], pairs: [] };
     ids.inIds.push(s.inPlayerId);
-    if (s.outPlayerId && nameById.has(s.outPlayerId)) ids.outIds.push(s.outPlayerId);
+    const outId = s.outPlayerId && nameById.has(s.outPlayerId) ? s.outPlayerId : null;
+    if (outId) ids.outIds.push(outId);
+    ids.pairs.push({ inPlayerId: s.inPlayerId, outPlayerId: outId });
     byTime.set(s.timeSeconds, ids);
   }
   const name = (id: string) => nameById.get(id) as string;
   const short = (id: string) => shortById.get(id) ?? name(id);
   const groups: PlannedSubGroup[] = [];
-  for (const [timeSeconds, { inIds, outIds }] of byTime) {
+  for (const [timeSeconds, { inIds, outIds, pairs }] of byTime) {
     const outSet = new Set(outIds);
     const inSet = new Set(inIds);
     // Plan order, each player once: the in-list order first, as the rows run.
@@ -214,6 +226,7 @@ export function groupSubs(subs: PlannedGameSub[], players: Player[]): PlannedSub
       outShortNames: realOut.map(short),
       swapNames: swapIds.map(name),
       swapShortNames: swapIds.map(short),
+      pairs,
     });
   }
   return groups.sort((a, b) => a.timeSeconds - b.timeSeconds);

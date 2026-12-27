@@ -228,6 +228,41 @@ test('renders an action button that runs its handler and dismisses the toast', (
 });
 
 /**
+ * Critical batch: a long undo toast ("Vaihto tehty: <6 names> kentälle · Kumoa")
+ * became a narrow column at 150 % text. The words (with the icon) are one wrap
+ * item and the buttons another, so the buttons drop under a long message
+ * instead of squeezing it; the toast never runs past the screen's left edge.
+ */
+test('an action toast keeps its words and its buttons as separate wrap items', () => {
+  const ActionComponent = () => {
+    const { showToast } = useToast();
+    return (
+      <button onClick={() => showToast('Sub made: Niilo, Leevi, Veeti, Otso, Aatos and Toivo on', 'success', { action: { label: 'Undo', onClick: jest.fn() } })}>
+        Sub
+      </button>
+    );
+  };
+  render(
+    <ToastProvider>
+      <ActionComponent />
+    </ToastProvider>
+  );
+  fireEvent.click(screen.getByText('Sub'));
+  const toast = screen.getByText(/^Sub made:/).closest('[role="status"]') as HTMLElement;
+  expect(toast).toHaveClass('flex-wrap');
+  const body = screen.getByTestId('toast-body');
+  expect(body).toHaveTextContent(/^Sub made:/);
+  expect(body).toHaveClass('flex-1', 'min-w-0');
+  const undo = screen.getByText('Undo');
+  expect(body).not.toContainElement(undo);
+  expect(body).not.toContainElement(screen.getByLabelText('Dismiss'));
+  // The buttons travel together and stay right-aligned when they wrap.
+  expect(undo.parentElement).toContainElement(screen.getByLabelText('Dismiss'));
+  expect(undo.parentElement).toHaveClass('ml-auto');
+  expect(screen.getByRole('log').className).toContain('calc(100vw-2rem)');
+});
+
+/**
  * r31: a three-line restore error was gone before it could be read. Error toasts stay
  * long enough for their text (6-15 s) and can be closed with their X sooner.
  */

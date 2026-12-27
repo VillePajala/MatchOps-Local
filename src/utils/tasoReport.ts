@@ -18,7 +18,10 @@
  * the final score ("Penalty shoot-out 3-2", home team first).
  *
  * What the app does not record is left out rather than guessed: cards, who
- * came on for whom, added time, attendance. The modal says so once.
+ * came on for whom, added time, attendance. The modal says so once. A match
+ * recorded afterwards has goals with no minute; if any goal has none, the
+ * half-time score and the minute column are left out too (every such goal
+ * would otherwise read as period 1, minute 1).
  *
  * Pure and i18n-agnostic, like gameRecap.ts.
  */
@@ -29,6 +32,7 @@ import { extraTimeGoals } from './matchStructure';
 import { getShootoutTally } from './shootout';
 import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
 import { getPositionLabel, isSidelinePosition } from './positionLabels';
+import { hasUntimedGoal, orderEventsByTime } from './goalTiming';
 
 export interface TasoGame {
   teamName: string;
@@ -165,8 +169,8 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
   });
   const lineup = [t('taso.lineupTitle', 'Squad'), ...lineupLines].join('\n');
 
-  const events = game.gameEvents.slice().sort((a, b) => a.time - b.time);
-  const goals = events.filter((e) => e.type === 'goal' || e.type === 'opponentGoal');
+  const goals = orderEventsByTime(game.gameEvents.filter((e) => e.type === 'goal' || e.type === 'opponentGoal'));
+  const minutesKnown = !hasUntimedGoal(goals);
 
   // Half-time = everything in period 1. Only meaningful with two halves; Taso
   // asks for it only then.
@@ -176,7 +180,7 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
   const usGoalsTotal = game.homeOrAway === 'home' ? game.homeScore : game.awayScore;
   const themGoalsTotal = game.homeOrAway === 'home' ? game.awayScore : game.homeScore;
   const logComplete = goals.length === usGoalsTotal + themGoalsTotal;
-  const atHalf = game.numberOfPeriods === 2 && game.periodDurationMinutes > 0 && logComplete
+  const atHalf = game.numberOfPeriods === 2 && game.periodDurationMinutes > 0 && logComplete && minutesKnown
     ? goals.filter((e) => tasoPeriod(e.time, 2, game.periodDurationMinutes) === 1)
     : undefined;
   const ours = (list: GameEvent[]) => list.filter((e) => e.type === 'goal').length;
@@ -213,15 +217,18 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
     return `${n === undefined ? '' : `${n} `}${p.name.trim()}`;
   };
   const goalLines = goals.map((e) => {
-    const min = tasoMinute(e.time);
-    if (e.type === 'opponentGoal') return `${min}' ${t('taso.opponentGoal', 'opponent goal')}`;
+    const min = minutesKnown ? `${tasoMinute(e.time)}' ` : '';
+    if (e.type === 'opponentGoal') return `${min}${t('taso.opponentGoal', 'opponent goal')}`;
     const assist = e.assisterId ? ` (${t('taso.assist', 'assist')} ${ref(e.assisterId)})` : '';
-    return `${min}' ${ref(e.scorerId)}${assist}`;
+    return `${min}${ref(e.scorerId)}${assist}`;
   });
 
   const title = t('taso.reportTitle', 'Match sheet');
+  const goalsHeading = minutesKnown
+    ? t('taso.goals', 'Goals (minute, scorer, assist)')
+    : t('taso.goalsNoMinute', 'Goals (scorer, assist)');
   const goalsBlock = (goalLines.length
-    ? [`${t('taso.goals', 'Goals (minute, scorer, assist)')}:`, ...goalLines]
+    ? [`${goalsHeading}:`, ...goalLines]
     : [t('taso.noGoals', 'No goals recorded.')]
   ).join('\n');
   const report = [title, header, goalsBlock].join('\n');

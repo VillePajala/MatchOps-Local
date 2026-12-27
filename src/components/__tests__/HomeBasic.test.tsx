@@ -1,6 +1,7 @@
 /**
- * The basic layout's Home (Kevennetty näkymä, Onboarding v3): the next-game card in
- * its states, the rows that appear with data, and "Kaikki toiminnot".
+ * The basic layout's Home (Kevennetty näkymä, Onboarding v3; critical batch "Home
+ * card"): the card in each of its states, the rows under it, the rows that
+ * appear with data, and "Kaikki toiminnot".
  * @critical
  */
 import React from 'react';
@@ -74,18 +75,23 @@ const lastPlayed: HomeResumeGame = {
   mapsUrl: null,
 };
 
-const summary = (overrides: Partial<HomeSummary> = {}): HomeSummary => ({
-  resume: null,
-  lastPlayed: null,
-  vuosi: null,
-  recent: [],
-  upcoming: upcoming(),
-  upcomingList: [],
-  counts: { players: 14, teams: 1, personnel: 0, seasons: 0, tournaments: 0 },
-  countsReady: true,
-  playedCount: 0,
-  ...overrides,
-});
+/** The card follows `upcoming` unless a test names the card itself. */
+const summary = (overrides: Partial<HomeSummary> = {}): HomeSummary => {
+  const next = 'upcoming' in overrides ? overrides.upcoming ?? null : upcoming();
+  return {
+    resume: null,
+    lastPlayed: null,
+    vuosi: null,
+    recent: [],
+    upcoming: next,
+    upcomingList: [],
+    counts: { players: 14, teams: 1, personnel: 0, seasons: 0, tournaments: 0 },
+    countsReady: true,
+    playedCount: 0,
+    basicCard: next ? { kind: 'next', game: next } : { kind: 'empty' },
+    ...overrides,
+  };
+};
 
 const handlers = () => ({
   onOpenGame: jest.fn(),
@@ -106,10 +112,11 @@ beforeEach(() => {
 });
 
 describe('HomeBasic next-game card', () => {
-  it('a game made from a plan: "Rotation ready · 14 players", Show rotation and Share', async () => {
+  it('a game made from a plan: "Lineup and subs ready · 14 players", Show rotation and Share', async () => {
     const h = handlers();
     render(<HomeBasic summary={summary()} {...h} locale="en" t={t} />);
-    await waitFor(() => expect(screen.getByTestId('basic-plan-line')).toHaveTextContent('Rotation ready · 14 players'));
+    await waitFor(() => expect(screen.getByTestId('basic-plan-line')).toHaveTextContent('Lineup and subs ready · 14 players'));
+    expect(screen.getByTestId('basic-next-game')).toHaveTextContent('Next match');
     expect(screen.getByText('MePa P12 – Rantakylän FC')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('basic-show-plan'));
     expect(h.onShowPlan).toHaveBeenCalledWith(plan.id, 'game-1');
@@ -134,14 +141,37 @@ describe('HomeBasic next-game card', () => {
     await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
   });
 
-  it('a game without a plan shows the squad only, no plan actions', async () => {
+  /** @critical planning is the first thing a booked match asks for (hpNoPlan) */
+  it('a future game without a plan: "No plan yet", Plan the lineup first, absences second', async () => {
     mockGetPlanLink.mockResolvedValue(null);
-    render(<HomeBasic summary={summary()} {...handlers()} locale="en" t={t} />);
-    await waitFor(() => expect(mockGetPlanLink).toHaveBeenCalled());
-    expect(screen.getByTestId('basic-plan-line')).toHaveTextContent('14 players');
-    expect(screen.getByTestId('basic-plan-line')).not.toHaveTextContent('Rotation ready');
+    const h = handlers();
+    const onPlanGame = jest.fn();
+    render(<HomeBasic summary={summary()} {...h} onPlanGame={onPlanGame} locale="en" t={t} />);
+    await waitFor(() => expect(screen.getByTestId('basic-plan-line')).toHaveTextContent('No plan yet · 14 players'));
     expect(screen.queryByTestId('basic-show-plan')).not.toBeInTheDocument();
     expect(screen.queryByTestId('basic-share')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('basic-primary'));
+    expect(onPlanGame).toHaveBeenCalledWith('game-1');
+    fireEvent.click(screen.getByTestId('basic-secondary'));
+    expect(h.onOpenAttendance).toHaveBeenCalledWith('game-1', 'save');
+  });
+
+  it('match day without a plan: Today, Start the match, Plan the lineup second', async () => {
+    mockGetPlanLink.mockResolvedValue(null);
+    const h = handlers();
+    const onPlanGame = jest.fn();
+    render(<HomeBasic summary={summary({ upcoming: upcoming({ daysAway: 0 }) })} {...h} onPlanGame={onPlanGame} locale="en" t={t} />);
+    await waitFor(() => expect(screen.getByTestId('basic-plan-line')).toHaveTextContent('No plan yet'));
+    expect(screen.getByTestId('basic-next-game')).toHaveTextContent('Today');
+    expect(screen.getByTestId('basic-primary')).toHaveTextContent('Start the match');
+    fireEvent.click(screen.getByTestId('basic-secondary'));
+    expect(onPlanGame).toHaveBeenCalledWith('game-1');
+  });
+
+  it('the card never edits the date (owner 2026-12-27)', async () => {
+    render(<HomeBasic summary={summary()} {...handlers()} locale="en" t={t} />);
+    await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+    expect(screen.queryByTestId('basic-move-date')).not.toBeInTheDocument();
   });
 
   it('a game from a multi-game plan opens the planner on its game', async () => {
@@ -172,13 +202,11 @@ describe('HomeBasic next-game card', () => {
     expect(mockShowToast).toHaveBeenCalledWith(expect.any(String), 'success');
   });
 
-  it('with no next game: the last result and New game', () => {
+  it('with no games at all: New game', () => {
     const h = handlers();
-    render(<HomeBasic summary={summary({ upcoming: null, lastPlayed, playedCount: 1 })} {...h} locale="en" t={t} />);
+    render(<HomeBasic summary={summary({ upcoming: null })} {...h} locale="en" t={t} />);
     const card = screen.getByTestId('basic-no-next-game');
-    expect(card).toHaveTextContent('Joen Pallo');
-    expect(card).toHaveTextContent('2–1');
-    expect(card).toHaveTextContent('No next game yet');
+    expect(card).toHaveTextContent('No matches yet.');
     fireEvent.click(screen.getByTestId('basic-new-game'));
     expect(h.onNewGame).toHaveBeenCalled();
   });
@@ -203,7 +231,12 @@ describe('HomeBasic next-game card', () => {
     await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
   });
 
-  it('a pinned venue also gets the car button beside the primary action', async () => {
+  /**
+   * Critical batch (layout): the car button sits beside the venue, not beside
+   * the primary, so "Suunnittele kokoonpano" keeps the card's whole width on a
+   * 360 px phone (it wrapped to two lines, and clipped the car at 150 % text).
+   */
+  it('a pinned venue also gets the car button, beside the venue rather than the primary action', async () => {
     const h = handlers();
     const dir = 'https://www.google.com/maps/dir/?api=1&destination=61.06,28.19';
     render(
@@ -214,17 +247,27 @@ describe('HomeBasic next-game card', () => {
         t={t}
       />,
     );
-    expect(screen.getByRole('link', { name: 'Directions to the venue' })).toHaveAttribute('href', dir);
+    const car = screen.getByRole('link', { name: 'Directions to the venue' });
+    expect(car).toHaveAttribute('href', dir);
+    expect(screen.getByTestId('basic-venue-row')).toContainElement(car);
+    expect(screen.getByTestId('basic-primary').parentElement).not.toContainElement(car);
     fireEvent.click(screen.getByTestId('basic-primary'));
     expect(h.onOpenAttendance).toHaveBeenCalledWith('game-1', 'save');
     await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
   });
 
-  it('an overdue game from today reads "Today", not "0 d ago"', () => {
+  it('a past game from today reads "Today", not "0 d ago"', () => {
     const h = handlers();
-    render(<HomeBasic summary={summary({ upcoming: null, overdue: upcoming({ daysOverdue: 0, daysAway: 0 }) })} {...h} locale="en" t={t} />);
-    expect(screen.getByTestId('basic-next-game')).toHaveTextContent('Today');
-    expect(screen.getByTestId('basic-next-game')).not.toHaveTextContent('0 d ago');
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: null, basicCard: { kind: 'past', game: upcoming({ daysOverdue: 0, daysAway: 0 }) } })}
+        {...h}
+        locale="en"
+        t={t}
+      />,
+    );
+    expect(screen.getByTestId('basic-past-game')).toHaveTextContent('Today');
+    expect(screen.getByTestId('basic-past-game')).not.toHaveTextContent('0 d ago');
   });
 });
 
@@ -313,58 +356,69 @@ describe('HomeBasic rows and Kaikki toiminnot', () => {
 
 describe('HomeBasic card priorities (R2, R5, R12)', () => {
   /** @critical a match under way always wins the card */
-  it('a match under way wins over the next game: "Jatka ottelua"', async () => {
+  it('a match under way wins over the next game: "Jatka ottelua"', () => {
     const h = handlers();
     const onResumeGame = jest.fn();
     const live: HomeResumeGame = { ...lastPlayed, id: 'live', inProgress: true, started: true };
     render(
-      <HomeBasic summary={summary({ unfinished: live, resume: live })} {...h} onResumeGame={onResumeGame} locale="en" t={t} />,
-    );
-    expect(screen.queryByTestId('basic-next-game')).not.toBeInTheDocument();
-    expect(screen.getByTestId('basic-new-game-secondary')).toBeInTheDocument();
-    await waitFor(() => expect(mockGetPlan).toHaveBeenCalled());
-  });
-
-  it('a match under way that is not the current game opens by id', async () => {
-    const h = handlers();
-    const live: HomeResumeGame = { ...lastPlayed, id: 'other-live', inProgress: true, started: true };
-    render(<HomeBasic summary={summary({ unfinished: live, resume: null })} {...h} locale="en" t={t} />);
-    fireEvent.click(screen.getByRole('button', { name: /continue|jatka/i }));
-    expect(h.onOpenGame).toHaveBeenCalledWith('other-live');
-    await waitFor(() => expect(mockGetPlan).toHaveBeenCalled());
-  });
-
-  /** @critical a game that never kicked off is never "Viimeisin peli 0-0" */
-  it('a past game that never started keeps the card: move it or remove it', async () => {
-    const h = handlers();
-    const onMoveGameDate = jest.fn().mockResolvedValue(true);
-    const onDeleteGame = jest.fn().mockResolvedValue(true);
-    render(
       <HomeBasic
-        summary={summary({ upcoming: null, overdue: upcoming({ daysOverdue: 4, daysAway: 0 }) })}
+        summary={summary({ basicCard: { kind: 'running', game: { ...live, currentPeriod: 1, timeElapsedSeconds: 540 } }, resume: live })}
         {...h}
-        onMoveGameDate={onMoveGameDate}
-        onDeleteGame={onDeleteGame}
-        today="2026-11-26"
+        onResumeGame={onResumeGame}
         locale="en"
         t={t}
       />,
     );
-    const card = screen.getByTestId('basic-next-game');
-    expect(card).toHaveTextContent('4 d ago');
-    expect(screen.queryByTestId('basic-primary')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('basic-no-next-game')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('basic-next-game')).not.toBeInTheDocument();
+    // C6: "In progress" and where the clock is - never a result.
+    expect(screen.getByTestId('hero-under-way')).toHaveTextContent('In progress');
+    expect(screen.getByText('Period 1 · 09:00')).toBeInTheDocument();
+    expect(screen.queryByText(/win|loss|draw/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue the match' }));
+    expect(onResumeGame).toHaveBeenCalled();
+    expect(screen.getByTestId('basic-new-game-secondary')).toBeInTheDocument();
+    expect(screen.queryByTestId('basic-plan-next-row')).not.toBeInTheDocument();
+    // No next match on the card: its plan is not even read.
+    expect(mockGetPlan).not.toHaveBeenCalled();
+  });
 
-    // Move: the editor starts on today and saves the picked day.
-    fireEvent.click(screen.getByTestId('basic-move-date'));
-    const input = screen.getByTestId('basic-move-date-input') as HTMLInputElement;
-    expect(input.value).toBe('2026-11-26');
-    fireEvent.change(input, { target: { value: '2026-11-29' } });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('basic-move-date-save'));
-    });
-    expect(onMoveGameDate).toHaveBeenCalledWith('game-1', '2026-11-29');
-    await waitFor(() => expect(screen.queryByTestId('basic-move-date-form')).not.toBeInTheDocument());
+  it('a match under way that is not the current game opens by id', () => {
+    const h = handlers();
+    const live: HomeResumeGame = { ...lastPlayed, id: 'other-live', inProgress: true, started: true };
+    render(<HomeBasic summary={summary({ basicCard: { kind: 'running', game: live }, resume: null })} {...h} locale="en" t={t} />);
+    fireEvent.click(screen.getByRole('button', { name: /continue|jatka/i }));
+    expect(h.onOpenGame).toHaveBeenCalledWith('other-live');
+  });
+
+  /** @critical a game that never kicked off is never "Viimeisin peli 0-0" (r2HomePast) */
+  it('a past game that never started: no result recorded; plan the next, record the result, or remove it', async () => {
+    const h = handlers();
+    const onRecordResult = jest.fn();
+    const onDeleteGame = jest.fn().mockResolvedValue(true);
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: null, basicCard: { kind: 'past', game: upcoming({ daysOverdue: 4, daysAway: 0 }) } })}
+        {...h}
+        onRecordResult={onRecordResult}
+        onDeleteGame={onDeleteGame}
+        locale="en"
+        t={t}
+      />,
+    );
+    const card = screen.getByTestId('basic-past-game');
+    expect(card).toHaveTextContent('Previous match');
+    expect(card).toHaveTextContent('4 d ago');
+    expect(card).toHaveTextContent('No result recorded');
+    expect(card).not.toHaveTextContent('0–0');
+    expect(screen.queryByTestId('basic-move-date')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('basic-plan-next'));
+    expect(h.onNewGame).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('basic-record-result'));
+    expect(onRecordResult).toHaveBeenCalledWith('game-1');
+    // The title still opens the match.
+    fireEvent.click(screen.getByText('MePa P12 – Rantakylän FC'));
+    expect(h.onOpenGame).toHaveBeenCalledWith('game-1');
 
     // Remove: only after the confirm.
     fireEvent.click(screen.getByTestId('basic-delete-game'));
@@ -375,11 +429,124 @@ describe('HomeBasic card priorities (R2, R5, R12)', () => {
     expect(onDeleteGame).toHaveBeenCalledWith('game-1');
   });
 
+  /** @critical C6: a match that kicked off and was never ended has no result yet (c6stale) */
+  it('a past match left unfinished: grey score, "Unfinished · Period 2 · 11:20", End match', async () => {
+    const h = handlers();
+    const onEndMatch = jest.fn().mockResolvedValue(true);
+    const stale: HomeResumeGame = {
+      ...lastPlayed,
+      id: 'stale',
+      isPlayed: false,
+      started: true,
+      currentPeriod: 2,
+      timeElapsedSeconds: 680,
+      teamName: 'MePa P12',
+    };
+    render(
+      <HomeBasic summary={summary({ upcoming: null, basicCard: { kind: 'stale', game: stale, daysAgo: 1 } })} {...h} onEndMatch={onEndMatch} locale="en" t={t} />,
+    );
+    const card = screen.getByTestId('basic-stale-game');
+    expect(card).toHaveTextContent('1 d ago');
+    expect(screen.getByTestId('basic-stale-line')).toHaveTextContent('Unfinished · Period 2 · 11:20');
+    expect(screen.getByTestId('basic-score')).toHaveClass('text-ink-3');
+    expect(card).not.toHaveTextContent(/win|loss|draw/i);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('basic-end-match'));
+    });
+    expect(onEndMatch).toHaveBeenCalledWith('stale');
+    fireEvent.click(screen.getByTestId('basic-plan-next'));
+    expect(h.onNewGame).toHaveBeenCalled();
+  });
+
+  it('the newest game ended and nothing booked: result, both teams, plan the next, share the report (c7b)', () => {
+    const h = handlers();
+    const onShareReport = jest.fn();
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: null, basicCard: { kind: 'ended', game: { ...lastPlayed, teamName: 'MePa P12' } } })}
+        {...h}
+        onShareReport={onShareReport}
+        locale="en"
+        t={t}
+      />,
+    );
+    const card = screen.getByTestId('basic-ended-game');
+    expect(card).toHaveTextContent('Previous match');
+    expect(card).toHaveTextContent('MePa P12 – Joen Pallo');
+    expect(card).toHaveTextContent('2–1');
+    expect(card).toHaveTextContent('No next match');
+    expect(card).toHaveTextContent('Win');
+    fireEvent.click(screen.getByTestId('basic-plan-next'));
+    expect(h.onNewGame).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('basic-share-report'));
+    expect(onShareReport).toHaveBeenCalledWith('game-0');
+  });
+
+  it('a planned future match with nothing later booked offers "Plan the next match" under the card', async () => {
+    const h = handlers();
+    render(<HomeBasic summary={summary()} {...h} locale="en" t={t} />);
+    const row = await screen.findByTestId('basic-plan-next-row');
+    expect(row).toHaveTextContent('Plan the next match');
+    expect(row).toHaveTextContent('Add the date and opponent, then the lineup');
+    // The row replaces the plain New game button.
+    expect(screen.queryByTestId('basic-new-game-secondary')).not.toBeInTheDocument();
+    fireEvent.click(row);
+    expect(h.onNewGame).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['on the match day', { upcoming: upcoming({ daysAway: 0 }) }],
+    ['when a later match is booked', { hasLaterMatch: true }],
+  ])('no "Plan the next match" row %s', async (_label, over) => {
+    render(<HomeBasic summary={summary(over as Partial<HomeSummary>)} {...handlers()} locale="en" t={t} />);
+    await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+    expect(screen.queryByTestId('basic-plan-next-row')).not.toBeInTheDocument();
+  });
+
+  it('a future match and an older one without a result: one quiet row, closed for good with ✕', async () => {
+    window.localStorage.clear();
+    const missing = upcoming({ id: 'old', opponent: 'Joen Pallo', date: '2026-11-15', daysOverdue: 4 });
+    const onRecordResult = jest.fn();
+    const inline = <div data-testid="inline-card" />;
+    const { unmount } = render(
+      <HomeBasic summary={summary({ missingResult: missing })} {...handlers()} onRecordResult={onRecordResult} inlineCard={inline} locale="en" t={t} />,
+    );
+    const row = screen.getByTestId('basic-missing-result');
+    expect(row).toHaveTextContent('The previous match has no result');
+    expect(row).toHaveTextContent('Joen Pallo');
+    expect(screen.getByTestId('basic-next-game')).toBeInTheDocument();
+    // One inline notice per visit.
+    expect(screen.queryByTestId('inline-card')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('basic-missing-result-record'));
+    expect(onRecordResult).toHaveBeenCalledWith('old');
+    fireEvent.click(screen.getByTestId('basic-missing-result-dismiss'));
+    expect(screen.queryByTestId('basic-missing-result')).not.toBeInTheDocument();
+    await waitFor(() => expect(mockGetPlan).toHaveBeenCalled());
+    unmount();
+    // Still closed on the next visit.
+    render(<HomeBasic summary={summary({ missingResult: missing })} {...handlers()} locale="en" t={t} />);
+    expect(screen.queryByTestId('basic-missing-result')).not.toBeInTheDocument();
+    await waitFor(() => expect(mockGetPlan).toHaveBeenCalled());
+  });
+
+  it('shows the inline card at the bottom when nothing else asks for attention', async () => {
+    render(<HomeBasic summary={summary()} {...handlers()} inlineCard={<div data-testid="inline-card" />} locale="en" t={t} />);
+    expect(screen.getByTestId('inline-card')).toBeInTheDocument();
+    await waitFor(() => expect(mockGetPlan).toHaveBeenCalled());
+  });
+
   it('a resumable game that never started is not shown as the last result', async () => {
     const notStarted: HomeResumeGame = { ...lastPlayed, id: 'fresh', ourScore: 0, theirScore: 0, started: false };
-    render(<HomeBasic summary={summary({ upcoming: null, resume: notStarted, lastPlayed })} {...handlers()} locale="en" t={t} />);
-    expect(screen.getByTestId('basic-no-next-game')).toHaveTextContent('Joen Pallo');
-    expect(screen.getByTestId('basic-no-next-game')).not.toHaveTextContent('0–0');
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: null, resume: notStarted, lastPlayed, basicCard: { kind: 'ended', game: { ...lastPlayed, teamName: 'MePa P12' } } })}
+        {...handlers()}
+        locale="en"
+        t={t}
+      />,
+    );
+    expect(screen.getByTestId('basic-ended-game')).toHaveTextContent('Joen Pallo');
+    expect(screen.getByTestId('basic-ended-game')).not.toHaveTextContent('0–0');
   });
 
   it('no players yet: "Add players" takes a pasted list and creates it', async () => {

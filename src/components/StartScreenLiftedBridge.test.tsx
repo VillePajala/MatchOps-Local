@@ -13,7 +13,7 @@ jest.mock('@/hooks/useAppLayout', () => ({ useAppLayout: () => 'full', useSetApp
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 // Basic Home's own writes need the data layer; these taps never reach them.
 jest.mock('@/hooks/useBasicHomeActions', () => ({
-  useBasicHomeActions: () => ({ moveGameDate: jest.fn(), deleteGame: jest.fn(), addPlayers: jest.fn() }),
+  useBasicHomeActions: () => ({ endMatch: jest.fn(), planGame: jest.fn(), deleteGame: jest.fn(), addPlayers: jest.fn() }),
 }));
 
 jest.mock('@/components/StartScreen', () => ({

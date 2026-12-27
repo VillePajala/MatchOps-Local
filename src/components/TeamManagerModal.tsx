@@ -365,7 +365,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                     {t('teamManager.noTeams', 'No teams yet. Create your first team to get started.')}
                   </p>
                   <p className="font-ui text-ink-3 text-sm max-w-md mx-auto">
-                    {t('teamManager.noTeamsNudge', 'Teams let you reuse a roster and link games to a competition, so your stats add up by team and competition.')}
+                    {t('teamManager.noTeamsNudge', 'Make a team and its players and competition come into each match ready. Stats add up by team and by competition.')}
                   </p>
                 </div>
               );
@@ -416,7 +416,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                         type="button"
                         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl py-1.5 pl-2.5 pr-1 text-left transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                         onClick={() => handleEditTeam(team.id)}
-                        title={t('teamManager.roster', 'Roster')}
+                        title={t('teamManager.roster', 'Players')}
                       >
                         {/* Kit swatch: the team's own colour, set inline. A team
                             without one gets an empty outlined swatch so the

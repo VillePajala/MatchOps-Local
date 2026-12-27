@@ -431,13 +431,32 @@ describe('buildGamePacket - events, notes and coverage', () => {
       players: roster,
     });
 
-    // Clock never ran: no minute at all.
-    expect(packet.recorded.goals[0]).not.toHaveProperty('minute');
+    // Clock never ran: no minute at all (an untimed goal lists after the timed ones).
+    expect(packet.recorded.goals[2]).not.toHaveProperty('minute');
     expect(packet.attested.notes[0]).not.toHaveProperty('minute');
     // A real reading in the opening minute survives as minute 0.
-    expect(packet.recorded.goals[1].minute).toBe(0);
-    expect(packet.recorded.goals[2].minute).toBe(15);
+    expect(packet.recorded.goals[0].minute).toBe(0);
+    expect(packet.recorded.goals[1].minute).toBe(15);
     expect(packet.attested.notes[1].minute).toBe(10);
+  });
+
+  /** @critical the shared goal order: timed goals by time, then untimed ones in recorded order */
+  it('lists untimed goals after the timed ones, with no minute', () => {
+    const { packet } = buildGamePacket({
+      game: baseGame({
+        gameEvents: [
+          { id: 'u1', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p1' },
+          { id: 'g2', type: 'opponentGoal', time: 900 },
+          { id: 'u2', type: 'opponentGoal', time: 0, timeUnknown: true },
+        ] as GameEvent[],
+      }),
+      players: roster,
+    });
+    expect(packet.recorded.goals.map((g) => [g.team, g.minute])).toEqual([
+      ['them', 15],
+      ['us', undefined],
+      ['them', undefined],
+    ]);
   });
 
   it('carries note source, period, subject and tag, in clock order', () => {

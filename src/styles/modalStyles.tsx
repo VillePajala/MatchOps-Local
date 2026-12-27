@@ -940,6 +940,8 @@ export const matchFieldToolOnStyle =
   `relative inline-flex items-center justify-center w-10 h-10 rounded-full text-carbon bg-white shadow-[0_6px_12px_-8px_rgb(2_6_23/0.7)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
 
 /** A 44px round button inside the control capsule (44, not 48, so five of
- *  them plus the clock fit a 360px phone without the capsule scrolling). */
+ *  them plus the clock fit a 360px phone without the capsule scrolling).
+ *  Sized in px, not rem: at 150 % text the rem sizes grew to 66px and pushed
+ *  Taktiikkataulu and Valikko out of the capsule at 360px (review C2). */
 export const matchCapsuleButtonStyle =
-  `inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-full text-white bg-white/[0.07] transition-colors hover:bg-white/[0.12] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRing}`;
+  `inline-flex items-center justify-center w-[44px] h-[44px] shrink-0 rounded-full text-white bg-white/[0.07] transition-colors hover:bg-white/[0.12] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRing}`;

@@ -1,10 +1,11 @@
 'use client';
 
 /**
- * Basic Home's own writes (Onboarding v3 review R2, R12): move a game that
- * never kicked off to another day, remove it, and create the first players.
- * Every write goes through the existing utils - no new data paths - and ends
- * with `onChanged` so page.tsx re-reads what Home shows.
+ * Basic Home's own writes (Onboarding v3 review R2, R12; critical batch):
+ * remove a past game that never kicked off, end a match left unfinished,
+ * make a plan for a booked match, and create the first players. Every write
+ * goes through the existing utils - no new data paths - and ends with
+ * `onChanged` so page.tsx re-reads what Home shows.
  */
 
 import { useCallback } from 'react';
@@ -17,17 +18,32 @@ import { useToast } from '@/contexts/ToastProvider';
 import { deleteGameWithCleanup } from '@/services/deleteGame';
 import { getGame, getLatestGameId, getSavedGames, saveGame } from '@/utils/savedGames';
 import { getCurrentGameIdSetting, saveCurrentGameIdSetting } from '@/utils/appSettings';
-import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
-import { deletePlan, getPlan } from '@/utils/playtimePlanner/storage';
-import { addPlayer } from '@/utils/masterRosterManager';
-import { getTeamRoster, getTeams, setTeamRoster } from '@/utils/teams';
+import { deletePlanLink, getPlanLink, setPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { deletePlan, getPlan, getPlans, savePlan } from '@/utils/playtimePlanner/storage';
+import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
+import { reapplyPlanToGame } from '@/utils/playtimePlanner/reapply';
+import { addPlayer, getMasterRoster } from '@/utils/masterRosterManager';
+import { getAllTeamRosters, getTeamRoster, getTeams, setTeamRoster } from '@/utils/teams';
+import { clearTimerState, loadTimerStateForGame } from '@/utils/timerStateManager';
+import { createPlanForGame, type NextGamePair } from '@/services/nextGamePair';
+import { resolveNextGameContext } from '@/services/nextGameContext';
+import { getStoredSetupAgeGroup, getStoredSetupFormat } from '@/components/setupWizardActive';
 import { defaultNickname } from '@/utils/splitPastedNames';
-import type { Player, TeamPlayer } from '@/types';
+import type { AppState, Player, TeamPlayer } from '@/types';
 import logger from '@/utils/logger';
 
 export interface BasicHomeActions {
-  /** Resolves false when the game could not be moved (a toast said so). */
-  moveGameDate: (gameId: string, gameDate: string) => Promise<boolean>;
+  /**
+   * "Päätä ottelu": ends a match left unfinished, so it counts as played.
+   * Resolves false when it could not be saved (a toast said so).
+   */
+  endMatch: (gameId: string) => Promise<boolean>;
+  /**
+   * "Suunnittele kokoonpano": a one-game plan for a booked match that has
+   * none, linked and applied. Resolves the pair to open, or null on failure
+   * (a toast said so).
+   */
+  planGame: (gameId: string) => Promise<NextGamePair | null>;
   /** Resolves false when the game could not be removed (a toast said so). */
   deleteGame: (gameId: string) => Promise<boolean>;
   /** Creates the players in order; resolves how many were created. */
@@ -54,20 +70,95 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
     onChanged?.();
   }, [queryClient, userId, onChanged]);
 
-  const moveGameDate = useCallback(
-    async (gameId: string, gameDate: string): Promise<boolean> => {
+  const endMatch = useCallback(
+    async (gameId: string): Promise<boolean> => {
       try {
         const game = await getGame(gameId, userId);
         if (!game) throw new Error('game not found');
-        // Not played yet, on whatever day it now is: the match itself flips it
-        // to played the first time its clock starts.
-        await saveGame(gameId, { ...game, gameDate, isPlayed: false }, userId);
+        // The same end state the match view's "Päätä ottelu" leaves: ended and
+        // played. Score, clock and events stay as the coach left them.
+        await saveGame(gameId, { ...game, gameStatus: 'gameEnd', isPlayed: true }, userId);
+        // A stored running clock of this match must not resume it.
+        if (await loadTimerStateForGame(gameId, userId)) await clearTimerState(userId);
+        showToast(t('basicHome.matchSaved', 'Match saved'), 'success');
         await refreshGames();
         return true;
       } catch (error) {
-        logger.error('[useBasicHomeActions] move date failed:', error);
-        showToast(t('basicHome.moveDateError', 'Could not change the date. Please try again.'), 'error');
+        logger.error('[useBasicHomeActions] end match failed:', error);
+        showToast(t('basicHome.endMatchError', 'Could not end the match. Please try again.'), 'error');
         return false;
+      }
+    },
+    [userId, refreshGames, showToast, t],
+  );
+
+  const planGame = useCallback(
+    async (gameId: string): Promise<NextGamePair | null> => {
+      try {
+        const [game, teams, roster, games, plans, teamRosters] = await Promise.all([
+          getGame(gameId, userId),
+          getTeams(userId),
+          getMasterRoster(userId),
+          getSavedGames(userId),
+          getPlans(),
+          getAllTeamRosters(userId),
+        ]);
+        if (!game) throw new Error('game not found');
+        // Format, type and age group as the next-match step would choose them...
+        const context = resolveNextGameContext({
+          teams,
+          roster,
+          teamRosters,
+          games,
+          plans: Object.values(plans),
+          storedFormat: getStoredSetupFormat(userId ?? null),
+          storedAgeGroup: getStoredSetupAgeGroup(userId ?? null),
+          fallbackTeamName: t('nextGameStep.ownTeam', 'My team'),
+        });
+        // ...but this match's own team, squad, date, opponent and length.
+        const selected = new Set(game.selectedPlayerIds ?? []);
+        const squad = (game.availablePlayers ?? []).filter((p) => selected.size === 0 || selected.has(p.id));
+        const players = squad.length > 0 ? squad : context?.players ?? [];
+        if (!context || players.length === 0) throw new Error('nobody to plan for');
+        const pair = await createPlanForGame(
+          {
+            savePlan,
+            deletePlan,
+            setPlanLink,
+            deletePlanLink,
+            applyPlan: (id: string, current: AppState) =>
+              reapplyPlanToGame(
+                {
+                  getPlan,
+                  getPlanLink,
+                  getMasterRoster: () => getMasterRoster(userId),
+                  saveGame: (sid, g) => saveGame(sid, g, userId),
+                  setGameSubs,
+                },
+                id,
+                current,
+              ),
+          },
+          {
+            ...context,
+            team: { id: game.teamId || context.team.id, name: game.teamName || context.team.name },
+            players,
+            gameType: game.gameType ?? context.gameType,
+            ageGroup: game.ageGroup || context.ageGroup,
+            numberOfPeriods: game.numberOfPeriods === 1 || game.numberOfPeriods === 2 ? game.numberOfPeriods : context.numberOfPeriods,
+            periodMinutes: game.periodDurationMinutes > 0 ? game.periodDurationMinutes : context.periodMinutes,
+            gameDate: game.gameDate,
+            opponentName: game.opponentName,
+          },
+          gameId,
+          game,
+        );
+        await refreshGames();
+        return pair;
+      } catch (error) {
+        logger.error('[useBasicHomeActions] plan for game failed:', error);
+        showToast(t('basicHome.planError', 'Could not make the plan. Please try again.'), 'error');
+        return null;
       }
     },
     [userId, refreshGames, showToast, t],
@@ -141,5 +232,5 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
     [userId, queryClient, onChanged, showToast, t],
   );
 
-  return { moveGameDate, deleteGame, addPlayers };
+  return { endMatch, planGame, deleteGame, addPlayers };
 }

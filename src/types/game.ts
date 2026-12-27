@@ -115,6 +115,13 @@ export interface GameEvent {
   tag?: GameNoteTag;
   /** `note` only: set when the note came from an AI draft the coach approved. */
   aiMeta?: AiMeta;
+  /**
+   * Goal / opponent goal recorded with no clock time (after-record mode).
+   * Stored with `time: 0`. The cloud has no column for it, so a round trip
+   * drops the flag and keeps the 0 - read it through `isUntimedEvent`, never
+   * directly.
+   */
+  timeUnknown?: boolean;
 }
 
 // TimerState is defined in @/utils/timerStateManager.ts (canonical location)

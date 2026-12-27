@@ -7,6 +7,7 @@ export interface MetricAverages {
 
 import type { SavedGamesCollection, PlayerAssessment } from '@/types';
 import { ASSESSMENT_METRIC_IDS, ratingBandLevel } from '@/config/assessmentMetrics';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 
 // Active metric ids, sourced from the single config (see assessmentMetrics.ts).
 const METRICS = ASSESSMENT_METRIC_IDS;
@@ -44,7 +45,7 @@ export function getPlayerAssessmentTrends(
   const trends: { [metric: string]: MetricTrendPoint[] } = {};
   metricIds.forEach(m => { trends[m] = []; });
   for (const game of Object.values(games)) {
-    if (game.isPlayed === false) continue;
+    if (!countsAsPlayed(game)) continue;
     const a = game.assessments?.[playerId];
     if (!a) continue;
     metricIds.forEach(m => {
@@ -59,7 +60,7 @@ export function getPlayerAssessmentTrends(
 export function getPlayerAssessmentNotes(playerId: string, games: SavedGamesCollection): { date: string; notes: string }[] {
   const notes: { date: string; notes: string }[] = [];
   for (const game of Object.values(games)) {
-    if (game.isPlayed === false) continue;
+    if (!countsAsPlayed(game)) continue;
     const a = game.assessments?.[playerId];
     if (a && a.notes) notes.push({ date: game.gameDate, notes: a.notes });
   }
@@ -80,7 +81,7 @@ export function calculatePlayerAssessmentAverages(
   let finalScoreTotal = 0;
   let denominator = 0;
   for (const game of Object.values(games)) {
-    if (game.isPlayed === false) continue;
+    if (!countsAsPlayed(game)) continue;
     const a = game.assessments?.[playerId];
     if (!a) continue;
     count++;
@@ -114,7 +115,7 @@ export function calculateTeamAssessmentAverages(
   let finalScoreTotal = 0;
   let denominator = 0;
   for (const game of Object.values(games)) {
-    if (game.isPlayed === false) continue;
+    if (!countsAsPlayed(game)) continue;
     if (!game.assessments) continue;
     const players = Object.values(game.assessments);
     if (players.length === 0) continue;
@@ -236,7 +237,7 @@ export function calculatePlayerDevelopment(
   const { recencyWeighted = true, useDemandCorrection = false, scope = 'all', metricIds = METRICS } = options;
 
   const allEntries = Object.values(games)
-    .filter(g => g.isPlayed !== false && g.assessments?.[playerId])
+    .filter(g => countsAsPlayed(g) && g.assessments?.[playerId])
     .map(g => ({
       a: g.assessments![playerId],
       demand: useDemandCorrection ? (g.demandFactor ?? 1) : 1,

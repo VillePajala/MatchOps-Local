@@ -7,6 +7,7 @@ import { useState, useRef } from 'react';
 import { GameEvent } from '@/types';
 import { TFunction } from 'i18next';
 import logger from '@/utils/logger';
+import { isUntimedEvent } from '@/utils/goalTiming';
 
 interface UseGoalEditorParams {
   gameEvents: GameEvent[];
@@ -73,7 +74,8 @@ export function useGoalEditor(params: UseGoalEditorParams): UseGoalEditorResult 
 
   const handleStartEditGoal = (goal: GameEvent) => {
     setEditingGoalId(goal.id);
-    setEditGoalTime(formatTime(goal.time));
+    // An untimed goal has no time field; nothing to prefill.
+    setEditGoalTime(isUntimedEvent(goal) ? '' : formatTime(goal.time));
     setEditGoalScorerId(goal.scorerId ?? '');
     setEditGoalAssisterId(goal.assisterId ?? '');
     setIsEditingNotes(false);
@@ -92,11 +94,13 @@ export function useGoalEditor(params: UseGoalEditorParams): UseGoalEditorResult 
       return;
     }
 
-    // Parse time MM:SS format
+    // Parse time MM:SS format. An untimed goal keeps its time (0) and its flag.
     const timeParts = editGoalTime.match(/^(\d{1,2}):(\d{1,2})$/);
     let timeInSeconds = 0;
 
-    if (timeParts) {
+    if (isUntimedEvent(originalGoal)) {
+      timeInSeconds = originalGoal.time;
+    } else if (timeParts) {
       const m = parseInt(timeParts[1], 10);
       const s = parseInt(timeParts[2], 10);
       if (!isNaN(m) && !isNaN(s) && m >= 0 && m <= 120 && s >= 0 && s < 60) {

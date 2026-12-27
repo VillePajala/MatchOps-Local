@@ -559,7 +559,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       } catch (error) {
         if (teamSelectRef.current !== requestId) return;
         logger.error('[PlaytimePlannerModal] Failed to load team roster:', error);
-        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load that team's roster."), 'error');
+        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load the team's players."), 'error');
       }
     },
     [pickableRoster, teams, seasons, tournaments, user, showToast, t, countEdited],
@@ -1656,7 +1656,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       } catch (error) {
         if (teamSelectRef.current !== requestId) return;
         logger.error('[PlaytimePlannerModal] Failed to load team roster:', error);
-        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load that team's roster."), 'error');
+        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load the team's players."), 'error');
       }
     },
     [activePlan, pickableRoster, updateActivePlan, user, showToast, t],
@@ -2319,7 +2319,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               <div className="text-center py-8">
                 <HiOutlineUsers className="w-12 h-12 mx-auto mb-3 text-ink-3" aria-hidden="true" />
                 <p className="text-lg font-semibold text-ink mb-1">
-                  {t('playtimePlanner.setup.rosterEmpty', 'Add players to your roster first.')}
+                  {t('playtimePlanner.setup.rosterEmpty', 'Add players first.')}
                 </p>
                 <p className={subtextStyle}>
                   {t('playtimePlanner.setup.rosterEmptyHint', 'Open All Players from the main menu to add your squad.')}
@@ -2376,7 +2376,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   title={t('playtimePlanner.setup.rosterLabel', 'Players')}
                   playersSelectedText={t('newGameSetupModal.playersSelected', 'selected')}
                   selectAllText={t('newGameSetupModal.selectAll', 'Select All')}
-                  noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in roster. Add players in Roster Settings.')}
+                  noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in the team yet.')}
                 />
 
                 <section>
@@ -2642,7 +2642,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               title={t('playtimePlanner.setup.rosterLabel', 'Players')}
               playersSelectedText={t('newGameSetupModal.playersSelected', 'selected')}
               selectAllText={t('newGameSetupModal.selectAll', 'Select All')}
-              noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in roster. Add players in Roster Settings.')}
+              noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in the team yet.')}
             />
             {/* Replace-a-player - the one roster edit checkboxes can't express:
                 hands one player's lineup spots and subs to another. */}

@@ -312,7 +312,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
     const translationMap: Record<string, string> = {
       players: t('migration.summary.players', 'Players'),
       teams: t('migration.summary.teams', 'Teams'),
-      teamrosters: t('migration.summary.teamRosters', 'Team Roster Assignments'),
+      teamrosters: t('migration.summary.teamRosters', 'Team players'),
       seasons: t('migration.summary.seasons', 'Leagues'),
       tournaments: t('migration.summary.tournaments', 'Tournaments'),
       games: t('migration.summary.games', 'Games'),

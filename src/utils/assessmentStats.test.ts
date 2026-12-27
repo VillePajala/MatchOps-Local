@@ -18,7 +18,7 @@ const baseGame: AppState = {
   numberOfPeriods: 2,
   periodDurationMinutes: 10,
   currentPeriod: 1,
-  gameStatus: 'notStarted',
+  gameStatus: 'gameEnd',
   selectedPlayerIds: [],
   assessments: {},
   seasonId: '',

@@ -72,7 +72,7 @@ interface TimerOverlayProps {
    * usePlannedSubPrompts) - the latest due group, or the first one still ahead
    * (`due: false`). A group without `due` is treated as due.
    */
-  plannedSubGroup?: (PlannedSubGroup & { due?: boolean }) | null;
+  plannedSubGroup?: (Omit<PlannedSubGroup, 'pairs'> & { due?: boolean }) | null;
   /** How many earlier groups were also due (shown as "+N earlier"). */
   plannedSubsEarlier?: number;
   /**
@@ -85,6 +85,12 @@ interface TimerOverlayProps {
   plannedSubDone?: boolean;
   /** "Done ✓" on the block: acknowledges the shown group. Absent: no button. */
   onPlannedSubDone?: () => void;
+  /**
+   * "Make the sub" (C5): the host carries out the group's planned changes on
+   * the field, marks the group done and shows the undo. Shown beside "Done ✓"
+   * while that is, and only when someone comes on.
+   */
+  onPlannedSubMake?: () => void;
   /** Kirjuri voice notes (PR 2): press-hold recorder controls; absent = feature not wired. */
   dictation?: DictationControls;
   /**
@@ -163,6 +169,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   plannedAlertLevel = 'none',
   plannedSubDone = false,
   onPlannedSubDone,
+  onPlannedSubMake,
   showSubTimerReset = true,
   showSubTimer = true,
   hasPlan = false,
@@ -429,6 +436,18 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   const shownSubSoon = shownSubGroup !== null
     && (shownSubDue || shownSubGroup.timeSeconds - timeElapsedInSeconds <= PLANNED_WARNING_SECONDS);
   const shownSubAmber = shownSubDue && !plannedSubDone;
+  // "Make the sub" (C5) needs somebody coming on; a pure position change is
+  // left to the coach. With it, "Done ✓" moves down beside it.
+  const showSubMake = Boolean(onPlannedSubMake) && Boolean(onPlannedSubDone) && shownSubSoon
+    && !plannedSubDone && (shownSubGroup?.inNames.length ?? 0) > 0;
+  // When the C5 card turns up (the VAIHTO pill opens this sheet at the top),
+  // bring all of it into view - buttons and the help line under them - and
+  // never behind the control capsule: the card's scroll margin below is the
+  // capsule's height (critical batch: at 150 % text the help line sat under it).
+  const plannedSubGroupRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showSubMake) plannedSubGroupRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [showSubMake]);
   // A change planned for the end of a regulation period happens at the break.
   const shownSubAtBreak = shownSubGroup !== null
     && Array.from({ length: Math.max(0, numberOfPeriods - 1) }, (_, i) => periodEndSeconds(structure, i + 1))
@@ -788,11 +807,12 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             (sr-only text; the arrows and short names are aria-hidden). */}
         {shownSubGroup && (
           <div
+            ref={plannedSubGroupRef}
             role="status"
             data-testid="planned-sub-group"
             data-due={shownSubDue ? 'true' : 'false'}
             data-done={plannedSubDone ? 'true' : 'false'}
-            className={`relative w-full mb-3 px-4 py-3 text-left rounded-[18px] ${
+            className={`relative w-full mb-3 px-4 py-3 text-left rounded-[18px] scroll-mb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] ${
               shownSubAmber
                 ? 'bg-[linear-gradient(180deg,rgb(255_178_36/0.16),rgb(255_178_36/0.07))] shadow-[inset_0_0_0_1.5px_rgb(255_178_36/0.75)]'
                 : 's1-list'
@@ -800,7 +820,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
           >
             {/* "Done ✓": acknowledges this group only - the clock goes back to
                 normal at once. Never changes the field or the plan. */}
-            {onPlannedSubDone && shownSubSoon && (
+            {onPlannedSubDone && shownSubSoon && !showSubMake && (
               plannedSubDone ? (
                 <span
                   data-testid="planned-sub-done-label"
@@ -861,6 +881,33 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                 <span aria-hidden="true" className="min-w-0">{swapLine(shownSubGroup.swapShortNames ?? [])}</span>
                 <span className="sr-only">{swapLine(shownSubGroup.swapNames ?? [])}</span>
               </p>
+            )}
+            {/* C5: "Make the sub" carries the change out on the field; "Done ✓"
+                stays the acknowledgement for a change made by hand. */}
+            {showSubMake && (
+              <>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="planned-sub-make"
+                    onClick={onPlannedSubMake}
+                    className={`flex-1 min-w-0 min-h-11 px-4 rounded-full text-[15px] font-bold s1-primary pointer-events-auto ${focusRingClass}`}
+                  >
+                    {t('timerOverlay.plannedSubMake', 'Make the sub')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="planned-sub-done"
+                    onClick={onPlannedSubDone}
+                    className={`shrink-0 min-h-11 px-4 rounded-full text-[15px] font-bold text-ink s1-ghost pointer-events-auto ${focusRingClass}`}
+                  >
+                    {t('timerOverlay.plannedSubDone', 'Done ✓')}
+                  </button>
+                </div>
+                <p data-testid="planned-sub-make-help" className="mt-2 text-[13px] leading-snug text-ink-3">
+                  {t('timerOverlay.plannedSubMakeHelp', 'Make the sub puts the players on the field. If you already swapped them yourself, press Done.')}
+                </p>
+              </>
             )}
           </div>
         )}

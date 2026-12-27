@@ -8,13 +8,15 @@ import type { GameType, Gender } from '@/types/game';
 import { StatsTab } from '../types';
 import { getClubSeasonForDate } from '@/utils/clubSeason';
 import { DEFAULT_CLUB_SEASON_START_DATE, DEFAULT_CLUB_SEASON_END_DATE } from '@/config/clubSeasonDefaults';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 
 /**
  * Filter options for game collection
  */
 export interface GameFilterOptions {
   /**
-   * Only include games where isPlayed !== false
+   * Only include games that count as played (`countsAsPlayed`: full time, or
+   * a clock that ran and stopped - never the isPlayed flag)
    * @default true
    */
   playedOnly?: boolean;
@@ -126,7 +128,10 @@ export function filterGameIds(
 
   // Filter by played status
   if (playedOnly) {
-    gameIds = gameIds.filter(id => games[id]?.isPlayed !== false);
+    gameIds = gameIds.filter(id => {
+      const game = games[id];
+      return !!game && countsAsPlayed(game);
+    });
   }
 
   // Apply filters

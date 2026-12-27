@@ -49,6 +49,7 @@ const game = (over: Partial<AppState>): AppState =>
     shootoutKicks: undefined,
     gameNotes: '',
     isPlayed: true,
+    gameStatus: 'gameEnd',
     seasonId: 'season1',
     tournamentId: '',
     ...over,
@@ -76,7 +77,7 @@ describe('orderCompetitionGames', () => {
       mine: game({ tournamentId: 't1', gameDate: '2026-12-12' }),
       other: game({ tournamentId: 't2', gameDate: '2026-12-12' }),
       notYet: game({ tournamentId: 't1', gameDate: '2026-12-13', gameStatus: 'notStarted', homeScore: 0, awayScore: 0 }),
-      fixture: game({ tournamentId: 't1', gameDate: '2026-12-13', isPlayed: false }),
+      fixture: game({ tournamentId: 't1', gameDate: '2026-12-13', isPlayed: false, gameStatus: 'notStarted' }),
     };
     expect(orderCompetitionGames(games, 'tournament', 't1').map((i) => i.gameId)).toEqual(['mine']);
     expect(isCompetitionGamePlayed(games.fixture)).toBe(false);

@@ -9,7 +9,7 @@ import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LayoutNoticeDialog, LayoutNoticeHost } from '../LayoutNoticeDialog';
 import { observeFinishedGames, resetLayoutNoticeSession } from '@/utils/layoutNotice';
-import { setHomeShowing, setOnboardingUserId, markOnboardingJustFinished } from '@/components/setupWizardActive';
+import { claimHomePrompt, setHomeShowing, setOnboardingUserId, markOnboardingJustFinished } from '@/components/setupWizardActive';
 import type { AppLayout, OnboardingMilestones } from '@/types/settings';
 
 let mockLayout: AppLayout | undefined = 'basic';
@@ -80,7 +80,7 @@ describe('LayoutNoticeDialog', () => {
 });
 
 describe('LayoutNoticeHost', () => {
-  const facts = { finishedGames: 0, savedGames: 1, matchDayPending: false };
+  const facts = { finishedGames: 0, savedGames: 1, matchDay: false };
   const renderHost = (props: Partial<React.ComponentProps<typeof LayoutNoticeHost>> = {}) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onSwitchToFull = jest.fn();
@@ -126,7 +126,7 @@ describe('LayoutNoticeHost', () => {
   it('"Don\'t show again" on a reminder records the stop', async () => {
     mockMilestones = { layoutNotice1Shown: '2026-01-01T10:00:00.000Z' };
     observeFinishedGames('user-1', 1);
-    renderHost({ facts: { finishedGames: 1, savedGames: 1, matchDayPending: false } });
+    renderHost({ facts: { finishedGames: 1, savedGames: 1, matchDay: false } });
     fireEvent.click(await screen.findByTestId('layout-notice-stop'));
     expect(screen.queryByTestId('layout-notice')).not.toBeInTheDocument();
     await waitFor(() => expect(mockRecordAppState).toHaveBeenCalledWith(['layoutNoticeStopped'], 'user-1'));
@@ -147,6 +147,32 @@ describe('LayoutNoticeHost', () => {
     renderHost();
     await waitFor(() => expect(mockRecordAppState).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('layout-notice')).not.toBeInTheDocument();
+  });
+
+  /** @critical "no dialogs": nothing modal on Home on a match day */
+  it('never on a match day', async () => {
+    renderHost({ facts: { finishedGames: 0, savedGames: 1, matchDay: true } });
+    // Give the effect its turn; nothing is recorded or shown.
+    await act(async () => {});
+    expect(mockRecordAppState).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('layout-notice')).not.toBeInTheDocument();
+  });
+
+  it('never on the same Home visit as the consent card; the next visit may show it', async () => {
+    act(() => {
+      claimHomePrompt('consent');
+    });
+    const first = renderHost();
+    await act(async () => {});
+    expect(mockRecordAppState).not.toHaveBeenCalled();
+    first.unmount();
+    // Leaving Home ends the visit and frees it.
+    act(() => setHomeShowing(false));
+    act(() => setHomeShowing(true));
+    renderHost();
+    expect(await screen.findByTestId('layout-notice')).toBeInTheDocument();
+    // ...and the notice now has this visit: the consent card cannot take it.
+    expect(claimHomePrompt('consent')).toBe(false);
   });
 
   it('at most one notice per app session', async () => {

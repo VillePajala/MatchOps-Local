@@ -10,7 +10,9 @@ import {
   buildNextGameRequest,
   changePlanGameLength,
   createNextGamePair,
+  createPlanForGame,
   reshufflePlan,
+  type CreatePlanForGameDeps,
   syncPairedGame,
   type NextGamePairInput,
 } from '../nextGamePair';
@@ -244,5 +246,51 @@ describe('syncPairedGame', () => {
     const { deps } = makeDeps(TestFixtures.games.newGame());
     deps.savePlan.mockResolvedValue(null as unknown as PlaytimePlan);
     await expect(syncPairedGame(deps, plan, 'game-1')).rejects.toThrow();
+  });
+});
+
+/**
+ * "Suunnittele kokoonpano" on Home's next-match card (critical batch): a game
+ * that exists but has no plan gets its one-game plan, linked and applied, the
+ * same shape as a game made by the next-match step.
+ * @critical
+ */
+describe('createPlanForGame', () => {
+  const game = { gameStatus: 'notStarted', gameEvents: [] } as unknown as AppState;
+  const deps = (over: Partial<CreatePlanForGameDeps> = {}): CreatePlanForGameDeps => ({
+    savePlan: jest.fn(async (p: PlaytimePlan) => p),
+    deletePlan: jest.fn(async () => true),
+    setPlanLink: jest.fn(async () => true),
+    deletePlanLink: jest.fn(async () => true),
+    applyPlan: jest.fn(async () => ({ ok: true })),
+    ...over,
+  });
+
+  it('saves the plan, links the game to it and applies it', async () => {
+    const d = deps();
+    const result = await createPlanForGame(d, input(), 'game-7', game);
+    const saved = (d.savePlan as jest.Mock).mock.calls[0][0] as PlaytimePlan;
+    expect(result).toEqual({ gameId: 'game-7', planId: saved.id, planGameId: saved.games[0].id });
+    expect(d.setPlanLink).toHaveBeenCalledWith('game-7', { planId: saved.id, planGameId: saved.games[0].id });
+    expect(d.applyPlan).toHaveBeenCalledWith('game-7', game);
+    expect(d.deletePlan).not.toHaveBeenCalled();
+  });
+
+  it('removes the plan and the link again when the plan cannot be applied (the match started meanwhile)', async () => {
+    const d = deps({ applyPlan: jest.fn(async () => ({ ok: false, reason: 'played' as const })) });
+    await expect(createPlanForGame(d, input(), 'game-7', game)).rejects.toThrow();
+    expect(d.deletePlanLink).toHaveBeenCalledWith('game-7');
+    expect(d.deletePlan).toHaveBeenCalled();
+  });
+
+  it('removes the plan when the link cannot be written', async () => {
+    const d = deps({ setPlanLink: jest.fn(async () => false) });
+    await expect(createPlanForGame(d, input(), 'game-7', game)).rejects.toThrow();
+    expect(d.deletePlan).toHaveBeenCalled();
+    expect(d.applyPlan).not.toHaveBeenCalled();
+  });
+
+  it('refuses a squad with nobody in it', async () => {
+    await expect(createPlanForGame(deps(), input({ players: [] }), 'game-7', game)).rejects.toThrow();
   });
 });

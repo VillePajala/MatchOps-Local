@@ -37,6 +37,9 @@ interface SoccerFieldProps {
   onDrawingEnd: () => void;
   onPlayerRemove: (playerId: string) => void;
   onPlayersSwap?: (playerAId: string, playerBId: string) => void;
+  /** A tap selected a player waiting on the bench lane (the first half of a
+   *  manual substitution) - the caller may show its one-time hint (C9). */
+  onBenchPlayerSelect?: () => void;
   // Opponent handlers
   onOpponentMove: (opponentId: string, relX: number, relY: number) => void; // Use relative coords
   onOpponentMoveEnd: (opponentId: string) => void;
@@ -1158,6 +1161,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   onDrawingEnd,
   onPlayerRemove,
   onPlayersSwap,
+  onBenchPlayerSelect,
   onOpponentMove,
   onOpponentMoveEnd,
   onOpponentRemove,
@@ -2213,8 +2217,19 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     const rect = canvas.getBoundingClientRect();
     const i = subRailSlotAt(clientX - rect.left, clientY - rect.top, rect.width, rect.height);
     const slot = i >= 0 ? subSlots?.[i] : undefined;
-    return slot ? { relX: slot.relX, relY: slot.relY } : fallback;
-  }, [subRailSlotAt, subSlots]);
+    if (slot) return { relX: slot.relX, relY: slot.relY };
+    // On a player on the pitch: exactly that player's spot, so the placement
+    // replaces them (they go to the bench, C10) instead of landing on top.
+    const occupant = players.find(
+      (p) =>
+        p.id !== draggingPlayerFromBarInfo?.id &&
+        typeof p.relX === 'number' &&
+        typeof p.relY === 'number' &&
+        !isSidelinePosition(p.relX) &&
+        isPointInPlayer(clientX, clientY, p),
+    );
+    return occupant ? { relX: occupant.relX as number, relY: occupant.relY as number } : fallback;
+  }, [subRailSlotAt, subSlots, players, draggingPlayerFromBarInfo, isPointInPlayer]);
 
   // Helper to find an empty position (formation snap point or sub slot) at the given coordinates
   const findEmptyPositionAtPoint = useCallback((eventClientX: number, eventClientY: number): { relX: number; relY: number } | null => {
@@ -2722,6 +2737,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
           const tappedPlayerId = touchStartTarget.targetId;
           if (!selectedPlayerForSwapId) {
             setSelectedPlayerForSwapId(tappedPlayerId);
+            const tapped = players.find(p => p.id === tappedPlayerId);
+            if (typeof tapped?.relX === 'number' && isSidelinePosition(tapped.relX)) onBenchPlayerSelect?.();
           } else if (selectedPlayerForSwapId === tappedPlayerId) {
             setSelectedPlayerForSwapId(null);
           } else {
@@ -2757,6 +2774,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     onPlayerDragCancelViaTouch,
     isTacticsBoardView,
     onPlayersSwap,
+    onBenchPlayerSelect,
+    players,
     onPlayerMove,
     selectedPlayerForSwapId,
     draggingPlayerId,

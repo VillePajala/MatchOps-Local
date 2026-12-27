@@ -3,7 +3,7 @@ import type { AppState } from '@/types';
 
 const g = (o: Partial<AppState> = {}): AppState => ({
   teamName: 'Meidän', opponentName: 'Vastustaja', gameDate: '2024-06-01', homeOrAway: 'home',
-  homeScore: 0, awayScore: 0, isPlayed: true, seasonId: '', tournamentId: '', teamId: '',
+  homeScore: 0, awayScore: 0, isPlayed: true, gameStatus: 'gameEnd', seasonId: '', tournamentId: '', teamId: '',
   selectedPlayerIds: [], assessments: {}, ...o,
 } as AppState);
 
@@ -31,11 +31,16 @@ describe('computeTeamRecord', () => {
 });
 
 describe('computeCompetitionRecord', () => {
-  it('counts only played games (isPlayed !== false), legacy games without the flag included', () => {
+  /** The played rule (C6): ended, or the clock ran and it is not under way - never the flag alone. */
+  it('counts only played games: ended, or clocked and not under way; legacy games without the flag included', () => {
     const rec = computeCompetitionRecord([
       g({ homeScore: 3, awayScore: 1 }),
-      g({ homeScore: 0, awayScore: 0, isPlayed: false }),
+      g({ homeScore: 0, awayScore: 0, isPlayed: false, gameStatus: 'notStarted' }),
       g({ homeScore: 1, awayScore: 2, isPlayed: undefined }),
+      // Flag only (a "Uusi ottelu" game that defaulted to played): not a 0-0.
+      g({ homeScore: 0, awayScore: 0, isPlayed: true, gameStatus: 'notStarted' }),
+      // Under way: never a result yet.
+      g({ homeScore: 5, awayScore: 0, gameStatus: 'inProgress', timeElapsedInSeconds: 600 }),
     ]);
     expect(rec.gamesPlayed).toBe(2);
     expect(rec.wins).toBe(1);
@@ -44,6 +49,6 @@ describe('computeCompetitionRecord', () => {
   });
 
   it('is empty when nothing has been played', () => {
-    expect(computeCompetitionRecord([g({ isPlayed: false })]).gamesPlayed).toBe(0);
+    expect(computeCompetitionRecord([g({ isPlayed: false, gameStatus: 'notStarted' })]).gamesPlayed).toBe(0);
   });
 });

@@ -21,7 +21,9 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useAppLayout, useOnboardingMilestonesSetting } from '@/hooks/useAppLayout';
 import {
+  claimHomePrompt,
   deferHomePromptsThisVisit,
+  useHomePromptThisVisit,
   useHomeShowing,
   useOnboardingJustFinished,
   useOnboardingUserId,
@@ -167,6 +169,8 @@ export function LayoutNoticeHost({ facts, blocked, onSwitchToFull }: LayoutNotic
   const userId = useOnboardingUserId();
   const homeShowing = useHomeShowing();
   const justOnboarded = useOnboardingJustFinished();
+  // One inline card or notice per Home visit: the consent card may have it.
+  const promptThisVisit = useHomePromptThisVisit();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<LayoutNoticeNumber | null>(null);
   // Only an unmount drops a pending open: an input changing while the mark is
@@ -185,6 +189,7 @@ export function LayoutNoticeHost({ facts, blocked, onSwitchToFull }: LayoutNotic
 
   useEffect(() => {
     if (blocked || !homeShowing || !facts || userId === undefined || milestones === undefined) return;
+    if (promptThisVisit === 'consent') return;
     if (wasLayoutNoticeShownThisSession()) return;
     const notice = dueLayoutNotice({
       layout,
@@ -197,6 +202,7 @@ export function LayoutNoticeHost({ facts, blocked, onSwitchToFull }: LayoutNotic
       now: new Date(),
     });
     if (notice === null) return;
+    if (!claimHomePrompt('layoutNotice')) return;
     markLayoutNoticeShownThisSession();
     // The marketing prompt waits for a later visit: one dialog at a time.
     deferHomePromptsThisVisit();
@@ -205,7 +211,7 @@ export function LayoutNoticeHost({ facts, blocked, onSwitchToFull }: LayoutNotic
       setOpen(notice);
       invalidateSettings();
     });
-  }, [blocked, homeShowing, facts, userId, milestones, layout, justOnboarded, invalidateSettings]);
+  }, [blocked, homeShowing, facts, userId, milestones, layout, justOnboarded, promptThisVisit, invalidateSettings]);
 
   // Leaving Home (a match opened from elsewhere) closes it: Home only.
   const visible = open !== null && homeShowing;
