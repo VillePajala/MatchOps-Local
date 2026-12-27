@@ -2349,8 +2349,6 @@
   },
   "installPrompt": {
     "message": "Asenna MatchOps, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
-    "iosMessage": "Lisää MatchOps Koti-valikkoon, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
-    "iosButton": "Näytä miten",
     "installButton": "Asenna",
     "dismissButton": "Ei nyt",
     "openInSafariMessage": "MatchOpsin voi lisätä Koti-valikkoon vain Safarissa. Kopioi linkki ja liitä se Safarin osoiteriville.",
@@ -5527,17 +5525,16 @@
   "iosInstall": {
     "title": "Lisää MatchOps Koti-valikkoon",
     "intro": "Silloin MatchOps aukeaa kuvakkeesta koko näytölle kuin muutkin sovellukset.",
-    "ios26Title": "iOS 26",
-    "ios26Step1": "Paina osoiterivin vieressä kolmen pisteen painiketta (⋯).",
-    "ios26Step2": "Valitse Jaa.",
-    "ios26Step3": "Vieritä alas ja valitse Lisää Koti-valikkoon.",
-    "ios26Step4": "Jätä Avaa verkkoappina -valinta päälle ja paina Lisää.",
-    "ios18Title": "iOS 18 ja vanhemmat",
-    "ios18Step1": "Paina Jaa-kuvaketta (neliö, josta nuoli osoittaa ylös).",
-    "ios18Step2": "Vieritä alas ja valitse Lisää Koti-valikkoon.",
-    "ios18Step3": "Paina Lisää.",
-    "after": "Avaa sitten MatchOps Koti-valikon kuvakkeesta ja kirjaudu uudelleen samalla sähköpostilla. Pelit ja pelaajat latautuvat tililtä.",
-    "afterSignedOut": "Avaa sitten MatchOps Koti-valikon kuvakkeesta ja luo tili tai kirjaudu vasta siellä.",
+    "promptTitle": "Lisää MatchOps ensin Koti-valikkoon, kirjaudu vasta sitten",
+    "promptIntro": "Silloin MatchOps aukeaa kuvakkeesta, ja pysyt kirjautuneena.",
+    "ios18ShareStep": "Paina alapalkin Jaa-painiketta <icon/>.",
+    "ios18AddStep": "Valitse <b>Lisää Koti-valikkoon</b>.",
+    "ios26ShareStep": "Paina osoiterivin vieressä kolmen pisteen painiketta (⋯) ja valitse Jaa.",
+    "ios26AddStep": "Valitse <b>Lisää Koti-valikkoon</b>, jätä Avaa verkkoappina -valinta päälle ja paina Lisää.",
+    "openSignedOut": "Avaa MatchOps Koti-valikon kuvakkeesta ja kirjaudu sisään tai luo tili.",
+    "openSignedIn": "Avaa MatchOps Koti-valikon kuvakkeesta ja kirjaudu uudelleen samalla sähköpostiosoitteella. Pelit ja pelaajat latautuvat tililtä.",
+    "continueInSafari": "Jatka Safarissa",
+    "safariNote": "Jos luot tilin Safarissa, kirjaudu uudelleen, kun avaat MatchOpsin Koti-valikosta.",
     "close": "Sulje"
   }
 }

@@ -90,8 +90,8 @@ describe("InstallPrompt", () => {
 });
 
 /**
- * iPhone / iPad Safari: no beforeinstallprompt, so the same overlay shows on
- * its own and "Show how" opens the Add to Home Screen steps.
+ * iPhone / iPad Safari: no beforeinstallprompt, so the Add to Home Screen
+ * bottom sheet (C20) shows on its own, once per tab session.
  * @integration
  */
 describe("InstallPrompt on iPhone Safari", () => {
@@ -124,6 +124,7 @@ describe("InstallPrompt on iPhone Safari", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    sessionStorage.clear();
     mockGetInstallPromptDismissedTime.mockResolvedValue(null);
     mockSetInstallPromptDismissed.mockResolvedValue(undefined);
     mockAuth = null;
@@ -134,70 +135,80 @@ describe("InstallPrompt on iPhone Safari", () => {
     mockAuth = null;
   });
 
-  /** @critical signed out (sign-in screen): Show how opens the steps with the sign-in-once wording */
-  it("shows without beforeinstallprompt and opens the signed-out steps", async () => {
+  /** @critical signed out (sign-in screen): the bottom sheet shows by itself, add first, sign in only then */
+  it("shows the signed-out bottom sheet by itself, with no Not now", async () => {
     setDevice(UA_IOS26);
     mockAuth = { isAuthenticated: false };
     await act(async () => {
       render(<InstallPrompt />);
     });
 
-    expect(await screen.findByText("Not now")).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(screen.getByText("Show how"));
-    });
-
-    expect(screen.getByTestId("ios-install-guide")).toBeInTheDocument();
-    expect(
-      screen.getByText("Then open MatchOps from its Home Screen icon and create your account or sign in only there."),
-    ).toBeInTheDocument();
-    // The overlay gives way to the steps.
+    expect(await screen.findByTestId("ios-install-guide")).toBeInTheDocument();
+    expect(screen.getByText("Add MatchOps to your Home Screen first, then sign in")).toBeInTheDocument();
+    expect(screen.getByText("Open MatchOps from its Home Screen icon and sign in or create an account.")).toBeInTheDocument();
+    expect(screen.getByTestId("ios-install-safari-note")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue in Safari" })).toBeInTheDocument();
+    // Only this Safari's menu (iOS 26), not the older one.
+    expect(screen.queryByText(/in the bottom bar/)).not.toBeInTheDocument();
     expect(screen.queryByText("Not now")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
   });
 
-  /** @critical signed in: the steps end with "sign in again with the same email" */
-  it("opens the signed-in steps when signed in, and closing them hides the overlay for 24 h", async () => {
+  /** @critical signed in: the steps end with "sign in again with the same email", no Safari note */
+  it("signed in: the sheet ends with sign in again, and has no Safari note", async () => {
     setDevice(UA_IOS26);
     mockAuth = { isAuthenticated: true };
     await act(async () => {
       render(<InstallPrompt />);
     });
 
-    const install = await screen.findByText("Show how");
-    await act(async () => {
-      fireEvent.click(install);
-    });
-    expect(screen.getByText(/sign in again with the same email/)).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("ios-install-guide-close"));
-    });
-    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
-    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
-    await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
+    expect(await screen.findByText(/sign in again with the same email/)).toBeInTheDocument();
+    expect(screen.queryByTestId("ios-install-safari-note")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue in Safari" })).toBeInTheDocument();
   });
 
-  /** @critical "Not now" hides it and is remembered for 24 h, as on Android */
-  it("Not now hides it; a dismissal under 24 h ago keeps it hidden, an older one does not", async () => {
+  /** @critical once per tab session: Continue in Safari keeps it away until the next session */
+  it("Continue in Safari hides it for the rest of the session; the next session shows it again", async () => {
     setDevice(UA_IOS26);
-    const first = render(<InstallPrompt />);
-    const notNow = await screen.findByText("Not now");
+    let first!: ReturnType<typeof render>;
     await act(async () => {
-      fireEvent.click(notNow);
+      first = render(<InstallPrompt />);
     });
-    await waitFor(() => expect(mockSetInstallPromptDismissed).toHaveBeenCalled());
-    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
+    const continueButton = await screen.findByRole("button", { name: "Continue in Safari" });
+    await act(async () => {
+      fireEvent.click(continueButton);
+    });
+    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
+    // Not the 24 h rule: nothing is written to the app settings.
+    expect(mockSetInstallPromptDismissed).not.toHaveBeenCalled();
     first.unmount();
 
-    mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 23 * 60 * 60 * 1000);
+    // Same session (a reload or another screen): stays away, also on window focus.
     const second = render(<InstallPrompt />);
     await act(async () => {});
-    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
     second.unmount();
 
-    mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 25 * 60 * 60 * 1000);
+    // A new session.
+    sessionStorage.clear();
     render(<InstallPrompt />);
-    expect(await screen.findByText("Show how")).toBeInTheDocument();
+    expect(await screen.findByTestId("ios-install-guide")).toBeInTheDocument();
+  });
+
+  it("the backdrop counts as Continue in Safari", async () => {
+    setDevice(UA_IOS26);
+    await act(async () => {
+      render(<InstallPrompt />);
+    });
+    const backdrop = await screen.findByTestId("ios-install-guide-backdrop");
+    await act(async () => {
+      fireEvent.click(backdrop);
+    });
+    expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
+    expect(sessionStorage.getItem("matchops.iosInstallSheetDismissed")).toBe("1");
   });
 
   /** @critical never in the home-screen app, the Play app (TWA), Android Chrome without the event or other iOS browsers */
@@ -212,7 +223,6 @@ describe("InstallPrompt on iPhone Safari", () => {
       render(<InstallPrompt />);
     });
     await act(async () => {});
-    expect(screen.queryByText("Show how")).not.toBeInTheDocument();
     expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
   });
 
@@ -300,9 +310,9 @@ describe("InstallPrompt: open in Safari", () => {
     expect(screen.queryByText("Show how")).not.toBeInTheDocument();
   });
 
-  /** @critical Safari keeps the old install overlay; standalone, Android and desktop get neither */
+  /** @critical Safari gets the Add to Home Screen sheet instead; standalone, Android and desktop get neither */
   it.each([
-    ["Safari (the install overlay instead)", UA_IOS_SAFARI, false],
+    ["Safari (the Home Screen sheet instead)", UA_IOS_SAFARI, false],
     ["the home-screen app", UA_IOS_CHROME, true],
     ["Android Chrome", UA_ANDROID, false],
     ["the Play app (TWA)", UA_ANDROID, true],
@@ -315,7 +325,7 @@ describe("InstallPrompt: open in Safari", () => {
     expect(screen.queryByTestId("open-in-safari")).not.toBeInTheDocument();
     expect(screen.queryByText("Copy link")).not.toBeInTheDocument();
     if (ua === UA_IOS_SAFARI) {
-      expect(screen.getByText("Show how")).toBeInTheDocument();
+      expect(screen.getByTestId("ios-install-guide")).toBeInTheDocument();
     }
   });
 

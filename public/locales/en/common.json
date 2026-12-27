@@ -2349,8 +2349,6 @@
   },
   "installPrompt": {
     "message": "Install MatchOps so it opens from its icon like your other apps.",
-    "iosMessage": "Add MatchOps to your Home Screen so it opens from its icon like your other apps.",
-    "iosButton": "Show how",
     "installButton": "Install",
     "dismissButton": "Not now",
     "openInSafariMessage": "You can add MatchOps to the Home Screen only in Safari. Copy the link and paste it into Safari's address bar.",
@@ -5527,17 +5525,16 @@
   "iosInstall": {
     "title": "Add MatchOps to the Home Screen",
     "intro": "Then MatchOps opens from its icon full screen, like your other apps.",
-    "ios26Title": "iOS 26",
-    "ios26Step1": "Press the three-dot button (⋯) next to the address bar.",
-    "ios26Step2": "Choose Share.",
-    "ios26Step3": "Scroll down and choose Add to Home Screen.",
-    "ios26Step4": "Leave the Open as Web App option on and press Add.",
-    "ios18Title": "iOS 18 and earlier",
-    "ios18Step1": "Press the Share icon (a square with an arrow pointing up).",
-    "ios18Step2": "Scroll down and choose Add to Home Screen.",
-    "ios18Step3": "Press Add.",
-    "after": "Then open MatchOps from its Home Screen icon and sign in again with the same email. Your games and players load from your account.",
-    "afterSignedOut": "Then open MatchOps from its Home Screen icon and create your account or sign in only there.",
+    "promptTitle": "Add MatchOps to your Home Screen first, then sign in",
+    "promptIntro": "Then MatchOps opens from its icon, and you stay signed in.",
+    "ios18ShareStep": "Press the Share button <icon/> in the bottom bar.",
+    "ios18AddStep": "Choose <b>Add to Home Screen</b>.",
+    "ios26ShareStep": "Press the three-dot button (⋯) next to the address bar and choose Share.",
+    "ios26AddStep": "Choose <b>Add to Home Screen</b>, leave the Open as Web App option on and press Add.",
+    "openSignedOut": "Open MatchOps from its Home Screen icon and sign in or create an account.",
+    "openSignedIn": "Open MatchOps from its Home Screen icon and sign in again with the same email address. Your games and players load from your account.",
+    "continueInSafari": "Continue in Safari",
+    "safariNote": "If you create your account in Safari, sign in again when you open MatchOps from the Home Screen.",
     "close": "Close"
   }
 }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { iosSafariMajorVersion, shouldOfferIosHomeScreenGuide, shouldSuggestOpenInSafari } from '@/utils/platform';
 import { Z_LAYER } from '@/styles/modalStyles';
 
@@ -11,11 +11,12 @@ import { Z_LAYER } from '@/styles/modalStyles';
  *
  * iOS never fires beforeinstallprompt, so there is no install dialog to call:
  * the coach has to find Safari's own menu. This file has the step-by-step
- * sheet (both menus: iOS 26 "⋯ → Jaa" and iOS 18 "Jaa") and the device check.
+ * bottom sheet (only this Safari's menu: iOS 26 "⋯ → Jaa" or iOS 18 "Jaa") and
+ * the device check.
  *
- * Opened from the install overlay's "Install" button (InstallPrompt, the same
- * overlay Android shows, on every screen including sign-in) and from
- * Settings → About. Offered only in Safari on iOS in a browser tab
+ * Shown by itself by the install overlay (InstallPrompt, on every screen
+ * including sign-in; once per tab session after "Continue in Safari") and
+ * opened from Settings → About. Offered only in Safari on iOS in a browser tab
  * (shouldOfferIosHomeScreenGuide): never on Android, in the Play app (TWA), in
  * a native shell or once opened from the home screen.
  */
@@ -40,14 +41,47 @@ export function useOpenInSafariSuggested(): boolean {
   return useSyncExternalStore(noSubscribe, shouldSuggestOpenInSafari, () => false);
 }
 
-type Steps = { title: string; steps: string[] };
+/** Safari's own Share glyph (a square with an arrow up), inline in step 1. */
+function ShareGlyph() {
+  return (
+    <span
+      className="mx-0.5 inline-grid h-7 w-7 place-items-center rounded-lg bg-white/10 align-middle text-sky-300"
+      aria-hidden="true"
+      data-testid="ios-install-share-glyph"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3v12" />
+        <path d="M8 7l4-4 4 4" />
+        <path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" />
+      </svg>
+    </span>
+  );
+}
+
+interface IosInstallGuideSheetProps {
+  onClose: () => void;
+  /**
+   * The coach has no session yet: the sheet says to add the app FIRST and sign
+   * in only in the home-screen app (it does not share Safari's storage), and
+   * the last step is "sign in or create an account". Signed in, the last step
+   * is "sign in again with the same email".
+   */
+  signedOut?: boolean;
+  /**
+   * Opened by itself (the install overlay, C20) rather than from Settings: the
+   * button is "Continue in Safari" instead of "Close", and signed out a small
+   * note says what continuing in Safari costs (a second sign-in later).
+   */
+  fromPrompt?: boolean;
+}
 
 /**
- * The step-by-step sheet. `signedOut`: the coach has no session yet, so the
- * last step tells them to create the account or sign in in the home-screen
- * app (it does not share Safari's storage), not to sign in "again".
+ * The Add to Home Screen bottom sheet (C20): a title, one line of why, the
+ * three steps for THIS Safari only (iOS 26 has the "⋯" menu; 18 and earlier
+ * the Share button in the bottom bar), and one button. Used by the install
+ * overlay on every screen (sign-in included) and by Settings → About.
  */
-export function IosInstallGuideSheet({ onClose, signedOut = false }: { onClose: () => void; signedOut?: boolean }) {
+export function IosInstallGuideSheet({ onClose, signedOut = false, fromPrompt = false }: IosInstallGuideSheetProps) {
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -58,32 +92,56 @@ export function IosInstallGuideSheet({ onClose, signedOut = false }: { onClose: 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const ios26: Steps = {
-    title: t('iosInstall.ios26Title', 'iOS 26'),
-    steps: [
-      t('iosInstall.ios26Step1', 'Press the three-dot button (⋯) next to the address bar.'),
-      t('iosInstall.ios26Step2', 'Choose Share.'),
-      t('iosInstall.ios26Step3', 'Scroll down and choose Add to Home Screen.'),
-      t('iosInstall.ios26Step4', 'Leave the Open as Web App option on and press Add.'),
-    ],
-  };
-  const ios18: Steps = {
-    title: t('iosInstall.ios18Title', 'iOS 18 and earlier'),
-    steps: [
-      t('iosInstall.ios18Step1', 'Press the Share icon (a square with an arrow pointing up).'),
-      t('iosInstall.ios18Step2', 'Scroll down and choose Add to Home Screen.'),
-      t('iosInstall.ios18Step3', 'Press Add.'),
-    ],
-  };
-  // The menu this Safari has comes first; the other stays for a second phone.
+  // Only the menu this Safari has. An unknown version (no "Version/" token)
+  // gets the current menu, iOS 26.
   const version = iosSafariMajorVersion();
-  const sections = version !== null && version < 26 ? [ios18, ios26] : [ios26, ios18];
+  const legacyMenu = version !== null && version < 26;
+  const bold = { b: <strong className="font-semibold text-ink" /> };
+
+  const steps: React.ReactNode[] = [
+    legacyMenu ? (
+      <Trans
+        key="share"
+        i18nKey="iosInstall.ios18ShareStep"
+        t={t}
+        defaults="Press the Share button <icon/> in the bottom bar."
+        components={{ icon: <ShareGlyph /> }}
+      />
+    ) : (
+      t('iosInstall.ios26ShareStep', 'Press the three-dot button (⋯) next to the address bar and choose Share.')
+    ),
+    legacyMenu ? (
+      <Trans key="add" i18nKey="iosInstall.ios18AddStep" t={t} defaults="Choose <b>Add to Home Screen</b>." components={bold} />
+    ) : (
+      <Trans
+        key="add"
+        i18nKey="iosInstall.ios26AddStep"
+        t={t}
+        defaults="Choose <b>Add to Home Screen</b>, leave the Open as Web App option on and press Add."
+        components={bold}
+      />
+    ),
+    signedOut
+      ? t('iosInstall.openSignedOut', 'Open MatchOps from its Home Screen icon and sign in or create an account.')
+      : t(
+          'iosInstall.openSignedIn',
+          'Open MatchOps from its Home Screen icon and sign in again with the same email address. Your games and players load from your account.',
+        ),
+  ];
+
+  const title = signedOut
+    ? t('iosInstall.promptTitle', 'Add MatchOps to your Home Screen first, then sign in')
+    : t('iosInstall.title', 'Add MatchOps to the Home Screen');
+  const intro = signedOut
+    ? t('iosInstall.promptIntro', 'Then MatchOps opens from its icon, and you stay signed in.')
+    : t('iosInstall.intro', 'Then MatchOps opens from its icon full screen, like your other apps.');
 
   // Portalled to <body>, so no transformed or z-indexed parent can trap the
-  // sheet under the tab bar.
+  // sheet under the tab bar. Anchored to the bottom and capped in height, so at
+  // normal text size the wordmark above stays visible.
   return createPortal(
     <div
-      className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/70`}
+      className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`}
       onClick={onClose}
       data-testid="ios-install-guide-backdrop"
     >
@@ -91,45 +149,47 @@ export function IosInstallGuideSheet({ onClose, signedOut = false }: { onClose: 
         role="dialog"
         aria-modal="true"
         aria-labelledby="ios-install-guide-title"
-        className="s1-sheet w-full max-w-md max-h-[85vh] overflow-y-auto rounded-t-[28px] px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] font-ui text-ink antialiased"
+        className="s1-sheet w-full max-w-md max-h-[92svh] overflow-y-auto rounded-t-[28px] px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] font-ui text-ink antialiased"
         onClick={(e) => e.stopPropagation()}
         data-testid="ios-install-guide"
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
-        <h2 id="ios-install-guide-title" className="font-display text-2xl font-bold leading-tight text-ink">
-          {t('iosInstall.title', 'Add MatchOps to the Home Screen')}
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
+        <h2
+          id="ios-install-guide-title"
+          className="font-display text-[1.625rem] font-bold leading-[1.1] tracking-[0.005em] text-ink"
+        >
+          {title}
         </h2>
-        <p className="mt-2 text-[15px] leading-snug text-ink-2">
-          {t('iosInstall.intro', 'Then MatchOps opens from its icon full screen, like your other apps.')}
-        </p>
-        {sections.map((section) => (
-          <section key={section.title} className="mt-4 rounded-2xl s1-raised px-4 py-3">
-            <h3 className="text-[13px] font-bold tracking-[0.04em] text-ink-3">{section.title}</h3>
-            <ol className="mt-2 space-y-1.5">
-              {section.steps.map((step, i) => (
-                <li key={step} className="flex gap-3 text-[15px] leading-snug text-ink">
-                  <span className="grid h-6 w-6 flex-shrink-0 place-items-center rounded-full bg-action text-[13px] font-bold text-carbon" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <span className="pt-0.5">{step}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
-        <p className="mt-4 text-[15px] leading-snug text-ink-2">
-          {signedOut
-            ? t('iosInstall.afterSignedOut', 'Then open MatchOps from its Home Screen icon and create your account or sign in only there.')
-            : t('iosInstall.after', 'Then open MatchOps from its Home Screen icon and sign in again with the same email. Your games and players load from your account.')}
-        </p>
+        <p className="mt-2 text-[0.9375rem] leading-snug text-ink-2">{intro}</p>
+        <ol className="mt-4 space-y-2.5" data-testid="ios-install-steps">
+          {steps.map((step, i) => (
+            <li key={i} className="flex gap-3 text-base leading-snug text-ink">
+              <span
+                className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm font-bold text-action"
+                aria-hidden="true"
+              >
+                {i + 1}
+              </span>
+              <span className="pt-0.5">{step}</span>
+            </li>
+          ))}
+        </ol>
         <button
           type="button"
           onClick={onClose}
-          className="mt-5 h-12 w-full rounded-full s1-raised text-base font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="mt-4 min-h-12 w-full rounded-full border border-white/20 px-4 text-base font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
           data-testid="ios-install-guide-close"
         >
-          {t('iosInstall.close', 'Close')}
+          {fromPrompt ? t('iosInstall.continueInSafari', 'Continue in Safari') : t('iosInstall.close', 'Close')}
         </button>
+        {fromPrompt && signedOut && (
+          <p className="mt-2 text-center text-[0.8125rem] leading-snug text-ink-3" data-testid="ios-install-safari-note">
+            {t(
+              'iosInstall.safariNote',
+              'If you create your account in Safari, sign in again when you open MatchOps from the Home Screen.',
+            )}
+          </p>
+        )}
       </div>
     </div>,
     document.body,
