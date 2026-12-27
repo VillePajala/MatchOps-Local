@@ -846,7 +846,10 @@ describe('Translation File Validation', () => {
       // iPhone install overlay (InstallPrompt opens the steps; the Home and start cards go): -7 iosInstall.* (cardTitle, cardBody, showGuide, dismissCard, startTitle, startBody, continueInSafari). 4843.
       // iPhone overlay wording: +2 installPrompt.iosMessage, installPrompt.iosButton (a button can't install on iPhone). 4845.
       // iPhone outside Safari: +4 installPrompt.openInSafariMessage, copyLink, copied, copyFailed (the "open this in Safari" note). 4849.
-      expect(enKeys.length).toBe(4849);
+      // iPhone bottom sheet (C20, only this Safari's steps): -11 iosInstall.* (ios26Title, ios26Step1-4, ios18Title, ios18Step1-3,
+      // after, afterSignedOut), -2 installPrompt.iosMessage / iosButton; +10 iosInstall.* (promptTitle, promptIntro,
+      // ios18ShareStep, ios18AddStep, ios26ShareStep, ios26AddStep, openSignedOut, openSignedIn, continueInSafari, safariNote). 4846.
+      expect(enKeys.length).toBe(4846);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1123,7 +1126,8 @@ describe('Translation File Validation', () => {
       // iPhone install overlay (-7, see EN above). 4843.
       // iPhone overlay wording (+2, see EN above). 4845.
       // iPhone outside Safari (+4, see EN above). 4849.
-      expect(fiKeys.length).toBe(4849);
+      // iPhone bottom sheet (C20) (-3, see EN above). 4846.
+      expect(fiKeys.length).toBe(4846);
     });
   });
 });

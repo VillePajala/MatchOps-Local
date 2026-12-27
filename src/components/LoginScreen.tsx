@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import AuthForm, { hasPendingSignUp } from './AuthForm';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 
 /** The welcome step's four points (Onboarding v3, agreed word for word in fi). */
 const INTRO_POINTS = [
@@ -71,6 +72,21 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   };
   // On the form, "back" returns to the welcome step when there is one.
   const handleBack = offerIntro && !showIntro ? () => setShowIntro(true) : onBack;
+
+  /**
+   * C8: the form is a history entry whenever it has somewhere to go back to,
+   * so the Android hardware back runs the same "Back" as the on-screen button
+   * (form -> welcome step) instead of closing the app. Reuses the lifted-modal
+   * back contract: one sentinel entry while the form is up, retired (deferred,
+   * suppressed pop) when the form goes away by any other route - signing in
+   * included - so no stale entry is left for the next back to swallow. Screens
+   * with no way back (the welcome step itself, a returning device's sign-in
+   * form) push nothing: back there closes the app as before.
+   */
+  const formHasBack = !showIntro && handleBack !== undefined;
+  useModalHardwareBack(formHasBack, () => {
+    handleBack?.();
+  });
 
   // The app language (shared with every other language control; hydration-safe -
   // see useAppLanguage, MATCHOPS-LOCAL-8K).
@@ -229,7 +245,7 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
               className="mx-auto mb-2 select-none"
             />
 
-            <AuthForm key={formMode} allowRegistration={allowRegistration} initialMode={formMode} />
+            <AuthForm key={formMode} allowRegistration={allowRegistration} initialMode={formMode} rememberEmail />
 
             {/* Use without account option */}
             {onUseLocalMode && (

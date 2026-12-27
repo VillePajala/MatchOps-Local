@@ -1,13 +1,15 @@
 /**
- * The iPhone "Add to Home Screen" steps (audit D2): both Safari menus with
- * this Safari's menu first, and the last step worded for a signed-out or a
- * signed-in coach. When the install overlay shows them: InstallPrompt.test.
+ * The iPhone "Add to Home Screen" bottom sheet (audit D2, C20): only this
+ * Safari's menu, the last step worded for a signed-out or a signed-in coach,
+ * and "Continue in Safari" + the sign-in-again note when the overlay shows it.
+ * When the install overlay shows it: InstallPrompt.test.
  *
  * @integration
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import i18n from '@/i18n';
 import { IosInstallGuideSheet } from '../IosInstallGuide';
 
 const UA_IOS26 =
@@ -38,34 +40,84 @@ describe('IosInstallGuideSheet', () => {
     window.matchMedia = originalMatchMedia;
   });
 
-  it('shows both Safari menus, this Safari first', () => {
+  const stepTexts = () =>
+    Array.from(screen.getByTestId('ios-install-steps').querySelectorAll('li')).map((li) => li.textContent);
+
+  /** @critical only the detected Safari's menu, never both */
+  it('iOS 18 and earlier: the Share button in the bottom bar, three steps', () => {
     setDevice(UA_IOS18);
+    render(<IosInstallGuideSheet signedOut fromPrompt onClose={jest.fn()} />);
+    expect(stepTexts()).toEqual([
+      '1Press the Share button  in the bottom bar.',
+      '2Choose Add to Home Screen.',
+      '3Open MatchOps from its Home Screen icon and sign in or create an account.',
+    ]);
+    expect(screen.getByTestId('ios-install-share-glyph')).toBeInTheDocument();
+    expect(screen.queryByText(/three-dot/)).not.toBeInTheDocument();
+  });
+
+  /** @critical only the detected Safari's menu, never both */
+  it('iOS 26: the three-dot menu, three steps', () => {
+    setDevice(UA_IOS26);
+    render(<IosInstallGuideSheet signedOut fromPrompt onClose={jest.fn()} />);
+    expect(stepTexts()).toEqual([
+      '1Press the three-dot button (⋯) next to the address bar and choose Share.',
+      '2Choose Add to Home Screen, leave the Open as Web App option on and press Add.',
+      '3Open MatchOps from its Home Screen icon and sign in or create an account.',
+    ]);
+    expect(screen.queryByText(/in the bottom bar/)).not.toBeInTheDocument();
+  });
+
+  /** @critical the owner-approved order: add first, sign in only then; Continue in Safari + the honest note */
+  it('from the prompt, signed out: title, why, Continue in Safari and the sign-in-again note', () => {
+    setDevice(UA_IOS26);
     const onClose = jest.fn();
-    const { unmount } = render(<IosInstallGuideSheet onClose={onClose} />);
-    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(['iOS 18 and earlier', 'iOS 26']);
-    unmount();
-
-    setDevice(UA_IOS26);
-    render(<IosInstallGuideSheet onClose={onClose} />);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['iOS 26', 'iOS 18 and earlier']);
-    expect(screen.getByText('Leave the Open as Web App option on and press Add.')).toBeInTheDocument();
+    render(<IosInstallGuideSheet signedOut fromPrompt onClose={onClose} />);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Add MatchOps to your Home Screen first, then sign in');
+    expect(screen.getByText('Then MatchOps opens from its icon, and you stay signed in.')).toBeInTheDocument();
+    expect(screen.getByTestId('ios-install-safari-note')).toHaveTextContent(
+      'If you create your account in Safari, sign in again when you open MatchOps from the Home Screen.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in Safari' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Not now')).not.toBeInTheDocument();
   });
 
-  it('words the last step for a signed-out coach', () => {
-    setDevice(UA_IOS26);
-    render(<IosInstallGuideSheet signedOut onClose={jest.fn()} />);
-    expect(
-      screen.getByText('Then open MatchOps from its Home Screen icon and create your account or sign in only there.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/sign in again/)).not.toBeInTheDocument();
-  });
-
-  it('keeps the signed-in last step by default (overlay when signed in, Settings)', () => {
+  it('signed in (Settings): the plain title, "sign in again" last step, Close and no note', () => {
     setDevice(UA_IOS26);
     render(<IosInstallGuideSheet onClose={jest.fn()} />);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Add MatchOps to the Home Screen');
     expect(screen.getByText(/sign in again with the same email/)).toBeInTheDocument();
-    expect(screen.queryByText(/Create your account or sign in only there/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByTestId('ios-install-safari-note')).not.toBeInTheDocument();
+  });
+
+  /** @critical the owner-approved Finnish wording, word for word (C20) */
+  it('in Finnish: the owner-approved strings', async () => {
+    setDevice(UA_IOS18);
+    await act(async () => {
+      await i18n.changeLanguage('fi');
+    });
+    try {
+      render(<IosInstallGuideSheet signedOut fromPrompt onClose={jest.fn()} />);
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+        'Lisää MatchOps ensin Koti-valikkoon, kirjaudu vasta sitten',
+      );
+      expect(screen.getByText('Silloin MatchOps aukeaa kuvakkeesta, ja pysyt kirjautuneena.')).toBeInTheDocument();
+      expect(stepTexts()).toEqual([
+        '1Paina alapalkin Jaa-painiketta .',
+        '2Valitse Lisää Koti-valikkoon.',
+        '3Avaa MatchOps Koti-valikon kuvakkeesta ja kirjaudu sisään tai luo tili.',
+      ]);
+      expect(screen.getByRole('button', { name: 'Jatka Safarissa' })).toBeInTheDocument();
+      expect(screen.getByTestId('ios-install-safari-note')).toHaveTextContent(
+        'Jos luot tilin Safarissa, kirjaudu uudelleen, kun avaat MatchOpsin Koti-valikosta.',
+      );
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('closes from the backdrop and Escape', async () => {

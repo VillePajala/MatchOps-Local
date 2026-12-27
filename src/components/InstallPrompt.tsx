@@ -21,16 +21,18 @@ interface IosNavigator extends Navigator {
 }
 
 /**
- * The install overlay: the message, "Install" and "Not now" (hidden for 24 h).
+ * The install prompt.
  *
- * - Android / desktop Chrome: shown when the browser fires beforeinstallprompt;
- *   "Install" opens the browser's own install dialog.
+ * - Android / desktop Chrome: an overlay shown when the browser fires
+ *   beforeinstallprompt; "Install" opens the browser's own install dialog,
+ *   "Not now" hides it for 24 h.
  * - iPhone / iPad Safari in a browser tab (shouldOfferIosHomeScreenGuide): iOS
- *   has no beforeinstallprompt, so the overlay shows on its own and "Install"
- *   opens the Add to Home Screen steps. Signed out, the steps end with "create
- *   the account or sign in only in the home-screen app" (it does not share
- *   Safari's storage); signed in, with "sign in again with the same email".
- *   Closing the steps hides the overlay for 24 h, like Android's own dialog.
+ *   has no beforeinstallprompt, so the Add to Home Screen bottom sheet (C20)
+ *   shows by itself with this Safari's steps. Signed out it says "add to the
+ *   Home Screen first, sign in only then" (the home-screen app does not share
+ *   Safari's storage, so a Safari sign-up means a second sign-in there).
+ *   "Continue in Safari" (or the backdrop / Escape) hides it for the rest of
+ *   the tab session; the next session shows it again.
  * - iPhone / iPad in another browser or an in-app browser (Chrome, Firefox,
  *   Instagram, Facebook...; shouldSuggestOpenInSafari): Add to Home Screen is
  *   possible only in Safari, so the overlay says "open this in Safari" and its
@@ -41,6 +43,25 @@ interface IosNavigator extends Navigator {
  * Mounted once in the root layout, inside AuthProvider, so it shows on every
  * screen, the sign-in screen included.
  */
+
+/** Tab-session flag: the iPhone sheet was put away with "Continue in Safari". */
+const IOS_SHEET_DISMISSED_KEY = "matchops.iosInstallSheetDismissed";
+
+function isIosSheetDismissedThisSession(): boolean {
+  try {
+    return sessionStorage.getItem(IOS_SHEET_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setIosSheetDismissedThisSession(): void {
+  try {
+    sessionStorage.setItem(IOS_SHEET_DISMISSED_KEY, "1");
+  } catch {
+    // Storage unavailable: hidden for this page load only.
+  }
+}
 
 /**
  * Copies text: the Clipboard API, else a hidden textarea and execCommand (older
@@ -80,9 +101,10 @@ const InstallPrompt: React.FC = () => {
   const openInSafari = useOpenInSafariSuggested();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showIosSteps, setShowIosSteps] = useState(false);
   const auth = useOptionalAuth();
   const signedOut = !auth?.isAuthenticated;
+  // iPhone Safari: no install dialog to call, so the steps sheet is the prompt.
+  const iosSheet = iosGuide && !installPrompt;
 
   const checkInstallationStatus = useCallback(async () => {
     // Only run this in the browser
@@ -98,6 +120,11 @@ const InstallPrompt: React.FC = () => {
       return false; // Hide prompt if installed
     }
 
+    // iPhone sheet: once per tab session, not the 24 h rule.
+    if (iosSheet) {
+      return !isIosSheetDismissedThisSession();
+    }
+
     // Check storage to see if the user dismissed the prompt recently
     const lastPromptTime = await getInstallPromptDismissedTime();
     if (lastPromptTime && Date.now() - lastPromptTime < 24 * 60 * 60 * 1000) {
@@ -106,7 +133,7 @@ const InstallPrompt: React.FC = () => {
 
     // If not installed and not recently dismissed, show prompt
     return true;
-  }, []);
+  }, [iosSheet]);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event: Event) => {
@@ -176,12 +203,6 @@ const InstallPrompt: React.FC = () => {
   }, []);
 
   const handleInstall = async () => {
-    if (iosGuide && !installPrompt) {
-      // iOS: no install dialog to call, so show the Safari menu steps.
-      setIsVisible(false);
-      setShowIosSteps(true);
-      return;
-    }
     if (!installPrompt) return;
 
     try {
@@ -217,20 +238,14 @@ const InstallPrompt: React.FC = () => {
     setIsVisible(false);
   };
 
-  const handleCloseIosSteps = useCallback(async () => {
-    setShowIosSteps(false);
-    try {
-      await setInstallPromptDismissed();
-    } catch (error) {
-      logger.warn('Failed to persist install prompt dismissal:', error);
-    }
+  // "Continue in Safari": just continue; the sheet's note is the honest
+  // warning about signing in again later.
+  const handleContinueInSafari = useCallback(() => {
+    setIosSheetDismissedThisSession();
+    setIsVisible(false);
   }, []);
 
   const { t } = useTranslation();
-
-  if (showIosSteps) {
-    return <IosInstallGuideSheet signedOut={signedOut} onClose={handleCloseIosSteps} />;
-  }
 
   if (!isVisible) return null;
 
@@ -274,15 +289,12 @@ const InstallPrompt: React.FC = () => {
     );
   }
 
-  // iPhone can't install from a button (no beforeinstallprompt): say "add to the
-  // Home Screen" and "show how" there, so the button never promises an install.
-  const iosOnly = iosGuide && !installPrompt;
-  const messageText = iosOnly
-    ? t("installPrompt.iosMessage", "Add MatchOps to your Home Screen so it opens from its icon like your other apps.")
-    : t("installPrompt.message");
-  const actionText = iosOnly
-    ? t("installPrompt.iosButton", "Show how")
-    : t("installPrompt.installButton");
+  if (iosSheet) {
+    return <IosInstallGuideSheet fromPrompt signedOut={signedOut} onClose={handleContinueInSafari} />;
+  }
+
+  const messageText = t("installPrompt.message");
+  const actionText = t("installPrompt.installButton");
 
   return (
     <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={messageText}>
