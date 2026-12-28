@@ -1000,7 +1000,8 @@ describe('Translation File Validation', () => {
       // overview.gameRemoved; subSheet.replaces and subs.remove gone).
       // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
       // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
-      expect(enKeys.length).toBe(5619);
+      // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
+      expect(enKeys.length).toBe(5618);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1322,7 +1323,8 @@ describe('Translation File Validation', () => {
       // overview.gameRemoved; subSheet.replaces and subs.remove gone).
       // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
       // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
-      expect(fiKeys.length).toBe(5619);
+      // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
+      expect(fiKeys.length).toBe(5618);
     });
   });
 });

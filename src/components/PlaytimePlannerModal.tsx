@@ -45,7 +45,6 @@ import {
   ModalContainer,
   ScrollableContent,
   titleStyle,
-  titleStyleFor,
   labelStyle,
   subtextStyle,
   inputBaseStyle,
@@ -230,14 +229,21 @@ const competitionFromSelect = (value: string, tournaments: Tournament[]): PlanCo
   return { kind: 'tournament', id, seriesId: validSeries(tournaments.find((tt) => tt.id === id))[0]?.id ?? null };
 };
 
-/** An editable title (game / plan name): the popup title, drawn as a quiet field
- *  that shows an amber ring while it is being edited. */
 /** `actionsMenuId` values for the two non-row ⋮ menus (row menus use plan ids). */
 const LIST_MENU_ID = '__plan-list-menu__';
 const PLAN_MENU_ID = '__plan-settings-menu__';
 
-const editableTitleStyle = (text: string) =>
-  `${titleStyleFor(text)} w-full bg-transparent text-center rounded-xl focus:outline-none focus:ring-2 focus:ring-action`;
+/** An open plan's title: one tight 24px line, so the header stays one row high.
+ *  The vw cap keeps an ordinary name whole between the header buttons at a large text size. */
+const compactTitleStyle = 'block w-full font-display font-bold tracking-[0.01em] text-ink text-[min(1.5rem,7vw)] leading-7';
+/** The same title as an editable field (game / plan name): quiet, with an amber
+ *  ring while it is being edited. */
+const compactTitleInputStyle = `${compactTitleStyle} bg-transparent text-center rounded-xl focus:outline-none focus:ring-2 focus:ring-action`;
+
+/** The plan's tabs in a 44px track: the segment is drawn 36px high and its touch
+ *  area reaches the track's edges, so the target stays 44px. Equal widths until a
+ *  large text size needs more for a long label; the vw cap keeps all three whole. */
+const compactSegmentStyle = "min-h-9! min-w-fit! px-1! text-[min(0.875rem,5.4vw)]! relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']";
 
 /** The tap-to-fold header of a plan-tab card (Replace a player, Games & format). */
 const foldHeaderStyle =
@@ -316,9 +322,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Games tab layout: one editable field, or every game side by side
   // (standalone's view toggle; replaces the old separate grid view).
   const [gamesLayout, setGamesLayout] = useState<'single' | 'grid'>('single');
-  // Fairness strip fold state lives HERE so it survives tab/layout switches
-  // (local state reset on every unmount re-expanded it constantly).
-  const [stripCollapsed, setStripCollapsed] = useState(false);
+  // Fairness strip: folded until the coach opens it, so the pitch gets the
+  // screen (owner 2026-12-29); this device then remembers the choice. Held HERE
+  // so it also survives tab/layout switches.
+  const [stripCollapsed, setStripCollapsed] = useRememberedListSetting('plans.playingTimeFolded', true, isBoolean);
   // FINGER-TRACKING tab strip: its visible height follows the scroll delta
   // pixel-for-pixel (clamped 0..full height), so hiding and revealing happen
   // exactly at the user's scrolling pace - no threshold, no timed snap that
@@ -415,6 +422,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     masterRoster: Player[];
   } | null>(null);
   const [isFooterUpdating, setIsFooterUpdating] = useState(false);
+  // The plan whose last "Päivitä ottelut" failed: its footer row says so until
+  // the next try, because the toast is gone in a few seconds.
+  const [footerUpdateFailedFor, setFooterUpdateFailedFor] = useState<string | null>(null);
   // "Raportti · <plan>": how many of the plan's games have been played
   // (the entry shows from one), and the games while the report is open.
   const [playedLinkedCount, setPlayedLinkedCount] = useState(0);
@@ -1563,6 +1573,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       ? planFooterState(activePlan, linkedGameIds, staleGames.length, startedPlanGameIds)
       : null;
 
+  const updateFailed = footerState?.kind === 'stale' && footerUpdateFailedFor === activePlan?.id;
+
   // Arrived from Home's "Luo ottelut": open the sheet once the created games
   // are known (the sheet reads its games once, when it opens).
   useEffect(() => {
@@ -1578,6 +1590,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     const plan = activePlanRef.current;
     if (!plan || staleGames.length === 0 || isFooterUpdating) return;
     setIsFooterUpdating(true);
+    setFooterUpdateFailedFor(null);
     try {
       await flushSave();
       await onFlushLiveGame?.();
@@ -1603,6 +1616,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, user?.id] });
       if (updatedIds.length > 0) onLinkedGamesUpdated?.(updatedIds);
       await refreshLinkedCounts(plan.id);
+      if (failed > 0) setFooterUpdateFailedFor(plan.id);
       showToast(
         failed > 0
           ? t('playtimePlanner.overview.reapplyDonePartial', 'Updated {{count}} games; {{failed}} could not be updated.', {
@@ -1614,6 +1628,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       );
     } catch (err) {
       logger.error('[planner] Footer re-apply failed', err);
+      setFooterUpdateFailedFor(plan.id);
       showToast(t('playtimePlanner.overview.reapplyError', 'Could not update the linked games.'), 'error');
     } finally {
       setIsFooterUpdating(false);
@@ -2158,9 +2173,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // is hidden, a visible "Back" returns there - hardware back must not be the
   // only way out of a screen a brand-new coach was sent into.
   const showBack = singlePlanLayer && !showClose;
-  const headerSideSlot = showBack
-    ? 'w-24'
-    : showClose || (activePlan && view === 'plan') ? 'min-w-11' : 'w-0';
+  // An open plan always has a visible way out, on every device: its Games tab
+  // has no Close button at the bottom any more (owner 2026-12-29, the pitch
+  // needs the room). It gets the compact header too.
+  const compactHeader = activePlan !== null && isPlanTab(view);
+  const showHeaderClose = showClose || compactHeader;
+  const headerSideSlot = showBack ? 'w-24' : showHeaderClose ? 'min-w-11' : 'w-0';
 
   // Open a plan from the manager (re-opening the already-loaded plan is instant).
   const handleOpenPlan = useCallback(
@@ -2363,7 +2381,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           (CollapsibleModalHeader): X on the left, the title on the true centre
           line, and a 44px slot on the right holding the plan menu or an
           invisible spacer. The X fully closes from any view. */}
-      <div className="flex-shrink-0 flex items-center gap-2 pt-8 pb-3 px-4">
+      <div
+        className={`flex-shrink-0 flex items-center gap-2 px-4 ${compactHeader ? 'min-h-13 py-1' : 'pt-8 pb-3'}`}
+        data-testid="planner-header"
+      >
         <div className={`flex items-center justify-start ${headerSideSlot} shrink-0`}>
           {showBack ? (
             <button
@@ -2381,7 +2402,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               onClick={handleClose}
               aria-label={t('common.close', 'Close')}
               title={t('common.close', 'Close')}
-              className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle}`}
+              className={`${showHeaderClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle}`}
             >
               <HiOutlineXMark className="w-5 h-5" />
             </button>
@@ -2408,7 +2429,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   );
                 }}
                 aria-label={t('playtimePlanner.lineup.gameName', 'Game name')}
-                className={editableTitleStyle(editingGame.label)}
+                className={compactTitleInputStyle}
               />
             ) : view === 'plan' ? (
               <input
@@ -2419,17 +2440,17 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   updateActivePlan((plan) => ({ ...plan, name: value }), { coalesceKey: 'plan-name' });
                 }}
                 aria-label={t('playtimePlanner.setup.nameLabel', 'Plan name')}
-                className={editableTitleStyle(activePlan.name)}
+                className={compactTitleInputStyle}
               />
             ) : (
-              <h2 className={`${titleStyleFor(activePlan.name)} leading-tight truncate`}>{activePlan.name}</h2>
+              <h2 className={`${compactTitleStyle} truncate`}>{activePlan.name}</h2>
             )
           ) : (
             <h2 className={`${titleStyle} leading-tight`}>{t('playtimePlanner.title', 'Match planner')}</h2>
           )}
           {/* The competition the plan is for, under its title. */}
           {activePlan && isPlanTab(view) && activeCompetitionLabel && (
-            <p data-testid="planner-plan-competition" className="mt-0.5 truncate font-ui text-[13px] text-ink-3">
+            <p data-testid="planner-plan-competition" className="truncate font-ui text-[13px] leading-4 text-ink-3">
               {activeCompetitionLabel}
             </p>
           )}
@@ -2490,7 +2511,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         <div ref={tabsOuterRef} className="flex-shrink-0 overflow-hidden">
         <div
           ref={tabsInnerRef}
-          className="px-4 pb-3 border-b border-hairline"
+          className="px-4 pb-1 border-b border-hairline"
         >
           <div
             className={segmentTrackStyle}
@@ -2522,7 +2543,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   setSubSheetTarget(null);
                   setView(tab);
                 }}
-                className={view === tab ? segmentSelectedStyle : segmentStyle}
+                className={`${view === tab ? segmentSelectedStyle : segmentStyle} ${compactSegmentStyle}`}
               >
                 {label}
               </button>
@@ -2533,7 +2554,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       )}
 
       <ScrollableContent
-        className="px-4 pt-4 pb-4 font-ui"
+        className={`px-4 ${view === 'games' ? 'pt-1' : 'pt-4'} pb-4 font-ui`}
         onScroll={handleContentScroll}
         data-testid="planner-scroll"
       >
@@ -3246,7 +3267,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             role="tabpanel"
             id="planner-panel-games"
             aria-labelledby="planner-tab-games"
-            className="space-y-4"
+            className={gamesLayout === 'single' ? 'space-y-0.5' : 'space-y-4'}
             onTouchStart={gamesLayout === 'single' ? handleLineupTouchStart : undefined}
             onTouchEnd={gamesLayout === 'single' ? handleLineupTouchEnd : undefined}
             data-testid="lineup-swipe-area"
@@ -3265,7 +3286,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             <nav
               ref={ribbonRef}
               aria-label={t('playtimePlanner.lineup.gameTabs', 'Switch game')}
-              className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 flex-1 min-w-0"
+              className="flex gap-1.5 overflow-x-auto py-0.5 -mx-1 px-1 flex-1 min-w-0"
               onTouchStart={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
@@ -3288,7 +3309,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                       aria-current={isCurrent ? 'true' : undefined}
                       title={g.label}
                       className={[
-                        'flex flex-col justify-center min-w-[6.5rem] max-w-[11rem] min-h-14 pl-3 pr-7 py-2 rounded-2xl text-left font-ui transition-colors',
+                        'flex flex-col justify-center min-w-[6.5rem] max-w-[11rem] min-h-11 pl-3 pr-7 py-1 rounded-2xl text-left font-ui transition-colors',
                         'focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon',
                         isCurrent
                           ? 's1-seg-on shadow-[inset_0_0_0_1.5px_var(--color-action),0_2px_6px_-2px_rgb(2_6_23/0.75)]'
@@ -3506,76 +3527,50 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       {/* The route from the plan to its matches (planGamesStatus): the coach
           sees the plan in the MATCH, so the Pelit tab ends by saying whether
           the matches exist and carry this version of the plan. */}
-      {view === 'games' && activePlan && footerState && (
+      {view === 'games' && activePlan && (footerState?.kind === 'missing' || footerState?.kind === 'stale') && (
         <div
-          className="flex-shrink-0 border-t border-hairline px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-2.5 font-ui"
+          className="flex-shrink-0 border-t border-hairline min-h-15 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 font-ui"
           data-testid="planner-matches-footer"
           data-state={footerState.kind}
         >
-          <p className="flex items-start gap-2 text-[15px] leading-snug text-ink-2" data-testid="planner-matches-footer-text">
-            {footerState.kind === 'allCreated' || footerState.kind === 'started' ? (
-              <HiCheck aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-win" />
-            ) : (
-              <span aria-hidden="true" className="mt-[5px] h-2.5 w-2.5 flex-shrink-0 rounded-full bg-action" />
-            )}
+          <p
+            className="flex flex-[1_1_7rem] min-w-0 items-center gap-2 text-sm leading-snug text-ink-2"
+            data-testid="planner-matches-footer-text"
+            role="status"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${updateFailed ? 'bg-loss' : 'bg-action'}`}
+            />
             <span>
               {footerState.kind === 'missing'
-                ? t(
-                    'planCreateGames.footerMissing',
-                    'The matches are not made yet ({{created}}/{{total}}). Create them and the lineup and substitutions show on the field.',
-                    { created: footerState.created, total: footerState.total },
-                  )
-                : footerState.kind === 'stale'
-                  ? t('planCreateGames.footerStale', 'Plan changed. The matches still have the old version.')
-                  : footerState.kind === 'started'
-                    ? footerState.count === 1
-                      ? t('gameSettingsModal.reapplyPlan.errorPlayed', "This game has already started, so its lineup can't be re-applied.")
-                      : t('planCreateGames.done', '{{count}} matches created.', { count: footerState.count })
-                  : t(
-                      'planCreateGames.footerAllCreated',
-                      'All {{count}} matches created. The lineup and substitutions show on the field.',
-                      { count: footerState.count },
-                    )}
+                ? t('planCreateGames.footerMissing', '{{created}}/{{total}} matches created', {
+                    created: footerState.created,
+                    total: footerState.total,
+                  })
+                : updateFailed
+                  ? t('planCreateGames.footerUpdateFailed', 'The update failed')
+                  : t('planCreateGames.footerStale', 'Plan changed')}
             </span>
           </p>
-          {footerState.kind === 'missing' && (
+          {footerState.kind === 'missing' ? (
             <button
               type="button"
               onClick={() => setShowCreateAll(true)}
               data-testid="planner-footer-create"
-              className={`${primaryButtonStyle} w-full`}
+              className={`${primaryButtonStyle} flex-shrink-0`}
             >
               {t('planCreateGames.footerCreate', 'Create matches ({{count}})', { count: footerState.toCreate })}
             </button>
-          )}
-          {footerState.kind === 'stale' && (
+          ) : (
             <button
               type="button"
               onClick={() => void handleFooterUpdate()}
               disabled={isFooterUpdating}
               data-testid="planner-footer-update"
-              className={`${primaryButtonStyle} w-full`}
+              className={`${primaryButtonStyle} flex-shrink-0`}
             >
               {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
-            </button>
-          )}
-          {footerState.kind === 'allCreated' || footerState.kind === 'started' ? (
-            <button
-              type="button"
-              onClick={handleClose}
-              data-testid="planner-footer-done"
-              className={`${primaryButtonStyle} w-full`}
-            >
-              {t('common.done', 'Done')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleClose}
-              data-testid="planner-footer-close"
-              className={`${secondaryButtonStyle} w-full`}
-            >
-              {t('common.close', 'Close')}
             </button>
           )}
         </div>
