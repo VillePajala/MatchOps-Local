@@ -1,0 +1,360 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1740 2320" width="1740" height="2320" role="img" aria-label="The detailed MatchOps pipeline from an idea to production: who does each stage (owner, main Claude session, subagents, machines), what each stage produces, the owner decision points in mint, the light and full check lanes, and typical durations from the run log."><title>The detailed MatchOps pipeline from an idea to production: who does each stage (owner, main Claude session, subagents, machines), what each stage produces, the owner decision points in mint, the light and full check lanes, and typical durations from the run log.</title><defs><marker id="f1f-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:#0b0b0b"/></marker></defs><rect x="0" y="0" width="1740" height="2320" fill="#ffffff"/><text x="20" y="40" font-size="24" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">From an idea to the coaches’ phones: every stage, who does it, what it leaves behind</text>
+<text x="20" y="64" font-size="13" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">Mint = the owner decides; nothing passes without their OK. Thick border = full lane only. Dashed = light lane. Times: median minutes per agent run, from runlog.jsonl (189 runs, 17–27 Dec 2026).</text>
+<text x="200" y="108" font-size="17" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Owner</text>
+<text x="200" y="126" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">phone + chat</text>
+<text x="520" y="108" font-size="17" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Main Claude Code session</text>
+<text x="520" y="126" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">orchestrates; your laptop (WSL)</text>
+<text x="920" y="108" font-size="17" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Subagents</text>
+<text x="920" y="126" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">fresh context each; run in background</text>
+<text x="1380" y="108" font-size="17" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Outputs + machines</text>
+<text x="1380" y="126" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">what each stage leaves behind</text>
+<polyline points="188,136 188,2310" stroke-width="1" style="fill:none;stroke:#d4d4d4"/>
+<polyline points="485,136 485,2310" stroke-width="1" style="fill:none;stroke:#d4d4d4"/>
+<polyline points="885,136 885,2310" stroke-width="1" style="fill:none;stroke:#d4d4d4"/>
+<polyline points="1345,136 1345,2310" stroke-width="1" style="fill:none;stroke:#d4d4d4"/>
+<text x="20" y="168" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">1  Capture</text>
+<text x="20" y="188" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">any time</text>
+<g class="bx" data-k="o1">
+<rect x="200" y="150" width="250" height="72" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="212" y="170" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Idea or observation</text>
+<text x="212" y="191" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">typed in chat, any time,</text>
+<text x="212" y="208" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">or found testing on the phone</text>
+</g>
+<g class="bx" data-k="m1">
+<rect x="520" y="150" width="330" height="123" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="532" y="170" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Log it, propose a lane</text>
+<text x="532" y="191" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">feature → GitHub Issue, label idea</text>
+<text x="532" y="208" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">observations → GitHub Issues with</text>
+<text x="544" y="225" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">lane / batch labels</text>
+<text x="532" y="242" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">havainnot.md sums up the round</text>
+<text x="532" y="259" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">time estimate: estimate-agent-time skill</text>
+</g>
+<g class="bx" data-k="t1">
+<rect x="1380" y="150" width="340" height="52" rx="4" stroke-width="1.5" style="fill:#f3f3f3;stroke:#d4d4d4"/>
+<text x="1392" y="171" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">GitHub Issue (owner’s words + date)</text>
+<text x="1392" y="188" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">batch summary in havainnot.md</text>
+</g>
+<polyline points="450,180 520,180" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="485" y="172" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">message</text>
+</g>
+<polyline points="850,174 1380,174" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<text x="20" y="331" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">2  Shape</text>
+<text x="20" y="351" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">feature lane only</text>
+<text x="20" y="367" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">research run: 13 min</text>
+<text x="20" y="383" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">(median, n = 12)</text>
+<g class="bx" data-k="a2">
+<rect x="920" y="313" width="390" height="106" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="333" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Shaping agent</text>
+<text x="932" y="354" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">reads the code, memory, roadmap, decisions</text>
+<text x="932" y="371" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">data impact: DB columns, sync, backup,</text>
+<text x="932" y="388" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">old app versions</text>
+<text x="932" y="405" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">legal + privacy, Finnish wording</text>
+</g>
+<g class="bx" data-k="t2">
+<rect x="1380" y="313" width="340" height="69" rx="4" stroke-width="1.5" style="fill:#f3f3f3;stroke:#d4d4d4"/>
+<text x="1392" y="334" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Spec in the Issue: the problem, who it’s for,</text>
+<text x="1392" y="351" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">2–3 options + a recommendation,</text>
+<text x="1392" y="368" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">what NOT to do, the risks</text>
+</g>
+<polyline points="685,273 685,333 920,333" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="805" y="327" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">brief</text>
+</g>
+<polyline points="1310,343 1380,343" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="bx" data-k="o2">
+<rect x="200" y="445" width="250" height="72" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="212" y="465" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Pick ONE option</text>
+<text x="212" y="486" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">one question: link + short</text>
+<text x="212" y="503" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">context + recommendation</text>
+</g>
+<polyline points="1550,382 1550,475 1322,475" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<polyline points="1322,475 450,475" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="760" y="469" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">spec + one question</text>
+</g>
+<g class="bx" data-k="m2">
+<rect x="520" y="539" width="330" height="123" rx="4" stroke-width="2.75" style="fill:none;stroke:#0b0b0b"/>
+<text x="532" y="559" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Data-impact check</text>
+<text x="532" y="580" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">when it changes what counts (records,</text>
+<text x="532" y="597" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">stats, reports, filters): read-only aggregate</text>
+<text x="532" y="614" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">on prod BEFORE the build → how many real</text>
+<text x="532" y="631" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">users’ rows change. Main session only:</text>
+<text x="532" y="648" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the hook asks the owner, blocks subagents</text>
+</g>
+<polyline points="325,517 325,579 520,579" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="335" y="567" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">chosen option</text>
+</g>
+<text x="20" y="724" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">3  Mock + criteria</text>
+<text x="20" y="744" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">mock run: 35 min</text>
+<text x="20" y="760" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">(median, n = 21)</text>
+<text x="20" y="776" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">shaping + mock +</text>
+<text x="20" y="792" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">logic review: 75–110</text>
+<text x="20" y="808" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">(estimate skill)</text>
+<g class="bx" data-k="a3">
+<rect x="920" y="706" width="390" height="89" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="726" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Mock agent</text>
+<text x="932" y="747" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">real app screens, local mode, fictional</text>
+<text x="932" y="764" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">demo data, 412×915 + 360×740</text>
+<text x="932" y="781" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">writes 3–8 testable acceptance criteria</text>
+</g>
+<g class="bx" data-k="a3b">
+<rect x="920" y="809" width="390" height="106" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="829" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Logic reviewer (a separate agent)</text>
+<text x="932" y="850" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">walks every entry, exit and combination</text>
+<text x="932" y="867" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">as a coach; flags redundant questions,</text>
+<text x="932" y="884" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">dead ends, silent overrides, delete /</text>
+<text x="932" y="901" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">undo / sync / two devices; fixed in the mock</text>
+</g>
+<g class="bx" data-k="a3c">
+<rect x="920" y="929" width="390" height="89" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="949" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Finnish: writer → fi-lint → native reader</text>
+<text x="932" y="970" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">writer starts from the situation, not EN;</text>
+<text x="932" y="987" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">terms from guide section G; fi-lint.mjs;</text>
+<text x="932" y="1004" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">a separate native-reader agent</text>
+</g>
+<g class="bx" data-k="a3d">
+<rect x="920" y="1032" width="390" height="72" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="1052" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Review-page agent</text>
+<text x="932" y="1073" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">builds the review page from the template;</text>
+<text x="932" y="1090" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">OK / Korjattava per item, typo hints</text>
+</g>
+<polyline points="685,662 685,728 920,728" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="815" y="721" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">brief + criteria</text>
+</g>
+<polyline points="1115,795 1115,809" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<polyline points="1115,915 1115,929" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<polyline points="1115,1018 1115,1032" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="bx" data-k="t3">
+<rect x="1380" y="706" width="340" height="86" rx="4" stroke-width="1.5" style="fill:#f3f3f3;stroke:#d4d4d4"/>
+<text x="1392" y="727" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">~/matchops-design/&lt;task&gt;-mock/</text>
+<text x="1404" y="744" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">spec.md · img/ renders (PNG)</text>
+<text x="1404" y="761" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">review-page/ sources</text>
+<text x="1392" y="778" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">acceptance criteria in the Issue</text>
+</g>
+<polyline points="1310,736 1380,736" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1345" y="728" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">writes</text>
+</g>
+<g class="bx" data-k="t3b">
+<rect x="1380" y="1026" width="340" height="52" rx="4" stroke-width="1.5" style="fill:#f3f3f3;stroke:#d4d4d4"/>
+<text x="1392" y="1047" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Review page (claude.ai artifact) + its db</text>
+<text x="1392" y="1064" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">key screenshots also sent as files</text>
+</g>
+<polyline points="1310,1048 1380,1048" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="bx" data-k="o3">
+<rect x="200" y="1130" width="250" height="72" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="212" y="1150" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Approve mock + criteria</text>
+<text x="212" y="1171" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">marks the review page:</text>
+<text x="212" y="1188" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">OK / Korjattava per item</text>
+</g>
+<polyline points="1550,1078 1550,1160 450,1160" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="760" y="1152" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">link to the page</text>
+</g>
+<text x="20" y="1260" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">4  Pick the check lane</text>
+<text x="20" y="1280" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">per item, written in</text>
+<text x="20" y="1296" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">the brief; the owner</text>
+<text x="20" y="1312" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">can override with</text>
+<text x="20" y="1328" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">one word</text>
+<g class="bx" data-k="dia">
+<path d="M685 1246 L835 1304 L685 1362 L535 1304 Z" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="685" y="1298" font-size="13.5" font-weight="700" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Which lane? 4 questions</text>
+<text x="685" y="1317" font-size="12" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">any yes or unsure → full</text>
+</g>
+<polyline points="325,1202 325,1304 535,1304" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="333" y="1296" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">approved</text>
+</g>
+<g class="bx" data-k="q4">
+<rect x="920" y="1238" width="390" height="140" rx="4" stroke-width="1.5" style="fill:#f3f3f3;stroke:#d4d4d4"/>
+<text x="932" y="1258" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">The 4 questions (Lane weight, summarised)</text>
+<text x="932" y="1279" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">1  changes what is saved, synced or deleted?</text>
+<text x="932" y="1296" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">2  changes what is counted (records, stats,</text>
+<text x="946" y="1313" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">reports, exports)?</text>
+<text x="932" y="1330" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">3  changes match-day taps (clock, subs, lineup)</text>
+<text x="946" y="1347" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">or sign-in?</text>
+<text x="932" y="1364" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">4  a new feature, or money / legal text?</text>
+</g>
+<polyline points="835,1304 920,1304" stroke-width="1.5" stroke-dasharray="3 3" style="fill:none;stroke:#0b0b0b"/>
+<text x="20" y="1436" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">5  Build</text>
+<text x="20" y="1456" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">build run: 75 min</text>
+<text x="20" y="1472" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">(median, n = 51)</text>
+<text x="20" y="1488" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">fix run: ~38 min</text>
+<text x="20" y="1504" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">(median, n = 34)</text>
+<g class="bx" data-k="a5">
+<rect x="920" y="1418" width="390" height="140" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="1438" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Builder (its own git worktree)</text>
+<text x="932" y="1459" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">~/matchops-worktrees/&lt;task&gt;, own branch</text>
+<text x="932" y="1476" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">tests from the criteria first → code</text>
+<text x="932" y="1493" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">tsc · lint · related jest · build, locally</text>
+<text x="932" y="1510" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Finnish pass before push</text>
+<text x="932" y="1527" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">commits WIP (no git stash); never merges to master</text>
+<text x="932" y="1544" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">appends one runlog.jsonl line</text>
+</g>
+<polyline points="685,1362 685,1442 920,1442" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="695" y="1432" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">brief: goal, lane, criteria, estimate</text>
+</g>
+<g class="bx" data-k="o5">
+<rect x="200" y="1580" width="250" height="72" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="212" y="1600" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Commit + push + PR?</text>
+<text x="212" y="1621" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the owner’s word, or an</text>
+<text x="212" y="1638" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">owner-authorised agent PR loop</text>
+</g>
+<polyline points="1115,1558 1115,1610 450,1610" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="760" y="1602" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">ready: diff + checks</text>
+</g>
+<g class="bx" data-k="t5">
+<rect x="1380" y="1580" width="340" height="89" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="1392" y="1600" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">GitHub: pull request</text>
+<text x="1392" y="1621" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">push triggers CI + Claude Code Review;</text>
+<text x="1392" y="1638" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Treenit-size work stacks on a release</text>
+<text x="1392" y="1655" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">branch (beta: preview/treenit-all)</text>
+</g>
+<polyline points="450,1640 1350,1640 1350,1620 1380,1620" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="680" y="1634" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">OK → git push</text>
+</g>
+<text x="20" y="1731" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">6  CI + checks</text>
+<text x="20" y="1751" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">CI: 15–25 min after</text>
+<text x="20" y="1767" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">a push (estimate skill)</text>
+<text x="20" y="1783" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">verify run: ~23 min</text>
+<text x="20" y="1799" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">(median, n = 26)</text>
+<text x="20" y="1815" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">verifier verdicts:</text>
+<text x="20" y="1831" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">54 pass, 12 fail</text>
+<g class="bx" data-k="ci">
+<rect x="1380" y="1713" width="340" height="157" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="1392" y="1733" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">GitHub checks on every PR push</text>
+<text x="1392" y="1754" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">ci.yml: Detect app changes →</text>
+<text x="1404" y="1771" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Lint · Type Check · Test (1–4 of 4)</text>
+<text x="1404" y="1788" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Build · Security Scan</text>
+<text x="1404" y="1805" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Visual + layout (report-only)</text>
+<text x="1404" y="1822" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">→ All CI Checks Passed</text>
+<text x="1392" y="1839" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">release-notes-guard.yml (PRs to master)</text>
+<text x="1392" y="1856" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">claude-code-review.yml: a review comment</text>
+</g>
+<polyline points="1550,1669 1550,1713" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="bx" data-k="pv">
+<rect x="1380" y="1886" width="340" height="89" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="1392" y="1906" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Vercel preview per branch</text>
+<text x="1392" y="1927" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the app on the STAGING database,</text>
+<text x="1392" y="1944" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">behind Vercel login; skipped when only</text>
+<text x="1392" y="1961" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">docs / CI / tests change</text>
+</g>
+<polyline points="1430,1669 1430,1701" stroke-width="1.5" stroke-dasharray="3 3" style="fill:none;stroke:#0b0b0b"/>
+<g class="bx" data-k="lt">
+<rect x="520" y="1713" width="330" height="140" rx="4" stroke-width="1.5" stroke-dasharray="6 4" style="fill:none;stroke:#0b0b0b"/>
+<text x="532" y="1733" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Light lane</text>
+<text x="532" y="1754" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">wording / layout only:</text>
+<text x="532" y="1771" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">tests for anything testable</text>
+<text x="532" y="1788" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">screenshots of the CHANGED screens only:</text>
+<text x="532" y="1805" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">360 px / 150 % + 412 px / 100 %</text>
+<text x="532" y="1822" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">mock-vs-build diff agent</text>
+<text x="532" y="1839" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">no staging verifier loop</text>
+</g>
+<g class="bx" data-k="fl">
+<rect x="920" y="1713" width="390" height="174" rx="4" stroke-width="2.75" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="1733" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Full lane</text>
+<text x="932" y="1754" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">data, counting, sync, auth, match day, new:</text>
+<text x="932" y="1771" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">data-impact check done (stage 2)</text>
+<text x="932" y="1788" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">verifier agent against STAGING (preview or</text>
+<text x="932" y="1805" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">local dev), never the builder: pass / fail</text>
+<text x="932" y="1822" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">per criterion + screenshots, adversarial (360 px,</text>
+<text x="932" y="1839" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">futsal, EN, offline, Android back)</text>
+<text x="932" y="1856" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">mock-vs-build diff agent</text>
+<text x="932" y="1873" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">re-rounds re-check only failed / fixed items</text>
+</g>
+<polyline points="1380,1916 1346,1916 1346,1863 1310,1863" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<polyline points="920,1544 685,1544 685,1713" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="693" y="1703" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">local screenshots</text>
+</g>
+<g class="lb">
+<text x="1363" y="1908" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">URL</text>
+</g>
+<polyline points="1175,1713 1175,1558" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1181" y="1703" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">FAIL → fix round</text>
+</g>
+<polyline points="1380,1729 1330,1729 1330,1528 1310,1528" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1334" y="1701" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">red CI / review points</text>
+</g>
+<text x="20" y="2037" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">7  Owner test</text>
+<text x="20" y="2057" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">the owner’s time;</text>
+<text x="20" y="2073" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">only the new parts</text>
+<g class="bx" data-k="m7">
+<rect x="520" y="2019" width="330" height="89" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="532" y="2039" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Relay</text>
+<text x="532" y="2060" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">key pictures as files + test paths</text>
+<text x="532" y="2077" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Finnish strings of 4+ words</text>
+<text x="532" y="2094" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">→ a review page</text>
+</g>
+<polyline points="685,1853 685,2019" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<polyline points="1115,1887 1115,2049 850,2049" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1121" y="2041" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">report + screenshots</text>
+</g>
+<g class="bx" data-k="o7">
+<rect x="200" y="2019" width="250" height="89" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="212" y="2039" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Test the preview</text>
+<text x="212" y="2060" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">on the phone</text>
+<text x="212" y="2077" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">blockers → next fix round;</text>
+<text x="212" y="2094" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">non-blockers ride along</text>
+</g>
+<polyline points="520,2049 450,2049" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<polyline points="192,2069 172,2069 172,1404 1055,1404 1055,1418" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="176" y="1718.5" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">observations</text>
+</g>
+<text x="20" y="2172" font-size="16" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">8  Release</text>
+<text x="20" y="2192" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">merge + deploy</text>
+<text x="20" y="2208" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">in minutes; each</text>
+<text x="20" y="2224" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">prod step waits</text>
+<text x="20" y="2240" font-size="12" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">for the owner</text>
+<g class="bx" data-k="o8">
+<rect x="200" y="2154" width="250" height="72" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="212" y="2174" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Merge → your OK</text>
+<text x="212" y="2195" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the owner-gate hook asks</text>
+<text x="212" y="2212" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">again on gh pr merge</text>
+</g>
+<polyline points="325,2108 325,2154" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="bx" data-k="m8">
+<rect x="520" y="2154" width="330" height="123" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="532" y="2174" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Release order</text>
+<text x="532" y="2195" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">1  prod migration first (Management API,</text>
+<text x="546" y="2212" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">each one with the owner’s OK)</text>
+<text x="532" y="2229" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">2  merge to master: the PR adds a new top</text>
+<text x="546" y="2246" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">entry to release-notes.json (EN + FI)</text>
+<text x="532" y="2263" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">3  Vercel deploys master</text>
+</g>
+<polyline points="450,2184 520,2184" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="485" y="2176" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">OK</text>
+</g>
+<g class="bx" data-k="sp">
+<rect x="920" y="2154" width="390" height="72" rx="4" stroke-width="2.75" style="fill:none;stroke:#0b0b0b"/>
+<text x="932" y="2174" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Supabase production</text>
+<text x="932" y="2195" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">schema migration before the client that</text>
+<text x="932" y="2212" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">needs it; read-only checks otherwise</text>
+</g>
+<polyline points="850,2184 920,2184" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="885" y="2176" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">1</text>
+</g>
+<g class="bx" data-k="pr">
+<rect x="1380" y="2154" width="340" height="106" rx="4" stroke-width="2.75" style="fill:none;stroke:#0b0b0b"/>
+<text x="1392" y="2174" font-size="14" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Production</text>
+<text x="1392" y="2195" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">app.match-ops.com (web app)</text>
+<text x="1392" y="2212" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the Play app is a TWA of the same URL</text>
+<text x="1392" y="2229" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">update banner shows the new note;</text>
+<text x="1392" y="2246" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">bigger launch: &quot;Uutta&quot; sheet + video</text>
+</g>
+<polyline points="685,2277 685,2282 1550,2282 1550,2260" stroke-width="1.5" marker-end="url(#f1f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1117.5" y="2276" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">2–3  master → Vercel production deploy</text>
+</g></svg>

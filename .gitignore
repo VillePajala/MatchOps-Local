@@ -110,3 +110,7 @@ tests/e2e/captures/
 public/pdfjs
 tests/visual/.state/
 /playwright-report-visual
+
+# Patch leftovers (git apply / patch --merge) - never committed
+*.orig
+*.rej

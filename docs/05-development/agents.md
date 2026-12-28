@@ -61,4 +61,36 @@ This repository uses Node.js 20, Next.js 16 and React 19 with TypeScript. Follow
 - The PR description should summarize the changes and mention the results of `npm run lint` and `npm test`.
 - Include references to relevant documentation or code lines when explaining changes.
 
+## How development works (pipeline)
+
+*Last updated 2026-12-28.* Three pictures of how a change gets from an idea to coaches' phones. Mint boxes are the owner's decisions; nothing passes them without the owner. The figures show who does what, what each step produces and which machine runs it. Times come from the agent run log (`~/matchops-design/workflow-metrics/runlog.jsonl`, outside the repo).
+
+### 1. The detailed pipeline
+
+![The detailed pipeline from an idea to production](./images/dev-pipeline-detailed.svg)
+
+- Eight stages, in four columns: the owner, the main Claude Code session, the subagents, and what each stage leaves behind (Issue, `spec.md` + renders, review page + db, branch, PR, preview, production).
+- Shape and mock run only in the feature lane. A separate logic reviewer and the Finnish chain (writer → `fi-lint.mjs` → native reader) check every mock before the owner sees it.
+- **The lane rule** (a summary of "Lane weight" in `~/.claude/skills/feature/SKILL.md`). Each item gets a check lane before the build. Ask: (1) does it change what is saved, synced or deleted? (2) does it change what is counted (records, stats, reports, exports)? (3) does it change match-day taps (clock, subs, lineup) or sign-in? (4) is it a new feature, or money or legal text? Any yes, or unsure: **full lane**. All no: **light lane**. The owner can override with one word.
+- Light lane: tests, screenshots of the changed screens at 360 px / 150 % and 412 px / 100 %, and the mock-vs-build diff. Full lane adds the data-impact check (read-only on prod, run by the main session with the owner's OK, before the build), a separate verifier against staging, and re-rounds that re-check only what failed or was fixed.
+- Release order: the prod migration first, each with the owner's OK; then the merge (the owner-gate hook asks again); then Vercel deploys master.
+
+### 2. The bigger loop
+
+![The development loop: sources, plan, lanes, build and release, measure, learn](./images/dev-loop.svg)
+
+- Work comes from the owner's ideas and phone tests, coach mail, Sentry, read-only funnel numbers from prod, multi-lens reviews and the Nightly Audit.
+- It is planned in `docs/03-active-plans/UNIFIED-ROADMAP.md` and as labelled GitHub Issues, then sorted into a tweak, fix or feature lane by risk, not size.
+- After the release, the onboarding milestones, the funnel re-run, Sentry and the run log (monthly workflow report) measure it.
+- What was learned goes into memory files, skills, the estimate calibration, the Finnish guide and the ratchet (every bug gets a test), so the next turn starts better.
+
+### 3. The system map
+
+![The technical system map: laptop, hooks, GitHub, Vercel, Supabase, Play, Sentry](./images/dev-system-map.svg)
+
+- The main session orchestrates; subagents work in their own git worktrees under `~/matchops-worktrees/`. Review pages (claude.ai artifacts + their db) are the owner's UI.
+- `~/.claude/hooks/owner-gate.sh` checks every Bash and Supabase MCP call: a merge, a push to master, a force-push or anything on the prod Supabase project asks the owner in the main session and is denied to subagents.
+- GitHub runs `ci.yml` (lint, types, 4 test shards, build, security, the report-only visual job), the Release Notes Guard on PRs to master, Claude Code Review, the Nightly Audit and the encrypted nightly DB backup.
+- Vercel builds a preview per branch on the staging database and deploys master to production; `scripts/vercel-ignore-build.mjs` skips commits that change only docs, CI or tests. The Play app is a TWA of the production web app.
+
 For more context on project architecture and commands see `CLAUDE.md` and `README.md`.
