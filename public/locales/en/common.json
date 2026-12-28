@@ -798,7 +798,8 @@
     "minutesShort": "min",
     "plannedSubMake": "Make the sub",
     "plannedSubMakeHelp": "Make the sub puts the players on the field. If you already swapped them yourself, press Done.",
-    "plannedSubMadeToast": "Sub made: {{names}} on the field"
+    "plannedSubMadeToast": "Sub made: {{names}} on the field",
+    "plannedMoveMadeToast": "Moved: {{names}}"
   },
   "instructionsModal": {
     "title": "How It Works",
@@ -4311,11 +4312,14 @@
     "nameLabel": "Venue name (optional)",
     "namePlaceholder": "What you call the place",
     "addressLabel": "Street address (optional)",
-    "addressPlaceholder": "e.g. Muurarinkatu 4, Savonlinna",
+    "addressPlaceholder": "Street and number, town",
     "addressHint": "Pick one from the list to get exact directions.",
     "addressPinned": "Directions will go straight here.",
     "addressNothing": "No match for that address.",
-    "useTypedName": "Use \"{{name}}\" as a new place"
+    "useTypedName": "Use \"{{name}}\" as a new place",
+    "addressNotInTown": "This address was not found in: {{town}}.",
+    "similarStreets": "Similar street: {{town}}",
+    "otherTowns": "In other towns"
   },
   "externalGamesModal": {
     "title": "Add stats",
@@ -4323,9 +4327,6 @@
     "intro": "Games not recorded in the app as matches. They count only in this player's stats.",
     "noPlayers": "Add your players on the Club tab first.",
     "choosePlaceholder": "Select a player"
-  },
-  "field": {
-    "togglePositionLabels": "Toggle position labels"
   },
   "goalLog": {
     "title": "Match events"

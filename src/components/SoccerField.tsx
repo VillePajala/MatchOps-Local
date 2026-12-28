@@ -24,7 +24,6 @@ interface SoccerFieldProps {
   opponents: Opponent[];
   drawings: Point[][];
   showPlayerNames: boolean;
-  showPositionLabels?: boolean;
   /** Game type determines field visualization (soccer field vs futsal court) */
   gameType?: GameType;
   onPlayerDrop: (playerId: string, relX: number, relY: number) => void; // Use relative coords
@@ -369,12 +368,12 @@ function positionChipFor(
   spot: DiscPlacement,
   railSlot: SubSlot | undefined,
   scale: number,
-  showPositionLabels: boolean,
+  showTag: boolean,
   formationSnapPoints: readonly Point[] | undefined,
   translate: (key: string) => string,
   waitingPositions?: ReadonlyMap<string, string>,
 ): PendingChip | null {
-  if (!showPositionLabels || typeof player.relX !== 'number' || typeof player.relY !== 'number') return null;
+  if (!showTag || typeof player.relX !== 'number' || typeof player.relY !== 'number') return null;
   if (railSlot) {
     // The plan's position for this sub wins over the slot it stands in: after
     // a swap the plan moves on while the disc stays put.
@@ -715,7 +714,7 @@ const planNameFont = (sizePx: number): string => `700 ${sizePx}px ${discFontFami
 /**
  * One position's changes: a navy box, a line each - the minute right-aligned
  * in its column, then the name, "+n" at the end when lines are left out. The
- * box with a change in the next group has an amber outline; a missed change's
+ * box with a change in the next group has an amber outline; a late change's
  * line is amber.
  */
 function paintPlanBox(ctx: CanvasRenderingContext2D, box: PlanBox, turns: readonly PlanLayerTurn[]): void {
@@ -731,7 +730,7 @@ function paintPlanBox(ctx: CanvasRenderingContext2D, box: PlanBox, turns: readon
   outline();
   ctx.clip();
   shown.forEach((turn, i) => {
-    if (turn.status !== 'missed') return;
+    if (turn.status !== 'late') return;
     // The first and last line's fill runs to the box's edge.
     const top = i === 0 ? box.y : box.y + padYPx + i * linePx;
     const bottom = i === shown.length - 1 ? box.y + box.h : box.y + padYPx + (i + 1) * linePx;
@@ -742,17 +741,17 @@ function paintPlanBox(ctx: CanvasRenderingContext2D, box: PlanBox, turns: readon
 
   // Read from every change, so one behind "+n" still marks its box.
   const hasNext = turns.some((t) => t.status === 'next');
-  const hasMissed = turns.some((t) => t.status === 'missed');
+  const hasLate = turns.some((t) => t.status === 'late');
   outline();
   ctx.lineWidth = hasNext ? 2 : 1;
-  ctx.strokeStyle = hasNext || hasMissed ? DISC_ACTION : 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = hasNext || hasLate ? DISC_ACTION : 'rgba(255, 255, 255, 0.14)';
   ctx.stroke();
 
   const nameX = box.x + padXPx + box.minuteWidth + gapPx;
   ctx.textBaseline = 'middle';
   box.lines.forEach((line, i) => {
     const y = box.y + padYPx + linePx * (i + 0.5) + 0.5;
-    ctx.fillStyle = shown[i]?.status === 'missed' ? DISC_NAVY : '#ffffff';
+    ctx.fillStyle = shown[i]?.status === 'late' ? DISC_NAVY : '#ffffff';
     ctx.textAlign = 'right';
     ctx.font = planMinuteFont();
     ctx.fillText(line.minute, nameX - gapPx, y);
@@ -1043,7 +1042,6 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   opponents,
   drawings,
   showPlayerNames,
-  showPositionLabels = true,
   gameType = 'soccer',
   onPlayerDrop,
   onPlayerMove,
@@ -1334,7 +1332,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       subSlots.forEach((slot, i) => {
         const spot = scene.rail[i];
         if (!spot || scene.filled.has(i)) return;
-        paintEmptyRailSlot(ctx, spot, showPositionLabels ? t(`positions.${slot.positionLabel}`) : null, scale);
+        paintEmptyRailSlot(ctx, spot, t(`positions.${slot.positionLabel}`), scale);
       });
     }
 
@@ -1356,7 +1354,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
           comingIn: onRail,
         });
 
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, scale, showPositionLabels, formationSnapPoints, t, waitingPositions);
+        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, scale, true, formationSnapPoints, t, waitingPositions);
         if (chip) chips.push(chip);
 
         if (showPlayerNames) {
@@ -1415,7 +1413,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     return exportCanvas;
-  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, waitingPositions, t]);
+  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, gameType, formationSnapPoints, subSlots, waitingPositions, t]);
 
   // Expose canvas via ref for export functionality
   useImperativeHandle(ref, () => ({
@@ -1714,7 +1712,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       subSlots.forEach((slot, i) => {
         const spot = scene.rail[i];
         if (!spot || scene.filled.has(i)) return;
-        paintEmptyRailSlot(context, spot, showPositionLabels ? t(`positions.${slot.positionLabel}`) : null, 1);
+        paintEmptyRailSlot(context, spot, t(`positions.${slot.positionLabel}`), 1);
       });
     }
 
@@ -1758,7 +1756,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 
       if (showPlayerNames) {
         // The changes stand in the tags' place while the plan is on.
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, showPositionLabels && !planLayer, formationSnapPoints, t, waitingPositions);
+        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, !planLayer, formationSnapPoints, t, waitingPositions);
         if (chip) chips.push(chip);
         // Rail discs are smaller: their names run a size smaller too (~14px),
         // lifted clear of the chip on the disc's lower half.
@@ -1777,7 +1775,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     );
 
     // --- End of draw ---
-  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, isPlacingPlayer, subSlots, t, formationSnapPoints, planLayer, waitingPositions, syncChainHits]);
+  }, [players, opponents, drawings, showPlayerNames, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, isPlacingPlayer, subSlots, t, formationSnapPoints, planLayer, waitingPositions, syncChainHits]);
 
   // Add the new ResizeObserver effect
   useEffect(() => {

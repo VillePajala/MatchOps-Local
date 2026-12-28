@@ -134,14 +134,10 @@ describe('fieldSubstitution', () => {
       expect(result!.change.outIds).toEqual(['eetu', 'helmi']);
     });
 
-    it('skips a pair whose in-player is absent, already on the pitch, or whose out-player left the pitch', () => {
-      const players = [
-        p('eetu', 0.5, 0.75), p('helmi', 0.25, 0.5), p('iida', 0.75, 0.5),
-        p('aino', 0.96, 0.3), p('veeti', 0.96, 0.5),
-      ];
+    it('skips a pair whose in-player is absent or whose out-player left the pitch', () => {
+      const players = [p('eetu', 0.5, 0.75), p('helmi', 0.25, 0.5), p('aino', 0.96, 0.3), p('veeti', 0.96, 0.5)];
       const result = applyPlannedPairs(players, [
         { inPlayerId: 'ghost', outPlayerId: 'eetu' }, // not in the lineup
-        { inPlayerId: 'iida', outPlayerId: 'helmi' }, // already on the pitch
         { inPlayerId: 'aino', outPlayerId: 'veeti' }, // out-player is on the bench
         { inPlayerId: 'veeti', outPlayerId: 'eetu' }, // applies
       ], [...lineup], SLOTS);
@@ -151,8 +147,30 @@ describe('fieldSubstitution', () => {
       expect(pos(result!.players, 'helmi')).toEqual({ relX: 0.25, relY: 0.5 });
     });
 
-    it('returns null when every pair is skipped', () => {
-      const players = [p('eetu', 0.5, 0.75), p('aino', 0.5, 0.5)];
+    /** @critical - "Make the sub" used to do nothing for a planned position swap. */
+    it('carries out a pure position swap: both move, nobody comes on or goes off, and it can be undone', () => {
+      const players = [p('eetu', 0.25, 0.75), p('helmi', 0.75, 0.75), p('aino', 0.96, 0.3)];
+      const result = applyPlannedPairs(players, [
+        { inPlayerId: 'helmi', outPlayerId: 'eetu' },
+        { inPlayerId: 'eetu', outPlayerId: 'helmi' },
+      ], lineup, SLOTS)!;
+      expect(pos(result.players, 'helmi')).toEqual({ relX: 0.25, relY: 0.75 });
+      expect(pos(result.players, 'eetu')).toEqual({ relX: 0.75, relY: 0.75 });
+      expect(result.change).toMatchObject({ inIds: [], outIds: [] });
+      expect(revertChange(result.players, result.change)).toEqual(players);
+    });
+
+    it('fills the empty place a pair names', () => {
+      const players = [p('eetu', 0.25, 0.75), p('aino', 0.96, 0.3)];
+      const result = applyPlannedPairs(players, [
+        { inPlayerId: 'aino', outPlayerId: null, spot: { relX: 0.5, relY: 0.5 } },
+      ], lineup, SLOTS)!;
+      expect(pos(result.players, 'aino')).toEqual({ relX: 0.5, relY: 0.5 });
+      expect(result.change).toMatchObject({ inIds: ['aino'], outIds: [] });
+    });
+
+    it('returns null when nothing would move', () => {
+      const players = [p('eetu', 0.96, 0.75), p('aino', 0.96, 0.3)];
       expect(applyPlannedPairs(players, [{ inPlayerId: 'aino', outPlayerId: 'eetu' }], lineup, SLOTS)).toBeNull();
       expect(applyPlannedPairs(players, [{ inPlayerId: 'veeti', outPlayerId: null }], lineup, SLOTS)).toBeNull();
     });

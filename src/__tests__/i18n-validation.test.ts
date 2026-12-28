@@ -994,7 +994,9 @@ describe('Translation File Validation', () => {
       // planCardNote, planRow_one/_other, createMatches, hidePlan. 5602.
       // Plan on the field (plan-visible): +basicHome.openMatch; round 3: -fieldTools.planViewLineup
       // (the switch is one icon button, named by fieldTools.planViewChains). 5602.
-      expect(enKeys.length).toBe(5602);
+      // Round 4: +venueInput.addressNotInTown/similarStreets/otherTowns, +timerOverlay.plannedMoveMadeToast,
+      // -field.togglePositionLabels. 5605.
+      expect(enKeys.length).toBe(5605);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1311,7 +1313,8 @@ describe('Translation File Validation', () => {
       // Critical fix batch 2026-12: +54 net, see EN above. 5584.
       // Plan into matches (plan-visible item 1): +18 net, see EN above. 5602.
       // Plan on the field (plan-visible): +1 -1, see EN above. 5602.
-      expect(fiKeys.length).toBe(5602);
+      // Round 4: +4 -1, see EN above. 5605.
+      expect(fiKeys.length).toBe(5605);
     });
   });
 });

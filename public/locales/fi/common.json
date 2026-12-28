@@ -658,7 +658,8 @@
     "minutesShort": "min",
     "plannedSubMake": "Tee vaihto",
     "plannedSubMakeHelp": "Tee vaihto siirtää pelaajat kentälle. Jos vaihdoit jo itse, paina Tehty.",
-    "plannedSubMadeToast": "Vaihto tehty: {{names}} kentälle"
+    "plannedSubMadeToast": "Vaihto tehty: {{names}} kentälle",
+    "plannedMoveMadeToast": "Siirretty: {{names}}"
   },
   "instructionsModal": {
     "title": "Näin se toimii",
@@ -4311,11 +4312,14 @@
     "nameLabel": "Paikan nimi (valinnainen)",
     "namePlaceholder": "Se nimi jolla paikkaa kutsut",
     "addressLabel": "Katuosoite (valinnainen)",
-    "addressPlaceholder": "esim. Muurarinkatu 4, Savonlinna",
+    "addressPlaceholder": "Katu ja numero, paikkakunta",
     "addressHint": "Valitse listasta, niin ajo-ohjeet osuvat tarkasti.",
     "addressPinned": "Ajo-ohjeet vievät suoraan tänne.",
     "addressNothing": "Osoitteella ei löytynyt mitään.",
-    "useTypedName": "Käytä nimeä \"{{name}}\" uutena paikkana"
+    "useTypedName": "Käytä nimeä \"{{name}}\" uutena paikkana",
+    "addressNotInTown": "Osoitetta ei löytynyt paikkakunnalta {{town}}.",
+    "similarStreets": "Samankaltainen katu: {{town}}",
+    "otherTowns": "Muilla paikkakunnilla"
   },
   "externalGamesModal": {
     "title": "Täydennä tilastoja",
@@ -4323,9 +4327,6 @@
     "intro": "Pelit, joita ei kirjattu sovelluksessa otteluina. Ne lasketaan vain tämän pelaajan tilastoihin.",
     "noPlayers": "Lisää ensin pelaajat Seura-välilehdeltä.",
     "choosePlaceholder": "Valitse pelaaja"
-  },
-  "field": {
-    "togglePositionLabels": "Näytä tai piilota pelipaikkojen nimet"
   },
   "goalLog": {
     "title": "Ottelutapahtumat"

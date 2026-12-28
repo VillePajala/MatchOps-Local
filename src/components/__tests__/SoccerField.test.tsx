@@ -790,6 +790,7 @@ describe('SoccerField Component - Interaction Testing', () => {
         { positionLabel: 'LM', relX: 0.25, relY: 0.5, occupantId: 'Leo', turns: turnsAtLM },
         { positionLabel: 'ST', relX: 0.5, relY: 0.24, occupantId: 'Elias', turns: [] },
       ],
+      groups: [],
       comingInIds: new Set(),
       started: false,
       ...over,

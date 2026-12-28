@@ -5,16 +5,22 @@ import {
   advancePlanProgress,
   buildPlanLayer,
   confirmPlannedTime,
+  forgetMade,
   hasTurnsLeft,
+  noteMade,
+  PLANNED_WARNING_SECONDS,
   type PlanLayer,
   type PlanLayerInput,
+  type PlanProgress,
 } from '@/utils/playtimePlanner/planLayer';
+import { NO_PROMPT, planPrompt, type PlanPrompt } from '@/utils/playtimePlanner/planPrompt';
 import {
   readFieldPlanMemory,
   writeFieldPlanMemory,
   type FieldPlanMemory,
 } from '@/utils/playtimePlanner/fieldPlanMemory';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
+import type { Player } from '@/types';
 
 const NO_SUBS: readonly PlannedGameSub[] = [];
 
@@ -25,13 +31,20 @@ interface StoredMemory {
   changed: boolean;
 }
 
-export interface UsePlanOnFieldInput extends Omit<PlanLayerInput, 'subs' | 'progress'> {
+export interface UsePlanOnFieldInput extends Omit<PlanLayerInput, 'subs' | 'progress' | 'roster'> {
   /** The saved game; null when there is none. */
   gameId: string | null;
   /** The game's planned changes; undefined while they load. */
   subs: readonly PlannedGameSub[] | undefined;
-  /** False where the plan never belongs: the tactics board and a finished match. */
+  /** Names of everyone in the club, on a disc or not. */
+  roster: readonly Player[];
+  /**
+   * False where the plan has nothing to say: a finished match, and while the
+   * discs and the clock on screen are not this game's yet.
+   */
   enabled: boolean;
+  /** The tactics board covers the field: nothing of the plan is drawn. */
+  onTacticsBoard: boolean;
 }
 
 export interface UsePlanOnFieldResult {
@@ -42,19 +55,35 @@ export interface UsePlanOnFieldResult {
   /** What to draw: the layer while it is on, otherwise nothing. */
   layer: PlanLayer | undefined;
   toggle: () => void;
-  /** The coach confirmed (or, with false, took back) one planned moment in the timer view. */
-  confirmTime: (timeSeconds: number, confirmed?: boolean) => void;
+  /**
+   * The same open changes for the timer: its change card and the clock's
+   * colour. Not affected by the field's switch.
+   */
+  prompt: PlanPrompt;
+  /**
+   * Incoming player id -> the position of their first open change: the tag of a
+   * waiting disc. Same Map until an entry changes.
+   */
+  waitingPositions: ReadonlyMap<string, string>;
+  /** "Done": the coach confirmed one planned moment. */
+  confirmTime: (timeSeconds: number) => void;
+  /** These changes were just carried out on the field... */
+  markMade: (subIds: readonly string[]) => void;
+  /** ...or that was undone. */
+  unmarkMade: (subIds: readonly string[]) => void;
 }
 
 /**
- * The plan's changes on the match field: what shows, and the coach's switch.
- * On by default whenever there is something to show; switched off, it stays
- * off for that match (fieldPlanMemory). The rules are in planLayer.
+ * What has become of the match's planned changes, for the field and the timer
+ * alike, and the coach's switch for the field. On by default whenever there is
+ * something to show; switched off, it stays off for that match
+ * (fieldPlanMemory). The rules are in planLayer.
  */
 export function usePlanOnField({
   gameId,
   subs = NO_SUBS,
   enabled,
+  onTacticsBoard,
   players,
   roster,
   formationSnapPoints,
@@ -74,19 +103,25 @@ export function usePlanOnField({
     setStored({ gameId, memory, changed: false });
   }
 
-  // Nothing changes between two planned minutes, so everything below is keyed
-  // on how many the clock has reached and passed, not on every second. A
-  // confirmation carries the clock it was given at, so it reads the clock too.
-  const { confirmed: confirmedTimes } = memory.progress;
+  // Things change only a minute before a planned second and on it, so everything
+  // below is keyed on how many of those the clock has reached, not on every
+  // second. What the coach marks in the timer carries the clock it was given at,
+  // so a new mark reads the clock too.
+  const { confirmed: confirmedTimes, made: madeTimes } = memory.progress;
   const clockStep = useMemo(
-    () => subs.reduce((n, s) => n + Number(s.timeSeconds <= elapsedSeconds) + Number(s.timeSeconds < elapsedSeconds), 0),
+    () =>
+      subs.reduce(
+        (n, { timeSeconds }) =>
+          n + Number(timeSeconds - PLANNED_WARNING_SECONDS <= elapsedSeconds) + Number(timeSeconds <= elapsedSeconds),
+        0,
+      ),
     [subs, elapsedSeconds],
   );
   const input = useMemo<PlanLayerInput>(
     () => ({ subs, players, roster, formationSnapPoints, squadIds, elapsedSeconds, started, inExtraTime }),
     // elapsedSeconds is read through clockStep (see above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subs, players, roster, formationSnapPoints, squadIds, clockStep, confirmedTimes, started, inExtraTime],
+    [subs, players, roster, formationSnapPoints, squadIds, clockStep, confirmedTimes, madeTimes, started, inExtraTime],
   );
   const progress = useMemo(
     () => (enabled ? advancePlanProgress(memory.progress, input) : memory.progress),
@@ -108,15 +143,54 @@ export function usePlanOnField({
     [gameId],
   );
   const toggle = useCallback(() => update((m) => ({ ...m, hidden: !m.hidden })), [update]);
+  const updateProgress = useCallback(
+    (change: (progress: PlanProgress) => PlanProgress) => update((m) => ({ ...m, progress: change(m.progress) })),
+    [update],
+  );
   const confirmTime = useCallback(
-    (timeSeconds: number, confirmed = true) =>
-      update((m) => ({ ...m, progress: confirmPlannedTime(m.progress, timeSeconds, elapsedSeconds, confirmed) })),
-    [update, elapsedSeconds],
+    (timeSeconds: number) => updateProgress((p) => confirmPlannedTime(p, timeSeconds, elapsedSeconds)),
+    [updateProgress, elapsedSeconds],
+  );
+  const markMade = useCallback(
+    (subIds: readonly string[]) => updateProgress((p) => noteMade(p, subIds, elapsedSeconds)),
+    [updateProgress, elapsedSeconds],
+  );
+  const unmarkMade = useCallback(
+    (subIds: readonly string[]) => updateProgress((p) => forgetMade(p, subIds)),
+    [updateProgress],
   );
 
-  const available = enabled && hasTurnsLeft(layer);
+  const prompt = useMemo(() => (enabled ? planPrompt(layer.groups, roster) : NO_PROMPT), [enabled, layer, roster]);
+
+  // Keyed by content, not identity: rebuilt only when a tag really changes, so
+  // the field does not repaint for nothing.
+  const waitingKey = layer.positions
+    .flatMap((p) => p.turns.map((turn) => ({ ...turn, label: p.positionLabel })))
+    .sort((a, b) => a.timeSeconds - b.timeSeconds)
+    .map((turn) => `${turn.inPlayerId}\u0000${turn.label}`)
+    .join('\u0001');
+  const waitingPositions = useMemo<ReadonlyMap<string, string>>(() => {
+    const labels = new Map<string, string>();
+    for (const entry of waitingKey ? waitingKey.split('\u0001') : []) {
+      const [id, label] = entry.split('\u0000');
+      if (!labels.has(id)) labels.set(id, label);
+    }
+    return labels;
+  }, [waitingKey]);
+
+  const available = enabled && !onTacticsBoard && hasTurnsLeft(layer);
   const on = available && !memory.hidden;
-  return { available, on, layer: on ? layer : undefined, toggle, confirmTime };
+  return {
+    available,
+    on,
+    layer: on ? layer : undefined,
+    toggle,
+    prompt,
+    waitingPositions,
+    confirmTime,
+    markMade,
+    unmarkMade,
+  };
 }
 
 export default usePlanOnField;

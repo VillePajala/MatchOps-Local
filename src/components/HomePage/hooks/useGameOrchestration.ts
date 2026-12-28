@@ -394,8 +394,8 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   /**
    * "Make the sub" on the planned-sub card (C5): the planned pairs carried
    * out on the field (one history step) and the "Sub made: ... on the field"
-   * toast with its undo. `onUndone` runs when that undo is taken (the card
-   * shows the group as not done again). False when every pair was skipped.
+   * toast with its undo. `onUndone` runs when that undo is taken (the change is
+   * open again). False when every pair was skipped.
    */
   const applyPlannedSubs = useCallback((pairs: readonly PlannedPair[], onUndone?: () => void): boolean => {
     skipPlanFollowRef.current = true;
@@ -404,10 +404,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       skipPlanFollowRef.current = false;
       return false;
     }
+    const { inIds, outIds, after } = applied.change;
+    // Nobody came on: the players only changed positions.
+    const moved = after.map((a) => a.id).filter((id) => !outIds.includes(id));
+    const names = joinNames((inIds.length > 0 ? inIds : moved).map(subName), t('fieldTools.listAnd', 'and'));
     offerFieldUndo({
-      message: t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', {
-        names: joinNames(applied.change.inIds.map(subName), t('fieldTools.listAnd', 'and')),
-      }),
+      message: inIds.length > 0
+        ? t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', { names })
+        : t('timerOverlay.plannedMoveMadeToast', 'Moved: {{names}}', { names }),
       playersAfter: applied.playersAfter,
       undo: () => {
         skipPlanFollowRef.current = true;
@@ -2590,7 +2594,6 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   const handleSetWentToOvertime = sessionCoordination.handlers.setWentToOvertime;
   const handleSetWentToPenalties = sessionCoordination.handlers.setWentToPenalties;
   const handleSetShootoutKicks = sessionCoordination.handlers.setShootoutKicks;
-  const handleSetShowPositionLabels = sessionCoordination.handlers.setShowPositionLabels;
   const handleSetGamePersonnel = sessionCoordination.handlers.setGamePersonnel;
 
   // --- AGGREGATE EXPORT HANDLERS ---
@@ -2778,6 +2781,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     fieldVM,
     timerVM,
     currentGameId,
+    isGameApplied: appliedGameId === currentGameId,
     plannedSubsRefreshKey,
     availablePlayers,
     teams: gameDataManagement.teams,
@@ -2792,7 +2796,6 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     onOpenRulesModal: () => setIsRulesDirectoryOpen(true),
     onTeamNameChange: handleTeamNameChange,
     onOpponentNameChange: handleOpponentNameChange,
-    onTogglePositionLabels: handleSetShowPositionLabels,
     onWentToOvertimeChange: handleSetWentToOvertime,
     onShootoutKicksChange: handleSetShootoutKicks,
     onWentToPenaltiesChange: handleSetWentToPenalties,

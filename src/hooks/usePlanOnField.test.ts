@@ -1,0 +1,112 @@
+/**
+ * The plan's state in a running match: it must settle (no render loop), keep
+ * its identity while nothing changes (the field repaints on a new layer), and
+ * never carry one match's state into another.
+ * @critical
+ */
+import { act, renderHook } from '@testing-library/react';
+import { usePlanOnField, type UsePlanOnFieldInput } from './usePlanOnField';
+import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
+import type { Player } from '@/types';
+
+const disc = (id: string, relX: number): Player => ({ id, name: id, relX, relY: 0.5 }) as Player;
+const FIELD = [disc('Leo', 0.25), disc('Eemi', 0.75), disc('Noel', 0.96), disc('Aino', 0.97)];
+const NOEL_ON = [disc('Leo', 0.96), disc('Eemi', 0.75), disc('Noel', 0.25), disc('Aino', 0.97)];
+const POINTS = [{ relX: 0.25, relY: 0.5 }, { relX: 0.75, relY: 0.5 }];
+const SUBS: PlannedGameSub[] = [
+  { id: 'a', timeSeconds: 600, slotId: 'l', positionLabel: 'LM', inPlayerId: 'Noel', outPlayerId: 'Leo' },
+  { id: 'b', timeSeconds: 900, slotId: 'r', positionLabel: 'RM', inPlayerId: 'Aino', outPlayerId: 'Eemi' },
+];
+const SQUAD = FIELD.map((p) => p.id);
+
+const input = (over: Partial<UsePlanOnFieldInput> = {}): UsePlanOnFieldInput => ({
+  gameId: 'g1',
+  subs: SUBS,
+  enabled: true,
+  onTacticsBoard: false,
+  players: FIELD,
+  roster: FIELD,
+  formationSnapPoints: POINTS,
+  squadIds: SQUAD,
+  elapsedSeconds: 100,
+  started: true,
+  inExtraTime: false,
+  ...over,
+});
+
+const setup = (first: Partial<UsePlanOnFieldInput> = {}) => {
+  let renders = 0;
+  const hook = renderHook((props: UsePlanOnFieldInput) => {
+    renders += 1;
+    return usePlanOnField(props);
+  }, { initialProps: input(first) });
+  return {
+    ...hook,
+    go: (over: Partial<UsePlanOnFieldInput>) => {
+      renders = 0;
+      hook.rerender(input({ ...first, ...over }));
+      return renders;
+    },
+  };
+};
+
+beforeEach(() => localStorage.clear());
+
+it('keeps the same layer, prompt and tags from second to second, and renders once a second', () => {
+  const { result, go } = setup();
+  const { layer, prompt, waitingPositions } = result.current;
+  expect(layer).toBeDefined();
+  for (const elapsedSeconds of [101, 102, 300, 539]) {
+    expect(go({ elapsedSeconds })).toBe(1);
+    expect(result.current.layer).toBe(layer);
+    expect(result.current.prompt).toBe(prompt);
+    expect(result.current.waitingPositions).toBe(waitingPositions);
+  }
+  go({ elapsedSeconds: 540 });
+  expect(result.current.layer).not.toBe(layer);
+  expect(result.current.prompt.alertLevel).toBe('warning');
+});
+
+it('settles in a render or two when a change is made, also with new arrays every render', () => {
+  const { result, go } = setup({ elapsedSeconds: 600 });
+  expect(result.current.prompt.current).toMatchObject({ timeSeconds: 600, status: 'late' });
+  const fresh = () => ({ elapsedSeconds: 605, players: NOEL_ON.map((p) => ({ ...p })), subs: [...SUBS], squadIds: [...SQUAD] });
+  expect(go(fresh())).toBeLessThanOrEqual(3);
+  expect(result.current.prompt.current?.timeSeconds).toBe(900);
+  expect(go(fresh())).toBeLessThanOrEqual(2);
+});
+
+it('the tag of a waiting player follows the plan and goes once they are on', () => {
+  const { result, go } = setup({ elapsedSeconds: 600 });
+  expect([...result.current.waitingPositions]).toEqual([['Noel', 'LM'], ['Aino', 'RM']]);
+  go({ subs: [{ ...SUBS[0], positionLabel: 'RM' }, { ...SUBS[1], positionLabel: 'LM' }] });
+  expect(result.current.waitingPositions.get('Noel')).toBe('RM');
+  go({ players: NOEL_ON });
+  expect([...result.current.waitingPositions]).toEqual([['Aino', 'RM']]);
+});
+
+it('another match starts from its own state, and coming back finds the first as it was', () => {
+  const { result, go } = setup({ elapsedSeconds: 600 });
+  act(() => result.current.confirmTime(600));
+  expect(result.current.prompt.current?.timeSeconds).toBe(900);
+  go({ gameId: 'g2', elapsedSeconds: 600 });
+  expect(result.current.prompt.current?.timeSeconds).toBe(600);
+  go({ gameId: 'g1', elapsedSeconds: 610 });
+  expect(result.current.prompt.current?.timeSeconds).toBe(900);
+});
+
+/** While a match loads, its id comes before its clock and discs. */
+it('notes nothing against another match\'s clock and discs', () => {
+  const { result, go } = setup({ gameId: 'g2', enabled: false, players: NOEL_ON, elapsedSeconds: 800 });
+  expect(result.current.prompt.current).toBeNull();
+  expect(result.current.layer).toBeUndefined();
+  go({ gameId: 'g2', enabled: true, players: FIELD, elapsedSeconds: 800 });
+  expect(result.current.prompt.current).toMatchObject({ timeSeconds: 600, status: 'late' });
+});
+
+it('the tactics board hides the field\'s layer but not the timer\'s card', () => {
+  const { result } = setup({ onTacticsBoard: true, elapsedSeconds: 600 });
+  expect(result.current.available).toBe(false);
+  expect(result.current.layer).toBeUndefined();
+  expect(result.current.prompt.alertLevel).toBe('due');
+});

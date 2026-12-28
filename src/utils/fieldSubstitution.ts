@@ -31,10 +31,12 @@ export interface FieldSubChange {
   after: Array<{ id: string; relX: number; relY: number }>;
 }
 
-/** One planned change: who comes on for whom. */
+/** One planned change to carry out: who comes on for whom. */
 export interface PlannedPair {
   inPlayerId: string;
   outPlayerId: string | null;
+  /** With nobody to take off: the empty place the player comes to. */
+  spot?: { relX: number; relY: number };
 }
 
 interface Spot {
@@ -191,21 +193,18 @@ export function placeOnOccupiedSpot(
 
 /**
  * Carries out one planned moment ("Make the sub", C5): each planned in-player
- * takes their out-player's spot and every out-player who does not move on
- * within the same moment goes to the bench lane.
+ * takes their out-player's spot (or the empty spot the pair names) and every
+ * out-player who does not move on within the same moment goes to the bench
+ * lane. A moment in which nobody comes on - a planned position swap - is
+ * carried out the same way.
  *
- * A pair is skipped when
- * - its in-player is absent (not in the match line-up `lineupIds`),
- * - its out-player is not on the pitch (already taken off by hand), or
- * - its in-player already stands on the pitch - unless the same moment also
- *   moves them off their spot (the middle of a chain, A on for B and B on for
- *   C, or a planned position swap), which is decided over the whole group so
- *   the order of the rows never matters.
- * The skip rule is what makes the button safe to press twice, or after the
- * coach already did part of the change by hand.
+ * The caller passes only the changes still to be made, with the players as they
+ * stand now (planLayer's groups). A pair is skipped when its in-player is
+ * absent (not in the match line-up `lineupIds`), or when its out-player is not
+ * on the pitch and it names no spot.
  *
  * `roster` resolves in-players who are not on the field at all (not even on
- * the bench lane). Null when no player would come on - every pair skipped.
+ * the bench lane). Null when nothing would move.
  */
 export function applyPlannedPairs(
   players: readonly Player[],
@@ -216,37 +215,28 @@ export function applyPlannedPairs(
 ): { players: Player[]; change: FieldSubChange } | null {
   const byId = new Map(players.map((p) => [p.id, p]));
   const lineup = new Set(lineupIds);
-  const seenIn = new Set<string>();
   const seenOut = new Set<string>();
-  let applied: Array<{ inId: string; outId: string }> = [];
-  for (const pair of pairs) {
-    const inId = pair.inPlayerId;
-    const outId = pair.outPlayerId;
-    if (!outId || inId === outId || seenIn.has(inId) || seenOut.has(outId)) continue;
-    if (!lineup.has(inId)) continue;
-    if (!byId.has(inId) && !roster.some((p) => p.id === inId)) continue;
-    if (!onPitch(byId.get(outId))) continue;
-    seenIn.add(inId);
-    seenOut.add(outId);
-    applied.push({ inId, outId });
-  }
-  // An in-player already on the pitch stays only while another applied pair
-  // takes their spot; dropping one pair can strand another, so repeat.
-  for (;;) {
-    const leaving = new Set(applied.map((a) => a.outId));
-    const next = applied.filter((a) => !onPitch(byId.get(a.inId)) || leaving.has(a.inId));
-    if (next.length === applied.length) break;
-    applied = next;
-  }
-  const newcomers = applied.filter((a) => !onPitch(byId.get(a.inId)));
-  if (newcomers.length === 0) return null;
-
   const moves = new Map<string, Spot>();
-  for (const a of applied) moves.set(a.inId, spotOf(byId.get(a.outId))!);
-  const comingOn = new Set(applied.map((a) => a.inId));
-  const goingOff = applied.map((a) => a.outId).filter((id) => !comingOn.has(id));
+  const outIds: string[] = [];
+  for (const { inPlayerId: inId, outPlayerId: outId, spot } of pairs) {
+    if (inId === outId || moves.has(inId) || !lineup.has(inId)) continue;
+    if (!byId.has(inId) && !roster.some((p) => p.id === inId)) continue;
+    if (outId === null) {
+      if (spot) moves.set(inId, { relX: spot.relX, relY: spot.relY });
+      continue;
+    }
+    const out = byId.get(outId);
+    if (seenOut.has(outId) || !onPitch(out)) continue;
+    seenOut.add(outId);
+    outIds.push(outId);
+    moves.set(inId, spotOf(out)!);
+  }
+  if (moves.size === 0) return null;
+
+  const newcomers = [...moves.keys()].filter((id) => !onPitch(byId.get(id)));
+  const goingOff = outIds.filter((id) => !moves.has(id));
   // The bench places the newcomers leave, handed to the players going off in order.
-  const vacated = newcomers.map((a) => byId.get(a.inId)).filter(onBench).map((p) => spotOf(p)!);
+  const vacated = newcomers.map((id) => byId.get(id)).filter(onBench).map((p) => spotOf(p)!);
   let field = withPositions(players, moves, roster);
   for (const outId of goingOff) {
     const others = field.filter((p) => p.id !== outId);
@@ -254,10 +244,7 @@ export function applyPlannedPairs(
     moves.set(outId, spot);
     field = withPositions(players, moves, roster);
   }
-  return {
-    players: field,
-    change: describeMoves(players, moves, newcomers.map((a) => a.inId), goingOff),
-  };
+  return { players: field, change: describeMoves(players, moves, newcomers, goingOff) };
 }
 
 /**

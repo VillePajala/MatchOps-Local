@@ -62,10 +62,44 @@ export const deleteGameSubs = async (gameId: string): Promise<boolean> =>
 
 /** When a field change happens, as far as the plan is concerned. */
 export interface FieldChangeMoment {
-  /** The match clock. Only changes still ahead of it are re-pointed. */
+  /** The match clock. */
   elapsedSeconds: number;
   /** True until kick-off (clock at 0, game not started). */
   beforeKickoff: boolean;
+}
+
+/**
+ * Whether a move between positions is a planned change made by hand, or one
+ * taken back. A player counts as carrying out the plan when the position they
+ * went to gets them in its latest change that has come, or in its next one with
+ * nothing else planned at either position before it; and as taking it back when
+ * they return from such a change to the position that same moment took them from.
+ */
+function carriesOutPlan(
+  subs: readonly PlannedGameSub[],
+  was: ReadonlyMap<string, string>,
+  now: ReadonlyMap<string, string>,
+  clock: number,
+): boolean {
+  const at = (label: string) =>
+    subs.filter((s) => s.positionLabel === label).sort((a, b) => a.timeSeconds - b.timeSeconds);
+  /** The change that puts the player at `label`, if it is the one of the moment. */
+  const bringsTo = (label: string, id: string, from: string): PlannedGameSub | undefined => {
+    const run = at(label);
+    const latest = run.filter((s) => s.timeSeconds <= clock).at(-1);
+    if (latest?.inPlayerId === id) return latest;
+    const next = run.find((s) => s.timeSeconds > clock);
+    const sooner = next && at(from).some((s) => s.timeSeconds > clock && s.timeSeconds < next.timeSeconds);
+    return next?.inPlayerId === id && !sooner ? next : undefined;
+  };
+  for (const [id, from] of was) {
+    const to = now.get(id);
+    if (!to || to === from) continue;
+    if (bringsTo(to, id, from)) return true;
+    const cameWith = bringsTo(from, id, to);
+    if (cameWith && at(to).some((s) => s.timeSeconds === cameWith.timeSeconds && s.outPlayerId === id)) return true;
+  }
+  return false;
 }
 
 /**
@@ -74,13 +108,19 @@ export interface FieldChangeMoment {
  * `before` to `after`; the same array back when nothing changes.
  *
  * - Two field players trade places (or one moves to an empty position): each
- *   position's planned changes still ahead of the clock go with the player who
- *   stood there. "On Sampo, off Jim at 10'" planned at LM happens at RM once
- *   Jim stands at RM. Only positions change - who comes on and off, the
- *   minutes and every planned total stay as they were. A position left behind
- *   takes the changes of the one moved into (an empty position's changes move
- *   to the place its new occupant came from), so every change keeps a home
- *   and nobody is planned in two places.
+ *   position's planned changes go with the player who stood there. "On Sampo,
+ *   off Jim at 10'" planned at LM happens at RM once Jim stands at RM. Only
+ *   positions change - who comes on and off, the minutes and every planned
+ *   total stay as they were. The WHOLE run moves, the changes already behind
+ *   the clock too: a late one is still to be made for that player, and what is
+ *   known of the run (which of its changes are made, see planLayer) stays true
+ *   only while the run holds together. A position left behind takes the changes
+ *   of the one moved into (an empty position's changes move to the place its
+ *   new occupant came from), so every change keeps a home and nobody is planned
+ *   in two places.
+ * - After kick-off, a move that IS a planned change made by hand (LB and RB
+ *   trading places as planned), or takes such a change back, leaves the plan
+ *   alone. Re-pointing it would plan the same swap again, backwards.
  * - Before kick-off, a bench player put in a field player's place (the field
  *   player goes to the bench) swaps roles with them in the plan: the newcomer
  *   takes over the field player's planned changes and the field player takes
@@ -103,7 +143,6 @@ export function followPlayersOnField(
   moment: FieldChangeMoment,
 ): PlannedGameSub[] {
   if (subs.length === 0) return subs;
-  const ahead = (s: PlannedGameSub) => moment.beforeKickoff || s.timeSeconds > moment.elapsedSeconds;
 
   const read = (players: readonly Player[]) => {
     const occupants = occupantsByPosition(formationSnapPoints, players);
@@ -127,6 +166,7 @@ export function followPlayersOnField(
     const to = now.labelOf.get(id);
     if (to && to !== from) dest.set(from, to);
   }
+  if (!moment.beforeKickoff && carriesOutPlan(subs, was.labelOf, now.labelOf, moment.elapsedSeconds)) return subs;
   const targets = new Set(dest.values());
   // A position moved INTO whose own changes have nowhere to go yet takes the
   // place left behind (in formation order, so the pairing is deterministic).
@@ -156,7 +196,6 @@ export function followPlayersOnField(
 
   let changed = false;
   const next = subs.map((s) => {
-    if (!ahead(s)) return s;
     const to = s.positionLabel ? dest.get(s.positionLabel) : undefined;
     const inPlayerId = swapRole(s.inPlayerId);
     const outPlayerId = s.outPlayerId === null ? null : swapRole(s.outPlayerId);
@@ -170,29 +209,4 @@ export function followPlayersOnField(
     };
   });
   return changed ? next : subs;
-}
-
-/**
- * The position each incoming player is waiting for, from the plan: the
- * position of their next planned "on" change that is still ahead of the clock
- * or due now (within `dueWindowSeconds`). The sideline disc's position tag
- * reads this rather than the sub slot the disc stands in, so when the plan
- * follows the players after a swap (followPlayersOnField), the waiting sub's
- * tag follows too - Sampo planned at LM shows RM once LM's changes moved there.
- * Players with no such change (or changes without a stored position) are left
- * out, and the tag falls back to the slot.
- */
-export function waitingPositionLabels(
-  subs: readonly PlannedGameSub[],
-  elapsedSeconds: number,
-  dueWindowSeconds: number,
-): Map<string, string> {
-  const out = new Map<string, string>();
-  const ordered = [...subs].sort((a, b) => a.timeSeconds - b.timeSeconds);
-  for (const s of ordered) {
-    if (!s.positionLabel || out.has(s.inPlayerId)) continue;
-    if (s.timeSeconds + dueWindowSeconds <= elapsedSeconds) continue; // long past
-    out.set(s.inPlayerId, s.positionLabel);
-  }
-  return out;
 }

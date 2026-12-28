@@ -149,7 +149,7 @@ local-only (like `playerPositions`); cloud is deferred (2.4).
 | **2.0 Optional team source in planner setup** | Add an optional Team selector to planner setup, mirroring new-game creation: on pick, prefill roster + durations (from linked competition) + default formation, and store an optional `teamId` on the plan. Pure planner-side, no game-model change — safest first step. |
 | **2.1 Planned sub schedule store (local, keyed by game id)** | A **separate local-only store** (`gameSubs.ts`, keyed by real game id) holds the planned sub schedule — NOT a field on the synced game model. Decided this way on purpose: it touches zero DataStore/cloud transforms (the area that blew up last time), and it survives a cloud pull that replaces the game blob. Cloud sync deferred (2.4). (The planned XI reuses existing `playersOnField`/`selectedPlayerIds` — no new field.) |
 | **2.2 Prefill from plan in new-game setup** | Add a "Prefill from plan" step: pick a plan + plan-game → the new game opens with the planned XI on the field, `selectedPlayerIds`, and planned subs. One-time copy, not a persistent binding. Follows the precedence rules above. |
-| **2.3 Timer sub-prompts** | During the game, surface the planned subs as prompts in the timer overlay; the coach confirms live as normal substitution events (deviation-safe). **Decided**: the nudge **persists until dismissed** (matches the existing "sub due" alert), fires once per planned sub, is advisory only (never auto-swaps the field), and planned times are literal - a sub time past the final whistle simply never fires. Read-only from the 2.1 store via a `usePlannedSubPrompts(gameId, elapsed, players)` hook; wired in `FieldContainer` → `TimerOverlay`. |
+| **2.3 Timer sub-prompts** | During the game, surface the planned subs as prompts in the timer overlay; the coach confirms live as normal substitution events (deviation-safe). **Decided**: the nudge **persists until dismissed** (matches the existing "sub due" alert), fires once per planned sub, is advisory only (never auto-swaps the field), and planned times are literal - a sub time past the final whistle simply never fires. Read-only from the 2.1 store via a `usePlannedSubPrompts(gameId, elapsed, players)` hook; wired in `FieldContainer` → `TimerOverlay`. **Superseded** by the plan on the field: a change now stays until it is made (`planLayer.ts`, `planPrompt.ts`, `usePlanOnField.ts`). |
 | **2.4 Cloud sync of plans** *(deferred, maybe never)* | Only if cross-device demands more than local + JSON export. This is exactly the part the last attempt over-built - do it last, or not at all. |
 | **2.5 Attach-to-tournament prefill** *(optional convenience)* | For coaches who build the tournament up front: bind a plan to a tournament and map plan-games to real games by order, prefilling each on creation. Additive on top of 2.2. |
 
@@ -276,7 +276,7 @@ migration). (Status: **shipped**, reworked on `feat/playtime-3.5-link-store`.)
 3. **3.3 Per-game UI** ✅ *shipped* - the GameSettingsModal footer button (shown
    only for an unplayed plan-created game) + confirm + toast, wired to a
    `handleReapplyPlan` in `useGameOrchestration` that pushes the rebuilt lineup into
-   live state and bumps a refresh key so `usePlannedSubPrompts` re-reads the new
+   live state and bumps a refresh key so `useGamePlan` re-reads the new
    schedule.
 4. **3.4 Bulk UI** ✅ *shipped* - planner-overview "Update N games from this" per
    planned game (count of unplayed linked games via `countReapplicableGames`),

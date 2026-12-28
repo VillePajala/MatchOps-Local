@@ -2,7 +2,7 @@ import React, { useRef, useCallback, useState } from 'react';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import { useTranslation } from 'react-i18next';
 import logger from '@/utils/logger';
-import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiOutlineMapPin, HiArrowsRightLeft } from 'react-icons/hi2';
+import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiArrowsRightLeft } from 'react-icons/hi2';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import TimerOverlay from '@/components/TimerOverlay';
@@ -10,7 +10,6 @@ import ShootoutModal from '@/components/ShootoutModal';
 import SoccerField, { SoccerFieldHandle } from '@/components/SoccerField';
 import { exportFieldAsImage, isExportSupported } from '@/utils/export';
 import { useExportMetadata } from '@/hooks/useExportMetadata';
-import { usePlannedSubPrompts, plannedClockAlertLevel } from '@/hooks/usePlannedSubPrompts';
 import { useToast } from '@/contexts/ToastProvider';
 import { useAssessmentsEnabled } from '@/hooks/useAssessmentsEnabled';
 import { useAppLayout } from '@/hooks/useAppLayout';
@@ -47,6 +46,8 @@ import {
 
 
 const NO_POINTS: Point[] = [];
+/** A second press within this on the plan's buttons is the same press. */
+const PLAN_TAP_GUARD_MS = 700;
 
 /**
  * The manual-sub hint (C9) is shown once per device: set after the first
@@ -185,7 +186,13 @@ export interface FieldContainerProps {
   };
   gameSessionState: GameSessionState;
   currentGameId: string | null;
-  /** Bumped after a plan is re-applied so the planned-sub prompts re-read the store. */
+  /**
+   * The discs and the clock below are this game's: while a match loads the id is
+   * already the new one but the rest is not, and the plan must not be read
+   * against another match.
+   */
+  isGameApplied?: boolean;
+  /** Bumped after a plan is re-applied so the planned changes are read again. */
   plannedSubsRefreshKey?: number;
   availablePlayers: Player[];
   teams: Team[];
@@ -200,7 +207,6 @@ export interface FieldContainerProps {
   onOpenRulesModal?: () => void;
   onTeamNameChange: (name: string) => void;
   onOpponentNameChange: (name: string) => void;
-  onTogglePositionLabels: (value: boolean) => void;
   onWentToOvertimeChange: (value: boolean) => void;
   onShootoutKicksChange: (kicks: ShootoutKick[]) => void;
   onWentToPenaltiesChange: (value: boolean) => void;
@@ -215,6 +221,7 @@ export function FieldContainer({
   timerVM,
   gameSessionState,
   currentGameId,
+  isGameApplied = true,
   plannedSubsRefreshKey,
   availablePlayers,
   dictation,
@@ -230,7 +237,6 @@ export function FieldContainer({
   onOpenRulesModal,
   onTeamNameChange,
   onOpponentNameChange,
-  onTogglePositionLabels,
   onWentToOvertimeChange,
   onShootoutKicksChange,
   onWentToPenaltiesChange,
@@ -315,21 +321,8 @@ export function FieldContainer({
   const tmShowOverlay = timerVM.showLargeTimerOverlay;
   const tmInitialLoad = timerVM.initialLoadComplete;
 
-  // Playing-Time Planner: the due group of planned subs for the timer overlay. A
-  // pure function of the clock and the schedule - deliberately NOT of the discs on
-  // the field, which coaches don't move during play (see usePlannedSubPrompts).
-  const plannedPrompts = usePlannedSubPrompts(
-    currentGameId === DEFAULT_GAME_ID ? null : currentGameId,
-    tmTime,
-    availablePlayers,
-    plannedSubsRefreshKey,
-  );
-  // The plan covers regulation time only (review 11.1): in extra time its last group
-  // would stay "due" for the rest of the match, so the reminders stop at full time.
+  // The plan covers regulation time only (review 11.1): its reminders stop at full time.
   const inExtraTime = isExtraTimePeriod(gameSessionState, gameSessionState.currentPeriod);
-  const plannedSubGroup = inExtraTime ? null : plannedPrompts.current;
-  const plannedSubsEarlier = inExtraTime ? 0 : plannedPrompts.overdueEarlier;
-
 
   // ONE sub mechanism by default: a game with planned subs shows the plan's
   // block, a game without shows the interval sub timer. The coach's per-game
@@ -350,6 +343,8 @@ export function FieldContainer({
    * the normal field, with one switch in the tool row. On by default while the
    * match has changes left to show; with none left (or on the tactics board, at
    * full time and in extra time) there is no switch and the field is as usual.
+   * The timer's change card and the clock's colour (`prompt`) come from the same
+   * reading of the plan, so they and the field never disagree (planLayer).
    */
   const gamePlan = useGamePlan(liveGameId, plannedSubsRefreshKey);
   const {
@@ -357,11 +352,16 @@ export function FieldContainer({
     on: isPlanOn,
     layer: planLayer,
     toggle: togglePlan,
-    confirmTime: confirmPlanTime,
+    prompt: planPrompt,
+    waitingPositions,
+    confirmTime,
+    markMade,
+    unmarkMade,
   } = usePlanOnField({
     gameId: liveGameId,
     subs: gamePlan.lookup?.subs,
-    enabled: !fcIsTactics && gameSessionState.gameStatus !== 'gameEnd',
+    enabled: isGameApplied && gameSessionState.gameStatus !== 'gameEnd',
+    onTacticsBoard: fcIsTactics,
     players: fcPlayersOnField,
     roster: availablePlayers,
     formationSnapPoints: fieldVM.formationSnapPoints ?? NO_POINTS,
@@ -372,7 +372,13 @@ export function FieldContainer({
     inExtraTime,
   });
 
-  const hasPlan = plannedPrompts.hasPlan;
+  // Null until it is known for this game: still loading, or the changes could not be read yet.
+  const planLookup = gamePlan.lookup;
+  const hasPlan = !liveGameId
+    ? false
+    : planLookup && (planLookup.subs.length > 0 || !planLookup.incomplete)
+      ? planLookup.subs.length > 0
+      : null;
   // While the schedule loads (hasPlan null) neither the plan nor the timer is
   // known to be the one; the coach's own choice still applies at once.
   const showSubTimer = hasPlan === null
@@ -382,50 +388,33 @@ export function FieldContainer({
     if (liveGameId) writeSubTimerChoice(liveGameId, show);
     setSubTimerChoiceState({ gameId: liveGameId, choice: show });
   }, [liveGameId]);
-  // "Done ✓" on the plan's block: the planned groups (by time) the coach has
-  // marked done in THIS game. In memory only, tagged with the game and reset
-  // on a switch - it quiets the clock colour and nothing else, so it is never
-  // stored (a stored dismissal resurfaced or vanished wrongly after a resume,
-  // see usePlannedSubPrompts). After a reload a still-due group simply shows
-  // red again until its window ends.
-  const [doneSubGroups, setDoneSubGroups] = useState<{ gameId: string | null; times: number[] }>({
-    gameId: liveGameId,
-    times: [],
-  });
-  const isPlannedGroupDone = useCallback(
-    (time: number) => doneSubGroups.gameId === liveGameId && doneSubGroups.times.includes(time),
-    [doneSubGroups, liveGameId],
-  );
-  const markPlannedSubDone = useCallback(() => {
-    const time = plannedSubGroup?.timeSeconds;
-    if (time === undefined) return;
-    setDoneSubGroups((prev) => {
-      const times = prev.gameId === liveGameId ? prev.times : [];
-      return times.includes(time) ? prev : { gameId: liveGameId, times: [...times, time] };
-    });
-    // The field lets go of the same changes, for the rest of the match.
-    confirmPlanTime(time);
-  }, [plannedSubGroup?.timeSeconds, liveGameId, confirmPlanTime]);
-  // "Make the sub" (C5): the change carried out on the field, the group done,
-  // and the timer sheet closed so the coach sees the result (and the toast's
-  // Kumoa, which also puts the group back to not done). The done mark stays in
-  // memory like "Done ✓": pressing it again after a reload is harmless, the
-  // pairs already made are skipped (applyPlannedSubs).
+  // "Done ✓": the coach made this moment's changes without the app. "Make the
+  // sub" (C5): the app carries them out on the field, with the toast's Kumoa.
+  // Both only tell the plan's own state (usePlanOnField), which the card, the
+  // clock and the field all read: the card moves on by itself. The timer stays
+  // open - it is where the coach runs the match from (owner, r4).
   const { applyPlannedSubs } = players;
+  const { current: plannedSubGroup } = planPrompt;
+  // The card moves on under the finger: a double tap must not make the next
+  // change as well.
+  const lastPlanTapRef = useRef(0);
+  const isDoubleTap = useCallback(() => {
+    const now = Date.now();
+    const again = now - lastPlanTapRef.current < PLAN_TAP_GUARD_MS;
+    if (!again) lastPlanTapRef.current = now;
+    return again;
+  }, []);
+  const markPlannedSubDone = useCallback(() => {
+    if (!plannedSubGroup || isDoubleTap()) return;
+    confirmTime(plannedSubGroup.timeSeconds);
+  }, [plannedSubGroup, isDoubleTap, confirmTime]);
   const makePlannedSub = useCallback(() => {
-    const group = plannedSubGroup;
-    if (!group) return;
-    const time = group.timeSeconds;
-    const gameId = liveGameId;
-    applyPlannedSubs?.(group.pairs, () => {
-      setDoneSubGroups((prev) =>
-        prev.gameId === gameId ? { gameId, times: prev.times.filter((x) => x !== time) } : prev,
-      );
-      confirmPlanTime(time, false);
-    });
-    markPlannedSubDone();
-    if (tmShowOverlay) toggleLargeOverlay();
-  }, [plannedSubGroup, liveGameId, applyPlannedSubs, markPlannedSubDone, confirmPlanTime, tmShowOverlay, toggleLargeOverlay]);
+    if (!plannedSubGroup || isDoubleTap()) return;
+    const { pairs, subIds } = planPrompt;
+    // Nothing to move (the discs stand so already): the moment is simply done.
+    if (applyPlannedSubs?.(pairs, () => unmarkMade(subIds))) markMade(subIds);
+    else confirmTime(plannedSubGroup.timeSeconds);
+  }, [plannedSubGroup, planPrompt, isDoubleTap, applyPlannedSubs, markMade, unmarkMade, confirmTime]);
 
   // The manual-sub hint (C9): the first time ever a bench player is tapped.
   const [subHintVisible, setSubHintVisible] = useState(false);
@@ -446,11 +435,6 @@ export function FieldContainer({
     // The first completed bench <-> field swap: the hint has done its job.
     if (benchCount === 1) closeSubHint();
   }, [fcPlayersOnField, swapPlayers, closeSubHint]);
-  // Option B: the plan colours the big clock like the interval timer does. Off
-  // in extra time, like the block itself.
-  const plannedAlertLevel = inExtraTime
-    ? 'none'
-    : plannedClockAlertLevel(plannedPrompts, tmTime, isPlannedGroupDone);
   const modalContext = useModalContextOptional();
   const setIsPlaytimePlannerOpen = modalContext?.setIsPlaytimePlannerOpen;
   const openPlanner = useCallback(() => setIsPlaytimePlannerOpen?.(true), [setIsPlaytimePlannerOpen]);
@@ -482,9 +466,8 @@ export function FieldContainer({
           extraTimeMinutes={gameSessionState.extraTimeMinutes}
           gameType={gameSessionState.gameType}
           plannedSubGroup={plannedSubGroup}
-          plannedSubsEarlier={plannedSubsEarlier}
-          plannedAlertLevel={plannedAlertLevel}
-          plannedSubDone={plannedSubGroup ? isPlannedGroupDone(plannedSubGroup.timeSeconds) : false}
+          plannedSubsEarlier={planPrompt.earlier}
+          plannedAlertLevel={planPrompt.alertLevel}
           onPlannedSubDone={plannedSubGroup ? markPlannedSubDone : undefined}
           onPlannedSubMake={plannedSubGroup && applyPlannedSubs ? makePlannedSub : undefined}
           onToggleGoalLogModal={quickGoal}
@@ -562,7 +545,6 @@ export function FieldContainer({
             onOpponentRemove={opponents.remove}
             onPlayerDrop={players.drop}
             showPlayerNames={gameSessionState.showPlayerNames}
-            showPositionLabels={gameSessionState.showPositionLabels ?? true}
             onDrawingStart={fcIsTactics ? tactical.drawingStart : drawing.start}
             onDrawingAddPoint={fcIsTactics ? tactical.drawingAddPoint : drawing.addPoint}
             onDrawingEnd={fcIsTactics ? tactical.drawingEnd : drawing.end}
@@ -583,7 +565,7 @@ export function FieldContainer({
             formationSnapPoints={fieldVM.formationSnapPoints}
             subSlots={fieldVM.subSlots}
             planLayer={planLayer}
-            waitingPositions={plannedPrompts.waitingPositions}
+            waitingPositions={waitingPositions}
           />
         </ErrorBoundary>
 
@@ -678,18 +660,6 @@ export function FieldContainer({
                   <HiOutlineCamera className={matchFieldToolIconStyle} />
                 </button>
               )}
-              {/* Position labels toggle. The changes stand in the tags' place,
-                  so there is nothing to toggle while they are on. */}
-              <button
-                onClick={() => onTogglePositionLabels(!(gameSessionState.showPositionLabels ?? true))}
-                className={matchFieldToolStyle}
-                title={t('field.togglePositionLabels', 'Toggle position labels')}
-                aria-label={t('field.togglePositionLabels', 'Toggle position labels')}
-                aria-pressed={gameSessionState.showPositionLabels ?? true}
-                disabled={isPlanOn}
-              >
-                <HiOutlineMapPin className={`${matchFieldToolIconStyle} ${(gameSessionState.showPositionLabels ?? true) ? 'text-white' : 'text-ink-3'}`} />
-              </button>
             </div>
           </div>
         </div>

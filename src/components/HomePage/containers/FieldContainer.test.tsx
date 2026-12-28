@@ -5,26 +5,21 @@ jest.mock('@/hooks/useAssessmentsEnabled', () => ({ useAssessmentsEnabled: () =>
 let mockAppLayout: 'basic' | 'full' | undefined = 'full';
 jest.mock('@/hooks/useAppLayout', () => ({ useAppLayout: () => mockAppLayout }));
 // The ONE has-a-plan lookup (useGamePlan); no plan unless a test sets one.
-let mockGamePlan: { state: 'loading' | 'none' | 'ready'; lookup: unknown } = { state: 'none', lookup: null };
-jest.mock('@/hooks/useGamePlan', () => ({ useGamePlan: () => mockGamePlan }));
-// The planned-sub schedule the timer sees; no plan unless a test sets one.
-let mockPlannedPrompts: {
-  current: unknown;
-  overdueEarlier: number;
-  hasPlan: boolean | null;
-  nextAheadSeconds: number | null;
-} = {
-  current: null, overdueEarlier: 0, hasPlan: false, nextAheadSeconds: null,
+const NO_PLAN = {
+  state: 'none' as const,
+  lookup: { hasPlan: false, plan: null, planGameId: null, subs: [] as unknown[], incomplete: false },
 };
-jest.mock('@/hooks/usePlannedSubPrompts', () => ({
-  ...jest.requireActual('@/hooks/usePlannedSubPrompts'),
-  usePlannedSubPrompts: () => mockPlannedPrompts,
-}));
+let mockGamePlan: { state: 'loading' | 'none' | 'ready'; lookup: unknown } = NO_PLAN;
+jest.mock('@/hooks/useGamePlan', () => ({ useGamePlan: () => mockGamePlan }));
+const mockPlanned = (subs: unknown[]) => ({
+  state: 'ready' as const,
+  lookup: { hasPlan: true, plan: null, planGameId: null, subs, incomplete: false },
+});
 const mockSetIsPlaytimePlannerOpen = jest.fn();
 // The props the field was last drawn with, for asserting what each view shows.
 const mockSoccerFieldRender = jest.fn();
 const fieldProps = (): Record<string, unknown> => mockSoccerFieldRender.mock.calls.at(-1)?.[0] ?? {};
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FieldContainer } from './FieldContainer';
 import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
 import { initialGameSessionStatePlaceholder } from '@/hooks/useGameSessionReducer';
@@ -34,10 +29,11 @@ import { TestFixtures } from '../../../../tests/fixtures';
 jest.mock('@/components/TimerOverlay', () => {
   const TimerOverlay = ({
     showSubTimerReset, showSubTimer, hasPlan, subAlertLevel, onShowSubTimerChange, onOpenPlanner,
-    plannedAlertLevel, plannedSubDone, onPlannedSubDone, onPlannedSubMake,
+    plannedAlertLevel, plannedSubGroup, plannedSubsEarlier, onPlannedSubDone, onPlannedSubMake,
   }: {
     plannedAlertLevel?: string;
-    plannedSubDone?: boolean;
+    plannedSubGroup?: { timeSeconds: number; status: string } | null;
+    plannedSubsEarlier?: number;
     onPlannedSubDone?: () => void;
     onPlannedSubMake?: () => void;
     showSubTimerReset?: boolean;
@@ -54,7 +50,8 @@ jest.mock('@/components/TimerOverlay', () => {
       data-has-plan={String(hasPlan)}
       data-sub-alert={subAlertLevel}
       data-planned-alert={plannedAlertLevel}
-      data-planned-done={String(plannedSubDone)}
+      data-planned={plannedSubGroup ? `${plannedSubGroup.timeSeconds} ${plannedSubGroup.status}` : 'none'}
+      data-planned-earlier={plannedSubsEarlier}
     >
       {onPlannedSubDone && <button type="button" onClick={onPlannedSubDone}>planned done</button>}
       {onPlannedSubMake && <button type="button" onClick={onPlannedSubMake}>planned make</button>}
@@ -257,7 +254,6 @@ const baseProps = () => ({
       playerDragCancel: jest.fn(),
     },
   },
-  onTogglePositionLabels: jest.fn(),
   onWentToOvertimeChange: jest.fn(),
   onShootoutKicksChange: jest.fn(),
   onWentToPenaltiesChange: jest.fn(),
@@ -276,8 +272,7 @@ const baseProps = () => ({
 describe('FieldContainer', () => {
   afterEach(() => {
     mockAppLayout = 'full';
-    mockGamePlan = { state: 'none', lookup: null };
-    mockPlannedPrompts = { current: null, overdueEarlier: 0, hasPlan: false, nextAheadSeconds: null };
+    mockGamePlan = NO_PLAN;
     localStorage.clear();
   });
 
@@ -288,6 +283,7 @@ describe('FieldContainer', () => {
       timerVM: { ...baseProps().timerVM, showLargeTimerOverlay: true, subAlertLevel },
     });
     const overlay = () => screen.getByTestId('timer-overlay');
+    const ANY_CHANGE = { id: 'a', timeSeconds: 600, slotId: 's', positionLabel: 'LM', inPlayerId: 'noel', outPlayerId: 'leo' };
 
     /**
      * The visibility matrix: plan / no plan x the per-game switch. The basic
@@ -305,7 +301,7 @@ describe('FieldContainer', () => {
       { layout: 'basic' as const, plan: false, choice: false, shown: false },
     ])('$layout layout, plan $plan, switch $choice -> sub timer shown $shown', ({ layout, plan, choice, shown }) => {
       mockAppLayout = layout;
-      mockPlannedPrompts = { current: null, overdueEarlier: 0, hasPlan: plan, nextAheadSeconds: null };
+      mockGamePlan = plan ? mockPlanned([ANY_CHANGE]) : NO_PLAN;
       if (choice !== undefined) {
         localStorage.setItem('matchops_sub_timer_visibility', JSON.stringify({ game_1: choice }));
       }
@@ -318,7 +314,7 @@ describe('FieldContainer', () => {
     });
 
     it('decides nothing while the schedule is still loading (no flash of either)', () => {
-      mockPlannedPrompts = { current: null, overdueEarlier: 0, hasPlan: null, nextAheadSeconds: null };
+      mockGamePlan = { state: 'loading', lookup: null };
       render(<FieldContainer {...liveGame()} />);
       expect(overlay()).toHaveAttribute('data-show-sub-timer', 'false');
       expect(overlay()).toHaveAttribute('data-has-plan', 'false');
@@ -330,7 +326,7 @@ describe('FieldContainer', () => {
      * @critical
      */
     it('remembers the switch per game across a remount, and not for other games', () => {
-      mockPlannedPrompts = { current: null, overdueEarlier: 0, hasPlan: true, nextAheadSeconds: null };
+      mockGamePlan = mockPlanned([ANY_CHANGE]);
       const { unmount } = render(<FieldContainer {...liveGame()} />);
       expect(overlay()).toHaveAttribute('data-show-sub-timer', 'false');
       act(() => {
@@ -345,37 +341,6 @@ describe('FieldContainer', () => {
       expect(overlay()).toHaveAttribute('data-show-sub-timer', 'false');
       rerender(<FieldContainer {...liveGame()} />);
       expect(overlay()).toHaveAttribute('data-show-sub-timer', 'true');
-    });
-
-    /**
-     * Option B: the plan colours the clock; "Done" quiets it for that group in
-     * this game only, in memory (a remount - a resume - starts fresh).
-     * @critical
-     */
-    it('passes the plan\'s clock colour and lets "Done" quiet it for that group and game', () => {
-      const due = {
-        timeSeconds: 600, inNames: ['Eino'], outNames: [], inShortNames: ['Eino'], outShortNames: [],
-        swapNames: [], swapShortNames: [], due: true,
-      };
-      mockPlannedPrompts = { current: due, overdueEarlier: 0, hasPlan: true, nextAheadSeconds: null };
-      const game = (id: string) => ({
-        ...liveGame(id),
-        timerVM: { ...liveGame(id).timerVM, timeElapsedInSeconds: 610 },
-      });
-      const { rerender, unmount } = render(<FieldContainer {...game('game_1')} />);
-      expect(overlay()).toHaveAttribute('data-planned-alert', 'due');
-      expect(overlay()).toHaveAttribute('data-planned-done', 'false');
-      act(() => {
-        fireEvent.click(screen.getByRole('button', { name: 'planned done' }));
-      });
-      expect(overlay()).toHaveAttribute('data-planned-alert', 'none');
-      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
-      // Another game has its own groups.
-      rerender(<FieldContainer {...game('game_2')} />);
-      expect(overlay()).toHaveAttribute('data-planned-alert', 'due');
-      unmount();
-      render(<FieldContainer {...game('game_1')} />);
-      expect(overlay()).toHaveAttribute('data-planned-alert', 'due');
     });
 
     it('opens the planner from the timer, and offers no switch without a saved game', () => {
@@ -462,56 +427,164 @@ describe('FieldContainer', () => {
     expect(screen.queryByRole('button', { name: /cancel selection/i })).not.toBeInTheDocument();
   });
 
-  describe('"Make the sub" on the planned-sub card (C5)', () => {
-    const pairs = [
-      { inPlayerId: 'aino', outPlayerId: 'eetu' },
-      { inPlayerId: 'veeti', outPlayerId: 'helmi' },
-    ];
-    const dueGroup = {
-      timeSeconds: 450, inNames: ['Aino', 'Veeti'], outNames: ['Eetu', 'Helmi'],
-      inShortNames: ['Aino', 'Veeti'], outShortNames: ['Eetu', 'Helmi'],
-      swapNames: [], swapShortNames: [], pairs, due: true,
-    };
-    const withPlan = (applyPlannedSubs: jest.Mock) => {
-      const props = baseProps();
-      mockPlannedPrompts = { current: dueGroup, overdueEarlier: 0, hasPlan: true, nextAheadSeconds: null };
+  /**
+   * The timer's card and the clock's colour (r4): the same state as the field's,
+   * from the real planLayer - nothing of the plan is mocked but the stored subs.
+   * @critical
+   */
+  describe('the planned change in the timer (C5)', () => {
+    const disc = (id: string, relX: number) =>
+      TestFixtures.players.fieldPlayer({ id, name: id, nickname: undefined, relX, relY: 0.5 });
+    const start = [disc('Leo', 0.25), disc('Eemi', 0.75), disc('Noel', 0.96), disc('Aino', 0.97)];
+    const change = (id: string, timeSeconds: number, positionLabel: string, inPlayerId: string, outPlayerId: string) => ({
+      id, timeSeconds, slotId: `slot-${positionLabel}`, positionLabel, inPlayerId, outPlayerId,
+    });
+    const LM_10 = change('a', 600, 'LM', 'Noel', 'Leo');
+    const RM_12 = change('b', 720, 'RM', 'Aino', 'Eemi');
+    const live = (elapsed: number, over: { applyPlannedSubs?: jest.Mock; discs?: typeof start; gameId?: string; isGameApplied?: boolean } = {}) => {
+      const base = baseProps();
       return {
-        ...props,
-        currentGameId: 'game_1',
-        timerVM: { ...props.timerVM, timeElapsedInSeconds: 450, showLargeTimerOverlay: true },
-        interactions: { ...props.interactions, players: { ...props.interactions.players, applyPlannedSubs } },
+        ...base,
+        currentGameId: over.gameId ?? 'game_1',
+        isGameApplied: over.isGameApplied,
+        availablePlayers: start,
+        gameSessionState: {
+          ...base.gameSessionState,
+          numberOfPeriods: 2 as const,
+          periodDurationMinutes: 15,
+          gameStatus: 'inProgress' as const,
+          selectedPlayerIds: start.map((d) => d.id),
+        },
+        timerVM: { ...base.timerVM, timeElapsedInSeconds: elapsed, showLargeTimerOverlay: true },
+        fieldVM: {
+          ...base.fieldVM,
+          playersOnField: over.discs ?? start,
+          formationSnapPoints: [{ relX: 0.25, relY: 0.5 }, { relX: 0.75, relY: 0.5 }],
+        },
+        interactions: {
+          ...base.interactions,
+          players: { ...base.interactions.players, applyPlannedSubs: over.applyPlannedSubs ?? jest.fn(() => true) },
+        },
       };
     };
-    const overlay = () => screen.getByTestId('timer-overlay');
+    const card = () => screen.getByTestId('timer-overlay').getAttribute('data-planned');
+    const alert = () => screen.getByTestId('timer-overlay').getAttribute('data-planned-alert');
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    /** The match screen with discs that really move, as "Make the sub" moves them. */
+    const Played = ({ elapsed, apply }: { elapsed: number; apply: jest.Mock }) => {
+      const [discs, setDiscs] = useState(start);
+      const applyPlannedSubs = jest.fn((pairs: Array<{ inPlayerId: string; outPlayerId: string }>, onUndone?: () => void) => {
+        setDiscs((now) => pairs.reduce((list, { inPlayerId, outPlayerId }) => {
+          const x = (id: string) => list.find((d) => d.id === id)!.relX;
+          return list.map((d) => (d.id === inPlayerId ? { ...d, relX: x(outPlayerId) } : d.id === outPlayerId ? { ...d, relX: x(inPlayerId) } : d));
+        }, now));
+        apply(pairs, () => { setDiscs(start); onUndone?.(); });
+        return true;
+      });
+      return <FieldContainer {...live(elapsed, { applyPlannedSubs, discs })} timerInteractions={timerInteractions} />;
+    };
+    const timerInteractions = baseProps().timerInteractions;
+    let now = 0;
 
-    /** @critical */
-    it('carries out the group, marks it done and closes the timer sheet', () => {
-      const applyPlannedSubs = jest.fn(() => true);
-      const props = withPlan(applyPlannedSubs);
-      render(<FieldContainer {...props} />);
-      expect(overlay()).toHaveAttribute('data-planned-done', 'false');
-      fireEvent.click(screen.getByRole('button', { name: 'planned make' }));
-      expect(applyPlannedSubs).toHaveBeenCalledWith(pairs, expect.any(Function));
-      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
-      expect(props.timerInteractions.toggleLargeOverlay).toHaveBeenCalledTimes(1);
+    beforeEach(() => {
+      now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      mockGamePlan = mockPlanned([LM_10, RM_12]);
+    });
+    afterEach(() => {
+      jest.mocked(Date.now).mockRestore();
     });
 
-    /** @critical - Kumoa restores the card's state with the field. */
-    it('the undo puts the group back to not done', () => {
-      const applyPlannedSubs = jest.fn((_pairs: unknown, _onUndone?: () => void) => true);
-      render(<FieldContainer {...withPlan(applyPlannedSubs)} />);
-      fireEvent.click(screen.getByRole('button', { name: 'planned make' }));
-      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
-      const onUndone = applyPlannedSubs.mock.calls[0][1] as () => void;
-      act(() => onUndone());
-      expect(overlay()).toHaveAttribute('data-planned-done', 'false');
+    it('is quiet until the last minute, orange in it and red from the exact second on', () => {
+      const { rerender } = render(<FieldContainer {...live(539)} />);
+      expect([card(), alert()]).toEqual(['600 planned', 'none']);
+      rerender(<FieldContainer {...live(540)} />);
+      expect([card(), alert()]).toEqual(['600 next', 'warning']);
+      rerender(<FieldContainer {...live(600)} />);
+      expect([card(), alert()]).toEqual(['600 late', 'due']);
+      // Not made: it stays, a minute later and more.
+      rerender(<FieldContainer {...live(700)} />);
+      expect([card(), alert()]).toEqual(['600 late', 'due']);
     });
 
-    it('marks the group done when every pair was skipped (nothing to move)', () => {
-      const applyPlannedSubs = jest.fn(() => false);
-      render(<FieldContainer {...withPlan(applyPlannedSubs)} />);
-      fireEvent.click(screen.getByRole('button', { name: 'planned make' }));
-      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
+    it('"Make the sub" moves the open pairs, keeps the timer open and goes on to the next change', () => {
+      const apply = jest.fn();
+      render(<Played elapsed={600} apply={apply} />);
+      press('planned make');
+      expect(apply).toHaveBeenCalledWith(
+        [expect.objectContaining({ inPlayerId: 'Noel', outPlayerId: 'Leo' })], expect.any(Function),
+      );
+      expect([card(), alert()]).toEqual(['720 planned', 'none']);
+      expect(timerInteractions.toggleLargeOverlay).not.toHaveBeenCalled();
+    });
+
+    it('the undo opens the change again', () => {
+      const apply = jest.fn();
+      render(<Played elapsed={600} apply={apply} />);
+      press('planned make');
+      expect(card()).toBe('720 planned');
+      act(() => (apply.mock.calls[0][1] as () => void)());
+      expect([card(), alert()]).toEqual(['600 late', 'due']);
+    });
+
+    /** A double tap must not make the change after it as well. */
+    it('a second press right after the first does nothing', () => {
+      mockGamePlan = mockPlanned([LM_10, { ...RM_12, timeSeconds: 630 }]);
+      const apply = jest.fn();
+      render(<Played elapsed={600} apply={apply} />);
+      press('planned make');
+      expect(card()).toBe('630 next');
+      now += 200;
+      press('planned make');
+      expect(apply).toHaveBeenCalledTimes(1);
+      now += 1000;
+      press('planned make');
+      expect(apply).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes on when there was nothing to move, and after "Done", also after a reload', () => {
+      const first = render(<FieldContainer {...live(600, { applyPlannedSubs: jest.fn(() => false) })} />);
+      press('planned make');
+      expect(card()).toBe('720 planned');
+      first.unmount();
+      localStorage.clear();
+      const second = render(<FieldContainer {...live(600)} />);
+      press('planned done');
+      expect(card()).toBe('720 planned');
+      second.unmount();
+      render(<FieldContainer {...live(605)} />);
+      expect(card()).toBe('720 planned');
+    });
+
+    it('a change made by hand on the field is made in the timer too', () => {
+      const { rerender } = render(<FieldContainer {...live(590)} />);
+      const byHand = [{ ...start[0], relX: 0.96 }, start[1], { ...start[2], relX: 0.25 }, start[3]];
+      rerender(<FieldContainer {...live(591, { discs: byHand })} />);
+      expect([card(), alert()]).toEqual(['720 planned', 'none']);
+    });
+
+    it('shows the latest late change first and counts the older ones', () => {
+      render(<FieldContainer {...live(730)} />);
+      expect([card(), alert()]).toEqual(['720 late', 'due']);
+      expect(screen.getByTestId('timer-overlay')).toHaveAttribute('data-planned-earlier', '1');
+    });
+
+    it('keeps going when the field layer is switched off', () => {
+      render(<FieldContainer {...live(600)} />);
+      fireEvent.click(screen.getByRole('switch', { name: 'Substitutions' }));
+      expect([card(), alert()]).toEqual(['600 late', 'due']);
+    });
+
+    /**
+     * While a match loads, the id is already the new game's but the clock and the
+     * discs are the old one's: nothing may be read or remembered from that mix.
+     */
+    it('reads nothing until the match on screen is the one the plan is for', () => {
+      const played = [{ ...start[0], relX: 0.96 }, start[1], { ...start[2], relX: 0.25 }, start[3]];
+      const { rerender } = render(<FieldContainer {...live(900, { discs: played, gameId: 'game_2', isGameApplied: false })} />);
+      expect(card()).toBe('none');
+      rerender(<FieldContainer {...live(0, { gameId: 'game_2', isGameApplied: true })} />);
+      expect([card(), alert()]).toEqual(['600 planned', 'none']);
     });
   });
 
@@ -690,10 +763,6 @@ describe('FieldContainer', () => {
     const LEO = TestFixtures.players.fieldPlayer({ id: 'leo', name: 'Leo', nickname: undefined, relX: 0.25, relY: 0.5 });
     const NOEL = TestFixtures.players.fieldPlayer({ id: 'noel', name: 'Noel', nickname: undefined, relX: 0.96, relY: 0.5 });
     const CHANGE = { id: 'a', timeSeconds: 600, slotId: 's', positionLabel: 'LM', inPlayerId: 'noel', outPlayerId: 'leo' };
-    const planned = (subs: unknown[]) => ({
-      state: 'ready' as const,
-      lookup: { hasPlan: true, plan: null, planGameId: null, subs },
-    });
     type Session = Partial<typeof initialGameSessionStatePlaceholder>;
     const withPlan = (session: Session = {}, elapsed = 0, gameId = 'game-1') => {
       const base = baseProps();
@@ -719,10 +788,9 @@ describe('FieldContainer', () => {
     };
     const layer = () => fieldProps().planLayer as PlanLayer | undefined;
     const theSwitch = () => screen.queryByRole('switch', { name: 'Substitutions' });
-    const pin = () => screen.getByRole('button', { name: 'Toggle position labels' });
 
     beforeEach(() => {
-      mockGamePlan = planned([CHANGE]);
+      mockGamePlan = mockPlanned([CHANGE]);
     });
     afterEach(() => {
       mockSoccerFieldRender.mockClear();
@@ -737,13 +805,12 @@ describe('FieldContainer', () => {
       expect(layer()!.positions[0].turns.map((t) => t.name)).toEqual(['Noel']);
     });
 
-    it('switches off and on again; the position-tag pin only works while it is off', () => {
+    it('switches off and on again; the position names have no button of their own', () => {
       render(<FieldContainer {...withPlan()} />);
-      expect(pin()).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /position labels/i })).not.toBeInTheDocument();
       fireEvent.click(theSwitch()!);
       expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
       expect(layer()).toBeUndefined();
-      expect(pin()).toBeEnabled();
       fireEvent.click(theSwitch()!);
       expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
       expect(layer()).toBeDefined();
@@ -762,9 +829,9 @@ describe('FieldContainer', () => {
     });
 
     it.each<[string, () => ReturnType<typeof withPlan>]>([
-      ['no plan', () => { mockGamePlan = { state: 'none', lookup: null }; return withPlan(); }],
+      ['no plan', () => { mockGamePlan = NO_PLAN; return withPlan(); }],
       ['the plan still loading', () => { mockGamePlan = { state: 'loading', lookup: null }; return withPlan(); }],
-      ['a plan without changes', () => { mockGamePlan = planned([]); return withPlan(); }],
+      ['a plan without changes', () => { mockGamePlan = mockPlanned([]); return withPlan(); }],
       ['a finished match', () => withPlan({ gameStatus: 'gameEnd' }, 1800)],
       ['extra time', () => withPlan({ gameStatus: 'inProgress', currentPeriod: 3, extraTimePeriods: 1, extraTimeMinutes: 5 }, 1810)],
       ['the tactics board', () => { const props = withPlan(); return { ...props, fieldVM: { ...props.fieldVM, isTacticsBoardView: true } }; }],
@@ -773,24 +840,19 @@ describe('FieldContainer', () => {
       render(<FieldContainer {...props()} />);
       expect(theSwitch()).not.toBeInTheDocument();
       expect(layer()).toBeUndefined();
-      expect(pin()).toBeEnabled();
     });
 
     it('goes when the last change is made', () => {
       const props = withPlan({ gameStatus: 'inProgress' }, 605);
       const { rerender } = render(<FieldContainer {...props} />);
-      expect(layer()!.positions[0].turns[0].status).toBe('missed');
+      expect(layer()!.positions[0].turns[0].status).toBe('late');
       const swapped = [{ ...LEO, relX: 0.96 }, { ...NOEL, relX: 0.25 }];
       rerender(<FieldContainer {...props} fieldVM={{ ...props.fieldVM, playersOnField: swapped }} />);
       expect(theSwitch()).not.toBeInTheDocument();
     });
 
-    /** @critical a missed change can always be cleared in the timer view. */
-    it('lets go of a missed change the coach confirms in the timer view, also after a reload', () => {
-      mockPlannedPrompts = {
-        current: { timeSeconds: 600, due: true, inNames: ['Noel'], outNames: ['Leo'], inShortNames: ['Noel'], outShortNames: ['Leo'], swapNames: [], swapShortNames: [], pairs: [] },
-        overdueEarlier: 0, hasPlan: true, nextAheadSeconds: null,
-      };
+    /** @critical a late change can always be cleared in the timer view. */
+    it('lets go of a late change the coach confirms in the timer view, also after a reload', () => {
       const live = withPlan({ gameStatus: 'inProgress' }, 630);
       const props = { ...live, timerVM: { ...live.timerVM, showLargeTimerOverlay: true } };
       const { unmount } = render(<FieldContainer {...props} />);

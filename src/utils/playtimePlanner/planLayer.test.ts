@@ -63,7 +63,7 @@ const base = (over: Partial<PlanLayerInput> = {}): PlanLayerInput => ({
   ...over,
 });
 
-const MARK = { planned: '', next: ' next', missed: ' missed' } as const;
+const MARK = { planned: '', next: ' next', late: ' late' } as const;
 const turnsAt = (layer: PlanLayer, label: string) =>
   layer.positions.filter((x) => x.positionLabel === label).flatMap((x) => x.turns).map((t) => `${t.minute}' ${t.name}${MARK[t.status]}`);
 
@@ -154,20 +154,29 @@ describe('players outside the squad', () => {
 
 /** @critical points 5 and 6 */
 describe('while the clock runs', () => {
-  it('marks the next group and the players coming in with it, nothing later', () => {
-    const match = new Match().at(5);
+  /** The owner, r4: "why does it highlight ALL subs here, even the ones that ... are queues to the next one". */
+  it('highlights nothing until the last minute before a change', () => {
+    const match = new Match().at(8, 59);
+    expect(match.shows('LM')).toEqual(["10' Veeti", "20' Aino"]);
+    expect(match.layer.comingInIds.size).toBe(0);
+  });
+
+  it('marks the next group and the players coming in with it in its last minute, nothing later', () => {
+    const match = new Match().at(9);
     expect(match.shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
     expect(match.shows('ST')).toEqual(["15' Onni"]);
     expect([...match.layer.comingInIds]).toEqual(['Veeti']);
   });
 
-  it('is still "next" at its exact minute (half-time stands on it), missed after it', () => {
-    expect(new Match().at(10).shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
-    expect(new Match().at(10, 1).shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+  it('is late from its exact second on (half-time stands on it)', () => {
+    expect(new Match().at(9, 59).shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
+    expect(new Match().at(10).shows('LM')).toEqual(["10' Veeti late", "20' Aino"]);
   });
 
-  it('marks the next group also while an earlier change is missed', () => {
-    const match = new Match().at(11);
+  it('marks the next group beside a late change only in its own last minute', () => {
+    expect(new Match().at(11).shows('ST')).toEqual(["15' Onni"]);
+    expect([...new Match().at(11).layer.comingInIds]).toEqual(['Veeti']);
+    const match = new Match().at(14);
     expect(match.shows('ST')).toEqual(["15' Onni next"]);
     expect([...match.layer.comingInIds].sort()).toEqual(['Noel', 'Oliver', 'Onni', 'Veeti']);
   });
@@ -184,28 +193,28 @@ describe('while the clock runs', () => {
 
   it('brings a change back when the coach takes it back', () => {
     const match = new Match().at(10, 5).swap('Veeti', 'Leo').at(10, 40).swap('Veeti', 'Leo');
-    expect(match.shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+    expect(match.shows('LM')).toEqual(["10' Veeti late", "20' Aino"]);
   });
 
-  it('drops a missed change when its player is brought on elsewhere, for good', () => {
+  it('drops a late change when its player is brought on elsewhere, for good', () => {
     const match = new Match().at(11).swap('Veeti', 'Elias');
     expect(match.shows('LM')).toEqual(["20' Aino"]);
-    // Off again well before LM's next change: not missed a second time.
+    // Off again well before LM's next change: not late a second time.
     expect(match.at(14).swap('Veeti', 'Elias').shows('LM')).toEqual(["20' Aino"]);
   });
 
-  it('keeps a missed change when its player was only on by mistake', () => {
+  it('keeps a late change when its player was only on by mistake', () => {
     const match = new Match().at(11).swap('Veeti', 'Elias').at(11, 20).swap('Veeti', 'Elias');
-    expect(match.shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+    expect(match.shows('LM')).toEqual(["10' Veeti late", "20' Aino"]);
   });
 
-  it('drops a missed change when the next one of the same position is due', () => {
-    expect(new Match().at(19, 59).shows('LM')).toEqual(["10' Veeti missed", "20' Aino next"]);
-    expect(new Match().at(20).shows('LM')).toEqual(["20' Aino next"]);
+  it('drops a late change when the next one of the same position is due', () => {
+    expect(new Match().at(19, 59).shows('LM')).toEqual(["10' Veeti late", "20' Aino next"]);
+    expect(new Match().at(20).shows('LM')).toEqual(["20' Aino late"]);
   });
 
-  it('keeps a missed change of a position with nothing after it', () => {
-    expect(new Match().at(29).shows('ST')).toEqual(["15' Onni missed"]);
+  it('keeps a late change of a position with nothing after it', () => {
+    expect(new Match().at(29).shows('ST')).toEqual(["15' Onni late"]);
   });
 
   it('shows nothing in extra time', () => {
@@ -218,14 +227,14 @@ describe('while the clock runs', () => {
 describe('several changes of one position', () => {
   const rotation = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('2', 20, 'LM', 'Aino', 'Veeti'), sub('3', 25, 'LM', 'Leo', 'Aino')];
 
-  it('does not bring the first change back as missed when the second is made early', () => {
+  it('does not bring the first change back as late when the second is made early', () => {
     const match = new Match({ subs: rotation }).at(10, 10).swap('Veeti', 'Leo').at(18).swap('Aino', 'Veeti');
-    expect(match.shows('LM')).toEqual(["25' Leo next"]);
+    expect(match.shows('LM')).toEqual(["25' Leo"]);
   });
 
   it('skipping the first change and making the second leaves the first behind', () => {
     const match = new Match({ subs: rotation }).at(12).swap('Aino', 'Leo');
-    expect(match.shows('LM')).toEqual(["25' Leo next"]);
+    expect(match.shows('LM')).toEqual(["25' Leo"]);
   });
 
   /** Leo starts AND returns: his disc alone could mean "nothing made yet". */
@@ -234,18 +243,18 @@ describe('several changes of one position', () => {
     const match = new Match({ subs: back }).at(10, 10).swap('Veeti', 'Leo').at(23).swap('Leo', 'Veeti');
     expect(match.shows('LM')).toEqual([]);
     const neverLeft = new Match({ subs: back }).at(23);
-    expect(neverLeft.shows('LM')).toEqual(["10' Veeti missed", "25' Leo next"]);
+    expect(neverLeft.shows('LM')).toEqual(["10' Veeti late", "25' Leo"]);
   });
 
   it('reads a starter back shortly after the change as an undo', () => {
     const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
     const match = new Match({ subs: back }).at(10, 10).swap('Veeti', 'Leo').at(10, 30).swap('Leo', 'Veeti');
-    expect(match.shows('LM')).toEqual(["10' Veeti missed", "25' Leo next"]);
+    expect(match.shows('LM')).toEqual(["10' Veeti late", "25' Leo"]);
   });
 
   it('keeps the return listed while the change that takes the player off waits', () => {
     const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
-    expect(new Match({ subs: back }).at(10, 5).shows('LM')).toEqual(["10' Veeti missed", "25' Leo next"]);
+    expect(new Match({ subs: back }).at(10, 5).shows('LM')).toEqual(["10' Veeti late", "25' Leo"]);
   });
 });
 
@@ -254,18 +263,12 @@ describe('a moment confirmed in the timer view', () => {
   it('clears that moment and only that', () => {
     const match = new Match().at(10, 30).confirm(10);
     expect(match.shows('LM')).toEqual(["20' Aino"]);
-    expect(match.at(15, 30).shows('ST')).toEqual(["15' Onni missed"]);
+    expect(match.at(15, 30).shows('ST')).toEqual(["15' Onni late"]);
   });
 
   it('still lists the return of a player the confirmed change took off', () => {
     const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
-    expect(new Match({ subs: back }).at(10, 30).confirm(10).at(12).shows('LM')).toEqual(["25' Leo next"]);
-  });
-
-  it('can be taken back', () => {
-    const match = new Match().at(10, 30).confirm(10);
-    match.progress = confirmPlannedTime(match.progress, 600, 650, false);
-    expect(match.shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+    expect(new Match({ subs: back }).at(10, 30).confirm(10).at(12).shows('LM')).toEqual(["25' Leo"]);
   });
 });
 
@@ -273,18 +276,18 @@ describe('a moment confirmed in the timer view', () => {
 describe('a player who moves from one position to another', () => {
   const move = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('2', 20, 'RM', 'Leo', 'Vilho')];
 
-  it('keeps the move listed, and missed when due, after "Done" with the discs unmoved', () => {
+  it('keeps the move listed, and late when due, after "Done" with the discs unmoved', () => {
     const match = new Match({ subs: move }).at(10, 3).confirm(10).at(12);
-    expect(match.shows('RM')).toEqual(["20' Leo next"]);
-    expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo missed"]);
+    expect(match.shows('RM')).toEqual(["20' Leo"]);
+    expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo late"]);
     expect(match.confirm(20).shows('RM')).toEqual([]);
   });
 
   it('keeps the move listed when the replacement is brought on elsewhere', () => {
     const match = new Match({ subs: move }).at(12).swap('Veeti', 'Eemil');
     expect(match.shows('LM')).toEqual([]);
-    expect(match.shows('RM')).toEqual(["20' Leo next"]);
-    expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo missed"]);
+    expect(match.shows('RM')).toEqual(["20' Leo"]);
+    expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo late"]);
   });
 
   it('drops the move once it is made', () => {
@@ -320,7 +323,7 @@ describe('advancePlanProgress', () => {
     const match = new Match().at(11).swap('Veeti', 'Leo').confirm(15);
     match.players = [...starters, ...bench];
     match.at(1);
-    expect(match.shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
+    expect(match.shows('LM')).toEqual(["10' Veeti", "20' Aino"]);
     expect(match.shows('ST')).toEqual(["15' Onni"]);
   });
 });
@@ -346,5 +349,17 @@ describe('a label that repeats in the formation', () => {
     const match = new Match({ subs: cbSubs, players, formationSnapPoints: pair, squadIds: [] })
       .at(20, 5).swap('Kasper', 'Sampo').at(35, 5).swap('Vilho', 'Max').at(44).swap('Max', 'Kasper').at(46);
     expect(hasTurnsLeft(match.layer)).toBe(false);
+  });
+});
+
+/** The formation was changed after the plan: the change has no box on the field, but the timer still has it. */
+describe('a position that is not on the field any more', () => {
+  it('a planned swap there still names and moves both players', () => {
+    const loose = [sub('s1', 10, 'LW', 'Vilho', 'Leo'), sub('s2', 10, 'RW', 'Leo', 'Vilho')];
+    const [group] = buildPlanLayer(base({ subs: loose, elapsedSeconds: 600, started: true })).groups;
+    expect(group.changes.map((c) => c.pair)).toEqual([
+      { inPlayerId: 'Vilho', outPlayerId: 'Leo' },
+      { inPlayerId: 'Leo', outPlayerId: 'Vilho' },
+    ]);
   });
 });
