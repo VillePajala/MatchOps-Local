@@ -527,19 +527,41 @@ describe('FieldContainer', () => {
       expect([card(), alert()]).toEqual(['600 late', 'due']);
     });
 
-    /** A double tap must not make the change after it as well. */
-    it('a second press right after the first does nothing', () => {
+    /** Tapping on must not make the change after it as well; a press on what the coach has read must. */
+    it.each([
+      ['a double tap', [80]],
+      ['a second tap a little later', [850]],
+      ['five quick taps', [250, 250, 250, 250]],
+      ['ten quick taps', Array.from({ length: 9 }, () => 250)],
+    ])('%s makes one change, and the next one can be made after reading it', (_what, gaps) => {
       mockGamePlan = mockPlanned([LM_10, { ...RM_12, timeSeconds: 630 }]);
       const apply = jest.fn();
       render(<Played elapsed={600} apply={apply} />);
       press('planned make');
       expect(card()).toBe('630 next');
-      now += 200;
-      press('planned make');
+      gaps.forEach((gap) => {
+        now += gap;
+        press('planned make');
+      });
       expect(apply).toHaveBeenCalledTimes(1);
-      now += 1000;
+      now += 1200;
       press('planned make');
       expect(apply).toHaveBeenCalledTimes(2);
+    });
+
+    it('a press meant for a change that has just given way to the next one does nothing', () => {
+      mockGamePlan = mockPlanned([LM_10, RM_12]);
+      const apply = jest.fn();
+      const { rerender } = render(<Played elapsed={719} apply={apply} />);
+      expect(card()).toBe('600 late');
+      rerender(<Played elapsed={720} apply={apply} />);
+      expect(card()).toBe('720 late');
+      now += 300;
+      press('planned make');
+      expect(apply).not.toHaveBeenCalled();
+      now += 1000;
+      press('planned make');
+      expect(apply).toHaveBeenCalledTimes(1);
     });
 
     it('goes on when there was nothing to move, and after "Done", also after a reload', () => {

@@ -315,6 +315,25 @@ describe('advancePlanProgress', () => {
     expect(advancePlanProgress(match.progress, match.input())).toBe(match.progress);
   });
 
+  /** usePlanOnField advances during render: a second pass that changed anything would render for ever. */
+  it('has nothing more to note on a second pass, whatever the first one noted', () => {
+    const settled = (match: Match) => {
+      const once = advancePlanProgress(match.progress, match.input());
+      expect(once).not.toBe(match.progress);
+      expect(advancePlanProgress(once, match.input())).toBe(once);
+    };
+    // A change made, one taken back, and a clock that was reset.
+    const made = new Match().at(11);
+    made.players = swap(made.players, 'Veeti', 'Leo');
+    settled(made);
+    const back = new Match().at(11).swap('Veeti', 'Leo');
+    back.players = swap(back.players, 'Veeti', 'Leo');
+    settled(back);
+    const reset = new Match().at(11).swap('Veeti', 'Leo');
+    reset.progress = { ...reset.progress, confirmed: { 900: 3000 } };
+    settled(reset);
+  });
+
   it('notes nothing before kick-off', () => {
     expect(advancePlanProgress(NO_PROGRESS, base({ players: swap([...starters, ...bench], 'Veeti', 'Leo') }))).toBe(NO_PROGRESS);
   });

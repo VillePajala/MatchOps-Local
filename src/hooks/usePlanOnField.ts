@@ -103,10 +103,18 @@ export function usePlanOnField({
     setStored({ gameId, memory, changed: false });
   }
 
-  // Things change only a minute before a planned second and on it, so everything
-  // below is keyed on how many of those the clock has reached, not on every
-  // second. What the coach marks in the timer carries the clock it was given at,
-  // so a new mark reads the clock too.
+  // Keyed on how many boundaries (a planned second, and a minute before it) the
+  // clock has reached, not on every second. What that means for each rule of
+  // planLayer that reads the clock:
+  //  - boundary-only, so never stale: planned / next / late, "the next change of
+  //    the position is due", and which step a position is at.
+  //  - marks (made, confirmed, broughtOn) count once the clock has reached the
+  //    second they were noted at. A new mark is in the keys, so it is read with
+  //    the clock of its own moment.
+  //  - exact seconds: undo or return (sinceMade < untilReturn) and the 60 s of
+  //    BROUGHT_ON_UNDO_SECONDS. Both judge a MOVE of a disc, and `players` is in
+  //    the keys, so they too run with the clock of that move.
+  // A new rule that must react to a second of its own needs a boundary here.
   const { confirmed: confirmedTimes, made: madeTimes } = memory.progress;
   const clockStep = useMemo(
     () =>

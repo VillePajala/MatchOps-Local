@@ -47,9 +47,9 @@ export interface PlannedSubGroup {
 export interface PlanPrompt {
   /** The latest moment that is late, else the next one ahead; null when nothing is left. */
   current: PlannedSubGroup | null;
-  /** The changes "Make the sub" carries out for `current`, as the players stand now. */
+  /** What "Make the sub" carries out for `current`, as the players stand now (PlanGroup.pairs). */
   pairs: PlannedPair[];
-  /** The planned subs of `current`, by id. */
+  /** The planned subs that carries out, by id: those of `current` and any earlier one made along with them. */
   subIds: string[];
   /** How many earlier moments are late as well ("+n earlier"). */
   earlier: number;
@@ -63,8 +63,9 @@ export const NO_PROMPT: PlanPrompt = { current: null, pairs: [], subIds: [], ear
 export function nameGroup(group: PlanGroup, players: readonly Player[]): PlannedSubGroup {
   const nameById = new Map(players.map((p) => [p.id, p.name]));
   const shortById = playerShortNames([...players]);
-  const inIds = [...new Set(group.changes.map((c) => c.inPlayerId))].filter((id) => nameById.has(id));
-  const outIds = [...new Set(group.changes.map((c) => c.outPlayerId))].filter(
+  const moves = [...group.changes, ...group.along];
+  const inIds = [...new Set(moves.map((c) => c.inPlayerId))].filter((id) => nameById.has(id));
+  const outIds = [...new Set(moves.map((c) => c.outPlayerId))].filter(
     (id): id is string => id !== null && nameById.has(id),
   );
   const swapIds = inIds.filter((id) => outIds.includes(id));
@@ -91,8 +92,8 @@ export function planPrompt(groups: readonly PlanGroup[], players: readonly Playe
   if (!group) return NO_PROMPT;
   return {
     current: nameGroup(group, players),
-    pairs: group.changes.map((c) => c.pair),
-    subIds: group.changes.map((c) => c.id),
+    pairs: group.pairs,
+    subIds: [...group.changes, ...group.along].flatMap((c) => (c.id === null ? [] : [c.id])),
     earlier: Math.max(0, late.length - 1),
     alertLevel: late.length > 0 ? 'due' : group.status === 'next' ? 'warning' : 'none',
   };

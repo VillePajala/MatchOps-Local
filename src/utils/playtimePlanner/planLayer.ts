@@ -81,11 +81,23 @@ export interface PlanGroupChange {
   pair: PlannedPair;
 }
 
+/** A move made together with a moment's own changes so that nobody leaves a hole behind. */
+export interface PlanMoveAlong {
+  /** The earlier planned change it carries out; null when it is none. */
+  id: string | null;
+  inPlayerId: string;
+  outPlayerId: string;
+}
+
 /** The open changes of one planned moment. */
 export interface PlanGroup {
   timeSeconds: number;
   status: PlanTurnStatus;
   changes: PlanGroupChange[];
+  /** What has to move with them (see closeHoles); usually nothing. */
+  along: PlanMoveAlong[];
+  /** Everything "Make the sub" carries out: the changes that can be made, and `along`. */
+  pairs: PlannedPair[];
 }
 
 export interface PlanLayer {
@@ -411,6 +423,90 @@ function changeAsItStands(
 }
 
 /**
+ * The moves that keep every position filled when a moment is carried out.
+ *
+ * A player coming on may still stand at another position: the change that took
+ * them off it is late, or was confirmed without moving the discs. Sending them
+ * on alone would leave that position empty and the team one short. So
+ *  1. the earlier change is made in the same go: its player takes the place;
+ *  2. when that player cannot (not in the squad, made and gone since, placed
+ *     somewhere else by hand), the player who would go off takes the place;
+ *  3. when nobody goes off either (an empty position would be filled by
+ *     emptying another), the move is left out.
+ */
+function closeHoles(
+  changes: readonly PlanGroupChange[],
+  chains: readonly PositionChain[],
+  input: PlanLayerInput,
+  onField: ReadonlySet<string>,
+  until: number,
+): Pick<PlanGroup, 'along' | 'pairs'> {
+  const { elapsedSeconds: clock, progress = NO_PROGRESS } = input;
+  const chainOf = (id: string) => chains.find((c) => c.occupant && c.standingId === id);
+  type Move = PlannedPair & { along?: PlanMoveAlong };
+  const moves: Move[] = [];
+  // The ones that move somebody, each player once - as applyPlannedPairs reads them.
+  for (const { pair } of changes) {
+    const { inPlayerId: on, outPlayerId: off, spot } = pair;
+    if (on === off || (off === null && !spot)) continue;
+    if (moves.some((m) => m.inPlayerId === on || (off !== null && m.outPlayerId === off))) continue;
+    moves.push(pair);
+  }
+
+  /** The earlier changes that fill the place `leaving` leaves, or null when they cannot. */
+  const earlierChanges = (leaving: string): Move[] | null => {
+    const found: Move[] = [];
+    const moving = (id: string) => [...moves, ...found].some((m) => m.inPlayerId === id);
+    const replaced = (id: string) => [...moves, ...found].some((m) => m.outPlayerId === id);
+    for (let off = leaving; ; ) {
+      const chain = chainOf(off);
+      const sub = chain?.subs.filter((s) => s.timeSeconds <= until).at(-1);
+      if (!chain || !sub || counts(progress.made[sub.id], clock) || moving(sub.inPlayerId)) return null;
+      const on = sub.inPlayerId;
+      found.push({ inPlayerId: on, outPlayerId: off, along: { id: sub.id, inPlayerId: on, outPlayerId: off } });
+      if (!onField.has(on) || replaced(on)) return found;
+      // On the field already: only to be moved from where the plan had them until now.
+      const own = chainOf(on);
+      if (!own || (own.starterId !== on && !own.subs.some((s) => s.inPlayerId === on))) return null;
+      off = on;
+    }
+  };
+
+  for (;;) {
+    /** The end of the line of moves `from` starts: the one that sends somebody off, or fills an empty place. */
+    const last = (from: Move): Move => {
+      const next = moves.find((m) => m.inPlayerId === from.outPlayerId);
+      return next ? last(next) : from;
+    };
+    // Someone leaves a place nobody takes: a position, or any place on the pitch if it costs a player.
+    const hole = moves.find(
+      (m) =>
+        onField.has(m.inPlayerId) &&
+        !moves.some((o) => o.outPlayerId === m.inPlayerId) &&
+        (chainOf(m.inPlayerId) !== undefined || last(m).outPlayerId !== null),
+    );
+    if (!hole) break;
+    const leaving = hole.inPlayerId;
+    const earlier = earlierChanges(leaving);
+    if (earlier) {
+      moves.push(...earlier);
+      continue;
+    }
+    const end = last(hole);
+    if (end.outPlayerId === null) {
+      moves.splice(moves.indexOf(end), 1);
+      continue;
+    }
+    const off = end.outPlayerId;
+    moves.push({ inPlayerId: off, outPlayerId: leaving, along: { id: null, inPlayerId: off, outPlayerId: leaving } });
+  }
+  return {
+    along: moves.flatMap((m) => (m.along ? [m.along] : [])),
+    pairs: moves.map(({ along: _along, ...pair }) => pair),
+  };
+}
+
+/**
  * Notes what the discs show to have happened since `progress`. Returns the same
  * object when nothing did, so it is safe to run on every render.
  *
@@ -521,13 +617,18 @@ export function buildPlanLayer(input: PlanLayerInput): PlanLayer {
     if (time <= clock) return 'late';
     return time === firstAhead && time - clock <= PLANNED_WARNING_SECONDS ? 'next' : 'planned';
   };
-  const groups = times.map<PlanGroup>((timeSeconds) => ({
-    timeSeconds,
-    status: statusOf(timeSeconds),
-    changes: open
+  const groups = times.map<PlanGroup>((timeSeconds) => {
+    const changes = open
       .filter((t) => t.sub.timeSeconds === timeSeconds)
-      .map((t) => changeAsItStands(t, open, confirmed, chains, onField)),
-  }));
+      .map((t) => changeAsItStands(t, open, confirmed, chains, onField));
+    const until = started ? Math.max(timeSeconds, clock) : timeSeconds;
+    return {
+      timeSeconds,
+      status: statusOf(timeSeconds),
+      changes,
+      ...closeHoles(changes, chains, input, onField, until),
+    };
+  });
   const comingInIds = new Set(
     groups.filter((g) => g.status !== 'planned').flatMap((g) => g.changes.map((c) => c.inPlayerId)),
   );

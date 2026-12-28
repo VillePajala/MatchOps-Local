@@ -56,6 +56,18 @@ describe('useFieldUndoOffer (Kumoa after a substitution)', () => {
     expect(undo).not.toHaveBeenCalled();
   });
 
+  /** From Home the undo had nothing to move, so its toast must not stay up. */
+  it('disappears with the match screen', () => {
+    const { result, unmount, dismissToast, showToast } = setup();
+    const undo = jest.fn();
+    act(() => result.current.offer({ message: 'm', playersAfter: after, undo }));
+    unmount();
+    expect(dismissToast).toHaveBeenCalledWith('toast-1');
+    const options = showToast.mock.calls[0][2] as { action: { onClick: () => void } };
+    act(() => options.action.onClick());
+    expect(undo).not.toHaveBeenCalled();
+  });
+
   it('disappears on the next game event', () => {
     const { result, rerender, dismissToast } = setup();
     act(() => result.current.offer({ message: 'm', playersAfter: after, undo: jest.fn() }));

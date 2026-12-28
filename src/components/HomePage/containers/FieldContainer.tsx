@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useEffect, useState } from 'react';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import { useTranslation } from 'react-i18next';
 import logger from '@/utils/logger';
@@ -46,8 +46,10 @@ import {
 
 
 const NO_POINTS: Point[] = [];
-/** A second press within this on the plan's buttons is the same press. */
+/** Presses closer together than this on the plan's buttons are one press. */
 const PLAN_TAP_GUARD_MS = 700;
+/** How long a change must have stood in the card before a press can mean it. */
+const PLAN_READ_MS = 1200;
 
 /**
  * The manual-sub hint (C9) is shown once per device: set after the first
@@ -395,26 +397,35 @@ export function FieldContainer({
   // open - it is where the coach runs the match from (owner, r4).
   const { applyPlannedSubs } = players;
   const { current: plannedSubGroup } = planPrompt;
-  // The card moves on under the finger: a double tap must not make the next
-  // change as well.
+  // The card moves on under the finger, so a press counts only for a change the
+  // coach has had time to read. Every press restarts the first of the two waits:
+  // tapping on and on makes one change, however long it lasts.
   const lastPlanTapRef = useRef(0);
-  const isDoubleTap = useCallback(() => {
+  const shownPlanGroupRef = useRef<{ seconds: number | null; since: number }>({ seconds: null, since: 0 });
+  const shownPlanSeconds = plannedSubGroup?.timeSeconds ?? null;
+  useEffect(() => {
+    const { seconds } = shownPlanGroupRef.current;
+    if (seconds === shownPlanSeconds) return;
+    // The first change shown did not replace another one: it can be pressed at once.
+    shownPlanGroupRef.current = { seconds: shownPlanSeconds, since: seconds === null ? 0 : Date.now() };
+  }, [shownPlanSeconds]);
+  const isStrayTap = useCallback(() => {
     const now = Date.now();
-    const again = now - lastPlanTapRef.current < PLAN_TAP_GUARD_MS;
-    if (!again) lastPlanTapRef.current = now;
-    return again;
+    const sinceTap = now - lastPlanTapRef.current;
+    lastPlanTapRef.current = now;
+    return sinceTap < PLAN_TAP_GUARD_MS || now - shownPlanGroupRef.current.since < PLAN_READ_MS;
   }, []);
   const markPlannedSubDone = useCallback(() => {
-    if (!plannedSubGroup || isDoubleTap()) return;
+    if (!plannedSubGroup || isStrayTap()) return;
     confirmTime(plannedSubGroup.timeSeconds);
-  }, [plannedSubGroup, isDoubleTap, confirmTime]);
+  }, [plannedSubGroup, isStrayTap, confirmTime]);
   const makePlannedSub = useCallback(() => {
-    if (!plannedSubGroup || isDoubleTap()) return;
+    if (!plannedSubGroup || isStrayTap()) return;
     const { pairs, subIds } = planPrompt;
     // Nothing to move (the discs stand so already): the moment is simply done.
     if (applyPlannedSubs?.(pairs, () => unmarkMade(subIds))) markMade(subIds);
     else confirmTime(plannedSubGroup.timeSeconds);
-  }, [plannedSubGroup, planPrompt, isDoubleTap, applyPlannedSubs, markMade, unmarkMade, confirmTime]);
+  }, [plannedSubGroup, planPrompt, isStrayTap, applyPlannedSubs, markMade, unmarkMade, confirmTime]);
 
   // The manual-sub hint (C9): the first time ever a bench player is tapped.
   const [subHintVisible, setSubHintVisible] = useState(false);

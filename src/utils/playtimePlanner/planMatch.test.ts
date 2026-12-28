@@ -74,16 +74,21 @@ class Match {
   players = [...starters, ...bench];
   progress: PlanProgress = NO_PROGRESS;
   t = 0;
+  /** Planned, but not in the match squad (nor on a disc). */
+  absent: string[] = [];
   subs: PlannedGameSub[];
   private lastMade: { change: FieldSubChange; subIds: string[] } | null = null;
   constructor(readonly plan: PlannedGameSub[]) {
     this.subs = plan;
   }
 
+  private get squad(): string[] {
+    return [...starters, ...bench].map((p) => p.id).filter((id) => !this.absent.includes(id));
+  }
   private input(): PlanLayerInput {
     return {
       subs: this.subs, players: this.players, roster: [...starters, ...bench], formationSnapPoints: points,
-      squadIds: [...starters, ...bench].map((p) => p.id), elapsedSeconds: this.t, started: this.t > 0, inExtraTime: false,
+      squadIds: this.squad, elapsedSeconds: this.t, started: this.t > 0, inExtraTime: false,
       progress: this.progress,
     };
   }
@@ -133,16 +138,39 @@ class Match {
       return;
     }
     expect(timer.current!.timeSeconds).toBe(wanted);
-    expect([...timer.subIds].sort()).toEqual(turns.filter((x) => x.timeSeconds === wanted).map((x) => x.id).sort());
+    const along = layer.groups.find((g) => g.timeSeconds === wanted)!.along.flatMap((a) => (a.id === null ? [] : [a.id]));
+    expect([...timer.subIds].sort()).toEqual(
+      [...turns.filter((x) => x.timeSeconds === wanted).map((x) => x.id), ...along].sort(),
+    );
     expect(timer.earlier).toBe(Math.max(0, new Set(late.map((x) => x.timeSeconds)).size - 1));
   }
 
-  /** "Tee vaihto": what the card holds, carried out. */
+  /** Our players on the pitch, and the positions somebody stands at. */
+  private get filled() {
+    const occupied = occupantsByPosition(points, this.players).filter((o) => o.player);
+    return { count: this.players.filter((p) => p.relX! < 0.9).length, positions: occupied.map((o) => o.positionLabel) };
+  }
+
+  /**
+   * "Tee vaihto": what the card holds, carried out. Whatever came before, it
+   * never leaves the team short nor a position empty, and the card names
+   * everyone who moves.
+   */
   make(): this {
-    const { pairs, subIds } = this.timer;
-    const result = applyPlannedPairs(this.players, pairs, this.players.map((p) => p.id), subSlots);
+    const { pairs, subIds, current } = this.timer;
+    const { filled, players: before } = this;
+    const result = applyPlannedPairs(this.players, pairs, this.squad, subSlots);
     expect(result).not.toBeNull();
     this.players = result!.players;
+    expect(this.filled.count).toBeGreaterThanOrEqual(filled.count);
+    expect(this.filled.positions).toEqual(expect.arrayContaining(filled.positions));
+    const named = [...current!.inNames, ...current!.outNames, ...current!.swapNames];
+    const moved = this.players.filter((p) => {
+      const was = before.find((b) => b.id === p.id)!;
+      return was.relX !== p.relX || was.relY !== p.relY;
+    });
+    // A player who goes off is named by the plan where the discs lag behind it (changeAsItStands).
+    expect(named).toEqual(expect.arrayContaining(moved.filter((p) => p.relX! < 0.9).map((p) => p.name)));
     this.lastMade = { change: result!.change, subIds };
     this.progress = noteMade(this.progress, subIds, this.t);
     this.note();
@@ -214,6 +242,15 @@ class Match {
 }
 
 const minutes = (n: number) => n * 60;
+
+/** A fixed pseudo-random run: `next(n)` gives 0..n-1. */
+function random(seed: number): (n: number) => number {
+  let state = seed;
+  return (n) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return Math.floor((state / 2147483648) * n);
+  };
+}
 
 describe.each([['1-min steps', 60], ['5-min steps', 300]])('%s', (_name, gap) => {
   describe.each([['rotation', ROTATION], ['chain', CHAIN]])('%s', (_plan, changes) => {
@@ -346,6 +383,57 @@ describe('partly made', () => {
   });
 });
 
+/** "Tee vaihto" for a player whose own earlier change is not on the discs. */
+describe('a change that takes a player from a position they should have left already', () => {
+  // 1: LM2 on for LB1. 2: LB1 back on for ST1.
+  const BEHIND: Change[] = [[1, 's0', 'LM2'], [2, 's6', 'LB1']];
+  const plan = planOf(BEHIND, minutes(5));
+
+  /** @critical The team was left with a hole at LB and one player short. */
+  it.each([['late', false], ['only marked "Tehty"', true]])('the earlier change %s: both are made, and undone, together', (_how, tehty) => {
+    const m = new Match(plan).to(minutes(5) + 5);
+    if (tehty) m.done();
+    m.to(minutes(10) + 5);
+    const { lineup } = m;
+    const open = m.openTimes();
+    expect(m.timer.current).toMatchObject({ inNames: ['LM2'], outNames: ['ST1'], swapNames: ['LB1'] });
+    m.make();
+    expect([m.at('LB'), m.at('ST')]).toEqual(['LM2', 'LB1']);
+    expect(m.openTimes()).toEqual([]);
+    m.undoMade();
+    expect(m.lineup).toEqual(lineup);
+    expect(m.openTimes()).toEqual(open);
+  });
+
+  it('several changes behind: the whole line is made', () => {
+    // RB1 to LB (for LB1) with RM2 on at RB, then LB1 to ST.
+    const m = new Match(planOf([[1, 's0', 'RB1'], [1, 's1', 'RM2'], [2, 's6', 'LB1']], minutes(5))).to(minutes(10) + 5);
+    m.make();
+    expect([m.at('RB'), m.at('LB'), m.at('ST')]).toEqual(['RM2', 'RB1', 'LB1']);
+  });
+
+  it('the earlier player plays somewhere else by now: the one going off takes the place', () => {
+    const m = new Match(plan).to(minutes(5) + 5).swap('LM2', 'CDM1').to(minutes(10) + 5);
+    expect(m.timer.current).toMatchObject({ inNames: [], outNames: [], swapNames: ['LB1', 'ST1'] });
+    m.make();
+    expect([m.at('LB'), m.at('ST')]).toEqual(['ST1', 'LB1']);
+  });
+
+  it('nobody to take the place and nobody going off: nobody moves', () => {
+    const m = new Match(plan).to(minutes(5) + 5).swap('LM2', 'CDM1');
+    m.players = m.players.filter((p) => p.id !== 'ST1');
+    m.to(minutes(10) + 5);
+    expect(m.timer.current!.timeSeconds).toBe(minutes(10));
+    expect(m.timer.pairs).toEqual([]);
+  });
+
+  it('the earlier player is not in the squad: nobody frees the position, so nothing is asked for', () => {
+    const m = new Match(plan);
+    m.absent = ['LM2'];
+    expect(m.to(minutes(10) + 5).timer.current).toBeNull();
+  });
+});
+
 /** Fault 7. */
 describe('a planned position swap (LB <-> RB)', () => {
   const plan = planOf(ROTATION, minutes(5));
@@ -437,19 +525,53 @@ describe('the clock', () => {
  * @edge-case
  */
 describe('a restless coach', () => {
+  /** Changes skipped or only marked "Tehty", then one made: the plan is behind on the discs. */
+  it.each(Array.from({ length: 60 }, (_, i) => i + 1))('plan behind on the discs, run %i', (seed) => {
+    const next = random(seed * 104729);
+    // A random plan with players who come on, move between positions and return.
+    const labels = Object.keys(LABEL).filter((slot) => slot !== 'gk');
+    const on = new Map(labels.map((slot) => [slot, `${LABEL[slot]}1`]));
+    const changes: Change[] = [];
+    for (let step = 1; step <= 6; step++) {
+      const before = new Map(on);
+      for (const slot of labels.filter(() => next(3) === 0)) {
+        const fresh = [...starters.slice(1), ...bench].map((p) => p.id).filter((id) => ![...on.values()].includes(id));
+        const across = labels.map((l) => before.get(l)!).filter((id) => id !== on.get(slot) && ![...on.values()].includes(id));
+        const pool = next(2) && across.length ? across : fresh;
+        const inId = pool[next(pool.length)];
+        changes.push([step, slot, inId]);
+        on.set(slot, inId);
+      }
+    }
+    if (changes.length === 0) return;
+    const m = new Match(planOf(changes, 90));
+    if (next(3) === 0) m.absent = [bench[next(bench.length)].id];
+    for (let i = 0; i < 30; i++) {
+      m.to(m.t + 5 + next(40));
+      if (!m.timer.current || m.timer.current.status === 'planned') continue;
+      const what = next(5);
+      if (what < 2) m.done();
+      else if (what === 2 && m.timer.pairs.length > 0) {
+        const { lineup, openTimes } = { lineup: m.lineup, openTimes: m.openTimes() };
+        m.make();
+        if (next(2)) {
+          m.undoMade();
+          expect(m.lineup).toEqual(lineup);
+          expect(m.openTimes()).toEqual(openTimes);
+        }
+      }
+    }
+  });
+
   it.each(Array.from({ length: 30 }, (_, i) => i + 1))('run %i', (seed) => {
-    let state = seed * 7919;
-    const next = (n: number) => {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      return Math.floor((state / 2147483648) * n);
-    };
+    const next = random(seed * 7919);
     const m = new Match(planOf(next(2) ? ROTATION : CHAIN, next(2) ? 60 : 120));
     const everyone = m.players.map((p) => p.id);
     let undoable = false;
     for (let i = 0; i < 40; i++) {
       m.to(m.t + 1 + next(25));
       const what = next(6);
-      if (what === 0 && m.timer.current?.status !== 'planned' && m.timer.pairs.some((p) => p.outPlayerId || p.spot)) {
+      if (what === 0 && m.timer.current?.status !== 'planned' && m.timer.pairs.length > 0) {
         const { subIds } = m.timer;
         m.make();
         const open = m.layer.groups.flatMap((g) => g.changes.map((c) => c.id));

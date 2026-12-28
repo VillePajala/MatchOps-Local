@@ -18,6 +18,8 @@ const group = (timeSeconds: number, status: PlanTurnStatus, ...pairs: Array<[str
   changes: pairs.map(([inPlayerId, outPlayerId]) => ({
     id: `${timeSeconds}-${inPlayerId}`, inPlayerId, outPlayerId, pair: { inPlayerId, outPlayerId },
   })),
+  along: [],
+  pairs: pairs.map(([inPlayerId, outPlayerId]) => ({ inPlayerId, outPlayerId })),
 });
 
 describe('nameGroup', () => {
