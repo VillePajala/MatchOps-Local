@@ -1194,7 +1194,7 @@ describe('PlaytimePlannerModal', () => {
       await open();
       await tap("12' Sam (GK)");
       await tap('Edit sub');
-      const sheet = screen.getByRole('dialog', { name: 'Edit sub · GK' });
+      const sheet = screen.getByRole('dialog', { name: 'Game 1, Edit sub · GK' });
       await act(async () => {
         fireEvent.click(within(sheet).getByRole('button', { name: '-5' }));
       });
@@ -1217,11 +1217,11 @@ describe('PlaytimePlannerModal', () => {
       await open();
       await tap('GK: Alex');
       await tap('Sub…');
-      const add = screen.getByRole('dialog', { name: /^Substitution/ });
+      const add = screen.getByRole('dialog', { name: /^Game 1, Substitution/ });
       await act(async () => {
         fireEvent.click(within(add).getByRole('button', { name: "Edit sub: 18' Alex" }));
       });
-      const edit = screen.getByRole('dialog', { name: 'Edit sub · GK' });
+      const edit = screen.getByRole('dialog', { name: 'Game 1, Edit sub · GK' });
       expect(within(edit).getByRole('button', { name: 'Alex' })).toHaveAttribute('aria-pressed', 'true');
     });
 
@@ -1248,6 +1248,97 @@ describe('PlaytimePlannerModal', () => {
       expect(screen.getByRole('button', { name: 'GK: empty' })).toBeInTheDocument();
     });
 
+    /**
+     * Two undoable edits in a row with DIFFERENT words: the toast provider only
+     * replaces identical ones, so the first undo stayed on screen, dead.
+     * @edge-case
+     */
+    it('a new undo offer takes the old toast down; the new one works', async () => {
+      await open();
+      mockShowToast.mockReturnValueOnce('toast-a').mockReturnValueOnce('toast-b');
+      await tap("18' Alex (GK)");
+      await tap('Remove sub');
+      expect(mockShowToast.mock.calls[0][0]).toBe('Substitution removed');
+      await openPlanTab();
+      await tap('Remove game: Game 2');
+      const confirm = screen.getAllByRole('button', { name: 'Delete' });
+      await act(async () => {
+        fireEvent.click(confirm[confirm.length - 1]);
+      });
+      expect(mockShowToast.mock.calls[1][0]).toBe('Removed: Game 2');
+      expect(mockDismissToast.mock.calls).toEqual([['toast-a']]);
+      await act(async () => lastUndo()());
+      await waitFor(() => expect(lastSaved()?.games.map((g: { id: string }) => g.id)).toEqual(['g1', 'g2']));
+      expect(lastSaved().games[0].subs).toEqual([gameOne.subs[0]]);
+    });
+
+    it('removing two games in a row leaves one undo, for the last one', async () => {
+      mockGetPlans.mockResolvedValue({ existing: { ...plan, games: [...plan.games, { ...gameOne, id: 'g3', label: 'Game 3' }] } });
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      await enterPlan();
+      await openPlanTab();
+      mockShowToast.mockReturnValueOnce('toast-a').mockReturnValueOnce('toast-b');
+      for (const name of ['Game 1', 'Game 2']) {
+        await tap(`Remove game: ${name}`);
+        const confirm = screen.getAllByRole('button', { name: 'Delete' });
+        await act(async () => {
+          fireEvent.click(confirm[confirm.length - 1]);
+        });
+      }
+      expect(mockDismissToast.mock.calls).toEqual([['toast-a']]);
+      await act(async () => lastUndo()());
+      await waitFor(() => expect(lastSaved()?.games.map((g: { id: string }) => g.id)).toEqual(['g2', 'g3']));
+    });
+
+    it('an undo that takes the edited change away closes its sheet', async () => {
+      const players = Array.from({ length: 12 }, (_, i) => ({ id: `p${i + 1}`, name: `Player ${i + 1}` }));
+      mockGetPlans.mockResolvedValue({ existing: { ...plan, players, games: [{ ...gameOne, subs: [] }] } });
+      mockShowToast.mockReturnValue('toast-1');
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      await enterPlan();
+      await openPlanTab();
+      await tap(/Suggest lineups/);
+      await tap('Suggest');
+      const undo = lastUndo();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole('button', { name: /^Edit sub: / })[0]);
+      });
+      expect(screen.getByRole('dialog', { name: /Edit sub/ })).toBeInTheDocument();
+      await act(async () => undo());
+      expect(screen.queryByTestId('plan-sub-sheet-backdrop')).not.toBeInTheDocument();
+    });
+
+    /** @critical a planned change was lost without a word */
+    it('moving a change onto an empty spot never replaces the change planned there at that minute', async () => {
+      const game = {
+        ...gameOne,
+        startingSlots: [{ slotId: 'gk', playerId: 'p1' }, { slotId: 's0', playerId: 'p3' }],
+        subs: [
+          { id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p2' },
+          { id: 'x2', slotId: 's1', timeSeconds: 12 * 60, inPlayerId: 'p4' },
+          { id: 'x3', slotId: 's0', timeSeconds: 18 * 60, inPlayerId: 'p4' },
+        ],
+      };
+      mockGetPlans.mockResolvedValue({
+        existing: { ...plan, players: [...plan.players, { id: 'p4', name: 'Kim' }], games: [game] },
+      });
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      await enterPlan();
+      await screen.findByLabelText('Game name');
+      mockSavePlan.mockClear();
+      await tap("12' Sam (GK)");
+      await tap('#2: empty');
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "This position already has a sub at 12' (Kim). Pick another minute.",
+        'info',
+      );
+      expect(screen.getByRole('button', { name: "12' Kim (#2)" })).toBeInTheDocument();
+      expect(mockSavePlan).not.toHaveBeenCalled();
+    });
+
     it('the undo goes with the planner when it closes', async () => {
       const { rerender } = await open();
       await tap("12' Sam (GK)");
@@ -1267,7 +1358,7 @@ describe('PlaytimePlannerModal', () => {
       await open();
       await openPlanTab();
       await tap('Clear all games');
-      expect(screen.getByText('If you change your mind, tap Undo right away.')).toBeInTheDocument();
+      expect(screen.getByText('After clearing, an Undo button shows for 10 seconds.')).toBeInTheDocument();
       await tap('Clear');
       await act(async () => {
         fireEvent.click(screen.getByRole('tab', { name: 'Games' }));

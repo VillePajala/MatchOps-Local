@@ -140,7 +140,14 @@ import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldVie
 import PlanFairnessStrip, { type FairnessStripRow } from '@/components/PlanFairnessStrip';
 import PlanSubsEditor from '@/components/PlanSubsEditor';
 import PlanSubSheet from '@/components/PlanSubSheet';
-import { editPlannedSub, removePlannedSub } from '@/utils/playtimePlanner/editSub';
+import {
+  editPlannedSub,
+  giveRefusal,
+  moveRefusal,
+  refusalText,
+  removePlannedSub,
+  type StintRefusal,
+} from '@/utils/playtimePlanner/editSub';
 import PlayerSelectionSection from '@/components/PlayerSelectionSection';
 import PlanBalanceView from '@/components/PlanBalanceView';
 import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer, PlanCompetition } from '@/utils/playtimePlanner/types';
@@ -931,6 +938,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       if (after === before) return;
       const offer: { after: PlaytimePlan; toastId: string | undefined } = { after, toastId: undefined };
       updateActivePlan((plan) => (plan === before ? after : mutate(plan)));
+      // The offer this one replaces can no longer undo anything: its toast goes.
+      const replaced = undoOfferRef.current;
+      if (replaced?.toastId) dismissToast(replaced.toastId);
       undoOfferRef.current = offer;
       offer.toastId = showToast(message, 'success', {
         durationMs,
@@ -945,7 +955,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         },
       });
     },
-    [showToast, t, updateActivePlan],
+    [showToast, dismissToast, t, updateActivePlan],
   );
   const planOnScreen = isOpen && isPlanTab(view);
   useEffect(() => {
@@ -962,6 +972,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     },
     [dismissToast],
   );
+
+  // The change being edited can disappear under its open sheet (an undo tapped
+  // in the toast above it). The sheet closes; it never turns into another one.
+  const sheetTargetGone =
+    subSheetTarget?.subId !== undefined &&
+    !activePlan?.games.find((g) => g.id === subSheetTarget.gameId)?.subs.some((s) => s.id === subSheetTarget.subId);
+  useEffect(() => {
+    if (sheetTargetGone) setSubSheetTarget(null);
+  }, [sheetTargetGone]);
 
   // Horizontal swipe on the lineup flips to the previous/next game (standalone
   // heuristic: >60px, clearly more horizontal than vertical, <700ms). Complements
@@ -1143,18 +1162,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   // A stint edit that would put a player in two places at once (or leave
   // someone with no minutes) is refused with the same hint as a blocked
-  // promotion: swap the players instead.
+  // promotion, or with its own reason (a minute already taken, ...).
   const showStintBlocked = useCallback(
-    (playerId: string | null) => {
-      const name = activePlan?.players.find((p) => p.id === playerId)?.name ?? playerId ?? '?';
-      showToast(
-        t(
-          'playtimePlanner.lineup.promoteBlocked',
-          '{{player}} already plays in another position then. Swap the players instead.',
-          { player: name },
-        ),
-        'info',
-      );
+    (refusal: StintRefusal) => {
+      const nameOf = (id: string | null) => activePlan?.players.find((p) => p.id === id)?.name ?? id ?? '?';
+      showToast(refusalText(t, refusal, nameOf), 'info');
     },
     [activePlan, showToast, t],
   );
@@ -1166,7 +1178,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       const current = activePlan?.games.find((g) => g.id === gameId);
       if (!current) return;
       if (moveStintToSlot(current, subId, slotId) === null) {
-        showStintBlocked(current.subs.find((s) => s.id === subId)?.inPlayerId ?? null);
+        showStintBlocked(moveRefusal(current, subId, slotId));
         return;
       }
       updateActivePlan((plan) => ({
@@ -1184,9 +1196,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const handleSetSubPlayer = useCallback(
     (gameId: string, subId: string, playerId: string) => {
       const current = activePlan?.games.find((g) => g.id === gameId);
-      if (!current) return;
+      const stint = current?.subs.find((s) => s.id === subId);
+      if (!current || !stint) return;
       if (tryGiveStintToPlayer(current, subId, playerId) === null) {
-        showStintBlocked(playerId);
+        showStintBlocked(giveRefusal(current, stint, playerId));
         return;
       }
       updateActivePlan((plan) => ({
@@ -3581,6 +3594,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       </div>
 
       {subSheetTarget !== null &&
+        !sheetTargetGone &&
         activePlan &&
         (() => {
           const sheetGame = activePlan.games.find((g) => g.id === subSheetTarget.gameId);
@@ -3593,6 +3607,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               onEdit={(subId) => openSubEdit(sheetGame, subId)}
               onSave={(subId, edit) => handleEditSub(subSheetTarget.gameId, subId, edit)}
               game={sheetGame}
+              gameLabel={activePlan.games.length > 1 ? sheetGame.label : undefined}
               slotId={subSheetTarget.slotId}
               players={activePlan.players}
               minutesByPlayer={fairness.byPlayer}
@@ -3640,7 +3655,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
         warningMessage={t(
           'playtimePlanner.overview.suggestConfirmWarning',
-          'Current lineups and substitutions of included games will be replaced. If you change your mind, tap Undo right away.',
+          'Current lineups and substitutions of included games will be replaced. An Undo button then shows for 10 seconds.',
         )}
         onConfirm={() => {
           setShowSuggestConfirm(false);
@@ -3667,7 +3682,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
         warningMessage={t(
           'playtimePlanner.lineup.clearAllGamesConfirmWarning',
-          'If you change your mind, tap Undo right away.',
+          'After clearing, an Undo button shows for 10 seconds.',
         )}
         onConfirm={() => {
           setShowClearAllGamesConfirm(false);
@@ -3714,7 +3729,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         title={t('playtimePlanner.overview.trimConfirmTitle', 'Remove {{name}}?', { name: trimConfirm?.label ?? '' })}
         message={t(
           'playtimePlanner.overview.trimConfirmMessage',
-          'Its lineup and substitutions are deleted. If you change your mind, tap Undo right away.',
+          'Its lineup and substitutions are deleted. An Undo button then shows for 10 seconds.',
         )}
         onConfirm={() => {
           if (trimConfirm) performRemoveGame(trimConfirm.id);

@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { getGameSlots, ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
 import { HiChevronRight } from 'react-icons/hi2';
 import { defaultSubTimeSeconds, findSubAtMinute, makeSub } from '@/utils/playtimePlanner/subs';
-import { editPlannedSub, openingMinute } from '@/utils/playtimePlanner/editSub';
+import { editPlannedSub, openingMinute, overlapText, refusalText } from '@/utils/playtimePlanner/editSub';
 import { fairnessText } from '@/utils/playtimePlanner/colors';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
@@ -44,6 +44,8 @@ import type { PlanPlayerMinutes } from '@/components/PlanFieldView';
 
 interface PlanSubSheetProps {
   game: PlanGame;
+  /** The game's name, shown above the title when the plan has several games. */
+  gameLabel?: string;
   /** The slot receiving the substitution. */
   slotId: string;
   players: PlanPlayer[];
@@ -62,6 +64,7 @@ interface PlanSubSheetProps {
 
 const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
   game,
+  gameLabel,
   slotId,
   players,
   minutesByPlayer,
@@ -196,11 +199,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
     notes.push({
       key: 'minuteTaken',
       alert: true,
-      text: t(
-        'playtimePlanner.subSheet.minuteTaken',
-        "This position already has a sub at {{minute}}' ({{player}}). Pick another minute.",
-        { minute, player: nameOf(block.by.inPlayerId) },
-      ),
+      text: refusalText(t, { reason: 'minuteTaken', minute, playerId: block.by.inPlayerId }, nameOf),
     });
   } else if (block?.reason === 'alreadyHere') {
     notes.push({
@@ -221,11 +220,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
     notes.push({
       key: 'refused',
       alert: true,
-      text: t(
-        'playtimePlanner.lineup.promoteBlocked',
-        '{{player}} already plays in another position then. Swap the players instead.',
-        { player: nameOf(block.playerId) },
-      ),
+      text: refusalText(t, block.refusal, nameOf),
     });
   }
   if (result?.swap) {
@@ -262,16 +257,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
     notes.push({
       key: 'overlap',
       alert: true,
-      text: t(
-        'playtimePlanner.subSheet.overlap',
-        "{{player}} is in two positions at once ({{from}}–{{to}}'). Edit the other sub too.",
-        {
-          player: nameOf(result.overlap.playerId),
-          // Word joiners: "35–38'" never breaks at the dash.
-          from: `${Math.floor(result.overlap.overlapStartSeconds / 60)}\u2060`,
-          to: `\u2060${Math.ceil(result.overlap.overlapEndSeconds / 60)}`,
-        },
-      ),
+      text: overlapText(t, result.overlap, nameOf),
     });
   }
   if (result && result.dropped.length > 0) {
@@ -280,8 +266,8 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
       alert: false,
       text: t(
         'playtimePlanner.subSheet.dropped',
-        'If you save, the sub {{changes}} is removed too, as the player is already in that position then.',
-        { changes: result.dropped.map(changeText).join(', ') },
+        'If you save, these subs are removed too, as they are no longer needed: {{changes}}',
+        { count: result.dropped.length, changes: result.dropped.map(changeText).join(', ') },
       ),
     });
   }
@@ -366,7 +352,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={gameLabel ? `${gameLabel}, ${title}` : title}
         // One height in both modes, so the minute keys stay under the thumb
         // when a note appears below them. The content scrolls, the save row stays.
         className="w-full max-w-sm h-[80vh] flex flex-col s1-sheet rounded-t-[26px] overflow-hidden font-ui focus:outline-none"
@@ -380,6 +366,11 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
           }`}
         >
         <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
+        {gameLabel && (
+          <p data-testid="plan-sub-game" className="mb-1 text-center text-sm font-semibold text-ink-2 line-clamp-2 break-words">
+            {gameLabel}
+          </p>
+        )}
         <h4 className={`${dialogTitleStyle} text-center`}>{title}</h4>
 
         {/* Minute stepper - pre-filled to half-time so the common case is zero edits. */}

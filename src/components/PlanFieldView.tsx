@@ -1027,7 +1027,8 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
               {t('playtimePlanner.lineup.clearSlot', 'Clear')}
             </button>
           )}
-          {emptySlots.length > 0 && bench.length > 0 && (
+          {/* With a change selected its own two actions fill the row. */}
+          {emptySlots.length > 0 && bench.length > 0 && selection?.type !== 'sub' && (
             <button type="button" onClick={handleAutoFill} className={`${secondaryButtonStyle} flex-1`}>
               {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
             </button>

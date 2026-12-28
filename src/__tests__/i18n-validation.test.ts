@@ -997,8 +997,9 @@ describe('Translation File Validation', () => {
       // Round 4: +venueInput.addressNotInTown/similarStreets/otherTowns, +timerOverlay.plannedMoveMadeToast,
       // -field.togglePositionLabels. 5605.
       // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
-      // overview.gameRemoved; subSheet.replaces and subs.remove gone)
-      expect(enKeys.length).toBe(5616);
+      // overview.gameRemoved; subSheet.replaces and subs.remove gone).
+      // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
+      expect(enKeys.length).toBe(5618);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1317,8 +1318,9 @@ describe('Translation File Validation', () => {
       // Plan on the field (plan-visible): +1 -1, see EN above. 5602.
       // Round 4: +4 -1, see EN above. 5605.
       // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
-      // overview.gameRemoved; subSheet.replaces and subs.remove gone)
-      expect(fiKeys.length).toBe(5616);
+      // overview.gameRemoved; subSheet.replaces and subs.remove gone).
+      // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
+      expect(fiKeys.length).toBe(5618);
     });
   });
 });

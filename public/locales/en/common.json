@@ -3840,14 +3840,14 @@
       "suggestButton": "Suggest lineups",
       "suggestConfirmTitle": "Suggest lineups?",
       "suggestConfirmMessage": "Builds lineups and substitutions for every included game so playing time comes out as even as possible and every player gets on the pitch. The goalkeeper is never subbed mid-game.",
-      "suggestConfirmWarning": "Current lineups and substitutions of included games will be replaced. If you change your mind, tap Undo right away.",
+      "suggestConfirmWarning": "Current lineups and substitutions of included games will be replaced. An Undo button then shows for 10 seconds.",
       "suggestConfirmLabel": "Suggest",
       "suggestDone": "Lineups suggested - check the balance view.",
       "notCounted": "Not counted",
       "addGame": "Add game",
       "removeGame": "Remove game",
       "trimConfirmTitle": "Remove {{name}}?",
-      "trimConfirmMessage": "Its lineup and substitutions are deleted. If you change your mind, tap Undo right away.",
+      "trimConfirmMessage": "Its lineup and substitutions are deleted. An Undo button then shows for 10 seconds.",
       "openGame": "Open the game",
       "gameRemoved": "Removed: {{name}}"
     },
@@ -3890,7 +3890,7 @@
       "clearAllGames": "Clear all games",
       "clearAllGamesConfirmTitle": "Clear all games?",
       "clearAllGamesConfirmMessage": "Empties every game's lineup and substitution schedule in this plan.",
-      "clearAllGamesConfirmWarning": "If you change your mind, tap Undo right away.",
+      "clearAllGamesConfirmWarning": "After clearing, an Undo button shows for 10 seconds.",
       "clearAllGamesConfirmLabel": "Clear",
       "clearedAllGames": "All games cleared",
       "editSubAction": "Edit sub"
@@ -3981,7 +3981,9 @@
       "swapsWithLater": "{{player}} comes on in another position at {{minute}}'. If you save, {{player}} and {{other}} swap places for the whole game.",
       "leavesOpen": "{{player}} is already on the field then. If you save, {{player}} moves here and the old position is left empty.",
       "overlap": "{{player}} is in two positions at once ({{from}}–{{to}}'). Edit the other sub too.",
-      "dropped": "If you save, the sub {{changes}} is removed too, as the player is already in that position then."
+      "dropped_one": "If you save, this sub is removed too, as it is no longer needed: {{changes}}",
+      "dropped_other": "If you save, these subs are removed too, as they are no longer needed: {{changes}}",
+      "comesOnLater": "{{player}} comes on in another position at {{minute}}'. Pick another minute or player."
     },
     "manager": {
       "title": "Plans",

@@ -17,8 +17,21 @@ import { toEngineGame } from './adapter';
 import { findSimultaneityConflicts, type SimultaneityConflict } from './conflicts';
 import { computeSlotSegments } from './minutes';
 import { findSubAtMinute, removeSub } from './subs';
-import { stintOccupantBefore, tryGiveStintToPlayer, withoutNoopChanges } from './swap';
+import { changeInTheWay, stintOccupantBefore, tryGiveStintToPlayer, withoutNoopChanges } from './swap';
 import { gameTotalSeconds, type PlanGame, type PlanSub } from './types';
+
+/**
+ * Why the planner's own rules refuse a change for a player.
+ * - `comesOnLater`: an empty ("?") change for someone due on elsewhere later.
+ *   Nobody to swap with, so another minute or player is the way out.
+ * - `inTwoPlaces`: the same, but the plan already has them in two positions.
+ * - `playsElsewhere`: the two players can be swapped instead.
+ */
+export type StintRefusal =
+  | { reason: 'minuteTaken'; minute: number; playerId: string | null }
+  | { reason: 'comesOnLater'; minute: number; playerId: string }
+  | { reason: 'inTwoPlaces'; conflict: SimultaneityConflict; playerId: string }
+  | { reason: 'playsElsewhere'; playerId: string | null };
 
 /** Why an edit cannot be saved. */
 export type SubEditBlock =
@@ -29,7 +42,7 @@ export type SubEditBlock =
   /** The player (null = "nobody") already holds the position then. */
   | { reason: 'alreadyHere'; playerId: string | null }
   /** The planner's own rules refuse it (the player would be in two places). */
-  | { reason: 'refused'; playerId: string | null };
+  | { reason: 'refused'; refusal: StintRefusal };
 
 export interface SubEditResult {
   /** The game after saving; the SAME object when the edit changes nothing or is blocked. */
@@ -63,6 +76,82 @@ const laterArrival = (game: PlanGame, playerId: string, sub: PlanSub): number | 
   const first = own[0];
   return first && first.startSeconds > sub.timeSeconds ? Math.round(first.startSeconds / 60) : null;
 };
+
+/** The refusal for giving the change `sub` to `playerId` (tryGiveStintToPlayer said no). */
+export function giveRefusal(game: PlanGame, sub: PlanSub, playerId: string | null): StintRefusal {
+  if (sub.inPlayerId === null && playerId) {
+    const engine = toEngineGame(game);
+    const later = engine.slots
+      .filter((slot) => slot.slotId !== sub.slotId)
+      .flatMap((slot) => computeSlotSegments(engine, slot.slotId))
+      .filter((seg) => seg.playerId === playerId && seg.startSeconds > sub.timeSeconds)
+      .sort((a, b) => a.startSeconds - b.startSeconds)[0];
+    if (later) return { reason: 'comesOnLater', minute: Math.round(later.startSeconds / 60), playerId };
+    const conflict = findSimultaneityConflicts(game).find(
+      (c) => c.playerId === playerId && c.overlapEndSeconds > sub.timeSeconds,
+    );
+    if (conflict) return { reason: 'inTwoPlaces', conflict, playerId };
+  }
+  return { reason: 'playsElsewhere', playerId };
+}
+
+/** The refusal for moving the change `subId` to `slotId` (moveStintToSlot said no). */
+export function moveRefusal(game: PlanGame, subId: string, slotId: string): StintRefusal {
+  const there = changeInTheWay(game, subId, slotId);
+  if (there) return { reason: 'minuteTaken', minute: Math.round(there.timeSeconds / 60), playerId: there.inPlayerId };
+  return { reason: 'playsElsewhere', playerId: game.subs.find((s) => s.id === subId)?.inPlayerId ?? null };
+}
+
+type Translate = (key: string, fallback: string, options: Record<string, unknown>) => string;
+
+/** "X is in two positions at once (35–38')". */
+export function overlapText(
+  t: Translate,
+  conflict: SimultaneityConflict,
+  nameOf: (id: string | null) => string,
+): string {
+  return t(
+    'playtimePlanner.subSheet.overlap',
+    "{{player}} is in two positions at once ({{from}}–{{to}}'). Edit the other sub too.",
+    {
+      player: nameOf(conflict.playerId),
+      // Word joiners: "35–38'" never breaks at the dash.
+      from: `${Math.floor(conflict.overlapStartSeconds / 60)}\u2060`,
+      to: `\u2060${Math.ceil(conflict.overlapEndSeconds / 60)}`,
+    },
+  );
+}
+
+/** The refusal in the coach's words: one wording for the sheet and the field. */
+export function refusalText(
+  t: Translate,
+  refusal: StintRefusal,
+  nameOf: (id: string | null) => string,
+): string {
+  const player = nameOf(refusal.playerId);
+  switch (refusal.reason) {
+    case 'minuteTaken':
+      return t(
+        'playtimePlanner.subSheet.minuteTaken',
+        "This position already has a sub at {{minute}}' ({{player}}). Pick another minute.",
+        { minute: refusal.minute, player },
+      );
+    case 'comesOnLater':
+      return t(
+        'playtimePlanner.subSheet.comesOnLater',
+        "{{player}} comes on in another position at {{minute}}'. Pick another minute or player.",
+        { minute: refusal.minute, player },
+      );
+    case 'inTwoPlaces':
+      return overlapText(t, refusal.conflict, nameOf);
+    default:
+      return t(
+        'playtimePlanner.lineup.promoteBlocked',
+        '{{player}} already plays in another position then. Swap the players instead.',
+        { player },
+      );
+  }
+}
 
 /** The game's changes that are not in `next` any more, except `subId`. */
 const droppedSubs = (game: PlanGame, next: PlanGame, subId: string): PlanSub[] => {
@@ -113,7 +202,7 @@ export function editPlannedSub(
   const next = given && withoutNoopChanges(given, game);
   // The edited change itself must survive with what was asked for.
   if (!next || next.subs.find((s) => s.id === subId)?.inPlayerId !== edit.playerId) {
-    return blocked({ reason: 'refused', playerId: edit.playerId });
+    return blocked({ reason: 'refused', refusal: giveRefusal(moved, moved.subs.find((s) => s.id === subId)!, edit.playerId) });
   }
 
   let swap: SubEditResult['swap'] = null;

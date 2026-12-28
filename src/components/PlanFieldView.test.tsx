@@ -479,7 +479,10 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
     );
     fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
     expect(screen.queryByRole('button', { name: 'Sub…' })).not.toBeInTheDocument();
+    // Three actions do not fit a narrow phone: auto-fill waits for the selection to end.
+    expect(screen.queryByRole('button', { name: 'Auto-fill' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit sub' }));
+    expect(screen.getByRole('button', { name: 'Auto-fill' })).toBeInTheDocument();
     expect(onEditSub).toHaveBeenCalledWith('x1');
     // Editing let go of the change, so the next tap selects (never swaps) -
     // and on the starter, adding one more change is still there.

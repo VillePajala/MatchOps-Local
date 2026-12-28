@@ -37,6 +37,16 @@ const makeGame = (subs: PlanGame['subs'] = []): PlanGame => ({
 afterEach(() => cleanup());
 
 describe('PlanSubSheet', () => {
+  it('names the game in its title only when it is given one', () => {
+    const props = { game: makeGame(), slotId: 'gk', players, onAdd: jest.fn(), onClose: jest.fn() };
+    const { rerender } = render(<PlanSubSheet {...props} gameLabel="Semi-final" />);
+    expect(screen.getByRole('dialog', { name: 'Semi-final, Substitution · GK (Alex)' })).toBeInTheDocument();
+    expect(screen.getByTestId('plan-sub-game')).toHaveTextContent('Semi-final');
+    rerender(<PlanSubSheet {...props} />);
+    expect(screen.getByRole('dialog', { name: 'Substitution · GK (Alex)' })).toBeInTheDocument();
+    expect(screen.queryByTestId('plan-sub-game')).not.toBeInTheDocument();
+  });
+
   it('lists subs already planned for the slot; a row opens that change for editing', () => {
     const onEdit = jest.fn();
     const game = makeGame([

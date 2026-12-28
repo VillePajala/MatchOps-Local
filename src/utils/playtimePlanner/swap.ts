@@ -17,11 +17,11 @@
  * starting assignment.
  */
 
-import type { PlanGame } from './types';
+import type { PlanGame, PlanSub } from './types';
 import { assignPlayerToSlot, ensureStartingSlots } from './lineup';
 import { toEngineGame } from './adapter';
 import { computeSlotSegments } from './minutes';
-import { addOrReplaceSub, generateSubId } from './subs';
+import { addOrReplaceSub, findSubAtMinute, generateSubId } from './subs';
 import { findSimultaneityConflicts } from './conflicts';
 
 /** Swap every appearance of two players within one game (pure). */
@@ -190,6 +190,18 @@ const playerSeconds = (game: PlanGame): Map<string, number> => {
 };
 
 /**
+ * The change that already brings a player on in `slotId` at the minute of
+ * `subId`, or undefined. A "?" change there is not one: it is waiting for a
+ * player.
+ */
+export function changeInTheWay(game: PlanGame, subId: string, slotId: string): PlanSub | undefined {
+  const stint = game.subs.find((s) => s.id === subId);
+  if (!stint || stint.slotId === slotId) return undefined;
+  const there = findSubAtMinute(game.subs, slotId, stint.timeSeconds);
+  return there?.inPlayerId ? there : undefined;
+}
+
+/**
  * Move one planned change to another position (tap a stint, then another
  * position's empty kickoff spot): the incomer now comes on THERE at the same
  * minute.
@@ -197,16 +209,18 @@ const playerSeconds = (game: PlanGame): Map<string, number> => {
  * - The old position keeps its change, bringing nobody on ("?"): whoever was
  *   on there still comes off at that minute, so nobody overstays into their
  *   own later change elsewhere.
- * - In the new position it is one change per minute (addOrReplaceSub): a
- *   change already planned there at that minute now brings this player on.
+ * - In the new position it is one change per minute: a "?" already planned
+ *   there at that minute now brings this player on.
  *
- * Returns `null` (nothing changes) when the move would put a player in two
- * places at once or leave someone who plays now with no minutes at all; the
- * caller tells the coach to swap the players instead.
+ * Returns `null` (nothing changes) when a change there already brings a player
+ * on at that minute (changeInTheWay: never replaced silently), or when the move
+ * would put a player in two places at once or leave someone who plays now with
+ * no minutes at all. `moveRefusal` gives the reason for the coach.
  */
 export function moveStintToSlot(game: PlanGame, subId: string, slotId: string): PlanGame | null {
   const stint = game.subs.find((s) => s.id === subId);
   if (!stint || stint.slotId === slotId) return game;
+  if (changeInTheWay(game, subId, slotId)) return null;
   const left = game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: null } : s));
   const subs = addOrReplaceSub(left, {
     id: generateSubId(),

@@ -148,7 +148,11 @@ describe('editPlannedSub', () => {
     // Leo comes on in s1's place later (s2 at 30'): an empty change cannot swap with anyone.
     const g = game([sub('a', 's0', 15, null), sub('c', 's2', 30, 'hilla')]);
     const r = editPlannedSub(g, 'a', { minute: 15, playerId: 'hilla' })!;
-    expect(r.block).toEqual({ reason: 'refused', playerId: 'hilla' });
+    // ... so the reason says when she comes on, not to swap.
+    expect(r.block).toEqual({
+      reason: 'refused',
+      refusal: { reason: 'comesOnLater', minute: 30, playerId: 'hilla' },
+    });
     expect(r.game).toBe(g);
   });
 
@@ -220,6 +224,28 @@ describe('editPlannedSub', () => {
       expect(new Set(minutes).size).toBe(minutes.length);
     }
     expect(saved).toBeGreaterThan(500);
+  });
+});
+
+describe('a refused "?" change', () => {
+  it('never tells to swap players: the player comes on elsewhere later, or is in two places already', () => {
+    const names = ['lumi', 'elias', 'leo', 'vilho', 'eemil', 'sampo', 'aino', 'hilla'];
+    let refused = 0;
+    // One "?" change against every pair of changes elsewhere, for every player.
+    for (const [m1, m2] of [[10, 30], [20, 30], [30, 40], [20, 20], [5, 45]]) {
+      for (const p1 of names) {
+        for (const p2 of names) {
+          const g = game([sub('a', 's0', 20, null), sub('b', 's1', m1, p1), sub('c', 's2', m2, p2)]);
+          for (const playerId of names) {
+            const block = editPlannedSub(g, 'a', { minute: 20, playerId })!.block;
+            if (block?.reason !== 'refused') continue;
+            refused += 1;
+            expect(['comesOnLater', 'inTwoPlaces']).toContain(block.refusal.reason);
+          }
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(50);
   });
 });
 
