@@ -125,7 +125,7 @@ const FORMATION_SNAP_THRESHOLD_SQ = FORMATION_SNAP_THRESHOLD_PX * FORMATION_SNAP
 const DISC_EDGE_GAP = 4;
 /** A disc's centre stays at least its radius plus this above the pitch's lower edge (the keeper). */
 const DISC_BOTTOM_GAP = 3;
-/** Where a player dragged or placed ON the pitch may be stored: past these is the bench. */
+/** Where a player dragged or placed ON the pitch may be stored: past the right one is the bench. */
 const PITCH_MIN_X = POSITION_THRESHOLDS.SIDELINE_LEFT;
 const PITCH_MAX_X = 0.95;
 /** A player held over the bench lane, before the drop gives them a free place. */
@@ -169,6 +169,10 @@ interface FieldSceneInput {
   places: readonly string[] | null;
   /** Offer the "To bench" place. */
   withPlace: boolean;
+  /** The formation's own places, which "To bench" on the pitch must leave free. */
+  formationPoints?: readonly Point[];
+  /** The player being dragged: "To bench" must not flee from their disc. */
+  draggedId?: string | null;
   scroll: number;
   /** The disc being dragged is drawn under the finger. */
   drag?: { id: string; x: number; y: number } | null;
@@ -199,7 +203,7 @@ interface FieldScene {
 }
 
 function buildFieldScene({
-  W, H, pitch, players, places, withPlace, scroll: wanted, drag = null, scale = 1, shrinkLane = false,
+  W, H, pitch, players, places, withPlace, formationPoints = [], draggedId = null, scroll: wanted, drag = null, scale = 1, shrinkLane = false,
 }: FieldSceneInput): FieldScene {
   const px = (v: number) => v * scale;
   const at = (relX: number, relY: number, radius?: number) => ({
@@ -233,7 +237,13 @@ function buildFieldScene({
   };
   let place: FieldScene['place'] = null;
   if (withPlace) {
-    place = stack ? inLane(stack.placeTop!) : placeOnPitch(players.flatMap((p) => disc(p) ?? []), at, pitch, px);
+    const taken = [
+      ...players.flatMap((p) => (p.id === draggedId ? [] : disc(p) ?? [])),
+      ...formationPoints
+        .filter((p) => !isSidelinePosition(p.relX))
+        .map((p) => ({ ...at(p.relX, p.relY, FIELD_PLAYER_RADIUS), r: px(FIELD_PLAYER_RADIUS) })),
+    ];
+    place = stack ? inLane(stack.placeTop!) : placeOnPitch(taken, at, pitch, px);
   }
   return {
     pitch: { x: px(pitch.x), y: px(pitch.y), w: px(pitch.w), h: px(pitch.h) },
@@ -249,10 +259,11 @@ function buildFieldScene({
 
 /**
  * The "To bench" place while nobody is on the bench, so there is no lane: just
- * inside the right touchline, from the halfway line down, clear of the discs.
+ * inside the right touchline, from the halfway line down, clear of the discs
+ * and of the formation's places, also the empty ones: a tap there is for them.
  */
 function placeOnPitch(
-  discs: readonly DiscPlacement[],
+  taken: ReadonlyArray<{ x: number; y: number; r: number }>,
   at: FieldScene['at'],
   pitch: PitchRect,
   px: (v: number) => number,
@@ -262,7 +273,7 @@ function placeOnPitch(
   const start = at(1, 0.5).y + px(r + DISC_EDGE_GAP);
   const lowest = at(1, 1).y - px(r + DISC_EDGE_GAP);
   const highest = at(1, 0).y + px(80); // below the field tools
-  const free = (y: number) => discs.every((d) => Math.hypot(d.x - x, d.y - y) >= d.r + px(r + DISC_EDGE_GAP));
+  const free = (y: number) => taken.every((d) => Math.hypot(d.x - x, d.y - y) >= d.r + px(r + DISC_EDGE_GAP));
   for (let y = start; y <= lowest; y += px(4)) if (free(y)) return { x, y, r: px(r) };
   for (let y = start; y >= highest; y -= px(4)) if (free(y)) return { x, y, r: px(r) };
   return { x, y: start, r: px(r) };
@@ -1286,10 +1297,12 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         players,
         places: hasLane ? benchPlaces : null,
         withPlace: withBenchPlace,
+        formationPoints: formationSnapPoints,
+        draggedId: draggingPlayerId,
         scroll: laneScroll,
         drag: draggingPlayerId && dragPointRef.current ? { id: draggingPlayerId, ...dragPointRef.current } : null,
       }),
-    [pitchOn, players, hasLane, benchPlaces, withBenchPlace, laneScroll, draggingPlayerId],
+    [pitchOn, players, hasLane, benchPlaces, withBenchPlace, formationSnapPoints, laneScroll, draggingPlayerId],
   );
 
   /** The scene, and where in it a point of the window is; null without a laid-out canvas. */
@@ -1379,18 +1392,17 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 
   /**
    * What of the bench is at a point: a waiting player, or anywhere else a
-   * player can be sent to the bench - the lane, the "To bench" place and, while
-   * there is no lane, past the right touchline. Null = the pitch.
+   * player can be sent to the bench: the lane and the "To bench" place. Null =
+   * the pitch, up to the very edge while there is no lane.
    */
   const benchTargetAt = useCallback(
     ({ scene, x, y }: { scene: FieldScene; x: number; y: number }, movingId: string | null): { occupant: Player | null } | null => {
-      const { lane, place, pitch } = scene;
+      const { lane, place } = scene;
       if (lane && x >= lane.x) {
         const occupant = players.find((p) => p.id !== movingId && scene.disc(p)?.bench && isOnDisc(scene.disc(p)!, x, y));
         return { occupant: occupant ?? null };
       }
-      if (place && Math.hypot(x - place.x, y - place.y) <= place.r) return { occupant: null };
-      return !lane && isSidelinePosition((x - pitch.x) / pitch.w) && x > pitch.x + pitch.w / 2 ? { occupant: null } : null;
+      return place && Math.hypot(x - place.x, y - place.y) <= place.r ? { occupant: null } : null;
     },
     [players],
   );
@@ -2706,8 +2718,14 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         }
         if (laneDrag.active) {
           e.preventDefault();
-          scrollLaneTo(laneDrag.from - dy);
-          return;
+          const at = locate(currentTouch.clientX, currentTouch.clientY);
+          const hasLeftLane = !!at?.scene.lane && at.x < at.scene.lane.x;
+          if (!hasLeftLane || draggingPlayerFromBarInfo || touchStartTargetRef.current?.targetType !== 'player') {
+            scrollLaneTo(laneDrag.from - dy);
+            return;
+          }
+          // Out on the pitch: the disc the finger started on comes along (below).
+          laneScrollDragRef.current = null;
         }
       }
 
@@ -2765,7 +2783,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     } else if (isDrawing) {
       onDrawingAddPoint(pos);
     }
-  }, [getRelativeEventPosition, activeTouchId, isDrawing, isDraggingPlayer, isDraggingOpponent, draggingPlayerId, draggingOpponentId, dragPlayerTo, onOpponentMove, onDrawingAddPoint, isDraggingTacticalDisc, draggingTacticalDiscId, onTacticalDiscMove, isDraggingBall, onTacticalBallMove, isTacticsBoardView, scrollLaneTo]);
+  }, [getRelativeEventPosition, activeTouchId, isDrawing, isDraggingPlayer, isDraggingOpponent, draggingPlayerId, draggingOpponentId, dragPlayerTo, onOpponentMove, onDrawingAddPoint, isDraggingTacticalDisc, draggingTacticalDiscId, onTacticalDiscMove, isDraggingBall, onTacticalBallMove, isTacticsBoardView, scrollLaneTo, locate, draggingPlayerFromBarInfo]);
 
   const finalizeTouchEnd = useCallback(() => {
       const touchStartTarget = touchStartTargetRef.current;

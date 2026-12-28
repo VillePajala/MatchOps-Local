@@ -1674,6 +1674,68 @@ describe('the bench lane', () => {
     arcs.mockRestore();
   });
 
+  /** Old matches: only the right side means the bench. */
+  it('draws and finds a player stored at the far left at the left touchline, not on the bench', () => {
+    const left = createMockPlayer('left', { name: 'Vilho', relX: 0.02, relY: 0.4 });
+    const arcs = jest.spyOn(CanvasRenderingContext2D.prototype, 'arc');
+    render(<Match start={[...squad, left]} />);
+    expect(names()).toHaveLength(2);
+    const y = PITCH.y + 0.4 * PITCH.h;
+    expect(arcs.mock.calls.some(([ax, ay, r]) => ax === 28 && Math.abs(ay - y) < 0.01 && r === 24)).toBe(true);
+    arcs.mockRestore();
+    tap(28, y);
+    expect(calls.onBenchPlayerSelect).not.toHaveBeenCalled();
+    tap(...benchSpot('Ilma'));
+    expect(calls.onPlayersSwap).toHaveBeenCalledWith('left', 'sub1');
+    expect(spotOf('left')).toEqual([0.02, 0.4]);
+  });
+
+  describe('while nobody is on the bench', () => {
+    const placeAt = (): [number, number] => {
+      const { left, top } = screen.getByTestId('bench-place').style;
+      return [parseFloat(left) + 22, parseFloat(top) + 22];
+    };
+
+    it('keeps a player dropped by the right touchline on the pitch', () => {
+      render(<Match start={[keeper, winger]} />);
+      const [x, y] = onPitch(winger, FULL);
+      press(x, y);
+      move(W - 40, 100);
+      move(W - 2, 100);
+      lift(W - 2, 100);
+      expect(spotOf('winger')[0]).toBe(0.95);
+      expect(calls.onBenchLaneChange).not.toHaveBeenCalledWith(true);
+    });
+
+    it('takes a player dragged onto "To bench", which does not flee from the finger', () => {
+      render(<Match start={[keeper, winger]} />);
+      tap(...onPitch(winger, FULL));
+      const place = placeAt();
+      tapLater(...onPitch(winger, FULL)); // let go again
+      const muchLater = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000);
+      press(...onPitch(winger, FULL));
+      muchLater.mockRestore();
+      move(place[0] - 30, place[1]);
+      move(...place);
+      lift(...place);
+      expect(spotOf('winger')).toEqual([0.96, 0.24]);
+    });
+
+    it('keeps "To bench" clear of the formation\'s empty places, so a tap there means the place', () => {
+      const empty = { relX: 0.86, relY: 0.555 };
+      const striker = createMockPlayer('striker', { relX: 0.5, relY: 0.24 });
+      render(<Match start={[keeper, striker]} formationSnapPoints={[...POINTS, empty]} />);
+      tap(...onPitch(striker, FULL));
+      for (const point of [empty, { relX: 0.85, relY: 0.5 }]) {
+        const [x, y] = onPitch(point, FULL);
+        expect(Math.hypot(placeAt()[0] - x, placeAt()[1] - y)).toBeGreaterThanOrEqual(24 + 22);
+      }
+      const [x, y] = onPitch(empty, FULL);
+      tap(x + 20, y);
+      expect(spotOf('striker')).toEqual([0.86, 0.555]);
+    });
+  });
+
   it('is there only when someone is on the bench, and never on the tactics board', () => {
     const { rerender } = render(<SoccerField {...props} players={[keeper, winger]} />);
     expect(screen.queryByTestId('bench')).not.toBeInTheDocument();
@@ -1861,6 +1923,23 @@ describe('the bench lane', () => {
       tap(...benchSpot('Nro10'));
       tap(...onPitch(winger));
       expect(calls.onPlayersSwap).toHaveBeenCalledWith('b10', 'winger');
+    });
+
+    it('turns a steep drag into a move of the player once the finger is out on the pitch', () => {
+      render(<Match start={many} />);
+      const from = benchSpot('Nro3');
+      press(...from);
+      move(from[0] - 10, from[1] + 60);
+      const scrolled = benchSpot('Nro3');
+      move(from[0] - 60, from[1] + 160);
+      expect(spotOf('b3')[0]).toBeLessThan(0.955);
+      expect(benchSpot('Nro4')[1]).toBeGreaterThanOrEqual(scrolled[1]); // no more scrolling
+      move(150, 330);
+      lift(150, 330);
+      const [relX, relY] = spotOf('b3');
+      expect(relX).toBeCloseTo(150 / PITCH.w);
+      expect(relY).toBeCloseTo(330 / PITCH.h);
+      expect(calls.onPlayerMoveEnd).toHaveBeenCalledWith(['b3']);
     });
 
     it('keeps the choice while the lane is scrolled, and still drags a disc sideways', () => {

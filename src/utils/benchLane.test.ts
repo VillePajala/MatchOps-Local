@@ -50,9 +50,9 @@ describe('the bench', () => {
     expect(benchOrder(players, undefined)).toEqual(['d', 'c', 'a', 'b']);
   });
 
-  it('counts everyone the app counts as a substitute, wherever off the pitch they were stored', () => {
+  it('has everyone stored past the right touchline, and nobody from the far left', () => {
     const players = [disc('left', 0.02, 0.5), disc('right', 1, 0.6), disc('wide', 0.95, 0.5), { ...disc('none', 0, 0), relX: undefined }];
-    expect(benchOrder(players, undefined)).toEqual(['left', 'right']);
+    expect(benchOrder(players, undefined)).toEqual(['right']);
   });
 
   it('holds its places while a player is moved; a newcomer takes the one that was left', () => {
