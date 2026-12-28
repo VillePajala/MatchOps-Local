@@ -467,6 +467,29 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
     expect(onRequestSub).toHaveBeenCalledWith('gk');
   });
 
+  it('a selected change offers "Edit sub"; its starter still offers "Sub…"', () => {
+    const onEditSub = jest.fn();
+    const onRequestSub = jest.fn();
+    const game = {
+      ...makeGame([{ slotId: 'gk', playerId: 'p1' }]),
+      subs: [{ id: 'x1', slotId: 'gk', timeSeconds: 720, inPlayerId: 'p2' }],
+    };
+    render(
+      <PlanFieldView game={game} players={players} onAssign={jest.fn()} onRequestSub={onRequestSub} onEditSub={onEditSub} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
+    expect(screen.queryByRole('button', { name: 'Sub…' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sub' }));
+    expect(onEditSub).toHaveBeenCalledWith('x1');
+    // Editing let go of the change, so the next tap selects (never swaps) -
+    // and on the starter, adding one more change is still there.
+    expect(screen.getByRole('button', { name: "12' Sam (GK)" })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'GK: Alex' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
+    expect(onRequestSub).toHaveBeenCalledWith('gk');
+    expect(screen.queryByRole('button', { name: 'Edit sub' })).not.toBeInTheDocument();
+  });
+
   it('Sub… is reachable on a STARTERLESS rotation pill', () => {
     const onRequestSub = jest.fn();
     const game = {

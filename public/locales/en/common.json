@@ -3840,15 +3840,16 @@
       "suggestButton": "Suggest lineups",
       "suggestConfirmTitle": "Suggest lineups?",
       "suggestConfirmMessage": "Builds lineups and substitutions for every included game so playing time comes out as even as possible and every player gets on the pitch. The goalkeeper is never subbed mid-game.",
-      "suggestConfirmWarning": "Current lineups and substitutions of included games will be replaced. Undo (on the Games tab) restores them.",
+      "suggestConfirmWarning": "Current lineups and substitutions of included games will be replaced. If you change your mind, tap Undo right away.",
       "suggestConfirmLabel": "Suggest",
       "suggestDone": "Lineups suggested - check the balance view.",
       "notCounted": "Not counted",
       "addGame": "Add game",
       "removeGame": "Remove game",
       "trimConfirmTitle": "Remove {{name}}?",
-      "trimConfirmMessage": "Its lineup and substitutions are deleted. Undo (on the Games tab) restores them.",
-      "openGame": "Open the game"
+      "trimConfirmMessage": "Its lineup and substitutions are deleted. If you change your mind, tap Undo right away.",
+      "openGame": "Open the game",
+      "gameRemoved": "Removed: {{name}}"
     },
     "saveError": "Could not save the plan. Your latest changes may not persist.",
     "deleteError": "Could not delete the plan.",
@@ -3889,22 +3890,23 @@
       "clearAllGames": "Clear all games",
       "clearAllGamesConfirmTitle": "Clear all games?",
       "clearAllGamesConfirmMessage": "Empties every game's lineup and substitution schedule in this plan.",
-      "clearAllGamesConfirmWarning": "Undo (on the Games tab) restores them.",
+      "clearAllGamesConfirmWarning": "If you change your mind, tap Undo right away.",
       "clearAllGamesConfirmLabel": "Clear",
-      "clearedAllGames": "All games cleared"
+      "clearedAllGames": "All games cleared",
+      "editSubAction": "Edit sub"
     },
     "subs": {
       "heading": "Substitutions",
       "none": "No substitutions yet.",
       "row": "{{minute}}' {{player}} in ({{position}})",
-      "remove": "Remove",
       "noBench": "No bench players available.",
       "inLabel": "Player on",
       "added": "Substitution added",
       "removed": "Substitution removed",
       "timeLabel": "Minute",
       "rowInOut": "{{minute}}' {{player}} in for {{out}} ({{position}})",
-      "inGameGroup": "Already in this game"
+      "inGameGroup": "Already in this game",
+      "removedMany": "Removed: {{changes}}"
     },
     "balance": {
       "title": "Playing-time balance",
@@ -3969,8 +3971,17 @@
     "subSheet": {
       "title": "Substitution · {{position}} ({{player}})",
       "halftime": "half-time",
-      "replaces": "Replaces {{player}}",
-      "existing": "Planned for this position"
+      "existing": "Planned for this position",
+      "editTitle": "Edit sub · {{position}}",
+      "minuteTaken": "This position already has a sub at {{minute}}' ({{player}}). Pick another minute.",
+      "alreadyHere": "{{player}} is already in this position then. Pick another minute or player.",
+      "alreadyEmpty": "This position is already empty then. Pick another minute or a player.",
+      "afterEnd": "The game ends at {{minute}}'. Pick an earlier minute.",
+      "swapsWith": "{{player}} is already on the field then. If you save, {{player}} and {{other}} swap places for the whole game.",
+      "swapsWithLater": "{{player}} comes on in another position at {{minute}}'. If you save, {{player}} and {{other}} swap places for the whole game.",
+      "leavesOpen": "{{player}} is already on the field then. If you save, {{player}} moves here and the old position is left empty.",
+      "overlap": "{{player}} is in two positions at once ({{from}}–{{to}}'). Edit the other sub too.",
+      "dropped": "If you save, the sub {{changes}} is removed too, as the player is already in that position then."
     },
     "manager": {
       "title": "Plans",

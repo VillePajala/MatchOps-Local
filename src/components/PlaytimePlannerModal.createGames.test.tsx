@@ -32,7 +32,8 @@ jest.mock('react-i18next', () => ({
 jest.mock('@/contexts/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
 
 const mockShowToast = jest.fn();
-jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
+const mockDismissToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }) }));
 
 // Storage the planner reads: saved games + plan links. The batch persist adds to both.
 let mockGames: Record<string, unknown> = {};

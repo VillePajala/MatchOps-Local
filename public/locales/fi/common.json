@@ -3840,15 +3840,16 @@
       "suggestButton": "Ehdota kokoonpanot",
       "suggestConfirmTitle": "Ehdotetaanko kokoonpanot?",
       "suggestConfirmMessage": "Tekee avauskokoonpanot ja vaihdot jokaiseen mukana olevaan peliin niin, että peliaika jakautuu mahdollisimman tasan ja jokainen pelaaja pääsee kentälle. Maalivahtia ei koskaan vaihdeta kesken pelin.",
-      "suggestConfirmWarning": "Mukana olevien pelien nykyiset kokoonpanot ja vaihdot korvataan. Kumoa (Pelit-välilehdellä) palauttaa ne.",
+      "suggestConfirmWarning": "Mukana olevien pelien nykyiset kokoonpanot ja vaihdot korvataan. Jos muutat mielesi, paina heti Kumoa.",
       "suggestConfirmLabel": "Ehdota",
       "suggestDone": "Kokoonpanot ehdotettu – katso peliaikanäkymä.",
       "notCounted": "Ei mukana laskuissa",
       "addGame": "Lisää peli",
       "removeGame": "Poista peli",
       "trimConfirmTitle": "Poistetaanko {{name}}?",
-      "trimConfirmMessage": "Pelin kokoonpano ja vaihdot poistetaan. Kumoa (Pelit-välilehdellä) palauttaa ne.",
-      "openGame": "Avaa ottelu"
+      "trimConfirmMessage": "Pelin kokoonpano ja vaihdot poistetaan. Jos muutat mielesi, paina heti Kumoa.",
+      "openGame": "Avaa ottelu",
+      "gameRemoved": "Poistettu: {{name}}"
     },
     "saveError": "Suunnitelman tallennus epäonnistui. Viimeisimmät muutokset eivät ehkä säily.",
     "deleteError": "Suunnitelman poistaminen epäonnistui.",
@@ -3889,22 +3890,23 @@
       "clearAllGames": "Tyhjennä kaikki pelit",
       "clearAllGamesConfirmTitle": "Tyhjennetäänkö kaikki pelit?",
       "clearAllGamesConfirmMessage": "Tyhjentää jokaisen pelin kokoonpanon ja vaihdot tästä suunnitelmasta.",
-      "clearAllGamesConfirmWarning": "Kumoa (Pelit-välilehdellä) palauttaa ne.",
+      "clearAllGamesConfirmWarning": "Jos muutat mielesi, paina heti Kumoa.",
       "clearAllGamesConfirmLabel": "Tyhjennä",
-      "clearedAllGames": "Kaikki pelit tyhjennetty"
+      "clearedAllGames": "Kaikki pelit tyhjennetty",
+      "editSubAction": "Muokkaa vaihtoa"
     },
     "subs": {
       "heading": "Vaihdot",
       "none": "Ei vaihtoja vielä.",
       "row": "{{minute}}' {{player}} kentälle ({{position}})",
-      "remove": "Poista",
       "noBench": "Ei vaihtopelaajia käytettävissä.",
       "inLabel": "Kentälle",
       "added": "Vaihto lisätty",
       "removed": "Vaihto poistettu",
       "timeLabel": "Minuutti",
       "rowInOut": "{{minute}}' {{player}} kentälle, {{out}} pois ({{position}})",
-      "inGameGroup": "Jo mukana tässä pelissä"
+      "inGameGroup": "Jo mukana tässä pelissä",
+      "removedMany": "Poistettu: {{changes}}"
     },
     "balance": {
       "title": "Peliaikatasapaino",
@@ -3969,8 +3971,17 @@
     "subSheet": {
       "title": "Vaihto · {{position}} ({{player}})",
       "halftime": "puoliaika",
-      "replaces": "Korvaa: {{player}}",
-      "existing": "Tähän paikkaan suunnitellut"
+      "existing": "Tähän paikkaan suunnitellut",
+      "editTitle": "Muokkaa vaihtoa · {{position}}",
+      "minuteTaken": "Tässä paikassa on jo vaihto {{minute}}' ({{player}}). Valitse toinen minuutti.",
+      "alreadyHere": "{{player}} on silloin jo tässä paikassa. Valitse toinen minuutti tai pelaaja.",
+      "alreadyEmpty": "Paikka on silloin jo tyhjä. Valitse toinen minuutti tai pelaaja.",
+      "afterEnd": "Ottelu päättyy {{minute}}'. Valitse aikaisempi minuutti.",
+      "swapsWith": "{{player}} on silloin jo kentällä. Jos tallennat, {{player}} ja {{other}} vaihtavat paikkaa koko ottelun ajaksi.",
+      "swapsWithLater": "{{player}} tulee toiseen paikkaan {{minute}}'. Jos tallennat, {{player}} ja {{other}} vaihtavat paikkaa koko ottelun ajaksi.",
+      "leavesOpen": "{{player}} on silloin jo kentällä. Jos tallennat, {{player}} siirtyy tähän ja hänen entinen paikkansa jää tyhjäksi.",
+      "overlap": "{{player}} on kahdessa paikassa yhtä aikaa ({{from}}–{{to}}'). Muokkaa myös toista vaihtoa.",
+      "dropped": "Jos tallennat, myös vaihto {{changes}} poistuu, koska pelaaja on silloin jo siinä paikassa."
     },
     "manager": {
       "title": "Suunnitelmat",

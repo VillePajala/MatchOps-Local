@@ -32,8 +32,9 @@ jest.mock('@/contexts/AuthProvider', () => ({
 }));
 
 const mockShowToast = jest.fn();
+const mockDismissToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({
-  useToast: () => ({ showToast: mockShowToast }),
+  useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }),
 }));
 
 // The planner reads saved games to count/bulk-update plan-linked games (Phase 3.4).
@@ -888,6 +889,7 @@ describe('PlaytimePlannerModal', () => {
     expect(mockShowToast).toHaveBeenCalledWith(
       'Lineups suggested - check the balance view.',
       'success',
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
     );
   });
 
@@ -1082,7 +1084,7 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.queryByDisplayValue('Final')).not.toBeInTheDocument();
   });
 
-  it('adds and removes a substitution from the lineup view, announcing EVERY change (repeats included)', async () => {
+  it('adds and removes substitutions from the lineup view, announcing EVERY change (repeats included)', async () => {
     mockGetPlans.mockResolvedValue({
       existing: {
         ...existingPlan,
@@ -1124,7 +1126,7 @@ describe('PlaytimePlannerModal', () => {
     expect(announcement()).toHaveAttribute('data-announcement-nonce', '1');
 
     // Second sub onto the same slot (Jo) at a LATER minute - the stacked-pill
-    // flow (the same minute would replace Sam instead; see the next test).
+    // flow (half-time is Sam's, so the sheet opens 5' later; +5 on top).
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
     });
@@ -1136,64 +1138,159 @@ describe('PlaytimePlannerModal', () => {
     });
     expect(announcement()).toHaveAttribute('data-announcement-nonce', '2');
 
-    // Remove BOTH from the sheet in sequence: the second announcement carries
-    // the SAME text as the first - the nonce must still force a fresh DOM node
-    // or assistive tech announces only the first removal.
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
-    });
-    const sheet = () => screen.getByRole('dialog', { name: /Substitution · GK/ });
-    await act(async () => {
-      fireEvent.click(within(sheet()).getAllByRole('button', { name: 'Remove' })[0]);
-    });
-    expect(announcement()).toHaveTextContent('Substitution removed');
-    expect(announcement()).toHaveAttribute('data-announcement-nonce', '3');
-    await act(async () => {
-      fireEvent.click(within(sheet()).getAllByRole('button', { name: 'Remove' })[0]);
-    });
-    expect(announcement()).toHaveTextContent('Substitution removed');
-    expect(announcement()).toHaveAttribute('data-announcement-nonce', '4');
+    // Remove BOTH from their own edit sheets. Each says so in a toast (a live
+    // region of its own) that carries the undo.
+    for (const name of [/12' Sam in for/, /22' Jo in for/]) {
+      mockShowToast.mockClear();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name }));
+      });
+      const sheet = screen.getByRole('dialog', { name: 'Edit sub · GK' });
+      await act(async () => {
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Remove sub' }));
+      });
+      expect(mockShowToast).toHaveBeenCalledWith(
+        'Substitution removed',
+        'success',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      );
+    }
+    expect(screen.getByText('No substitutions yet.')).toBeInTheDocument();
   });
 
-  /**
-   * Audit bug 5: one sub per position per minute. "Sub…" at a minute where a
-   * change is already planned REPLACES who comes on - never a second row where
-   * the first incomer would play 0 minutes.
-   * @edge-case
-   */
-  it('a second "Sub…" pick at the same minute replaces the incoming player', async () => {
-    mockGetPlans.mockResolvedValue({
-      existing: {
-        ...existingPlan,
-        players: [{ id: 'p1', name: 'Alex' }, { id: 'p2', name: 'Sam' }, { id: 'p3', name: 'Jo' }],
-        games: [
-          {
-            ...existingPlan.games[0],
-            startingSlots: [{ slotId: 'gk', playerId: 'p1' }],
-            subs: [{ id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p2' }],
-          },
-        ],
-      },
-    });
-    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
-    await enterPlan();
-    await screen.findByLabelText('Game name');
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('GK: Alex'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
-    });
-    const sheet = screen.getByRole('dialog', { name: /Substitution · GK/ });
-    // Opens at half time (12'), where Sam already comes on.
-    expect(within(sheet).getByText('Replaces Sam')).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(within(sheet).getByRole('button', { name: /Jo/ }));
-    });
+  /** The planner's edit sheet and the undo toasts, end to end in the plan. @critical */
+  describe('editing a planned change, and undo', () => {
+    const gameOne = {
+      ...existingPlan.games[0],
+      startingSlots: [{ slotId: 'gk', playerId: 'p1' }],
+      subs: [
+        { id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p2' },
+        { id: 'x2', slotId: 'gk', timeSeconds: 18 * 60, inPlayerId: 'p1' },
+      ],
+    };
+    const plan = {
+      ...existingPlan,
+      players: [{ id: 'p1', name: 'Alex' }, { id: 'p2', name: 'Sam' }, { id: 'p3', name: 'Jo' }],
+      games: [gameOne, { ...gameOne, id: 'g2', label: 'Game 2' }],
+    };
     const lastSaved = () => mockSavePlan.mock.calls[mockSavePlan.mock.calls.length - 1]?.[0];
-    await waitFor(() =>
-      expect(lastSaved()?.games[0].subs).toEqual([{ id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p3' }]),
-    );
+    const open = async () => {
+      mockGetPlans.mockResolvedValue({ existing: plan });
+      mockShowToast.mockReturnValue('toast-1');
+      const view = render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      await enterPlan();
+      await screen.findByLabelText('Game name');
+      return view;
+    };
+    const tap = async (name: string | RegExp) => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name }));
+      });
+    };
+    const lastUndo = () =>
+      mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2].action.onClick as () => void;
+
+    it('the field opens the edit; saving touches only this game and keeps the id', async () => {
+      await open();
+      await tap("12' Sam (GK)");
+      await tap('Edit sub');
+      const sheet = screen.getByRole('dialog', { name: 'Edit sub · GK' });
+      await act(async () => {
+        fireEvent.click(within(sheet).getByRole('button', { name: '-5' }));
+      });
+      await act(async () => {
+        fireEvent.click(within(sheet).getByRole('button', { name: /^Jo/ }));
+      });
+      await act(async () => {
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+      });
+      await waitFor(() =>
+        expect(lastSaved()?.games[0].subs).toEqual([
+          { id: 'x1', slotId: 'gk', timeSeconds: 7 * 60, inPlayerId: 'p3' },
+          gameOne.subs[1],
+        ]),
+      );
+      expect(lastSaved().games[1]).toEqual(plan.games[1]);
+    });
+
+    it('a row of the add sheet turns it into the edit of that change', async () => {
+      await open();
+      await tap('GK: Alex');
+      await tap('Sub…');
+      const add = screen.getByRole('dialog', { name: /^Substitution/ });
+      await act(async () => {
+        fireEvent.click(within(add).getByRole('button', { name: "Edit sub: 18' Alex" }));
+      });
+      const edit = screen.getByRole('dialog', { name: 'Edit sub · GK' });
+      expect(within(edit).getByRole('button', { name: 'Alex' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('removing names the change that goes with it, and undo restores the exact plan', async () => {
+      await open();
+      await tap("12' Sam (GK)");
+      await tap('Remove sub');
+      // Alex's return at 18' would do nothing without Sam's change.
+      expect(mockShowToast.mock.calls[0][0]).toBe("Removed: 12' Sam, 18' Alex");
+      await waitFor(() => expect(lastSaved()?.games[0].subs).toEqual([]));
+      await act(async () => lastUndo()());
+      await waitFor(() => expect(lastSaved()?.games).toEqual(plan.games));
+    });
+
+    it('the undo is withdrawn by the next edit and can then restore nothing', async () => {
+      await open();
+      await tap("12' Sam (GK)");
+      await tap('Remove sub');
+      const undo = lastUndo();
+      expect(mockDismissToast).not.toHaveBeenCalled();
+      await tap('Clear field');
+      expect(mockDismissToast).toHaveBeenCalledWith('toast-1');
+      await act(async () => undo());
+      expect(screen.getByRole('button', { name: 'GK: empty' })).toBeInTheDocument();
+    });
+
+    it('the undo goes with the planner when it closes', async () => {
+      const { rerender } = await open();
+      await tap("12' Sam (GK)");
+      await tap('Remove sub');
+      const undo = lastUndo();
+      await act(async () => {
+        rerender(<PlaytimePlannerModal isOpen={false} onClose={jest.fn()} />);
+      });
+      expect(mockDismissToast).toHaveBeenCalledWith('toast-1');
+      await waitFor(() => expect(lastSaved()?.games[0].subs).toEqual([]));
+      const saves = mockSavePlan.mock.calls.length;
+      await act(async () => undo());
+      expect(mockSavePlan.mock.calls.length).toBe(saves);
+    });
+
+    it('clear all games: undo restores every game, also after changing tabs', async () => {
+      await open();
+      await openPlanTab();
+      await tap('Clear all games');
+      expect(screen.getByText('If you change your mind, tap Undo right away.')).toBeInTheDocument();
+      await tap('Clear');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+      });
+      expect(screen.getByRole('button', { name: 'GK: empty' })).toBeInTheDocument();
+      expect(mockDismissToast).not.toHaveBeenCalled();
+      await act(async () => lastUndo()());
+      await waitFor(() => expect(lastSaved()?.games).toEqual(plan.games));
+    });
+
+    it('remove game: undo brings it back in its place', async () => {
+      await open();
+      await openPlanTab();
+      await tap('Remove game: Game 1');
+      const confirm = screen.getAllByRole('button', { name: 'Delete' });
+      await act(async () => {
+        fireEvent.click(confirm[confirm.length - 1]);
+      });
+      expect(mockShowToast.mock.calls[0][0]).toBe('Removed: Game 1');
+      await waitFor(() => expect(lastSaved()?.games.map((g: { id: string }) => g.id)).toEqual(['g2']));
+      await act(async () => lastUndo()());
+      await waitFor(() => expect(lastSaved()?.games).toEqual(plan.games));
+    });
   });
 
   /**
@@ -1378,7 +1475,6 @@ describe('PlaytimePlannerModal', () => {
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
     await screen.findByLabelText('Game name');
-    const announcement = () => document.querySelector('[data-announcement-nonce]');
     // Clear all games is a plan-level action on the Settings tab (round 2);
     // the Games tab keeps only Clear field.
     expect(screen.queryByRole('button', { name: 'Clear all games' })).not.toBeInTheDocument();
@@ -1407,11 +1503,11 @@ describe('PlaytimePlannerModal', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     });
     await openGamesTab();
-    // Current game emptied (starter + sub) and announced; the OTHER game's
+    // Current game emptied (starter + sub) and said in a toast with undo; the OTHER game's
     // field emptied too (visible via its game tab).
     expect(screen.getByRole('button', { name: 'GK: empty' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "12' Sam (GK)" })).not.toBeInTheDocument();
-    expect(announcement()).toHaveTextContent('All games cleared');
+    expect(mockShowToast).toHaveBeenCalledWith('All games cleared', 'success', expect.objectContaining({ action: expect.anything() }));
   });
 
   it('clearing ONE position announces it and removes its subs', async () => {
@@ -1757,6 +1853,8 @@ describe('PlaytimePlannerModal', () => {
     const outer = inner.parentElement!;
     // jsdom has no layout - give the strip a real height.
     Object.defineProperty(inner, 'offsetHeight', { value: 52, configurable: true });
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1400, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
 
     const scrollTo = async (y: number) => {
       Object.defineProperty(scroller, 'scrollTop', { value: y, configurable: true });
@@ -1784,6 +1882,45 @@ describe('PlaytimePlannerModal', () => {
     // Back at the top -> always fully shown.
     await scrollTo(0);
     expect(outer.style.height).toBe('52px');
+  });
+
+  /**
+   * Hiding the strip at the bottom makes the view taller, so the browser pulls
+   * the scroll position back. Read as a finger scrolling up, that showed the
+   * strip again, and the two took turns on every frame.
+   * @edge-case
+   */
+  it('tab strip does not flicker at the bottom, and stays on content that barely scrolls', async () => {
+    mockGetPlans.mockResolvedValue({ existing: existingPlan });
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await enterPlan();
+    await screen.findByLabelText('Game name');
+    const scroller = screen.getByTestId('planner-scroll');
+    const inner = screen.getByRole('tablist').parentElement!;
+    const outer = inner.parentElement!;
+    Object.defineProperty(inner, 'offsetHeight', { value: 65, configurable: true });
+    const scrollTo = async (scrollTop: number, clientHeight: number, scrollHeight: number) => {
+      for (const [key, value] of Object.entries({ scrollTop, clientHeight, scrollHeight })) {
+        Object.defineProperty(scroller, key, { value, configurable: true });
+      }
+      await act(async () => {
+        fireEvent.scroll(scroller);
+      });
+    };
+
+    await scrollTo(831, 541, 1372);
+    expect(outer.style.height).toBe('0px');
+    // The browser's own correction, not a finger: the strip stays hidden.
+    await scrollTo(766, 606, 1372);
+    expect(outer.style.height).toBe('0px');
+    // A real scroll up brings it back.
+    await scrollTo(746, 606, 1372);
+    expect(outer.style.height).toBe('20px');
+
+    // Barely scrollable content: hiding would leave no way to bring it back.
+    await scrollTo(0, 541, 600);
+    await scrollTo(40, 541, 600);
+    expect(outer.style.height).toBe('65px');
   });
 
   it('switches to the Balance tab and back to Games', async () => {

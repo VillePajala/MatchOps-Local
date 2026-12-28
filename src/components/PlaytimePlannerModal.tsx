@@ -88,7 +88,7 @@ import {
   clearAllPlacements,
   changeGameFormation,
 } from '@/utils/playtimePlanner/lineup';
-import { addOrReplaceSub, fitSubsToLength, removeSub } from '@/utils/playtimePlanner/subs';
+import { addOrReplaceSub, fitSubsToLength } from '@/utils/playtimePlanner/subs';
 import {
   moveStintToSlot,
   placePlayerInSlot,
@@ -140,6 +140,7 @@ import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldVie
 import PlanFairnessStrip, { type FairnessStripRow } from '@/components/PlanFairnessStrip';
 import PlanSubsEditor from '@/components/PlanSubsEditor';
 import PlanSubSheet from '@/components/PlanSubSheet';
+import { editPlannedSub, removePlannedSub } from '@/utils/playtimePlanner/editSub';
 import PlayerSelectionSection from '@/components/PlayerSelectionSection';
 import PlanBalanceView from '@/components/PlanBalanceView';
 import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer, PlanCompetition } from '@/utils/playtimePlanner/types';
@@ -148,6 +149,10 @@ import type { AppState, Player } from '@/types';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
 import { downloadBlob } from '@/utils/downloadBlob';
 import NumericInput from '@/components/NumericInput';
+
+/** How long "Kumoa" is on offer: one removed change, and an edit of whole games. */
+const SUB_UNDO_TOAST_MS = 6000;
+const PLAN_UNDO_TOAST_MS = 10000;
 
 interface PlaytimePlannerModalProps {
   isOpen: boolean;
@@ -262,7 +267,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
   const queryClient = useQueryClient();
 
   const [view, setView] = useState<View>('loading');
@@ -316,6 +321,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const tabsInnerRef = useRef<HTMLDivElement | null>(null);
   const tabsOffsetRef = useRef(0);
   const lastScrollTopRef = useRef(0);
+  const lastClientHeightRef = useRef(0);
   const applyTabsOffset = useCallback((offset: number) => {
     const outer = tabsOuterRef.current;
     const inner = tabsInnerRef.current;
@@ -329,12 +335,27 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   }, []);
   const handleContentScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
-      const y = e.currentTarget.scrollTop;
+      const { scrollTop: y, scrollHeight, clientHeight } = e.currentTarget;
       const delta = y - lastScrollTopRef.current;
+      const grew = clientHeight > lastClientHeightRef.current;
       lastScrollTopRef.current = y;
+      lastClientHeightRef.current = clientHeight;
       if (delta === 0) return;
+      // Content only a little taller than the view: hiding the strip would make
+      // it fit, with no scrolling left to bring the strip back. It stays.
+      const stripHeight = tabsInnerRef.current?.offsetHeight ?? 0;
+      const room = scrollHeight - clientHeight + tabsOffsetRef.current;
       // At (or rubber-banding past) the top the strip is always fully shown.
-      applyTabsOffset(y <= 0 ? 0 : tabsOffsetRef.current + delta);
+      if (y <= 0 || room <= 2 * stripHeight) {
+        applyTabsOffset(0);
+        return;
+      }
+      // At the very bottom, hiding the strip makes the view taller and the
+      // browser pulls the position back by as much. That is not a finger
+      // scrolling up: answering it showed the strip again, which pushed the
+      // position down again - the whole planner flickered on every frame.
+      if (delta < 0 && grew && y >= scrollHeight - clientHeight - 1) return;
+      applyTabsOffset(tabsOffsetRef.current + delta);
     },
     [applyTabsOffset],
   );
@@ -370,7 +391,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const [showClearAllGamesConfirm, setShowClearAllGamesConfirm] = useState(false);
   // Open substitution sheet target: which game + slot (null = closed). Game id
   // is part of the target because the grid view edits ALL games at once.
-  const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string } | null>(null);
+  const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string; subId?: string } | null>(null);
   // "Luo kaikki pelit" sheet (create a game for every planned game without one).
   const [showCreateAll, setShowCreateAll] = useState(false);
   // Home's "Luo ottelut" lands here with the sheet to open - but only once the
@@ -895,6 +916,53 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     }, 600);
   }, [activePlan, persist]);
 
+  // An edit that takes something away says so in a toast with a working "Kumoa".
+  // The undo puts the WHOLE plan back exactly as it was before the edit, so it is
+  // offered only while the plan is still exactly what the edit left: the next
+  // edit, opening another plan, leaving the plan or closing the planner takes the
+  // offer down. An old undo can therefore never wipe out something done since
+  // (same rule as the match field's useFieldUndoOffer).
+  const undoOfferRef = useRef<{ after: PlaytimePlan; toastId: string | undefined } | null>(null);
+  const editWithUndo = useCallback(
+    (mutate: (plan: PlaytimePlan) => PlaytimePlan, message: string, durationMs: number, onUndone?: () => void) => {
+      const before = activePlanRef.current;
+      if (!before) return;
+      const after = mutate(before);
+      if (after === before) return;
+      const offer: { after: PlaytimePlan; toastId: string | undefined } = { after, toastId: undefined };
+      updateActivePlan((plan) => (plan === before ? after : mutate(plan)));
+      undoOfferRef.current = offer;
+      offer.toastId = showToast(message, 'success', {
+        durationMs,
+        action: {
+          label: t('controlBar.undo', 'Undo'),
+          onClick: () => {
+            if (undoOfferRef.current !== offer || activePlanRef.current !== after) return;
+            undoOfferRef.current = null;
+            updateActivePlan(() => before);
+            onUndone?.();
+          },
+        },
+      });
+    },
+    [showToast, t, updateActivePlan],
+  );
+  const planOnScreen = isOpen && isPlanTab(view);
+  useEffect(() => {
+    const offer = undoOfferRef.current;
+    if (!offer || (planOnScreen && activePlan === offer.after)) return;
+    undoOfferRef.current = null;
+    if (offer.toastId) dismissToast(offer.toastId);
+  }, [activePlan, planOnScreen, dismissToast]);
+  useEffect(
+    () => () => {
+      const offer = undoOfferRef.current;
+      undoOfferRef.current = null;
+      if (offer?.toastId) dismissToast(offer.toastId);
+    },
+    [dismissToast],
+  );
+
   // Horizontal swipe on the lineup flips to the previous/next game (standalone
   // heuristic: >60px, clearly more horizontal than vertical, <700ms). Complements
   // the tab strip for one-handed use.
@@ -945,6 +1013,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     },
     [updateActivePlan],
   );
+
+  // Open the sub sheet on one planned change (from the field, the list or the sheet).
+  const openSubEdit = useCallback((game: PlanGame, subId: string) => {
+    const sub = game.subs.find((s) => s.id === subId);
+    if (sub) setSubSheetTarget({ gameId: game.id, slotId: sub.slotId, subId });
+  }, []);
 
   // Add / remove a scheduled substitution in a game.
   // Screen-reader announcement for sub creation/removal: the sheet closes on
@@ -1057,17 +1131,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   );
 
   // Empty EVERY game's field in the plan (behind a confirm - it nukes the
-  // whole schedule; the planner's undo restores it in one tap).
+  // whole schedule; the toast's undo restores it in one tap). The toast is a
+  // live region itself, so nothing else is announced.
   const handleClearAllGames = useCallback(() => {
-    updateActivePlan((plan) => ({
-      ...plan,
-      games: plan.games.map((g) => ({ ...g, ...clearAllPlacements(g) })),
-    }));
-    setSubAnnouncement((prev) => ({
-      text: t('playtimePlanner.lineup.clearedAllGames', 'All games cleared'),
-      nonce: prev.nonce + 1,
-    }));
-  }, [updateActivePlan, t]);
+    editWithUndo(
+      (plan) => ({ ...plan, games: plan.games.map((g) => ({ ...g, ...clearAllPlacements(g) })) }),
+      t('playtimePlanner.lineup.clearedAllGames', 'All games cleared'),
+      PLAN_UNDO_TOAST_MS,
+    );
+  }, [editWithUndo, t]);
 
   // A stint edit that would put a player in two places at once (or leave
   // someone with no minutes) is refused with the same hint as a blocked
@@ -1129,18 +1201,43 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     [activePlan, updateActivePlan, showStintBlocked, t],
   );
 
-  const handleRemoveSub = useCallback(
-    (gameId: string, subId: string) => {
+  // Save the sub sheet's edit: the same pure step the sheet showed the result of.
+  const handleEditSub = useCallback(
+    (gameId: string, subId: string, edit: { minute: number; playerId: string | null }) => {
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? { ...g, subs: removeSub(g.subs, subId) } : g)),
+        games: plan.games.map((g) => (g.id === gameId ? editPlannedSub(g, subId, edit)?.game ?? g : g)),
       }));
       setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.subs.removed', 'Substitution removed'),
+        text: t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
         nonce: prev.nonce + 1,
       }));
     },
     [updateActivePlan, t],
+  );
+
+  // Remove one planned change, without asking: the toast undoes it. When a later
+  // change goes with it (it would bring on whoever is already there), the toast
+  // names them all.
+  const handleRemoveSub = useCallback(
+    (gameId: string, subId: string) => {
+      const plan = activePlanRef.current;
+      const game = plan?.games.find((g) => g.id === gameId);
+      if (!plan || !game) return;
+      const { removed } = removePlannedSub(game, subId);
+      if (removed.length === 0) return;
+      const nameOf = (id: string | null) => (id ? plan.players.find((p) => p.id === id)?.name ?? id : '?');
+      editWithUndo(
+        (p) => ({ ...p, games: p.games.map((g) => (g.id === gameId ? removePlannedSub(g, subId).game : g)) }),
+        removed.length === 1
+          ? t('playtimePlanner.subs.removed', 'Substitution removed')
+          : t('playtimePlanner.subs.removedMany', 'Removed: {{changes}}', {
+              changes: removed.map((s) => `${Math.round(s.timeSeconds / 60)}' ${nameOf(s.inPlayerId)}`).join(', '),
+            }),
+        SUB_UNDO_TOAST_MS,
+      );
+    },
+    [editWithUndo, t],
   );
 
   // Flush a pending debounced save when the modal is hidden (Escape, Close, or
@@ -1878,15 +1975,22 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   const performRemoveGame = useCallback(
     (gameId: string) => {
-      updateActivePlan((plan) =>
-        plan.games.length > 1 ? { ...plan, games: plan.games.filter((g) => g.id !== gameId) } : plan,
+      const label = activePlanRef.current?.games.find((g) => g.id === gameId)?.label ?? '';
+      const wasEditing = editingGameId === gameId;
+      editWithUndo(
+        (plan) => (plan.games.length > 1 ? { ...plan, games: plan.games.filter((g) => g.id !== gameId) } : plan),
+        t('playtimePlanner.overview.gameRemoved', 'Removed: {{name}}', { name: label }),
+        PLAN_UNDO_TOAST_MS,
+        () => {
+          if (wasEditing) setEditingGameId(gameId);
+        },
       );
       // A stale id would misroute the swipe gesture (findIndex -1 walks to
       // games[0]); null falls back to the first game everywhere.
       setEditingGameId((id) => (id === gameId ? null : id));
       setTrimConfirm(null);
     },
-    [updateActivePlan],
+    [editWithUndo, editingGameId, t],
   );
   const requestRemoveGame = useCallback(
     (game: PlanGame) => {
@@ -3256,6 +3360,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 minutesByPlayer={fairness.byPlayer}
                 highlightPlayerIds={highlightPlayerIds}
                 onRequestSub={(slotId) => setSubSheetTarget({ gameId: editingGame.id, slotId })}
+                onEditSub={(subId) => openSubEdit(editingGame, subId)}
                 onSwapPlayers={(a, b) => handleSwapPlayers(editingGame.id, a, b)}
                 onClearSlot={(slotId) => handleClearSlot(editingGame.id, slotId)}
                 onClearAll={() => handleClearAllPlacements(editingGame.id)}
@@ -3272,7 +3377,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               <PlanSubsEditor
                 game={editingGame}
                 players={activePlan.players}
-                onRemove={(subId) => handleRemoveSub(editingGame.id, subId)}
+                onEdit={(subId) => openSubEdit(editingGame, subId)}
               />
             </div>
               </>
@@ -3349,6 +3454,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         minutesByPlayer={fairness.byPlayer}
                         highlightPlayerIds={highlightPlayerIds}
                         onRequestSub={(slotId) => setSubSheetTarget({ gameId: g.id, slotId })}
+                onEditSub={(subId) => openSubEdit(g, subId)}
                         onSwapPlayers={(a, b) => handleSwapPlayers(g.id, a, b)}
                         onClearSlot={(slotId) => handleClearSlot(g.id, slotId)}
                         onClearAll={() => handleClearAllPlacements(g.id)}
@@ -3481,6 +3587,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           if (!sheetGame) return null;
           return (
             <PlanSubSheet
+              // Adding and each edited change start fresh from their own values.
+              key={subSheetTarget.subId ?? 'add'}
+              editSubId={subSheetTarget.subId}
+              onEdit={(subId) => openSubEdit(sheetGame, subId)}
+              onSave={(subId, edit) => handleEditSub(subSheetTarget.gameId, subId, edit)}
               game={sheetGame}
               slotId={subSheetTarget.slotId}
               players={activePlan.players}
@@ -3529,7 +3640,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
         warningMessage={t(
           'playtimePlanner.overview.suggestConfirmWarning',
-          'Current lineups and substitutions of included games will be replaced. Undo (on the Games tab) restores them.',
+          'Current lineups and substitutions of included games will be replaced. If you change your mind, tap Undo right away.',
         )}
         onConfirm={() => {
           setShowSuggestConfirm(false);
@@ -3537,8 +3648,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             showToast(t('playtimePlanner.balance.noGames', 'No games counted yet. Mark games as included.'), 'info');
             return;
           }
-          updateActivePlan((plan) => suggestFairShareLineup(plan));
-          showToast(t('playtimePlanner.overview.suggestDone', 'Lineups suggested - check the balance view.'), 'success');
+          editWithUndo(
+            (plan) => suggestFairShareLineup(plan),
+            t('playtimePlanner.overview.suggestDone', 'Lineups suggested - check the balance view.'),
+            PLAN_UNDO_TOAST_MS,
+          );
         }}
         onCancel={() => setShowSuggestConfirm(false)}
         confirmLabel={t('playtimePlanner.overview.suggestConfirmLabel', 'Suggest')}
@@ -3553,7 +3667,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
         warningMessage={t(
           'playtimePlanner.lineup.clearAllGamesConfirmWarning',
-          'Undo (on the Games tab) restores them.',
+          'If you change your mind, tap Undo right away.',
         )}
         onConfirm={() => {
           setShowClearAllGamesConfirm(false);
@@ -3600,7 +3714,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         title={t('playtimePlanner.overview.trimConfirmTitle', 'Remove {{name}}?', { name: trimConfirm?.label ?? '' })}
         message={t(
           'playtimePlanner.overview.trimConfirmMessage',
-          'Its lineup and substitutions are deleted. Undo (on the Games tab) restores them.',
+          'Its lineup and substitutions are deleted. If you change your mind, tap Undo right away.',
         )}
         onConfirm={() => {
           if (trimConfirm) performRemoveGame(trimConfirm.id);

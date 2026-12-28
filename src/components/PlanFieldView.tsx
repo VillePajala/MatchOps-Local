@@ -61,14 +61,14 @@ import {
   errorBoxStyle,
 } from '@/styles/modalStyles';
 
-/** Clear field: destructive, but undoable and always on screen - so a compact
+/** Clear field: destructive and always on screen - so a compact
  *  red-text button at the side, not a standing pill (round 2, owner). */
 const resetButtonStyle =
   'inline-flex items-center min-h-11 px-3 -mr-1 rounded-full font-ui text-sm font-semibold text-red-400 hover:bg-red-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 /** Clear / Remove sub on a selected placement: a red OUTLINE pill, so the amber
  *  Sub action beside it stays the one primary (round 2, owner). */
-const selectionDangerStyle = `${secondaryButtonStyle} flex-1 text-red-400! shadow-[inset_0_0_0_1.5px_rgb(248_113_113/0.6)]! hover:bg-red-500/10!`;
+const selectionDangerStyle = `${secondaryButtonStyle} flex-1 px-3! text-red-400! shadow-[inset_0_0_0_1.5px_rgb(248_113_113/0.6)]! hover:bg-red-500/10!`;
 
 /** A fold-out section toggle (bench availability): the uppercase section label as a 44px button. */
 /** Bench strip grid: equal columns so the outer discs align with the edges. */
@@ -106,6 +106,12 @@ interface PlanFieldViewProps {
    * filled slot is selected). Omit to hide the action (read-only embeds).
    */
   onRequestSub?: (slotId: string) => void;
+  /**
+   * Open one scheduled change for editing (shown instead of "Sub…" while a
+   * change is selected; adding stays on the position's starter). Omit to keep
+   * "Sub…" there too.
+   */
+  onEditSub?: (subId: string) => void;
   /**
    * Direct-manipulation swap: tap one placement (disc or pill segment), tap
    * another, and the two players trade their ENTIRE game timelines (see
@@ -176,6 +182,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   minutesByPlayer,
   highlightPlayerIds = [],
   onRequestSub,
+  onEditSub,
   onSwapPlayers,
   onClearSlot,
   onClearAll,
@@ -848,9 +855,11 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                                 ['flex-col h-10 border-l', 'flex-col h-10 border-t', 'flex-col h-10 border-l border-t'][subIndex]
                               : 'flex-col border-l',
                           segmentFocus,
-                          subSelected ? `${selectionRing} z-10` : '',
+                          subSelected ? 'z-10' : '',
                         ].join(' ')}
                         style={{
+                          // The pill clips an outer ring: the tapped change gets an inner one.
+                          boxShadow: subSelected ? 'inset 0 0 0 3px var(--color-action, #ffb224)' : undefined,
                           backgroundColor: fillFor(sub.inPlayerId) ?? '#1e293b',
                           backgroundImage:
                             'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.18), rgba(255,255,255,0) 60%)',
@@ -970,6 +979,62 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
         {renderExpandedChain()}
       </div>
 
+      {/* Actions for the current selection + whole-field tools. Swapping and
+          moving are DIRECT (tap a placement, tap another) - no action needed. */}
+      {(selection !== null || (emptySlots.length > 0 && bench.length > 0)) && (
+        <div
+          data-testid="plan-field-actions"
+          // On a short phone the row is below the fold: it stays at the
+          // screen's bottom edge until its own place scrolls into view.
+          className="sticky -bottom-2 z-20 flex gap-2 max-w-sm mx-auto p-1.5 rounded-[30px] bg-carbon font-ui"
+        >
+          {/* A selected change: edit it. Anything else selected (a starter,
+              or the open spot of a rotation pill): plan one more change. */}
+          {selection?.type === 'sub' && onEditSub && (
+            <button
+              type="button"
+              onClick={() => {
+                onEditSub(selection.subId);
+                // Let go of it: with the change still held, the tap on the next
+                // change to edit would swap the two players' whole games.
+                setSelection(null);
+              }}
+              className={`${primaryButtonStyle} flex-1 px-3!`}
+            >
+              {t('playtimePlanner.lineup.editSubAction', 'Edit sub')}
+            </button>
+          )}
+          {selection && onRequestSub && !(selection.type === 'sub' && onEditSub) && (
+            <button
+              type="button"
+              onClick={() => onRequestSub(selection.slotId)}
+              className={`${primaryButtonStyle} flex-1`}
+            >
+              {t('playtimePlanner.lineup.subAction', 'Sub…')}
+            </button>
+          )}
+          {selection?.type === 'sub' && onRemoveSub && (
+            <button
+              type="button"
+              onClick={handleRemoveSelectedSub}
+              className={selectionDangerStyle}
+            >
+              {t('playtimePlanner.lineup.removeSubAction', 'Remove sub')}
+            </button>
+          )}
+          {selection?.type === 'slot' && onClearSlot && (activeOccupant || selectedSlotSubs.length > 0) && (
+            <button type="button" onClick={handleClearSlot} className={selectionDangerStyle}>
+              {t('playtimePlanner.lineup.clearSlot', 'Clear')}
+            </button>
+          )}
+          {emptySlots.length > 0 && bench.length > 0 && (
+            <button type="button" onClick={handleAutoFill} className={`${secondaryButtonStyle} flex-1`}>
+              {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Assignment panel - no instruction copy: the actions row and the bench
           discs ARE the affordances. Solid full-width house buttons. */}
       <div className="max-w-sm mx-auto space-y-3 font-ui">
@@ -1003,43 +1068,6 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                 </p>
               );
             })}
-          </div>
-        )}
-        {/* Actions for the current selection + whole-field tools. Swapping and
-            moving are DIRECT (tap a placement, tap another) - no action needed. */}
-        {(selection !== null || (emptySlots.length > 0 && bench.length > 0)) && (
-          <div className="flex gap-2">
-            {/* Sub… is available from ANY selected placement - the starter
-                segment, a stint segment, or a starterless rotation pill - so
-                a position's schedule can always grow more changes. */}
-            {selection && onRequestSub && (
-              <button
-                type="button"
-                onClick={() => onRequestSub(selection.slotId)}
-                className={`${primaryButtonStyle} flex-1`}
-              >
-                {t('playtimePlanner.lineup.subAction', 'Sub…')}
-              </button>
-            )}
-            {selection?.type === 'sub' && onRemoveSub && (
-              <button
-                type="button"
-                onClick={handleRemoveSelectedSub}
-                className={selectionDangerStyle}
-              >
-                {t('playtimePlanner.lineup.removeSubAction', 'Remove sub')}
-              </button>
-            )}
-            {selection?.type === 'slot' && onClearSlot && (activeOccupant || selectedSlotSubs.length > 0) && (
-              <button type="button" onClick={handleClearSlot} className={selectionDangerStyle}>
-                {t('playtimePlanner.lineup.clearSlot', 'Clear')}
-              </button>
-            )}
-            {emptySlots.length > 0 && bench.length > 0 && (
-              <button type="button" onClick={handleAutoFill} className={`${secondaryButtonStyle} flex-1`}>
-                {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
-              </button>
-            )}
           </div>
         )}
         {players.length === 0 ? (

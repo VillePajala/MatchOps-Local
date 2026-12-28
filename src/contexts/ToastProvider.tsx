@@ -153,7 +153,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
           return (
             <div
               key={toast.id}
-              className={`font-ui text-ink pl-4 py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toastStyle[toast.type]}`}
+              className={`font-ui text-ink pl-4 py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toast.action ? 'min-w-[min(18.5rem,calc(100vw-2rem))]' : ''} ${toastStyle[toast.type]}`}
               role={toast.type === 'error' ? 'alert' : 'status'}
               style={{ animationDuration: `${toast.durationMs}ms` }}
             >
@@ -161,7 +161,9 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
                   clock. With an action the words and the buttons share the row (the
                   icon gives way), the words wrapping beside the buttons if they must.
                   Only when that would leave them a narrow column (large text) do they
-                  take the first row and the buttons wrap under it, right-aligned. */}
+                  take the first row and the buttons wrap under it, right-aligned.
+                  (The min width above keeps a SHORT message on one row: shrunk to its
+                  words, the toast had no room for the words' 10rem beside the buttons.) */}
               <span
                 data-testid="toast-body"
                 className={`flex min-w-0 flex-1 items-center gap-3 ${toast.action ? 'basis-40' : 'basis-auto'}`}

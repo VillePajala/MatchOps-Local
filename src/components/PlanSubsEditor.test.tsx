@@ -37,27 +37,29 @@ const makeGame = (subs: PlanGame['subs'] = []): PlanGame => ({
 afterEach(() => cleanup());
 
 // Sub CREATION moved to the field's bottom sheet (PlanSubSheet); this editor is
-// now the review-and-remove list only.
+// now the review-and-open list only.
 describe('PlanSubsEditor', () => {
-  it('lists an existing sub with who comes on AND off, and removes it', () => {
-    const onRemove = jest.fn();
+  it('lists an existing sub with who comes on AND off, and opens it for editing', () => {
+    const onEdit = jest.fn();
     const game = makeGame([{ id: 'x1', slotId: 'gk', inPlayerId: 'p2', timeSeconds: 720 }]);
-    render(<PlanSubsEditor game={game} players={players} onRemove={onRemove} />);
+    render(<PlanSubsEditor game={game} players={players} onEdit={onEdit} />);
 
     expect(screen.getByText(/12' Sam in for Alex \(GK\)/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(onRemove).toHaveBeenCalledWith('x1');
+    // The row is one button; removing lives in the sheet it opens.
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Edit sub: 12' Sam in for Alex (GK)" }));
+    expect(onEdit).toHaveBeenCalledWith('x1');
   });
 
   it('is list-only: no add form (creation lives on the field)', () => {
-    render(<PlanSubsEditor game={makeGame()} players={players} onRemove={jest.fn()} />);
+    render(<PlanSubsEditor game={makeGame()} players={players} onEdit={jest.fn()} />);
     // No dropdown form (and no instruction copy) remains.
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByText(/To add one/)).not.toBeInTheDocument();
   });
 
   it('shows the empty state when nothing is scheduled', () => {
-    render(<PlanSubsEditor game={makeGame()} players={players} onRemove={jest.fn()} />);
+    render(<PlanSubsEditor game={makeGame()} players={players} onEdit={jest.fn()} />);
     expect(screen.getByText('No substitutions yet.')).toBeInTheDocument();
   });
 });
