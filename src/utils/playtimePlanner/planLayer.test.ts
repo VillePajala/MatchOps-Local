@@ -269,6 +269,41 @@ describe('a moment confirmed in the timer view', () => {
   });
 });
 
+/** @critical a planned MOVE: LM's own player goes to RM once LM is relieved. */
+describe('a player who moves from one position to another', () => {
+  const move = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('2', 20, 'RM', 'Leo', 'Vilho')];
+
+  it('keeps the move listed, and missed when due, after "Done" with the discs unmoved', () => {
+    const match = new Match({ subs: move }).at(10, 3).confirm(10).at(12);
+    expect(match.shows('RM')).toEqual(["20' Leo next"]);
+    expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo missed"]);
+    expect(match.confirm(20).shows('RM')).toEqual([]);
+  });
+
+  it('keeps the move listed when the replacement is brought on elsewhere', () => {
+    const match = new Match({ subs: move }).at(12).swap('Veeti', 'Eemil');
+    expect(match.shows('LM')).toEqual([]);
+    expect(match.shows('RM')).toEqual(["20' Leo next"]);
+    expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo missed"]);
+  });
+
+  it('drops the move once it is made', () => {
+    const match = new Match({ subs: move }).at(12).swap('Veeti', 'Leo').at(20, 5).swap('Leo', 'Vilho');
+    expect(match.shows('RM')).toEqual([]);
+    expect(match.shows('LM')).toEqual([]);
+  });
+
+  it('drops the move when the player is brought back on somewhere else', () => {
+    const match = new Match({ subs: move }).at(12).swap('Veeti', 'Leo').at(21).swap('Leo', 'Eemil');
+    expect(match.shows('RM')).toEqual([]);
+  });
+
+  it('settles in one pass: running it again changes nothing', () => {
+    const match = new Match({ subs: move }).at(12).swap('Veeti', 'Eemil').at(20, 5);
+    expect(advancePlanProgress(match.progress, match.input())).toBe(match.progress);
+  });
+});
+
 describe('advancePlanProgress', () => {
   it('returns the same object when nothing happened', () => {
     const match = new Match().at(11);

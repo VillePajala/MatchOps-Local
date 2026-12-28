@@ -243,15 +243,26 @@ function openTurns(
   // position swap). A coach who confirms changes in the timer view without
   // moving the discs has made them all the same: whoever such a change took off
   // is really on the bench, so their return ahead still shows.
+  // Nor does it count as "already on" when the player still stands where the plan
+  // has them until this change (LM's own player, due to move to RM).
   // Dropping one change can strand another, so repeat.
   const onField = onFieldIds(input.players);
   const takesOffFirst = (o: OpenTurn, t: OpenTurn) =>
     o !== t && o.sub.timeSeconds <= t.sub.timeSeconds && o.offIds.includes(t.sub.inPlayerId);
+  const waitsInOwnPlace = (t: OpenTurn) =>
+    chains.some(
+      (c) =>
+        c !== t.chain &&
+        c.occupant.player?.id === t.sub.inPlayerId &&
+        (c.starterId === t.sub.inPlayerId ||
+          c.subs.some((s) => s.inPlayerId === t.sub.inPlayerId && s.timeSeconds < t.sub.timeSeconds)),
+    );
   const clearedElsewhere: OpenTurn[] = [];
   for (;;) {
     const stranded = open.filter(
       (t) =>
         onField.has(t.sub.inPlayerId) &&
+        !waitsInOwnPlace(t) &&
         !open.some((o) => takesOffFirst(o, t)) &&
         !(t.sub.timeSeconds > clock && confirmed.some((o) => takesOffFirst(o, t))),
     );
