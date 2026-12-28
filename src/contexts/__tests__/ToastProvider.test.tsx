@@ -254,7 +254,10 @@ test('an action toast keeps its words and its buttons as separate wrap items', (
   expect(body).toHaveTextContent(/^Sub made:/);
   expect(body).toHaveClass('flex-1', 'min-w-0');
   // Two long names and the undo stay on two lines at 360 px.
-  expect(body.querySelector('span')).toHaveClass('text-sm');
+  // In px, both the words and the room kept for them: with 150 % text the
+  // toast must not grow taller or drop its buttons to a second row.
+  expect(body.querySelector('span')).toHaveClass('text-[14px]');
+  expect(body).toHaveClass('basis-[160px]');
   // r4: one row when it fits - the icon gives its place to the words.
   expect(body.querySelector('svg')).toBeNull();
   const undo = screen.getByText('Undo');
@@ -264,6 +267,29 @@ test('an action toast keeps its words and its buttons as separate wrap items', (
   expect(undo.parentElement).toContainElement(screen.getByLabelText('Dismiss'));
   expect(undo.parentElement).toHaveClass('ml-auto');
   expect(screen.getByRole('log').className).toContain('calc(100vw-1rem)');
+});
+
+/** "Vaihto: Touko ↔ Aino" with its undo fits one row at 360 px: the toast is not shrunk to its words. */
+test('a short action toast keeps room for its words and buttons on one row', () => {
+  let show!: ReturnType<typeof useToast>['showToast'];
+  const Grab = () => {
+    const { showToast } = useToast();
+    React.useEffect(() => { show = showToast; }, [showToast]);
+    return null;
+  };
+  render(
+    <ToastProvider>
+      <Grab />
+    </ToastProvider>
+  );
+  act(() => { show('Vaihto: Touko ↔ Aino', 'success', { action: { label: 'Kumoa', onClick: jest.fn() } }); });
+  const body = screen.getByTestId('toast-body');
+  expect(body.parentElement!.className).toContain('min-w-[min(18.5rem,calc(100vw-1rem))]');
+  expect(body).toHaveClass('basis-[160px]');
+  expect(body.querySelector('span')).toHaveClass('text-[15px]');
+  // Nothing to undo: only as wide as its words.
+  act(() => { show('Tallennettu', 'success'); });
+  expect(screen.getByText('Tallennettu').closest('[role="status"]')!.className).not.toContain('min-w-');
 });
 
 /**

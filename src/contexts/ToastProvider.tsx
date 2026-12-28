@@ -165,13 +165,15 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
                   Only when that would leave them a narrow column (large text) do they
                   take the first row and the buttons wrap under it, right-aligned.
                   (The min width above keeps a SHORT message on one row: shrunk to its
-                  words, the toast had no room for the words' 10rem beside the buttons.) */}
+                  words, the toast had no room for the words' 160 px beside the buttons.
+                  The words are in px, so their column is too: with large text it must
+                  not push the buttons onto a second row.) */}
               <span
                 data-testid="toast-body"
-                className={`flex min-w-0 flex-1 items-center gap-3 ${toast.action ? 'basis-40' : 'basis-auto'}`}
+                className={`flex min-w-0 flex-1 items-center gap-3 ${toast.action ? 'basis-[160px]' : 'basis-auto'}`}
               >
                 {(!toast.action || toast.type === 'error') && toastIcon[toast.type]}
-                <span className={`min-w-0 leading-snug ${long ? 'text-sm' : 'text-[15px]'}`}>{toast.message}</span>
+                <span className={`min-w-0 leading-snug ${long ? 'text-[14px]' : 'text-[15px]'}`}>{toast.message}</span>
               </span>
               {interactive && (
                 <span className="ml-auto flex flex-shrink-0 items-center">
