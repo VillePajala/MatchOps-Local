@@ -1516,8 +1516,9 @@ describe('discCenterX (edge discs stay on the canvas)', () => {
   });
 });
 
-import { assignRailSlots, computeSubRail, fieldX, formationWidth, SUB_RAIL_RADIUS, subRailIndexFor } from '@/utils/matchFieldLayout';
-import type { SubSlot } from '@/utils/formations';
+import { assignRailSlots, computeSubRail, fieldX, formationWidth, looseSubSpots, SUB_RAIL_RADIUS, subRailIndexFor } from '@/utils/matchFieldLayout';
+import { FORMATION_PRESETS, getPresetById } from '@/config/formationPresets';
+import { generateSubSlots, type SubSlot } from '@/utils/formations';
 import { isSidelinePosition } from '@/utils/positionLabels';
 
 /**
@@ -2097,6 +2098,185 @@ describe('the players drawn clear of the subs', () => {
     move(200, 200);
     lift(200, 200);
     expect(calls.onOpponentMove).toHaveBeenLastCalledWith('o1', xs.toRel(200), 200 / H);
+  });
+
+  /** What a browser sends for a tap: the touch, then the mouse click it stands for. */
+  const browserTap = (x: number, y: number) => {
+    const started = press(x, y);
+    lift(x, y);
+    // A prevented touch start sends no mouse events; the click must do no harm either way.
+    click(x, y);
+    return started;
+  };
+  const click = (x: number, y: number) => {
+    const point = { clientX: x, clientY: y, button: 0 };
+    fireEvent.mouseMove(canvas(), point);
+    fireEvent.mouseDown(canvas(), { ...point, detail: 1 });
+    fireEvent.mouseUp(canvas(), point);
+  };
+
+  /**
+   * A slot is drawn away from where it is stored, so a click that ended in a
+   * snap used to put the player in the slot next to the one tapped.
+   * @critical
+   */
+  describe.each(FORMATION_PRESETS.map((f) => f.id))('a tap or a click never moves a sub (%s)', (id) => {
+    const { positions } = getPresetById(id)!;
+    const slots = generateSubSlots(positions);
+    const points: Point[] = [{ relX: 0.5, relY: 0.95 }, ...positions, ...slots];
+    const spots = computeSubRail(slots, W, H);
+    const field = { subSlots: slots, formationSnapPoints: points };
+    const stand = createMockPlayer('stand', { relX: 0.5, relY: 0.95 });
+
+    it('puts a player from the bar into the slot tapped, and leaves them there', () => {
+      slots.forEach((slot, i) => {
+        const picked = createMockPlayer('new', { relX: undefined, relY: undefined });
+        const Bar = () => {
+          const [placed, setPlaced] = React.useState<Player | null>(null);
+          React.useEffect(() => { stored = placed ? [placed] : []; }, [placed]);
+          return (
+            <SoccerField
+              {...props}
+              {...field}
+              players={placed ? [placed] : []}
+              draggingPlayerFromBarInfo={placed ? null : picked}
+              onPlayerDropViaTouch={(relX, relY) => setPlaced({ ...picked, relX, relY })}
+              onPlayerMove={(_, relX, relY) => setPlaced({ ...picked, relX, relY })}
+            />
+          );
+        };
+        const { unmount } = render(<Bar />);
+        expect(browserTap(spots[i].x, spots[i].y)).toBe(false);
+        expect(spotOf('new')).toEqual([slot.relX, slot.relY]);
+        unmount();
+      });
+    });
+
+    it('moves a chosen player into the slot tapped, from the pitch and from another slot', () => {
+      slots.forEach((slot, i) => {
+        const other = slots[(i + 1) % slots.length];
+        const from = i % 2 === 0 || slots.length < 2 ? { relX: 0.5, relY: 0.95 } : other;
+        const start = [createMockPlayer('m', { relX: from.relX, relY: from.relY })];
+        const { unmount } = render(<Match start={start} {...field} />);
+        const at0 = from === other ? spots[(i + 1) % slots.length] : { x: W / 2, y: 0.95 * H };
+        tap(at0.x, at0.y);
+        expect(browserTap(spots[i].x, spots[i].y)).toBe(false);
+        expect(spotOf('m')).toEqual([slot.relX, slot.relY]);
+        unmount();
+      });
+    });
+
+    it('does nothing when a waiting sub is clicked, also with a trembling hand', () => {
+      const subs = slots.map((s, i) => createMockPlayer(`s${i}`, { relX: s.relX, relY: s.relY }));
+      render(<Match start={[stand, ...subs]} {...field} />);
+      const before = JSON.stringify(stored);
+      spots.forEach(({ x, y }) => {
+        click(x, y);
+        fireEvent.mouseDown(canvas(), { clientX: x, clientY: y, button: 0, detail: 1 });
+        fireEvent.mouseMove(canvas(), { clientX: x + 2, clientY: y + 2 });
+        fireEvent.mouseUp(canvas(), { clientX: x + 2, clientY: y + 2 });
+      });
+      expect(JSON.stringify(stored)).toBe(before);
+      expect(calls.onPlayerMove).not.toHaveBeenCalled();
+      expect(calls.onPlayerMoveEnd).not.toHaveBeenCalled();
+    });
+
+    it('drops a dragged player into the slot under the finger or the mouse', () => {
+      slots.forEach((slot, i) => {
+        const { x, y } = spots[i];
+        const byTouch = render(<Match start={[stand]} {...field} />);
+        drag([W / 2, 0.95 * H], [x + 4, y - 4]);
+        expect(spotOf('stand')).toEqual([slot.relX, slot.relY]);
+        byTouch.unmount();
+        const byMouse = render(<Match start={[stand]} {...field} />);
+        fireEvent.mouseDown(canvas(), { clientX: W / 2, clientY: 0.95 * H, button: 0, detail: 1 });
+        fireEvent.mouseMove(canvas(), { clientX: 200, clientY: 200 });
+        fireEvent.mouseMove(canvas(), { clientX: x + 4, clientY: y - 4 });
+        fireEvent.mouseUp(canvas(), { clientX: x + 4, clientY: y - 4 });
+        expect(spotOf('stand')).toEqual([slot.relX, slot.relY]);
+        byMouse.unmount();
+      });
+    });
+  });
+
+  describe('more subs than slots', () => {
+    /** Stored where a planned change puts the one going off when every slot is taken. */
+    const extra = createMockPlayer('extra', { name: 'Onni', relX: 0.96, relY: 0.1 });
+    const full = [keeper, winger, ...SLOTS.map((s, i) => createMockPlayer(`s${i}`, { relX: s.relX, relY: s.relY })), extra];
+    const [, , , , below] = computeSubRail(SLOTS, W, H, 1, 1);
+
+    it('continues the column under the slots, and a tap finds the one there', () => {
+      expect(has(discs(() => render(<Match start={full} />)), below.x, below.y, 20)).toBe(true);
+      tap(below.x, below.y);
+      expect(calls.onBenchPlayerSelect).toHaveBeenCalledTimes(1);
+      tap(...onPitch(winger));
+      expect(calls.onPlayersSwap).toHaveBeenCalledWith('extra', 'winger');
+    });
+
+    it('changes places with them when a player is dropped there', () => {
+      render(<Match start={full} />);
+      drag(onPitch(winger), [below.x - 3, below.y + 3]);
+      expect(spotOf('winger')).toEqual([0.96, 0.1]);
+      expect(spotOf('extra')).toEqual([0.82, 0.5]);
+    });
+
+    it('keeps the others where they are while one is dragged off', () => {
+      const arcs = jest.spyOn(CanvasRenderingContext2D.prototype, 'arc');
+      render(<Match start={full} />);
+      press(...slotAt('ST'));
+      move(250, 200);
+      arcs.mockClear();
+      move(150, 200);
+      const during = arcs.mock.calls.map(([x, y, r]) => [x, y, r]);
+      expect(has(during, below.x, below.y, 20)).toBe(true);
+      expect(has(during, ...slotAt('LM'), 20)).toBe(true);
+      arcs.mockRestore();
+    });
+  });
+
+  /** Two wait for the same position: when one comes on, the other stays put. */
+  it('does not shift a waiting sub when another one comes on', () => {
+    const [a, b] = ['a', 'b'].map((id) => createMockPlayer(id, { relX: 0.96, relY: 0.24 }));
+    const { rerender } = render(<SoccerField {...props} players={[a, b, winger]} />);
+    // a comes on for the winger, who gets a's place.
+    rerender(<SoccerField {...props} players={[{ ...a, relX: 0.82, relY: 0.5 }, b, { ...winger, relX: 0.96, relY: 0.24 }]} />);
+    tap(...slotAt('LM')); // where b has been all along
+    tap(...slotAt('ST'));
+    expect(calls.onPlayersSwap).toHaveBeenCalledWith('b', 'winger');
+  });
+
+  it('swaps two waiting subs on the screen too', () => {
+    const { rerender } = render(<SoccerField {...props} />);
+    rerender(<SoccerField {...props} players={[keeper, winger, { ...sub1, relY: 0.555 }, { ...sub2, relY: 0.24 }]} />);
+    tap(...slotAt('ST'));
+    tap(...slotAt('RM'));
+    expect(calls.onPlayersSwap).toHaveBeenCalledWith('sub2', 'sub1');
+  });
+
+  /** An old match without a formation: nothing to line up with, but nobody is hidden. */
+  it('draws and finds overlapping subs of a match without a formation', () => {
+    const [a, b] = [0.3, 0.35].map((relY, i) => createMockPlayer(`old${i}`, { relX: 0.96, relY }));
+    render(<Match start={[winger, a, b]} subSlots={undefined} formationSnapPoints={undefined} />);
+    const spots = looseSubSpots([a, b], W, H);
+    const [first, second] = [spots.get('old0')!, spots.get('old1')!];
+    expect(second.y - first.y).toBeCloseTo(44);
+    tap(first.x, first.y);
+    tap(second.x, second.y);
+    expect(calls.onPlayersSwap).toHaveBeenCalledWith('old0', 'old1');
+    expect(spotOf('old1')).toEqual([0.96, 0.35]);
+  });
+
+  /** Owner: the bench always looks the same. */
+  it('paints every sub light blue, and a player\'s own colour only on the pitch', () => {
+    const fills: unknown[] = [];
+    const fill = jest.spyOn(CanvasRenderingContext2D.prototype, 'fill').mockImplementation(function (this: CanvasRenderingContext2D) {
+      fills.push(this.fillStyle);
+    });
+    render(<SoccerField {...props} players={[{ ...winger, color: '#ff0000' }, { ...sub1, color: '#00ff00' }]} />);
+    fill.mockRestore();
+    expect(fills).toContain('#ff0000');
+    expect(fills).toContain('#a9d8ff');
+    expect(fills).not.toContain('#00ff00');
   });
 
   it('leaves the tactics board as it is', () => {

@@ -1,6 +1,6 @@
 'use client'; // Need this for client-side interactions like canvas
 
-import React, { useRef, useEffect, useMemo, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
+import React, { useRef, useEffect, useMemo, useState, useCallback, useImperativeHandle, useLayoutEffect, forwardRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types'; // Import Player from types
 import { Point, Opponent, TacticalDisc } from '@/types'; // Import Point and Opponent from page
@@ -25,11 +25,13 @@ import {
   fitSubName,
   formationWidth,
   isOnBench,
-  railOverflowSpot,
+  looseSubSpots,
+  SUB_RAIL_RADIUS,
   subRailIndexFor,
   SUB_SLOT_OCCUPATION_THRESHOLD,
   SUB_ZONE_PX,
   type FieldX,
+  type RailSeat,
   type RailSpot,
 } from '@/utils/matchFieldLayout';
 
@@ -115,6 +117,8 @@ const DOUBLE_TAP_TIME_THRESHOLD = 300; // ms
 const DOUBLE_TAP_POS_THRESHOLD = 15; // pixels
 const TAP_TO_DRAG_THRESHOLD = 10; // pixels
 const TAP_TO_DRAG_THRESHOLD_SQ = TAP_TO_DRAG_THRESHOLD * TAP_TO_DRAG_THRESHOLD;
+/** A mouse press becomes a drag only after this: a click never moves anyone. */
+const MOUSE_DRAG_THRESHOLD_SQ = 4 * 4;
 const FORMATION_SNAP_THRESHOLD_PX = 36; // pixels
 const FORMATION_SNAP_THRESHOLD_SQ = FORMATION_SNAP_THRESHOLD_PX * FORMATION_SNAP_THRESHOLD_PX;
 /** Free space kept between a disc and the canvas edge. */
@@ -169,7 +173,7 @@ interface DiscPlacement {
  */
 interface FieldScene {
   rail: RailSpot[];
-  /** Slot index -> the player drawn in it. */
+  /** Index into `rail` -> the player drawn there (past the slots: the subs without one). */
   filled: Map<number, string>;
   player: (p: Player) => DiscPlacement;
 }
@@ -183,9 +187,14 @@ export function buildFieldScene(
   scale: number,
   /** A disc being dragged: drawn under the finger, never pulled onto the rail. */
   draggedId: string | null = null,
+  /** Where the subs were last drawn, so nobody waiting shifts (assignRailSlots). */
+  seats?: ReadonlyMap<string, RailSeat>,
 ): FieldScene {
-  const rail = computeSubRail(slots, W, H, scale);
-  const places = assignRailSlots(draggedId ? players.filter((p) => p.id !== draggedId) : players, slots);
+  const places = assignRailSlots(players, slots, seats, draggedId);
+  const slotCount = slots?.length ?? 0;
+  const lastPlace = Math.max(-1, ...[...places.values()].map((p) => p.index));
+  const rail = computeSubRail(slots, W, H, scale, Math.max(0, lastPlace + 1 - slotCount));
+  const loose = slotCount === 0 ? looseSubSpots(players.filter((p) => isOnBench(p) && p.id !== draggedId), W, H, scale) : null;
   const filled = new Map([...places].map(([id, { index }]) => [index, id]));
   const fieldRadius = FIELD_PLAYER_RADIUS * scale;
   const player = (p: Player): DiscPlacement => {
@@ -196,8 +205,8 @@ export function buildFieldScene(
     }
     if (isOnBench(p)) {
       const place = places.get(p.id);
-      const spot = (place && rail[place.index]) ?? railOverflowSpot(relY, W, H, scale);
-      return { ...spot, onRail: true, slotLabel: place && slots?.[place.own]?.positionLabel };
+      const spot = (place && rail[place.index]) ?? loose?.get(p.id);
+      return { x: spot?.x ?? NaN, y: spot?.y ?? NaN, r: SUB_RAIL_RADIUS * scale, onRail: true, slotLabel: place && slots?.[place.own]?.positionLabel };
     }
     return { x: discCenterX(xs.toX(relX) / W, W, fieldRadius), y: relY * H, r: fieldRadius, onRail: false };
   };
@@ -396,8 +405,8 @@ const DISC_WHITE_END = '#e6e9ee';
 /**
  * One player disc: white with a navy name by default (light blue on the bench),
  * navy with a white ring for the keeper, or the coach's own colour with a white
- * name (softer on the bench). Returns the
- * colour the name should be painted in.
+ * name. On the bench everyone is light blue, whatever their own colour. Returns
+ * the colour the name should be painted in.
  */
 function paintPlayerDisc(
   ctx: CanvasRenderingContext2D,
@@ -407,7 +416,7 @@ function paintPlayerDisc(
   scale: number,
   { isGoalie, color, bench }: PlayerDiscStyle,
 ): string {
-  const custom = !isGoalie && hasCustomDiscColor(color);
+  const custom = !isGoalie && !bench && hasCustomDiscColor(color);
 
   // Lift off the grass: a soft shadow under the disc only.
   ctx.save();
@@ -422,9 +431,7 @@ function paintPlayerDisc(
     g.addColorStop(1, DISC_NAVY);
     ctx.fillStyle = g;
   } else if (custom) {
-    let base = tinycolor(color);
-    if (bench) base = base.desaturate(SIDELINE_DESATURATION_PERCENT);
-    ctx.fillStyle = base.toString();
+    ctx.fillStyle = tinycolor(color).toString();
   } else if (bench) {
     ctx.fillStyle = DISC_SUB;
   } else {
@@ -800,8 +807,6 @@ export function resolveSnapAction(
 // Visual styling constants for formation positions and sub slots
 const FIELD_POSITION_ALPHA_EMPTY = 0.35;
 const FIELD_POSITION_ALPHA_OCCUPIED = 0.15;
-// Bench players: a colour the coach chose is kept, desaturated.
-const SIDELINE_DESATURATION_PERCENT = 60;
 
 /**
  * Check if a position is occupied by any player
@@ -1029,6 +1034,27 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     [hasBench, isTacticsBoardView, formation],
   );
 
+  // Where each sub was last drawn (assignRailSlots). Held through a drag; a new
+  // formation starts over.
+  const railSeatsRef = useRef<{ slots: string; seats: ReadonlyMap<string, RailSeat> }>({ slots: '', seats: new Map() });
+  useLayoutEffect(() => {
+    if (isDraggingPlayer || !players) return;
+    const slots = (subSlots ?? []).map((s) => `${s.relX},${s.relY}`).join(';');
+    const last = railSeatsRef.current;
+    const places = assignRailSlots(players, subSlots, last.slots === slots ? last.seats : undefined);
+    const seats = new Map<string, RailSeat>();
+    players.filter(isOnBench).forEach((p) => {
+      const place = places.get(p.id);
+      if (place) seats.set(p.id, { index: place.index, relX: p.relX as number, relY: p.relY as number });
+    });
+    railSeatsRef.current = { slots, seats };
+  }, [players, subSlots, isDraggingPlayer]);
+  const sceneFor = useCallback(
+    (W: number, H: number, scale = 1, draggedId: string | null = null) =>
+      buildFieldScene(players, subSlots, xsFor(W, scale), W, H, scale, draggedId, railSeatsRef.current.seats),
+    [players, subSlots, xsFor],
+  );
+
   const touchStartTargetRef = useRef<{
     clientX: number;
     clientY: number;
@@ -1049,6 +1075,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     playersListRef.current = players;
   }, [players]);
   const touchDraggingPlayerIdRef = useRef<string | null>(null);
+  /** The player under a pressed mouse button; dragged once lastPlayerDragRelPosRef is set. */
+  const mousePressRef = useRef<{ id: string; x: number; y: number; origin: Point } | null>(null);
 
   useEffect(() => {
     const img = new Image();
@@ -1098,7 +1126,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     const rect = canvas.getBoundingClientRect();
 
     const xs = xsFor(rect.width);
-    const scene = buildFieldScene(players, subSlots, xs, rect.width, rect.height, 1, playerId);
+    const scene = sceneFor(rect.width, rect.height, 1, playerId);
     const drop = currentRelPos && { x: xs.dragX(currentRelPos.relX), y: currentRelPos.relY * rect.height };
     const slotOf = (point: Point) => subRailIndexFor(point.relX, point.relY, subSlots);
     let action = resolveSnapAction(
@@ -1106,6 +1134,12 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       (point) => scene.rail[slotOf(point)] ?? { x: xs.toX(point.relX), y: point.relY * rect.height },
       drop ? { drop, occupantOf: (point) => scene.filled.get(slotOf(point)) } : undefined,
     );
+    // On a sub who has no slot: change places with them.
+    const onExtra = drop && [...scene.filled].find(([i]) => {
+      const spot = scene.rail[i];
+      return i >= (subSlots?.length ?? 0) && spot && Math.hypot(drop.x - spot.x, drop.y - spot.y) < SUB_RAIL_HIT_RADIUS;
+    });
+    if (onExtra) action = { type: 'swap', occupantId: onExtra[1] };
     if (action.type === 'none' && drop && currentRelPos && isSidelinePosition(currentRelPos.relX)) {
       // Let go among the subs but on no slot: the nearest free one.
       const free = (subSlots ?? [])
@@ -1135,7 +1169,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     onPlayerMove(playerId, action.point.relX, action.point.relY);
     lastPlayerDragRelPosRef.current = action.point;
     return false;
-  }, [formationSnapPoints, subSlots, isTacticsBoardView, onPlayerMove, onPlayerMoveEnd, players, xsFor]);
+  }, [formationSnapPoints, subSlots, isTacticsBoardView, onPlayerMove, onPlayerMoveEnd, players, xsFor, sceneFor]);
 
   /**
    * Renders the field at high resolution for export.
@@ -1199,9 +1233,9 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     drawings.forEach(path => {
       if (path.length < 2) return;
       ctx.beginPath();
-      ctx.moveTo(xs.toX(path[0].relX), path[0].relY * H);
+      ctx.moveTo(xs.lineX(path[0].relX), path[0].relY * H);
       for (let i = 1; i < path.length; i++) {
-        ctx.lineTo(xs.toX(path[i].relX), path[i].relY * H);
+        ctx.lineTo(xs.lineX(path[i].relX), path[i].relY * H);
       }
       ctx.stroke();
     });
@@ -1258,7 +1292,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     // The planned-subs rail, laid out exactly as on screen (scaled).
-    const scene = buildFieldScene(players, subSlots, xs, W, H, scale);
+    const scene = sceneFor(W, H, scale);
 
     // Empty rail slots (an occupied one is covered by its disc).
     if (!isTacticsBoardView && subSlots && subSlots.length > 0) {
@@ -1341,7 +1375,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     return exportCanvas;
-  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, gameType, formationSnapPoints, subSlots, waitingPositions, t, xsFor]);
+  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, gameType, formationSnapPoints, subSlots, waitingPositions, t, xsFor, sceneFor]);
 
   // Expose canvas via ref for export functionality
   useImperativeHandle(ref, () => ({
@@ -1469,7 +1503,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       if (path.length < 2) return;
       
       // Calculate absolute positions using CSS dimensions (W/H)
-      const startX = xs.toX(path[0].relX);
+      const startX = xs.lineX(path[0].relX);
       const startY = path[0].relY * H;
       if (!Number.isFinite(startX) || !Number.isFinite(startY)) {
         logger.warn("Skipping drawing path due to non-finite start point", path[0]);
@@ -1480,7 +1514,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       context.moveTo(startX, startY);
       
       for (let i = 1; i < path.length; i++) {
-        const pointX = xs.toX(path[i].relX);
+        const pointX = xs.lineX(path[i].relX);
         const pointY = path[i].relY * H;
         if (!Number.isFinite(pointX) || !Number.isFinite(pointY)) {
           logger.warn("Skipping drawing segment due to non-finite point", path[i]);
@@ -1633,7 +1667,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     // --- The planned-subs rail (see computeSubRail) ---
     // A disc being dragged is drawn under the finger, never pulled onto the
     // rail mid-drag; the drop snaps it into a slot if it lands on one.
-    const scene = buildFieldScene(players, subSlots, xs, W, H, 1, draggingPlayerId);
+    const scene = sceneFor(W, H, 1, draggingPlayerId);
 
     // Empty rail slots, before the players. An occupied slot is not drawn -
     // the disc waiting in it is the same size and covers it.
@@ -1697,7 +1731,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     );
 
     // --- End of draw ---
-  }, [players, opponents, drawings, showPlayerNames, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, planLayer, waitingPositions, benchTurns, syncChainHits, xsFor]);
+  }, [players, opponents, drawings, showPlayerNames, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, planLayer, waitingPositions, benchTurns, syncChainHits, xsFor, sceneFor]);
 
   // Add the new ResizeObserver effect
   useEffect(() => {
@@ -1938,7 +1972,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     // The player's centre where it is DRAWN: on the subs rail when waiting
     // in a slot, otherwise where it stands (discCenterX keeps edge discs on
     // the canvas). Rail discs take a 44px target.
-    const spot = buildFieldScene(players, subSlots, xsFor(rect.width), rect.width, rect.height, 1).player(player);
+    const spot = sceneFor(rect.width, rect.height).player(player);
     const hitRadius = spot.onRail ? SUB_RAIL_HIT_RADIUS : FIELD_PLAYER_RADIUS;
     // Calculate absolute event position relative to the canvas origin
     const absEventX = eventClientX - rect.left;
@@ -1948,7 +1982,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     const dy = absEventY - spot.y;
     // Compare distance squared to radius squared
     return dx * dx + dy * dy <= hitRadius * hitRadius;
-  }, [players, subSlots, xsFor]);
+  }, [sceneFor]);
 
   // Helper to check if a point (clientX, clientY) is within an opponent disk - Corrected Canvas Logic
   const isPointInOpponent = useCallback((eventClientX: number, eventClientY: number, opponent: Opponent): boolean => {
@@ -1997,13 +2031,13 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     return dx * dx + dy * dy <= ballRadius * ballRadius;
   }, [tacticalBallPosition]);
 
-  /** Index of the sub slot whose rail circle is under a canvas point (44px target), or -1. */
+  /** Index of the place in the subs' column under a canvas point (44px target), or -1; past the slots, a sub without one. */
   const subRailSlotAt = useCallback((absX: number, absY: number, width: number, height: number): number => {
     if (!subSlots || subSlots.length === 0) return -1;
-    const rail = computeSubRail(subSlots, width, height);
+    const { rail } = sceneFor(width, height);
     let best = -1;
     let bestDistSq = SUB_RAIL_HIT_RADIUS * SUB_RAIL_HIT_RADIUS;
-    for (let i = 0; i < subSlots.length; i++) {
+    for (let i = 0; i < rail.length; i++) {
       const spot = rail[i];
       if (!spot) continue;
       const distSq = (absX - spot.x) ** 2 + (absY - spot.y) ** 2;
@@ -2013,7 +2047,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       }
     }
     return best;
-  }, [subSlots]);
+  }, [subSlots, sceneFor]);
 
   /**
    * Where a player picked from the bar lands for a tap at a canvas point. On
@@ -2028,7 +2062,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     const y = clientY - rect.top;
     const i = subRailSlotAt(clientX - rect.left, y, rect.width, rect.height);
     if (i >= 0 || isSidelinePosition(fallback.relX)) {
-      const { rail, filled } = buildFieldScene(players, subSlots, xsFor(rect.width), rect.width, rect.height, 1);
+      const { rail, filled } = sceneFor(rect.width, rect.height);
       // On a waiting sub: exactly that sub's spot, so the placement replaces
       // them - also a second one for a position, drawn in another slot.
       const waiting = players.find((p) => p.id === filled.get(i));
@@ -2053,7 +2087,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         isPointInPlayer(clientX, clientY, p),
     );
     return occupant ? { relX: occupant.relX as number, relY: occupant.relY as number } : fallback;
-  }, [subRailSlotAt, subSlots, players, draggingPlayerFromBarInfo, isPointInPlayer, xsFor]);
+  }, [subRailSlotAt, subSlots, players, draggingPlayerFromBarInfo, isPointInPlayer, sceneFor]);
 
   // Helper to find an empty position (formation snap point or sub slot) at the given coordinates
   const findEmptyPositionAtPoint = useCallback((eventClientX: number, eventClientY: number): { relX: number; relY: number } | null => {
@@ -2068,6 +2102,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     // Check formation snap points first
     if (formationSnapPoints && formationSnapPoints.length > 0) {
       for (const point of formationSnapPoints) {
+        // The sub slots are in this list too, but drawn elsewhere: found below.
+        if (subRailIndexFor(point.relX, point.relY, subSlots) >= 0) continue;
         const absPointX = discCenterX(xs.toX(point.relX) / rect.width, rect.width, FIELD_PLAYER_RADIUS);
         const absPointY = point.relY * rect.height;
         const dx = absEventX - absPointX;
@@ -2087,14 +2123,14 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     const slot = slotIndex >= 0 ? subSlots?.[slotIndex] : undefined;
     if (
       slot &&
-      !buildFieldScene(players, subSlots, xs, rect.width, rect.height, 1).filled.has(slotIndex)
+      !sceneFor(rect.width, rect.height).filled.has(slotIndex)
     ) {
       return { relX: slot.relX, relY: slot.relY };
     }
 
     return null;
   // canvasRef is intentionally omitted - refs are stable and don't trigger re-renders
-  }, [formationSnapPoints, subSlots, subRailSlotAt, players, xsFor]);
+  }, [formationSnapPoints, subSlots, subRailSlotAt, players, xsFor, sceneFor]);
 
   // --- Mouse/Touch Handlers (Logic largely the same, but use CSS size for abs calcs) ---
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -2168,10 +2204,15 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         // Pass event clientX/Y and the player object
         if (isPointInPlayer(e.clientX, e.clientY, player)) {
           setSelectedPlayerForSwapId(null);
-          lastPlayerDragRelPosRef.current = { relX: player.relX ?? relPos.relX, relY: player.relY ?? relPos.relY };
-          playerDragOriginRef.current = lastPlayerDragRelPosRef.current;
-          setIsDraggingPlayer(true);
-          setDraggingPlayerId(player.id);
+          // The drag starts when the mouse moves. A click moves nobody - nor
+          // does the mouse click a browser sends after a touch.
+          lastPlayerDragRelPosRef.current = null;
+          mousePressRef.current = {
+            id: player.id,
+            x: e.clientX,
+            y: e.clientY,
+            origin: { relX: player.relX ?? relPos.relX, relY: player.relY ?? relPos.relY },
+          };
           if (canvasRef.current) canvasRef.current.style.cursor = 'grabbing';
           return;
         }
@@ -2204,9 +2245,16 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 
       if (isDraggingTacticalDisc && draggingTacticalDiscId) {
         onTacticalDiscMove(draggingTacticalDiscId, relPos.relX, relPos.relY);
-      } else if (isDraggingPlayer && draggingPlayerId) {
+      } else if (mousePressRef.current) {
+        const { id, x, y, origin } = mousePressRef.current;
+        if (!lastPlayerDragRelPosRef.current) {
+          if ((e.clientX - x) ** 2 + (e.clientY - y) ** 2 < MOUSE_DRAG_THRESHOLD_SQ) return;
+          playerDragOriginRef.current = origin;
+          setIsDraggingPlayer(true);
+          setDraggingPlayerId(id);
+        }
         lastPlayerDragRelPosRef.current = relPos;
-        onPlayerMove(draggingPlayerId, relPos.relX, relPos.relY); // Pass relative
+        onPlayerMove(id, relPos.relX, relPos.relY); // Pass relative
       } else if (isDraggingOpponent && draggingOpponentId) {
         onOpponentMove(draggingOpponentId, relPos.relX, relPos.relY); // Pass relative
       } else if (isDrawing) {
@@ -2244,13 +2292,11 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         onTacticalDiscMoveEnd();
         setIsDraggingTacticalDisc(false);
         setDraggingTacticalDiscId(null);
-      } else if (isDraggingPlayer) {
-        let handledAsSwap = false;
-        if (draggingPlayerId) {
-          const currentPos = lastPlayerDragRelPosRef.current ?? null;
-          handledAsSwap = maybeSnapPlayerToFormation(draggingPlayerId, currentPos);
-        }
-        if (!handledAsSwap) onPlayerMoveEnd(draggingPlayerId ? [draggingPlayerId] : undefined);
+      } else if (mousePressRef.current) {
+        const { id } = mousePressRef.current;
+        const dropped = lastPlayerDragRelPosRef.current;
+        mousePressRef.current = null;
+        if (dropped && !maybeSnapPlayerToFormation(id, dropped)) onPlayerMoveEnd([id]);
         playerDragOriginRef.current = null;
         setIsDraggingPlayer(false);
         setDraggingPlayerId(null);
@@ -2299,7 +2345,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       // *** Check if placing a tapped player ***
       if (draggingPlayerFromBarInfo) {
           logger.log("Field TouchStart: Placing player from bar tap:", draggingPlayerFromBarInfo.id);
-          // Don't preventDefault here for placing, allow potential scroll if placement fails
+          // This tap is used up: no mouse click after it, onto the disc it just placed.
+          e.preventDefault();
           const target = placementTarget(touch.clientX, touch.clientY, relPos);
           onPlayerDropViaTouch(target.relX, target.relY);
           touchExceededTapThresholdRef.current = true;
@@ -2413,6 +2460,9 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         e.preventDefault();
       } else if (tappedTargetType === 'player' && tappedTargetId) {
         // Player drag is started on touch-move once the finger moves past a threshold.
+        e.preventDefault();
+      } else if (tappedTargetType === 'emptyPosition') {
+        // The chosen player moves here; no mouse click after it.
         e.preventDefault();
       } else if (tappedTargetType === 'opponent' && tappedTargetId) {
         setIsDraggingOpponent(true);

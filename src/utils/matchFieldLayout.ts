@@ -57,9 +57,16 @@ export interface RailSpot {
 
 /**
  * Where each sub slot is drawn: one entry per slot, in the same order as
- * `slots`. W and H are the canvas size in output pixels.
+ * `slots`, then one for each of the `extra` subs there is no slot for. W and H
+ * are the canvas size in output pixels.
  */
-export function computeSubRail(slots: readonly SubSlot[] | undefined, W: number, H: number, scale = 1): RailSpot[] {
+export function computeSubRail(
+  slots: readonly SubSlot[] | undefined,
+  W: number,
+  H: number,
+  scale = 1,
+  extra = 0,
+): RailSpot[] {
   const n = slots?.length ?? 0;
   if (!slots || n === 0 || !(W > 0) || !(H > 0) || !(scale > 0)) return [];
   const cssH = H / scale;
@@ -79,18 +86,56 @@ export function computeSubRail(slots: readonly SubSlot[] | undefined, W: number,
     step = Math.max(0, (bottom - top) / (n - 1));
   }
   // A column shorter than the band sits in its middle.
-  const start = top + Math.max(0, bottom - top - step * (n - 1)) / 2;
+  let start = top + Math.max(0, bottom - top - step * (n - 1)) / 2;
 
+  // Subs without a slot continue the column: below it, then above it, so the
+  // slots stay where they are. Only when that is not enough does everything
+  // close up, from the tool row to the bottom.
+  const extraYs: number[] = [];
+  if (extra > 0) {
+    const last = start + step * (n - 1);
+    const fits = (room: number) => Math.max(0, Math.floor(room / SUB_RAIL_MIN_STEP + 1e-9));
+    const below = Math.min(extra, fits(bottom - last));
+    const above = extra - below;
+    if (above <= fits(start - SUB_RAIL_TOP_MIN)) {
+      const spread = (room: number, count: number) => Math.min(SUB_RAIL_MAX_STEP, room / count);
+      for (let k = 1; k <= below; k++) extraYs.push(last + k * spread(bottom - last, below));
+      for (let k = 1; k <= above; k++) extraYs.push(start - k * spread(start - SUB_RAIL_TOP_MIN, above));
+    } else {
+      start = Math.min(SUB_RAIL_TOP_MIN, bottom);
+      step = (bottom - start) / (n + extra - 1);
+      for (let k = 0; k < extra; k++) extraYs.push(start + (n + k) * step);
+    }
+  }
+
+  const spotAt = (y: number): RailSpot => ({ x: x * scale, y: y * scale, r: SUB_RAIL_RADIUS * scale });
   const spots: RailSpot[] = new Array(n);
   order.forEach((slotIndex, k) => {
-    spots[slotIndex] = { x: x * scale, y: (start + k * step) * scale, r: SUB_RAIL_RADIUS * scale };
+    spots[slotIndex] = spotAt(start + k * step);
   });
-  return spots;
+  return [...spots, ...extraYs.map(spotAt)];
 }
 
-/** Where a sub with no slot left is drawn: in the column, at their own height. */
-export function railOverflowSpot(relY: number, W: number, H: number, scale = 1): RailSpot {
-  return { x: W - SUB_RAIL_CENTER * scale, y: relY * H, r: SUB_RAIL_RADIUS * scale };
+/**
+ * The subs of a match without a formation: in the same strip, each at their own
+ * height, moved apart only as far as they would cover each other (or the tools).
+ */
+export function looseSubSpots(players: readonly Player[], W: number, H: number, scale = 1): Map<string, RailSpot> {
+  const cssH = H / scale;
+  const bottom = cssH - SUB_RAIL_CENTER;
+  const top = Math.min(SUB_RAIL_TOP_MIN, bottom);
+  const bench = players
+    .filter(isOnBench)
+    .map((p) => ({ id: p.id, y: Math.min(bottom, Math.max(top, (p.relY as number) * cssH)) }))
+    .sort((a, b) => a.y - b.y);
+  const last = bench.length - 1;
+  const step = last > 0 ? Math.min(SUB_RAIL_MIN_STEP, (bottom - top) / last) : 0;
+  for (let i = 1; i <= last; i++) bench[i].y = Math.max(bench[i].y, bench[i - 1].y + step);
+  if (last >= 0) bench[last].y = Math.min(bench[last].y, bottom);
+  for (let i = last - 1; i >= 0; i--) bench[i].y = Math.min(bench[i].y, bench[i + 1].y - step);
+  return new Map(
+    bench.map(({ id, y }) => [id, { x: W - SUB_RAIL_CENTER * scale, y: y * scale, r: SUB_RAIL_RADIUS * scale }]),
+  );
 }
 
 /** The slot a stored sideline position is in (index into `slots`), or -1. */
@@ -115,24 +160,40 @@ export function isOnBench(p: Player | null | undefined): p is Player {
 }
 
 export interface RailPlace {
-  /** The slot the disc is drawn in. */
+  /** The place in the column the disc is drawn in; past the last slot for one without a slot. */
   index: number;
-  /** The slot whose position it is for: another one when two wait for the same. */
+  /** The slot whose position it is for: another one when two wait for the same, -1 for none. */
   own: number;
 }
 
+/** Where a sub was last drawn, and what was stored for them then. */
+export interface RailSeat {
+  index: number;
+  relX: number;
+  relY: number;
+}
+
 /**
- * Which sub is drawn in which rail slot. Closest first, one disc per slot; a
- * sub whose slot is taken (a second one for the same position) goes to the
- * nearest free one. Only with more subs than slots is someone left out.
+ * Which sub is drawn in which place of the column. Closest first, one disc per
+ * slot; a sub whose slot is taken (a second one for the same position) goes to
+ * the nearest free one, and with more subs than slots the rest continue the
+ * column.
+ *
+ * With `seats` (where they were last drawn) a sub who has not been moved keeps
+ * their place, so nobody waiting shifts when another one comes on. The place a
+ * dragged sub left stays free until they are let go.
  */
 export function assignRailSlots(
   players: readonly Player[],
   slots: readonly SubSlot[] | undefined,
+  seats?: ReadonlyMap<string, RailSeat>,
+  draggedId: string | null = null,
 ): Map<string, RailPlace> {
   const places = new Map<string, RailPlace>();
   if (!slots || slots.length === 0) return places;
-  const bench = players.filter(isOnBench);
+  const bench = players.filter((p) => isOnBench(p) && p.id !== draggedId);
+  const left = draggedId ? seats?.get(draggedId)?.index : undefined;
+  const count = Math.max(slots.length, bench.length + (left === undefined ? 0 : 1));
   const pairs = bench
     .flatMap((p) =>
       slots.map((slot, i) => ({
@@ -144,14 +205,21 @@ export function assignRailSlots(
     )
     .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
   const near = pairs.filter((p) => p.dx <= SUB_SLOT_OCCUPATION_THRESHOLD + 1e-9 && p.dy < SUB_RAIL_CAPTURE);
-  const taken = new Set<number>();
-  for (const round of [near, pairs]) {
-    for (const { id, i } of round) {
-      if (places.has(id) || taken.has(i)) continue;
-      places.set(id, { index: i, own: near.find((n) => n.id === id)?.i ?? i });
-      taken.add(i);
-    }
-  }
+  const taken = new Set<number>(left === undefined ? [] : [left]);
+  const take = (id: string, index: number, otherwise: number) => {
+    if (places.has(id) || taken.has(index)) return;
+    places.set(id, { index, own: near.find((n) => n.id === id)?.i ?? otherwise });
+    taken.add(index);
+  };
+  bench.forEach((p) => {
+    const seat = seats?.get(p.id);
+    if (!seat || seat.index >= count || seat.relX !== p.relX || seat.relY !== p.relY) return;
+    take(p.id, seat.index, seat.index < slots.length ? seat.index : -1);
+  });
+  for (const round of [near, pairs]) round.forEach(({ id, i }) => take(id, i, i));
+  bench.forEach((p) => {
+    for (let i = slots.length; i < count && !places.has(p.id); i++) take(p.id, i, -1);
+  });
   return places;
 }
 
@@ -183,10 +251,10 @@ export function formationWidth(points: readonly Point[] | undefined): FormationW
 
 /**
  * How near the right edge the outermost player of the formation is drawn (px,
- * the disc's centre): 248, 264, 272 and 280 on a 360 px phone. The more there
- * are side by side, the more they need the width themselves.
+ * the disc's centre): 264, 272 and 280 on a 360 px phone. The more there are
+ * side by side, the more they need the width themselves.
  */
-const outerGap = (widest: number): number => (widest <= 2 ? 112 : widest === 3 ? 96 : widest === 4 ? 88 : 80);
+const outerGap = (widest: number): number => (widest <= 3 ? 96 : widest === 4 ? 88 : 80);
 /** No disc on the pitch is drawn nearer the right edge than this: it touches no sub. */
 const PITCH_END_GAP = 80;
 /** The last stored relX that is on the pitch (isSidelinePosition starts right after). */
@@ -205,18 +273,22 @@ export interface FieldX {
   toRel: (x: number) => number;
   /** Where a disc under the finger is drawn: toRel's inverse, the strip included. */
   dragX: (relX: number) => number;
+  /** Where a point of a drawn line goes: toX, but it runs on to the touchline under the subs. */
+  lineX: (relX: number) => number;
 }
 
 /**
  * The players' x on a W wide field. With nobody on the bench it is simply
  * relX * W. Otherwise three straight pieces: the formation itself, evenly
  * tighter about the centre line; from there out to either touchline, what is
- * left - so every place can be reached, and everything stays in order.
+ * left, down to nothing in the widest formations. Everything stays in order, and
+ * every point of the pitch up to the subs' air can be reached; places stored
+ * further out are drawn at that edge, several of them maybe at the same x.
  */
 export function fieldX(W: number, hasBench: boolean, formation: FormationWidth, scale = 1): FieldX {
   if (!hasBench || !(W > 0)) {
     const toX = (relX: number) => relX * W;
-    return { narrowed: false, toX, toRel: (x) => x / W, dragX: toX };
+    return { narrowed: false, toX, toRel: (x) => x / W, dragX: toX, lineX: toX };
   }
   const outer = Math.min(PITCH_END, 0.5 + formation.half);
   const end = Math.max(W / 2, W - PITCH_END_GAP * scale);
@@ -245,6 +317,7 @@ export function fieldX(W: number, hasBench: boolean, formation: FormationWidth, 
       x >= strip
         ? Math.min(1, BENCH_START + ((x - strip) / (W - strip)) * (1 - BENCH_START))
         : Math.min(PITCH_DROP_END, along(x, 1, 0)),
+    lineX: (relX) => (relX <= outer ? toX(relX) : outerX + ((relX - outer) / (1 - outer)) * (W - outerX)),
     dragX: (relX) =>
       isSidelinePosition(relX)
         ? strip + (Math.max(0, relX - BENCH_START) / (1 - BENCH_START)) * (W - strip)
