@@ -440,11 +440,13 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
       {/* Sized to fit a 360px phone without scrolling: 44px buttons, a 120px
           clock pill (narrowing to 104px at 320, where the four buttons and
           gaps leave exactly that) and a gap that narrows with the screen
-          (6px, 4px at 320).
+          (6px, 4px at 320). Every size here is in px, never rem, so the strip
+          is the same at 150 % text (C2): the clock pill is the one part that
+          gives way on a narrow screen.
           overflow-x-auto stays only as a last resort for the seven-button
           field-tools row on the very narrowest screens. */}
       <div
-        className={`relative z-40 flex justify-center items-center gap-[min(6px,1.25vw)] h-14 max-w-full px-1 rounded-full overflow-x-auto font-ui ${matchCapsuleStyle} ${isFormationSheetOpen ? 'invisible pointer-events-none' : ''}`}
+        className={`relative z-40 flex justify-center items-center gap-[min(6px,1.25vw)] h-[56px] max-w-full px-[4px] rounded-full overflow-x-auto font-ui ${matchCapsuleStyle} ${isFormationSheetOpen ? 'invisible pointer-events-none' : ''}`}
         data-testid="control-capsule"
         aria-hidden={isFormationSheetOpen || undefined}
       >
@@ -484,13 +486,14 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
             {/* Clickable Timer Display - Fixed height and width */}
             <button
               onClick={onToggleLargeTimerOverlay}
-              className="h-11 w-[min(120px,calc(100vw-216px))] shrink-0 flex items-center justify-center gap-1.5 pr-1 rounded-full bg-white/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-white/[0.16] transition-colors active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
+              data-testid="control-timer-pill"
+              className="h-[44px] w-[min(120px,calc(100vw-216px))] shrink-0 flex items-center justify-center gap-[6px] pr-[4px] rounded-full bg-white/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-white/[0.16] transition-colors active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
               title={t('controlBar.openTimer', 'Open Timer')}
               aria-label={t('controlBar.openTimer', 'Open Timer')}
             >
               {/* Running: an amber pulse of light; stopped: a quiet dot. */}
               <span
-                className={`w-2 h-2 shrink-0 rounded-full ${isTimerRunning ? 'bg-action shadow-[0_0_0_3px_rgb(255_178_36/0.2),0_0_10px_rgb(255_178_36/0.7)]' : 'bg-ink-3'}`}
+                className={`w-[8px] h-[8px] shrink-0 rounded-full ${isTimerRunning ? 'bg-action shadow-[0_0_0_3px_rgb(255_178_36/0.2),0_0_10px_rgb(255_178_36/0.7)]' : 'bg-ink-3'}`}
                 aria-hidden="true"
               />
               {/* SteadyDigits boxes each digit, so the clock - and every

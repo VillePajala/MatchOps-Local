@@ -245,3 +245,39 @@ describe('tasoMinute and tasoPeriod', () => {
     expect(blocks).toHaveLength(3);
   });
 });
+
+describe('buildTasoReport – untimed goals', () => {
+  /** @critical an untimed goal would land in period 1: no half-time score, no minute column */
+  it('leaves out the half-time score and the minutes when any goal has no time', () => {
+    const { report } = buildTasoReport(
+      {
+        ...base,
+        gameEvents: [
+          ev('goal', 300, { scorerId: 'p1' }),
+          { id: 'u1', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p3', assisterId: 'p1' },
+          { id: 'u2', type: 'opponentGoal', time: 0, timeUnknown: true },
+        ],
+      },
+      players,
+      t,
+    );
+    expect(report).not.toContain('half-time');
+    expect(report).not.toMatch(/\d+'/);
+    expect(report.split('\n').slice(2)).toEqual([
+      'Goals (scorer, assist):',
+      '10 Liam Smith',
+      '7 Noah Brown (assist 10 Liam Smith)',
+      'opponent goal',
+    ]);
+  });
+
+  it('keeps the half-time score and minutes when every goal is timed', () => {
+    const { report } = buildTasoReport(
+      { ...base, gameEvents: [ev('goal', 300, { scorerId: 'p1' }), ev('goal', 1800, { scorerId: 'p3' }), ev('opponentGoal', 2000)] },
+      players,
+      t,
+    );
+    expect(report).toContain('half-time 1-0');
+    expect(report).toContain("5' 10 Liam Smith");
+  });
+});

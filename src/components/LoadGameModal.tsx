@@ -12,6 +12,9 @@ import { listOpponents, normalizeOpponentName } from '@/utils/opponentNames';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
 import { resolveGameResult, RESULT_CLASSES } from '@/utils/gameResult';
 import { computeGameCompleteness } from '@/utils/gameCompleteness';
+import { countsAsPlayed, isUnderWay } from '@/utils/matchPlayedDefault';
+import { isFixtureDayOver } from '@/utils/homeSummary';
+import { homeClock } from '@/utils/todayIso';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import { getLeagueName, CUSTOM_LEAGUE_ID } from '@/config/leagues';
 import { LEVELS } from '@/config/gameOptions';
@@ -20,7 +23,8 @@ import {
   HiOutlineMagnifyingGlass,
   HiOutlineDocumentText,
   HiOutlineTableCells,
-  HiOutlineEllipsisVertical
+  HiOutlineEllipsisVertical,
+  HiOutlinePencilSquare
 } from 'react-icons/hi2';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import ConfirmationModal from './ConfirmationModal';
@@ -40,6 +44,7 @@ import {
 import { extractTimestampFromId } from '@/utils/idGenerator';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { formatAppDate } from '@/utils/localeFormat';
+import { afterRecordEntry } from '@/utils/afterRecord';
 
 /**
  * Get validated series level from tournament, returning null if invalid.
@@ -63,6 +68,11 @@ export interface LoadGameModalProps {
   onDelete: (gameId: string) => void;
   onExportOneJson: (gameId: string) => void;
   onExportOneExcel: (gameId: string) => void;
+  /**
+   * "Kirjaa tulos" / "Muokkaa kirjausta": open the after-record screen for a
+   * match played without the clock. Omit to hide the entry.
+   */
+  onAfterRecord?: (gameId: string) => void;
   currentGameId?: string;
 
   isLoadingGamesList?: boolean;
@@ -94,6 +104,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
   onDelete,
   onExportOneJson,
   onExportOneExcel,
+  onAfterRecord,
   currentGameId,
   isLoadingGamesList = false,
   loadGamesListError = null,
@@ -112,6 +123,8 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
   const [searchText, setSearchText] = useState<string>('');
   // Filters and sort are remembered on this device (review 7.L10); search is not.
   const [showUnplayedOnly, setShowUnplayedOnly] = useRememberedListSetting('savedGames.unplayedOnly', false, isBoolean);
+  // Read on every render: whether a fixture's day is over moves with the clock.
+  const { today: listToday, nowMinutes: listNowMinutes } = homeClock();
   const [sortBy, setSortBy] = useRememberedListSetting<SavedGamesSort>(
     'savedGames.sort',
     'date',
@@ -238,7 +251,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
       if (!showUnplayedOnly) return true;
       const gameData = savedGames[id];
       if (!gameData) return false;
-      return gameData.isPlayed === false;
+      return !countsAsPlayed(gameData);
     });
 
     // Pre-extract dates and timestamps once (O(n)) instead of during sort comparisons (O(n log n))
@@ -257,7 +270,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
         idTimestamp: extractTimestampFromId(id) || 0,
         opponentKey: normalizeOpponentName(gameData?.opponentName),
         // Win, draw, loss, then games not played yet.
-        resultRank: !gameData || gameData.isPlayed === false ? 3 : RESULT_RANK[resolveGameResult(gameData)],
+        resultRank: !gameData || !countsAsPlayed(gameData) ? 3 : RESULT_RANK[resolveGameResult(gameData)],
       };
     });
 
@@ -388,7 +401,12 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
             // A played game whose record is still incomplete gets a quiet chip
             // (the actionable case); a complete one is announced to screen readers only.
             const completeness = computeGameCompleteness(game);
-            const isUnplayed = game.isPlayed === false;
+            // The played rule (C6): only full time or a clock that ran counts. A
+            // match under way shows a green dot and "käynnissä"; one whose day
+            // is over without it ever counting, a grey dot and "ei tulosta".
+            const isUnplayed = !countsAsPlayed(game);
+            const underWay = isUnderWay(game);
+            const noResult = isUnplayed && !underWay && isFixtureDayOver(game, listToday, listNowMinutes);
             // A game that has not started is never judged (review R2): no chip.
             const showReadinessDot = !isUnplayed && completeness.applicable;
             const isRecordComplete = completeness.overall === 'complete';
@@ -434,10 +452,12 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
               game.gender ? (game.gender === 'boys' ? t('common.genderBoys', 'Boys') : t('common.genderGirls', 'Girls')) : null,
             ].filter(Boolean).join(' · ');
             const dateLine = [
+              underWay ? t('basicHome.underWayLower', 'in progress') : null,
+              noResult ? t('basicHome.noResultLower', 'no result') : null,
               game.gameDate ? formatAppDate(game.gameDate, i18n.language) : null,
               // Kick-off time only for a fixture still to play: on a result it
               // pushed the competition out of the one line on a phone.
-              isUnplayed && game.gameDate && game.gameTime ? game.gameTime : null,
+              isUnplayed && !underWay && !noResult && game.gameDate && game.gameTime ? game.gameTime : null,
               game.wentToOvertime ? t('gameResult.overtime', 'OT') : null,
               game.wentToPenalties ? t('gameResult.penalties', 'PKs') : null,
             ].filter(Boolean).join(' · ');
@@ -478,8 +498,20 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                   }
                 }}
               >
-                {/* Result badge: the letter, or the amber dot for a game not played yet */}
-                {isUnplayed ? (
+                {/* Result badge: the letter; a green dot for a match under way, a
+                    grey one for a past match with no result, the amber dot for
+                    a fixture still ahead. */}
+                {underWay || noResult ? (
+                  <span
+                    className="mt-0.5 grid h-9 w-9 place-items-center rounded-full shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.16)]"
+                    data-testid={`game-badge-${underWay ? 'live' : 'no-result'}-${gameId}`}
+                  >
+                    <i
+                      className={`h-2 w-2 rounded-full ${underWay ? 'bg-win shadow-[0_0_0_3px_rgb(63_224_140/0.2)]' : 'bg-ink-3'}`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                ) : isUnplayed ? (
                   <span
                     className="mt-0.5 grid h-9 w-9 place-items-center rounded-full shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.16)]"
                     title={t('loadGameModal.unplayedBadge', 'Not played')}
@@ -524,7 +556,9 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                   className={`mt-[3px] whitespace-nowrap pr-[0.08em] font-display text-[30px] font-extrabold italic leading-[0.9] ${isUnplayed ? RESULT_CLASSES['N/A'].numeral : resultClasses.numeral}`}
                   data-testid={`game-score-${gameId}`}
                 >
-                  {displayHomeScore}-{displayAwayScore}
+                  {/* No result yet: no score either, so a saved "Kirjaa tulos" draft
+                      never reads as the result (the grey dot says "ei tulosta"). */}
+                  {noResult ? '–' : `${displayHomeScore}-${displayAwayScore}`}
                 </div>
 
                 {/* Actions menu button */}
@@ -548,8 +582,33 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                   </button>
 
                   {/* Actions dropdown menu */}
-                  {actionsMenuId === gameId && (
+                  {actionsMenuId === gameId && (() => {
+                    // Recording afterwards is offered only here (owner: it must
+                    // not read as the intended use), for a match that never
+                    // started once its day is over, or to edit such a record.
+                    const { today, nowMinutes } = homeClock();
+                    const recordEntry = onAfterRecord ? afterRecordEntry(game, today, nowMinutes) : null;
+                    return (
                     <div role="menu" className={`${popoverMenuStyle} ${menuPositions[gameId] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                      {recordEntry && onAfterRecord && (
+                        <button
+                          role="menuitem"
+                          data-testid={`after-record-entry-${gameId}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActionsMenuId(null);
+                            onAfterRecord(gameId);
+                          }}
+                          className={`${popoverItemStyle} text-action!`}
+                          disabled={disableActions}
+                        >
+                          <HiOutlinePencilSquare className="w-4 h-4" />
+                          {recordEntry === 'edit'
+                            ? t('afterRecord.editEntry', 'Edit the result')
+                            : t('afterRecord.recordEntry', 'Record result')}
+                        </button>
+                      )}
+                      {recordEntry && onAfterRecord && <div className="my-1 h-px bg-hairline" aria-hidden="true" />}
                       <button
                         role="menuitem"
                         onClick={(e) => {
@@ -589,7 +648,8 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                         {t('common.delete', 'Delete')}
                       </button>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
                 {/* The one chip: a played game whose record is still unfinished.

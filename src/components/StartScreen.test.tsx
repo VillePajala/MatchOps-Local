@@ -2073,6 +2073,10 @@ describe('Full layout next-match card: the game\'s plan', () => {
     vuosi: null,
     recent: [],
     upcoming: { id: 'game-1', opponent: 'Rantakylän FC', date: '2026-11-22', time: '10:00', mapsUrl: null, daysAway: 3, travel: null, teamName: 'MePa P12' },
+    basicCard: {
+      kind: 'next' as const,
+      game: { id: 'game-1', opponent: 'Rantakylän FC', date: '2026-11-22', time: '10:00', mapsUrl: null, daysAway: 3, travel: null, teamName: 'MePa P12' },
+    },
     lastPlayed: null,
     upcomingList: [],
     counts: { players: 10, teams: 1, personnel: 0, seasons: 0, tournaments: 0 },

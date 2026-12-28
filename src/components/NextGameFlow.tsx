@@ -9,7 +9,7 @@
  *   - basic Home's "Uusi ottelu" (the squad is read back from the account:
  *     `resolveNextGameContext`).
  * "Tee suunnitelma" creates the game and its one-game plan (createNextGamePair)
- * and shows the plan (PlanQuickView); "Näyttää hyvältä" ends the flow.
+ * and shows the plan (PlanQuickView); "Valmis" ends the flow.
  *
  * While the date step is open its answers are kept on the device
  * (nextGameStepDraft), so a reload or an app kill brings the coach back to it

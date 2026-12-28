@@ -18,6 +18,7 @@ const goal = (id: string): GameEvent => ({ id, type: 'goal', time: 50, scorerId:
 
 const game = (over: Partial<CoverageGame> = {}): CoverageGame => ({
   isPlayed: true,
+  gameStatus: 'gameEnd',
   selectedPlayerIds: ['p1', 'p2', 'p3'],
   gameEvents: [],
   ...over,
@@ -79,7 +80,7 @@ describe('computeNoteCoverage', () => {
 
   it('does not count a match that has not been played', () => {
     // A planned match is not a chance the coach missed.
-    const c = computeNoteCoverage([game({ isPlayed: false })], roster);
+    const c = computeNoteCoverage([game({ isPlayed: false, gameStatus: 'notStarted' })], roster);
     expect(c).toMatchObject({ matches: 0, players: 0, unwritten: [] });
   });
 

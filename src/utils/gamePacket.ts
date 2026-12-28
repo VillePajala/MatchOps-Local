@@ -47,6 +47,7 @@ import type { AppState, GameEvent, GameNoteSource, GameNoteTag, GameType } from 
 import type { Player } from '@/types';
 import { normalizeNameForCompare } from '@/utils/normalization';
 import { levenshtein } from '@/utils/playerNameMatch';
+import { isUntimedEvent, orderEventsByTime } from '@/utils/goalTiming';
 
 /** Bump when the shape changes in a way a provider-side prompt must know about. */
 export const GAME_PACKET_SCHEMA_VERSION = 1 as const;
@@ -426,12 +427,10 @@ export function buildGamePacket({
   });
 
   const events = game.gameEvents ?? [];
-  const goals: PacketGoal[] = events
-    .filter((e) => e.type === 'goal' || e.type === 'opponentGoal')
-    .slice()
-    .sort((a, b) => a.time - b.time)
+  const goals: PacketGoal[] = orderEventsByTime(events.filter((e) => e.type === 'goal' || e.type === 'opponentGoal'))
     .map((e) => {
-      const minute = toMinute(e.time);
+      // An untimed goal (recorded afterwards) carries no minute, flag or not.
+      const minute = isUntimedEvent(e) ? undefined : toMinute(e.time);
       const goal: PacketGoal = {
         team: e.type === 'goal' ? 'us' : 'them',
         ...(minute === undefined ? {} : { minute }),

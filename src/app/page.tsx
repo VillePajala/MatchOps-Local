@@ -51,7 +51,7 @@ import type { Player, Season, Team, Tournament } from '@/types';
 import type { TranslationKey } from '@/i18n-types';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { queryKeys } from '@/config/queryKeys';
-import { beginNewAccountOnboarding, hasSeenSetupWizard, recordGameFinished } from '@/utils/onboardingMilestones';
+import { beginNewAccountOnboarding, hasSeenSetupWizard, recordCreationMilestones, recordGameFinished } from '@/utils/onboardingMilestones';
 import { layoutNoticeFacts, observeFinishedGames, type LayoutNoticeFacts } from '@/utils/layoutNotice';
 import { resolveAppLayout } from '@/utils/appLayout';
 import { isSetupWizardEligible } from '@/utils/setupWizardGate';
@@ -62,8 +62,6 @@ import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getSeasons } from '@/utils/seasons';
 import { getTournaments } from '@/utils/tournaments';
 import { getTeams } from '@/utils/teams';
-import { getAllPlanLinks } from '@/utils/playtimePlanner/planLinks';
-import { getPlans } from '@/utils/playtimePlanner/storage';
 import { planGameOrder } from '@/utils/playtimePlanner/createFromPlan';
 import { getAllPersonnel } from '@/utils/personnelManager';
 import { runMigration } from '@/utils/migration';
@@ -110,17 +108,33 @@ const FORCE_RELOAD_NOTIFICATION_DELAY_MS = 800;
  * step). Best effort: without it Home falls back to creation order and keeps
  * the step as it was.
  */
-async function readPlanSignals(): Promise<{
+async function readPlanSignals(userId: string | undefined): Promise<{
   order: ReturnType<typeof planGameOrder> | undefined;
   hasPlan: boolean | undefined;
+  /** Each plan's creation time (ms), for the planning milestones. */
+  planCreatedAts: number[];
 }> {
   try {
-    const [links, plans] = await Promise.all([getAllPlanLinks(), getPlans()]);
-    return { order: planGameOrder(links, plans), hasPlan: Object.keys(plans).length > 0 };
+    // The signed-in account's store, explicitly: an id-less read could land on
+    // another store during a sign-in switch and see no plans.
+    const store = await getDataStore(userId);
+    const [links, plans] = await Promise.all([store.getPlaytimePlanLinks(), store.getPlaytimePlans()]);
+    return {
+      order: planGameOrder(links, plans),
+      hasPlan: Object.keys(plans).length > 0,
+      planCreatedAts: Object.values(plans).map((p) => Date.parse(p.createdAt)),
+    };
   } catch (err) {
     logger.warn('Failed to read plan order for Home', { error: err });
-    return { order: undefined, hasPlan: undefined };
+    return { order: undefined, hasPlan: undefined, planCreatedAts: [] };
   }
+}
+
+/** When a game was created (ms): `createdAt`, else the time in its id (`game_<ms>_...`). */
+function gameCreatedAtMs(id: string, game: AppState | undefined): number {
+  const created = game?.createdAt ? Date.parse(game.createdAt) : NaN;
+  if (!Number.isNaN(created)) return created;
+  return Number.parseInt(id.split('_')[1] ?? '', 10);
 }
 
 /**
@@ -178,7 +192,9 @@ export default function Home() {
   /** Any own drill or practice - keeps the setup wizard away (r32). */
   const [hasTrainingData, setHasTrainingData] = useState(false);
   const [hasTeamLinkedGame, setHasTeamLinkedGame] = useState(false);
-  const [hasPlan, setHasPlan] = useState(false);
+  // undefined until the plans are read: the consent card must not freeze a
+  // Home visit as "no plan" before the read lands.
+  const [hasPlan, setHasPlan] = useState<boolean | undefined>(undefined);
   // Home dashboard (opt-in): the view preference + the computed Pelit-tab summary.
   const [homeSummary, setHomeSummary] = useState<HomeSummary | null>(null);
   /**
@@ -193,7 +209,7 @@ export default function Home() {
   const publishHomeSummaries = useCallback((args: Parameters<typeof buildHomeSummary>) => {
     setHomeSummary(buildHomeSummary(args[0], { ...args[1], teamFilter: 'all' }));
     setHomeStatsSummary(buildHomeSummary(...args));
-    setLayoutNoticeFactsState(layoutNoticeFacts(args[0], args[1].today, DEFAULT_GAME_ID, args[1].nowMinutes));
+    setLayoutNoticeFactsState(layoutNoticeFacts(args[0], args[1].today, DEFAULT_GAME_ID));
   }, []);
   /**
    * Which team Home is about. Kept here because it decides what the dashboard
@@ -640,13 +656,22 @@ export default function Home() {
         getSeasons(userId), getTournaments(userId), getTeams(userId), getAllPersonnel(userId),
         // A failed drill read must not drop the other signals with it: it counts
         // as "has training data" - unknown is not empty, so no setup wizard.
-        readPlanSignals(), readHasTrainingData(userId).catch((err) => {
+        readPlanSignals(userId), readHasTrainingData(userId).catch((err) => {
           logger.warn('Failed to read training data for setup signals', { error: err });
           return true;
         }),
       ])
         .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals, trainingData]) => {
           setHasTrainingData(trainingData);
+          // Planning-first milestones: first/second plan and second game, each
+          // stamped with its own creation time (a no-op for older accounts).
+          void recordCreationMilestones(
+            userId,
+            Object.entries(games)
+              .filter(([id]) => id !== 'unsaved_game')
+              .map(([id, g]) => gameCreatedAtMs(id, g)),
+            planSignals.planCreatedAts,
+          );
           const planOrder = planSignals.order;
           if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
           setHasCompetition(seasonsList.length > 0 || tournamentsList.length > 0);
@@ -727,10 +752,19 @@ export default function Home() {
         // closes, and the dashboard counts every entity, not only teams.
         getAllPersonnel(userId),
         // Games created from a plan follow the plan's order on Home.
-        readPlanSignals(),
+        readPlanSignals(userId),
       ]);
       const planOrder = planSignals.order;
       if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
+      // Plans and games made since boot reach their milestones here too (the
+      // boot read only sees what existed at launch).
+      void recordCreationMilestones(
+        userId,
+        Object.entries(games)
+          .filter(([id]) => id !== 'unsaved_game')
+          .map(([id, g]) => gameCreatedAtMs(id, g)),
+        planSignals.planCreatedAts,
+      );
       if (roster) setHasPlayers(roster.length > 0);
       // Also refreshed here so a cloud pull that brought or removed games updates
       // first-time mode and the stats rows (the scratch workspace is not a game).
@@ -2074,6 +2108,23 @@ export default function Home() {
     if (screen === 'home') enterMatch();
   }, [screen, enterMatch]);
 
+  // "Kirjaa tulos" (after-record mode): the game on that screen. Page state so
+  // both Kaikki ottelut (in ClubModalsHost) and Home's card can open it; held
+  // per account, so a screen left open never reappears for another sign-in.
+  const [afterRecord, setAfterRecord] = useState<{ gameId: string; userId: string | undefined } | null>(null);
+  const afterRecordGameId = afterRecord && afterRecord.userId === userId ? afterRecord.gameId : null;
+  /** Opens "Kirjaa tulos" for a game. Home's card takes this as `onRecordResult`. */
+  const openAfterRecord = useCallback((gameId: string) => setAfterRecord({ gameId, userId }), [userId]);
+  const closeAfterRecord = useCallback((changed: boolean) => {
+    setAfterRecord(null);
+    // Editing an already recorded game changes its result: Home follows.
+    if (changed) void refreshSetupSignals();
+  }, [refreshSetupSignals]);
+  /** "Valmis": the game is recorded - Home's card and counts follow it. */
+  const handleRecorded = useCallback((_gameId: string) => {
+    void refreshSetupSignals();
+  }, [refreshSetupSignals]);
+
   // Front-page planner entry LIFTED (L.3c): the bridge opens the host-level
   // planner in place - no game mount, no session-key arming.
 
@@ -2235,7 +2286,16 @@ export default function Home() {
         {!isBlockedByOtherTab && !showLoadingScreen && !showWelcome &&
           !(initTimedOut && mode === 'cloud') && !needsAuth && !showMigrationWizard && (
           <>
-            <ClubModalsHost onEnterMatch={enterMatch} onActiveGameDeleted={handleActiveGameDeleted} />
+            <ClubModalsHost
+              onEnterMatch={enterMatch}
+              onActiveGameDeleted={handleActiveGameDeleted}
+              afterRecordGameId={afterRecordGameId}
+              onOpenAfterRecord={openAfterRecord}
+              onCloseAfterRecord={closeAfterRecord}
+              onRecorded={handleRecorded}
+              // Same remount as a deleted game: the match reloads from storage.
+              onActiveGameRewritten={handleActiveGameDeleted}
+            />
             {screen === 'start' && hasDeepLink && initialAction && (
               <DeepLinkClubRouter action={initialAction} onConsumed={clearAction} />
             )}
@@ -2389,12 +2449,13 @@ export default function Home() {
               // While the account's data is not known yet, no setup checklist and
               // no "create your team" hero (review 7.3): on an empty device it would
               // lead a returning coach into duplicating their team.
+              consentHasPlan={cloudCheckPending !== null ? undefined : hasPlan}
               setupProgress={cloudCheckPending !== null ? undefined : {
                 players: hasPlayers,
                 competition: hasCompetition,
                 team: hasTeam,
                 teamLinkedGame: hasTeamLinkedGame,
-                plan: hasPlan,
+                plan: hasPlan ?? false,
               }}
               onEnableCloudSync={handleEnableCloudSync}
               onSignInExistingSubscriber={handleSignInExistingSubscriber}
@@ -2409,6 +2470,7 @@ export default function Home() {
               teamScope={teamScope}
               onTeamScopeChange={handleTeamScopeChange}
               onOpenGameById={handleOpenGameById}
+              onRecordResult={openAfterRecord}
               onAdjustTravel={handleAdjustTravel}
               onSetupModalsClosed={refreshSetupSignals}
               layoutNoticeFacts={layoutNoticeFactsState}

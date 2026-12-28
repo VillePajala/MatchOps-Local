@@ -95,6 +95,19 @@ describe('exportGames utilities', () => {
     expect(anchor.download).toBe('game1.csv');
   });
 
+  /** @critical an untimed goal (recorded afterwards) never shows "00:00" */
+  it('exportCsv leaves the time empty for an untimed goal', async () => {
+    const game: AppState = {
+      ...baseGame,
+      gameEvents: [{ id: 'u1', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p1' }],
+    };
+    exportCsv('game1', game, players, [{ id: 's1', name: 'Season' } as Season], [{ id: 't1', name: 'Tournament' } as Tournament]);
+    const blob = (window.URL.createObjectURL as jest.Mock).mock.calls[0][0] as BlobWithText;
+    const text = await blob.text();
+    expect(text).not.toContain('00:00');
+    expect(text).toContain('"";"Goal";"Player 1"');
+  });
+
   it('exportCsv includes only selected players', async () => {
     const playersWithExtra: Player[] = [
       ...players,

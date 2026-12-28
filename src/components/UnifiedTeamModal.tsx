@@ -919,12 +919,12 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       {/* Roster Header */}
                       <div className="flex items-center justify-between mb-2">
                         <span className={`${sectionLabelStyle} whitespace-nowrap`}>
-                          {t('unifiedTeamModal.roster', 'Roster')} ({selectedPlayerIds.length})
+                          {t('unifiedTeamModal.roster', 'Players')} ({selectedPlayerIds.length})
                         </span>
                         <button
                           type="button"
                           onClick={() => setIsEditingRoster(true)}
-                          aria-label={t('unifiedTeamModal.editRoster', 'Edit Roster')}
+                          aria-label={t('unifiedTeamModal.editRoster', 'Edit players')}
                           className={`${secondaryButtonStyle} shrink-0 px-5`}
                         >
                           {t('common.edit', 'Edit')}
@@ -935,7 +935,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       <div className={selectedPlayerIds.length === 0 ? '' : `${innerListStyle}`}>
                         {selectedPlayerIds.length === 0 ? (
                           <div className={`text-center py-4 ${subtextStyle}`}>
-                            {t('unifiedTeamModal.noPlayersSelected', 'No players selected. Click "Edit Roster" to add players.')}
+                            {t('unifiedTeamModal.noPlayersSelected', 'No players selected. Add players under "Edit players".')}
                           </div>
                         ) : (
                           sortPlayersByLastName(masterRoster.filter(p => selectedPlayerIds.includes(p.id)))
@@ -981,7 +981,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                           title={t('unifiedTeamModal.selectPlayers', 'Select Players for Team')}
                           playersSelectedText={t('teamRosterModal.selected', 'selected')}
                           selectAllText={t('teamRosterModal.selectAll', 'Select All')}
-                          noPlayersText={t('teamRosterModal.noAvailablePlayers', 'No available players to add from master roster.')}
+                          noPlayersText={t('teamRosterModal.noAvailablePlayers', 'All players are already in the team.')}
                           disabled={isPending}
                           useFlexHeight={true}
                         />

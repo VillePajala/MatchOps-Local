@@ -33,11 +33,12 @@ import { TestFixtures } from '../../../../tests/fixtures';
 jest.mock('@/components/TimerOverlay', () => {
   const TimerOverlay = ({
     showSubTimerReset, showSubTimer, hasPlan, subAlertLevel, onShowSubTimerChange, onOpenPlanner,
-    plannedAlertLevel, plannedSubDone, onPlannedSubDone,
+    plannedAlertLevel, plannedSubDone, onPlannedSubDone, onPlannedSubMake,
   }: {
     plannedAlertLevel?: string;
     plannedSubDone?: boolean;
     onPlannedSubDone?: () => void;
+    onPlannedSubMake?: () => void;
     showSubTimerReset?: boolean;
     showSubTimer?: boolean;
     hasPlan?: boolean;
@@ -55,6 +56,7 @@ jest.mock('@/components/TimerOverlay', () => {
       data-planned-done={String(plannedSubDone)}
     >
       {onPlannedSubDone && <button type="button" onClick={onPlannedSubDone}>planned done</button>}
+      {onPlannedSubMake && <button type="button" onClick={onPlannedSubMake}>planned make</button>}
       {onShowSubTimerChange && (
         <>
           <button type="button" onClick={() => onShowSubTimerChange(true)}>switch on</button>
@@ -457,6 +459,112 @@ describe('FieldContainer', () => {
     expect(screen.queryByTestId('placement-hint')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /cancel selection/i })).not.toBeInTheDocument();
+  });
+
+  describe('"Make the sub" on the planned-sub card (C5)', () => {
+    const pairs = [
+      { inPlayerId: 'aino', outPlayerId: 'eetu' },
+      { inPlayerId: 'veeti', outPlayerId: 'helmi' },
+    ];
+    const dueGroup = {
+      timeSeconds: 450, inNames: ['Aino', 'Veeti'], outNames: ['Eetu', 'Helmi'],
+      inShortNames: ['Aino', 'Veeti'], outShortNames: ['Eetu', 'Helmi'],
+      swapNames: [], swapShortNames: [], pairs, due: true,
+    };
+    const withPlan = (applyPlannedSubs: jest.Mock) => {
+      const props = baseProps();
+      mockPlannedPrompts = { current: dueGroup, overdueEarlier: 0, hasPlan: true, nextAheadSeconds: null };
+      return {
+        ...props,
+        currentGameId: 'game_1',
+        timerVM: { ...props.timerVM, timeElapsedInSeconds: 450, showLargeTimerOverlay: true },
+        interactions: { ...props.interactions, players: { ...props.interactions.players, applyPlannedSubs } },
+      };
+    };
+    const overlay = () => screen.getByTestId('timer-overlay');
+
+    /** @critical */
+    it('carries out the group, marks it done and closes the timer sheet', () => {
+      const applyPlannedSubs = jest.fn(() => true);
+      const props = withPlan(applyPlannedSubs);
+      render(<FieldContainer {...props} />);
+      expect(overlay()).toHaveAttribute('data-planned-done', 'false');
+      fireEvent.click(screen.getByRole('button', { name: 'planned make' }));
+      expect(applyPlannedSubs).toHaveBeenCalledWith(pairs, expect.any(Function));
+      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
+      expect(props.timerInteractions.toggleLargeOverlay).toHaveBeenCalledTimes(1);
+    });
+
+    /** @critical - Kumoa restores the card's state with the field. */
+    it('the undo puts the group back to not done', () => {
+      const applyPlannedSubs = jest.fn((_pairs: unknown, _onUndone?: () => void) => true);
+      render(<FieldContainer {...withPlan(applyPlannedSubs)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'planned make' }));
+      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
+      const onUndone = applyPlannedSubs.mock.calls[0][1] as () => void;
+      act(() => onUndone());
+      expect(overlay()).toHaveAttribute('data-planned-done', 'false');
+    });
+
+    it('marks the group done when every pair was skipped (nothing to move)', () => {
+      const applyPlannedSubs = jest.fn(() => false);
+      render(<FieldContainer {...withPlan(applyPlannedSubs)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'planned make' }));
+      expect(overlay()).toHaveAttribute('data-planned-done', 'true');
+    });
+  });
+
+  describe('manual-sub hint (C9)', () => {
+    const field = [
+      TestFixtures.players.fieldPlayer({ id: 'field', relX: 0.5, relY: 0.5 }),
+      TestFixtures.players.fieldPlayer({ id: 'bench', relX: 0.96, relY: 0.3 }),
+    ];
+    const withField = () => {
+      const props = baseProps();
+      return { ...props, fieldVM: { ...props.fieldVM, playersOnField: field } };
+    };
+    const benchTap = () => act(() => (fieldProps().onBenchPlayerSelect as () => void)());
+
+    /** @critical */
+    it('shows once on the first bench tap and is gone for good after its close button', () => {
+      const { unmount } = render(<FieldContainer {...withField()} />);
+      expect(screen.queryByTestId('sub-hint')).not.toBeInTheDocument();
+      benchTap();
+      expect(screen.getByTestId('sub-hint')).toHaveTextContent(
+        'Sub: press the bench player first, then the player on the field.',
+      );
+      fireEvent.click(screen.getByTestId('sub-hint-close'));
+      expect(screen.queryByTestId('sub-hint')).not.toBeInTheDocument();
+      unmount();
+      render(<FieldContainer {...withField()} />);
+      benchTap();
+      expect(screen.queryByTestId('sub-hint')).not.toBeInTheDocument();
+    });
+
+    it('is gone for good after the first bench <-> field swap', () => {
+      const props = withField();
+      const { unmount } = render(<FieldContainer {...props} />);
+      benchTap();
+      act(() => (fieldProps().onPlayersSwap as (a: string, b: string) => void)('bench', 'field'));
+      expect(props.interactions.players.swap).toHaveBeenCalledWith('bench', 'field');
+      expect(screen.queryByTestId('sub-hint')).not.toBeInTheDocument();
+      unmount();
+      render(<FieldContainer {...withField()} />);
+      benchTap();
+      expect(screen.queryByTestId('sub-hint')).not.toBeInTheDocument();
+    });
+
+    it('stays after a position swap on the pitch', () => {
+      const props = baseProps();
+      const pitch = [
+        TestFixtures.players.fieldPlayer({ id: 'a', relX: 0.3, relY: 0.5 }),
+        TestFixtures.players.fieldPlayer({ id: 'b', relX: 0.6, relY: 0.5 }),
+      ];
+      render(<FieldContainer {...props} fieldVM={{ ...props.fieldVM, playersOnField: pitch }} />);
+      benchTap();
+      act(() => (fieldProps().onPlayersSwap as (a: string, b: string) => void)('a', 'b'));
+      expect(screen.getByTestId('sub-hint')).toBeInTheDocument();
+    });
   });
 
   describe('Export Button', () => {

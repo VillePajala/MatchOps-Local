@@ -314,10 +314,18 @@ interface StartScreenProps {
   onShowPlan?: (planId: string, gameId: string) => void;
   /** "Näytä suunnitelma" for a game of a multi-game plan: the planner on that game. */
   onOpenPlannerAt?: (planId: string, planGameId: string) => void;
-  /** Basic Home: "Siirrä päivää" on a game that never started (R2). */
-  onMoveGameDate?: (gameId: string, gameDate: string) => Promise<boolean>;
-  /** Basic Home: "Poista" on a game that never started (R2). */
+  /** Basic Home: "Poista" on a past game that never started (R2). */
   onDeleteGame?: (gameId: string) => Promise<boolean>;
+  /** Basic Home: "Suunnittele kokoonpano" for a next match without a plan. */
+  onPlanGame?: (gameId: string) => void;
+  /** Basic Home: "Kirjaa tulos" - the after-record finish mode for a past match. */
+  onRecordResult?: (gameId: string) => void;
+  /** Basic Home: "Päätä ottelu" on a past match left unfinished. */
+  onEndMatch?: (gameId: string) => Promise<boolean>;
+  /** Basic Home: "Jaa otteluraportti" on the ended-match card. */
+  onShareReport?: (gameId: string) => void;
+  /** The one inline card at the bottom of Home (the marketing-consent card), both layouts. */
+  homeInlineCard?: React.ReactNode;
   /** Basic Home: "Lisää pelaajat" with no players yet (R12). */
   onAddPlayers?: (names: string[]) => Promise<number>;
 }
@@ -365,8 +373,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
   onOpenAttendance,
   onShowPlan,
   onOpenPlannerAt,
-  onMoveGameDate,
   onDeleteGame,
+  onPlanGame,
+  onRecordResult,
+  onEndMatch,
+  onShareReport,
+  homeInlineCard,
   onAddPlayers,
 }) => {
   const { t } = useTranslation();
@@ -689,8 +701,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
               // The team row is the player list in the basic layout (R4).
               onOpenPlayers={onManageRoster ?? onManageTeams}
               onLoadGame={onLoadGame}
-              onMoveGameDate={onMoveGameDate}
               onDeleteGame={onDeleteGame}
+              onPlanGame={onPlanGame}
+              onRecordResult={onRecordResult}
+              onEndMatch={onEndMatch}
+              onShareReport={onShareReport}
+              inlineCard={homeInlineCard}
               onAddPlayers={onAddPlayers}
               onViewStats={onViewStatsTab ? () => onViewStatsTab('overall') : onViewStats}
               onSwitchToFull={onSwitchToFullLayout}
@@ -1217,6 +1233,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   )}
                 </HomeGroup>
               )}
+
+              {/* The one inline card (marketing consent), at the bottom of Pelit. */}
+              {homeInlineCard}
 
               {/* D4 (owner 2026-12-21): the Ottelupäivä video, a quiet link at the end of the Pelit
                   tab, the same way the Treenit tab ends with its video. */}

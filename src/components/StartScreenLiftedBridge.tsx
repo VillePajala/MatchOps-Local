@@ -27,10 +27,16 @@ import { useAppLayout, useSetAppLayout } from '@/hooks/useAppLayout';
 import { useToast } from '@/contexts/ToastProvider';
 import { useTranslation } from 'react-i18next';
 import { LayoutNoticeHost } from '@/components/LayoutNoticeDialog';
+import MarketingConsentPrompt from '@/components/MarketingConsentPrompt';
 import type { LayoutNoticeFacts } from '@/utils/layoutNotice';
+import { getGame } from '@/utils/savedGames';
+import { buildGameRecap } from '@/utils/gameRecap';
+import logger from '@/utils/logger';
 
 /** "Milloin seuraava peli?" + the plan screen (basic Home's "Uusi ottelu", R1). */
 const NextGameFlow = lazyModal(() => import('@/components/NextGameFlow'));
+/** The ended-match card's "Jaa otteluraportti": the same report the match's stats share. */
+const GameRecapModal = lazyModal(() => import('@/components/GameRecapModal'));
 
 type StartScreenProps = React.ComponentProps<typeof StartScreen>;
 
@@ -60,8 +66,10 @@ type LiftedHandlerProps =
   | 'onOpenAttendance'
   | 'onShowPlan'
   | 'onOpenPlannerAt'
-  | 'onMoveGameDate'
   | 'onDeleteGame'
+  | 'onPlanGame'
+  | 'onEndMatch'
+  | 'onShareReport'
   | 'onAddPlayers';
 
 export type StartScreenLiftedBridgeProps = Omit<StartScreenProps, LiftedHandlerProps> & {
@@ -71,9 +79,11 @@ export type StartScreenLiftedBridgeProps = Omit<StartScreenProps, LiftedHandlerP
   onSetupModalsClosed?: () => void;
   /** Facts for the basic-layout notice (see utils/layoutNotice.ts); null until read. */
   layoutNoticeFacts?: LayoutNoticeFacts | null;
+  /** Whether a plan exists; undefined until the plans have been read. */
+  consentHasPlan?: boolean;
 };
 
-export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNoticeFacts = null, ...props }: StartScreenLiftedBridgeProps) {
+export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNoticeFacts = null, consentHasPlan, ...props }: StartScreenLiftedBridgeProps) {
   const {
     setIsLoadGameModalOpen,
     setIsExternalGamesOpen,
@@ -136,6 +146,24 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
     if (readNextGameStepDraft(accountId)) setNextGameFlowOpen(true);
   }, [isBasic, accountId]);
   const basicActions = useBasicHomeActions(onSetupModalsClosed);
+
+  const planGame = async (gameId: string) => {
+    const pair = await basicActions.planGame(gameId);
+    if (!pair) return;
+    setPlanQuickViewTarget({ planId: pair.planId, gameId: pair.gameId });
+  };
+
+  const [recapText, setRecapText] = React.useState<string | null>(null);
+  const shareReport = async (gameId: string) => {
+    try {
+      const game = await getGame(gameId, accountId ?? undefined);
+      if (!game) throw new Error('game not found');
+      setRecapText(buildGameRecap(game, game.availablePlayers ?? [], (key, fallback) => t(key, fallback)));
+    } catch (error) {
+      logger.error('[StartScreenLiftedBridge] match report failed:', error);
+      showToast(t('basicHome.reportError', 'Could not open the match report. Please try again.'), 'error');
+    }
+  };
 
   // The page's Home flags (hasPlayers -> isFirstTimeUser, the setup tracker) and
   // its summary are snapshotted in checkAppState, which re-runs only on mount
@@ -246,8 +274,19 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
         setPlannerTarget({ planId, planGameId });
         setIsPlaytimePlannerOpen(true);
       }}
-      onMoveGameDate={basicActions.moveGameDate}
+      // The one inline card at the bottom of Home (both layouts): the consent
+      // question, under its own rules (utils/homePrompts.ts).
+      homeInlineCard={
+        <MarketingConsentPrompt
+          finishedGames={layoutNoticeFacts?.finishedGames ?? null}
+          hasPlan={consentHasPlan}
+          matchDay={layoutNoticeFacts?.matchDay ?? false}
+        />
+      }
       onDeleteGame={basicActions.deleteGame}
+      onPlanGame={(gameId) => void planGame(gameId)}
+      onEndMatch={basicActions.endMatch}
+      onShareReport={(gameId) => void shareReport(gameId)}
       onAddPlayers={async (names) => {
         const created = await basicActions.addPlayers(names);
         // All in: straight on to "Milloin seuraava peli?" (R12).
@@ -270,6 +309,7 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
         <div className={`fixed inset-0 ${Z_LAYER.modal}`} data-testid="next-game-flow-layer">
           <NextGameFlow
             userId={accountId ?? undefined}
+            // The plan view's "Valmis" already says "Suunnitelma tallennettu".
             onClose={() => setNextGameFlowOpen(false)}
             onMoreSettings={() => {
               setNextGameFlowOpen(false);
@@ -279,6 +319,9 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
         </div>,
         document.body,
       )}
+    {recapText !== null && (
+      <GameRecapModal isOpen onClose={() => setRecapText(null)} recap={recapText} />
+    )}
     </>
   );
 }

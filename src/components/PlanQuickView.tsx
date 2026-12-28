@@ -407,8 +407,11 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
 
   const handleDone = useCallback(async () => {
     await chainRef.current; // the last edit is written before leaving
+    // Every edit was already saved as it was made; the toast says so on the
+    // way out, so "Valmis" never reads as "nothing happened" (review: after-plan).
+    showToast(t('firstPlan.planSaved', 'Plan saved'), 'success');
     onDone();
-  }, [onDone]);
+  }, [onDone, showToast, t]);
 
   // ── Render ──────────────────────────────────────────────────────────────
   if (loadFailed) {
@@ -641,9 +644,9 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             onClick={() => void handleDone()}
             className={`${primaryButtonStyle} w-full min-h-12`}
           >
-            {t('firstPlan.looksGood', 'Looks good')}
+            {t('firstPlan.looksGood', 'Done')}
           </button>
-          {/* Two quiet links, not buttons: "Näyttää hyvältä" is the one action. */}
+          {/* Two quiet links, not buttons: "Valmis" is the one action. */}
           <div className="flex flex-wrap justify-center gap-x-4">
             <button
               type="button"

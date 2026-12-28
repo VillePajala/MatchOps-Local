@@ -720,6 +720,70 @@ describe('TimerOverlay', () => {
       expect(screen.getByTestId('planned-sub-on')).toHaveTextContent('Eino');
     });
 
+    /**
+     * C5: "Make the sub" sits beside "Done ✓" with a help line; it reports the
+     * tap and nothing else (the host carries out the change).
+     * @critical
+     */
+    it('offers "Make the sub" next to "Done" with its help line, and reports the tap', () => {
+      const onPlannedSubMake = jest.fn();
+      const onPlannedSubDone = jest.fn();
+      render(
+        <TimerOverlay
+          {...live}
+          timeElapsedInSeconds={1500}
+          plannedSubGroup={group}
+          plannedAlertLevel="due"
+          onPlannedSubDone={onPlannedSubDone}
+          onPlannedSubMake={onPlannedSubMake}
+        />,
+      );
+      const make = screen.getByTestId('planned-sub-make');
+      expect(make).toHaveTextContent('Make the sub');
+      expect(screen.getByTestId('planned-sub-done')).toHaveTextContent('Done ✓');
+      expect(screen.getByTestId('planned-sub-make-help')).toHaveTextContent(
+        'Make the sub puts the players on the field. If you already swapped them yourself, press Done.',
+      );
+      fireEvent.click(make);
+      expect(onPlannedSubMake).toHaveBeenCalledTimes(1);
+      expect(onPlannedSubDone).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Critical batch: at 150 % text the card's help line sat under the control
+     * capsule. When the C5 card turns up it is scrolled fully into view, with a
+     * scroll margin the size of the capsule.
+     */
+    it('scrolls the "Make the sub" card into view above the control capsule', () => {
+      const scrollIntoView = jest.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scrollIntoView;
+      try {
+        const props = { ...live, timeElapsedInSeconds: 1500, plannedSubGroup: group, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
+        const { rerender } = render(<TimerOverlay {...props} plannedAlertLevel="due" plannedSubDone />);
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        rerender(<TimerOverlay {...props} plannedAlertLevel="due" />);
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrollIntoView.mock.instances[0]).toBe(screen.getByTestId('planned-sub-group'));
+        expect(screen.getByTestId('planned-sub-group').className).toContain('scroll-mb-[calc(81px+24px+env(safe-area-inset-bottom,0px))]');
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
+    });
+
+    it('hides "Make the sub" once the group is done, when nobody comes on, and far ahead of time', () => {
+      const props = { ...live, plannedAlertLevel: 'none' as const, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
+      const { rerender } = render(<TimerOverlay {...props} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedSubDone />);
+      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
+      rerender(
+        <TimerOverlay {...props} timeElapsedInSeconds={1500} plannedSubGroup={{ ...group, inNames: [], inShortNames: [], swapNames: ['A', 'B'], swapShortNames: ['A', 'B'] }} />,
+      );
+      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
+      rerender(<TimerOverlay {...props} timeElapsedInSeconds={1000} plannedSubGroup={{ ...group, due: false }} />);
+      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
+    });
+
     it('hides "Done" while the group is still more than a minute away', () => {
       render(
         <TimerOverlay {...live} timeElapsedInSeconds={1000} plannedSubGroup={{ ...group, due: false }} onPlannedSubDone={jest.fn()} />,

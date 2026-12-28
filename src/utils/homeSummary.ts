@@ -16,7 +16,7 @@ import { filterGameIds } from '@/components/GameStatsModal/utils/gameFilters';
 import { getClubSeasonForDate } from './clubSeason';
 import { resolveGameResult, type GameResult } from './gameResult';
 import { computeTeamRecord, type TeamRecord } from './teamRecord';
-import { hasBeenPlayed } from './matchPlayedDefault';
+import { countsAsPlayed, hasBeenPlayed, hasTimerProgress, isNeverStarted, isUnderWay } from './matchPlayedDefault';
 import { daysBetween } from './todayIso';
 
 /**
@@ -186,6 +186,11 @@ export interface HomeRecentGame {
    * glance - was that the away one - which the full name does not do better.
    */
   venueTown?: string;
+  /**
+   * The match is under way (C6): listed with a green dot and "käynnissä",
+   * never with a result letter, and never counted.
+   */
+  live?: boolean;
 }
 
 /**
@@ -272,6 +277,8 @@ export interface HomeResumeGame {
   /** The written street address, for the travel row of a match still to be played. */
   venueAddress?: string;
   fieldNumber?: string;
+  /** Our side's name ('' when none): the basic card's "<our team> – <opponent>" title. */
+  teamName?: string;
   /**
    * Turn-by-turn directions to the venue, when the match is PINNED to one.
    *
@@ -286,9 +293,32 @@ export interface HomeResumeGame {
   timeElapsedSeconds?: number;
   /** The clock has started and the match has not reached full time. */
   inProgress?: boolean;
-  /** The match has begun (see `hasMatchStarted`) - false for one still ahead. */
+  /** The match has kicked off (not `isNeverStarted`) - false for one still ahead. */
   started?: boolean;
 }
+
+/**
+ * The basic layout's ONE card (critical batch, "Basic Home card: states").
+ * Priority: a match running > the next match (today or later) > the newest
+ * past game, by its state > nothing at all.
+ *
+ *   running  under way and dated today or later: "Käynnissä", "Jatka ottelua"
+ *   next     never kicked off and its day not over: plan / absences / start
+ *   ended    the newest past game counts as played, nothing booked ahead
+ *   stale    the newest past game kicked off and was never ended: "Päätä ottelu"
+ *   past     the newest past game never kicked off: "Tulosta ei ole kirjattu"
+ *   empty    no games
+ *
+ * The NEWEST past game decides, so recording an older game never takes over
+ * Home, and a booked future match always wins over any past game.
+ */
+export type BasicHomeCard =
+  | { kind: 'running'; game: HomeResumeGame }
+  | { kind: 'next'; game: HomeUpcomingGame }
+  | { kind: 'ended'; game: HomeResumeGame }
+  | { kind: 'stale'; game: HomeResumeGame; daysAgo: number }
+  | { kind: 'past'; game: HomeUpcomingGame }
+  | { kind: 'empty' };
 
 /** Entity counts for the Joukkue / Kilpailut tab headers. */
 export interface HomeCounts {
@@ -378,18 +408,16 @@ export interface HomeSummary {
   playedCount?: number;
   /** Every game in scope, played or not - the basic Home's "Kaikki ottelut" row (R5). */
   gameCount?: number;
+  /** The basic layout's card (only with `startedDecidesPlayed`). See {@link BasicHomeCard}. */
+  basicCard?: BasicHomeCard;
   /**
-   * The nearest match whose day has passed without it kicking off (only with
-   * `startedDecidesPlayed`): it stays on the basic card with "Siirrä päivää" and
-   * "Poista" instead of turning into a 0-0 result (R2). Null when none.
+   * Under a future match's card: the newest past game when it never kicked off
+   * ("Edellisen ottelun tulos puuttuu"), until the future match's day. Null
+   * otherwise (basic layout only).
    */
-  overdue?: HomeUpcomingGame | null;
-  /**
-   * A match that has kicked off and not reached full time - the current game
-   * when it is one, else the latest such match. It always wins the basic card
-   * ("Jatka ottelua", R5). Null when none.
-   */
-  unfinished?: HomeResumeGame | null;
+  missingResult?: HomeUpcomingGame | null;
+  /** A match later than the card's next match is booked (hides "Suunnittele seuraava ottelu"). */
+  hasLaterMatch?: boolean;
 }
 
 export interface HomeSummaryOptions {
@@ -431,12 +459,9 @@ export interface HomeSummaryOptions {
    */
   teamFilter?: string;
   /**
-   * Basic layout (R2): whether a match was played is read off the match itself
-   * (`hasMatchStarted`), never off its "played" flag. Every basic-layout
-   * account was created under the new rules, so a past match with nothing
-   * recorded really is one that never kicked off. The full layout keeps
-   * trusting the flag for past matches: accounts there have history entered
-   * by hand, where a 0-0 with nothing recorded may be a real result.
+   * The basic layout: compute its one card (`basicCard`, `missingResult`,
+   * `hasLaterMatch`). Whether a match counts as played no longer depends on
+   * the layout - both use the played rule (`countsAsPlayed`).
    */
   startedDecidesPlayed?: boolean;
   teamsCount?: number;
@@ -490,19 +515,21 @@ export function buildHomeSummary(
       ourScore: c.homeOrAway === 'home' ? c.homeScore : c.awayScore,
       theirScore: c.homeOrAway === 'home' ? c.awayScore : c.homeScore,
       homeOrAway: c.homeOrAway,
-      isPlayed: c.isPlayed !== false,
+      // A result only when it counts (C6): never for a match under way.
+      isPlayed: countsAsPlayed(c),
       date: c.gameDate || undefined,
       time: c.gameTime || undefined,
       venue: c.gameLocation || undefined,
       venueTown: townFromAddress(c.locationAddress, c.gameLocation),
       venueAddress: c.locationAddress || undefined,
       fieldNumber: c.fieldNumber || undefined,
+      teamName: c.teamName || '',
       mapsUrl: mapsDirectionsUrl(c.locationLat, c.locationLng, c.locationAddress),
       venueMapUrl: mapsSearchUrl(c.gameLocation, c.locationLat, c.locationLng),
       currentPeriod: c.currentPeriod,
       timeElapsedSeconds: c.timeElapsedInSeconds,
-      inProgress: c.gameStatus === 'inProgress' || c.gameStatus === 'periodEnd',
-      started: hasMatchStarted(c, opts.today),
+      inProgress: isUnderWay(c),
+      started: !isNeverStarted(c),
     };
   }
 
@@ -582,29 +609,20 @@ export function buildHomeSummary(
     if (!scoped) return true;
     return scoped === 'legacy' ? !(g.teamId ?? '') : g.teamId === scoped;
   };
-  const strict = opts.startedDecidesPlayed === true;
   /** Dated before today, or today and past its kick-off window. */
   const dayOver = (g: AppState): boolean => isFixtureDayOver(g, opts.today, opts.nowMinutes);
-  /**
-   * Still ahead of the coach (R2): not begun, and either the basic layout (the
-   * match decides) or dated today or later (a match created today with the
-   * "played" flag on is not a result yet). Past matches in the full layout keep
-   * trusting the flag - see `startedDecidesPlayed`.
-   */
-  const isAhead = (g: AppState): boolean => {
-    if (!isUsableDate(g.gameDate) || hasMatchStarted(g, opts.today)) return false;
-    return strict || !dayOver(g) || g.isPlayed === false;
-  };
+  // The played rule (C6), the same in both layouts: full time, or a clock that
+  // ran and stopped. Never the flag, a score or events - a "Uusi ottelu" game
+  // dated today or earlier carries the flag and was counted as a 0-0 draw.
   const playedInScope = Object.entries(all)
     // Scoped too: showing another team's matches under this team's record is
     // the same confusion one line down.
-    .filter(([, g]) => {
-      if (!g || !g.gameDate || !inScope(g)) return false;
-      if (strict) return hasMatchStarted(g, opts.today);
-      return g.isPlayed !== false && !isAhead(g);
-    });
+    .filter(([, g]) => !!g && !!g.gameDate && inScope(g) && countsAsPlayed(g))
+    .sort(compareNewestFirst);
   const playedCount = playedInScope.length;
-  const recent: HomeRecentGame[] = playedInScope
+  // The list also shows a match under way ("käynnissä"), never as a result.
+  const liveInScope = Object.entries(all).filter(([, g]) => !!g && !!g.gameDate && inScope(g) && isUnderWay(g));
+  const recent: HomeRecentGame[] = [...playedInScope, ...liveInScope]
     .sort(compareNewestFirst)
     .slice(0, recentLimit)
     .map(([id, g]) => {
@@ -619,6 +637,7 @@ export function buildHomeSummary(
         date: g.gameDate || '',
         venueTown: townFromAddress(g.locationAddress, g.gameLocation),
         isFriendly: g.isFriendly === true,
+        ...(isUnderWay(g) ? { live: true } : {}),
       };
     });
 
@@ -692,62 +711,42 @@ export function buildHomeSummary(
     }),
   });
 
+  // Still ahead of the coach: never kicked off and its day not over - whatever
+  // its "played" flag says (a game created this morning with the flag on is
+  // the next match, not a 0-0 result).
+  /** A game behind the coach (or under way) as a card: the score, no directions. */
+  const toPastCard = ([id, g]: [string, AppState]): HomeResumeGame => ({
+    id,
+    opponent: g.opponentName || '',
+    ourScore: g.homeOrAway === 'home' ? g.homeScore : g.awayScore,
+    theirScore: g.homeOrAway === 'home' ? g.awayScore : g.homeScore,
+    homeOrAway: g.homeOrAway,
+    isPlayed: countsAsPlayed(g),
+    date: g.gameDate || undefined,
+    time: g.gameTime || undefined,
+    venue: g.gameLocation || undefined,
+    venueTown: townFromAddress(g.locationAddress, g.gameLocation),
+    fieldNumber: g.fieldNumber || undefined,
+    teamName: g.teamName || '',
+    // NO DIRECTIONS. The resume card offers them because the match is still
+    // ahead of you; this one has already been played, and a button routing a
+    // coach to a ground they came home from hours ago is noise sitting where a
+    // useful control goes.
+    mapsUrl: null,
+    currentPeriod: g.currentPeriod,
+    timeElapsedSeconds: g.timeElapsedInSeconds,
+    inProgress: isUnderWay(g),
+    started: !isNeverStarted(g),
+  });
+
   const upcomingAll: HomeUpcomingGame[] = Object.entries(all)
-    .filter(([, g]) => {
-      if (!g || !isUsableDate(g.gameDate) || dayOver(g) || !inScope(g)) return false;
-      // A flagged-unplayed fixture keeps its place (as before); an unflagged
-      // one joins it while it has not begun (R2).
-      return g.isPlayed === false ? !strict || !hasMatchStarted(g, opts.today) : isAhead(g);
-    })
+    .filter(([, g]) => !!g && isUsableDate(g.gameDate) && !dayOver(g) && inScope(g) && isNeverStarted(g))
     .sort(compareFixtures)
     .slice(0, recentLimit)
     .map(toFixture);
 
   const upcoming = upcomingAll[0] ?? null;
 
-  // Basic layout only (R2): a match whose day passed without it kicking off -
-  // the latest such, so the one the coach most likely still means to play.
-  const overdueEntry = strict
-    ? Object.entries(all)
-        .filter(([, g]) => !!g && isUsableDate(g.gameDate) && dayOver(g) && inScope(g) && isAhead(g))
-        .sort((a, b) => compareFixtures(b, a))[0]
-    : undefined;
-  const overdue: HomeUpcomingGame | null = overdueEntry
-    ? { ...toFixture(overdueEntry), daysOverdue: daysBetween(overdueEntry[1].gameDate || '', opts.today) }
-    : null;
-
-  // A match under way, wherever it is (R5): the current game first.
-  const isUnderWay = (g: AppState | undefined): boolean =>
-    !!g && (g.gameStatus === 'inProgress' || g.gameStatus === 'periodEnd');
-  let unfinished: HomeResumeGame | null = resume?.inProgress ? resume : null;
-  if (!unfinished) {
-    const latest = Object.entries(all)
-      .filter(([, g]) => isUnderWay(g) && inScope(g))
-      .sort((a, b) => compareFixtures(b, a))[0];
-    if (latest) {
-      const [id, g] = latest;
-      unfinished = {
-        id,
-        opponent: g.opponentName || '',
-        ourScore: g.homeOrAway === 'home' ? g.homeScore : g.awayScore,
-        theirScore: g.homeOrAway === 'home' ? g.awayScore : g.homeScore,
-        homeOrAway: g.homeOrAway,
-        isPlayed: g.isPlayed !== false,
-        date: g.gameDate || undefined,
-        time: g.gameTime || undefined,
-        venue: g.gameLocation || undefined,
-        venueTown: townFromAddress(g.locationAddress, g.gameLocation),
-        venueAddress: g.locationAddress || undefined,
-        fieldNumber: g.fieldNumber || undefined,
-        mapsUrl: mapsDirectionsUrl(g.locationLat, g.locationLng, g.locationAddress),
-        venueMapUrl: mapsSearchUrl(g.gameLocation, g.locationLat, g.locationLng),
-        currentPeriod: g.currentPeriod,
-        timeElapsedSeconds: g.timeElapsedInSeconds,
-        inProgress: true,
-        started: true,
-      };
-    }
-  }
   const gameCount = Object.values(all).filter((g) => !!g && inScope(g)).length;
   // The strip shows what comes AFTER the card, not including it. Repeating the
   // carded fixture directly beneath itself is the same duplication the accent
@@ -763,31 +762,65 @@ export function buildHomeSummary(
    * most recently CREATED one, which for a club booking fixtures ahead are
    * different games entirely.
    */
-  const lastPlayedId = recent[0]?.id;
-  const lastPlayedGame = lastPlayedId ? all[lastPlayedId] : undefined;
-  const lastPlayed: HomeResumeGame | null = lastPlayedGame
-    ? {
-        id: lastPlayedId as string,
-        opponent: lastPlayedGame.opponentName || '',
-        ourScore: lastPlayedGame.homeOrAway === 'home' ? lastPlayedGame.homeScore : lastPlayedGame.awayScore,
-        theirScore: lastPlayedGame.homeOrAway === 'home' ? lastPlayedGame.awayScore : lastPlayedGame.homeScore,
-        homeOrAway: lastPlayedGame.homeOrAway,
-        isPlayed: lastPlayedGame.isPlayed !== false,
-        date: lastPlayedGame.gameDate || undefined,
-        time: lastPlayedGame.gameTime || undefined,
-        venue: lastPlayedGame.gameLocation || undefined,
-        venueTown: townFromAddress(lastPlayedGame.locationAddress, lastPlayedGame.gameLocation),
-        fieldNumber: lastPlayedGame.fieldNumber || undefined,
-        // NO DIRECTIONS. The resume card offers them because the match is
-        // still ahead of you; this one has already been played, and a button
-        // routing a coach to a ground they came home from hours ago is noise
-        // sitting where a useful control goes.
-        mapsUrl: null,
-        currentPeriod: lastPlayedGame.currentPeriod,
-        timeElapsedSeconds: lastPlayedGame.timeElapsedInSeconds,
-        started: hasMatchStarted(lastPlayedGame, opts.today),
-      }
-    : null;
+  const lastPlayedEntry = playedInScope[0];
+  const lastPlayed: HomeResumeGame | null = lastPlayedEntry ? toPastCard(lastPlayedEntry) : null;
+
+  // --- The basic layout's one card ---
+  let basicCard: BasicHomeCard | undefined;
+  let missingResult: HomeUpcomingGame | null | undefined;
+  let hasLaterMatch: boolean | undefined;
+  if (opts.startedDecidesPlayed === true) {
+    hasLaterMatch = upcomingAll.length > 1;
+    missingResult = null;
+    // Running: under way and dated today or later - the current game first.
+    // Under way on an earlier day is the stale card below, never "running".
+    const runningNow = (g: AppState): boolean => isUnderWay(g) && (g.gameDate || opts.today) >= opts.today;
+    const runningEntry: [string, AppState] | undefined =
+      resume && all[resume.id] && runningNow(all[resume.id]) && inScope(all[resume.id])
+        ? [resume.id, all[resume.id]]
+        : Object.entries(all)
+            .filter(([, g]) => !!g && inScope(g) && runningNow(g))
+            .sort((a, b) => compareFixtures(b, a))[0];
+    // The newest game behind the coach: counted, kicked off and never ended,
+    // or never kicked off with its day over.
+    const isStale = (g: AppState): boolean =>
+      (g.gameDate || '') < opts.today && g.gameStatus !== 'gameEnd' && (isUnderWay(g) || hasTimerProgress(g));
+    const newestPast = Object.entries(all)
+      .filter(([, g]) => {
+        if (!g || !isUsableDate(g.gameDate) || !inScope(g)) return false;
+        if (isStale(g)) return true;
+        if (isUnderWay(g)) return false;
+        return countsAsPlayed(g) || (isNeverStarted(g) && dayOver(g));
+      })
+      .sort(compareNewestFirst)[0];
+    const pastKind = newestPast
+      ? isStale(newestPast[1]) ? 'stale' : countsAsPlayed(newestPast[1]) ? 'ended' : 'past'
+      : null;
+    const asOverdue = (entry: [string, AppState]): HomeUpcomingGame => ({
+      ...toFixture(entry),
+      daysOverdue: daysBetween(entry[1].gameDate || '', opts.today),
+    });
+
+    if (runningEntry) {
+      basicCard = { kind: 'running', game: { ...toPastCard(runningEntry), inProgress: true, isPlayed: false } };
+    } else if (upcoming) {
+      basicCard = { kind: 'next', game: upcoming };
+      // The previous match's missing result, under the card until match day.
+      if (newestPast && pastKind === 'past' && upcoming.daysAway > 0) missingResult = asOverdue(newestPast);
+    } else if (newestPast && pastKind === 'stale') {
+      basicCard = {
+        kind: 'stale',
+        game: { ...toPastCard(newestPast), isPlayed: false },
+        daysAgo: daysBetween(newestPast[1].gameDate || '', opts.today),
+      };
+    } else if (newestPast && pastKind === 'ended') {
+      basicCard = { kind: 'ended', game: toPastCard(newestPast) };
+    } else if (newestPast) {
+      basicCard = { kind: 'past', game: asOverdue(newestPast) };
+    } else {
+      basicCard = { kind: 'empty' };
+    }
+  }
 
   return {
     resume,
@@ -814,8 +847,7 @@ export function buildHomeSummary(
       : undefined,
     playedCount,
     gameCount,
-    overdue,
-    unfinished,
+    ...(basicCard ? { basicCard, missingResult, hasLaterMatch } : {}),
   };
 }
 

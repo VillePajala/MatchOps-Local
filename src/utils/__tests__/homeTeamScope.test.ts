@@ -53,7 +53,7 @@ describe('homeTeamScope - which team Home opens on', () => {
 
 describe('mostRecentTeamId', () => {
   const SCRATCH = 'unsaved_game';
-  const game = (o: Record<string, unknown>) => ({ isPlayed: true, ...o });
+  const game = (o: Record<string, unknown>) => ({ isPlayed: true, gameStatus: 'gameEnd' as const, ...o });
 
   it('picks the team of the newest played match', () => {
     const games = {
@@ -78,7 +78,7 @@ describe('mostRecentTeamId', () => {
 
   it('ignores matches that were never played, and dateless ones', () => {
     const games = {
-      planned: game({ teamId: 'teamB', gameDate: '2099-01-01', isPlayed: false }),
+      planned: game({ teamId: 'teamB', gameDate: '2099-01-01', isPlayed: false, gameStatus: 'notStarted' as const }),
       undated: game({ teamId: 'teamC' }),
       real: game({ teamId: 'teamA', gameDate: '2024-03-01' }),
     };

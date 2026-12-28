@@ -136,7 +136,7 @@ describe('the town on the card', () => {
  */
 describe('the latest match played', () => {
   const played = (id: string, date: string, opponent: string) => ({
-    [id]: game({ gameDate: date, isPlayed: true, opponentName: opponent, homeOrAway: 'home', homeScore: 3, awayScore: 1 }),
+    [id]: game({ gameDate: date, isPlayed: true, gameStatus: 'gameEnd', opponentName: opponent, homeOrAway: 'home', homeScore: 3, awayScore: 1 }),
   });
 
   const summary = (games: Record<string, Partial<AppState>>, o = {}) =>
@@ -163,7 +163,7 @@ describe('the latest match played', () => {
    */
   it('offers no directions, however well pinned the venue was', () => {
     const s = summary({
-      a: game({ gameDate: '2026-09-10', isPlayed: true, locationLat: 61.87, locationLng: 28.88 }),
+      a: game({ gameDate: '2026-09-10', isPlayed: true, gameStatus: 'gameEnd', locationLat: 61.87, locationLng: 28.88 }),
     });
 
     expect(s.lastPlayed?.mapsUrl).toBeNull();

@@ -2782,7 +2782,8 @@ describe('DrillDiagramEditor: full screen', () => {
       'diagram-actions-open',
       'diagram-fullscreen-done',
     ]);
-    for (const id of ['diagram-undo', 'diagram-actions-open']) expect(within(bar).getByTestId(id).className).toMatch(/\bh-11\b/);
+    // 44px round buttons (the shared capsule style is sized in px since review C2).
+    for (const id of ['diagram-undo', 'diagram-actions-open']) expect(within(bar).getByTestId(id).className).toMatch(/\bh-\[44px\]/);
     // The room: the field (grass band and pitch) first, the bar over it, the sheet last.
     const slot = within(full).getByTestId('diagram-fullscreen-slot');
     expect(full.firstElementChild).toBe(slot);

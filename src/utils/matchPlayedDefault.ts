@@ -90,3 +90,70 @@ export function hasBeenPlayed(
   const matchDayPassed = !!match.gameDate && !!today && match.gameDate < today;
   return matchDayPassed && events.length > 0;
 }
+
+/**
+ * What the played rule reads off a match. Structural, so every reader (Home,
+ * Tilastot, reports, exports) can pass its own game shape.
+ */
+export interface PlayedFacts {
+  gameStatus?: 'notStarted' | 'inProgress' | 'periodEnd' | 'gameEnd';
+  timeElapsedInSeconds?: number;
+  completedIntervalDurations?: readonly unknown[];
+  /** Read by nobody here: carried so callers can pass a whole game. */
+  isPlayed?: boolean;
+  homeScore?: number;
+  awayScore?: number;
+  gameEvents?: readonly unknown[];
+}
+
+/** The match clock has run, even for a few seconds. */
+export function hasTimerProgress(match: PlayedFacts): boolean {
+  return (match.timeElapsedInSeconds ?? 0) > 0 || (match.completedIntervalDurations?.length ?? 0) > 0;
+}
+
+/** Kicked off and not at full time: running or at a period break. Never a result. */
+export function isUnderWay(match: PlayedFacts): boolean {
+  return match.gameStatus === 'inProgress' || match.gameStatus === 'periodEnd';
+}
+
+/**
+ * Never kicked off: still "not started" and the clock has never run. A score or
+ * recorded goals do not change this (a result written up afterwards stays a
+ * draft until it is finished), which is why this is not {@link hasBeenPlayed}.
+ */
+export function isNeverStarted(match: PlayedFacts): boolean {
+  return (match.gameStatus ?? 'notStarted') === 'notStarted' && !hasTimerProgress(match);
+}
+
+/**
+ * THE PLAYED RULE (critical batch C6): whether a match counts - in the season
+ * record, the recent results, Tilastot, the reports and the exports.
+ *
+ * Only the match itself decides: it reached full time, or its clock ran and it
+ * is not under way. A score or events count only for a legacy recorded result (below).
+ * The flag defaults to true for a "Uusi ottelu" game dated today or earlier,
+ * and every such game that never kicked off used to count as a 0-0 draw. A
+ * match still running is never a result either: its score is not final.
+ *
+ * Results recorded before this rule (never kicked off, not flagged unplayed,
+ * with a score or events) keep counting: see {@link hasLegacyRecordedResult}.
+ */
+export function countsAsPlayed(match: PlayedFacts): boolean {
+  if (match.gameStatus === 'gameEnd') return true;
+  if (isUnderWay(match)) return false;
+  if (hasTimerProgress(match)) return true;
+  return hasLegacyRecordedResult(match);
+}
+
+/**
+ * A result recorded before the played rule existed: never kicked off, but not
+ * flagged unplayed and carrying a real result (a score or recorded events).
+ * Existing coaches entered past results this way, so they keep counting. A bare
+ * "flagged played" fixture with 0-0 and no events stays out (the C6 bug), and an
+ * after-record draft is saved with `isPlayed: false`, so it stays out too.
+ */
+export function hasLegacyRecordedResult(match: PlayedFacts): boolean {
+  if (match.isPlayed === false) return false;
+  const score = (match.homeScore ?? 0) + (match.awayScore ?? 0);
+  return score > 0 || (match.gameEvents?.length ?? 0) > 0;
+}

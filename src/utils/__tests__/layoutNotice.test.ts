@@ -26,7 +26,7 @@ const input = (overrides: Partial<LayoutNoticeInput> = {}): LayoutNoticeInput =>
   layout: 'basic',
   milestones: {},
   wizardSeen: true,
-  facts: { finishedGames: 0, savedGames: 1, matchDayPending: false },
+  facts: { finishedGames: 0, savedGames: 1, matchDay: false },
   session: { baseline: 0, reachedAt: {} },
   now: NOW,
   ...overrides,
@@ -50,7 +50,7 @@ describe('dueLayoutNotice', () => {
 
   it('never on match day before kick-off', () => {
     expect(
-      dueLayoutNotice(input({ facts: { finishedGames: 0, savedGames: 1, matchDayPending: true } })),
+      dueLayoutNotice(input({ facts: { finishedGames: 0, savedGames: 1, matchDay: true } })),
     ).toBeNull();
   });
 
@@ -58,7 +58,7 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones: afterOne,
-        facts: { finishedGames: 1, savedGames: 1, matchDayPending: false },
+        facts: { finishedGames: 1, savedGames: 1, matchDay: false },
         session: { baseline: 1, reachedAt: {} },
       })),
     ).toBe(2);
@@ -68,7 +68,7 @@ describe('dueLayoutNotice', () => {
     const finishedAt = NOW.getTime() - 10 * 60 * 1000;
     const base = {
       milestones: afterOne,
-      facts: { finishedGames: 1, savedGames: 1, matchDayPending: false },
+      facts: { finishedGames: 1, savedGames: 1, matchDay: false },
     };
     expect(dueLayoutNotice(input({ ...base, session: { baseline: 0, reachedAt: { 2: finishedAt } } }))).toBeNull();
     expect(
@@ -83,7 +83,7 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones: afterOne,
-        facts: { finishedGames: 1, savedGames: 1, matchDayPending: false },
+        facts: { finishedGames: 1, savedGames: 1, matchDay: false },
         session: null,
       })),
     ).toBeNull();
@@ -94,14 +94,14 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones,
-        facts: { finishedGames: 2, savedGames: 2, matchDayPending: false },
+        facts: { finishedGames: 2, savedGames: 2, matchDay: false },
         session: { baseline: 2, reachedAt: {} },
       })),
     ).toBeNull();
     expect(
       dueLayoutNotice(input({
         milestones,
-        facts: { finishedGames: 3, savedGames: 3, matchDayPending: false },
+        facts: { finishedGames: 3, savedGames: 3, matchDay: false },
         session: { baseline: 3, reachedAt: {} },
       })),
     ).toBe(3);
@@ -111,7 +111,7 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones: afterOne,
-        facts: { finishedGames: 3, savedGames: 3, matchDayPending: false },
+        facts: { finishedGames: 3, savedGames: 3, matchDay: false },
         session: { baseline: 3, reachedAt: {} },
       })),
     ).toBe(3);
@@ -123,7 +123,7 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones: { layoutNotice1Shown: YESTERDAY, layoutNotice2Shown: YESTERDAY, layoutNotice3Shown: YESTERDAY },
-        facts: { finishedGames: 10, savedGames: 10, matchDayPending: false },
+        facts: { finishedGames: 10, savedGames: 10, matchDay: false },
         session: { baseline: 10, reachedAt: {} },
       })),
     ).toBeNull();
@@ -133,7 +133,7 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones: { layoutNotice1Shown: EARLIER_TODAY },
-        facts: { finishedGames: 1, savedGames: 1, matchDayPending: false },
+        facts: { finishedGames: 1, savedGames: 1, matchDay: false },
         session: { baseline: 1, reachedAt: {} },
       })),
     ).toBeNull();
@@ -143,7 +143,7 @@ describe('dueLayoutNotice', () => {
     expect(
       dueLayoutNotice(input({
         milestones: { ...afterOne, layoutNoticeStopped: YESTERDAY },
-        facts: { finishedGames: 3, savedGames: 3, matchDayPending: false },
+        facts: { finishedGames: 3, savedGames: 3, matchDay: false },
         session: { baseline: 3, reachedAt: {} },
       })),
     ).toBeNull();
@@ -174,7 +174,7 @@ describe('observeFinishedGames (this app session)', () => {
 describe('layoutNoticeFacts', () => {
   const game = (overrides: Partial<AppState>): AppState => ({ gameStatus: 'notStarted', ...overrides } as AppState);
 
-  it('counts finished games and spots a match today that has not kicked off', () => {
+  it('counts finished games and spots a match today', () => {
     const facts = layoutNoticeFacts(
       {
         a: game({ gameStatus: 'gameEnd', gameDate: '2026-11-20', homeScore: 2 }),
@@ -183,31 +183,20 @@ describe('layoutNoticeFacts', () => {
       },
       '2026-11-25',
     );
-    expect(facts).toEqual({ finishedGames: 1, savedGames: 2, matchDayPending: true });
+    expect(facts).toEqual({ finishedGames: 1, savedGames: 2, matchDay: true });
   });
 
-  it('a match today that has kicked off is not "before kick-off"', () => {
-    const facts = layoutNoticeFacts({ b: game({ gameDate: '2026-11-25', gameStatus: 'inProgress' }) }, '2026-11-25');
-    expect(facts.matchDayPending).toBe(false);
-  });
-});
-
-describe('layoutNoticeFacts: match day pending uses the kick-off window', () => {
-  const today = '2026-11-29';
-  const game = {
-    gameDate: today, gameTime: '10:00', numberOfPeriods: 2, periodDurationMinutes: 25,
-    gameStatus: 'notStarted', homeScore: 0, awayScore: 0, gameEvents: [],
-  } as unknown as AppState;
-
-  it('pending in the morning of the match', () => {
-    expect(layoutNoticeFacts({ a: game }, today, 'unsaved_game', 9 * 60).matchDayPending).toBe(true);
+  /** @critical "no dialogs": nothing modal on Home on a match day, kicked off or not */
+  it.each([
+    ['before kick-off', 'notStarted'],
+    ['under way', 'inProgress'],
+    ['finished', 'gameEnd'],
+  ] as const)('a match today %s still makes it a match day', (_label, gameStatus) => {
+    expect(layoutNoticeFacts({ b: game({ gameDate: '2026-11-25', gameStatus }) }, '2026-11-25').matchDay).toBe(true);
   });
 
-  it('no longer pending once kick-off + length + grace has passed', () => {
-    expect(layoutNoticeFacts({ a: game }, today, 'unsaved_game', 11 * 60 + 20).matchDayPending).toBe(false);
-  });
-
-  it('without a clock, the whole day counts', () => {
-    expect(layoutNoticeFacts({ a: game }, today).matchDayPending).toBe(true);
+  it('no game today: not a match day', () => {
+    expect(layoutNoticeFacts({ b: game({ gameDate: '2026-11-24' }) }, '2026-11-25').matchDay).toBe(false);
   });
 });
+

@@ -17,7 +17,7 @@ const game = (over: Partial<AppState> = {}): AppState =>
   ({
     teamId: 'teamA',
     gameDate: '2024-12-01',
-    isPlayed: true,
+    isPlayed: true, gameStatus: 'gameEnd' as const,
     selectedPlayerIds: ['p1'],
     availablePlayers: [player],
     gameEvents: [],

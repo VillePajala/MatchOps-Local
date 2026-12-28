@@ -13,7 +13,9 @@ import {
   PlayerStatAdjustment,
 } from '@/types';
 import { formatTime } from './time';
+import { isUntimedEvent, orderEventsByTime } from './goalTiming';
 import { resolveGameResult } from '@/utils/gameResult';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import { gameSquadForExport } from '@/utils/playerStats';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
 import { adjustmentInScope, type AdjustmentScope } from '@/utils/adjustmentScope';
@@ -147,8 +149,8 @@ const calculateRecord = (
   let ties = 0;
 
   Object.values(games).forEach((game) => {
-    // Skip games explicitly marked as "not yet played" in game settings
-    if (game.isPlayed === false) return;
+    // Only games that count as played (full time, or a clock that ran).
+    if (!countsAsPlayed(game)) return;
 
     const wld = resolveGameResult(game);
     if (wld === 'W') wins++;
@@ -241,11 +243,10 @@ export const exportCurrentGameExcel = (
   XLSX.utils.book_append_sheet(workbook, playerStatsSheet, translate('export.sheetPlayerStats', 'Player Stats'));
 
   // Sheet 2: Events
-  const sortedEvents = game.gameEvents
-    .filter((e) => e.type === 'goal' || e.type === 'opponentGoal')
-    .sort((a, b) => a.time - b.time);
+  const sortedEvents = orderEventsByTime(game.gameEvents.filter((e) => e.type === 'goal' || e.type === 'opponentGoal'));
   const eventData = sortedEvents.map((event) => ({
-    [translate('export.time', 'Time')]: formatTime(event.time),
+    // A goal recorded afterwards has no minute: an empty cell, never "00:00".
+    [translate('export.time', 'Time')]: isUntimedEvent(event) ? '' : formatTime(event.time),
     [translate('export.type', 'Type')]: event.type === 'goal' ? translate('export.goal', 'Goal') : translate('export.opponentGoal', 'Opponent Goal'),
     [translate('export.scorer', 'Scorer')]:
       event.type === 'goal'
@@ -267,7 +268,7 @@ export const exportCurrentGameExcel = (
   const ourScore = isHome ? game.homeScore : game.awayScore;
   const theirScore = isHome ? game.awayScore : game.homeScore;
   let result = translate('export.notStarted', 'Not Started');
-  if (game.isPlayed) {
+  if (countsAsPlayed(game)) {
     const wld = resolveGameResult(game);
     if (wld === 'W') result = translate('export.win', 'Win');
     else if (wld === 'L') result = translate('export.loss', 'Loss');

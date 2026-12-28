@@ -53,7 +53,7 @@ describe('usePlannedSubPrompts', () => {
     expect(result.current).toEqual({
       current: {
         timeSeconds: 720, inNames: ['Niko'], outNames: ['Sam'], inShortNames: ['Niko'], outShortNames: ['Sam'],
-        swapNames: [], swapShortNames: [], due: false,
+        swapNames: [], swapShortNames: [], pairs: [{ inPlayerId: 'in1', outPlayerId: 'out1' }], due: false,
       },
       overdueEarlier: 0,
       hasPlan: true,
@@ -147,7 +147,8 @@ describe('usePlannedSubPrompts', () => {
     rerender({ t: 720 });
     await waitFor(() => expect(result.current.current).not.toBeNull());
     expect(result.current.current).toEqual({
-      timeSeconds: 720, inNames: ['Niko'], outNames: ['Sam'], inShortNames: ['Niko'], outShortNames: ['Sam'], swapNames: [], swapShortNames: [], due: true,
+      timeSeconds: 720, inNames: ['Niko'], outNames: ['Sam'], inShortNames: ['Niko'], outShortNames: ['Sam'], swapNames: [], swapShortNames: [],
+      pairs: [{ inPlayerId: 'in1', outPlayerId: 'out1' }], due: true,
     });
   });
 
@@ -204,6 +205,11 @@ describe('usePlannedSubPrompts', () => {
       outNames: ['Sam'],
       inShortNames: ['Niko', 'Alex', 'Aapo'],
       outShortNames: ['Sam'], swapNames: [], swapShortNames: [],
+      pairs: [
+        { inPlayerId: 'in1', outPlayerId: 'out1' },
+        { inPlayerId: 'in2', outPlayerId: null },
+        { inPlayerId: 'aapo', outPlayerId: null },
+      ],
       due: true,
     });
     expect(result.current.overdueEarlier).toBe(0);
@@ -256,7 +262,10 @@ describe('usePlannedSubPrompts', () => {
     ]);
     const { result } = renderHook(() => usePlannedSubPrompts('g1', 620, players));
     await waitFor(() => expect(result.current.current).not.toBeNull());
-    expect(result.current.current).toEqual({ timeSeconds: 600, inNames: ['Alex'], outNames: [], inShortNames: ['Alex'], outShortNames: [], swapNames: [], swapShortNames: [], due: true });
+    expect(result.current.current).toEqual({
+      timeSeconds: 600, inNames: ['Alex'], outNames: [], inShortNames: ['Alex'], outShortNames: [], swapNames: [], swapShortNames: [],
+      pairs: [{ inPlayerId: 'in2', outPlayerId: null }], due: true,
+    });
   });
 
   it('loads nothing and shows nothing when there is no game', async () => {
@@ -383,7 +392,7 @@ describe('groupSubs - position swaps', () => {
 describe('plannedClockAlertLevel (clock colour, option B)', () => {
   const group = (timeSeconds: number, due: boolean) => ({
     timeSeconds, inNames: ['Niko'], outNames: [], inShortNames: ['Niko'], outShortNames: [],
-    swapNames: [], swapShortNames: [], due,
+    swapNames: [], swapShortNames: [], pairs: [], due,
   });
   const none = () => false;
 

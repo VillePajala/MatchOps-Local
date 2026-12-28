@@ -3,6 +3,7 @@ import { AppState } from '@/types';
 import { adjustmentInScope } from '@/utils/adjustmentScope';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
 import { resolveGameResult } from '@/utils/gameResult';
+import { countsAsPlayed, type PlayedFacts } from '@/utils/matchPlayedDefault';
 
 /**
  * The fair-play card is PER-GAME state, like isGoalie: it lives on the game's own
@@ -56,11 +57,11 @@ export function gameSquadForExport(
  * what once put another team's games in a team's totals.
  */
 export function isGameInPlayerScope(
-  game: { isPlayed?: boolean; isFriendly?: boolean; teamId?: string },
+  game: PlayedFacts & { isFriendly?: boolean; teamId?: string },
   teamId?: string | 'legacy',
   includeFriendlies: boolean = false,
 ): boolean {
-  if (game.isPlayed === false) return false;
+  if (!countsAsPlayed(game)) return false;
   // Friendly/practice games are excluded from a player's competitive career
   // stats unless the caller opts in (mirrors the stats modal's toggle).
   if (game.isFriendly === true && !includeFriendlies) return false;

@@ -1549,7 +1549,7 @@ describe('PlaytimePlannerModal', () => {
     });
 
     await waitFor(() =>
-      expect(mockShowToast).toHaveBeenCalledWith("Could not load that team's roster.", 'error'),
+      expect(mockShowToast).toHaveBeenCalledWith("Could not load the team's players.", 'error'),
     );
     // Durations are deferred until the roster loads, so nothing half-applied.
     expect(screen.getByText('selected', { exact: false }).parentElement?.textContent).toContain('2 / 2');

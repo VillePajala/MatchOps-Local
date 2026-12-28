@@ -16,6 +16,8 @@ import { useAssessmentsEnabled } from '@/hooks/useAssessmentsEnabled';
 import { useAppLayout } from '@/hooks/useAppLayout';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
 import { isSubTimerShown, readSubTimerChoice, writeSubTimerChoice } from '@/utils/subTimerVisibility';
+import { isSidelinePosition } from '@/utils/positionLabels';
+import type { PlannedPair } from '@/utils/fieldSubstitution';
 import type {
   Player,
   Team,
@@ -52,6 +54,28 @@ const EMPTY_PLAYERS: Player[] = [];
 const EMPTY_OPPONENTS: AppState['opponents'] = [];
 const EMPTY_SUB_SLOTS: SubSlot[] = [];
 const EMPTY_SNAP_POINTS: Point[] = [];
+/**
+ * The manual-sub hint (C9) is shown once per device: set after the first
+ * bench <-> field swap or when the coach closes it.
+ */
+export const SUB_HINT_SEEN_KEY = 'matchops.field.subHintSeen';
+
+const readSubHintSeen = (): boolean => {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SUB_HINT_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const writeSubHintSeen = (): void => {
+  try {
+    window.localStorage.setItem(SUB_HINT_SEEN_KEY, '1');
+  } catch {
+    // Storage unavailable: the hint simply shows again next time.
+  }
+};
+
 /** How long a field tool's name pill stays up after the tool is switched on. */
 export const FIELD_TOOL_PILL_VISIBLE_MS = 1500;
 /** Its fade-out; matches the pill's `duration-300` class. */
@@ -66,6 +90,12 @@ export interface PlayerInteractions {
   remove: (playerId: string) => void;
   drop: (playerId: string, relX: number, relY: number) => void;
   swap: (playerAId: string, playerBId: string) => void;
+  /**
+   * "Make the sub" (C5): carries out a planned group's pairs on the field and
+   * offers the undo; `onUndone` runs if that undo is taken. False when every
+   * pair was skipped (nothing moved).
+   */
+  applyPlannedSubs?: (pairs: readonly PlannedPair[], onUndone?: () => void) => boolean;
 }
 
 /**
@@ -408,6 +438,45 @@ export function FieldContainer({
       return times.includes(time) ? prev : { gameId: liveGameId, times: [...times, time] };
     });
   }, [plannedSubGroup?.timeSeconds, liveGameId]);
+  // "Make the sub" (C5): the change carried out on the field, the group done,
+  // and the timer sheet closed so the coach sees the result (and the toast's
+  // Kumoa, which also puts the group back to not done). The done mark stays in
+  // memory like "Done ✓": pressing it again after a reload is harmless, the
+  // pairs already made are skipped (applyPlannedSubs).
+  const { applyPlannedSubs } = players;
+  const makePlannedSub = useCallback(() => {
+    const group = plannedSubGroup;
+    if (!group) return;
+    const time = group.timeSeconds;
+    const gameId = liveGameId;
+    applyPlannedSubs?.(group.pairs, () => {
+      setDoneSubGroups((prev) =>
+        prev.gameId === gameId ? { gameId, times: prev.times.filter((x) => x !== time) } : prev,
+      );
+    });
+    markPlannedSubDone();
+    if (tmShowOverlay) toggleLargeOverlay();
+  }, [plannedSubGroup, liveGameId, applyPlannedSubs, markPlannedSubDone, tmShowOverlay, toggleLargeOverlay]);
+
+  // The manual-sub hint (C9): the first time ever a bench player is tapped.
+  const [subHintVisible, setSubHintVisible] = useState(false);
+  const showSubHint = useCallback(() => {
+    if (!readSubHintSeen()) setSubHintVisible(true);
+  }, []);
+  const closeSubHint = useCallback(() => {
+    writeSubHintSeen();
+    setSubHintVisible(false);
+  }, []);
+  const { swap: swapPlayers } = players;
+  const handlePlayersSwap = useCallback((aId: string, bId: string) => {
+    const benchCount = [aId, bId].filter((id) => {
+      const relX = fcPlayersOnField.find((p) => p.id === id)?.relX;
+      return typeof relX === 'number' && isSidelinePosition(relX);
+    }).length;
+    swapPlayers(aId, bId);
+    // The first completed bench <-> field swap: the hint has done its job.
+    if (benchCount === 1) closeSubHint();
+  }, [fcPlayersOnField, swapPlayers, closeSubHint]);
   // Option B: the plan colours the big clock like the interval timer does. Off
   // in extra time, like the block itself.
   const plannedAlertLevel = inExtraTime
@@ -448,6 +517,7 @@ export function FieldContainer({
           plannedAlertLevel={plannedAlertLevel}
           plannedSubDone={plannedSubGroup ? isPlannedGroupDone(plannedSubGroup.timeSeconds) : false}
           onPlannedSubDone={plannedSubGroup ? markPlannedSubDone : undefined}
+          onPlannedSubMake={plannedSubGroup && applyPlannedSubs ? makePlannedSub : undefined}
           onToggleGoalLogModal={quickGoal}
           // Basic layout: no "Nollaa vaihtoajastin" (D13) - the plan's
           // reminders are the basic coach's sub timing.
@@ -515,7 +585,8 @@ export function FieldContainer({
           onPlayerMove={players.move}
           onPlayerMoveEnd={players.moveEnd}
           onPlayerRemove={players.remove}
-          onPlayersSwap={players.swap}
+          onPlayersSwap={handlePlayersSwap}
+          onBenchPlayerSelect={showSubHint}
           onOpponentMove={opponents.move}
           onOpponentMoveEnd={opponents.moveEnd}
           onOpponentRemove={opponents.remove}
@@ -555,6 +626,30 @@ export function FieldContainer({
           data-testid="placement-outline"
           aria-hidden="true"
         />
+      )}
+
+      {/* The manual-sub hint (C9): one line over the top of the pitch, the
+          first time ever a bench player is tapped; gone for good after the
+          first swap or its close button. */}
+      {subHintVisible && !fcIsTactics && (
+        <div
+          className="absolute top-[12px] left-[12px] right-[12px] z-30 flex items-start gap-2 pl-4 pr-1 py-1 rounded-[18px] bg-[rgb(15_23_42/0.92)] shadow-[inset_0_0_0_1px_rgb(255_178_36/0.35),0_10px_24px_-10px_rgb(2_6_23/0.9)] font-ui"
+          role="status"
+          data-testid="sub-hint"
+        >
+          <p className="flex-1 min-w-0 py-2 text-[15px] leading-snug text-ink">
+            {t('fieldTools.subHint', 'Sub: press the bench player first, then the player on the field.')}
+          </p>
+          <button
+            type="button"
+            onClick={closeSubHint}
+            className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            aria-label={t('common.dismiss', 'Dismiss')}
+            data-testid="sub-hint-close"
+          >
+            <HiOutlineXMark className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
       )}
 
       {/* Sync status indicator - top left corner of the pitch. The tools sit

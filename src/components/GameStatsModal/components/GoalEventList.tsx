@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash } from 'react-icons/hi2';
 import { GameEvent, Player } from '@/types';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import { isUntimedEvent } from '@/utils/goalTiming';
 import {
   cardStyle,
   labelStyle,
@@ -127,6 +128,8 @@ export function GoalEventList({
             {editingGoalId === goal.id ? (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* A goal recorded afterwards has no minute to edit. */}
+                  {!isUntimedEvent(goal) && (
                   <div>
                     <label className={labelStyle}>
                       {t('common.time', 'Time')}
@@ -141,6 +144,7 @@ export function GoalEventList({
                       className={inputBaseStyle}
                     />
                   </div>
+                  )}
                   <div>
                     <label className={labelStyle}>
                       {t('common.scorer', 'Scorer')}
@@ -194,9 +198,12 @@ export function GoalEventList({
             ) : (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                  <span className="font-display text-xl font-bold text-ink-2 tabular-nums w-14">
-                    {formatTime(goal.time)}
-                  </span>
+                  {/* Never "00:00" for a goal whose minute nobody knows. */}
+                  {!isUntimedEvent(goal) && (
+                    <span className="font-display text-xl font-bold text-ink-2 tabular-nums w-14">
+                      {formatTime(goal.time)}
+                    </span>
+                  )}
                   <div className="flex flex-col">
                     <span className="font-semibold text-ink">
                       {goal.type === 'goal'

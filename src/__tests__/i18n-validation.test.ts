@@ -982,7 +982,11 @@ describe('Translation File Validation', () => {
       // r38 A27: +session.movedRow (Kumoa after a drag). 5527.
       // D4 match video: +startScreen.matchDayVideo, appGuide.matchDayTitle. 5529.
       // Final review S23: +training.measureEdit.clockPlaceholder ("tt.mm.ss" in FI). 5530.
-      expect(enKeys.length).toBe(5530);
+      // Critical fix batch 2026-12 (+54 net): Kirjaa tulos (afterRecord.*), planned-sub
+      // "Tee vaihto" + swap toast, Home planning-first states, roster empty state;
+      // removed date-move and head-to-head played keys. The plan share text stays
+      // as it was (owner review 2026-12-27). 5584.
+      expect(enKeys.length).toBe(5584);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1296,7 +1300,8 @@ describe('Translation File Validation', () => {
       // r36 owner review (see EN above): 5546.
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529. Final review S23 (+1, see EN above): 5530.
-      expect(fiKeys.length).toBe(5530);
+      // Critical fix batch 2026-12: +54 net, see EN above. 5584.
+      expect(fiKeys.length).toBe(5584);
     });
   });
 });

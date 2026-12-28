@@ -46,8 +46,11 @@ export interface RecapGame {
   extraTimeMinutes?: number;
 }
 
-/** key + fallback -> localized string (a thin slice of i18next's `t`). */
-export type RecapTranslate = (key: string, fallback: string) => string;
+/**
+ * key + fallback -> localized string (a thin slice of i18next's `t`). Options
+ * carry interpolation values and the count for plural keys.
+ */
+export type RecapTranslate = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 
 const firstName = (fullName: string): string => fullName.trim().split(/\s+/)[0] ?? fullName;
 
@@ -181,6 +184,18 @@ export function buildGameRecap(game: RecapGame, players: Player[], t: RecapTrans
   blocks.push(headerLines.join('\n'));
 
   const gaLines = goalsAssistsLines(scorerIds, assisterIds, players, t);
+  // Goals recorded with "scorer unknown" are no one's tally, but they are part
+  // of the score, so the block says how many there were.
+  const unknownScorers = goalEvents.length - scorerIds.length;
+  if (unknownScorers > 0) {
+    const one = 'Also {{count}} goal, scorer unknown';
+    const other = 'Also {{count}} goals, scorer unknown';
+    gaLines.push(t('recap.unknownScorers', unknownScorers === 1 ? one : other, {
+      count: unknownScorers,
+      defaultValue_one: one,
+      defaultValue_other: other,
+    }));
+  }
   if (gaLines.length) blocks.push([`${t('recap.goalsAssists', 'Goals + assists')}:`, ...gaLines].join('\n'));
 
   // Actual positions when any were recorded; otherwise the starting line-up

@@ -1,70 +1,81 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/contexts/AuthProvider';
 import {
-  useFirstGameExists,
+  claimHomePrompt,
+  getHomeVisit,
+  useHomePromptThisVisit,
   useHomeShowing,
   useOnboardingJustFinished,
   useSetupWizardActive,
 } from '@/components/setupWizardActive';
+import { consentCardDue, consentQualified } from '@/utils/homePrompts';
 import logger from '@/utils/logger';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 
+export interface MarketingConsentPromptProps {
+  /** Games the account has finished; null while Home's data is not read yet. */
+  finishedGames: number | null;
+  /** The account has a saved plan; undefined while not known. */
+  hasPlan: boolean | undefined;
+  /** A game is dated today. */
+  matchDay: boolean;
+}
+
 /**
- * MarketingConsentPrompt - Non-blocking dismissable banner for existing users.
- *
- * Shown once to cloud users who have never been asked about marketing consent.
- * NOT a blocking modal - user can freely dismiss without answering.
- *
- * Visibility controlled by AuthProvider's `showMarketingPrompt` computed value.
- * Includes a render delay to avoid appearing on auth/start screens during
- * the post-login transition.
+ * MarketingConsentPrompt - the marketing-consent question as an INLINE card at
+ * the bottom of Home (critical batch "no dialogs": nothing modal on Home on a
+ * match day). The text and the answer handling are unchanged; when it shows is
+ * decided by `consentCardDue` (utils/homePrompts.ts). Shown once to cloud users
+ * who have never been asked; answering or closing it is final.
  */
-export default function MarketingConsentPrompt() {
+export default function MarketingConsentPrompt({ finishedGames, hasPlan, matchDay }: MarketingConsentPromptProps) {
   const { t } = useTranslation();
-  const { showMarketingPrompt, setMarketingConsent, dismissMarketingPrompt } = useAuth();
-  // Defer to the first-sign-in setup wizard (Onboarding v2): the prompt must
-  // never pop over the wizard's steps.
+  const { mode, showMarketingPrompt, setMarketingConsent, dismissMarketingPrompt } = useAuth();
+  // Never over the first-sign-in setup wizard (Onboarding v2).
   const wizardActive = useSetupWizardActive();
-  // Re-gate (Onboarding v2 PR 22): never mid-onboarding - the prompt waits
-  // until the FIRST GAME exists. Existing users with games see no change.
-  const hasFirstGame = useFirstGameExists();
-  // Home only (review 7.5): never over a live match, e.g. after returning to the
-  // app mid-match. Leaving Home before the delay runs out cancels it.
+  // Home only (review 7.5).
   const homeShowing = useHomeShowing();
-  // Not on the first Home visit right after onboarding (review R13): that visit
-  // is the coach's first look at their own Home, not the moment to ask.
+  // Not on the first Home visit right after onboarding (review R13), nor on a
+  // visit the layout notice took.
   const justOnboarded = useOnboardingJustFinished();
+  const promptThisVisit = useHomePromptThisVisit();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isReady, setIsReady] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Delay rendering by 5 seconds after showMarketingPrompt becomes true.
-  // This avoids the prompt appearing over auth/start screens during post-login transitions.
+  // Qualified as this Home visit began: the coach who saves their first plan
+  // (or ends a match) and comes back to Home is not asked on that same visit.
+  const known = finishedGames !== null && hasPlan !== undefined;
+  const qualifiedNow = known ? consentQualified({ finishedGames, hasPlan }) : null;
+  // The first value seen on a visit is kept for that visit (state, updated
+  // during render - React's pattern for deriving from a changing input).
+  const visit = getHomeVisit();
+  const [visitStart, setVisitStart] = useState<{ visit: number; qualified: boolean } | null>(null);
+  if (homeShowing && qualifiedNow !== null && visitStart?.visit !== visit) {
+    setVisitStart({ visit, qualified: qualifiedNow });
+  }
+  const qualifiedAtVisitStart = visitStart?.visit === visit ? visitStart.qualified : null;
+
+  const due = consentCardDue({
+    mode,
+    showMarketingPrompt,
+    wizardActive,
+    homeShowing,
+    justOnboarded,
+    qualifiedAtVisitStart,
+    matchDay,
+    otherPromptThisVisit: promptThisVisit !== null && promptThisVisit !== 'consent',
+  });
+  // Showing takes this visit's one prompt (the layout notice then waits).
+  // Per visit: leaving Home frees the claim, so the next visit claims again.
+  const [claimedVisit, setClaimedVisit] = useState<number | null>(null);
   useEffect(() => {
-    if (showMarketingPrompt && !wizardActive && hasFirstGame && homeShowing && !justOnboarded) {
-      timerRef.current = setTimeout(() => {
-        setIsReady(true);
-      }, 5000);
-    } else {
-      setIsReady(false);
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    }
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [showMarketingPrompt, wizardActive, hasFirstGame, homeShowing, justOnboarded]);
+    if (due && claimedVisit !== visit && claimHomePrompt('consent')) setClaimedVisit(visit);
+  }, [due, claimedVisit, visit]);
 
-  if (!showMarketingPrompt || !isReady) return null;
+  if (!due || claimedVisit !== visit) return null;
 
   // Dismiss only once the choice is saved (review 6.7): dismissing sets the per-user
   // "seen" flag, so on a failed save the prompt used to vanish for good - a coach who
@@ -101,50 +112,52 @@ export default function MarketingConsentPrompt() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 animate-in fade-in duration-300" role="dialog" aria-modal="true" aria-label={t('marketingConsent.promptTitle', 'Stay in the loop?')}>
-      <div className="relative s1-list font-ui p-5 max-w-sm w-full">
-        {/* Dismiss button */}
-        <button
-          onClick={handleDismiss}
-          className="absolute top-1 right-1 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          aria-label={t('common.close', 'Close')}
-          disabled={isSubmitting}
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+    <section
+      className="relative s1-list font-ui p-5 w-full"
+      aria-label={t('marketingConsent.promptTitle', 'Stay in the loop?')}
+      data-testid="marketing-consent-card"
+    >
+      {/* Dismiss button */}
+      <button
+        onClick={handleDismiss}
+        className="absolute top-1 right-1 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        aria-label={t('common.close', 'Close')}
+        disabled={isSubmitting}
+      >
+        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
 
-        <h3 className="font-display text-2xl font-bold text-ink pr-10">
-          {t('marketingConsent.promptTitle', 'Stay in the loop?')}
-        </h3>
-        <p className="text-[15px] leading-snug text-ink-2 mt-2 mb-4">
-          {t('marketingConsent.promptDescription', 'Get occasional product updates, tips, and new feature announcements via email. You can change this anytime in Settings.')}
+      <h3 className="font-display text-2xl font-bold text-ink pr-10">
+        {t('marketingConsent.promptTitle', 'Stay in the loop?')}
+      </h3>
+      <p className="text-[15px] leading-snug text-ink-2 mt-2 mb-4">
+        {t('marketingConsent.promptDescription', 'Get occasional product updates, tips, and new feature announcements via email. You can change this anytime in Settings.')}
+      </p>
+
+      {saveFailed && (
+        <p role="alert" data-testid="marketing-consent-error" className="text-[13px] text-loss mb-3">
+          {t('marketingConsent.updateFailed', 'Failed to update marketing preferences')}
         </p>
+      )}
 
-        {saveFailed && (
-          <p role="alert" data-testid="marketing-consent-error" className="text-[13px] text-loss mb-3">
-            {t('marketingConsent.updateFailed', 'Failed to update marketing preferences')}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <button
-            onClick={handleAccept}
-            disabled={isSubmitting}
-            className={primaryButtonStyle}
-          >
-            {t('marketingConsent.promptYes', 'Yes, keep me updated')}
-          </button>
-          <button
-            onClick={handleDecline}
-            disabled={isSubmitting}
-            className={secondaryButtonStyle}
-          >
-            {t('marketingConsent.promptNo', 'No thanks')}
-          </button>
-        </div>
+      <div className="flex flex-col gap-2">
+        <button
+          onClick={handleAccept}
+          disabled={isSubmitting}
+          className={primaryButtonStyle}
+        >
+          {t('marketingConsent.promptYes', 'Yes, keep me updated')}
+        </button>
+        <button
+          onClick={handleDecline}
+          disabled={isSubmitting}
+          className={secondaryButtonStyle}
+        >
+          {t('marketingConsent.promptNo', 'No thanks')}
+        </button>
       </div>
-    </div>
+    </section>
   );
 }

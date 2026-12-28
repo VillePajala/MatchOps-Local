@@ -1828,6 +1828,43 @@ describe('planned-subs rail geometry', () => {
       expect(onPlayerMove).toHaveBeenCalledWith('p1', 0.96, 0.785);
     });
 
+    /**
+     * C10: a placement tap on a player on the pitch lands exactly on that
+     * player's spot (so the drop replaces them) - not at the raw tap point.
+     * @critical
+     */
+    it('snaps a bar placement onto the spot of the field player under the tap', () => {
+      const onPlayerDropViaTouch = jest.fn();
+      const players = [createMockPlayer('onni', { relX: 0.5, relY: 0.5 })];
+      render(
+        <SoccerField
+          {...baseProps}
+          players={players}
+          draggingPlayerFromBarInfo={createMockPlayer('iida', { relX: undefined, relY: undefined })}
+          onPlayerDropViaTouch={onPlayerDropViaTouch}
+        />,
+      );
+      tap(0.5 * W + 6, 0.5 * H - 5);
+      expect(onPlayerDropViaTouch).toHaveBeenCalledWith(0.5, 0.5);
+    });
+
+    /** C9: the first half of a manual sub is tapping a bench player; the field reports it. */
+    it('reports a tap that selects a bench player, and only that', () => {
+      const onBenchPlayerSelect = jest.fn();
+      const players = [
+        createMockPlayer('field', { relX: 0.5, relY: 0.5 }),
+        createMockPlayer('sub', { relX: 0.96, relY: 0.24 }), // ST slot
+      ];
+      const first = render(<SoccerField {...baseProps} players={players} onBenchPlayerSelect={onBenchPlayerSelect} />);
+      tap(0.5 * W, 0.5 * H); // select the field player
+      expect(onBenchPlayerSelect).not.toHaveBeenCalled();
+      first.unmount();
+      render(<SoccerField {...baseProps} players={players} onBenchPlayerSelect={onBenchPlayerSelect} />);
+      const st = byLabel(computeSubRail(SLOTS, W, H), 'ST');
+      tap(st.x, st.y); // select the bench player
+      expect(onBenchPlayerSelect).toHaveBeenCalledTimes(1);
+    });
+
     it('finds a sub waiting in a slot where the rail draws it, not where it is stored', () => {
       const onPlayerMove = jest.fn();
       const players = [

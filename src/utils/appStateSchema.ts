@@ -46,6 +46,8 @@ export const gameEventSchema = z.object({
   // is the only record of which model wrote a line.
   tag: z.enum(['halftime', 'debrief', 'technique', 'attitude', 'gameSense']).optional(),
   aiMeta: z.object({ model: z.string(), packet: z.string() }).optional(),
+  // An untimed goal (after-record mode); dropping it on import would show "00:00".
+  timeUnknown: z.boolean().optional(),
 });
 
 export const intervalLogSchema = z.object({

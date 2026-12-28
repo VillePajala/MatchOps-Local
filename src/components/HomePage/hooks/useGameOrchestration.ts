@@ -35,6 +35,7 @@ import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { updateGameDetails as utilUpdateGameDetails } from '@/utils/savedGames';
 import { DEFAULT_GAME_ID } from '@/config/constants';
+import { finishDone } from '../utils/finishDone';
 import { MASTER_ROSTER_KEY, SEASONS_LIST_KEY } from "@/config/storageKeys";
 import { loadTimerStateForGame, clearTimerState } from '@/utils/timerStateManager';
 import { exportJson } from '@/utils/exportGames';
@@ -54,9 +55,12 @@ import { getMasterRoster } from '@/utils/masterRosterManager';
 import { followPlayersOnField, getGameSubs, setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { getPlan } from '@/utils/playtimePlanner/storage';
 import { getPlanLink, type PlanLink } from '@/utils/playtimePlanner/planLinks';
-import { mergeClubRosterIntoGamePlayers, playerIdsReferencedByGame } from '@/utils/gamePlayerList';
+import { mergeClubRosterIntoGamePlayers, playerIdsReferencedByGame, playerShortNames } from '@/utils/gamePlayerList';
+import { joinNames, type FieldSubChange, type PlannedPair } from '@/utils/fieldSubstitution';
+import { useFieldUndoOffer } from './useFieldUndoOffer';
 import { gameReplacementCount } from '@/sync/syncEvents';
 import { periodEndSeconds, structureFrom, type MatchStructure } from '@/utils/matchStructure';
+import { recordFirstMatchStarted } from '@/utils/onboardingMilestones';
 
 // Empty initial data for clean app start
 const initialAvailablePlayersData: Player[] = [];
@@ -266,7 +270,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   // usePremium (game-limit gating) moved with creation to useNewGameSetupController (L.3b).
 
   // --- Get showToast early (needed by Field Coordination) ---
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
 
   // --- User-Scoped Storage ---
   const { userId } = useDataStore();
@@ -319,12 +323,26 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     lastFieldRef.current = sessionCoordination.historyState.playersOnField ?? [];
   }, [sessionCoordination.historyState.playersOnField]);
   const followPlanRef = useRef<((before: Player[], after: Player[], snapPoints?: Point[]) => void) | null>(null);
+  // Set just before an edit that CARRIES OUT the plan ("Make the sub", C5) or
+  // takes that back: the plan is not re-pointed by its own execution. Consumed
+  // by the edit's own history save, which is the next one.
+  const skipPlanFollowRef = useRef(false);
   const saveFieldEditToHistory = useCallback((newState: Partial<AppState>) => {
-    if (newState.playersOnField) {
+    const skipFollow = skipPlanFollowRef.current;
+    skipPlanFollowRef.current = false;
+    if (newState.playersOnField && !skipFollow) {
       followPlanRef.current?.(lastFieldRef.current, newState.playersOnField, newState.formationSnapPoints);
     }
     saveStateToHistory(newState);
   }, [saveStateToHistory]);
+
+  // A substitution made on the field (C9 bench swap, C10 placement onto a
+  // player) reaches the undo offer below through this ref: the offer needs
+  // field coordination, which needs this callback first.
+  const substitutionListenerRef = useRef<((change: FieldSubChange, playersAfter: Player[]) => void) | null>(null);
+  const handleFieldSubstitution = useCallback((change: FieldSubChange, playersAfter: Player[]) => {
+    substitutionListenerRef.current?.(change, playersAfter);
+  }, []);
 
   // --- Field Coordination (Extracted to Hook) ---
   const fieldCoordination = useFieldCoordination({
@@ -339,7 +357,66 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     showToast,
     t,
     onAssignGoalieByPosition: handleAssignGoalieByPosition,
+    onSubstitution: handleFieldSubstitution,
   });
+
+  // --- Substitution undo ("Kumoa", C5/C9/C10) ---
+  // A targeted undo of one substitution, offered until the field or the
+  // events move on (useFieldUndoOffer). Its own step in the undo history.
+  const { offer: offerFieldUndo } = useFieldUndoOffer({
+    playersOnField: fieldCoordination.playersOnField,
+    gameEvents: gameSessionState.gameEvents,
+    showToast,
+    dismissToast,
+    undoLabel: t('controlBar.undo', 'Undo'),
+  });
+  const { handleRevertSubstitution, handleApplyPlannedSubs } = fieldCoordination;
+  // Disc names, as on the field and the planned-sub card.
+  const subNamesRef = useRef<Map<string, string>>(new Map());
+  useEffect(() => {
+    subNamesRef.current = playerShortNames(availablePlayers);
+  }, [availablePlayers]);
+  const subName = useCallback((id: string) => subNamesRef.current.get(id) ?? '', []);
+  useEffect(() => {
+    substitutionListenerRef.current = (change, playersAfter) => {
+      offerFieldUndo({
+        message: t('fieldTools.subToast', 'Sub: {{in}} ↔ {{out}}', {
+          in: subName(change.inIds[0]),
+          out: subName(change.outIds[0]),
+        }),
+        playersAfter,
+        undo: () => { handleRevertSubstitution(change); },
+      });
+    };
+    return () => { substitutionListenerRef.current = null; };
+  }, [offerFieldUndo, handleRevertSubstitution, subName, t]);
+
+  /**
+   * "Make the sub" on the planned-sub card (C5): the planned pairs carried
+   * out on the field (one history step) and the "Sub made: ... on the field"
+   * toast with its undo. `onUndone` runs when that undo is taken (the card
+   * shows the group as not done again). False when every pair was skipped.
+   */
+  const applyPlannedSubs = useCallback((pairs: readonly PlannedPair[], onUndone?: () => void): boolean => {
+    skipPlanFollowRef.current = true;
+    const applied = handleApplyPlannedSubs(pairs);
+    if (!applied) {
+      skipPlanFollowRef.current = false;
+      return false;
+    }
+    offerFieldUndo({
+      message: t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', {
+        names: joinNames(applied.change.inIds.map(subName), t('fieldTools.listAnd', 'and')),
+      }),
+      playersAfter: applied.playersAfter,
+      undo: () => {
+        skipPlanFollowRef.current = true;
+        if (handleRevertSubstitution(applied.change)) onUndone?.();
+        else skipPlanFollowRef.current = false;
+      },
+    });
+    return true;
+  }, [handleApplyPlannedSubs, handleRevertSubstitution, offerFieldUndo, subName, t]);
 
   // Extract stable setters for use in effects
   // React useState setters are guaranteed stable (same identity across renders)
@@ -724,7 +801,9 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   // through the normal local + cloud path.
   const handleFirstTimerStart = useCallback(() => {
     setIsPlayed(true);
-  }, []);
+    // Planning-first measurement: the first clock start of the account.
+    void recordFirstMatchStarted(userId);
+  }, [userId]);
 
   // --- Timer Management Hook (Step 2.6.5) ---
   const timerManagement = useTimerManagement({
@@ -832,13 +911,10 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     // Process the initial action
     switch (initialAction) {
       case 'newGame':
-        // Check if roster is empty before opening new game modal
-        if (availablePlayers.length === 0) {
-          setShowNoPlayersConfirm(true);
-        } else {
-          setPlayerIdsForNewGame(gameSessionState.selectedPlayerIds);
-          openNewGameViaReducer();
-        }
+        // An empty roster opens the setup too: its player list offers the
+        // inline add (review C4) instead of an add-players confirm.
+        setPlayerIdsForNewGame(gameSessionState.selectedPlayerIds);
+        openNewGameViaReducer();
         break;
       case 'loadGame':
         openLoadGameViaReducer();
@@ -2581,6 +2657,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       remove: fieldCoordination.handlePlayerRemove,
       drop: fieldCoordination.handleDropOnField,
       swap: fieldCoordination.handlePlayersSwap,
+      applyPlannedSubs,
     },
     opponents: {
       move: fieldCoordination.handleOpponentMove,
@@ -2614,6 +2691,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     fieldCoordination.handlePlayerRemove,
     fieldCoordination.handleDropOnField,
     fieldCoordination.handlePlayersSwap,
+    applyPlannedSubs,
     // Opponent handlers
     fieldCoordination.handleOpponentMove,
     fieldCoordination.handleOpponentMoveEnd,
@@ -2808,6 +2886,16 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   };
 
   // --- Modal Orchestration Hook (Step 2.6.6 - FINAL, Step 2.8 - Grouped interface) ---
+  // C7: the finish screen's "Valmis" (see finishDone).
+  const handleFinishDone = useCallback(() => finishDone({
+    hasGame: !!currentGameId && currentGameId !== DEFAULT_GAME_ID,
+    save: () => persistence.handleQuickSaveGame(true, true),
+    close: () => setIsGameStatsModalOpen(false),
+    goHome: () => onGoToStartScreen?.(),
+    toastSaved: () => showToast(t('gameStatsModal.savedToast', 'Match saved'), 'success'),
+    toastFailed: () => showToast(t('loadGameModal.errors.quickSaveFailed', 'Error quick saving game.'), 'error'),
+  }), [currentGameId, persistence, setIsGameStatsModalOpen, onGoToStartScreen, showToast, t]);
+
   const modalOrchestration = useModalOrchestration({
     // 4 grouped objects instead of 76 flat params
     hooks: {
@@ -2844,6 +2932,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       handleApplyReportDraft,
       handleExportOneExcel,
       handleExportOneJson,
+      handleFinishDone: onGoToStartScreen ? () => { void handleFinishDone(); } : undefined,
       handleTeamNameChange,
       handleOpponentNameChange,
       handleGameDateChange,

@@ -1,6 +1,7 @@
 import { AppState, Player, Season, Tournament, SavedGamesCollection, PlayerStatRow } from '@/types';
 import type { TFunction } from 'i18next';
 import { formatTime } from './time';
+import { isUntimedEvent, orderEventsByTime } from './goalTiming';
 import { gameSquadForExport } from '@/utils/playerStats';
 import type { AdjustmentScope } from '@/utils/adjustmentScope';
 import { downloadBlob } from '@/utils/downloadBlob';
@@ -108,10 +109,11 @@ export const exportCsv = (
 
   rows.push('Event Log');
   rows.push(`${escapeCsvField('Time')}${DELIMITER}${escapeCsvField('Type')}${DELIMITER}${escapeCsvField('Scorer')}${DELIMITER}${escapeCsvField('Assister')}`);
-  const sortedEvents = game.gameEvents.filter((e) => e.type === 'goal' || e.type === 'opponentGoal').sort((a, b) => a.time - b.time);
+  const sortedEvents = orderEventsByTime(game.gameEvents.filter((e) => e.type === 'goal' || e.type === 'opponentGoal'));
   if (sortedEvents.length > 0) {
     sortedEvents.forEach((event) => {
-      const timeFormatted = formatTime(event.time);
+      // A goal recorded afterwards has no minute: an empty cell, never "00:00".
+      const timeFormatted = isUntimedEvent(event) ? '' : formatTime(event.time);
       const type = event.type === 'goal' ? 'Goal' : 'Opponent Goal';
       const scorerName = event.type === 'goal'
         ? selectedPlayers.find((p) => p.id === event.scorerId)?.name ?? event.scorerId ?? 'Unknown'

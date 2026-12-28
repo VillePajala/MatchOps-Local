@@ -15,7 +15,7 @@ const createGame = (overrides: Partial<AppState> = {}): AppState => ({
   homeOrAway: 'home',
   homeScore: 0,
   awayScore: 0,
-  isPlayed: true,
+  isPlayed: true, gameStatus: 'gameEnd' as const,
   seasonId: '',
   tournamentId: '',
   teamId: '',
@@ -88,9 +88,9 @@ describe('gameFilters', () => {
     describe('playedOnly filter', () => {
       it('excludes unplayed games by default', () => {
         const games: SavedGamesCollection = {
-          'played1': createGame({ isPlayed: true }),
-          'played2': createGame({ isPlayed: true }),
-          'unplayed': createGame({ isPlayed: false }),
+          'played1': createGame({ isPlayed: true, gameStatus: 'gameEnd' as const }),
+          'played2': createGame({ isPlayed: true, gameStatus: 'gameEnd' as const }),
+          'unplayed': createGame({ isPlayed: false, gameStatus: 'notStarted' as const }),
         };
 
         const result = filterGameIds(games);
@@ -102,8 +102,8 @@ describe('gameFilters', () => {
 
       it('includes unplayed games when playedOnly=false', () => {
         const games: SavedGamesCollection = {
-          'played': createGame({ isPlayed: true }),
-          'unplayed': createGame({ isPlayed: false }),
+          'played': createGame({ isPlayed: true, gameStatus: 'gameEnd' as const }),
+          'unplayed': createGame({ isPlayed: false, gameStatus: 'notStarted' as const }),
         };
 
         const result = filterGameIds(games, { playedOnly: false });
@@ -598,13 +598,13 @@ describe('gameFilters', () => {
       it('combines playedOnly with other filters', () => {
         const games: SavedGamesCollection = {
           'played_match': createGame({
-            isPlayed: true,
+            isPlayed: true, gameStatus: 'gameEnd' as const,
             teamId: 'team1',
             tournamentId: 'tourn1',
             tournamentSeriesId: 'series_elite'
           }),
           'unplayed_match': createGame({
-            isPlayed: false,
+            isPlayed: false, gameStatus: 'notStarted' as const,
             teamId: 'team1',
             tournamentId: 'tourn1',
             tournamentSeriesId: 'series_elite'

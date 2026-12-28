@@ -31,7 +31,7 @@ const note = (id: string, about?: string): GameEvent =>
   ({ id, type: 'note', time: 100, text: 'jotain', entityId: about }) as GameEvent;
 
 const game = (over: Partial<CoverageGame> = {}): CoverageGame =>
-  ({ isPlayed: true, selectedPlayerIds: ['p1', 'p2', 'p3'], gameEvents: [], ...over }) as CoverageGame;
+  ({ isPlayed: true, gameStatus: 'gameEnd' as const, selectedPlayerIds: ['p1', 'p2', 'p3'], gameEvents: [], ...over }) as CoverageGame;
 
 describe('CoverageNudgeCard', () => {
   it('names who has nothing written about them, with the matches beside them', () => {
@@ -114,7 +114,7 @@ describe('CoverageNudgeCard', () => {
   it('shows nothing for a stretch with only unplayed matches', () => {
     // A planned match is not a chance the coach missed.
     const { container } = render(
-      <CoverageNudgeCard games={[game({ isPlayed: false })]} players={roster} />,
+      <CoverageNudgeCard games={[game({ isPlayed: false, gameStatus: 'notStarted' as const })]} players={roster} />,
     );
     expect(container).toBeEmptyDOMElement();
   });
