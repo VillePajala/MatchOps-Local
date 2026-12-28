@@ -415,9 +415,9 @@
     "listAnd": "ja",
     "bench": "Vaihtopenkki",
     "toBench": "Penkille",
-    "benchAt": "vaihto {{minute}} minuutin kohdalla",
-    "benchNext": "vaihto pian, {{minute}} minuutin kohdalla",
-    "benchLate": "vaihto myöhässä, {{minute}} minuutin kohdalla",
+    "benchAt": "vaihto minuutilla {{minute}}",
+    "benchNext": "vaihto pian, minuutilla {{minute}}",
+    "benchLate": "vaihto myöhässä, suunniteltu minuutille {{minute}}",
     "benchNoSub": "ei suunniteltua vaihtoa"
   },
   "gameResult": {
