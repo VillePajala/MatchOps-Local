@@ -412,13 +412,7 @@
     "planViewChains": "Substitutions",
     "subHint": "Sub: press the bench player first, then the player on the field.",
     "subToast": "Sub: {{in}} ↔ {{out}}",
-    "listAnd": "and",
-    "bench": "Bench",
-    "toBench": "To bench",
-    "benchAt": "sub at {{minute}} min",
-    "benchNext": "sub coming up at {{minute}} min",
-    "benchLate": "sub late, was due at {{minute}} min",
-    "benchNoSub": "no planned sub"
+    "listAnd": "and"
   },
   "gameResult": {
     "overtime": "OT",

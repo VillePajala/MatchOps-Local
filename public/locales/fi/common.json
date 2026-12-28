@@ -412,13 +412,7 @@
     "planViewChains": "Vaihdot",
     "subHint": "Vaihto: paina ensin vaihtopelaajaa, sitten kentällä olevaa pelaajaa.",
     "subToast": "Vaihto: {{in}} ↔ {{out}}",
-    "listAnd": "ja",
-    "bench": "Vaihtopenkki",
-    "toBench": "Penkille",
-    "benchAt": "vaihto minuutilla {{minute}}",
-    "benchNext": "vaihto pian, minuutilla {{minute}}",
-    "benchLate": "vaihto myöhässä, suunniteltu minuutille {{minute}}",
-    "benchNoSub": "ei suunniteltua vaihtoa"
+    "listAnd": "ja"
   },
   "gameResult": {
     "overtime": "JA",

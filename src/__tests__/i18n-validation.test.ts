@@ -999,10 +999,8 @@ describe('Translation File Validation', () => {
       // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
       // overview.gameRemoved; subSheet.replaces and subs.remove gone).
       // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
-      // Bench beside the pitch: +fieldTools.bench/toBench/benchAt/benchNext/benchLate/benchNoSub,
-      // +timerOverlay.plannedSubAndMoveMadeToast. 5612.
-      // Both together: 5605 + 13 + 7 = 5625.
-      expect(enKeys.length).toBe(5625);
+      // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
+      expect(enKeys.length).toBe(5619);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1323,8 +1321,8 @@ describe('Translation File Validation', () => {
       // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
       // overview.gameRemoved; subSheet.replaces and subs.remove gone).
       // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
-      // Both together: 5605 + 13 + 7 = 5625.
-      expect(fiKeys.length).toBe(5625);
+      // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
+      expect(fiKeys.length).toBe(5619);
     });
   });
 });

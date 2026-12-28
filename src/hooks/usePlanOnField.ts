@@ -20,11 +20,17 @@ import {
   writeFieldPlanMemory,
   type FieldPlanMemory,
 } from '@/utils/playtimePlanner/fieldPlanMemory';
-import type { BenchTurn } from '@/utils/benchLane';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import type { Player } from '@/types';
 
 const NO_SUBS: readonly PlannedGameSub[] = [];
+
+/** A bench player's next planned change. */
+export interface BenchTurn {
+  /** Whole minutes from kick-off. */
+  minute: number;
+  status: PlanTurnStatus;
+}
 
 interface StoredMemory {
   gameId: string | null;
@@ -68,9 +74,9 @@ export interface UsePlanOnFieldResult {
    */
   waitingPositions: ReadonlyMap<string, string>;
   /**
-   * Incoming player id -> their first open change, in the order they come on
-   * (the plan's own order within a moment). Not affected by the field's switch.
-   * Same Map until an entry changes.
+   * Incoming player id -> their first open change, in the order they come on:
+   * the minute on a waiting disc. Not affected by the field's switch. Same Map
+   * until an entry changes.
    */
   benchTurns: ReadonlyMap<string, BenchTurn>;
   /** "Done": the coach confirmed one planned moment. */

@@ -16,7 +16,6 @@ import { useAppLayout } from '@/hooks/useAppLayout';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
 import { isSubTimerShown, readSubTimerChoice, writeSubTimerChoice } from '@/utils/subTimerVisibility';
 import { isSidelinePosition } from '@/utils/positionLabels';
-import { BENCH_LANE_PX, isOnBench } from '@/utils/benchLane';
 import type { PlannedPair } from '@/utils/fieldSubstitution';
 import type {
   Player,
@@ -252,10 +251,6 @@ export function FieldContainer({
   const appLayout = useAppLayout();
   const [isShootoutModalOpen, setIsShootoutModalOpen] = useState(false);
   const fieldRef = useRef<SoccerFieldHandle>(null);
-  /** The bench lane is beside the pitch: the field tools stay over the pitch. */
-  const [hasBenchLane, setHasBenchLane] = useState(
-    () => !fieldVM.isTacticsBoardView && fieldVM.playersOnField.some(isOnBench),
-  );
 
   // Track if user has dismissed the first-game setup overlay
   const [isSetupOverlayDismissed, setIsSetupOverlayDismissed] = useState(false);
@@ -584,7 +579,6 @@ export function FieldContainer({
             planLayer={planLayer}
             waitingPositions={waitingPositions}
             benchTurns={benchTurns}
-            onBenchLaneChange={setHasBenchLane}
           />
         </ErrorBoundary>
 
@@ -624,14 +618,11 @@ export function FieldContainer({
         )}
 
         {/* The tool row on the grass: sync status (left) and the field tools
-            (right), over the pitch: the bench lane beside it is all bench.
+            (right). The tools sit above the penalty area, clear of the subs
+            rail (which starts below them, see SUB_RAIL_TOP in matchFieldLayout).
             Sized in px like the control capsule: the icons carry no text, and
             in rem four tools ran into the status at 360 px / 150 % text. */}
-        <div
-          className="absolute top-[12px] left-[14px] z-20 pointer-events-none"
-          style={{ right: hasBenchLane ? BENCH_LANE_PX + 10 : 14 }}
-          data-testid="field-tools"
-        >
+        <div className="absolute top-[12px] left-[14px] right-[14px] z-20 pointer-events-none">
           <div className="flex items-start gap-[8px]">
             <div className="shrink-0 pointer-events-auto">
               <SyncStatusIndicator variant="field" />

@@ -5,59 +5,57 @@
  * change has to be there, readable, and never over another player.
  */
 import { layoutPlanBoxes, PLAN_BOX, type PlanBox, type PlanBoxDisc, type PlanBoxRequest } from './planBoxLayout';
-import { discCenterX } from '@/components/SoccerField';
-import { getPresetById } from '@/config/formationPresets';
+import { buildFieldScene } from '@/components/SoccerField';
+import { FORMATION_PRESETS, getPresetById } from '@/config/formationPresets';
+import { fieldX, formationWidth, SUB_ZONE_PX } from '@/utils/matchFieldLayout';
 import { generateSubSlots } from '@/utils/formations';
+import type { Player } from '@/types';
 
-/** About what Barlow Condensed / Inter measure, a little on the wide side. */
-const measure = {
-  minute: (text: string) => text.length * 7,
-  name: (text: string, size: number) => Array.from(text).length * size * 0.47,
-  more: (text: string) => text.length * 7,
-};
+/** Barlow Condensed Bold as it is: the letters of each advance, in 1/100 em (rounded up). */
+const ADVANCES: Array<[number, string]> = [
+  [17, "'"], [20, ' '], [22, 'ijl'], [23, 'I'], [29, '1'], [30, 'ft'], [34, 'r-'], [38, 'z'], [42, '7Zs'], [43, 'FLy'],
+  [45, '235689+EcevxSabdghknopquäö'], [47, '0JBCGPQT'], [49, '4AVÄDHORUXYÖ'], [50, 'K'], [52, 'N'], [55, 'M'], [62, 'w'],
+  [69, 'mW'], [71, '…'],
+];
+const measure = (text: string, size: number) =>
+  Array.from(text).reduce((sum, ch) => sum + (ADVANCES.find(([, set]) => set.includes(ch))?.[0] ?? 70), 0) * (size / 100);
+/** The pitch on the owner's phone, a 390 and a 412 px wide one, and a 568 px high one. */
 const FIELDS = [
-  { width: 412, height: 698 }, // 412x915 phone
-  { width: 360, height: 578 }, // 360x780, 150 % text
-  { width: 360, height: 440 }, // a short phone
+  { width: 360, height: 498 },
+  { width: 390, height: 648 },
+  { width: 412, height: 671 },
+  { width: 360, height: 372 },
 ];
 const R = 24;
-
-/** Discs evenly down the right side, inside the field, in the slots' own order. */
-function rightColumn(slots: ReturnType<typeof generateSubSlots>, { width, height }: { width: number; height: number }) {
-  const r = 20;
-  const bottom = height - 11 - r;
-  let top = 120;
-  let step = Math.min(68, (bottom - top) / (slots.length - 1));
-  if (step < 44) {
-    top = Math.max(76, bottom - 44 * (slots.length - 1));
-    step = (bottom - top) / (slots.length - 1);
-  }
-  const start = top + (bottom - top - step * (slots.length - 1)) / 2;
-  const order = slots.map((_, i) => i).sort((a, b) => slots[a].relY - slots[b].relY || a - b);
-  return slots.map((_, i) => ({ x: width - 11 - r, y: start + order.indexOf(i) * step, r }));
-}
+/** Half the height of a name on its disc, and a little air. */
+const NAME_R = 10;
 
 type Row = Array<[minute: number, name: string]>;
+type Field = { width: number; height: number };
 
-/**
- * A real formation as the field draws it: the eleven, the keeper and discs down
- * the right side - one per sub slot, or only those of `benchLabels`.
- */
-function scene(
-  formation: string, field: { width: number; height: number }, changes: (i: number) => Row, benchLabels?: string[],
-) {
-  const positions = getPresetById(formation)!.positions;
-  const pitch = [...positions, { relX: 0.5, relY: 0.95 }].map<PlanBoxDisc>((p) => ({
-    x: discCenterX(p.relX, field.width, R), y: p.relY * field.height, r: R, onRail: false,
-  }));
+/** A real formation as the field draws it: the eleven, the keeper and a sub in every slot. */
+function scene(formation: string, field: Field, changes: (i: number) => Row, benchLabels?: string[]) {
+  const { positions } = getPresetById(formation)!;
   const slots = generateSubSlots(positions);
-  const rail = rightColumn(slots, field)
-    .filter((_, i) => !benchLabels || benchLabels.includes(slots[i].positionLabel))
-    .map<PlanBoxDisc>((s) => ({ ...s, onRail: true }));
+  const onPitch = [...positions, { relX: 0.5, relY: 0.95 }].map((p, i): Player => ({ id: `p${i}`, name: `p${i}`, relX: p.relX, relY: p.relY }));
+  const subs = slots
+    .filter((s) => !benchLabels || benchLabels.includes(s.positionLabel))
+    .map((s, i): Player => ({ id: `s${i}`, name: `s${i}`, relX: s.relX, relY: s.relY }));
+  const players = [...onPitch, ...subs];
+  const xs = fieldX(field.width, true, formationWidth([{ relX: 0.5, relY: 0.95 }, ...positions, ...slots]));
+  const drawn = buildFieldScene(players, slots, xs, field.width, field.height, 1);
+  const discOf = (p: Player): PlanBoxDisc => {
+    const { x, y, r, onRail } = drawn.player(p);
+    return { x, y, r, onRail };
+  };
+  const pitch = onPitch.map(discOf);
+  const rail = subs.map(discOf);
   const requests = pitch.map<PlanBoxRequest>((disc, index) => ({
     index, disc, lines: changes(index).map(([m, name]) => ({ minute: `${m}'`, name })),
   }));
-  return { pitch, discs: [...pitch, ...rail], requests, boxes: layoutPlanBoxes(requests, [...pitch, ...rail], field, measure) };
+  const discs = [...pitch, ...rail];
+  const boxes = layoutPlanBoxes(requests, discs, { ...field, right: field.width - SUB_ZONE_PX }, measure);
+  return { pitch, rail, discs, requests, boxes };
 }
 
 const overlap = (a: PlanBox, b: PlanBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -68,11 +66,16 @@ const covers = (box: PlanBox, d: PlanBoxDisc) => {
   return Math.hypot(dx, dy) < d.r - 0.01;
 };
 
-function expectClear({ boxes, discs, requests }: ReturnType<typeof scene>, field: { width: number; height: number }) {
+function expectClear({ boxes, discs, requests }: ReturnType<typeof scene>, field: Field) {
   boxes.forEach((box, i) => {
-    boxes.slice(i + 1).forEach((other) => expect([box, other, overlap(box, other)]).toEqual([box, other, false]));
+    boxes.slice(i + 1).forEach((other) => expect(overlap(box, other) ? JSON.stringify([box, other]) : '').toBe(''));
     const own = requests[box.index].disc;
-    discs.filter((d) => d !== own).forEach((d) => expect(covers(box, d) ? JSON.stringify([box, d]) : "").toBe(""));
+    discs.filter((d) => d !== own).forEach((d) => {
+      // On a 568 px high phone the rows are nearer than a disc and one line: a
+      // box may reach the next player's edge there, never the name (nor a sub).
+      const seen = field.height < 400 && !d.onRail ? { ...d, r: NAME_R } : d;
+      expect(covers(box, seen) ? JSON.stringify([box, d]) : '').toBe('');
+    });
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.w).toBeLessThanOrEqual(field.width);
     expect(box.y + box.h).toBeLessThanOrEqual(field.height);
@@ -90,7 +93,8 @@ describe('layoutPlanBoxes', () => {
 
   it('hangs a box centred on its disc, over its lower edge, a line per change', () => {
     const [box] = lay([{ index: 3, disc: disc(200, 200), lines: lines('Noel', 'Aino', 'Oliver', 'Eemil') }]);
-    expect(box).toMatchObject({ index: 3, y: 216, h: 4 * PLAN_BOX.linePx + 4, nameSizePx: 14, hiddenCount: 0 });
+    expect(box).toMatchObject({ index: 3, y: 216, h: 4 * PLAN_BOX.linePx + 4, hiddenCount: 0 });
+    expect(box.lines.every((l) => l.sizePx === PLAN_BOX.textMaxPx)).toBe(true);
     expect(box.lines.map((l) => l.name)).toEqual(['Noel', 'Aino', 'Oliver', 'Eemil']);
     expect(box.x + box.w / 2).toBeCloseTo(200);
   });
@@ -101,7 +105,7 @@ describe('layoutPlanBoxes', () => {
 
   it('hides lines behind "+n" only when the next disc down is in the way', () => {
     const four = lines('Noel', 'Aino', 'Oliver', 'Eemil');
-    // Room for exactly two lines: 216 + 38 <= disc top (y - 24) - 3.
+    // Room for exactly two lines: 216 + 38 <= disc top (y - 24) - 1.
     const tight = lay([{ index: 0, disc: disc(200, 200), lines: four }], [disc(200, 281)])[0];
     expect(tight.lines).toHaveLength(2);
     expect(tight.hiddenCount).toBe(2);
@@ -117,28 +121,57 @@ describe('layoutPlanBoxes', () => {
     expect(box.hiddenCount).toBe(1);
   });
 
-  it('moves aside for a bench disc and for the field edge', () => {
+  /** Owner: "the texts moving off the centre of discs isn't looking good". */
+  it('stays centred beside a bench disc and the field edge, and gets narrower instead', () => {
     const rail = disc(369, 230, true);
-    const box = lay([{ index: 0, disc: disc(320, 200), lines: lines('Aleksanteri') }], [rail])[0];
+    const [box] = lay([{ index: 0, disc: disc(300, 200), lines: lines('Sampo-Oskari') }], [rail]);
     expect(box.x + box.w).toBeLessThanOrEqual(rail.x - rail.r);
-    expect(lay([{ index: 0, disc: disc(28, 200), lines: lines('Aleksanteri') }])[0].x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.w / 2).toBeCloseTo(300);
+    const [edge] = lay([{ index: 0, disc: disc(32, 200), lines: lines('Aleksanteri') }]);
+    expect(edge.x).toBeGreaterThanOrEqual(0);
+    expect(edge.x + edge.w / 2).toBeCloseTo(32);
   });
 
-  it('shrinks names before it cuts them, and cuts the longest first', () => {
-    const row = (n: number, name: string) =>
-      Array.from({ length: n }, (_, i) => ({ index: i, disc: disc(50 + (i * 300) / (n - 1), 200), lines: lines(i === 0 ? 'Aino' : name) }));
-    const shrunk = lay(row(4, 'Aleksanteri'));
-    expect(Math.min(...shrunk.map((b) => b.nameSizePx))).toBeLessThan(14);
-    expect(shrunk.flatMap((b) => b.lines).some((l) => l.name.includes('…'))).toBe(false);
-    const cut = lay(row(5, 'Sampo-Oskari'));
-    expect(cut.flatMap((b) => b.lines).some((l) => l.name.endsWith('…'))).toBe(true);
-    expect(box1(cut, 0).lines[0].name).toBe('Aino');
-    cut.forEach((b, i) => cut.slice(i + 1).forEach((o) => expect(overlap(b, o)).toBe(false)));
+  it('never reaches the subs\' strip', () => {
+    const request = { index: 0, disc: disc(300, 200), lines: lines('Aleksanteri') };
+    const [box] = layoutPlanBoxes([request], [request.disc], { ...field, right: 340 }, measure);
+    expect(box.x + box.w).toBeLessThanOrEqual(340.01);
+    expect(box.x + box.w / 2).toBeCloseTo(300);
   });
 
-  it('stands beside the keeper, who has no room underneath', () => {
+  it('shrinks a line before it cuts its name, each line on its own', () => {
+    const [box] = lay([{ index: 0, disc: disc(38, 200), lines: lines('Aino', 'Rasmus K', 'Maximilian-Aleksanteri') }]);
+    expect(box.lines[0]).toMatchObject({ name: 'Aino', sizePx: 15 });
+    expect(box.lines[1].name).toBe('Rasmus K');
+    expect(box.lines[1].sizePx).toBeLessThan(15);
+    expect(box.lines[2].name).toMatch(/^Max.*…$/);
+    expect(box.lines[2].sizePx).toBe(PLAN_BOX.textMinPx);
+  });
+
+  it('gives a short name\'s spare room to the long one beside it', () => {
+    const two = lay([
+      { index: 0, disc: disc(150, 200), lines: lines('Aino') },
+      { index: 1, disc: disc(220, 200), lines: lines('Aleksanteri') },
+    ]);
+    expect(box1(two, 1).w).toBeGreaterThan(box1(two, 0).w);
+    expect(box1(two, 0).lines[0]).toMatchObject({ name: 'Aino', sizePx: 15 });
+    expect(overlap(two[0], two[1])).toBe(false);
+  });
+
+  it('stands on the keeper, who has no room underneath', () => {
     const keeper = disc(200, 570);
-    const box = lay([{ index: 0, disc: keeper, lines: lines('Lumi', 'Touko') }])[0];
+    const [box] = lay([{ index: 0, disc: keeper, lines: lines('Lumi', 'Touko') }]);
+    expect(box.x + box.w / 2).toBeCloseTo(200);
+    expect(box.y + box.h).toBe(570 - R + PLAN_BOX.overlapPx);
+    expect(box.hiddenCount).toBe(0);
+  });
+
+  it('stands beside the keeper when a defender\'s box is above', () => {
+    const keeper = disc(200, 570);
+    const box = box1(lay([
+      { index: 0, disc: keeper, lines: lines('Lumi', 'Touko') },
+      { index: 1, disc: disc(200, 480), lines: lines('Noel', 'Aino') },
+    ]), 0);
     expect(box.x).toBeGreaterThanOrEqual(keeper.x + keeper.r);
     expect(box.y + box.h).toBeLessThanOrEqual(field.height);
     expect(box.hiddenCount).toBe(0);
@@ -152,36 +185,58 @@ describe('layoutPlanBoxes', () => {
   });
 });
 
-/** @critical the owner's phones: nothing over anything, in the real formations. */
-describe.each(FIELDS)('real formations on a $width x $height field', (field) => {
-  const names = ['Noel', 'Sampo-Oskari', 'Oliver', 'Maximilian', 'Aino', 'Aleksanteri', 'Veeti', 'Johannes', 'Leo'];
-  const several = (n: (i: number) => number) => (i: number): Row =>
-    Array.from({ length: n(i) }, (_, k) => [12 + k * 13, names[(i + k * 2) % names.length]]);
+const SHORT = ['Noel', 'Aino', 'Oliver', 'Hilla', 'Rasmus', 'Veeti', 'Kasper', 'Elias', 'Leo', 'Touko', 'Vilho'];
+const LONG = ['Noel', 'Sampo-Oskari', 'Oliver', 'Maximilian', 'Aino', 'Aleksanteri', 'Veeti', 'Johannes', 'Leo'];
+const every = (names: string[], n: (i: number) => number) => (i: number): Row =>
+  Array.from({ length: n(i) }, (_, k) => [12 + k * 13, names[(i + k * 2) % names.length]]);
+const RING = 1.5 + 0.75;
 
-  it.each(['8v8-2-1-2-1-1', '8v8-3-3-1', '11v11-4-3-3', '11v11-4-4-2'])('%s: no box covers a box or a player', (formation) => {
-    // Eleven positions with three changes each do not fit a short phone at all.
-    const counts = [() => 1, () => 2, ...(field.height > 500 ? [() => 3, (i: number) => (i % 3) + 1] : [])];
-    for (const count of counts) {
-      const laid = scene(formation, field, several(count));
-      expectClear(laid, field);
-      // Every change is either listed or counted.
-      laid.requests.forEach((r) => {
-        const box = box1(laid.boxes, r.index);
-        expect(box.lines.length + box.hiddenCount).toBe(r.lines.length);
-      });
+/**
+ * @critical every formation, every phone, a sub in every slot and a change in
+ * every position: nothing of the pitch reaches a sub, and every box is centred.
+ */
+describe.each(FIELDS)('every formation on a $width x $height field', (field) => {
+  it.each(FORMATION_PRESETS.map((p) => p.id))('%s: no player and no box covers a sub', (formation) => {
+    for (const names of [SHORT, LONG]) {
+      for (const count of [() => 1, () => 2, (i: number) => (i % 3) + 1]) {
+        const laid = scene(formation, field, every(names, count));
+        const railLeft = Math.min(...laid.rail.map((d) => d.x - d.r)) - RING;
+        laid.pitch.forEach((d) => expect(d.x + d.r).toBeLessThan(railLeft));
+        laid.boxes.forEach((b) => expect(b.x + b.w).toBeLessThan(railLeft));
+        expectClear(laid, field);
+        laid.requests.forEach((r) => {
+          const box = box1(laid.boxes, r.index);
+          // Every change is either listed or counted.
+          expect(box.lines.length + box.hiddenCount).toBe(r.lines.length);
+          // The keeper's may stand beside the disc.
+          if (r.disc.y < field.height * 0.9) expect(box.x + box.w / 2).toBeCloseTo(r.disc.x);
+        });
+      }
     }
+  });
+
+  it.each(FORMATION_PRESETS.map((p) => p.id))('%s: the players do not cover each other', (formation) => {
+    const { pitch } = scene(formation, field, () => []);
+    pitch.forEach((a, i) => pitch.slice(i + 1).forEach((b) => {
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(2 * R);
+    }));
   });
 });
 
-it('lists every change of the approved 11v11 example without cutting a name', () => {
-  const field = FIELDS[0];
-  // 4-3-3 with up to three changes per position (mock "kaikki", third picture).
-  const laid = scene('11v11-4-3-3', field, (i) => ([
-    [[35, 'Touko'], [60, 'Eemil']], [[35, 'Vilho']], [[45, 'Maximilian']], [[35, 'Johannes'], [55, 'Leo']],
-    [[35, 'Aleksanteri']], [[35, 'Rasmus'], [55, 'Elias']], [],
-    [[20, 'Kasper'], [50, 'Veeti'], [60, 'Kasper']], [[20, 'Oliver'], [45, 'Aino']], [[25, 'Hilla'], [50, 'Noel']], [],
-  ] as Row[])[i], ['ST', 'LW', 'RW', 'LDM', 'CDM', 'LB', 'RB']);
-  expectClear(laid, field);
-  expect(laid.boxes.every((b) => b.hiddenCount === 0)).toBe(true);
-  expect(laid.boxes.flatMap((b) => b.lines).map((l) => l.name).filter((n) => n.includes('…'))).toEqual([]);
+/** The owner's phone and nicknames: a change in every position at once. */
+describe('a change in every position at 360 px', () => {
+  const cut = (formation: string) =>
+    scene(formation, FIELDS[0], every(SHORT, () => 1)).boxes.flatMap((b) => b.lines).map((l) => l.name).filter((n) => n.includes('…'));
+
+  // Five side by side get 48 px each: "35' Rasmus" does not fit that.
+  const FIVE_WIDE = '11v11-3-5-2';
+
+  it.each(FORMATION_PRESETS.map((p) => p.id).filter((id) => id !== FIVE_WIDE))('%s: no name is cut', (formation) => {
+    expect(cut(formation)).toEqual([]);
+  });
+
+  it(`${FIVE_WIDE}: only the longest names are cut, to three letters or more`, () => {
+    expect(cut(FIVE_WIDE).length).toBeLessThanOrEqual(2);
+    cut(FIVE_WIDE).forEach((name) => expect(name).toMatch(/^.{3,}…$/));
+  });
 });
