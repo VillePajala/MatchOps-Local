@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 840" width="1600" height="840" role="img" aria-label="The MatchOps development loop: work comes in from the owner, coaches, Sentry, funnel data and reviews; it is planned in the roadmap and batch log, sorted into tweak, fix or feature lanes, built and released, measured, and the lessons go into memory, skills and checks before the next round."><title>The MatchOps development loop: work comes in from the owner, coaches, Sentry, funnel data and reviews; it is planned in the roadmap and batch log, sorted into tweak, fix or feature lanes, built and released, measured, and the lessons go into memory, skills and checks before the next round.</title><defs><marker id="f2f-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:#0b0b0b"/></marker></defs><rect x="0" y="0" width="1600" height="840" fill="#ffffff"/><text x="30" y="44" font-size="24" font-weight="700" text-anchor="start" font-family="&#x27;Space Grotesk&#x27;,Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">The bigger loop: where work comes from, and where the lessons go</text>
+<text x="30" y="68" font-size="13" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#555555">Each turn of the loop ends in memory, skills and checks, so the next turn starts better. Mint = the owner decides.</text>
+<g class="bx" data-k="n1">
+<rect x="30" y="150" width="450" height="208" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="42" y="170" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">1  Where the work comes from</text>
+<text x="42" y="191" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the owner’s ideas + phone tests, in chat</text>
+<text x="42" y="208" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">coach mail to the support address →</text>
+<text x="54" y="225" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">forwarded to the owner’s inbox (Cloudflare)</text>
+<text x="42" y="242" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Sentry: production errors → a triage report</text>
+<text x="42" y="259" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">funnel data: read-only prod aggregates,</text>
+<text x="54" y="276" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">owner accounts left out</text>
+<text x="42" y="293" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">multi-lens reviews: visual · wording · usability</text>
+<text x="54" y="310" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">at 360 / 412 px and 150 % text; whole-app review</text>
+<text x="42" y="327" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Nightly Audit (GitHub, 23:00 UTC): finder →</text>
+<text x="54" y="344" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">separate refuter → Issues + a daily report</text>
+</g>
+<g class="bx" data-k="n2">
+<rect x="575" y="120" width="450" height="157" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="587" y="140" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">2  Plan</text>
+<text x="587" y="161" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">docs/03-active-plans/UNIFIED-ROADMAP.md:</text>
+<text x="599" y="178" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">P0 live fixes, P2 polish, P3 backlog, P4 big bets,</text>
+<text x="599" y="195" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">+ the &quot;Professional AI development pipeline&quot; track</text>
+<text x="587" y="212" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">observations as GitHub Issues (lane / batch);</text>
+<text x="599" y="229" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">collect first, then ONE plan for the round</text>
+<text x="587" y="246" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">time estimate from measured runs</text>
+<text x="599" y="263" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">(estimate-agent-time skill)</text>
+</g>
+<g class="bx" data-k="n3">
+<rect x="1120" y="150" width="450" height="174" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="1132" y="170" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">3  Pick the lane (by risk, not size)</text>
+<text x="1132" y="191" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">tweak: wording, colour, spacing → the open</text>
+<text x="1144" y="208" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">batch, one check; ~20–40 min with CI</text>
+<text x="1132" y="225" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">fix / batch: observe → plan → build → beta;</text>
+<text x="1144" y="242" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">~1–2 h</text>
+<text x="1132" y="259" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">feature: all 8 stages, /feature skill runs</text>
+<text x="1144" y="276" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">stages 1–3; hours to days</text>
+<text x="1132" y="293" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">checks per item: light or full lane</text>
+<text x="1144" y="310" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">(the 4 questions; unsure → full)</text>
+</g>
+<g class="bx" data-k="n4">
+<rect x="1120" y="468" width="450" height="191" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="1132" y="488" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">4  Build → release</text>
+<text x="1132" y="509" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">builders in git worktrees → PR → CI + Claude</text>
+<text x="1144" y="526" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Code Review → preview on staging → checks</text>
+<text x="1132" y="543" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">big features: stacked PRs + a beta branch</text>
+<text x="1144" y="560" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">(preview/treenit-all); master only at release</text>
+<text x="1132" y="577" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">release note: new top entry in release-notes.json</text>
+<text x="1144" y="594" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">(EN + FI, 3–4 short lines) → update banner</text>
+<text x="1132" y="611" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">bigger launch: &quot;Uutta: &lt;feature&gt;&quot; sheet + video</text>
+<text x="1132" y="628" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">order: prod migration first → merge → Vercel</text>
+<text x="1144" y="645" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">production → the Play TWA loads it</text>
+</g>
+<g class="bx" data-k="n6">
+<rect x="30" y="468" width="450" height="208" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="42" y="488" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">6  Learn</text>
+<text x="42" y="509" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">memory: MEMORY.md index + one fact per file</text>
+<text x="54" y="526" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">(decisions, preferences, lessons)</text>
+<text x="42" y="543" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">skills: /feature, estimate-agent-time</text>
+<text x="42" y="560" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">estimate calibration log; estimates.mjs prints</text>
+<text x="54" y="577" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">actual ÷ estimate per kind of work</text>
+<text x="42" y="594" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Finnish guide suomen-kielen-opas.md: section G</text>
+<text x="54" y="611" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">terms + fi-lint.mjs</text>
+<text x="42" y="628" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the ratchet: every bug gets a test; a recurring</text>
+<text x="54" y="645" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">finding becomes a lint rule or a check</text>
+<text x="42" y="662" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">&quot;Pipeline idea&quot; lines: done, or waiting for OK</text>
+</g>
+<g class="bx" data-k="n5">
+<rect x="575" y="616" width="450" height="174" rx="4" stroke-width="1.5" style="fill:none;stroke:#0b0b0b"/>
+<text x="587" y="636" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">5  Measure</text>
+<text x="587" y="657" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">onboarding milestones: first-time timestamps in</text>
+<text x="599" y="674" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the coach’s settings (none if diagnostics off)</text>
+<text x="587" y="691" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">funnel re-run: read-only prod aggregate, run by</text>
+<text x="599" y="708" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the main session with the owner’s OK</text>
+<text x="587" y="725" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">Sentry errors after the release</text>
+<text x="587" y="742" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">runlog.jsonl: one metrics line per agent run</text>
+<text x="587" y="759" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">monthly workflow report: run-all.sh (transcripts,</text>
+<text x="599" y="776" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">PRs, CI runs, estimates, flaky tests) → page</text>
+</g>
+<g class="bx" data-k="gate">
+<rect x="610" y="347" width="380" height="140" rx="4" stroke-width="1.5" style="fill:#b8f5d0;stroke:#0b0b0b"/>
+<text x="622" y="367" font-size="15" font-weight="700" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">The owner decides, every time</text>
+<text x="622" y="388" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">which option to build</text>
+<text x="622" y="405" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the mock + its acceptance criteria</text>
+<text x="622" y="422" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">after testing the preview on the phone</text>
+<text x="622" y="439" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">commit + PR, merge (the hook asks again)</text>
+<text x="622" y="456" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">each production migration</text>
+<text x="622" y="473" font-size="12.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" style="fill:#0b0b0b">the release itself</text>
+</g>
+<polyline points="480,170 575,170" stroke-width="2" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="527.5" y="162" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">findings</text>
+</g>
+<polyline points="1025,170 1120,170" stroke-width="2" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1072.5" y="162" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">one item</text>
+</g>
+<polyline points="1345,324 1345,468" stroke-width="2" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1355" y="400" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">brief: lane + criteria + estimate</text>
+</g>
+<polyline points="1120,640 1025,640" stroke-width="2" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1072.5" y="632" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">in use</text>
+</g>
+<polyline points="575,640 480,640" stroke-width="2" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="527.5" y="632" font-size="11.5" font-weight="400" text-anchor="middle" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">numbers</text>
+</g>
+<polyline points="255,468 255,358" stroke-width="2" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="265" y="417" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">better briefs, checks, estimates</text>
+</g>
+<polyline points="1120,508 1020,508 1020,307 965,307 965,277" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#f2f-a)" style="fill:none;stroke:#0b0b0b"/>
+<g class="lb">
+<text x="1026" y="402.5" font-size="11.5" font-weight="400" text-anchor="start" font-family="Inter,system-ui,-apple-system,&#x27;Segoe UI&#x27;,Roboto,Helvetica,Arial,sans-serif" font-style="italic" style="fill:#0b0b0b;paint-order:stroke;stroke-width:5px;stroke-linejoin:round;stroke:#ffffff">preview observations</text>
+</g></svg>
