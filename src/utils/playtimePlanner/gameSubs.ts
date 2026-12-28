@@ -92,7 +92,7 @@ export interface FieldChangeMoment {
  * Undo is the same rule run backwards: undoing a move is a move back, which
  * re-points the changes back.
  *
- * Positions are read the way the chain view reads them (`occupantsByPosition`);
+ * Positions are read the way the plan layer reads them (`occupantsByPosition`);
  * a position whose label repeats in the formation is ambiguous and left alone.
  */
 export function followPlayersOnField(

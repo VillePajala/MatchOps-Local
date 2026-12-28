@@ -4,9 +4,9 @@ jest.mock('@/hooks/useAssessmentsEnabled', () => ({ useAssessmentsEnabled: () =>
 // The account's layout (Onboarding v3); 'full' unless a test says otherwise.
 let mockAppLayout: 'basic' | 'full' | undefined = 'full';
 jest.mock('@/hooks/useAppLayout', () => ({ useAppLayout: () => mockAppLayout }));
-// The plan's chain view for the plan-view toggle; none unless a test sets it.
-let mockPlannedChains: unknown[] = [];
-jest.mock('@/hooks/usePlannedChains', () => ({ usePlannedChains: () => mockPlannedChains }));
+// The ONE has-a-plan lookup (useGamePlan); no plan unless a test sets one.
+let mockGamePlan: { state: 'loading' | 'none' | 'ready'; lookup: unknown } = { state: 'none', lookup: null };
+jest.mock('@/hooks/useGamePlan', () => ({ useGamePlan: () => mockGamePlan }));
 // The planned-sub schedule the timer sees; no plan unless a test sets one.
 let mockPlannedPrompts: {
   current: unknown;
@@ -25,7 +25,9 @@ const mockSetIsPlaytimePlannerOpen = jest.fn();
 const mockSoccerFieldRender = jest.fn();
 const fieldProps = (): Record<string, unknown> => mockSoccerFieldRender.mock.calls.at(-1)?.[0] ?? {};
 import type { ReactNode } from 'react';
-import { FieldContainer, FIELD_TOOL_PILL_VISIBLE_MS, FIELD_TOOL_PILL_FADE_MS } from './FieldContainer';
+import { FieldContainer } from './FieldContainer';
+import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
+import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import { initialGameSessionStatePlaceholder } from '@/hooks/useGameSessionReducer';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { TestFixtures } from '../../../../tests/fixtures';
@@ -275,7 +277,7 @@ const baseProps = () => ({
 describe('FieldContainer', () => {
   afterEach(() => {
     mockAppLayout = 'full';
-    mockPlannedChains = [];
+    mockGamePlan = { state: 'none', lookup: null };
     mockPlannedPrompts = { current: null, overdueEarlier: 0, hasPlan: false, nextAheadSeconds: null };
     localStorage.clear();
   });
@@ -680,131 +682,143 @@ describe('FieldContainer', () => {
   });
 
   /**
-   * Two views, one toggle: the lineup (players plus the waiting subs as real
-   * discs on the sideline) and "Substitutions and minutes" (the chains alone).
-   * Not persisted: the field always opens on the lineup.
+   * The plan on the field (plan-visible spec): a labelled two-way switch,
+   * "Kokoonpano | Vaihdot", above the pitch whenever the match has a plan
+   * (the ONE has-a-plan test, useGamePlan). The field opens on the plan view:
+   * the same discs and sideline with the plan layer on top. Not persisted,
+   * hidden on the tactics board and on a finished match.
    * @critical
    */
-  describe('Plan view toggle', () => {
-    const CHAIN = {
-      positionLabel: 'LM',
-      relX: 0.25,
-      relY: 0.52,
-      starterName: 'Petja',
-      entries: [{ id: 'a', minute: 10, name: 'Tomas', waveIndex: 0 }],
-    };
+  describe('Plan view switch', () => {
     const SUB_SLOTS = [{ positionLabel: 'LM', relX: 0.96, relY: 0.5 }];
-    const WAITING_SUB = TestFixtures.players.fieldPlayer({ name: 'Tomas', relX: 0.96, relY: 0.5 });
-    const withLineup = () => {
+    const STARTER = TestFixtures.players.fieldPlayer({ id: 'leo', name: 'Leo', relX: 0.25, relY: 0.5 });
+    const WAITING_SUB = TestFixtures.players.fieldPlayer({ id: 'tomas', name: 'Tomas', relX: 0.96, relY: 0.5 });
+    const PLAN = {
+      hasPlan: true,
+      plan: null,
+      planGameId: null,
+      subs: [{ id: 'a', timeSeconds: 600, slotId: 's', positionLabel: 'LM', inPlayerId: 'tomas', outPlayerId: 'leo' }],
+    };
+    const withPlan = (session: Partial<typeof initialGameSessionStatePlaceholder> = {}) => {
       const base = baseProps();
       return {
         ...base,
-        fieldVM: { ...base.fieldVM, playersOnField: [WAITING_SUB], subSlots: SUB_SLOTS },
+        currentGameId: 'game-1',
+        availablePlayers: [STARTER, WAITING_SUB],
+        gameSessionState: {
+          ...base.gameSessionState,
+          numberOfPeriods: 2 as const,
+          periodDurationMinutes: 15,
+          selectedPlayerIds: ['leo', 'tomas'],
+          ...session,
+        },
+        fieldVM: {
+          ...base.fieldVM,
+          playersOnField: [STARTER, WAITING_SUB],
+          subSlots: SUB_SLOTS,
+          formationSnapPoints: [{ relX: 0.25, relY: 0.5 }],
+        },
       };
     };
+    const layer = () => fieldProps().planLayer as PlanLayer | undefined;
 
     beforeEach(() => {
-      jest.useFakeTimers();
-      mockPlannedChains = [CHAIN];
+      mockGamePlan = { state: 'ready', lookup: { ...PLAN, plan: null } };
     });
     afterEach(() => {
-      jest.clearAllTimers();
-      jest.useRealTimers();
       mockSoccerFieldRender.mockClear();
     });
 
-    const toggle = () => screen.getByTestId('toggle-plan-view');
-    const tap = () =>
-      act(() => {
-        fireEvent.click(toggle());
-      });
-
-    it('is hidden when the game has no chain view to offer', () => {
-      mockPlannedChains = [];
-      render(<FieldContainer {...withLineup()} />);
-      expect(screen.queryByTestId('toggle-plan-view')).not.toBeInTheDocument();
-      expect(fieldProps().plannedChains).toBeUndefined();
+    it('is not there when the match has no plan', () => {
+      mockGamePlan = { state: 'none', lookup: null };
+      render(<FieldContainer {...withPlan()} />);
+      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
+      expect(layer()).toBeUndefined();
     });
 
-    it('opens on the lineup: players and waiting subs as discs, no chains, no pill', () => {
-      render(<FieldContainer {...withLineup()} />);
-      expect(toggle()).toHaveAttribute('aria-pressed', 'false');
-      expect(toggle()).toHaveAccessibleName('Lineup');
-      expect(screen.queryByTestId('field-tool-pill')).not.toBeInTheDocument();
-      expect(fieldProps().players).toEqual([WAITING_SUB]);
+    it('shows nothing while the plan lookup runs', () => {
+      mockGamePlan = { state: 'loading', lookup: null };
+      render(<FieldContainer {...withPlan()} />);
+      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
+    });
+
+    it('opens on the plan: the same discs and sideline, plus the layer and its legend', () => {
+      render(<FieldContainer {...withPlan()} />);
+      expect(screen.getByTestId('plan-view-plan')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('plan-view-plan')).toHaveTextContent('Substitutions');
+      expect(screen.getByTestId('plan-view-lineup')).toHaveTextContent('Lineup');
+      expect(fieldProps().players).toEqual([STARTER, WAITING_SUB]);
       expect(fieldProps().subSlots).toEqual(SUB_SLOTS);
-      expect(fieldProps().plannedChains).toBeUndefined();
-      expect(fieldProps()).not.toHaveProperty('plannedGhosts');
+      expect(layer()!.chips.get('leo')!.minutes).toBe(10);
+      expect(layer()!.chips.get('tomas')!.minutes).toBe(20);
+      expect(layer()!.positions[0].turns.map((t) => t.name)).toEqual(['Tomas']);
+      expect(screen.getByTestId('plan-legend')).toHaveTextContent('planned playing time');
+      expect(screen.getByTestId('plan-legend')).not.toHaveTextContent('in this match');
     });
 
-    it('toggles to the chains alone and back to the lineup', () => {
-      render(<FieldContainer {...withLineup()} />);
-
-      tap(); // lineup -> chains
-      expect(toggle()).toHaveAttribute('aria-pressed', 'true');
-      expect(toggle()).toHaveAccessibleName('Substitutions and minutes');
-      expect(fieldProps().plannedChains).toEqual([CHAIN]);
-      expect(fieldProps().players).toEqual([]);
-      expect(fieldProps().subSlots).toEqual([]);
-
-      tap(); // chains -> lineup
-      expect(toggle()).toHaveAttribute('aria-pressed', 'false');
-      expect(toggle()).toHaveAccessibleName('Lineup');
-      expect(fieldProps().plannedChains).toBeUndefined();
-      expect(fieldProps().players).toEqual([WAITING_SUB]);
-      expect(fieldProps().subSlots).toEqual(SUB_SLOTS);
+    it('switches to the plain lineup and back', () => {
+      render(<FieldContainer {...withPlan()} />);
+      fireEvent.click(screen.getByTestId('plan-view-lineup'));
+      expect(screen.getByTestId('plan-view-lineup')).toHaveAttribute('aria-pressed', 'true');
+      expect(layer()).toBeUndefined();
+      expect(screen.queryByTestId('plan-legend')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('plan-view-plan'));
+      expect(layer()).toBeDefined();
     });
 
-    it('opens on the lineup again after a remount (not persisted)', () => {
-      const { unmount } = render(<FieldContainer {...withLineup()} />);
-      tap(); // -> chains
+    it('opens on the plan again after a remount (no memory)', () => {
+      const { unmount } = render(<FieldContainer {...withPlan()} />);
+      fireEvent.click(screen.getByTestId('plan-view-lineup'));
       unmount();
-      render(<FieldContainer {...withLineup()} />);
-      expect(toggle()).toHaveAttribute('aria-pressed', 'false');
-      expect(fieldProps().plannedChains).toBeUndefined();
+      render(<FieldContainer {...withPlan()} />);
+      expect(screen.getByTestId('plan-view-plan')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    /** @edge-case - a brief confirmation of a tap, not a standing label. */
-    it('names the view a tap switched to, then fades the pill out', () => {
-      render(<FieldContainer {...withLineup()} />);
-
-      tap(); // -> chains
-      expect(screen.getByTestId('field-tool-pill')).toHaveTextContent('Substitutions and minutes');
-      act(() => {
-        jest.advanceTimersByTime(FIELD_TOOL_PILL_VISIBLE_MS);
-      });
-      expect(screen.getByTestId('field-tool-pill').firstChild).toHaveClass('opacity-0');
-      act(() => {
-        jest.advanceTimersByTime(FIELD_TOOL_PILL_FADE_MS);
-      });
-      expect(screen.queryByTestId('field-tool-pill')).not.toBeInTheDocument();
-      // State persists on the button after the pill is gone.
-      expect(toggle()).toHaveAttribute('aria-pressed', 'true');
-
-      tap(); // -> lineup
-      expect(screen.getByTestId('field-tool-pill')).toHaveTextContent('Lineup');
+    it('names this match on a day plan', () => {
+      mockGamePlan = {
+        state: 'ready',
+        lookup: { ...PLAN, plan: { games: [{ id: 'g1' }, { id: 'g2' }] } as unknown as PlaytimePlan, planGameId: 'g2' },
+      };
+      render(<FieldContainer {...withPlan()} />);
+      expect(screen.getByTestId('plan-legend')).toHaveTextContent('planned playing time in this match');
     });
 
-    it('re-toggling restarts the display time', () => {
-      render(<FieldContainer {...withLineup()} />);
-      tap(); // -> chains
-      act(() => {
-        jest.advanceTimersByTime(FIELD_TOOL_PILL_VISIBLE_MS - 100);
-      });
-      tap(); // -> lineup: a fresh full display
-      act(() => {
-        jest.advanceTimersByTime(FIELD_TOOL_PILL_VISIBLE_MS - 100);
-      });
-      expect(screen.getByTestId('field-tool-pill').firstChild).toHaveClass('opacity-100');
-      expect(screen.getByTestId('field-tool-pill')).toHaveTextContent('Lineup');
+    it('is hidden on the tactics board', () => {
+      const props = withPlan();
+      render(<FieldContainer {...props} fieldVM={{ ...props.fieldVM, isTacticsBoardView: true }} />);
+      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
+      expect(layer()).toBeUndefined();
     });
 
-    it('clears its timers on unmount', () => {
-      const { unmount } = render(<FieldContainer {...withLineup()} />);
-      tap();
-      expect(jest.getTimerCount()).toBeGreaterThan(0);
-      unmount();
-      expect(jest.getTimerCount()).toBe(0);
+    /** Planned minutes on a finished match would read as measured time. */
+    it('is hidden on a finished match', () => {
+      render(<FieldContainer {...withPlan({ gameStatus: 'gameEnd' })} />);
+      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
+      expect(layer()).toBeUndefined();
+    });
+
+    /** @critical L4 - hand subs after kick-off never change the planned chips. */
+    it('freezes the chips at kick-off', () => {
+      const props = withPlan();
+      const { rerender } = render(<FieldContainer {...props} />);
+      expect(layer()!.chips.get('tomas')!.minutes).toBe(20);
+      // Kick-off, then the coach swaps the two by hand.
+      const swapped = [
+        { ...STARTER, relX: 0.96, relY: 0.5 },
+        { ...WAITING_SUB, relX: 0.25, relY: 0.5 },
+      ];
+      rerender(
+        <FieldContainer
+          {...props}
+          gameSessionState={{ ...props.gameSessionState, gameStatus: 'inProgress' }}
+          timerVM={{ ...props.timerVM, timeElapsedInSeconds: 120 }}
+          fieldVM={{ ...props.fieldVM, playersOnField: swapped }}
+        />,
+      );
+      expect(layer()!.chips.get('tomas')!.minutes).toBe(20);
+      expect(layer()!.chips.get('leo')!.minutes).toBe(10);
+      // Tomas is on: his turn has dropped off.
+      expect(layer()!.positions[0].turns).toEqual([]);
     });
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Planner -> real games: the per-game "Created / Create match" status, the
  * plan's "N/M games created" line, "Create match" (hands the planned game to
- * the host's new-game form) and "Create all games" (the batch sheet).
+ * the host's new-game form) and the Games tab's footer "Create matches (N)"
+ * (the batch sheet), with its "all created" state.
  */
 import React from 'react';
 import '@testing-library/jest-dom';
@@ -44,7 +45,10 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   deletePlanLinksForPlan: jest.fn(async () => true),
   setPlanLink: jest.fn(async () => true),
 }));
-jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ setGameSubs: jest.fn(async () => true) }));
+jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
+  setGameSubs: jest.fn(async () => true),
+  getGameSubs: jest.fn(async () => []),
+}));
 
 const mockInvalidate = jest.fn(async () => undefined);
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
@@ -142,6 +146,16 @@ const openPlanSettings = async (props: Partial<React.ComponentProps<typeof Playt
   });
 };
 
+/** From the Settings tab: back to the Games tab and its footer's "Create matches (N)". */
+const openCreateSheetFromFooter = async () => {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+  });
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('planner-footer-create'));
+  });
+};
+
 describe('planner: games created from the plan', () => {
   /** @critical one planned game, one game: created games show it, the rest offer creating */
   it('shows the created status per planned game and the plan summary', async () => {
@@ -174,20 +188,24 @@ describe('planner: games created from the plan', () => {
     expect(onCreateGame.mock.calls[0][1]).toBe('g3');
   });
 
-  it('offers no per-game create without a host handler, but still "Create all games"', async () => {
+  it('offers no per-game create without a host handler, but still the footer\'s "Create matches"', async () => {
     await openPlanSettings();
-    await screen.findByTestId('planner-create-all');
+    await screen.findByTestId('planner-created-summary');
     expect(screen.queryByTestId('planner-create-game-g3')).not.toBeInTheDocument();
+    // The batch lives in the Games tab's footer only (the ghost on Settings is gone).
+    expect(screen.queryByTestId('planner-create-all')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+    });
+    expect(await screen.findByTestId('planner-footer-create')).toHaveTextContent('Create matches (2)');
   });
 
   /** @critical the batch: validate first, create the rest in plan order, link them */
-  it('"Create all games" validates, creates the not-created games and updates the status', async () => {
+  it('"Create matches" validates, creates the not-created games and updates the status', async () => {
     await openPlanSettings({ onCreateGame: jest.fn() });
-    await act(async () => {
-      fireEvent.click(await screen.findByTestId('planner-create-all'));
-    });
-    const dialog = await screen.findByRole('dialog', { name: 'Create all games' });
-    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('2 games will be created');
+    await openCreateSheetFromFooter();
+    const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
+    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('2 matches from the plan');
     // Only the not-created games, g2 prefilled from its label, g3 (placeholder) empty.
     expect(within(dialog).queryByTestId('plan-create-row-g1')).not.toBeInTheDocument();
     // The first game is open; open the second too.
@@ -204,7 +222,7 @@ describe('planner: games created from the plan', () => {
       todayIso(),
     ]);
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 matches' }));
     });
     expect(within(dialog).getByText('Enter the opponent.')).toBeInTheDocument();
     expect(within(dialog).queryByText('Choose the date.')).not.toBeInTheDocument();
@@ -221,16 +239,21 @@ describe('planner: games created from the plan', () => {
       '2026-12-06',
     ]);
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 matches' }));
     });
 
     await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('2 matches created.', 'success'));
     expect(mockPersist.mock.calls.map((c) => c[1].prefill.sourcePlanGameId)).toEqual(['g2', 'g3']);
     expect(mockPersist.mock.calls[1][1]).toMatchObject({ opponentName: 'PK-35', teamId: 'team1', homeTeamName: 'FC Koti', gameTime: '' });
     expect(mockInvalidate).toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: 'Create all games' })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('planner-created-summary')).toHaveTextContent('3/3 games created'));
-    expect(screen.queryByTestId('planner-create-all')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Create matches' })).not.toBeInTheDocument();
+    // Every counted game exists now: the footer says so and offers "Done".
+    await waitFor(() => expect(screen.getByTestId('planner-matches-footer')).toHaveAttribute('data-state', 'allCreated'));
+    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(
+      'All 3 matches created. The lineup and substitutions show on the field.',
+    );
+    expect(screen.queryByTestId('planner-footer-create')).not.toBeInTheDocument();
+    expect(screen.getByTestId('planner-footer-done')).toHaveTextContent('Done');
   });
 
   /** @edge-case a failed game keeps its row and inputs; the created ones drop out */
@@ -240,10 +263,8 @@ describe('planner: games created from the plan', () => {
       request.prefill.sourcePlanGameId === 'g3' ? null : real(deps, request, ms),
     );
     await openPlanSettings({ onCreateGame: jest.fn() });
-    await act(async () => {
-      fireEvent.click(await screen.findByTestId('planner-create-all'));
-    });
-    const dialog = await screen.findByRole('dialog', { name: 'Create all games' });
+    await openCreateSheetFromFooter();
+    const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
     await act(async () => {
       fireEvent.click(within(dialog).getByTestId('plan-create-toggle-g3'));
     });
@@ -253,7 +274,7 @@ describe('planner: games created from the plan', () => {
       fireEvent.change(opponents[1], { target: { value: 'PK-35' } });
     });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 matches' }));
     });
 
     await waitFor(() =>
@@ -261,25 +282,112 @@ describe('planner: games created from the plan', () => {
     );
     expect(within(dialog).queryByTestId('plan-create-row-g2')).not.toBeInTheDocument();
     expect((within(dialog).getByLabelText('Opponent') as HTMLInputElement).value).toBe('PK-35');
-    expect(within(dialog).getByRole('button', { name: 'Create 1 games' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Create 1 matches' })).toBeInTheDocument();
     expect(mockShowToast).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByTestId('planner-created-summary')).toHaveTextContent('2/3 games created'));
+    await waitFor(() =>
+      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('The matches are not made yet (2/3).'),
+    );
   });
 
-  /** @critical setup audit: "Create all games" is on the games view, not only under Settings */
-  it('offers "Create all games" on the Games tab, with the count still to make', async () => {
+  /** @critical the plan -> matches route: the Games tab's footer leads to creating the matches */
+  it('ends the Games tab with "Create matches (N)" + Close while matches are missing, and marks the ribbon', async () => {
+    const onClose = jest.fn();
+    render(<PlaytimePlannerModal isOpen onClose={onClose} />);
+    const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+    await act(async () => {
+      fireEvent.click(row);
+    });
+    const footer = await screen.findByTestId('planner-matches-footer');
+    expect(footer).toHaveAttribute('data-state', 'missing');
+    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(
+      'The matches are not made yet (1/3). Create them and the lineup and substitutions show on the field.',
+    );
+    // The ribbon: a check on the created game, a dot on the others.
+    expect(screen.getByTestId('planner-ribbon-created-g1')).toBeInTheDocument();
+    expect(screen.getByTestId('planner-ribbon-missing-g2')).toBeInTheDocument();
+    expect(screen.getByTestId('planner-ribbon-missing-g3')).toBeInTheDocument();
+    // The old ghost button at the bottom of the tab is gone.
+    expect(screen.queryByTestId('planner-games-create-all')).not.toBeInTheDocument();
+    const button = screen.getByTestId('planner-footer-create');
+    expect(button).toHaveTextContent('Create matches (2)');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('planner-footer-close'));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
+    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('2 matches from the plan');
+  });
+
+  /** A "Not counted" game is never offered for creating. */
+  it('counts and offers only counted games', async () => {
+    const { getPlans, getPlan } = jest.requireMock('@/utils/playtimePlanner/storage') as {
+      getPlans: jest.Mock;
+      getPlan: jest.Mock;
+    };
+    const partly = { ...plan, games: [plan.games[0], plan.games[1], { ...plan.games[2], included: false }] };
+    getPlans.mockImplementation(async () => ({ cup: partly }));
+    getPlan.mockImplementation(async () => partly);
+    try {
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+      await act(async () => {
+        fireEvent.click(row);
+      });
+      expect(await screen.findByTestId('planner-footer-create')).toHaveTextContent('Create matches (1)');
+      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('(1/2)');
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('planner-footer-create'));
+      });
+      const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
+      expect(within(dialog).queryByTestId('plan-create-row-g3')).not.toBeInTheDocument();
+      expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('1 matches from the plan');
+    } finally {
+      getPlans.mockImplementation(async () => ({ cup: plan }));
+      getPlan.mockImplementation(async () => plan);
+    }
+  });
+
+  /** @critical an edited plan: the matches still carry the old version, one press updates them */
+  it('says "Plan changed" when the matches differ from the plan and updates them on "Update matches (N)"', async () => {
+    const { saveGame } = jest.requireMock('@/utils/savedGames') as { saveGame: jest.Mock };
+    // Every planned game has a match, but none carries the plan's field yet.
+    const blank = { gameStatus: 'notStarted', gameEvents: [], availablePlayers: roster, playersOnField: [], formationSnapPoints: [] };
+    mockGames = { game_1_a: { ...blank }, game_2_b: { ...blank }, game_3_c: { ...blank } };
+    mockLinks = {
+      game_1_a: { planId: 'cup', planGameId: 'g1' },
+      game_2_b: { planId: 'cup', planGameId: 'g2' },
+      game_3_c: { planId: 'cup', planGameId: 'g3' },
+    };
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
     await act(async () => {
       fireEvent.click(row);
     });
-    const button = await screen.findByTestId('planner-games-create-all');
-    expect(button).toHaveTextContent('Create all games (2)');
+    await waitFor(() => expect(screen.getByTestId('planner-matches-footer')).toHaveAttribute('data-state', 'stale'));
+    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(
+      'Plan changed. The matches still have the old version.',
+    );
+    expect(screen.getByTestId('planner-footer-update')).toHaveTextContent('Update matches (3)');
+    expect(screen.getByTestId('planner-footer-close')).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(button);
+      fireEvent.click(screen.getByTestId('planner-footer-update'));
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Create all games' });
-    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('2 games will be created');
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Updated 3 games from the plan.', 'success'));
+    expect(saveGame.mock.calls.map((c) => c[0]).sort()).toEqual(['game_1_a', 'game_2_b', 'game_3_c']);
+  });
+
+  /** Home's "Luo ottelut" lands on the plan's Games tab with the sheet open. */
+  it('opens the create sheet on landing when the target asks for it', async () => {
+    render(
+      <PlaytimePlannerModal isOpen onClose={jest.fn()} initialTarget={{ planId: 'cup', planGameId: 'g2', openCreate: true }} />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
+    // Only the games without a match - the created g1 is not offered again.
+    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('2 matches from the plan');
+    expect(within(dialog).queryByTestId('plan-create-row-g1')).not.toBeInTheDocument();
   });
 
   /** @critical the games use the plan's competition, and its opponents are offered */
@@ -298,10 +406,8 @@ describe('planner: games created from the plan', () => {
       await openPlanSettings({ onCreateGame: jest.fn() });
       // The header names the competition.
       expect(screen.getByTestId('planner-plan-competition')).toHaveTextContent('Spring League');
-      await act(async () => {
-        fireEvent.click(await screen.findByTestId('planner-create-all'));
-      });
-      const dialog = await screen.findByRole('dialog', { name: 'Create all games' });
+      await openCreateSheetFromFooter();
+      const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
       expect(within(dialog).getByLabelText('League or tournament')).toHaveValue('season:s1');
       await act(async () => {
         fireEvent.click(within(dialog).getByTestId('plan-create-toggle-g3'));
@@ -318,7 +424,7 @@ describe('planner: games created from the plan', () => {
         fireEvent.click(within(within(dialog).getByTestId('plan-create-opponent-options-g3')).getByRole('button', { name: 'Ilves' }));
       });
       await act(async () => {
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 matches' }));
       });
       await waitFor(() => expect(mockPersist).toHaveBeenCalledTimes(2));
       expect(mockPersist.mock.calls[1][1]).toMatchObject({ opponentName: 'Ilves', seasonId: 's1', teamId: 'team1' });

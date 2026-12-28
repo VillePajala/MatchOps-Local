@@ -13,8 +13,8 @@ import {
 import tinycolor from 'tinycolor2';
 import logger from '@/utils/logger';
 import { isSidelinePosition, getPositionLabel } from '@/utils/positionLabels';
-import type { PlannedChain } from '@/utils/playtimePlanner/plannedChains';
-import { chainCardLayout, maxChainRows, roomBesidePx } from '@/utils/playtimePlanner/chainLayout';
+import { fairnessText } from '@/utils/playtimePlanner/colors';
+import { turnRowsThatFit, type PlanLayer, type PlanLayerChip, type PlanLayerTurn } from '@/utils/playtimePlanner/planLayer';
 import PlanChainExpanded from '@/components/PlanChainExpanded';
 import type { SubSlot } from '@/utils/formations';
 
@@ -63,9 +63,12 @@ interface SoccerFieldProps {
   formationSnapPoints?: Point[];
   /** Sub slots for substitution planning - shows labeled positions on sideline */
   subSlots?: SubSlot[];
-  /** Full plan view: one divided pill per position. Drawn on an otherwise
-   *  empty field - the caller withholds discs, sideline and opponents. */
-  plannedChains?: PlannedChain[];
+  /**
+   * The plan view: a light layer on the normal field - a planned peliaika
+   * chip on each disc and each position's turns under its disc (planLayer).
+   * Undefined = the plain lineup.
+   */
+  planLayer?: PlanLayer;
   /**
    * Incoming player id -> the position their next planned change is at. A
    * waiting sub's tag reads this before its rail slot's label, so it follows
@@ -694,30 +697,10 @@ function paintTacticalDisc(
   ctx.stroke();
 }
 
-const CHAIN_ROW_H = 17;
-const CHAIN_PAD = 5;
-
-/**
- * One hue per wave of substitutions, so every change happening at the same
- * minute looks the same wherever it is on the pitch.
- *
- * Amber leads deliberately: a plan with a single substitution minute - the
- * common case - looks exactly as it did before this existed, and amber goes on
- * meaning "when". Later waves take hues that hold up on grass at a glance.
- *
- * Colour is an ACCELERATOR, never the information: the minute is printed on
- * every row regardless, so a coach who cannot tell these hues apart loses
- * speed and nothing else. Waves beyond the palette wrap, which is fine for the
- * same reason - two distant minutes sharing a hue costs a second look, not a
- * wrong substitution.
- */
-const CHAIN_WAVE_COLORS = ['#F59E0B', '#38BDF8', '#A78BFA', '#34D399', '#FB7185'] as const;
-const waveColor = (i: number): string =>
-  CHAIN_WAVE_COLORS[((i % CHAIN_WAVE_COLORS.length) + CHAIN_WAVE_COLORS.length) % CHAIN_WAVE_COLORS.length];
-
-/** Where a compact chain card landed, in CSS pixels - the tap target that
- *  opens its full chain. */
+/** Where a compact turn pill landed, in CSS pixels - the tap target that
+ *  opens the position's whole list of turns. */
 export interface PlannedChainHit {
+  /** Index into the layer's positions. */
   index: number;
   x: number;
   y: number;
@@ -725,211 +708,173 @@ export interface PlannedChainHit {
   h: number;
 }
 
-/**
- * The canvas pill's geometry for chainLayout: the header row sits ON the slot
- * point (the pill hangs down from it), so every pill reaches PAD + ROW/2 above
- * its point - its own and the neighbour's alike.
- */
-const CHAIN_CANVAS_METRICS = {
-  horizontalReachPx: 110,
-  anchorAbovePx: CHAIN_PAD + CHAIN_ROW_H / 2,
-  neighbourAbovePx: CHAIN_PAD + CHAIN_ROW_H / 2,
-  gapPx: 4,
-  rowPx: CHAIN_ROW_H,
-  chromePx: CHAIN_PAD * 2,
-} as const;
+/** One turn row under a disc. */
+const TURN_ROW_H = 22;
+const TURN_PILL_H = 19;
 
 /**
- * Draw the full plan: one divided pill per position.
- *
- * The third state of the field's plan toggle, and the only one that stands
- * alone - the caller hands us an otherwise empty field (no discs, no sideline,
- * no opponents) because the chains need every pixel of that space.
- *
- * The pill is the planner's own mark: position tag and starter on top, then
- * each incoming player tagged with their minute. A coach reads one convention
- * in both places.
- *
- * The whole chain is drawn - the match field has the room the planner lacks.
- * A pill still never grows over the position below it (chainLayout): a chain
- * too tall for one column runs in two when the positions beside it leave the
- * width, and only a chain that fits neither way is drawn COMPACT - the next
- * change plus a "+N" badge, and the caller makes that pill a button that
- * opens the whole chain. Returns where the compact pills landed.
+ * The planned peliaika chip pinned to a disc's upper-right corner: the
+ * planner's totals chip in small - its fairness colour, a white edge, "15'".
  */
-function drawPlannedChains(
+function paintPeliaikaChip(
   ctx: CanvasRenderingContext2D,
-  chains: readonly PlannedChain[],
+  chip: PlanLayerChip,
+  x: number,
+  y: number,
+  r: number,
+  scale: number,
+): void {
+  ctx.save();
+  const text = `${chip.minutes}'`;
+  ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
+  const w = Math.max(24 * scale, ctx.measureText(text).width + 10 * scale);
+  const h = 16 * scale;
+  // Kept on the canvas: a sideline disc stands right at the touchline.
+  const cx = Math.min(x + r * 0.72, ctx.canvas.width / (ctx.getTransform().a || 1) - w / 2 - 2 * scale);
+  const cy = y - r * 0.78;
+  roundedRectPath(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
+  ctx.fillStyle = chip.color;
+  ctx.fill();
+  ctx.lineWidth = 1.5 * scale;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 0.5 * scale);
+  ctx.restore();
+}
+
+/**
+ * One turn, as the planner's pill half: a white-edged pill in the incoming
+ * player's fairness colour, a dark minute badge, then the name. `more` adds
+ * the "+N" of a compact position. An `alert` turn (due, or the next group)
+ * gets an amber ring. Returns the pill's rect.
+ */
+function paintTurnPill(
+  ctx: CanvasRenderingContext2D,
+  turn: PlanLayerTurn,
+  cx: number,
+  y: number,
+  W: number,
+  scale: number,
+  more: string | null,
+): { x: number; y: number; w: number; h: number } {
+  ctx.save();
+  const h = TURN_PILL_H * scale;
+  const minute = `${turn.minute}'`;
+  ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
+  const badgeW = ctx.measureText(minute).width + 9 * scale;
+  const moreW = more ? ctx.measureText(more).width + 9 * scale : 0;
+  ctx.font = `700 ${13 * scale}px ${discFontFamily()}`;
+  const nameW = ctx.measureText(turn.name).width;
+  const pad = 3 * scale;
+  const w = pad + badgeW + 5 * scale + nameW + 7 * scale + (more ? moreW + 3 * scale : 0);
+  // Kept on the pitch: wide positions sit close to the touchlines.
+  const x = Math.min(Math.max(cx - w / 2, 2 * scale), W - w - 2 * scale);
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = 4 * scale;
+  ctx.shadowOffsetY = 1 * scale;
+  roundedRectPath(ctx, x, y, w, h, h / 2);
+  ctx.fillStyle = turn.color;
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.lineWidth = 1.5 * scale;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  if (turn.alert) {
+    roundedRectPath(ctx, x - 2.5 * scale, y - 2.5 * scale, w + 5 * scale, h + 5 * scale, (h + 5 * scale) / 2);
+    ctx.lineWidth = 2 * scale;
+    ctx.strokeStyle = DISC_ACTION;
+    ctx.stroke();
+  }
+
+  // The minute badge, dark, as in the planner.
+  const by = y + pad;
+  const bh = h - pad * 2;
+  roundedRectPath(ctx, x + pad, by, badgeW, bh, bh / 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fill();
+  ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
+  ctx.fillStyle = '#FDE68A';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(minute, x + pad + badgeW / 2, y + h / 2 + 0.5 * scale);
+
+  ctx.font = `700 ${13 * scale}px ${discFontFamily()}`;
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText(turn.name, x + pad + badgeW + 5 * scale, y + h / 2 + 0.5 * scale);
+
+  if (more) {
+    const mx = x + w - pad - moreW;
+    roundedRectPath(ctx, mx, by, moreW, bh, bh / 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.fill();
+    ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
+    ctx.fillStyle = '#FCD34D';
+    ctx.textAlign = 'center';
+    ctx.fillText(more, mx + moreW / 2, y + h / 2 + 0.5 * scale);
+  }
+  ctx.restore();
+  return { x, y, w, h };
+}
+
+/**
+ * The plan layer (plan-visible spec, section 4): the normal field stays as it
+ * is and the planner's own marks go on top - a planned peliaika chip on every
+ * disc that has one, and each position's turns under the disc standing on it.
+ * Painted after every disc and tag, so nothing covers it.
+ *
+ * A position whose turns would run into the disc below it (8v8 and up) is
+ * COMPACT: its next turn and "+N"; the caller makes that pill a button that
+ * opens the whole list. Returns where the compact pills landed.
+ */
+function drawPlanLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: PlanLayer,
+  players: readonly Player[],
+  scene: RailScene,
   W: number,
   H: number,
+  scale: number,
+  fieldRadius: number,
 ): PlannedChainHit[] {
-  ctx.save();
-  ctx.textBaseline = 'middle';
   const hits: PlannedChainHit[] = [];
-  const metrics = { ...CHAIN_CANVAS_METRICS, fieldWidthPx: W, fieldHeightPx: H };
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const placed = (p: Player | undefined): DiscPlacement | null =>
+    p && typeof p.relX === 'number' && typeof p.relY === 'number' ? scene.player(p) : null;
 
-  chains.forEach((chain, chainIndex) => {
-    // A position nobody leaves has nothing to schedule. It still has to be
-    // there - a hole in the eleven reads as a bug - but it recedes, so the
-    // positions that DO change something come forward on their own.
-    const settled = chain.entries.length === 0;
-
-    // One gutter for every minute in this pill, wide enough for the longest,
-    // so the names line up in a column instead of stepping in and out as the
-    // minutes go from 5' to 30'. Measured over the WHOLE chain first: the
-    // two-column check below needs the full card's width.
-    const measureCell = (entries: readonly PlannedChain['entries'][number][]) => {
-      ctx.font = `700 12px ${chipFontFamily()}`;
-      let g = 0;
-      entries.forEach((e) => {
-        g = Math.max(g, ctx.measureText(`${e.minute}'`).width);
-      });
-      g += 6;
-      ctx.font = `500 12px ${chipFontFamily()}`;
-      let w = 0;
-      entries.forEach((e) => {
-        w = Math.max(w, g + ctx.measureText(e.name).width);
-      });
-      return { gutter: g, cellW: w + 10 };
-    };
-    ctx.font = `700 14px ${discFontFamily()}`;
-    const nameW = ctx.measureText(chain.starterName ?? '-').width;
-    ctx.font = `700 12px ${chipFontFamily()}`;
-    const tagW = ctx.measureText(chain.positionLabel).width;
-    const headW = tagW + 6 + nameW;
-
-    // The match field has the room: the FULL chain, in one column or - when
-    // one column would reach the next position below - two columns, if the
-    // wider card stays clear of the positions beside it. Compact ("+N") is
-    // only the fallback when neither fits (chainLayout).
-    const fullCell = measureCell(chain.entries);
-    const twoColW = Math.max(headW, 2 * fullCell.cellW) + CHAIN_PAD * 2;
-    const twoColH = CHAIN_PAD * 2 + (1 + Math.ceil(chain.entries.length / 2)) * CHAIN_ROW_H;
-    const twoColumnsFit =
-      roomBesidePx(chains, chainIndex, twoColH + CHAIN_CANVAS_METRICS.anchorAbovePx, metrics) >=
-      twoColW / 2 + CHAIN_CANVAS_METRICS.horizontalReachPx / 2;
-    const layout = chainCardLayout(chain.entries.length, maxChainRows(chains, chainIndex, metrics), {
-      compactAbove: null,
-      twoColumnsFit,
+  // Turns first, then the chips, so a tall chain never hides a chip below it.
+  layer.positions.forEach((pos, index) => {
+    if (pos.turns.length === 0) return;
+    const spot =
+      placed(pos.occupantId ? byId.get(pos.occupantId) : undefined) ??
+      { x: discCenterX(pos.relX, W, fieldRadius), y: pos.relY * H, r: fieldRadius, railIndex: -1 };
+    const fit = turnRowsThatFit(layer.positions, index, {
+      fieldWidthPx: W,
+      fieldHeightPx: H,
+      discRadiusPx: spot.r,
+      rowPx: TURN_ROW_H * scale,
     });
-    const shown = chain.entries.slice(0, layout.shownEntries);
-    const badge = layout.compact ? `+${layout.hiddenCount}` : null;
-    const cols = layout.columns;
-    const rows = Math.ceil(shown.length / cols);
-
-    const { gutter, cellW: baseCellW } = layout.compact ? measureCell(shown) : fullCell;
-    ctx.font = `700 12px ${chipFontFamily()}`;
-    const badgeW = badge ? ctx.measureText(badge).width + 10 : 0;
-    // Width is driven by the widest thing in the pill, so nothing is clipped.
-    const cellW = baseCellW + badgeW;
-    const pillW = Math.max(headW + CHAIN_PAD * 2, cols * cellW + CHAIN_PAD * 2);
-    const pillH = CHAIN_PAD * 2 + (1 + rows) * CHAIN_ROW_H;
-
-    // Header row on the slot point, the rest hanging below it. Kept on the
-    // canvas - the formation reaches relX 0.25/0.75 and relY 0.92, so an
-    // unclamped pill leaves the pitch at the edges.
-    const cx = Math.min(Math.max(chain.relX * W, pillW / 2 + 2), W - pillW / 2 - 2);
-    const top = chain.relY * H - CHAIN_CANVAS_METRICS.anchorAbovePx;
-    const y = Math.min(Math.max(top, 2), H - pillH - 2);
-    const x = cx - pillW / 2;
-
-    // A soft shadow, because grass is a busy, mid-tone texture and a flat dark
-    // panel on it reads as smudge rather than card.
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
-    roundedRectPath(ctx, x, y, pillW, pillH, 6);
-    ctx.fillStyle = settled ? 'rgba(15, 23, 42, 0.62)' : 'rgba(15, 23, 42, 0.88)';
-    ctx.fill();
-    ctx.restore();
-
-    // Only a pill with something to say gets an edge.
-    if (!settled) {
-      roundedRectPath(ctx, x, y, pillW, pillH, 6);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
-      ctx.stroke();
-    }
-
-    // Header: the position, then who starts it. The name outranks the tag -
-    // the coach knows the shape, they are looking for the person.
-    const headY = y + CHAIN_PAD + CHAIN_ROW_H / 2;
-    ctx.textAlign = 'left';
-    ctx.font = `700 12px ${chipFontFamily()}`;
-    ctx.fillStyle = settled ? 'rgba(148, 163, 184, 0.65)' : 'rgba(148, 163, 184, 0.95)';
-    ctx.fillText(chain.positionLabel, x + CHAIN_PAD, headY);
-    ctx.font = `700 14px ${discFontFamily()}`;
-    ctx.fillStyle = chain.starterName
-      ? settled
-        ? 'rgba(255, 255, 255, 0.72)'
-        : '#FFFFFF'
-      : 'rgba(148, 163, 184, 0.6)';
-    ctx.fillText(chain.starterName ?? '-', x + CHAIN_PAD + tagW + 6, headY);
-
-    if (settled) {
-      return;
-    }
-
-    // Hairline under the header, echoing the planner's divided pill.
-    const divY = y + CHAIN_PAD + CHAIN_ROW_H;
-    ctx.beginPath();
-    ctx.moveTo(x + CHAIN_PAD, divY);
-    ctx.lineTo(x + pillW - CHAIN_PAD, divY);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.stroke();
-
-    shown.forEach((entry, i) => {
-      const col = cols === 1 ? 0 : i % cols;
-      const row = cols === 1 ? i : Math.floor(i / cols);
-      const ex = x + CHAIN_PAD + col * cellW;
-      const ey = divY + CHAIN_ROW_H / 2 + row * CHAIN_ROW_H;
-      const hue = waveColor(entry.waveIndex);
-
-      // A wash of the wave's hue behind the row. The tag alone is a small mark
-      // to find across eight pills; a tinted band is visible without being
-      // read, which is what "who goes on together" needs to be.
-      //
-      // In one column the width comes from the PILL, not the cell, so the band
-      // never stops short of the edge when the starter's name is the widest
-      // thing in the pill.
-      const bandW = cols === 1 ? pillW - CHAIN_PAD * 2 + 4 - (badge ? badgeW : 0) : cellW - 6;
-      roundedRectPath(ctx, ex - 2, ey - CHAIN_ROW_H / 2 + 1, bandW, CHAIN_ROW_H - 2, 3);
-      ctx.globalAlpha = 0.14;
-      ctx.fillStyle = hue;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      // The minute carries the colour: on the touchline you scan for WHEN.
-      // Right-aligned in its gutter so 5' and 30' share an edge.
-      ctx.font = `700 12px ${chipFontFamily()}`;
-      ctx.fillStyle = hue;
-      ctx.textAlign = 'right';
-      ctx.fillText(`${entry.minute}'`, ex + gutter - 6, ey);
-      ctx.textAlign = 'left';
-      ctx.font = `500 12px ${chipFontFamily()}`;
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
-      ctx.fillText(entry.name, ex + gutter, ey);
+    const compact = pos.turns.length > fit;
+    const shown = compact ? pos.turns.slice(0, 1) : pos.turns;
+    // Under the position tag (which overlaps the disc's lower edge).
+    let y = spot.y + spot.r + 13 * scale;
+    shown.forEach((turn) => {
+      const rect = paintTurnPill(ctx, turn, spot.x, y, W, scale, compact ? `+${pos.turns.length - 1}` : null);
+      if (compact) hits.push({ index, x: rect.x / scale, y: rect.y / scale, w: rect.w / scale, h: rect.h / scale });
+      y += TURN_ROW_H * scale;
     });
-
-    // The "+N" badge: how many more changes the full chain (one tap) holds.
-    if (badge) {
-      const by = divY + CHAIN_ROW_H / 2;
-      const bx = x + pillW - CHAIN_PAD - badgeW + 2;
-      roundedRectPath(ctx, bx, by - CHAIN_ROW_H / 2 + 1, badgeW - 2, CHAIN_ROW_H - 2, 7);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
-      ctx.fill();
-      ctx.font = `700 12px ${chipFontFamily()}`;
-      ctx.fillStyle = '#FCD34D';
-      ctx.textAlign = 'center';
-      ctx.fillText(badge, bx + (badgeW - 2) / 2, by);
-      ctx.textAlign = 'left';
-      hits.push({ index: chainIndex, x, y, w: pillW, h: pillH });
-    }
   });
 
-  ctx.restore();
+  players.forEach((p) => {
+    const chip = layer.chips.get(p.id);
+    const spot = placed(p);
+    if (!chip || !spot) return;
+    paintPeliaikaChip(ctx, chip, spot.x, spot.y, spot.r, scale);
+  });
   return hits;
 }
 
@@ -1181,7 +1126,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   isDrawingEnabled,
   formationSnapPoints,
   subSlots,
-  plannedChains,
+  planLayer,
   waitingPositions,
 }, ref) => {
   const { t } = useTranslation();
@@ -1443,12 +1388,6 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       });
     }
 
-    // The plan's chain view, skipped entirely on the tactics board, which is
-    // about shapes rather than the squad.
-    if (!isTacticsBoardView && plannedChains && plannedChains.length > 0) {
-      drawPlannedChains(ctx, plannedChains, W, H);
-    }
-
     // Draw players (only in non-tactical view) - same paint as the live field.
     if (!isTacticsBoardView) {
       const chips: PendingChip[] = [];
@@ -1477,6 +1416,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         }
       });
       chips.forEach((chip) => paintPositionChip(ctx, chip.label, chip.x, chip.y, scale, 'center', chip.size));
+      // The plan layer on top of everything of our team's (never on the tactics board).
+      if (planLayer) drawPlanLayer(ctx, planLayer, players, scene, W, H, scale, playerRadius);
     }
 
     // Draw ball (only in tactics board view) with circular clipping to remove white background
@@ -1526,7 +1467,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     return exportCanvas;
-  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, plannedChains, waitingPositions, t]);
+  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, planLayer, waitingPositions, t]);
 
   // Expose canvas via ref for export functionality
   useImperativeHandle(ref, () => ({
@@ -1827,14 +1768,6 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       });
     }
 
-    // --- Draw Planned Chains ---
-    // The compact pills' rects feed the DOM buttons that open a full chain.
-    const chainHits =
-      !isTacticsBoardView && plannedChains && plannedChains.length > 0
-        ? drawPlannedChains(context, plannedChains, W, H)
-        : [];
-    syncChainHits(chainHits);
-
     // --- Draw Players ---
     if (!isTacticsBoardView) {
     // Every chip is painted after every disc, so the next disc down cannot hide it.
@@ -1886,8 +1819,16 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     chips.forEach((chip) => paintPositionChip(context, chip.label, chip.x, chip.y, 1, 'center', chip.size));
     }
 
+    // --- The plan layer, over every disc and tag ---
+    // The compact pills' rects feed the DOM buttons that open a position's turns.
+    syncChainHits(
+      !isTacticsBoardView && planLayer
+        ? drawPlanLayer(context, planLayer, players, scene, W, H, 1, FIELD_PLAYER_RADIUS)
+        : [],
+    );
+
     // --- End of draw ---
-  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, plannedChains, waitingPositions, syncChainHits]);
+  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, planLayer, waitingPositions, syncChainHits]);
 
   // Add the new ResizeObserver effect
   useEffect(() => {
@@ -2869,45 +2810,48 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       />
-      {/* A compact chain pill is drawn on the canvas but pressed as a real
-          button laid over it: focusable, labelled, and it opens the full chain. */}
+      {/* A compact turn pill is drawn on the canvas but pressed as a real
+          button laid over it: focusable, labelled, and it opens the
+          position's whole list of turns. */}
       {chainHits.map((hit) => {
-        const chain = plannedChains?.[hit.index];
-        if (!chain) return null;
+        const pos = planLayer?.positions[hit.index];
+        if (!pos) return null;
         return (
           <button
-            key={`${chain.positionLabel}-${hit.index}`}
+            key={`${pos.positionLabel}-${hit.index}`}
             type="button"
             onClick={() => setOpenChainIndex(hit.index)}
             aria-haspopup="dialog"
             aria-expanded={openChainIndex === hit.index}
             aria-label={t('playtimePlanner.lineup.chainShowAll', {
-              position: chain.positionLabel,
-              count: chain.entries.length,
+              position: t(`positions.${pos.positionLabel}`, pos.positionLabel),
+              count: pos.turns.length,
               defaultValue_one: '{{position}}: {{count}} change, show all',
               defaultValue_other: '{{position}}: {{count}} changes, show all',
             })}
             data-testid="planned-chain-more"
-            className="absolute rounded-md bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            className="absolute rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
             style={{ left: hit.x, top: hit.y, width: hit.w, height: hit.h }}
           />
         );
       })}
-      {openChainIndex !== null && plannedChains?.[openChainIndex] && (() => {
-        const chain = plannedChains[openChainIndex];
+      {openChainIndex !== null && planLayer?.positions[openChainIndex] && (() => {
+        const pos = planLayer.positions[openChainIndex];
         const hit = chainHits.find((h) => h.index === openChainIndex);
+        const occupant = pos.occupantId ? players.find((p) => p.id === pos.occupantId) : undefined;
         // Expands in place over the compact pill it came from; the canvas
-        // cards cannot fade one by one, so the field behind it dims instead.
+        // marks cannot fade one by one, so the field behind it dims instead.
         return (
           <PlanChainExpanded
-            positionLabel={t(`positions.${chain.positionLabel}`, chain.positionLabel)}
+            positionLabel={t(`positions.${pos.positionLabel}`, pos.positionLabel)}
             rows={[
-              { key: 'starter', minute: null, name: chain.starterName ?? '-' },
-              ...chain.entries.map((e) => ({
-                key: e.id,
-                minute: e.minute,
-                name: e.name,
-                minuteColor: waveColor(e.waveIndex),
+              { key: 'starter', minute: null, name: occupant ? occupant.nickname || occupant.name : '-' },
+              ...pos.turns.map((turn) => ({
+                key: turn.id,
+                minute: turn.minute,
+                name: turn.name,
+                totalMinutes: planLayer.chips.get(turn.inPlayerId)?.minutes,
+                totalColor: fairnessText(planLayer.chips.get(turn.inPlayerId)?.ratio ?? null),
               })),
             ]}
             anchor={

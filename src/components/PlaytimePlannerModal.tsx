@@ -108,14 +108,14 @@ import {
   reapplyPlanToLinkedGames,
   countReapplicableGames,
 } from '@/utils/playtimePlanner/reapply';
-import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
+import { getGameSubs, setGameSubs, type PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
+import { gamesToCreate, planFooterState, staleLinkedGames } from '@/utils/playtimePlanner/planGamesStatus';
 import { getAllPlanLinks, deletePlanLinksForPlan, setPlanLink } from '@/utils/playtimePlanner/planLinks';
 import {
   competitionDefaultDate,
   competitionEntity,
   createdGameIdsForPlan,
   createGamesFromPlan,
-  notCreatedPlanGames,
   planCompetition,
   teamDefaultCompetition,
   validSeries,
@@ -168,7 +168,7 @@ interface PlaytimePlannerModalProps {
    * coach arrives from a match via "this game's plan", so they do not have to
    * find the plan and then the game inside it.
    */
-  initialTarget?: { planId: string; planGameId: string; tab?: 'games' | 'plan' } | null;
+  initialTarget?: { planId: string; planGameId: string; tab?: 'games' | 'plan'; openCreate?: boolean } | null;
   /** Consumed once: cleared so a later open lands on the manager as usual. */
   onTargetConsumed?: () => void;
   /** Open a real game created from the planned game. Absent = no jump offered. */
@@ -372,6 +372,20 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string } | null>(null);
   // "Luo kaikki pelit" sheet (create a game for every planned game without one).
   const [showCreateAll, setShowCreateAll] = useState(false);
+  // Home's "Luo ottelut" lands here with the sheet to open - but only once the
+  // plan's created games are known, or the sheet would offer games that exist.
+  const [pendingCreateOpen, setPendingCreateOpen] = useState(false);
+  // The plan's real games as last read (with their planned subs and the master
+  // roster): the footer re-checks them against the plan on every edit, so it
+  // can say "Otteluissa on vielä vanha versio" the moment the plan changes.
+  const [linkedSnapshot, setLinkedSnapshot] = useState<{
+    planId: string;
+    games: Record<string, AppState>;
+    links: Record<string, { planId: string; planGameId: string }>;
+    subsByGameId: Record<string, PlannedGameSub[]>;
+    masterRoster: Player[];
+  } | null>(null);
+  const [isFooterUpdating, setIsFooterUpdating] = useState(false);
   // "Raportti · <plan>": how many of the plan's games have been played
   // (the entry shows from one), and the games while the report is open.
   const [playedLinkedCount, setPlayedLinkedCount] = useState(0);
@@ -673,6 +687,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             // 'plan' when coming back from "Luo ottelu" (cancelled): the coach
             // left from the plan tab's game list and lands there again.
             setView(target.tab ?? 'games');
+            if (target.openCreate) setPendingCreateOpen(true);
             onTargetConsumedRef.current?.();
             return;
           }
@@ -1180,11 +1195,39 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         const created = createdGameIdsForPlan(games, links, planId);
         setLinkedGameIds(created);
         setPlayedLinkedCount(Object.values(created).filter((id) => games[id] && isDayGamePlayed(games[id])).length);
+        // The footer's "vanha versio" check: this plan's existing games, their
+        // stored subs and the roster the re-apply would enrich from. A failure
+        // here only costs the "update the matches" state, never the counts.
+        const ownIds = Object.entries(links)
+          .filter(([id, link]) => link.planId === planId && games[id])
+          .map(([id]) => id);
+        let subsByGameId: Record<string, PlannedGameSub[]> = {};
+        let masterRoster: Player[] = [];
+        try {
+          const [rosterNow, subsList] = await Promise.all([
+            getMasterRoster(user?.id),
+            Promise.all(ownIds.map((id) => getGameSubs(id))),
+          ]);
+          masterRoster = rosterNow;
+          subsByGameId = Object.fromEntries(ownIds.map((id, i) => [id, subsList[i]]));
+        } catch (err) {
+          logger.warn('[planner] Could not read the planned subs of the plan\'s games (non-fatal)', err);
+          // Without the stored subs every game would read as changed: check none.
+          ownIds.length = 0;
+        }
+        setLinkedSnapshot({
+          planId,
+          games: Object.fromEntries(ownIds.map((id) => [id, games[id]])),
+          links: Object.fromEntries(ownIds.map((id) => [id, links[id]])),
+          subsByGameId,
+          masterRoster,
+        });
       } catch (err) {
         logger.error('[planner] Failed to count linked games (non-fatal)', err);
         setLinkedCounts({});
         setLinkedGameIds({});
         setPlayedLinkedCount(0);
+        setLinkedSnapshot({ planId, games: {}, links: {}, subsByGameId: {}, masterRoster: [] });
       }
     },
     [user],
@@ -1200,7 +1243,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     let cancelled = false;
     void (async () => {
       if (!isOpen || !planId) {
-        if (!cancelled) { setLinkedCounts({}); setLinkedGameIds({}); setPlayedLinkedCount(0); }
+        if (!cancelled) { setLinkedCounts({}); setLinkedGameIds({}); setPlayedLinkedCount(0); setLinkedSnapshot(null); }
         return;
       }
       await refreshLinkedCounts(planId);
@@ -1381,6 +1424,84 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     },
     [activePlan, linkedCounts, user, flushSave, onFlushLiveGame, queryClient, refreshLinkedCounts, onLinkedGamesUpdated, showToast, t],
   );
+
+  // The Pelit tab's footer: the route from the plan to its matches (see
+  // planGamesStatus). Re-derived on every plan edit against the games as last
+  // read, so an edit flips "all created" to "update the matches" at once.
+  const staleGames = useMemo(
+    () =>
+      activePlan && linkedSnapshot?.planId === activePlan.id
+        ? staleLinkedGames(
+            activePlan,
+            linkedSnapshot.games,
+            linkedSnapshot.links,
+            linkedSnapshot.subsByGameId,
+            linkedSnapshot.masterRoster,
+          )
+        : [],
+    [activePlan, linkedSnapshot],
+  );
+  const footerState =
+    activePlan && linkedSnapshot?.planId === activePlan.id
+      ? planFooterState(activePlan, linkedGameIds, staleGames.length)
+      : null;
+
+  // Arrived from Home's "Luo ottelut": open the sheet once the created games
+  // are known (the sheet reads its games once, when it opens).
+  useEffect(() => {
+    if (!pendingCreateOpen || !activePlan || linkedSnapshot?.planId !== activePlan.id) return;
+    setPendingCreateOpen(false);
+    if (gamesToCreate(activePlan, linkedGameIds).length > 0) setShowCreateAll(true);
+  }, [pendingCreateOpen, activePlan, linkedSnapshot, linkedGameIds]);
+
+  // "Päivitä ottelut (N)": the existing per-planned-game re-apply, run for
+  // every planned game that has a match carrying an older version. Played
+  // games are skipped by the re-apply itself.
+  const handleFooterUpdate = useCallback(async () => {
+    const plan = activePlanRef.current;
+    if (!plan || staleGames.length === 0 || isFooterUpdating) return;
+    setIsFooterUpdating(true);
+    try {
+      await flushSave();
+      await onFlushLiveGame?.();
+      let updated = 0;
+      let failed = 0;
+      const updatedIds: string[] = [];
+      for (const planGameId of [...new Set(staleGames.map((g) => g.planGameId))]) {
+        const summary = await reapplyPlanToLinkedGames(
+          {
+            getAllGames: () => getSavedGames(user?.id),
+            getAllPlanLinks,
+            getMasterRoster: () => getMasterRoster(user?.id),
+            saveGame: (id, g) => utilSaveGame(id, g, user?.id),
+            setGameSubs,
+          },
+          plan,
+          planGameId,
+        );
+        updated += summary.updated;
+        failed += summary.failed;
+        updatedIds.push(...summary.updatedIds);
+      }
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, user?.id] });
+      if (updatedIds.length > 0) onLinkedGamesUpdated?.(updatedIds);
+      await refreshLinkedCounts(plan.id);
+      showToast(
+        failed > 0
+          ? t('playtimePlanner.overview.reapplyDonePartial', 'Updated {{count}} games; {{failed}} could not be updated.', {
+              count: updated,
+              failed,
+            })
+          : t('playtimePlanner.overview.reapplyDone', 'Updated {{count}} games from the plan.', { count: updated }),
+        failed > 0 ? 'error' : 'success',
+      );
+    } catch (err) {
+      logger.error('[planner] Footer re-apply failed', err);
+      showToast(t('playtimePlanner.overview.reapplyError', 'Could not update the linked games.'), 'error');
+    } finally {
+      setIsFooterUpdating(false);
+    }
+  }, [staleGames, isFooterUpdating, flushSave, onFlushLiveGame, user, queryClient, onLinkedGamesUpdated, refreshLinkedCounts, showToast, t]);
 
   // Duplicate from the manager's 3-dot menu: the copy lands as a new row (the
   // user stays in the manager) instead of opening. When the source is the
@@ -2081,9 +2202,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       ? `${comp.name} · ${t(`common.level${level}` as 'common.levelKilpa', level)}`
       : comp.name;
   })();
-
-  /** Planned games without a real game yet (the "Luo kaikki pelit" count). */
-  const notCreatedCount = activePlan ? activePlan.games.filter((g) => !linkedGameIds[g.id]).length : 0;
 
   // Games-tab layout toggle (single <-> side by side): a small icon at the END
   // of the game-tab row (round 2, owner - was a floating button over the
@@ -2853,7 +2971,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   to make the rest (a game deleted since counts as not made). */}
               {(() => {
                 const createdCount = activePlan.games.filter((g) => linkedGameIds[g.id]).length;
-                const remaining = activePlan.games.length - createdCount;
                 return (
                   <div className="px-1 mb-3 space-y-2">
                     <p className={subtextStyle} data-testid="planner-created-summary">
@@ -2862,16 +2979,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         total: activePlan.games.length,
                       })}
                     </p>
-                    {remaining > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateAll(true)}
-                        data-testid="planner-create-all"
-                        className={`${secondaryButtonStyle} w-full`}
-                      >
-                        {t('planCreateGames.createAll', 'Create all games')}
-                      </button>
-                    )}
                     {/* The plan's report over the games made from it, once at
                         least one of them has been played - for ANY plan, also a
                         one-game one (only the finish-screen and Home prompts
@@ -3068,11 +3175,28 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                       {/* The game's name (the opponent) only - the "P1" prefix
                           left no room for it (round 2, owner). */}
                       <span
-                        className={`block text-sm font-semibold truncate ${
+                        className={`flex items-center gap-1.5 text-sm font-semibold ${
                           isCurrent ? 'text-ink' : 'text-ink-2'
                         }`}
                       >
-                        {g.label}
+                        {/* Is there a match for this planned game yet: a green
+                            check once created, a grey dot before. Plans have no
+                            date or time, so the ribbon shows only the label. */}
+                        {linkedSnapshot?.planId === activePlan.id &&
+                          (linkedGameIds[g.id] ? (
+                            <HiCheck
+                              aria-label={t('planCreateGames.created', 'Created')}
+                              data-testid={`planner-ribbon-created-${g.id}`}
+                              className="h-4 w-4 flex-shrink-0 text-win"
+                            />
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              data-testid={`planner-ribbon-missing-${g.id}`}
+                              className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-ink-3/70"
+                            />
+                          ))}
+                        <span className="truncate">{g.label}</span>
                       </span>
                       {incomplete && (
                         /* Placed count instead of a second dot - two unlabeled
@@ -3232,20 +3356,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 </div>
               </>
             )}
-            {/* "Create all games" here too, not only on the Settings tab: the
-                games view is where a finished plan is looked at. */}
-            {notCreatedCount > 0 && (
-              <div className="border-t border-hairline pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateAll(true)}
-                  data-testid="planner-games-create-all"
-                  className={`${secondaryButtonStyle} w-full`}
-                >
-                  {t('planCreateGames.createAllCount', 'Create all games ({{count}})', { count: notCreatedCount })}
-                </button>
-              </div>
-            )}
           </div>
         )}
 
@@ -3266,6 +3376,80 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           </div>
         )}
       </ScrollableContent>
+
+      {/* The route from the plan to its matches (planGamesStatus): the coach
+          sees the plan in the MATCH, so the Pelit tab ends by saying whether
+          the matches exist and carry this version of the plan. */}
+      {view === 'games' && activePlan && footerState && (
+        <div
+          className="flex-shrink-0 border-t border-hairline px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-2.5 font-ui"
+          data-testid="planner-matches-footer"
+          data-state={footerState.kind}
+        >
+          <p className="flex items-start gap-2 text-[15px] leading-snug text-ink-2" data-testid="planner-matches-footer-text">
+            {footerState.kind === 'allCreated' ? (
+              <HiCheck aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-win" />
+            ) : (
+              <span aria-hidden="true" className="mt-[5px] h-2.5 w-2.5 flex-shrink-0 rounded-full bg-action" />
+            )}
+            <span>
+              {footerState.kind === 'missing'
+                ? t(
+                    'planCreateGames.footerMissing',
+                    'The matches are not made yet ({{created}}/{{total}}). Create them and the lineup and substitutions show on the field.',
+                    { created: footerState.created, total: footerState.total },
+                  )
+                : footerState.kind === 'stale'
+                  ? t('planCreateGames.footerStale', 'Plan changed. The matches still have the old version.')
+                  : t(
+                      'planCreateGames.footerAllCreated',
+                      'All {{count}} matches created. The lineup and substitutions show on the field.',
+                      { count: footerState.count },
+                    )}
+            </span>
+          </p>
+          {footerState.kind === 'missing' && (
+            <button
+              type="button"
+              onClick={() => setShowCreateAll(true)}
+              data-testid="planner-footer-create"
+              className={`${primaryButtonStyle} w-full`}
+            >
+              {t('planCreateGames.footerCreate', 'Create matches ({{count}})', { count: footerState.toCreate })}
+            </button>
+          )}
+          {footerState.kind === 'stale' && (
+            <button
+              type="button"
+              onClick={() => void handleFooterUpdate()}
+              disabled={isFooterUpdating}
+              data-testid="planner-footer-update"
+              className={`${primaryButtonStyle} w-full`}
+            >
+              {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
+            </button>
+          )}
+          {footerState.kind === 'allCreated' ? (
+            <button
+              type="button"
+              onClick={handleClose}
+              data-testid="planner-footer-done"
+              className={`${primaryButtonStyle} w-full`}
+            >
+              {t('common.done', 'Done')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleClose}
+              data-testid="planner-footer-close"
+              className={`${secondaryButtonStyle} w-full`}
+            >
+              {t('common.close', 'Close')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Polite live region: announces sub add/remove to assistive tech. The
           sheet closes on add, so this must outlive it. Visually hidden. */}
@@ -3312,7 +3496,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       {showCreateAll && activePlan && (
         <PlanCreateGamesSheet
           plan={activePlan}
-          games={notCreatedPlanGames(activePlan, linkedGameIds)}
+          games={gamesToCreate(activePlan, linkedGameIds)}
           teams={teams}
           seasons={seasons}
           tournaments={tournaments}

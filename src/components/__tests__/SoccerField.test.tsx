@@ -6,6 +6,7 @@ import React from 'react';
 import { render, fireEvent } from '../../../tests/utils/test-utils';
 import SoccerField, { SoccerFieldHandle, createFieldBackgroundCached, invalidateFieldBackgroundCache } from '../SoccerField';
 import { Player, Opponent, Point } from '@/types';
+import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
 
 // The chain sheet's phone-back registration is covered in its own suites.
 jest.mock('@/hooks/useModalHardwareBack', () => ({
@@ -750,17 +751,7 @@ describe('SoccerField Component - Interaction Testing', () => {
     });
   });
 
-  describe('Planned chain view', () => {
-    const CHAINS = [
-      {
-        positionLabel: 'LM',
-        relX: 0.25,
-        relY: 0.52,
-        starterName: 'Petja',
-        entries: [{ id: 'a', minute: 10, name: 'Tomas', waveIndex: 0 }],
-      },
-    ];
-
+  describe('Plan layer', () => {
     // jsdom reports a 0x0 canvas, and `draw` bails out on zero dimensions -
     // without a real rect nothing is painted at all and every assertion here
     // would pass or fail for the wrong reason.
@@ -781,216 +772,96 @@ describe('SoccerField Component - Interaction Testing', () => {
     const drawnTexts = (spy: jest.SpyInstance): string[] =>
       spy.mock.calls.map((call) => String(call[0]));
 
+    const turn = (id: string, minute: number, name: string, alert = false) => ({
+      id, minute, timeSeconds: minute * 60, inPlayerId: name, name, color: '#556b2f', alert,
+    });
+    const chip = (minutes: number) => ({ minutes, ratio: 1, color: '#556b2f' });
+    const players = [
+      createMockPlayer('Leo', { name: 'Leo', relX: 0.25, relY: 0.5 }),
+      createMockPlayer('Elias', { name: 'Elias', relX: 0.5, relY: 0.24 }),
+    ];
+    const layer = (turnsAtLM: ReturnType<typeof turn>[], extra: PlanLayer['positions'] = []): PlanLayer => ({
+      chips: new Map([['Leo', chip(10)], ['Elias', chip(15)]]),
+      positions: [
+        { positionLabel: 'LM', relX: 0.25, relY: 0.5, occupantId: 'Leo', turns: turnsAtLM },
+        { positionLabel: 'ST', relX: 0.5, relY: 0.24, occupantId: 'Elias', turns: [] },
+        ...extra,
+      ],
+    });
+
     /**
-     * @critical - the chain view is read on the touchline to decide who goes
-     * on next. Every planned change of a short chain is on the canvas itself.
+     * @critical - the plan is a LAYER: the discs stay, and the planner's marks
+     * (the peliaika chip, the turns) are added on top of them.
      */
-    it('paints the position, starter and every minute of a chain of up to two changes', () => {
+    it('keeps the discs and adds the peliaika chips and every turn', () => {
       const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
       render(
         <SoccerField
           {...defaultProps}
-          plannedChains={[
-            {
-              positionLabel: 'LM',
-              relX: 0.25,
-              relY: 0.52,
-              starterName: 'Petja',
-              entries: [
-                { id: 'a', minute: 10, name: 'Tomas', waveIndex: 0 },
-                { id: 'b', minute: 20, name: 'Tiitus', waveIndex: 1 },
-              ],
-            },
-          ]}
+          players={players}
+          planLayer={layer([turn('a', 10, 'Veeti'), turn('b', 20, 'Aino')])}
         />,
       );
-      const drawn = spy.mock.calls.map((c) => String(c[0]));
-      expect(drawn).toEqual(expect.arrayContaining(['LM', 'Petja', "10'", "20'", 'Tomas', 'Tiitus']));
+      const drawn = drawnTexts(spy);
+      expect(drawn).toEqual(expect.arrayContaining(['Leo', 'Elias', "10'", "15'", 'Veeti', "20'", 'Aino']));
       expect(drawn.some((d) => d.startsWith('+'))).toBe(false);
       spy.mockRestore();
     });
 
-    const LONG_ST = {
-      positionLabel: 'ST',
-      relX: 0.5,
-      relY: 0.24,
-      starterName: 'Kalle',
-      entries: [
-        { id: 'a', minute: 2, name: 'Eino', waveIndex: 0 },
-        { id: 'b', minute: 7, name: 'Sampo', waveIndex: 1 },
-        { id: 'c', minute: 12, name: 'Rafael', waveIndex: 2 },
-        { id: 'd', minute: 17, name: 'Kai', waveIndex: 3 },
-      ],
-    };
-
-    /**
-     * @critical - owner: the match field has the room, so a long chain is
-     * drawn in FULL there (the planner keeps its compact "+N" card).
-     */
-    it('draws a long chain in full when there is room', () => {
+    it('paints no plan marks without a layer (the Kokoonpano view)', () => {
       const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      const { queryByTestId } = render(<SoccerField {...defaultProps} plannedChains={[LONG_ST]} />);
+      render(<SoccerField {...defaultProps} players={players} />);
       const drawn = drawnTexts(spy);
-      expect(drawn).toEqual(
-        expect.arrayContaining(['ST', 'Kalle', "2'", 'Eino', "7'", 'Sampo', "12'", 'Rafael', "17'", 'Kai']),
-      );
-      expect(drawn.some((d) => d.startsWith('+'))).toBe(false);
-      expect(queryByTestId('planned-chain-more')).not.toBeInTheDocument();
-      spy.mockRestore();
-    });
-
-    /** @edge-case - too tall for one column: two columns, still the full chain. */
-    it('runs a long chain in two columns when one column would reach the position below', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      const { queryByTestId } = render(
-        <SoccerField
-          {...defaultProps}
-          plannedChains={[
-            LONG_ST,
-            // 0.13 of a 600px field below: 78px, room for three rows (header + 2).
-            { positionLabel: 'CAM', relX: 0.5, relY: 0.37, starterName: 'Leo', entries: [] },
-          ]}
-        />,
-      );
-      const drawn = drawnTexts(spy);
-      expect(drawn).toEqual(expect.arrayContaining(['Eino', 'Sampo', 'Rafael', 'Kai']));
-      expect(drawn.some((d) => d.startsWith('+'))).toBe(false);
-      expect(queryByTestId('planned-chain-more')).not.toBeInTheDocument();
-      // Two columns: Sampo sits beside Eino, on the same row.
-      const yOf = (name: string) => spy.mock.calls.find((c) => c[0] === name)![2];
-      const xOf = (name: string) => spy.mock.calls.find((c) => c[0] === name)![1];
-      expect(yOf('Sampo')).toBe(yOf('Eino'));
-      expect(xOf('Sampo')).toBeGreaterThan(xOf('Eino'));
+      expect(drawn).toContain('Leo');
+      expect(drawn).not.toContain("10'");
       spy.mockRestore();
     });
 
     /**
-     * @critical - the no-overlap safety stays: a chain that fits neither one
-     * nor two columns falls back to compact, and the whole chain is one tap away.
+     * @critical - a crowded column (8v8 and up) shows the next turn and "+N";
+     * the whole list is one tap away and opens in place.
      */
-    it('falls back to a compact chain only when the full chain cannot fit, and opens it', () => {
+    it('draws a crowded position compact and opens its whole list', () => {
       const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      const { getByRole, getByTestId, queryByRole } = render(
+      const crowded = [
+        createMockPlayer('Leo', { name: 'Leo', relX: 0.5, relY: 0.3 }),
+        createMockPlayer('Kai', { name: 'Kai', relX: 0.5, relY: 0.4 }),
+      ];
+      const { getByTestId, getByRole, queryByRole } = render(
         <SoccerField
           {...defaultProps}
-          plannedChains={[
-            LONG_ST,
-            { positionLabel: 'CAM', relX: 0.5, relY: 0.37, starterName: 'Leo', entries: [] },
-            // Positions right beside it leave no width for a second column.
-            { positionLabel: 'LW', relX: 0.4, relY: 0.24, starterName: 'Ilmari', entries: [] },
-            { positionLabel: 'RW', relX: 0.6, relY: 0.24, starterName: 'Oiva', entries: [] },
-          ]}
+          players={crowded}
+          planLayer={{
+            chips: new Map(),
+            positions: [
+              { positionLabel: 'ST', relX: 0.5, relY: 0.3, occupantId: 'Leo', turns: [turn('a', 5, 'Eino'), turn('b', 10, 'Sampo'), turn('c', 15, 'Rafael')] },
+              { positionLabel: 'CAM', relX: 0.5, relY: 0.4, occupantId: 'Kai', turns: [] },
+            ],
+          }}
         />,
       );
       const drawn = drawnTexts(spy);
-      expect(drawn).toEqual(expect.arrayContaining(['ST', 'Kalle', "2'", 'Eino', '+3']));
+      expect(drawn).toEqual(expect.arrayContaining(['Eino', '+2']));
       expect(drawn).not.toContain('Sampo');
-      expect(drawn).not.toContain("17'");
       spy.mockRestore();
 
       const more = getByTestId('planned-chain-more');
       expect(more).toHaveAttribute('aria-haspopup', 'dialog');
-      expect(more.getAttribute('aria-label')).toMatch(/ST/);
       fireEvent.click(more);
-      const dialog = getByRole('dialog', { name: 'ST: substitutions' });
-      // In place on the field (not a sheet portaled out of it), the field dimmed behind.
+      const dialog = getByRole('dialog');
       expect(getByTestId('soccer-field')).toContainElement(dialog);
-      expect(getByTestId('plan-chain-backdrop').style.backgroundColor).not.toBe('');
-      for (const text of ['Kalle', "2'", 'Eino', "7'", 'Sampo', "12'", 'Rafael', "17'", 'Kai']) {
-        expect(dialog).toHaveTextContent(text);
-      }
+      for (const text of ['Leo', 'Eino', 'Sampo', 'Rafael']) expect(dialog).toHaveTextContent(text);
       fireEvent.click(getByTestId('plan-chain-backdrop'));
       expect(queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    /** @edge-case - a two-change pill must not reach the pill right below it either. */
-    it('draws even a two-change chain compact when the next position is too close', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      const { getAllByTestId } = render(
-        <SoccerField
-          {...defaultProps}
-          plannedChains={[
-            {
-              positionLabel: 'ST',
-              relX: 0.5,
-              relY: 0.24,
-              starterName: 'Kalle',
-              entries: [
-                { id: 'a', minute: 2, name: 'Eino', waveIndex: 0 },
-                { id: 'b', minute: 7, name: 'Sampo', waveIndex: 1 },
-              ],
-            },
-            // 0.06 of a 600px field below: 36px, room for two rows at most.
-            { positionLabel: 'CAM', relX: 0.5, relY: 0.3, starterName: 'Kai', entries: [] },
-          ]}
-        />,
-      );
-      const drawn = drawnTexts(spy);
-      expect(drawn).toEqual(expect.arrayContaining(['Eino', '+1']));
-      expect(drawn).not.toContain('Sampo');
-      expect(getAllByTestId('planned-chain-more')).toHaveLength(1);
-      spy.mockRestore();
-    });
-
-    /**
-     * Minutes run from 5' to 30', so a name placed right after its minute
-     * steps in and out down the pill. One gutter keeps the names in a column.
-     */
-    it('aligns names in a column whatever width the minutes are', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      render(
-        <SoccerField
-          {...defaultProps}
-          plannedChains={[
-            {
-              positionLabel: 'LM',
-              relX: 0.5,
-              relY: 0.5,
-              starterName: 'Petja',
-              entries: [
-                { id: 'a', minute: 5, name: 'Tomas', waveIndex: 0 },
-                { id: 'b', minute: 30, name: 'Tiitus', waveIndex: 1 },
-              ],
-            },
-          ]}
-        />,
-      );
-      const xOf = (name: string) => Number(spy.mock.calls.find((c) => c[0] === name)![1]);
-      expect(xOf('Tomas')).toBe(xOf('Tiitus'));
-      spy.mockRestore();
-    });
-
-    it('marks an unfilled position rather than leaving the pill blank', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      render(
-        <SoccerField
-          {...defaultProps}
-          plannedChains={[
-            { positionLabel: 'ST', relX: 0.5, relY: 0.24, starterName: null, entries: [] },
-          ]}
-        />,
-      );
-      const drawn = spy.mock.calls.map((c) => String(c[0]));
-      expect(drawn).toEqual(expect.arrayContaining(['ST', '-']));
-      spy.mockRestore();
-    });
-
-    it('paints nothing when there are no planned chains', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      render(<SoccerField {...defaultProps} />);
-
-      expect(drawnTexts(spy)).not.toContain('Tomas');
-      spy.mockRestore();
-    });
-
-    /** The tactics board is a clean slate - plan reminders do not belong there. */
+    /** The tactics board is a clean slate - plan marks do not belong there. */
     it('stays out of the tactics board view', () => {
       const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
       render(
-        <SoccerField {...defaultProps} isTacticsBoardView={true} plannedChains={CHAINS} />,
+        <SoccerField {...defaultProps} players={players} isTacticsBoardView={true} planLayer={layer([turn('a', 10, 'Veeti')])} />,
       );
-
-      expect(drawnTexts(spy)).not.toContain('Tomas');
+      expect(drawnTexts(spy)).not.toContain('Veeti');
       spy.mockRestore();
     });
   });

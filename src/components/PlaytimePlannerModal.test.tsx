@@ -52,6 +52,7 @@ jest.mock('@tanstack/react-query', () => ({
 // Bulk re-apply stores the recomputed planned subs per game.
 jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
   setGameSubs: jest.fn(async () => true),
+  getGameSubs: jest.fn(async () => []),
 }));
 
 // Linked games are found via the local plan-link store (not the game blob).
@@ -537,7 +538,8 @@ describe('PlaytimePlannerModal', () => {
     await screen.findByLabelText('Game name');
     expect(sessionStorage.getItem('matchops_planner_active_plan')).toBe('existing');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      // The header's X (the Games tab's footer has a Close of its own too).
+      fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]);
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem('matchops_planner_active_plan')).toBeNull();

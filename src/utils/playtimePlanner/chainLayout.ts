@@ -16,7 +16,9 @@
  *     badge, which opens the full chain on demand. A card that would show
  *     four players (starter + three changes) is a 2x2 grid instead of a long
  *     row - when there is room below it for the second row.
- *  2. MATCH FIELD ("Substitutions and minutes" view, `compactAbove: null`):
+ *  2. (Formerly the match field's chain view, `compactAbove: null`; the match
+ *     field now draws the plan as a layer and only borrows roomBelowPx -
+ *     see planLayer.turnRowsThatFit.)
  *     the field has the room, so the FULL chain is drawn - one column, or two
  *     columns when one column would not fit and the caller says there is room
  *     beside the card. Compact is only the last resort there.

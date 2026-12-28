@@ -148,7 +148,7 @@ describe('followPlayersOnField', () => {
   const { demoPlaytimePlan, DEMO_PLAN_GAME_ID } = jest.requireActual('../../../tests/fixtures/plans');
   const { planWithAbsences } = jest.requireActual('@/services/attendance');
   const { buildPrefillFromPlan } = jest.requireActual('./prefill');
-  const { buildPlannedChains } = jest.requireActual('./plannedChains');
+  const { occupantsByPosition } = jest.requireActual('./plannedChains');
   const { groupSubs } = jest.requireActual('@/hooks/usePlannedSubPrompts');
   type P = import('@/types').Player;
 
@@ -164,9 +164,16 @@ describe('followPlayersOnField', () => {
     const pb = field.find((p) => p.id === b)!;
     return field.map((p) => (p.id === a ? { ...p, relX: pb.relX, relY: pb.relY } : p.id === b ? { ...p, relX: pa.relX, relY: pa.relY } : p));
   };
+  // A position read the way the field reads it: who stands there, then each
+  // planned change there, earliest first.
   const chain = (subs: PlannedGameSub[], points: unknown, field: P[], label: string) => {
-    const c = buildPlannedChains(subs, points, field).find((x: { positionLabel: string }) => x.positionLabel === label);
-    return [c.starterName, ...c.entries.map((e: { minute: number; name: string }) => `${e.minute}' ${e.name}`)];
+    const at = occupantsByPosition(points, field).find((x: { positionLabel: string }) => x.positionLabel === label);
+    const names = new Map(field.map((p) => [p.id, p.nickname?.trim() || p.name]));
+    const changes = subs
+      .filter((s) => s.positionLabel === label && names.has(s.inPlayerId))
+      .sort((a, b) => a.timeSeconds - b.timeSeconds)
+      .map((s) => `${Math.round(s.timeSeconds / 60)}' ${names.get(s.inPlayerId)}`);
+    return [at.player ? names.get(at.player.id) : null, ...changes];
   };
   const kickoff = { elapsedSeconds: 0, beforeKickoff: true };
 

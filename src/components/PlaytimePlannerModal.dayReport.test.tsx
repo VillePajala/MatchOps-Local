@@ -43,7 +43,10 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   deletePlanLinksForPlan: jest.fn(async () => true),
   setPlanLink: jest.fn(async () => true),
 }));
-jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ setGameSubs: jest.fn(async () => true) }));
+jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
+  setGameSubs: jest.fn(async () => true),
+  getGameSubs: jest.fn(async () => []),
+}));
 
 const mockInvalidate = jest.fn(async () => undefined);
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));

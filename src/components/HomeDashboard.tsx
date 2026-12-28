@@ -672,7 +672,7 @@ function NextMatchCard({
           <div className="mt-2.5 flex flex-wrap gap-2.5">
             {planActions.onShowPlan && (
               <button type="button" onClick={planActions.onShowPlan} className={PLAN_PILL} data-testid="next-match-show-plan">
-                {t('basicHome.showPlan', 'Show rotation')}
+                {t('basicHome.showPlan', 'Edit the plan')}
               </button>
             )}
             {planActions.onShare && (
@@ -1454,9 +1454,17 @@ export type BasicCardPlanState = 'loading' | 'none' | 'ready';
  * then ONE primary action:
  *
  *   future, no plan  "Ei vielä suunnitelmaa · N pelaajaa"   Suunnittele kokoonpano (+ Merkitse poissaolijat)
- *   future, plan     "✓ Kokoonpano ja vaihdot valmiina · N"  Merkitse poissaolijat (+ Näytä suunnitelma, Jaa)
+ *   future, plan     "✓ Kokoonpano ja vaihdot valmiina · N"  Avaa ottelu (+ Merkitse poissaolijat,
+ *                                                            Muokkaa suunnitelmaa, Jaa)
  *   today, no plan   "Tänään"                                Aloita ottelu (+ Suunnittele kokoonpano)
- *   today, plan      "Tänään"                                Aloita ottelu (+ Näytä suunnitelma, Jaa)
+ *   today, plan      "Tänään"                                Aloita ottelu (+ Muokkaa suunnitelmaa, Jaa)
+ *
+ * With a plan, the match is where the plan is seen (it opens on the plan
+ * view), so before match day the primary opens the match - the same as the
+ * card's title, which coaches do not read as a button. The clock never starts
+ * without a press. The planner is for editing. While the plan lookup runs,
+ * the primary keeps its place with no label, so it never jumps from one label
+ * to the other (plan-visible spec, L8).
  *
  * The venue (a map link) and the car button for a pinned venue as on the full
  * card; no departure-time row - the basic layout leaves it out. The date is
@@ -1499,18 +1507,24 @@ export function BasicNextGameCard({
   const players = t('basicHome.players', '{{count}} players', { count: game.squadCount ?? 0 });
   const planned = planState === 'ready';
   const unplanned = planState === 'none';
-  // The one amber action: start on match day; before it, plan first.
+  const loading = planState === 'loading';
+  // The one amber action: start on match day; before it, open the planned
+  // match, or plan first. Null while the lookup runs before match day.
   const primary = gameDay
     ? { label: t('basicHome.startMatch', 'Start the match'), onClick: onStart }
-    : unplanned && onPlanLineup
-      ? { label: t('basicHome.planLineup', 'Plan the lineup'), onClick: onPlanLineup }
-      : { label: t('basicHome.markAbsences', 'Mark who is away'), onClick: onMarkAbsences };
-  // Without a plan the other planning step is the quiet second button.
-  const secondary = !unplanned
-    ? null
-    : gameDay
-      ? onPlanLineup ? { label: t('basicHome.planLineup', 'Plan the lineup'), onClick: onPlanLineup } : null
-      : onPlanLineup ? { label: t('basicHome.markAbsences', 'Mark who is away'), onClick: onMarkAbsences } : null;
+    : planned
+      ? { label: t('basicHome.openMatch', 'Open the match'), onClick: onOpen }
+      : unplanned && onPlanLineup
+        ? { label: t('basicHome.planLineup', 'Plan the lineup'), onClick: onPlanLineup }
+        : loading
+          ? null
+          : { label: t('basicHome.markAbsences', 'Mark who is away'), onClick: onMarkAbsences };
+  // The quiet second button: the other step that is still open.
+  const secondary = gameDay
+    ? unplanned && onPlanLineup ? { label: t('basicHome.planLineup', 'Plan the lineup'), onClick: onPlanLineup } : null
+    : planned || (unplanned && onPlanLineup)
+      ? { label: t('basicHome.markAbsences', 'Mark who is away'), onClick: onMarkAbsences }
+      : null;
 
   return (
     <div className="s1-hero p-5 text-ink" data-testid="basic-next-game">
@@ -1546,9 +1560,14 @@ export function BasicNextGameCard({
         )}
       </div>
       <div className="mt-4">
-        <button type="button" onClick={primary.onClick} className={PRIMARY_BTN} data-testid="basic-primary">
-          {primary.label}
-        </button>
+        {primary ? (
+          <button type="button" onClick={primary.onClick} className={PRIMARY_BTN} data-testid="basic-primary">
+            {primary.label}
+          </button>
+        ) : (
+          // Holds the primary's place while the plan lookup runs (no label jump).
+          <div className={`${PRIMARY_BTN} opacity-60`} aria-hidden="true" data-testid="basic-primary-pending" />
+        )}
       </div>
       {secondary && (
         <div className="mt-2.5 flex">
@@ -1558,13 +1577,13 @@ export function BasicNextGameCard({
         </div>
       )}
       {/* The plan pills size to their words (flex-auto) and wrap rather than
-          squeeze: two equal halves cut "Näytä suunnitelma" to the pill's edge on
+          squeeze: two equal halves cut "Muokkaa suunnitelmaa" to the pill's edge on
           a phone. Same rule as the full layout's PLAN_PILL row. */}
       {planned && (onShowPlan || onShare) && (
         <div className="mt-2.5 flex flex-wrap gap-2.5">
           {onShowPlan && (
             <button type="button" onClick={onShowPlan} className={BASIC_PLAN_PILL} data-testid="basic-show-plan">
-              {t('basicHome.showPlan', 'Show rotation')}
+              {t('basicHome.showPlan', 'Edit the plan')}
             </button>
           )}
           {onShare && (

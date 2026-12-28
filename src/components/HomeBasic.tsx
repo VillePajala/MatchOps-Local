@@ -105,6 +105,13 @@ export interface HomeBasicProps {
   onViewStats?: () => void;
   /** "Vaihda koko näkymään". */
   onSwitchToFull?: () => void;
+  /**
+   * A recent plan whose counted games are not all matches yet
+   * (useHomePlanPrompt): the card replaces the last-result / no-game card when
+   * no match is under way or booked; otherwise the row goes under the card.
+   */
+  planCard?: React.ReactNode;
+  planRow?: React.ReactNode;
   /** "<plan> valmis · Tee raportti" (DayReportPromptRow), when a played day has no report yet. */
   dayReportPrompt?: React.ReactNode;
   /** The next training (Treenit on): one row that opens its Practice Card. */
@@ -331,6 +338,8 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   onAddPlayers,
   onViewStats,
   onSwitchToFull,
+  planCard,
+  planRow,
   dayReportPrompt,
   nextTraining,
   onOpenTraining,
@@ -353,6 +362,9 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   const gameCount = summary?.gameCount ?? 0;
   const noPlayers = !!counts && counts.players === 0;
   const planNext = onNewGame;
+  // The plan card beats the last-result card and the empty one; a match under
+  // way, a booked one and a past match still to settle keep their card.
+  const planCardWins = !!planCard && (card.kind === 'ended' || card.kind === 'empty');
 
   // Under a planned next match, before its day, while nothing later is booked.
   const showPlanNextRow =
@@ -478,9 +490,14 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
       {/* No players yet: add them first, unless a match is already running or booked. */}
       {noPlayers && card.kind !== 'running' && card.kind !== 'next' ? (
         <AddPlayersCard onAddPlayers={onAddPlayers} t={t} />
+      ) : planCard && planCardWins ? (
+        planCard
       ) : (
         renderCard()
       )}
+
+      {/* The plan's row: a card with something to do stays first. */}
+      {!noPlayers && !planCardWins && planRow}
 
       {showPlanNextRow && planNext && <BasicPlanNextRow onPlanNext={planNext} t={t} />}
 
