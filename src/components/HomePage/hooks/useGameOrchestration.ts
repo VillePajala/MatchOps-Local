@@ -56,7 +56,7 @@ import { followPlayersOnField, getGameSubs, setGameSubs } from '@/utils/playtime
 import { getPlan } from '@/utils/playtimePlanner/storage';
 import { getPlanLink, type PlanLink } from '@/utils/playtimePlanner/planLinks';
 import { mergeClubRosterIntoGamePlayers, playerIdsReferencedByGame, playerShortNames } from '@/utils/gamePlayerList';
-import { joinNames, type FieldSubChange, type PlannedPair } from '@/utils/fieldSubstitution';
+import { plannedChangeMessage, type FieldSubChange, type PlannedPair } from '@/utils/fieldSubstitution';
 import { useFieldUndoOffer } from './useFieldUndoOffer';
 import { gameReplacementCount } from '@/sync/syncEvents';
 import { periodEndSeconds, structureFrom, type MatchStructure } from '@/utils/matchStructure';
@@ -394,7 +394,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   /**
    * "Make the sub" on the planned-sub card (C5): the planned pairs carried
    * out on the field (one history step) and the "Sub made: ... on the field"
-   * toast with its undo; players who only change position are named after it.
+   * toast with its undo; players who only change position are named in it too.
    * `onUndone` runs when that undo is taken (the change is open again). False when every pair was skipped.
    */
   const applyPlannedSubs = useCallback((pairs: readonly PlannedPair[], onUndone?: () => void): boolean => {
@@ -407,12 +407,8 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     const { inIds, outIds, after } = applied.change;
     // On the pitch before and after: they only changed position.
     const moved = after.map((a) => a.id).filter((id) => !outIds.includes(id) && !inIds.includes(id));
-    const named = (ids: string[]) => joinNames(ids.map(subName), t('fieldTools.listAnd', 'and'));
     offerFieldUndo({
-      message: [
-        inIds.length > 0 && t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', { names: named(inIds) }),
-        moved.length > 0 && t('timerOverlay.plannedMoveMadeToast', 'Moved: {{names}}', { names: named(moved) }),
-      ].filter(Boolean).join('. '),
+      message: plannedChangeMessage(t, inIds.map(subName), moved.map(subName)),
       playersAfter: applied.playersAfter,
       undo: () => {
         skipPlanFollowRef.current = true;

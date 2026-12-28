@@ -12,6 +12,7 @@ import {
   type PlanLayer,
   type PlanLayerInput,
   type PlanProgress,
+  type PlanTurnStatus,
 } from '@/utils/playtimePlanner/planLayer';
 import { NO_PROMPT, planPrompt, type PlanPrompt } from '@/utils/playtimePlanner/planPrompt';
 import {
@@ -19,6 +20,7 @@ import {
   writeFieldPlanMemory,
   type FieldPlanMemory,
 } from '@/utils/playtimePlanner/fieldPlanMemory';
+import type { BenchTurn } from '@/utils/benchLane';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import type { Player } from '@/types';
 
@@ -65,6 +67,12 @@ export interface UsePlanOnFieldResult {
    * waiting disc. Same Map until an entry changes.
    */
   waitingPositions: ReadonlyMap<string, string>;
+  /**
+   * Incoming player id -> their first open change, in the order they come on
+   * (the plan's own order within a moment). Not affected by the field's switch.
+   * Same Map until an entry changes.
+   */
+  benchTurns: ReadonlyMap<string, BenchTurn>;
   /** "Done": the coach confirmed one planned moment. */
   confirmTime: (timeSeconds: number) => void;
   /** These changes were just carried out on the field... */
@@ -186,6 +194,25 @@ export function usePlanOnField({
     return labels;
   }, [waitingKey]);
 
+  // From the same groups as the timer's card, so also a change with no position
+  // on the field. Keyed by content like waitingPositions.
+  const planIndex = useMemo(() => new Map(subs.map((s, i) => [s.id, i])), [subs]);
+  const benchKey = layer.groups
+    .flatMap((g) =>
+      [...g.changes]
+        .sort((a, b) => planIndex.get(a.id)! - planIndex.get(b.id)!)
+        .map((c) => [c.inPlayerId, Math.round(g.timeSeconds / 60), g.status].join('\u0000')),
+    )
+    .join('\u0001');
+  const benchTurns = useMemo<ReadonlyMap<string, BenchTurn>>(() => {
+    const turns = new Map<string, BenchTurn>();
+    for (const entry of benchKey ? benchKey.split('\u0001') : []) {
+      const [id, minute, status] = entry.split('\u0000');
+      if (!turns.has(id)) turns.set(id, { minute: Number(minute), status: status as PlanTurnStatus });
+    }
+    return turns;
+  }, [benchKey]);
+
   const available = enabled && !onTacticsBoard && hasTurnsLeft(layer);
   const on = available && !memory.hidden;
   return {
@@ -195,6 +222,7 @@ export function usePlanOnField({
     toggle,
     prompt,
     waitingPositions,
+    benchTurns,
     confirmTime,
     markMade,
     unmarkMade,

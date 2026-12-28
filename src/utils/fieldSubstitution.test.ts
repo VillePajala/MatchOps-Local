@@ -4,9 +4,12 @@ import {
   freeBenchSpot,
   joinNames,
   placeOnOccupiedSpot,
+  plannedChangeMessage,
   positionsKey,
   revertChange,
 } from './fieldSubstitution';
+import { createInstance } from 'i18next';
+import fi from '../../public/locales/fi/common.json';
 import type { Player } from '@/types';
 import type { SubSlot } from './formations';
 
@@ -228,5 +231,19 @@ describe('fieldSubstitution', () => {
     const b = [p('y', 0.3, 0.4), p('x', 0.1, 0.2, { name: 'renamed' })];
     expect(positionsKey(a)).toBe(positionsKey(b));
     expect(positionsKey(a)).not.toBe(positionsKey([p('x', 0.1, 0.2), p('y', 0.3, 0.5)]));
+  });
+});
+
+describe('plannedChangeMessage', () => {
+  it('names who came on and who only changed position, in the owner\'s wording', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'fi', resources: { fi: { translation: fi } }, interpolation: { escapeValue: false } });
+    const say = (cameOn: string[], moved: string[]) => plannedChangeMessage(i18n.t, cameOn, moved);
+    expect(say(['Iivari'], [])).toBe('Vaihto tehty: Iivari kentälle');
+    expect(say(['Iivari'], ['Bertta'])).toBe('Vaihto tehty: Iivari kentälle, Bertta uuteen paikkaan');
+    expect(say(['Iivari', 'Kaapo'], ['Bertta', 'Aino', 'Leo'])).toBe(
+      'Vaihto tehty: Iivari ja Kaapo kentälle, Bertta, Aino ja Leo uuteen paikkaan',
+    );
+    expect(say([], ['Bertta', 'Aino'])).toBe('Paikanvaihto tehty: Bertta ja Aino');
   });
 });

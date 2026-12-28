@@ -412,7 +412,13 @@
     "planViewChains": "Substitutions",
     "subHint": "Sub: press the bench player first, then the player on the field.",
     "subToast": "Sub: {{in}} ↔ {{out}}",
-    "listAnd": "and"
+    "listAnd": "and",
+    "bench": "Bench",
+    "toBench": "To bench",
+    "benchAt": "sub at {{minute}} min",
+    "benchNext": "sub coming up at {{minute}} min",
+    "benchLate": "sub late, was due at {{minute}} min",
+    "benchNoSub": "no planned sub"
   },
   "gameResult": {
     "overtime": "OT",
@@ -799,7 +805,8 @@
     "plannedSubMake": "Make the sub",
     "plannedSubMakeHelp": "Make the sub puts the players on the field. If you already swapped them yourself, press Done.",
     "plannedSubMadeToast": "Sub made: {{names}} on the field",
-    "plannedMoveMadeToast": "Moved: {{names}}"
+    "plannedSubAndMoveMadeToast": "Sub made: {{names}} on the field, {{moved}} to a new position",
+    "plannedMoveMadeToast": "Position swap made: {{names}}"
   },
   "instructionsModal": {
     "title": "How It Works",
@@ -4331,7 +4338,7 @@
     "addressNothing": "No match for that address.",
     "useTypedName": "Use \"{{name}}\" as a new place",
     "addressNotInTown": "This address was not found in: {{town}}.",
-    "similarStreets": "Similar street: {{town}}",
+    "similarStreets": "Similar street names ({{town}})",
     "otherTowns": "In other towns"
   },
   "externalGamesModal": {

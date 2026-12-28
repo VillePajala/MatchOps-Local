@@ -253,6 +253,8 @@ test('an action toast keeps its words and its buttons as separate wrap items', (
   const body = screen.getByTestId('toast-body');
   expect(body).toHaveTextContent(/^Sub made:/);
   expect(body).toHaveClass('flex-1', 'min-w-0');
+  // Two long names and the undo stay on two lines at 360 px.
+  expect(body.querySelector('span')).toHaveClass('text-sm');
   // r4: one row when it fits - the icon gives its place to the words.
   expect(body.querySelector('svg')).toBeNull();
   const undo = screen.getByText('Undo');
@@ -261,7 +263,7 @@ test('an action toast keeps its words and its buttons as separate wrap items', (
   // The buttons travel together and stay right-aligned when they wrap.
   expect(undo.parentElement).toContainElement(screen.getByLabelText('Dismiss'));
   expect(undo.parentElement).toHaveClass('ml-auto');
-  expect(screen.getByRole('log').className).toContain('calc(100vw-2rem)');
+  expect(screen.getByRole('log').className).toContain('calc(100vw-1rem)');
 });
 
 /**

@@ -475,7 +475,7 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
       subs: [{ id: 'x1', slotId: 'gk', timeSeconds: 720, inPlayerId: 'p2' }],
     };
     render(
-      <PlanFieldView game={game} players={players} onAssign={jest.fn()} onRequestSub={onRequestSub} onEditSub={onEditSub} />,
+      <PlanFieldView game={game} players={players} onAssign={jest.fn()} onRequestSub={onRequestSub} onEditSub={onEditSub} onClearSlot={jest.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
     expect(screen.queryByRole('button', { name: 'Sub…' })).not.toBeInTheDocument();
@@ -488,6 +488,7 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
     // and on the starter, adding one more change is still there.
     expect(screen.getByRole('button', { name: "12' Sam (GK)" })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'GK: Alex' }));
+    expect(screen.queryByRole('button', { name: 'Auto-fill' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
     expect(onRequestSub).toHaveBeenCalledWith('gk');
     expect(screen.queryByRole('button', { name: 'Edit sub' })).not.toBeInTheDocument();

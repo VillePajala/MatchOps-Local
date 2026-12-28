@@ -5,7 +5,7 @@
  * change has to be there, readable, and never over another player.
  */
 import { layoutPlanBoxes, PLAN_BOX, type PlanBox, type PlanBoxDisc, type PlanBoxRequest } from './planBoxLayout';
-import { computeSubRail, discCenterX } from '@/components/SoccerField';
+import { discCenterX } from '@/components/SoccerField';
 import { getPresetById } from '@/config/formationPresets';
 import { generateSubSlots } from '@/utils/formations';
 
@@ -22,11 +22,26 @@ const FIELDS = [
 ];
 const R = 24;
 
+/** Discs evenly down the right side, inside the field, in the slots' own order. */
+function rightColumn(slots: ReturnType<typeof generateSubSlots>, { width, height }: { width: number; height: number }) {
+  const r = 20;
+  const bottom = height - 11 - r;
+  let top = 120;
+  let step = Math.min(68, (bottom - top) / (slots.length - 1));
+  if (step < 44) {
+    top = Math.max(76, bottom - 44 * (slots.length - 1));
+    step = (bottom - top) / (slots.length - 1);
+  }
+  const start = top + (bottom - top - step * (slots.length - 1)) / 2;
+  const order = slots.map((_, i) => i).sort((a, b) => slots[a].relY - slots[b].relY || a - b);
+  return slots.map((_, i) => ({ x: width - 11 - r, y: start + order.indexOf(i) * step, r }));
+}
+
 type Row = Array<[minute: number, name: string]>;
 
 /**
- * A real formation as the field draws it: the eleven, the keeper and the bench
- * rail - every slot taken, or only those of `benchLabels`.
+ * A real formation as the field draws it: the eleven, the keeper and discs down
+ * the right side - one per sub slot, or only those of `benchLabels`.
  */
 function scene(
   formation: string, field: { width: number; height: number }, changes: (i: number) => Row, benchLabels?: string[],
@@ -36,7 +51,7 @@ function scene(
     x: discCenterX(p.relX, field.width, R), y: p.relY * field.height, r: R, onRail: false,
   }));
   const slots = generateSubSlots(positions);
-  const rail = computeSubRail(slots, field.width, field.height)
+  const rail = rightColumn(slots, field)
     .filter((_, i) => !benchLabels || benchLabels.includes(slots[i].positionLabel))
     .map<PlanBoxDisc>((s) => ({ ...s, onRail: true }));
   const requests = pitch.map<PlanBoxRequest>((disc, index) => ({

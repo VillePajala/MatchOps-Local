@@ -23,6 +23,7 @@ import { useState, type ReactNode } from 'react';
 import { FieldContainer } from './FieldContainer';
 import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
 import { initialGameSessionStatePlaceholder } from '@/hooks/useGameSessionReducer';
+import { BENCH_LANE_PX } from '@/utils/benchLane';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { TestFixtures } from '../../../../tests/fixtures';
 
@@ -661,6 +662,17 @@ describe('FieldContainer', () => {
       act(() => (fieldProps().onPlayersSwap as (a: string, b: string) => void)('a', 'b'));
       expect(screen.getByTestId('sub-hint')).toBeInTheDocument();
     });
+  });
+
+  it('keeps the field tools over the pitch, clear of the bench lane when there is one', () => {
+    const base = baseProps();
+    render(<FieldContainer {...base} />);
+    const right = () => parseFloat(screen.getByTestId('field-tools').style.right);
+    const { onBenchLaneChange } = fieldProps() as { onBenchLaneChange: (hasLane: boolean) => void };
+    act(() => onBenchLaneChange(false));
+    expect(right()).toBeLessThan(BENCH_LANE_PX);
+    act(() => onBenchLaneChange(true));
+    expect(right()).toBeGreaterThan(BENCH_LANE_PX);
   });
 
   describe('Export Button', () => {

@@ -694,6 +694,9 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   const cardItems = slotCards.map((c) => c.item);
   const cardFits = slotCards.map((c, i) => (c.hasSubs ? chainCardFit(cardItems, i, chainMetrics) : null));
 
+  const canClearSelected =
+    selection?.type === 'slot' && !!onClearSlot && (!!activeOccupant || selectedSlotSubs.length > 0);
+
   return (
     <div className="space-y-4">
       {/* Pitch - the REAL field: the live game's grass + markings painted by
@@ -1022,13 +1025,14 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
               {t('playtimePlanner.lineup.removeSubAction', 'Remove sub')}
             </button>
           )}
-          {selection?.type === 'slot' && onClearSlot && (activeOccupant || selectedSlotSubs.length > 0) && (
+          {canClearSelected && (
             <button type="button" onClick={handleClearSlot} className={selectionDangerStyle}>
               {t('playtimePlanner.lineup.clearSlot', 'Clear')}
             </button>
           )}
-          {/* With a change selected its own two actions fill the row. */}
-          {emptySlots.length > 0 && bench.length > 0 && selection?.type !== 'sub' && (
+          {/* A selected change or player has two actions of its own; a third does
+              not fit a narrow phone. */}
+          {emptySlots.length > 0 && bench.length > 0 && selection?.type !== 'sub' && !canClearSelected && (
             <button type="button" onClick={handleAutoFill} className={`${secondaryButtonStyle} flex-1`}>
               {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
             </button>

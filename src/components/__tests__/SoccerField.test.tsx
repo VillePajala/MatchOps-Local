@@ -3,10 +3,11 @@
  */
 
 import React from 'react';
-import { render, fireEvent } from '../../../tests/utils/test-utils';
+import { render, fireEvent, screen } from '../../../tests/utils/test-utils';
 import SoccerField, { SoccerFieldHandle, createFieldBackgroundCached, invalidateFieldBackgroundCache } from '../SoccerField';
 import { Player, Opponent, Point } from '@/types';
 import type { PlanLayer, PlanTurnStatus } from '@/utils/playtimePlanner/planLayer';
+import type { BenchTurn } from '@/utils/benchLane';
 
 // The chain sheet's phone-back registration is covered in its own suites.
 jest.mock('@/hooks/useModalHardwareBack', () => ({
@@ -822,20 +823,28 @@ describe('SoccerField Component - Interaction Testing', () => {
       expect(drawn).not.toContain("10'");
     });
 
-    it('rings a bench disc only when it is that player\'s turn', () => {
-      const ring = 'arc 21.5'; // the rail disc's radius + 1.5
-      const { rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} />);
+    it('rings a bench disc in the last minute before its change, and only then', () => {
+      const ring = 'arc 23.25'; // 2.5 px round the bench disc
+      const withTurn = (status: PlanTurnStatus) => new Map([['Veeti', { minute: 10, status }]]);
+      const { rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} benchTurns={withTurn('planned')} />);
       expect(strokes).not.toContain(ring);
-      rerender(<SoccerField {...planProps} planLayer={layer(both, { started: true, comingInIds: new Set(['Veeti']) })} />);
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} benchTurns={withTurn('late')} />);
+      rerender(<SoccerField {...planProps} benchTurns={withTurn('next')} />); // the changes switched off
+      expect(strokes).not.toContain(ring);
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} benchTurns={withTurn('next')} />);
       expect(strokes).toContain(ring);
     });
 
-    it('shows the empty bench slots only while a player is being placed', () => {
+    it('shows a place on the bench only while a field player is being placed', () => {
       const dashes = jest.spyOn(CanvasRenderingContext2D.prototype, 'setLineDash');
-      const { rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} />);
+      const { rerender } = render(<SoccerField {...planProps} />);
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} />);
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} draggingPlayerFromBarInfo={players[2]} />); // on the bench already
       expect(dashes).not.toHaveBeenCalled();
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} />);
       rerender(<SoccerField {...planProps} planLayer={layer(both)} draggingPlayerFromBarInfo={players[0]} />);
       expect(dashes).toHaveBeenCalled();
+      expect(drawnTexts(texts)).toContain('To bench');
     });
 
     it('opens the position\'s list from its box, and closes it when nothing is left', () => {
@@ -1504,267 +1513,417 @@ describe('discCenterX (edge discs stay on the canvas)', () => {
   });
 });
 
-import { computeSubRail, subRailIndexFor, assignRailSlots, SUB_RAIL_RADIUS } from '../SoccerField';
+import { BENCH_LANE_PX, matchPitch } from '@/utils/benchLane';
 import type { SubSlot } from '@/utils/formations';
 
 /**
- * The planned-subs rail: sub slots are STORED next to their formation rows
- * (generateSubSlots) but DRAWN as an evenly spaced column down the right
- * sideline. Drawing, tap hit-tests, drop snapping and placement from the bar
- * all use the same layout, and the stored data never changes.
+ * The bench beside the pitch: players on the bench are STORED in their sub
+ * slots (relX 0.96) but DRAWN in the lane right of the pitch. Painting, taps,
+ * drags, snaps and placement use one pitch rectangle, and nothing that is
+ * stored changes for it.
+ * @critical
  */
-describe('planned-subs rail geometry', () => {
-  // A 4-4-1-1 style slot set as generateSubSlots stores it (LM/RM and LB/RB
-  // stacked 0.07 apart), deliberately listed out of top-to-bottom order.
+describe('the bench lane', () => {
+  const W = 360;
+  const H = 498;
+  const PITCH = matchPitch(W, H, true);
+  const FULL = matchPitch(W, H, false);
+  const LANE_X = W - BENCH_LANE_PX / 2;
   const SLOTS: SubSlot[] = [
-    { relX: 0.96, relY: 0.68, positionLabel: 'CDM' },
     { relX: 0.96, relY: 0.24, positionLabel: 'ST' },
-    { relX: 0.96, relY: 0.38, positionLabel: 'CAM' },
     { relX: 0.96, relY: 0.485, positionLabel: 'LM' },
     { relX: 0.96, relY: 0.555, positionLabel: 'RM' },
     { relX: 0.96, relY: 0.785, positionLabel: 'LB' },
-    { relX: 0.96, relY: 0.855, positionLabel: 'RB' },
   ];
-  const byLabel = (spots: ReturnType<typeof computeSubRail>, label: string) =>
-    spots[SLOTS.findIndex((s) => s.positionLabel === label)];
-  const ORDER = ['ST', 'CAM', 'LM', 'RM', 'CDM', 'LB', 'RB'];
+  const POINTS: Point[] = [{ relX: 0.5, relY: 0.95 }, { relX: 0.85, relY: 0.5 }, { relX: 0.5, relY: 0.24 }, ...SLOTS];
+  const keeper = createMockPlayer('keeper', { name: 'Lumi', relX: 0.5, relY: 0.95, isGoalie: true });
+  const winger = createMockPlayer('winger', { name: 'Noel', relX: 0.85, relY: 0.5 });
+  const sub1 = createMockPlayer('sub1', { name: 'Ilma', relX: 0.96, relY: 0.24 });
+  const sub2 = createMockPlayer('sub2', { name: 'Arvo', relX: 0.96, relY: 0.555 });
+  const squad = [keeper, winger, sub1, sub2];
 
-  // The four test sizes: the owner's 366x800 phone, 360x780, 412x915, 320x700
-  // (canvas = viewport less the docked top panel and the control capsule).
-  const CANVASES: Array<[number, number]> = [[366, 632], [360, 612], [412, 747], [320, 532]];
+  const calls = {
+    onPlayerMove: jest.fn(),
+    onPlayerMoveEnd: jest.fn(),
+    onPlayersSwap: jest.fn(),
+    onPlayerRemove: jest.fn(),
+    onOpponentMove: jest.fn(),
+    onOpponentMoveEnd: jest.fn(),
+    onOpponentRemove: jest.fn(),
+    onPlayerDrop: jest.fn(),
+    onDrawingStart: jest.fn(),
+    onDrawingAddPoint: jest.fn(),
+    onDrawingEnd: jest.fn(),
+    onPlayerDropViaTouch: jest.fn(),
+    onPlayerDragCancelViaTouch: jest.fn(),
+    onTacticalDiscMove: jest.fn(),
+    onTacticalDiscMoveEnd: jest.fn(),
+    onTacticalDiscRemove: jest.fn(),
+    onToggleTacticalDiscType: jest.fn(),
+    onTacticalBallMove: jest.fn(),
+    onTacticalBallMoveEnd: jest.fn(),
+    onBenchPlayerSelect: jest.fn(),
+    onBenchLaneChange: jest.fn(),
+  };
+  const props = {
+    ...calls,
+    players: squad,
+    opponents: [] as Opponent[],
+    drawings: [] as Point[][],
+    showPlayerNames: true,
+    draggingPlayerFromBarInfo: null as Player | null,
+    timeElapsedInSeconds: 0,
+    isTacticsBoardView: false,
+    tacticalDiscs: [],
+    tacticalBallPosition: null as Point | null,
+    isDrawingEnabled: false,
+    subSlots: SLOTS,
+    formationSnapPoints: POINTS,
+  };
 
-  it.each(CANVASES)('is one column in fixed order, evenly spaced, never overlapping (%ix%i)', (W, H) => {
-    const spots = computeSubRail(SLOTS, W, H);
-    expect(spots).toHaveLength(SLOTS.length);
-    const ordered = ORDER.map((label) => byLabel(spots, label));
-    // One column, clear of the right touchline (5px inset) by ~6px.
-    ordered.forEach((spot) => {
-      expect(spot.x).toBe(ordered[0].x);
-      expect(spot.r).toBe(SUB_RAIL_RADIUS);
-      expect(W - 5 - (spot.x + spot.r)).toBeCloseTo(6);
-    });
-    // Top to bottom ST ... RB, at one spacing, at least a 44px target apart.
-    const steps = ordered.slice(1).map((spot, i) => spot.y - ordered[i].y);
-    steps.forEach((step) => {
-      expect(step).toBeCloseTo(steps[0]);
-      expect(step).toBeGreaterThanOrEqual(44);
-    });
-    // Below the field-tool row, above the bottom touchline.
-    expect(ordered[0].y - SUB_RAIL_RADIUS).toBeGreaterThanOrEqual(68);
-    expect(ordered[ordered.length - 1].y + SUB_RAIL_RADIUS).toBeLessThanOrEqual(H - 5);
+  const origRect = HTMLCanvasElement.prototype.getBoundingClientRect;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    HTMLCanvasElement.prototype.getBoundingClientRect = jest.fn(() => ({
+      left: 0, top: 0, right: W, bottom: H, width: W, height: H, x: 0, y: 0, toJSON: () => ({}),
+    })) as unknown as typeof HTMLCanvasElement.prototype.getBoundingClientRect;
+  });
+  afterEach(() => {
+    HTMLCanvasElement.prototype.getBoundingClientRect = origRect;
   });
 
-  it('keeps ten slots apart even on a short 320px canvas', () => {
-    const ten: SubSlot[] = Array.from({ length: 10 }, (_, i) => ({ relX: 0.96, relY: 0.15 + i * 0.07, positionLabel: `P${i}` }));
-    const spots = computeSubRail(ten, 320, 520);
-    for (let i = 1; i < spots.length; i++) {
-      expect(spots[i].y - spots[i - 1].y).toBeGreaterThanOrEqual(2 * SUB_RAIL_RADIUS);
+  const canvas = () => document.querySelector('canvas') as HTMLCanvasElement;
+  const at = (x: number, y: number) => {
+    const touch = { clientX: x, clientY: y, identifier: 0 };
+    return { touches: [touch], changedTouches: [touch] };
+  };
+  const press = (x: number, y: number) => fireEvent.touchStart(canvas(), at(x, y));
+  const move = (x: number, y: number) => fireEvent.touchMove(canvas(), at(x, y));
+  const lift = (x: number, y: number) => fireEvent.touchEnd(canvas(), at(x, y));
+  const tap = (x: number, y: number) => { press(x, y); lift(x, y); };
+  /** A second tap that is not a double tap. */
+  const tapLater = (x: number, y: number) => {
+    const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    tap(x, y);
+    later.mockRestore();
+  };
+  const onPitch = ({ relX, relY }: { relX?: number; relY?: number }, pitch = PITCH): [number, number] =>
+    [pitch.x + relX! * pitch.w, pitch.y + relY! * pitch.h];
+  const names = () => screen.getAllByTestId('bench-disc').map((b) => b.getAttribute('aria-label'));
+  /** The middle of a bench disc as it is laid over the canvas. */
+  const benchSpot = (name: string): [number, number] => {
+    const { left, top, width } = screen.getByRole('button', { name: new RegExp(`^${name}`) }).style;
+    return [parseFloat(left) + parseFloat(width) / 2, parseFloat(top) + 22];
+  };
+  /** Keeps the players' positions, as the app does. */
+  const Match = ({ start = squad, ...rest }: Partial<typeof props> & { start?: Player[]; benchTurns?: ReadonlyMap<string, BenchTurn> }) => {
+    const [players, setPlayers] = React.useState(start);
+    React.useEffect(() => { stored = players; }, [players]);
+    return (
+      <SoccerField
+        {...props}
+        {...rest}
+        players={players}
+        onPlayerMove={(id, relX, relY) => {
+          calls.onPlayerMove(id, relX, relY);
+          setPlayers((prev) => prev.map((p) => (p.id === id ? { ...p, relX, relY } : p)));
+        }}
+      />
+    );
+  };
+  let stored: Player[] = [];
+  const spotOf = (id: string) => {
+    const p = stored.find((q) => q.id === id)!;
+    return [p.relX, p.relY];
+  };
+
+  /**
+   * An old match opens, is looked at in every way that lays the field out
+   * again, and asks for nothing to be stored.
+   * @critical
+   */
+  it('changes no stored position by opening, repainting, exporting, choosing or scrolling', () => {
+    const old = [
+      ...squad,
+      createMockPlayer('edge', { relX: 0.95, relY: 0.02 }),
+      createMockPlayer('off', { relX: 0.99, relY: 0.7 }), // parked beside its slot by an older version
+      createMockPlayer('left', { relX: 0.02, relY: 0.4 }),
+    ];
+    const before = JSON.stringify(old);
+    const ref = React.createRef<SoccerFieldHandle>();
+    const { rerender } = render(<SoccerField {...props} ref={ref} players={old} />);
+    ref.current!.renderForExport(2);
+    rerender(<SoccerField {...props} ref={ref} players={old} isTacticsBoardView />);
+    rerender(<SoccerField {...props} ref={ref} players={old} />);
+    tap(...onPitch(winger)); // choose
+    tapLater(...onPitch(winger)); // and let go
+    fireEvent.wheel(canvas(), { clientX: LANE_X, clientY: 300, deltaY: 80 });
+    expect(JSON.stringify(old)).toBe(before);
+    for (const change of [calls.onPlayerMove, calls.onPlayerMoveEnd, calls.onPlayersSwap, calls.onPlayerDrop, calls.onPlayerRemove]) {
+      expect(change).not.toHaveBeenCalled();
     }
   });
 
-  it('lays out the image export exactly like the screen, scaled', () => {
-    const screen = computeSubRail(SLOTS, 366, 632);
-    const exported = computeSubRail(SLOTS, 732, 1264, 2);
-    exported.forEach((spot, i) => {
-      expect(spot.x).toBeCloseTo(screen[i].x * 2);
-      expect(spot.y).toBeCloseTo(screen[i].y * 2);
-      expect(spot.r).toBe(screen[i].r * 2);
-    });
+  it('paints a field player at the same place of the narrower pitch', () => {
+    const arcs = jest.spyOn(CanvasRenderingContext2D.prototype, 'arc');
+    render(<SoccerField {...props} />);
+    const [x, y] = onPitch(winger);
+    expect(arcs.mock.calls.some(([ax, ay, r]) => Math.abs(ax - x) < 0.01 && Math.abs(ay - y) < 0.01 && r === 24)).toBe(true);
+    // Nobody who is on the bench is painted over the pitch.
+    expect(arcs.mock.calls.filter(([, , r]) => r === 22).every(([ax]) => ax > PITCH.x + PITCH.w)).toBe(true);
+    arcs.mockRestore();
   });
 
-  it('returns nothing for no slots or no canvas', () => {
-    expect(computeSubRail(undefined, 366, 632)).toEqual([]);
-    expect(computeSubRail([], 366, 632)).toEqual([]);
-    expect(computeSubRail(SLOTS, 0, 632)).toEqual([]);
+  it('is there only when someone is on the bench, and never on the tactics board', () => {
+    const { rerender } = render(<SoccerField {...props} players={[keeper, winger]} />);
+    expect(screen.queryByTestId('bench')).not.toBeInTheDocument();
+    expect(calls.onBenchLaneChange).toHaveBeenLastCalledWith(false);
+    // The pitch is the whole width again.
+    tap(...onPitch(winger, FULL));
+    expect(screen.getByTestId('bench-place')).toBeInTheDocument();
+    rerender(<SoccerField {...props} />);
+    rerender(<SoccerField {...props} isTacticsBoardView />);
+    expect(screen.queryByTestId('bench')).not.toBeInTheDocument();
+    expect(calls.onBenchLaneChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('finds the slot a stored sideline position belongs to, and never a pitch position', () => {
-    expect(subRailIndexFor(0.96, 0.555, SLOTS)).toBe(4);
-    expect(subRailIndexFor(0.96, 0.24, SLOTS)).toBe(1);
-    // A player on the pitch near the right touchline stays where they stand.
-    expect(subRailIndexFor(0.93, 0.555, SLOTS)).toBe(-1);
-    expect(subRailIndexFor(0.96, 0.555, undefined)).toBe(-1);
+  it('lists who comes on next first and says their state', () => {
+    const turns = new Map<string, BenchTurn>([['sub2', { minute: 10, status: 'late' }], ['sub1', { minute: 20, status: 'next' }]]);
+    const layer: PlanLayer = { positions: [], groups: [], comingInIds: new Set(), started: true };
+    const { rerender } = render(<SoccerField {...props} benchTurns={turns} planLayer={layer} />);
+    expect(names()).toEqual(['Arvo, sub late, was due at 10 min', 'Ilma, sub coming up at 20 min']);
+    // Switched off: the same order, positions and never a minute.
+    rerender(<SoccerField {...props} benchTurns={turns} />);
+    expect(names()).toEqual([expect.stringMatching(/^Arvo, .*RM$/), expect.stringMatching(/^Ilma, .*ST$/)]);
+    rerender(<SoccerField {...props} benchTurns={new Map()} planLayer={layer} />);
+    expect(names()).toEqual(['Ilma, no planned sub', 'Arvo, no planned sub']);
   });
 
-  it('draws a sub nudged off its slot in that slot, one disc per slot, closest first', () => {
-    const p = (id: string, relX: number, relY: number) => createMockPlayer(id, { relX, relY });
-    const assigned = assignRailSlots(
-      [
-        p('exact', 0.96, 0.485),     // LM exactly
-        p('nudged', 0.96, 0.60),     // 0.045 below RM (the owner's Eino)
-        p('second', 0.96, 0.49),     // also near LM, but further than 'exact'
-        p('field', 0.5, 0.5),        // on the pitch
-      ],
-      SLOTS,
-    );
-    expect(assigned.get('exact')).toBe(3);
-    expect(assigned.get('nudged')).toBe(4);
-    expect(assigned.has('second')).toBe(false);
-    expect(assigned.has('field')).toBe(false);
+  it('swaps a bench player with the field player tapped next, and reports the first choice', () => {
+    render(<SoccerField {...props} />);
+    tap(...benchSpot('Ilma'));
+    expect(calls.onBenchPlayerSelect).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /^Ilma/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('bench-place')).not.toBeInTheDocument();
+    tap(...onPitch(winger));
+    expect(calls.onPlayersSwap).toHaveBeenCalledWith('sub1', 'winger');
   });
 
-  it('snaps a drop onto the slot where the rail DRAWS it (not where it is stored)', () => {
-    const W = 366;
-    const H = 632;
-    const spots = computeSubRail(SLOTS, W, H);
-    const cam = byLabel(spots, 'CAM');
-    const toScreen = (point: Point) => {
-      const i = subRailIndexFor(point.relX, point.relY, SLOTS);
-      return i >= 0 ? spots[i] : { x: point.relX * W, y: point.relY * H };
-    };
-    const mover = createMockPlayer('me', { relX: 0.5, relY: 0.5 });
-    const drop = { relX: (cam.x + 3) / W, relY: (cam.y - 4) / H };
-    const action = resolveSnapAction(SLOTS.map(({ relX, relY }) => ({ relX, relY })), [mover], 'me', drop, W, H, toScreen);
-    expect(action).toEqual({ type: 'snap', point: { relX: 0.96, relY: 0.38 } });
+  it('does the same from the keyboard or a screen reader', () => {
+    render(<SoccerField {...props} />);
+    tap(...onPitch(winger));
+    fireEvent.click(screen.getByRole('button', { name: /^Arvo/ }));
+    expect(calls.onPlayersSwap).toHaveBeenCalledWith('winger', 'sub2');
   });
 
-  describe('taps land where the rail is drawn', () => {
-    const W = 366;
-    const H = 632;
-    const origRect = HTMLCanvasElement.prototype.getBoundingClientRect;
-    beforeEach(() => {
-      HTMLCanvasElement.prototype.getBoundingClientRect = jest.fn(() => ({
-        left: 0, top: 0, right: W, bottom: H, width: W, height: H, x: 0, y: 0, toJSON: () => ({}),
-      })) as unknown as typeof HTMLCanvasElement.prototype.getBoundingClientRect;
-    });
-    afterEach(() => {
-      HTMLCanvasElement.prototype.getBoundingClientRect = origRect;
-    });
+  it('sends a chosen field player to a free slot, as it was always stored', () => {
+    render(<Match />);
+    tap(...onPitch(winger));
+    expect(calls.onBenchPlayerSelect).not.toHaveBeenCalled();
+    const { left, top } = screen.getByTestId('bench-place').style;
+    tap(parseFloat(left) + 22, parseFloat(top) + 22);
+    expect(spotOf('winger')).toEqual([0.96, 0.485]); // LM: the first free one
+    expect(calls.onPlayerMoveEnd).toHaveBeenCalledWith(['winger']);
+  });
 
-    const baseProps = {
-      players: [] as Player[],
-      opponents: [],
-      drawings: [],
-      onPlayerMove: jest.fn(),
-      onPlayerMoveEnd: jest.fn(),
-      onPlayerRemove: jest.fn(),
-      onOpponentMove: jest.fn(),
-      onOpponentMoveEnd: jest.fn(),
-      onOpponentRemove: jest.fn(),
-      onPlayerDrop: jest.fn(),
-      showPlayerNames: true,
-      onDrawingStart: jest.fn(),
-      onDrawingAddPoint: jest.fn(),
-      onDrawingEnd: jest.fn(),
-      draggingPlayerFromBarInfo: null as Player | null,
-      onPlayerDropViaTouch: jest.fn(),
-      onPlayerDragCancelViaTouch: jest.fn(),
-      timeElapsedInSeconds: 0,
-      isTacticsBoardView: false,
-      tacticalDiscs: [],
-      onTacticalDiscMove: jest.fn(),
-      onTacticalDiscMoveEnd: jest.fn(),
-      onTacticalDiscRemove: jest.fn(),
-      onToggleTacticalDiscType: jest.fn(),
-      tacticalBallPosition: null,
-      onTacticalBallMove: jest.fn(),
-      onTacticalBallMoveEnd: jest.fn(),
-      isDrawingEnabled: false,
-      subSlots: SLOTS,
-    };
-    const tap = (x: number, y: number) => {
-      const canvas = document.querySelector('canvas') as HTMLCanvasElement;
-      fireEvent.touchStart(canvas, { touches: [{ clientX: x, clientY: y, identifier: 0 }], changedTouches: [{ clientX: x, clientY: y, identifier: 0 }] });
-      fireEvent.touchEnd(canvas, { touches: [], changedTouches: [{ clientX: x, clientY: y, identifier: 0 }] });
+  it('takes a chosen field player on an empty bench too', () => {
+    render(<Match start={[keeper, winger]} />);
+    tap(...onPitch(winger, FULL));
+    const { left, top } = screen.getByTestId('bench-place').style;
+    tap(parseFloat(left) + 22, parseFloat(top) + 22);
+    expect(spotOf('winger')).toEqual([0.96, 0.24]);
+    expect(names()).toHaveLength(1);
+  });
+
+  it('keeps the lane and its order still while a player is chosen', () => {
+    const turns = new Map<string, BenchTurn>([['sub2', { minute: 10, status: 'planned' }]]);
+    const { rerender } = render(<SoccerField {...props} benchTurns={turns} />);
+    const before = benchSpot('Ilma');
+    tap(...onPitch(winger));
+    rerender(<SoccerField {...props} benchTurns={new Map([['sub1', { minute: 5, status: 'planned' }]])} />);
+    expect(benchSpot('Ilma')).toEqual(before);
+    // The only one left leaves: the lane stays until the choice is over.
+    rerender(<SoccerField {...props} players={[keeper, winger]} />);
+    expect(calls.onBenchLaneChange).toHaveBeenLastCalledWith(true);
+    tapLater(...onPitch(winger));
+    expect(calls.onBenchLaneChange).toHaveBeenLastCalledWith(false);
+    expect(calls.onPlayerRemove).not.toHaveBeenCalled();
+  });
+
+  describe('dragging', () => {
+    const drag = (from: [number, number], to: [number, number]) => {
+      press(...from);
+      move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
+      move(...to);
+      lift(...to);
     };
 
-    beforeEach(() => jest.clearAllMocks());
-
-    /**
-     * Placing a bar player on a rail slot records them IN that slot (its
-     * stored coordinates), as a tap on the old slot position did.
-     * @critical
-     */
-    it('places a player picked from the bar into the slot under the tap', () => {
-      const onPlayerDropViaTouch = jest.fn();
-      render(
-        <SoccerField
-          {...baseProps}
-          draggingPlayerFromBarInfo={createMockPlayer('bench', { relX: undefined, relY: undefined })}
-          onPlayerDropViaTouch={onPlayerDropViaTouch}
-        />,
-      );
-      const rb = byLabel(computeSubRail(SLOTS, W, H), 'RB');
-      tap(rb.x + 5, rb.y + 5);
-      expect(onPlayerDropViaTouch).toHaveBeenCalledWith(0.96, 0.855);
+    it('stores a drop on the pitch as 0-1 of the pitch', () => {
+      render(<Match />);
+      drag(onPitch(winger), [100, 150]);
+      const [relX, relY] = spotOf('winger');
+      expect(relX).toBeCloseTo((100 - PITCH.x) / PITCH.w);
+      expect(relY).toBeCloseTo((150 - PITCH.y) / PITCH.h);
     });
 
-    it('places a player exactly where the tap was anywhere off the rail', () => {
-      const onPlayerDropViaTouch = jest.fn();
-      render(
-        <SoccerField
-          {...baseProps}
-          draggingPlayerFromBarInfo={createMockPlayer('bench', { relX: undefined, relY: undefined })}
-          onPlayerDropViaTouch={onPlayerDropViaTouch}
-        />,
-      );
-      tap(183, 316);
-      expect(onPlayerDropViaTouch).toHaveBeenCalledWith(183 / W, 316 / H);
+    it('keeps a player dropped by either touchline on the pitch', () => {
+      render(<Match />);
+      drag(onPitch(winger), [PITCH.w - 1, 200]);
+      expect(spotOf('winger')[0]).toBe(0.95);
+      drag([PITCH.w - 28, 200], [1, 200]);
+      expect(spotOf('winger')[0]).toBe(0.04);
+      expect(names()).toHaveLength(2);
     });
 
-    /**
-     * Select a player, then tap an EMPTY rail slot: the player moves into
-     * that slot's stored coordinates.
-     * @critical
-     */
-    it('moves a selected player into the empty slot tapped on the rail', () => {
-      const onPlayerMove = jest.fn();
-      const players = [createMockPlayer('p1', { relX: 0.5, relY: 0.5 })];
-      render(<SoccerField {...baseProps} players={players} onPlayerMove={onPlayerMove} />);
-      tap(0.5 * W, 0.5 * H); // select
-      const lb = byLabel(computeSubRail(SLOTS, W, H), 'LB');
-      tap(lb.x, lb.y);
-      expect(onPlayerMove).toHaveBeenCalledWith('p1', 0.96, 0.785);
+    it('snaps to a formation point where it is drawn', () => {
+      render(<Match start={[keeper, createMockPlayer('m', { relX: 0.3, relY: 0.3 }), sub1]} />);
+      const [x, y] = onPitch({ relX: 0.85, relY: 0.5 });
+      drag(onPitch({ relX: 0.3, relY: 0.3 }), [x - 20, y + 15]);
+      expect(spotOf('m')).toEqual([0.85, 0.5]);
     });
 
-    /**
-     * C10: a placement tap on a player on the pitch lands exactly on that
-     * player's spot (so the drop replaces them) - not at the raw tap point.
-     * @critical
-     */
-    it('snaps a bar placement onto the spot of the field player under the tap', () => {
-      const onPlayerDropViaTouch = jest.fn();
-      const players = [createMockPlayer('onni', { relX: 0.5, relY: 0.5 })];
-      render(
-        <SoccerField
-          {...baseProps}
-          players={players}
-          draggingPlayerFromBarInfo={createMockPlayer('iida', { relX: undefined, relY: undefined })}
-          onPlayerDropViaTouch={onPlayerDropViaTouch}
-        />,
-      );
-      tap(0.5 * W + 6, 0.5 * H - 5);
-      expect(onPlayerDropViaTouch).toHaveBeenCalledWith(0.5, 0.5);
+    it('puts a player dropped in the lane into a free slot', () => {
+      render(<Match />);
+      drag(onPitch(winger), [LANE_X, 40]);
+      expect(spotOf('winger')).toEqual([0.96, 0.485]);
     });
 
-    /** C9: the first half of a manual sub is tapping a bench player; the field reports it. */
-    it('reports a tap that selects a bench player, and only that', () => {
-      const onBenchPlayerSelect = jest.fn();
-      const players = [
-        createMockPlayer('field', { relX: 0.5, relY: 0.5 }),
-        createMockPlayer('sub', { relX: 0.96, relY: 0.24 }), // ST slot
-      ];
-      const first = render(<SoccerField {...baseProps} players={players} onBenchPlayerSelect={onBenchPlayerSelect} />);
-      tap(0.5 * W, 0.5 * H); // select the field player
-      expect(onBenchPlayerSelect).not.toHaveBeenCalled();
-      first.unmount();
-      render(<SoccerField {...baseProps} players={players} onBenchPlayerSelect={onBenchPlayerSelect} />);
-      const st = byLabel(computeSubRail(SLOTS, W, H), 'ST');
-      tap(st.x, st.y); // select the bench player
-      expect(onBenchPlayerSelect).toHaveBeenCalledTimes(1);
+    it('changes places with the bench player it is dropped on', () => {
+      render(<Match />);
+      drag(onPitch(winger), benchSpot('Arvo'));
+      expect(spotOf('winger')).toEqual([0.96, 0.555]);
+      expect(spotOf('sub2')).toEqual([0.85, 0.5]);
+      expect(calls.onPlayerMoveEnd).toHaveBeenCalledWith(['winger', 'sub2']);
     });
 
-    it('finds a sub waiting in a slot where the rail draws it, not where it is stored', () => {
-      const onPlayerMove = jest.fn();
-      const players = [
-        createMockPlayer('field', { relX: 0.5, relY: 0.5 }),
-        createMockPlayer('sub', { relX: 0.96, relY: 0.24 }), // ST slot
-      ];
-      render(<SoccerField {...baseProps} players={players} onPlayersSwap={onPlayerMove} />);
-      tap(0.5 * W, 0.5 * H); // select the field player
-      const st = byLabel(computeSubRail(SLOTS, W, H), 'ST');
-      tap(st.x, st.y); // tap the sub where it is drawn: a swap
-      expect(onPlayerMove).toHaveBeenCalledWith('field', 'sub');
+    it('never moves the bench discs under the finger, so the drop lands on the one aimed at', () => {
+      const four = [...squad, createMockPlayer('sub3', { name: 'Kasper', relX: 0.96, relY: 0.785 }), createMockPlayer('sub4', { name: 'Joonas', relX: 0.96, relY: 0.82 })];
+      render(<Match start={four} />);
+      const target = benchSpot('Joonas');
+      press(...onPitch(winger));
+      move(LANE_X, 200);
+      move(...target);
+      expect(benchSpot('Joonas')).toEqual(target);
+      lift(...target);
+      expect(spotOf('winger')).toEqual([0.96, 0.82]);
+      expect(spotOf('sub4')).toEqual([0.85, 0.5]);
     });
+
+    it('brings a bench player onto the pitch, and leaves one let go in the lane as they were', () => {
+      render(<Match />);
+      drag(benchSpot('Arvo'), onPitch({ relX: 0.5, relY: 0.24 }));
+      expect(spotOf('sub2')).toEqual([0.5, 0.24]);
+      drag(benchSpot('Ilma'), [LANE_X, 30]);
+      expect(spotOf('sub1')).toEqual([0.96, 0.24]);
+    });
+  });
+
+  describe('a player picked from the bar', () => {
+    const picked = createMockPlayer('new', { relX: undefined, relY: undefined });
+
+    it('lands exactly under the tap on the pitch, on a player there, or in a free slot in the lane', () => {
+      render(<SoccerField {...props} draggingPlayerFromBarInfo={picked} />);
+      tap(152, 100);
+      expect(calls.onPlayerDropViaTouch).toHaveBeenLastCalledWith(152 / PITCH.w, 100 / PITCH.h);
+      const [x, y] = onPitch(winger);
+      tap(x + 6, y - 5);
+      expect(calls.onPlayerDropViaTouch).toHaveBeenLastCalledWith(0.85, 0.5);
+      tap(LANE_X, 60);
+      expect(calls.onPlayerDropViaTouch).toHaveBeenLastCalledWith(0.96, 0.485);
+    });
+
+    it('stays where they are when they are on the bench already', () => {
+      render(<SoccerField {...props} draggingPlayerFromBarInfo={sub2} />);
+      tap(...benchSpot('Ilma'));
+      expect(calls.onPlayerDropViaTouch).toHaveBeenLastCalledWith(0.96, 0.555);
+    });
+  });
+
+  describe('more on the bench than fit', () => {
+    const many = [
+      keeper,
+      winger,
+      ...Array.from({ length: 11 }, (_, i) => createMockPlayer(`b${i}`, { name: `Nro${i}`, relX: 0.96, relY: 0.1 + i * 0.07 })),
+    ];
+    const topOf = (name: string) => benchSpot(name)[1];
+
+    it('scrolls up and down under the finger, and the next tap finds what is there', () => {
+      render(<SoccerField {...props} players={many} />);
+      const [, before] = benchSpot('Nro10');
+      expect(before).toBeGreaterThan(H);
+      press(LANE_X, 400);
+      move(LANE_X, 300);
+      move(LANE_X, 200);
+      lift(LANE_X, 200);
+      expect(topOf('Nro10')).toBeLessThan(H - 22);
+      expect(calls.onPlayerMove).not.toHaveBeenCalled();
+      expect(calls.onBenchPlayerSelect).not.toHaveBeenCalled();
+      tap(...benchSpot('Nro10'));
+      tap(...onPitch(winger));
+      expect(calls.onPlayersSwap).toHaveBeenCalledWith('b10', 'winger');
+    });
+
+    it('keeps the choice while the lane is scrolled, and still drags a disc sideways', () => {
+      render(<Match start={many} />);
+      tap(...onPitch(winger));
+      press(LANE_X, 400);
+      move(LANE_X, 300);
+      lift(LANE_X, 300);
+      tap(...benchSpot('Nro10'));
+      expect(calls.onPlayersSwap).toHaveBeenCalledWith('winger', 'b10');
+      const from = benchSpot('Nro5');
+      press(...from);
+      move(from[0] - 40, from[1]);
+      move(100, 150);
+      lift(100, 150);
+      expect(spotOf('b5')[0]).toBeCloseTo(100 / PITCH.w);
+    });
+
+    it('points to more with an arrow only where no cut disc already shows it', () => {
+      const tips = jest.spyOn(CanvasRenderingContext2D.prototype, 'lineTo');
+      /** The arrow's tip: in the middle of the lane, at its lower end. */
+      const arrow = () => tips.mock.calls.some(([x, y]) => x === LANE_X && y > H - 14);
+      const bench = (n: number) => many.slice(0, 2 + n);
+      const { rerender } = render(<SoccerField {...props} players={bench(9)} />);
+      expect(arrow()).toBe(false); // all of them fit
+      rerender(<SoccerField {...props} players={bench(10)} />);
+      expect(arrow()).toBe(false); // the tenth is cut in two
+      tap(...onPitch(winger)); // now "To bench" waits below, out of sight
+      expect(arrow()).toBe(true);
+      tips.mockRestore();
+    });
+
+    it('is all in the exported image', () => {
+      const ref = React.createRef<SoccerFieldHandle>();
+      const texts = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+      render(<SoccerField {...props} players={many} ref={ref} />);
+      texts.mockClear();
+      ref.current!.renderForExport(2);
+      const last = texts.mock.calls.find(([text]) => text === 'Nro10');
+      expect(last).toBeDefined();
+      expect(last![2]).toBeLessThan(H * 2);
+      texts.mockRestore();
+    });
+  });
+
+  it('draws and finds opponents and lines on the same pitch', () => {
+    const opponent = { id: 'o', relX: 0.9, relY: 0.3 };
+    const lines = jest.spyOn(CanvasRenderingContext2D.prototype, 'lineTo');
+    render(<SoccerField {...props} opponents={[opponent]} drawings={[[{ relX: 0, relY: 0 }, { relX: 1, relY: 1 }]]} />);
+    expect(lines).toHaveBeenCalledWith(PITCH.x + PITCH.w, PITCH.y + PITCH.h);
+    lines.mockRestore();
+    press(...onPitch(opponent));
+    move(...onPitch({ relX: 0.5, relY: 0.5 }));
+    expect(calls.onOpponentMove).toHaveBeenLastCalledWith('o', 0.5, 0.5);
+  });
+
+  it('leaves the tactics board on the whole field', () => {
+    render(<SoccerField {...props} isTacticsBoardView isDrawingEnabled tacticalBallPosition={{ relX: 0.5, relY: 0.5 }} />);
+    press(W - 2, 100);
+    expect(calls.onDrawingStart).toHaveBeenCalledWith({ relX: (W - 2) / W, relY: 100 / H });
+    lift(W - 2, 100);
+    press(W / 2, H / 2);
+    move(W, H);
+    expect(calls.onTacticalBallMove).toHaveBeenLastCalledWith({ relX: 1, relY: 1 });
   });
 });

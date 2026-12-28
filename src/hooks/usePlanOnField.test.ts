@@ -127,3 +127,22 @@ it('what the coach just marked survives leaving the match at once', () => {
   second.unmount();
   expect(setup({ gameId: 'g3', elapsedSeconds: 640 }).result.current.prompt.current?.timeSeconds).toBe(900);
 });
+
+it('gives the bench its order and state: by moment, then as the plan lists them', () => {
+  // Listed right before left, the other way round than on the field.
+  const together = [{ ...SUBS[1], timeSeconds: 600 }, SUBS[0]];
+  const { result, go } = setup({ subs: together });
+  expect([...result.current.benchTurns]).toEqual([
+    ['Aino', { minute: 10, status: 'planned' }],
+    ['Noel', { minute: 10, status: 'planned' }],
+  ]);
+  const { benchTurns } = result.current;
+  go({ elapsedSeconds: 300 });
+  expect(result.current.benchTurns).toBe(benchTurns);
+  go({ elapsedSeconds: 540 });
+  expect(result.current.benchTurns.get('Noel')).toEqual({ minute: 10, status: 'next' });
+  go({ elapsedSeconds: 600 });
+  expect(result.current.benchTurns.get('Noel')).toEqual({ minute: 10, status: 'late' });
+  go({ elapsedSeconds: 605, players: NOEL_ON });
+  expect(result.current.benchTurns.has('Noel')).toBe(false);
+});
