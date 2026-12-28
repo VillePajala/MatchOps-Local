@@ -232,7 +232,7 @@ describe('a town that has no such street', () => {
 
     expect(screen.getByText('This address was not found in: Mikkeli.')).toBeInTheDocument();
     const rows = Array.from(screen.getByRole('listbox').querySelectorAll('li')).map((li) => li.textContent);
-    expect(rows[0]).toBe('Similar street: Mikkeli');
+    expect(rows[0]).toBe('Similar street names (Mikkeli)');
     expect(rows[1]).toContain('Muurarintie, Mikkeli');
     expect(rows.slice(2)).toEqual(['In other towns', 'Muurarinkatu 4, Savonlinna']);
     expect(onChange).toHaveBeenLastCalledWith({ name: 'Kenttä', address: 'Muurarinkatu 4, Mikkeli' });

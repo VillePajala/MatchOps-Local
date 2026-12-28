@@ -356,7 +356,7 @@ const AddressField: React.FC<{
     { key: 'matches', heading: null, rows: matches },
     {
       key: 'similar',
-      heading: t('venueInput.similarStreets', 'Similar street: {{town}}', { town }),
+      heading: t('venueInput.similarStreets', 'Similar street names ({{town}})', { town }),
       rows: similar,
     },
     { key: 'elsewhere', heading: town ? t('venueInput.otherTowns', 'In other towns') : null, rows: elsewhere },

@@ -146,14 +146,16 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
           toasts the user must be able to TAP - errors (dismiss) and action
           toasts (undo) - opt back in below. */}
       {/* Width: as wide as the words, at most 24rem, and never past the
-          screen's left edge (the same 1rem margin as on the right). */}
-      <div className="fixed top-[max(1rem,env(safe-area-inset-top))] right-4 space-y-2 z-[100] max-w-[min(24rem,calc(100vw-2rem))] pointer-events-none" role="log" aria-live="polite" aria-relevant="additions">
+          screen's left edge (the same margin as on the right: 0.5rem on a phone). */}
+      <div className="fixed top-[max(1rem,env(safe-area-inset-top))] right-2 sm:right-4 space-y-2 z-[100] max-w-[min(24rem,calc(100vw-1rem))] pointer-events-none" role="log" aria-live="polite" aria-relevant="additions">
         {toasts.map(toast => {
           const interactive = Boolean(toast.action) || toast.type === 'error';
+          // Two names and an Undo: a size smaller keeps them on two lines at 360 px.
+          const long = Boolean(toast.action) && toast.message.length > 44;
           return (
             <div
               key={toast.id}
-              className={`font-ui text-ink pl-4 py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toastStyle[toast.type]}`}
+              className={`font-ui text-ink ${long ? 'pl-3' : 'pl-4'} py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toastStyle[toast.type]}`}
               role={toast.type === 'error' ? 'alert' : 'status'}
               style={{ animationDuration: `${toast.durationMs}ms` }}
             >
@@ -167,19 +169,19 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
                 className={`flex min-w-0 flex-1 items-center gap-3 ${toast.action ? 'basis-40' : 'basis-auto'}`}
               >
                 {(!toast.action || toast.type === 'error') && toastIcon[toast.type]}
-                <span className="min-w-0 text-[15px] leading-snug">{toast.message}</span>
+                <span className={`min-w-0 leading-snug ${long ? 'text-sm' : 'text-[15px]'}`}>{toast.message}</span>
               </span>
               {interactive && (
                 <span className="ml-auto flex flex-shrink-0 items-center">
                   {toast.action && (
                     <button
                       onClick={() => { toast.action!.onClick(); removeToast(toast.id); }}
-                      className="inline-flex min-h-11 items-center text-[15px] font-semibold text-action hover:brightness-110 px-2 rounded-full hover:bg-white/[0.06] transition-colors flex-shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                      className="inline-flex min-h-11 items-center text-[15px] font-semibold text-action hover:brightness-110 px-1.5 rounded-full hover:bg-white/[0.06] transition-colors flex-shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                     >
                       {toast.action.label}
                     </button>
                   )}
-                  <button onClick={() => removeToast(toast.id)} className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-action" aria-label={t('common.dismiss', 'Dismiss')}>
+                  <button onClick={() => removeToast(toast.id)} className="-ml-1 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-action" aria-label={t('common.dismiss', 'Dismiss')}>
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
                   </button>
                 </span>

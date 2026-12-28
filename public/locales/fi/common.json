@@ -412,7 +412,13 @@
     "planViewChains": "Vaihdot",
     "subHint": "Vaihto: paina ensin vaihtopelaajaa, sitten kentällä olevaa pelaajaa.",
     "subToast": "Vaihto: {{in}} ↔ {{out}}",
-    "listAnd": "ja"
+    "listAnd": "ja",
+    "bench": "Vaihtopenkki",
+    "toBench": "Penkille",
+    "benchAt": "vaihto {{minute}} minuutin kohdalla",
+    "benchNext": "vaihto pian, {{minute}} minuutin kohdalla",
+    "benchLate": "vaihto myöhässä, {{minute}} minuutin kohdalla",
+    "benchNoSub": "ei suunniteltua vaihtoa"
   },
   "gameResult": {
     "overtime": "JA",
@@ -659,7 +665,8 @@
     "plannedSubMake": "Tee vaihto",
     "plannedSubMakeHelp": "Tee vaihto siirtää pelaajat kentälle. Jos vaihdoit jo itse, paina Tehty.",
     "plannedSubMadeToast": "Vaihto tehty: {{names}} kentälle",
-    "plannedMoveMadeToast": "Siirretty: {{names}}"
+    "plannedSubAndMoveMadeToast": "Vaihto tehty: {{names}} kentälle, {{moved}} uuteen paikkaan",
+    "plannedMoveMadeToast": "Paikanvaihto tehty: {{names}}"
   },
   "instructionsModal": {
     "title": "Näin se toimii",
@@ -4318,7 +4325,7 @@
     "addressNothing": "Osoitteella ei löytynyt mitään.",
     "useTypedName": "Käytä nimeä \"{{name}}\" uutena paikkana",
     "addressNotInTown": "Osoitetta ei löytynyt paikkakunnalta {{town}}.",
-    "similarStreets": "Samankaltainen katu: {{town}}",
+    "similarStreets": "Samankaltaisia kadunnimiä ({{town}})",
     "otherTowns": "Muilla paikkakunnilla"
   },
   "externalGamesModal": {

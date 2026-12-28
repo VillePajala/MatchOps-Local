@@ -13,6 +13,7 @@
  * reverts exactly those positions and nothing else (revertChange).
  */
 
+import type { TFunction } from 'i18next';
 import type { Player } from '@/types';
 import type { SubSlot } from '@/utils/formations';
 import { isSidelinePosition } from '@/utils/positionLabels';
@@ -81,6 +82,19 @@ const taken = (players: readonly Player[], spot: Spot): boolean =>
 export function joinNames(names: readonly string[], and: string): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} ${and} ${names[names.length - 1]}`;
+}
+
+/** What the toast says after a planned change: who came on, and who only changed position. */
+export function plannedChangeMessage(t: TFunction, cameOn: readonly string[], moved: readonly string[]): string {
+  const and = t('fieldTools.listAnd', 'and');
+  const names = joinNames(cameOn, and);
+  const movedNames = joinNames(moved, and);
+  if (!names) return t('timerOverlay.plannedMoveMadeToast', 'Position swap made: {{names}}', { names: movedNames });
+  if (!movedNames) return t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', { names });
+  return t('timerOverlay.plannedSubAndMoveMadeToast', 'Sub made: {{names}} on the field, {{moved}} to a new position', {
+    names,
+    moved: movedNames,
+  });
 }
 
 /**
