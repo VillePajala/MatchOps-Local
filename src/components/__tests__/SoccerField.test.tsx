@@ -6,7 +6,7 @@ import React from 'react';
 import { render, fireEvent } from '../../../tests/utils/test-utils';
 import SoccerField, { SoccerFieldHandle, createFieldBackgroundCached, invalidateFieldBackgroundCache } from '../SoccerField';
 import { Player, Opponent, Point } from '@/types';
-import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
+import type { PlanLayer, PlanTurnStatus } from '@/utils/playtimePlanner/planLayer';
 
 // The chain sheet's phone-back registration is covered in its own suites.
 jest.mock('@/hooks/useModalHardwareBack', () => ({
@@ -772,97 +772,114 @@ describe('SoccerField Component - Interaction Testing', () => {
     const drawnTexts = (spy: jest.SpyInstance): string[] =>
       spy.mock.calls.map((call) => String(call[0]));
 
-    const turn = (id: string, minute: number, name: string, alert = false) => ({
-      id, minute, timeSeconds: minute * 60, inPlayerId: name, name, color: '#556b2f', alert,
+    const turn = (id: string, minute: number, name: string, status: PlanTurnStatus = 'planned') => ({
+      id, minute, timeSeconds: minute * 60, inPlayerId: name, name, status,
     });
-    const chip = (minutes: number) => ({ minutes, ratio: 1, color: '#556b2f' });
+    const slots = [
+      { relX: 0.96, relY: 0.24, positionLabel: 'ST' },
+      { relX: 0.96, relY: 0.5, positionLabel: 'LM' },
+    ];
     const players = [
       createMockPlayer('Leo', { name: 'Leo', relX: 0.25, relY: 0.5 }),
       createMockPlayer('Elias', { name: 'Elias', relX: 0.5, relY: 0.24 }),
+      createMockPlayer('Veeti', { name: 'Veeti', relX: 0.96, relY: 0.5 }),
     ];
-    const layer = (turnsAtLM: ReturnType<typeof turn>[], extra: PlanLayer['positions'] = []): PlanLayer => ({
-      chips: new Map([['Leo', chip(10)], ['Elias', chip(15)]]),
+    const planProps = { ...defaultProps, players, subSlots: slots, formationSnapPoints: [{ relX: 0.25, relY: 0.5 }, { relX: 0.5, relY: 0.24 }] };
+    const layer = (turnsAtLM: ReturnType<typeof turn>[], over: Partial<PlanLayer> = {}): PlanLayer => ({
       positions: [
         { positionLabel: 'LM', relX: 0.25, relY: 0.5, occupantId: 'Leo', turns: turnsAtLM },
         { positionLabel: 'ST', relX: 0.5, relY: 0.24, occupantId: 'Elias', turns: [] },
-        ...extra,
       ],
+      comingInIds: new Set(),
+      started: false,
+      ...over,
+    });
+    const both = [turn('a', 10, 'Veeti'), turn('b', 20, 'Aino')];
+    let texts: jest.SpyInstance;
+    let strokes: string[];
+    beforeEach(() => {
+      texts = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+      strokes = [];
+      jest.spyOn(CanvasRenderingContext2D.prototype, 'arc').mockImplementation(function arc(_x, _y, r) {
+        strokes.push(`arc ${r}`);
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    /** @critical - every change of the position, in one glance. */
+    it('lists every change under its player and leaves the position tags out', () => {
+      render(<SoccerField {...planProps} planLayer={layer(both)} />);
+      const drawn = drawnTexts(texts);
+      expect(drawn).toEqual(expect.arrayContaining(['Leo', 'Elias', 'Veeti', "10'", "20'", 'Aino']));
+      expect(drawn.filter((d) => /^positions\.|^(LM|ST)$|^\+/.test(d))).toEqual([]);
     });
 
-    /**
-     * @critical - the plan is a LAYER: the discs stay, and the planner's marks
-     * (the peliaika chip, the turns) are added on top of them.
-     */
-    it('keeps the discs and adds the peliaika chips and every turn', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      render(
-        <SoccerField
-          {...defaultProps}
-          players={players}
-          planLayer={layer([turn('a', 10, 'Veeti'), turn('b', 20, 'Aino')])}
-        />,
-      );
-      const drawn = drawnTexts(spy);
-      expect(drawn).toEqual(expect.arrayContaining(['Leo', 'Elias', "10'", "15'", 'Veeti', "20'", 'Aino']));
-      expect(drawn.some((d) => d.startsWith('+'))).toBe(false);
-      spy.mockRestore();
-    });
-
-    it('paints no plan marks without a layer (the Kokoonpano view)', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      render(<SoccerField {...defaultProps} players={players} />);
-      const drawn = drawnTexts(spy);
-      expect(drawn).toContain('Leo');
+    it('paints the tags and no changes without a layer', () => {
+      render(<SoccerField {...planProps} />);
+      const drawn = drawnTexts(texts);
+      expect(drawn.some((d) => /LM/.test(d))).toBe(true);
       expect(drawn).not.toContain("10'");
-      spy.mockRestore();
     });
 
-    /**
-     * @critical - a crowded column (8v8 and up) shows the next turn and "+N";
-     * the whole list is one tap away and opens in place.
-     */
-    it('draws a crowded position compact and opens its whole list', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      const crowded = [
-        createMockPlayer('Leo', { name: 'Leo', relX: 0.5, relY: 0.3 }),
-        createMockPlayer('Kai', { name: 'Kai', relX: 0.5, relY: 0.4 }),
-      ];
-      const { getByTestId, getByRole, queryByRole } = render(
-        <SoccerField
-          {...defaultProps}
-          players={crowded}
-          planLayer={{
-            chips: new Map(),
-            positions: [
-              { positionLabel: 'ST', relX: 0.5, relY: 0.3, occupantId: 'Leo', turns: [turn('a', 5, 'Eino'), turn('b', 10, 'Sampo'), turn('c', 15, 'Rafael')] },
-              { positionLabel: 'CAM', relX: 0.5, relY: 0.4, occupantId: 'Kai', turns: [] },
-            ],
-          }}
-        />,
-      );
-      const drawn = drawnTexts(spy);
-      expect(drawn).toEqual(expect.arrayContaining(['Eino', '+2']));
-      expect(drawn).not.toContain('Sampo');
-      spy.mockRestore();
+    it('rings a bench disc only when it is that player\'s turn', () => {
+      const ring = 'arc 21.5'; // the rail disc's radius + 1.5
+      const { rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} />);
+      expect(strokes).not.toContain(ring);
+      rerender(<SoccerField {...planProps} planLayer={layer(both, { started: true, comingInIds: new Set(['Veeti']) })} />);
+      expect(strokes).toContain(ring);
+    });
 
-      const more = getByTestId('planned-chain-more');
-      expect(more).toHaveAttribute('aria-haspopup', 'dialog');
-      fireEvent.click(more);
+    it('shows the empty bench slots only while a player is being placed', () => {
+      const dashes = jest.spyOn(CanvasRenderingContext2D.prototype, 'setLineDash');
+      const { rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} />);
+      expect(dashes).not.toHaveBeenCalled();
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} draggingPlayerFromBarInfo={players[0]} />);
+      expect(dashes).toHaveBeenCalled();
+    });
+
+    it('opens the position\'s list from its box, and closes it when nothing is left', () => {
+      const { getByTestId, getByRole, queryByRole, rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} />);
+      const box = getByTestId('plan-box');
+      expect(box).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(box).toHaveAccessibleName();
+      fireEvent.click(box);
       const dialog = getByRole('dialog');
       expect(getByTestId('soccer-field')).toContainElement(dialog);
-      for (const text of ['Leo', 'Eino', 'Sampo', 'Rafael']) expect(dialog).toHaveTextContent(text);
+      for (const text of ['Leo', 'Veeti', 'Aino', "10'", "20'"]) expect(dialog).toHaveTextContent(text);
       fireEvent.click(getByTestId('plan-chain-backdrop'));
       expect(queryByRole('dialog')).not.toBeInTheDocument();
+
+      fireEvent.click(getByTestId('plan-box'));
+      rerender(<SoccerField {...planProps} planLayer={undefined} />);
+      expect(queryByRole('dialog')).not.toBeInTheDocument();
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} />);
+      expect(queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('lets taps through to the pitch while a player is being placed', () => {
+      const { getByTestId, rerender } = render(<SoccerField {...planProps} planLayer={layer(both)} />);
+      expect(getByTestId('plan-box')).not.toHaveClass('pointer-events-none');
+      rerender(<SoccerField {...planProps} planLayer={layer(both)} draggingPlayerFromBarInfo={players[0]} />);
+      expect(getByTestId('plan-box')).toHaveClass('pointer-events-none');
+    });
+
+    /** The image is of the line-up. */
+    it('exports the normal field also while the changes are on', () => {
+      const ref = React.createRef<SoccerFieldHandle>();
+      render(<SoccerField {...planProps} ref={ref} planLayer={layer(both)} />);
+      texts.mockClear();
+      ref.current!.renderForExport(2);
+      const drawn = drawnTexts(texts);
+      expect(drawn).toEqual(expect.arrayContaining(['Leo', 'Elias']));
+      expect(drawn.some((d) => /LM/.test(d))).toBe(true);
+      expect(drawn).not.toContain("10'");
     });
 
     /** The tactics board is a clean slate - plan marks do not belong there. */
     it('stays out of the tactics board view', () => {
-      const spy = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-      render(
-        <SoccerField {...defaultProps} players={players} isTacticsBoardView={true} planLayer={layer([turn('a', 10, 'Veeti')])} />,
-      );
-      expect(drawnTexts(spy)).not.toContain('Veeti');
-      spy.mockRestore();
+      const { queryByTestId } = render(<SoccerField {...planProps} isTacticsBoardView={true} planLayer={layer(both)} />);
+      expect(drawnTexts(texts)).not.toContain("10'");
+      expect(queryByTestId('plan-box')).not.toBeInTheDocument();
     });
   });
 });

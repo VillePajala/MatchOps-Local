@@ -1,12 +1,12 @@
 /**
  * Whether a real game has a plan - THE one test, shared by Home (the next-game
- * card) and the match field (the plan view and its switch). Plan-visible spec,
- * logic L3.
+ * card) and the match field (which reads the planned changes from the same
+ * lookup, see planLayer). Plan-visible spec, logic L3.
  *
  * A game has a plan when it was made from a plan that still holds its planned
  * game (the plan link) OR when it carries planned substitutions. Either alone
  * is enough: a one-game plan with no changes is still a plan (the lineup is
- * planned and the chips have something to say), and the planned subs of a
+ * planned, though the match field has no changes to show), and the planned subs of a
  * game whose plan was deleted still describe who comes on when.
  *
  * Both stores are read side by side; a failure in one is logged and treated

@@ -1,8 +1,8 @@
-import React, { useRef, useCallback, useState, useMemo } from 'react';
+import React, { useRef, useCallback, useState } from 'react';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import { useTranslation } from 'react-i18next';
 import logger from '@/utils/logger';
-import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiOutlineMapPin } from 'react-icons/hi2';
+import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiOutlineMapPin, HiArrowsRightLeft } from 'react-icons/hi2';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import TimerOverlay from '@/components/TimerOverlay';
@@ -32,11 +32,12 @@ import type { SubSlot } from '@/utils/formations';
 import type { GameSessionState } from '@/hooks/useGameSessionReducer';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { useGamePlan } from '@/hooks/useGamePlan';
-import { buildPlanLayer, type PlanLayer } from '@/utils/playtimePlanner/planLayer';
-import { fairnessCell } from '@/utils/playtimePlanner/colors';
+import { usePlanOnField } from '@/hooks/usePlanOnField';
 import { isExtraTimePeriod } from '@/utils/matchStructure';
 import {
   matchFieldToolStyle,
+  matchFieldToolOnStyle,
+  matchFieldToolIconStyle,
   primaryButtonStyle,
   dialogContainerStyle,
   dialogTitleStyle,
@@ -44,6 +45,8 @@ import {
   iconButtonCancelStyle,
 } from '@/styles/modalStyles';
 
+
+const NO_POINTS: Point[] = [];
 
 /**
  * The manual-sub hint (C9) is shown once per device: set after the first
@@ -343,74 +346,31 @@ export function FieldContainer({
     setSubTimerChoiceState(currentSubTimerChoice);
   }
   /**
-   * The plan on the field (plan-visible spec, sections 2 and 4). One field,
-   * two views, switched by a labelled two-way switch above the pitch:
-   *
-   *  plan   - the normal field (same discs, names, tags, sideline) with the
-   *           plan as a light layer in the planner's own marks: a planned
-   *           peliaika chip per player and each position's turns under its
-   *           disc (planLayer). THE DEFAULT whenever the match has a plan.
-   *  lineup - the same field without the layer.
-   *
-   * DELIBERATELY NOT PERSISTED: re-entering a match always opens on the plan
-   * (L7). Not offered on the tactics board, nor on a finished match, where
-   * planned minutes would read as measured time.
-   *
-   * "Has a plan" is the ONE test Home uses too (useGamePlan, L3).
+   * The plan on the field: every planned change listed under its player, on
+   * the normal field, with one switch in the tool row. On by default while the
+   * match has changes left to show; with none left (or on the tactics board, at
+   * full time and in extra time) there is no switch and the field is as usual.
    */
   const gamePlan = useGamePlan(liveGameId, plannedSubsRefreshKey);
-  const isFinished = gameSessionState.gameStatus === 'gameEnd';
-  const hasPlanView = gamePlan.state === 'ready' && !fcIsTactics && !isFinished;
-  const [planViewChoice, setPlanViewChoice] = useState<{ gameId: string | null; view: 'plan' | 'lineup' }>({
+  const {
+    available: hasPlanSwitch,
+    on: isPlanOn,
+    layer: planLayer,
+    toggle: togglePlan,
+    confirmTime: confirmPlanTime,
+  } = usePlanOnField({
     gameId: liveGameId,
-    view: 'plan',
+    subs: gamePlan.lookup?.subs,
+    enabled: !fcIsTactics && gameSessionState.gameStatus !== 'gameEnd',
+    players: fcPlayersOnField,
+    roster: availablePlayers,
+    formationSnapPoints: fieldVM.formationSnapPoints ?? NO_POINTS,
+    squadIds: gameSessionState.selectedPlayerIds,
+    elapsedSeconds: tmTime,
+    // Kicked off: the clock has run.
+    started: gameSessionState.gameStatus !== 'notStarted' || tmTime > 0,
+    inExtraTime,
   });
-  let planView = planViewChoice.view;
-  if (planViewChoice.gameId !== liveGameId) {
-    planView = 'plan';
-    setPlanViewChoice({ gameId: liveGameId, view: 'plan' });
-  }
-  const showingPlan = hasPlanView && planView === 'plan';
-  const chooseView = useCallback(
-    (view: 'plan' | 'lineup') => setPlanViewChoice({ gameId: liveGameId, view }),
-    [liveGameId],
-  );
-
-  // Kicked off: the clock has run. From then on the chips are frozen (L4).
-  const started = gameSessionState.gameStatus !== 'notStarted' || tmTime > 0;
-  const planSubs = gamePlan.lookup?.subs;
-  // The layer only changes when the clock passes a planned minute, so it is
-  // keyed on that count rather than on every second of the clock.
-  const turnsPassed = useMemo(
-    () => (planSubs ? new Set(planSubs.filter((s) => s.timeSeconds <= tmTime).map((s) => s.timeSeconds)).size : 0),
-    [planSubs, tmTime],
-  );
-  const [kickoffChips, setKickoffChips] = useState<{ gameId: string | null; chips: PlanLayer['chips'] } | null>(null);
-  const frozenChips = started && kickoffChips?.gameId === liveGameId ? kickoffChips.chips : undefined;
-  const regulationSeconds = gameSessionState.numberOfPeriods * gameSessionState.periodDurationMinutes * 60;
-  const planLayer = useMemo<PlanLayer | undefined>(() => {
-    if (!planSubs || gamePlan.state !== 'ready') return undefined;
-    return buildPlanLayer({
-      subs: planSubs,
-      players: fcPlayersOnField,
-      roster: availablePlayers,
-      formationSnapPoints: fieldVM.formationSnapPoints ?? [],
-      squadIds: gameSessionState.selectedPlayerIds,
-      totalSeconds: regulationSeconds,
-      elapsedSeconds: tmTime,
-      started,
-      inExtraTime,
-      frozenChips,
-    });
-    // tmTime is read through turnsPassed: the layer changes only when the
-    // clock passes a planned minute (see above).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planSubs, gamePlan.state, fcPlayersOnField, availablePlayers, fieldVM.formationSnapPoints, gameSessionState.selectedPlayerIds, regulationSeconds, turnsPassed, started, inExtraTime, frozenChips]);
-  // The chips as they stand until kick-off are the ones kept after it.
-  if (!started && planLayer && kickoffChips?.chips !== planLayer.chips) {
-    setKickoffChips({ gameId: liveGameId, chips: planLayer.chips });
-  }
-  const isDayPlan = (gamePlan.lookup?.plan?.games.length ?? 0) > 1;
 
   const hasPlan = plannedPrompts.hasPlan;
   // While the schedule loads (hasPlan null) neither the plan nor the timer is
@@ -443,7 +403,9 @@ export function FieldContainer({
       const times = prev.gameId === liveGameId ? prev.times : [];
       return times.includes(time) ? prev : { gameId: liveGameId, times: [...times, time] };
     });
-  }, [plannedSubGroup?.timeSeconds, liveGameId]);
+    // The field lets go of the same changes, for the rest of the match.
+    confirmPlanTime(time);
+  }, [plannedSubGroup?.timeSeconds, liveGameId, confirmPlanTime]);
   // "Make the sub" (C5): the change carried out on the field, the group done,
   // and the timer sheet closed so the coach sees the result (and the toast's
   // Kumoa, which also puts the group back to not done). The done mark stays in
@@ -459,10 +421,11 @@ export function FieldContainer({
       setDoneSubGroups((prev) =>
         prev.gameId === gameId ? { gameId, times: prev.times.filter((x) => x !== time) } : prev,
       );
+      confirmPlanTime(time, false);
     });
     markPlannedSubDone();
     if (tmShowOverlay) toggleLargeOverlay();
-  }, [plannedSubGroup, liveGameId, applyPlannedSubs, markPlannedSubDone, tmShowOverlay, toggleLargeOverlay]);
+  }, [plannedSubGroup, liveGameId, applyPlannedSubs, markPlannedSubDone, confirmPlanTime, tmShowOverlay, toggleLargeOverlay]);
 
   // The manual-sub hint (C9): the first time ever a bench player is tapped.
   const [subHintVisible, setSubHintVisible] = useState(false);
@@ -572,41 +535,7 @@ export function FieldContainer({
         }}
       />
 
-      {/* The plan switch (plan-visible spec, section 2): a visible, labelled
-          two-way switch in its own bar between the player bar and the pitch,
-          only when the match has a plan. Labels in px so 150 % text cannot
-          break it. The second label is ONE key (fieldTools.planViewChains). */}
-      {hasPlanView && (
-        <div
-          className="absolute inset-x-0 top-0 h-[46px] flex items-center justify-center px-3 s1-canvas"
-          data-testid="plan-view-bar"
-        >
-          <div className="flex items-center gap-1 rounded-full bg-white/[0.06] p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)] font-ui" role="group">
-            {(['lineup', 'plan'] as const).map((view) => {
-              const on = planView === view;
-              return (
-                <button
-                  key={view}
-                  type="button"
-                  onClick={() => chooseView(view)}
-                  aria-pressed={on}
-                  data-testid={`plan-view-${view}`}
-                  className={`h-[34px] min-w-[96px] rounded-full px-4 text-[14px] font-semibold leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                    on ? 'bg-white text-[#0f172a]' : 'text-white hover:bg-white/[0.06]'
-                  }`}
-                >
-                  {view === 'lineup'
-                    ? t('fieldTools.planViewLineup', 'Lineup')
-                    : t('fieldTools.planViewChains', 'Substitutions')}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* The pitch's box: below the plan switch when there is one. */}
-      <div className={`absolute inset-x-0 bottom-0 ${hasPlanView ? 'top-[46px]' : 'top-0'}`}>
+      <div className="absolute inset-0">
         <ErrorBoundary
           fallback={
             <div className="flex items-center justify-center h-full s1-canvas font-ui text-ink-2">
@@ -653,7 +582,7 @@ export function FieldContainer({
             isDrawingEnabled={fcIsDrawingEnabled}
             formationSnapPoints={fieldVM.formationSnapPoints}
             subSlots={fieldVM.subSlots}
-            planLayer={showingPlan ? planLayer : undefined}
+            planLayer={planLayer}
             waitingPositions={plannedPrompts.waitingPositions}
           />
         </ErrorBoundary>
@@ -693,46 +622,34 @@ export function FieldContainer({
           </div>
         )}
 
-        {/* The tool row on the grass: sync status (left), the plan legend
-            (between) and the field tools (right). The tools sit above the
-            penalty area, clear of the subs rail (which starts below them, see
-            SUB_RAIL_TOP in SoccerField). The legend takes the room between the
-            tools; when the tools grow with large text and leave it too little
-            (a rem-based container query, so it follows the text size), it
-            drops to its own line under them instead of covering a button. */}
-        <div className="@container absolute top-[12px] left-[14px] right-[14px] z-20 pointer-events-none">
-          <div className="flex flex-wrap items-start gap-2">
+        {/* The tool row on the grass: sync status (left) and the field tools
+            (right). The tools sit above the penalty area, clear of the subs
+            rail (which starts below them, see SUB_RAIL_TOP in SoccerField).
+            Sized in px like the control capsule: the icons carry no text, and
+            in rem four tools ran into the status at 360 px / 150 % text. */}
+        <div className="absolute top-[12px] left-[14px] right-[14px] z-20 pointer-events-none">
+          <div className="flex items-start gap-[8px]">
             <div className="shrink-0 pointer-events-auto">
               <SyncStatusIndicator variant="field" />
             </div>
 
-            {/* The plan layer's legend: the corner chip is the PLANNED peliaika
-                (the turn badges use the same minute mark for "when"). On a day
-                plan the chip is this match's part. Never measured time. */}
-            {showingPlan && planLayer && (
-              <div className="order-last basis-full @min-[20rem]:order-none @min-[20rem]:basis-0 @min-[20rem]:grow min-w-0">
-                <div
-                  className="inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-[12px] bg-[rgb(15_23_42/0.78)] px-2 py-1.5 font-ui @min-[20rem]:flex"
-                  data-testid="plan-legend"
-                >
-                  <span
-                    className="shrink-0 rounded-full px-1.5 text-[11px] font-bold leading-[16px] text-white shadow-[0_0_0_1.5px_#fff]"
-                    style={{ backgroundColor: fairnessCell(1) }}
-                    aria-hidden="true"
-                  >
-                    15&#39;
-                  </span>
-                  <span className="text-[11px] leading-[13px] font-semibold text-white">
-                    {isDayPlan
-                      ? t('fieldTools.planLegendGame', 'planned playing time in this match')
-                      : t('fieldTools.planLegend', 'planned playing time')}
-                  </span>
-                </div>
-              </div>
-            )}
-
             {/* Field action buttons - always visible */}
-            <div className="ml-auto flex shrink-0 gap-2 pointer-events-auto">
+            <div className="ml-auto flex shrink-0 gap-[8px] pointer-events-auto">
+              {/* The planned changes on the field, on or off */}
+              {hasPlanSwitch && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isPlanOn}
+                  onClick={togglePlan}
+                  className={isPlanOn ? matchFieldToolOnStyle : matchFieldToolStyle}
+                  title={t('fieldTools.planViewChains', 'Substitutions')}
+                  aria-label={t('fieldTools.planViewChains', 'Substitutions')}
+                  data-testid="plan-switch"
+                >
+                  <HiArrowsRightLeft className={matchFieldToolIconStyle} aria-hidden="true" />
+                </button>
+              )}
               {/* Rules button */}
               {onOpenRulesModal && (
                 <button
@@ -741,7 +658,7 @@ export function FieldContainer({
                   title={t('rulesDirectory.buttonTitle', 'View rules')}
                   aria-label={t('rulesDirectory.buttonTitle', 'View rules')}
                 >
-                  <HiOutlineBookOpen className="w-5 h-5" />
+                  <HiOutlineBookOpen className={matchFieldToolIconStyle} />
                 </button>
               )}
               {/* Export button */}
@@ -758,20 +675,22 @@ export function FieldContainer({
                   title={t('export.buttonTitle', 'Export field as image')}
                   aria-label={t('export.buttonTitle', 'Export field as image')}
                 >
-                  <HiOutlineCamera className="w-5 h-5" />
+                  <HiOutlineCamera className={matchFieldToolIconStyle} />
                 </button>
               )}
-              {/* Position labels toggle */}
+              {/* Position labels toggle. The changes stand in the tags' place,
+                  so there is nothing to toggle while they are on. */}
               <button
                 onClick={() => onTogglePositionLabels(!(gameSessionState.showPositionLabels ?? true))}
                 className={matchFieldToolStyle}
                 title={t('field.togglePositionLabels', 'Toggle position labels')}
                 aria-label={t('field.togglePositionLabels', 'Toggle position labels')}
                 aria-pressed={gameSessionState.showPositionLabels ?? true}
+                disabled={isPlanOn}
               >
-                <HiOutlineMapPin className={`w-5 h-5 ${(gameSessionState.showPositionLabels ?? true) ? 'text-white' : 'text-ink-3'}`} />
+                <HiOutlineMapPin className={`${matchFieldToolIconStyle} ${(gameSessionState.showPositionLabels ?? true) ? 'text-white' : 'text-ink-3'}`} />
               </button>
-        </div>
+            </div>
           </div>
         </div>
 

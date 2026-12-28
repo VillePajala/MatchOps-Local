@@ -409,10 +409,7 @@
     "addOpponent": "Lisää vast.",
     "clear": "Tyhjennä",
     "reset": "Nollaa",
-    "planViewLineup": "Kokoonpano",
     "planViewChains": "Vaihdot",
-    "planLegend": "suunniteltu peliaika",
-    "planLegendGame": "suunniteltu peliaika tässä ottelussa",
     "subHint": "Vaihto: paina ensin vaihtopelaajaa, sitten kentällä olevaa pelaajaa.",
     "subToast": "Vaihto: {{in}} ↔ {{out}}",
     "listAnd": "ja"

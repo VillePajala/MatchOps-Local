@@ -1,27 +1,27 @@
 /**
- * The plan as a light layer on the normal match field (plan-visible spec,
- * section 4: "one visual language").
+ * The plan on the match field: which planned changes are still to be shown,
+ * and where ("Plan on the field", round 3).
  *
- * The field keeps its own discs, names, position tags and sideline subs. This
- * module works out the two things the planner's own marks add on top:
+ * The field keeps its own discs and names. This module works out the one thing
+ * the plan adds: the CHANGES of each position ("12' Noel"), every one of them,
+ * earliest first, and what has become of them once the clock runs.
  *
- *  - the PLANNED peliaika chip per player: this match's planned minutes and
- *    the planner's fairness colour (`fairnessCell`). Planned, never measured:
- *    computed from the planned subs, the lineup at kick-off and the period
- *    setup, and frozen at kick-off by the caller (`frozenChips`) so hand subs
- *    never move it (logic L4). On a day plan it is THIS match's part (L5).
- *  - the TURNS under each position: "10' Veeti", earliest first, in the
- *    incoming player's colour, with the live rules (L6):
- *      * a turn drops off once its incoming player is on the field,
- *      * so a turn whose player came on through a different hand sub goes too
- *        ("20' Aino" never shows under Aino),
- *      * a turn whose minute has passed but was not made stays, due (amber),
- *      * the next group ahead of the clock is rung amber as well,
- *      * extra time: no turns (the plan covers regulation time), chips kept.
+ * A change stops showing when
+ *  - it was made: its player stands at the position (or a later change of the
+ *    position was made, which leaves the earlier ones behind),
+ *  - its player was brought on somewhere else,
+ *  - the next change of the same position is due,
+ *  - the coach confirmed its moment in the timer view, or
+ *  - its player is not in the match squad.
+ * Until then a change whose time has passed is MISSED, and the first group
+ * still ahead of the clock is NEXT. In extra time nothing shows: the plan
+ * covers regulation time only.
  *
- * "On the field" is read from the discs. A player planned to rest and come
- * back (out at 15', on again at 25') is on the field at kick-off, so a turn is
- * only dropped when nothing in the plan takes that player off before it.
+ * WHY THERE IS A MEMORY (PlanProgress). The discs alone cannot tell "Noel has
+ * not come on yet" from "Noel came on and has gone off again": both have Noel
+ * on the bench. Without it, making the second change of a position brought the
+ * first one back as missed. The memory holds what was made, and is corrected
+ * when the coach takes a change back.
  *
  * Pure: no storage, no canvas.
  *
@@ -29,25 +29,18 @@
  * @category Utils
  */
 
-import { computePlanMinutes, type PlannedGame } from './minutes';
-import { fairnessCell } from './colors';
 import { occupantsByPosition, type PositionOccupant } from './plannedChains';
-import { roomBelowPx, type ChainSlotPoint } from './chainLayout';
 import { isSidelinePosition } from '@/utils/positionLabels';
 import type { PlannedGameSub } from './gameSubs';
 import type { Player, Point } from '@/types';
 
-/** One player's planned peliaika chip. */
-export interface PlanLayerChip {
-  /** Whole planned minutes in this match. */
-  minutes: number;
-  /** Planned minutes / fair share; null when there is no share to compare to. */
-  ratio: number | null;
-  /** The planner's fairness colour for `ratio`. */
-  color: string;
-}
+/**
+ * Where a change stands against the clock. Before kick-off every change is
+ * `planned`; `next` is the first group ahead; `missed` has passed unmade.
+ */
+export type PlanTurnStatus = 'planned' | 'next' | 'missed';
 
-/** One planned change at a position, as the layer shows it. */
+/** One planned change at a position, as the field shows it. */
 export interface PlanLayerTurn {
   /** The planned sub it came from. */
   id: string;
@@ -57,244 +50,332 @@ export interface PlanLayerTurn {
   inPlayerId: string;
   /** The incoming player's disc name (nickname first). */
   name: string;
-  /** The incoming player's chip colour. */
-  color: string;
-  /** Rung amber: due (its minute has passed) or the next group ahead. Live only. */
-  alert: boolean;
+  status: PlanTurnStatus;
 }
 
-/** One field position and the turns that hang under it. */
+/** One field position and the changes listed under it. */
 export interface PlanLayerPosition {
   positionLabel: string;
   relX: number;
   relY: number;
-  /** The disc standing on the position now (the turns hang under it); null when empty. */
+  /** The disc standing on the position now; null when it is empty. */
   occupantId: string | null;
+  /** Changes still to show, earliest first. */
   turns: PlanLayerTurn[];
 }
 
 export interface PlanLayer {
-  chips: ReadonlyMap<string, PlanLayerChip>;
   positions: PlanLayerPosition[];
+  /** Players whose turn it is to come on (next or missed); empty before kick-off. */
+  comingInIds: ReadonlySet<string>;
+  /** The match has kicked off: the disc at a position may no longer be its starter. */
+  started: boolean;
 }
+
+/**
+ * What has happened to the plan so far. Every entry carries the match clock
+ * (seconds) it was noted at, and counts only from then on, so resetting the
+ * clock voids it.
+ */
+export interface PlanProgress {
+  /** Sub id -> when it was made at its own position. */
+  made: Readonly<Record<string, number>>;
+  /** Sub id -> when, already missed, its player was found on somewhere else. */
+  broughtOn: Readonly<Record<string, number>>;
+  /** Planned time (seconds) -> when the coach confirmed it in the timer view. */
+  confirmed: Readonly<Record<string, number>>;
+}
+
+export const NO_PROGRESS: PlanProgress = { made: {}, broughtOn: {}, confirmed: {} };
 
 export interface PlanLayerInput {
   subs: readonly PlannedGameSub[];
   /** Every disc of our team: the field AND the sideline. */
   players: readonly Player[];
   formationSnapPoints: readonly Point[];
-  /** The match squad (fair-share denominator). Falls back to the discs when empty. */
+  /** The match squad. Changes for anyone else are dropped; empty = unknown, nobody is. */
   squadIds: readonly string[];
-  /** Regulation time, seconds (periods x period length). */
-  totalSeconds: number;
   elapsedSeconds: number;
   /** The match has kicked off (the clock has run). */
   started: boolean;
   inExtraTime: boolean;
   /** Names for players not on a disc (a bench player planned to come on). */
   roster?: readonly Player[];
-  /** The chips as they stood at kick-off; used as-is when given. */
-  frozenChips?: ReadonlyMap<string, PlanLayerChip>;
+  progress?: PlanProgress;
+}
+
+/**
+ * A player brought on by mistake and taken straight off again (within this
+ * much match clock) has not cleared the change they missed.
+ */
+const BROUGHT_ON_UNDO_SECONDS = 60;
+
+/** One position's planned run of players: the starter, then each change. */
+interface PositionChain {
+  occupant: PositionOccupant;
+  /** Who the plan starts here (null when unknown). */
+  starterId: string | null;
+  subs: PlannedGameSub[];
 }
 
 const discName = (p: Player): string => p.nickname?.trim() || p.name;
 
-const byTime = (a: PlannedGameSub, b: PlannedGameSub) => a.timeSeconds - b.timeSeconds;
+/** The player at step `i` of a chain: 0 = the starter, 1 = the first change's. */
+const playerAtStep = (chain: PositionChain, i: number): string | null =>
+  i === 0 ? chain.starterId : chain.subs[i - 1].inPlayerId;
 
-/** The planned subs at each position, earliest first (subs without a position are skipped). */
-function subsByPosition(subs: readonly PlannedGameSub[]): Map<string, PlannedGameSub[]> {
-  const out = new Map<string, PlannedGameSub[]>();
-  for (const s of [...subs].sort(byTime)) {
-    if (!s.positionLabel) continue;
-    const list = out.get(s.positionLabel) ?? [];
-    list.push(s);
-    out.set(s.positionLabel, list);
-  }
-  return out;
+/** How far a player is from the step the clock says the position is at. */
+function stepDistance(subs: readonly PlannedGameSub[], playerId: string | null, clock: number): number {
+  if (!playerId) return Infinity;
+  const expected = subs.filter((s) => s.timeSeconds <= clock).length;
+  let best = Infinity;
+  if (subs[0].outPlayerId === playerId) best = expected;
+  subs.forEach((s, i) => {
+    if (s.inPlayerId === playerId) best = Math.min(best, Math.abs(i + 1 - expected));
+  });
+  return best;
 }
 
 /**
- * Who starts each position as far as the plan is concerned. Before kick-off
- * the disc standing there (hand moves re-point the plan, followPlayersOnField);
- * after kick-off the plan's own outgoing player of the first change there, so
- * a disc moved by hand during play never rewrites the plan.
+ * Hands each position its own changes. A label that occurs once takes every
+ * change with that label. A repeated one (two CBs) does not say which of the
+ * two is meant, but its changes still carry their planned slot: each slot's run
+ * goes to the disc that belongs to it, and what is left over in formation order.
  */
-function plannedStarter(
-  occupant: PositionOccupant,
-  firstSub: PlannedGameSub | undefined,
-  kickedOff: boolean,
-): string | null {
-  const disc = occupant.player?.id ?? null;
-  const planned = firstSub?.outPlayerId ?? null;
-  return kickedOff ? planned ?? disc : disc ?? planned;
-}
-
-/**
- * Planned minutes and fairness ratio per player for ONE match.
- *
- * @param occupants  the field positions (keeper included) and who stands on them
- * @param squadIds   everyone in the match squad; all of them get an entry
- * @param kickedOff  see plannedStarter
- */
-export function plannedMinutesByPlayer(
+function chainsFor(
   subs: readonly PlannedGameSub[],
   occupants: readonly PositionOccupant[],
-  squadIds: readonly string[],
-  totalSeconds: number,
-  kickedOff: boolean,
-): Map<string, { minutes: number; ratio: number | null }> {
-  const byPos = subsByPosition(subs);
-  const seen = new Set<string>();
-  const slots: PlannedGame['slots'] = [];
-  for (const o of occupants) {
-    // A label repeated in the formation is ambiguous: its subs go to the first.
-    if (seen.has(o.positionLabel)) continue;
-    seen.add(o.positionLabel);
-    slots.push({ slotId: o.positionLabel, startPlayerId: plannedStarter(o, byPos.get(o.positionLabel)?.[0], kickedOff) });
+  clock: number,
+): PositionChain[] {
+  const byLabel = new Map<string, PlannedGameSub[]>();
+  for (const s of [...subs].sort((a, b) => a.timeSeconds - b.timeSeconds)) {
+    if (!s.positionLabel) continue;
+    byLabel.set(s.positionLabel, [...(byLabel.get(s.positionLabel) ?? []), s]);
   }
-  const game: PlannedGame = {
-    id: 'match',
-    totalSeconds,
-    included: true,
-    slots,
-    subs: [...byPos.entries()].flatMap(([label, list]) =>
-      list.map((s) => ({ slotId: label, timeSeconds: s.timeSeconds, inPlayerId: s.inPlayerId })),
-    ),
-  };
-  const ids = new Set<string>(squadIds);
-  slots.forEach((s) => s.startPlayerId && ids.add(s.startPlayerId));
-  game.subs.forEach((s) => s.inPlayerId && ids.add(s.inPlayerId));
-  const playerIds = [...ids];
-  const summary = computePlanMinutes({
-    games: [game],
-    playerIds,
-    rosterSize: squadIds.length > 0 ? squadIds.length : playerIds.length,
+  const mine = new Map<PositionOccupant, PlannedGameSub[]>();
+  for (const [label, list] of byLabel) {
+    const spots = occupants.filter((o) => o.positionLabel === label);
+    if (spots.length === 0) continue;
+    if (spots.length === 1) {
+      mine.set(spots[0], list);
+      continue;
+    }
+    const runs = [...new Set(list.map((s) => s.slotId))].map((slotId) => list.filter((s) => s.slotId === slotId));
+    const pairs = runs
+      .flatMap((run) => spots.map((spot) => ({ run, spot, d: stepDistance(run, spot.player?.id ?? null, clock) })))
+      .sort((a, b) => a.d - b.d); // stable: ties keep formation order
+    const placed = new Set<PlannedGameSub[]>();
+    for (const { run, spot } of pairs) {
+      if (placed.has(run) || mine.has(spot)) continue;
+      mine.set(spot, run);
+      placed.add(run);
+    }
+  }
+  return occupants.map((occupant) => {
+    const list = mine.get(occupant) ?? [];
+    return { occupant, starterId: list[0]?.outPlayerId ?? null, subs: list };
   });
-  return new Map(
-    summary.players.map((pm) => [pm.playerId, { minutes: Math.round(pm.totalSeconds / 60), ratio: pm.ratio }]),
-  );
 }
 
-/** Builds the whole layer. See the module comment for the rules. */
-export function buildPlanLayer(input: PlanLayerInput): PlanLayer {
-  const { subs, players, formationSnapPoints, elapsedSeconds, started, inExtraTime } = input;
-  const occupants = occupantsByPosition(formationSnapPoints, players);
-  const squad = input.squadIds.length > 0 ? input.squadIds : players.map((p) => p.id);
+/** The changes that can show at all: a position, a name, and a place in the squad. */
+function usableSubs(input: PlanLayerInput, names: ReadonlyMap<string, string>): PlannedGameSub[] {
+  const squad = new Set(input.squadIds);
+  return input.subs.filter((s) => names.has(s.inPlayerId) && (squad.size === 0 || squad.has(s.inPlayerId)));
+}
 
-  const chips: ReadonlyMap<string, PlanLayerChip> =
-    input.frozenChips ??
-    new Map(
-      [...plannedMinutesByPlayer(subs, occupants, squad, input.totalSeconds, started)].map(([id, v]) => [
-        id,
-        { ...v, color: fairnessCell(v.ratio) },
-      ]),
-    );
+const namesOf = (input: PlanLayerInput): Map<string, string> =>
+  new Map([...(input.roster ?? []), ...input.players].map((p) => [p.id, discName(p)]));
 
-  const nameById = new Map([...(input.roster ?? []), ...players].map((p) => [p.id, discName(p)]));
-  const onField = new Set(
+const onFieldIds = (players: readonly Player[]): Set<string> =>
+  new Set(
     players
       .filter((p) => typeof p.relX === 'number' && typeof p.relY === 'number' && !isSidelinePosition(p.relX))
       .map((p) => p.id),
   );
-  const byPos = subsByPosition(subs);
 
-  // Every planned "off": the player each change replaces (the one before it at
-  // that position, else the plan's own out), with its time.
-  const plannedOuts = new Map<string, number[]>();
-  const addOut = (id: string | null | undefined, t: number) => {
-    if (!id) return;
-    const list = plannedOuts.get(id) ?? [];
-    list.push(t);
-    plannedOuts.set(id, list);
-  };
-  const seen = new Set<string>();
-  for (const o of occupants) {
-    if (seen.has(o.positionLabel)) continue;
-    seen.add(o.positionLabel);
-    const list = byPos.get(o.positionLabel) ?? [];
-    let prev = plannedStarter(o, list[0], started);
-    for (const s of list) {
-      addOut(prev, s.timeSeconds);
-      if (s.outPlayerId && s.outPlayerId !== prev) addOut(s.outPlayerId, s.timeSeconds);
-      prev = s.inPlayerId;
+/** An entry noted at `at` counts once the clock has reached it (a reset clock has not). */
+const counts = (at: number | undefined, clock: number): at is number => at !== undefined && at <= clock;
+
+/** The step the position has reached: the latest change known to be made, else 0. */
+function reachedStep(chain: PositionChain, progress: PlanProgress, clock: number): number {
+  for (let i = chain.subs.length; i > 0; i--) {
+    if (counts(progress.made[chain.subs[i - 1].id], clock)) return i;
+  }
+  return 0;
+}
+
+/** A change not yet made, with the player it takes off. */
+interface OpenTurn {
+  sub: PlannedGameSub;
+  chain: PositionChain;
+  offIds: Array<string | null>;
+}
+
+/**
+ * The changes still to show, given what is known to be made. `clearedElsewhere`
+ * are those dropped only because their player is already on the field.
+ */
+function openTurns(
+  chains: readonly PositionChain[],
+  input: PlanLayerInput,
+): { open: OpenTurn[]; clearedElsewhere: OpenTurn[] } {
+  const { elapsedSeconds: clock, started, progress = NO_PROGRESS } = input;
+  let open: OpenTurn[] = [];
+  const confirmed: OpenTurn[] = [];
+  for (const chain of chains) {
+    const reached = started ? reachedStep(chain, progress, clock) : 0;
+    chain.subs.forEach((sub, i) => {
+      if (i < reached) return;
+      const turn: OpenTurn = { sub, chain, offIds: [playerAtStep(chain, i), sub.outPlayerId] };
+      if (started) {
+        if (counts(progress.confirmed[sub.timeSeconds], clock)) {
+          confirmed.push(turn);
+          return;
+        }
+        const nextIsDue = chain.subs.slice(i + 1).some((later) => later.timeSeconds <= clock);
+        if (nextIsDue || counts(progress.broughtOn[sub.id], clock)) return;
+      }
+      open.push(turn);
+    });
+  }
+  // A player already on the field has nothing to come on for - unless another
+  // open change takes them off first (a planned rest) or at the same moment (a
+  // position swap). A coach who confirms changes in the timer view without
+  // moving the discs has made them all the same: whoever such a change took off
+  // is really on the bench, so their return ahead still shows.
+  // Dropping one change can strand another, so repeat.
+  const onField = onFieldIds(input.players);
+  const takesOffFirst = (o: OpenTurn, t: OpenTurn) =>
+    o !== t && o.sub.timeSeconds <= t.sub.timeSeconds && o.offIds.includes(t.sub.inPlayerId);
+  const clearedElsewhere: OpenTurn[] = [];
+  for (;;) {
+    const stranded = open.filter(
+      (t) =>
+        onField.has(t.sub.inPlayerId) &&
+        !open.some((o) => takesOffFirst(o, t)) &&
+        !(t.sub.timeSeconds > clock && confirmed.some((o) => takesOffFirst(o, t))),
+    );
+    if (stranded.length === 0) return { open, clearedElsewhere };
+    clearedElsewhere.push(...stranded);
+    open = open.filter((t) => !stranded.includes(t));
+  }
+}
+
+/**
+ * Notes what the discs show to have happened since `progress`. Returns the same
+ * object when nothing did, so it is safe to run on every render.
+ *
+ * The disc at a position moves its run FORWARD to that player's change, or BACK
+ * when the player belongs to an earlier step (the coach took the change back).
+ * A starter who also returns later can mean either; the nearer moment decides:
+ * shortly after the change it is an undo, close to the return it is the return.
+ */
+export function advancePlanProgress(progress: PlanProgress, input: PlanLayerInput): PlanProgress {
+  const { elapsedSeconds: clock, started, inExtraTime, players } = input;
+  if (!started || inExtraTime || input.subs.length === 0) return progress;
+  const occupants = occupantsByPosition(input.formationSnapPoints, players);
+  const chains = chainsFor(usableSubs(input, namesOf(input)), occupants, clock);
+
+  const made: Record<string, number> = { ...progress.made };
+  const broughtOn: Record<string, number> = { ...progress.broughtOn };
+  let changed = false;
+
+  for (const chain of chains) {
+    const standing = chain.occupant.player?.id;
+    if (!standing || chain.subs.length === 0) continue;
+    const reached = reachedStep(chain, progress, clock);
+    if (playerAtStep(chain, reached) === standing) continue;
+    let back = -1;
+    let forward = -1;
+    for (let i = 0; i <= chain.subs.length; i++) {
+      if (playerAtStep(chain, i) !== standing) continue;
+      if (i < reached) back = i;
+      else if (i > reached && forward < 0) forward = i;
+    }
+    if (back >= 0 && forward >= 0) {
+      const sinceMade = clock - progress.made[chain.subs[reached - 1].id];
+      const untilReturn = chain.subs[forward - 1].timeSeconds - clock;
+      if (sinceMade < untilReturn) forward = -1;
+      else back = -1;
+    }
+    if (forward >= 0) {
+      made[chain.subs[forward - 1].id] = clock;
+      changed = true;
+    } else if (back >= 0) {
+      chain.subs.slice(back).forEach((s) => delete made[s.id]);
+      changed = true;
     }
   }
 
-  /** The turn still has something to do: its player is off, or the plan takes them off first. */
-  const stillToMake = (s: PlannedGameSub, occupantId: string | null): boolean => {
-    if (!onField.has(s.inPlayerId)) return true;
-    // On the field: only a planned "off" still ahead brings them back - or, for
-    // a position swap (off and on at the same minute), the swap not yet made.
-    return (plannedOuts.get(s.inPlayerId) ?? []).some(
-      (out) =>
-        out <= s.timeSeconds &&
-        (out > elapsedSeconds || (out === s.timeSeconds && s.inPlayerId !== occupantId)),
-    );
+  const onField = onFieldIds(players);
+  for (const sub of input.subs) {
+    const at = progress.broughtOn[sub.id];
+    if (counts(at, clock) && !onField.has(sub.inPlayerId) && clock - at < BROUGHT_ON_UNDO_SECONDS) {
+      delete broughtOn[sub.id];
+      changed = true;
+    }
+  }
+  for (const { sub } of openTurns(chains, { ...input, progress: { ...progress, made, broughtOn } }).clearedElsewhere) {
+    if (sub.timeSeconds > clock) continue;
+    broughtOn[sub.id] = clock;
+    changed = true;
+  }
+  return changed ? { ...progress, made, broughtOn } : progress;
+}
+
+/** Notes (or, with `confirmed` false, takes back) the coach's confirmation of one planned moment. */
+export function confirmPlannedTime(
+  progress: PlanProgress,
+  timeSeconds: number,
+  elapsedSeconds: number,
+  confirmed = true,
+): PlanProgress {
+  const next: Record<string, number> = { ...progress.confirmed };
+  if (confirmed) next[timeSeconds] = elapsedSeconds;
+  else delete next[timeSeconds];
+  return { ...progress, confirmed: next };
+}
+
+/** Builds the whole layer. See the module comment for the rules. */
+export function buildPlanLayer(input: PlanLayerInput): PlanLayer {
+  const { players, formationSnapPoints, elapsedSeconds: clock, started, inExtraTime } = input;
+  const occupants = occupantsByPosition(formationSnapPoints, players);
+  const names = namesOf(input);
+  const chains = chainsFor(inExtraTime ? [] : usableSubs(input, names), occupants, started ? clock : 0);
+  const { open } = openTurns(chains, input);
+
+  const ahead = open.map((t) => t.sub.timeSeconds).filter((time) => time >= clock);
+  const nextTime = started && ahead.length > 0 ? Math.min(...ahead) : null;
+  const statusOf = (time: number): PlanTurnStatus => {
+    if (!started) return 'planned';
+    if (time < clock) return 'missed';
+    return time === nextTime ? 'next' : 'planned';
   };
 
-  const labelSeen = new Set<string>();
-  const positions: PlanLayerPosition[] = occupants.map((o) => {
-    const occupantId = o.player?.id ?? null;
-    const first = !labelSeen.has(o.positionLabel);
-    labelSeen.add(o.positionLabel);
-    const list = !inExtraTime && first ? byPos.get(o.positionLabel) ?? [] : [];
-    const turns = list
-      .filter((s) => nameById.has(s.inPlayerId) && stillToMake(s, occupantId))
-      .map<PlanLayerTurn>((s) => ({
-        id: s.id,
-        minute: Math.round(s.timeSeconds / 60),
-        timeSeconds: s.timeSeconds,
-        inPlayerId: s.inPlayerId,
-        name: nameById.get(s.inPlayerId)!,
-        color: chips.get(s.inPlayerId)?.color ?? fairnessCell(null),
-        alert: false,
-      }));
-    return { positionLabel: o.positionLabel, relX: o.point.relX, relY: o.point.relY, occupantId, turns };
-  });
-
-  // Live: due turns and the next group ahead are rung amber.
-  if (started) {
-    const ahead = positions.flatMap((p) => p.turns).filter((t) => t.timeSeconds > elapsedSeconds);
-    const next = ahead.length > 0 ? Math.min(...ahead.map((t) => t.timeSeconds)) : null;
-    positions.forEach((p) =>
-      p.turns.forEach((t) => {
-        t.alert = t.timeSeconds <= elapsedSeconds || t.timeSeconds === next;
+  const comingInIds = new Set<string>();
+  const positions = chains.map<PlanLayerPosition>((chain) => ({
+    positionLabel: chain.occupant.positionLabel,
+    relX: chain.occupant.point.relX,
+    relY: chain.occupant.point.relY,
+    occupantId: chain.occupant.player?.id ?? null,
+    turns: open
+      .filter((t) => t.chain === chain)
+      .map(({ sub }) => {
+        const status = statusOf(sub.timeSeconds);
+        if (status !== 'planned') comingInIds.add(sub.inPlayerId);
+        return {
+          id: sub.id,
+          minute: Math.round(sub.timeSeconds / 60),
+          timeSeconds: sub.timeSeconds,
+          inPlayerId: sub.inPlayerId,
+          name: names.get(sub.inPlayerId)!,
+          status,
+        };
       }),
-    );
-  }
-
-  return { chips, positions };
+  }));
+  return { positions, comingInIds, started };
 }
 
-/** The canvas metrics the room check needs, in CSS pixels. */
-export interface TurnRowMetrics {
-  fieldWidthPx: number;
-  fieldHeightPx: number;
-  discRadiusPx: number;
-  /** Height of one turn row. */
-  rowPx: number;
-}
-
-/** Width of a turn pill, for "is the next position in the same column". */
-const TURN_REACH_PX = 90;
-/** The position tag under a disc, plus a little air. */
-const TAG_BELOW_PX = 18;
-/** The chip that pokes out above the next disc down, plus a little air. */
-const CHIP_ABOVE_PX = 14;
-
-/**
- * How many turn rows fit under the disc at `points[index]` before they would
- * run into the next disc below it in the same column (chainLayout's room
- * check). Never less than 1. More turns than this make the position COMPACT:
- * the next turn and "+N", which opens the whole list.
- */
-export function turnRowsThatFit(
-  points: readonly ChainSlotPoint[],
-  index: number,
-  metrics: TurnRowMetrics,
-): number {
-  const room = roomBelowPx(points, index, { ...metrics, horizontalReachPx: TURN_REACH_PX });
-  const below = metrics.discRadiusPx + TAG_BELOW_PX;
-  const neighbour = room.hasNeighbour ? metrics.discRadiusPx + CHIP_ABOVE_PX : 4;
-  return Math.max(1, Math.floor((room.px - below - neighbour) / metrics.rowPx));
-}
+/** Whether there is any change left to show. */
+export const hasTurnsLeft = (layer: PlanLayer | undefined): layer is PlanLayer =>
+  layer !== undefined && layer.positions.some((p) => p.turns.length > 0);

@@ -1,17 +1,21 @@
 /**
- * The plan layer on the match field (plan-visible spec, sections 4 and 2):
- * the planned peliaika chip per player and the turns under each position.
- *
- * Mock data from the approved mock: 5v5, 2 x 15 min, 10 players. Fair share
- * = 30 min x 5 places / 10 players = 15'.
+ * The plan's changes on the match field ("Plan on the field", round 3): which
+ * ones still show, under whom, and what the clock makes of them.
  *
  * @critical the coach reads this on the touchline to decide who goes on next.
- * A wrong name or a dropped turn sends a child on at the wrong time; a chip
- * that moves with hand subs would pass planned minutes off as measured ones.
+ * A wrong name, a dropped change or one that comes back after it was made
+ * sends a child on at the wrong time.
  */
-import { buildPlanLayer, plannedMinutesByPlayer, turnRowsThatFit, type PlanLayerInput } from './planLayer';
-import { occupantsByPosition } from './plannedChains';
-import { fairnessCell } from './colors';
+import {
+  advancePlanProgress,
+  buildPlanLayer,
+  confirmPlannedTime,
+  hasTurnsLeft,
+  NO_PROGRESS,
+  type PlanLayer,
+  type PlanLayerInput,
+  type PlanProgress,
+} from './planLayer';
 import type { PlannedGameSub } from './gameSubs';
 import type { Player, Point } from '@/types';
 
@@ -53,143 +57,259 @@ const base = (over: Partial<PlanLayerInput> = {}): PlanLayerInput => ({
   players: [...starters, ...bench],
   formationSnapPoints: points,
   squadIds,
-  totalSeconds: 30 * 60,
   elapsedSeconds: 0,
   started: false,
   inExtraTime: false,
   ...over,
 });
 
-const turnsAt = (layer: ReturnType<typeof buildPlanLayer>, label: string) =>
-  layer.positions.find((x) => x.positionLabel === label)!.turns.map((t) => `${t.minute}' ${t.name}${t.alert ? ' !' : ''}`);
+const MARK = { planned: '', next: ' next', missed: ' missed' } as const;
+const turnsAt = (layer: PlanLayer, label: string) =>
+  layer.positions.filter((x) => x.positionLabel === label).flatMap((x) => x.turns).map((t) => `${t.minute}' ${t.name}${MARK[t.status]}`);
 
-describe('plannedMinutesByPlayer', () => {
-  it('gives each player the planned minutes and the fairness ratio (fair share 15)', () => {
-    const m = plannedMinutesByPlayer(subs, occupantsByPosition(points, starters), squadIds, 30 * 60, false);
-    const mins = Object.fromEntries([...m].map(([id, v]) => [id, v.minutes]));
-    expect(mins).toEqual({
-      Lumi: 30, Elias: 15, Onni: 15, Vilho: 15, Noel: 15, Eemil: 15, Oliver: 15, Leo: 10, Veeti: 10, Aino: 10,
-    });
-    expect(m.get('Lumi')!.ratio).toBeCloseTo(2);
-    expect(m.get('Leo')!.ratio).toBeCloseTo(10 / 15);
+/** The two players trade places, as a substitution does on the field. */
+const swap = (players: Player[], a: string, b: string): Player[] => {
+  const at = (id: string) => players.find((x) => x.id === id)!;
+  return players.map((x) => {
+    const to = x.id === a ? at(b) : x.id === b ? at(a) : null;
+    return to ? { ...x, relX: to.relX, relY: to.relY } : x;
   });
+};
 
-  it('counts a squad player with no planned minutes as 0', () => {
-    const m = plannedMinutesByPlayer([], occupantsByPosition(points, starters), [...squadIds, 'Extra'], 30 * 60, false);
-    expect(m.get('Extra')!.minutes).toBe(0);
-  });
+/** A match played through: every step sees the clock and the discs, and keeps the memory. */
+class Match {
+  players = [...starters, ...bench];
+  progress: PlanProgress = NO_PROGRESS;
+  elapsed = 0;
+  constructor(private over: Partial<PlanLayerInput> = {}) {
+    if (over.players) this.players = [...over.players];
+  }
+  input(): PlanLayerInput {
+    return base({ ...this.over, players: this.players, elapsedSeconds: this.elapsed, started: true, progress: this.progress });
+  }
+  at(min: number, sec = 0): this {
+    this.elapsed = min * 60 + sec;
+    this.progress = advancePlanProgress(this.progress, this.input());
+    return this;
+  }
+  swap(a: string, b: string): this {
+    this.players = swap(this.players, a, b);
+    this.progress = advancePlanProgress(this.progress, this.input());
+    return this;
+  }
+  confirm(min: number): this {
+    this.progress = confirmPlannedTime(this.progress, min * 60, this.elapsed);
+    return this;
+  }
+  get layer(): PlanLayer {
+    return buildPlanLayer(this.input());
+  }
+  shows(label: string): string[] {
+    return turnsAt(this.layer, label);
+  }
+}
 
-  /** After kick-off the plan's own starters count, never the discs (L4). */
-  it('after kick-off reads the starter from the plan, not from a hand-moved disc', () => {
-    // The coach put Aino in for Elias by hand at ST.
-    const moved = starters.map((x) => (x.id === 'Elias' ? p('Aino', 0.5, 0.24) : x));
-    const m = plannedMinutesByPlayer(subs, occupantsByPosition(points, moved), squadIds, 30 * 60, true);
-    expect(m.get('Elias')!.minutes).toBe(15);
-    expect(m.get('Aino')!.minutes).toBe(10);
-  });
-});
-
-describe('buildPlanLayer - before kick-off', () => {
-  it('puts every turn under its position, earliest first, in the incoming player\'s colour', () => {
+describe('before kick-off', () => {
+  it('lists every change under its position, earliest first, none of them marked', () => {
     const layer = buildPlanLayer(base());
     expect(turnsAt(layer, 'LM')).toEqual(["10' Veeti", "20' Aino"]);
     expect(turnsAt(layer, 'ST')).toEqual(["15' Onni"]);
     expect(turnsAt(layer, 'GK')).toEqual([]);
-    const veeti = layer.positions.find((x) => x.positionLabel === 'LM')!.turns[0];
-    expect(veeti.color).toBe(layer.chips.get('Veeti')!.color);
-    expect(layer.chips.get('Lumi')!.color).toBe(fairnessCell(2));
-  });
-
-  it('names the occupant each position\'s turns hang under', () => {
-    const layer = buildPlanLayer(base());
     expect(layer.positions.find((x) => x.positionLabel === 'LM')!.occupantId).toBe('Leo');
+    expect(layer.comingInIds.size).toBe(0);
   });
 
-  it('rings nothing before kick-off', () => {
-    const layer = buildPlanLayer(base());
-    expect(layer.positions.flatMap((x) => x.turns).some((t) => t.alert)).toBe(false);
-  });
-
-  it('keeps a turn that brings a starter back after a planned rest', () => {
-    const back = [...subs, sub('f', 25, 'ST', 'Elias', 'Onni')];
-    const layer = buildPlanLayer(base({ subs: back }));
+  it('keeps a change that brings a starter back after a planned rest', () => {
+    const layer = buildPlanLayer(base({ subs: [...subs, sub('f', 25, 'ST', 'Elias', 'Onni')] }));
     expect(turnsAt(layer, 'ST')).toEqual(["15' Onni", "25' Elias"]);
   });
 
-  it('shows the turns of a position swap (both players on the field)', () => {
-    const swap = [sub('s1', 10, 'LM', 'Vilho', 'Leo'), sub('s2', 10, 'RM', 'Leo', 'Vilho')];
-    const layer = buildPlanLayer(base({ subs: swap }));
+  it('shows both halves of a position swap (both players on the field)', () => {
+    const layer = buildPlanLayer(base({ subs: [sub('s1', 10, 'LM', 'Vilho', 'Leo'), sub('s2', 10, 'RM', 'Leo', 'Vilho')] }));
     expect(turnsAt(layer, 'LM')).toEqual(["10' Vilho"]);
     expect(turnsAt(layer, 'RM')).toEqual(["10' Leo"]);
   });
 
-  it('skips a turn whose incoming player is no longer in the roster', () => {
-    const layer = buildPlanLayer(base({ subs: [sub('x', 10, 'LM', 'Ghost', 'Leo')] }));
-    expect(turnsAt(layer, 'LM')).toEqual([]);
+  it('uses the nickname, as the disc does', () => {
+    const players = [...starters, ...bench.map((x) => (x.id === 'Veeti' ? { ...x, nickname: 'Vete' } : x))];
+    expect(turnsAt(buildPlanLayer(base({ players })), 'LM')[0]).toBe("10' Vete");
   });
 });
 
-describe('buildPlanLayer - live rules (L6)', () => {
-  // 12:40, Veeti went on for Leo at 10'.
-  const live = [
-    p('Elias', 0.5, 0.24), p('Veeti', 0.25, 0.5), p('Vilho', 0.75, 0.5), p('Eemil', 0.5, 0.78), p('Lumi', 0.5, 0.95),
-    p('Onni', 0.96, 0.3), p('Leo', 0.96, 0.4), p('Aino', 0.96, 0.5), p('Noel', 0.96, 0.6), p('Oliver', 0.96, 0.7),
-  ];
-
-  it('drops a turn once its player is on, and rings the next group amber', () => {
-    const layer = buildPlanLayer(base({ players: live, elapsedSeconds: 760, started: true }));
+/** @critical point 9: a deleted or edited plan can leave changes for a player who is not coming. */
+describe('players outside the squad', () => {
+  it('drops the changes of a player who is not in the match squad', () => {
+    const layer = buildPlanLayer(base({ squadIds: squadIds.filter((id) => id !== 'Veeti') }));
     expect(turnsAt(layer, 'LM')).toEqual(["20' Aino"]);
-    expect(turnsAt(layer, 'ST')).toEqual(["15' Onni !"]);
-    expect(turnsAt(layer, 'RM')).toEqual(["15' Noel !"]);
-    expect(turnsAt(layer, 'CB')).toEqual(["15' Oliver !"]);
-    // The turns now hang under Veeti, who stands at LM.
-    expect(layer.positions.find((x) => x.positionLabel === 'LM')!.occupantId).toBe('Veeti');
   });
 
-  it('keeps a missed turn, ringed as due', () => {
-    // 11:00 and the 10' change was not made: Leo still at LM.
-    const layer = buildPlanLayer(base({ elapsedSeconds: 660, started: true }));
-    expect(turnsAt(layer, 'LM')).toEqual(["10' Veeti !", "20' Aino"]);
-    // The next group (15') is rung too.
-    expect(turnsAt(layer, 'ST')).toEqual(["15' Onni !"]);
+  it('drops the changes of a player who is no longer in the roster', () => {
+    expect(turnsAt(buildPlanLayer(base({ subs: [sub('x', 10, 'LM', 'Ghost', 'Leo')] })), 'LM')).toEqual([]);
   });
 
-  it('hides a turn whose player is already on through another hand sub', () => {
-    // Aino came on early for Elias at ST; "20' Aino" must not linger.
-    const handSub = live.map((x) => (x.id === 'Elias' ? p('Aino', 0.5, 0.24) : x.id === 'Aino' ? p('Elias', 0.96, 0.5) : x));
-    const layer = buildPlanLayer(base({ players: handSub, elapsedSeconds: 760, started: true }));
-    expect(turnsAt(layer, 'LM')).toEqual([]);
-  });
-
-  it('never shows a turn under the very player it brings on', () => {
-    const layer = buildPlanLayer(base({ players: live, elapsedSeconds: 760, started: true }));
-    const lm = layer.positions.find((x) => x.positionLabel === 'LM')!;
-    expect(lm.turns.some((t) => t.inPlayerId === lm.occupantId)).toBe(false);
-  });
-
-  it('hides the turns in extra time but keeps the chips', () => {
-    const layer = buildPlanLayer(base({ players: live, elapsedSeconds: 1900, started: true, inExtraTime: true }));
-    expect(layer.positions.every((x) => x.turns.length === 0)).toBe(true);
-    expect(layer.chips.get('Lumi')!.minutes).toBe(30);
-  });
-
-  it('uses frozen chips when given (hand subs never change them)', () => {
-    const frozen = buildPlanLayer(base()).chips;
-    const layer = buildPlanLayer(base({ players: live, elapsedSeconds: 760, started: true, frozenChips: frozen }));
-    expect(layer.chips).toBe(frozen);
+  it('drops nobody while the squad is unknown', () => {
+    expect(turnsAt(buildPlanLayer(base({ squadIds: [] })), 'LM')).toHaveLength(2);
   });
 });
 
-describe('turnRowsThatFit', () => {
-  const metrics = { fieldWidthPx: 360, fieldHeightPx: 600, discRadiusPx: 24, rowPx: 22 };
-
-  it('gives a roomy 5v5 position several rows', () => {
-    // LM at 0.5 has nothing below it in its column until the bottom.
-    expect(turnRowsThatFit(points, 1, metrics)).toBeGreaterThanOrEqual(3);
+/** @critical points 5 and 6 */
+describe('while the clock runs', () => {
+  it('marks the next group and the players coming in with it, nothing later', () => {
+    const match = new Match().at(5);
+    expect(match.shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
+    expect(match.shows('ST')).toEqual(["15' Onni"]);
+    expect([...match.layer.comingInIds]).toEqual(['Veeti']);
   });
 
-  it('gives a crowded centre column a single row', () => {
-    const crowded: Point[] = [{ relX: 0.5, relY: 0.3 }, { relX: 0.5, relY: 0.42 }];
-    expect(turnRowsThatFit(crowded, 0, metrics)).toBe(1);
+  it('is still "next" at its exact minute (half-time stands on it), missed after it', () => {
+    expect(new Match().at(10).shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
+    expect(new Match().at(10, 1).shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+  });
+
+  it('marks the next group also while an earlier change is missed', () => {
+    const match = new Match().at(11);
+    expect(match.shows('ST')).toEqual(["15' Onni next"]);
+    expect([...match.layer.comingInIds].sort()).toEqual(['Noel', 'Oliver', 'Onni', 'Veeti']);
+  });
+
+  it('drops a change once it is made, early or late', () => {
+    expect(new Match().at(9).swap('Veeti', 'Leo').shows('LM')).toEqual(["20' Aino"]);
+    expect(new Match().at(13).swap('Veeti', 'Leo').shows('LM')).toEqual(["20' Aino"]);
+  });
+
+  it('keeps a made change away when its player goes off again', () => {
+    const match = new Match().at(10, 5).swap('Veeti', 'Leo').at(12).swap('Oliver', 'Veeti').at(13);
+    expect(match.shows('LM')).toEqual(["20' Aino"]);
+  });
+
+  it('brings a change back when the coach takes it back', () => {
+    const match = new Match().at(10, 5).swap('Veeti', 'Leo').at(10, 40).swap('Veeti', 'Leo');
+    expect(match.shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+  });
+
+  it('drops a missed change when its player is brought on elsewhere, for good', () => {
+    const match = new Match().at(11).swap('Veeti', 'Elias');
+    expect(match.shows('LM')).toEqual(["20' Aino"]);
+    // Off again well before LM's next change: not missed a second time.
+    expect(match.at(14).swap('Veeti', 'Elias').shows('LM')).toEqual(["20' Aino"]);
+  });
+
+  it('keeps a missed change when its player was only on by mistake', () => {
+    const match = new Match().at(11).swap('Veeti', 'Elias').at(11, 20).swap('Veeti', 'Elias');
+    expect(match.shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+  });
+
+  it('drops a missed change when the next one of the same position is due', () => {
+    expect(new Match().at(19, 59).shows('LM')).toEqual(["10' Veeti missed", "20' Aino next"]);
+    expect(new Match().at(20).shows('LM')).toEqual(["20' Aino next"]);
+  });
+
+  it('keeps a missed change of a position with nothing after it', () => {
+    expect(new Match().at(29).shows('ST')).toEqual(["15' Onni missed"]);
+  });
+
+  it('shows nothing in extra time', () => {
+    const layer = buildPlanLayer(base({ elapsedSeconds: 1900, started: true, inExtraTime: true }));
+    expect(hasTurnsLeft(layer)).toBe(false);
+  });
+});
+
+/** @critical point 7: the owner's bug. */
+describe('several changes of one position', () => {
+  const rotation = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('2', 20, 'LM', 'Aino', 'Veeti'), sub('3', 25, 'LM', 'Leo', 'Aino')];
+
+  it('does not bring the first change back as missed when the second is made early', () => {
+    const match = new Match({ subs: rotation }).at(10, 10).swap('Veeti', 'Leo').at(18).swap('Aino', 'Veeti');
+    expect(match.shows('LM')).toEqual(["25' Leo next"]);
+  });
+
+  it('skipping the first change and making the second leaves the first behind', () => {
+    const match = new Match({ subs: rotation }).at(12).swap('Aino', 'Leo');
+    expect(match.shows('LM')).toEqual(["25' Leo next"]);
+  });
+
+  /** Leo starts AND returns: his disc alone could mean "nothing made yet". */
+  it('knows a starter who is back early from one who never left', () => {
+    const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
+    const match = new Match({ subs: back }).at(10, 10).swap('Veeti', 'Leo').at(23).swap('Leo', 'Veeti');
+    expect(match.shows('LM')).toEqual([]);
+    const neverLeft = new Match({ subs: back }).at(23);
+    expect(neverLeft.shows('LM')).toEqual(["10' Veeti missed", "25' Leo next"]);
+  });
+
+  it('reads a starter back shortly after the change as an undo', () => {
+    const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
+    const match = new Match({ subs: back }).at(10, 10).swap('Veeti', 'Leo').at(10, 30).swap('Leo', 'Veeti');
+    expect(match.shows('LM')).toEqual(["10' Veeti missed", "25' Leo next"]);
+  });
+
+  it('keeps the return listed while the change that takes the player off waits', () => {
+    const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
+    expect(new Match({ subs: back }).at(10, 5).shows('LM')).toEqual(["10' Veeti missed", "25' Leo next"]);
+  });
+});
+
+/** @critical point 6: "Done" in the timer view, the coach who never moves the discs. */
+describe('a moment confirmed in the timer view', () => {
+  it('clears that moment and only that', () => {
+    const match = new Match().at(10, 30).confirm(10);
+    expect(match.shows('LM')).toEqual(["20' Aino"]);
+    expect(match.at(15, 30).shows('ST')).toEqual(["15' Onni missed"]);
+  });
+
+  it('still lists the return of a player the confirmed change took off', () => {
+    const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
+    expect(new Match({ subs: back }).at(10, 30).confirm(10).at(12).shows('LM')).toEqual(["25' Leo next"]);
+  });
+
+  it('can be taken back', () => {
+    const match = new Match().at(10, 30).confirm(10);
+    match.progress = confirmPlannedTime(match.progress, 600, 650, false);
+    expect(match.shows('LM')).toEqual(["10' Veeti missed", "20' Aino"]);
+  });
+});
+
+describe('advancePlanProgress', () => {
+  it('returns the same object when nothing happened', () => {
+    const match = new Match().at(11);
+    expect(advancePlanProgress(match.progress, match.input())).toBe(match.progress);
+    match.swap('Veeti', 'Leo');
+    expect(advancePlanProgress(match.progress, match.input())).toBe(match.progress);
+  });
+
+  it('notes nothing before kick-off', () => {
+    expect(advancePlanProgress(NO_PROGRESS, base({ players: swap([...starters, ...bench], 'Veeti', 'Leo') }))).toBe(NO_PROGRESS);
+  });
+
+  it('a clock reset to zero voids what was noted', () => {
+    const match = new Match().at(11).swap('Veeti', 'Leo').confirm(15);
+    match.players = [...starters, ...bench];
+    match.at(1);
+    expect(match.shows('LM')).toEqual(["10' Veeti next", "20' Aino"]);
+    expect(match.shows('ST')).toEqual(["15' Onni"]);
+  });
+});
+
+/** 11v11: two centre-backs share the label CB; the plan tells them apart by slot. */
+describe('a label that repeats in the formation', () => {
+  const pair: Point[] = [{ relX: 0.4, relY: 0.78 }, { relX: 0.6, relY: 0.78 }];
+  const players = [p('Max', 0.4, 0.78), p('Sampo', 0.6, 0.78), p('Vilho', 0.96, 0.3), p('Kasper', 0.96, 0.4)];
+  const cb = (id: string, min: number, slotId: string, inId: string, outId: string): PlannedGameSub => ({
+    ...sub(id, min, 'CB', inId, outId), slotId,
+  });
+  const cbSubs = [cb('a', 35, 's2', 'Vilho', 'Max'), cb('b', 45, 's3', 'Max', 'Sampo'), cb('c', 20, 's3', 'Kasper', 'Sampo')];
+  const under = (layer: PlanLayer, id: string) =>
+    layer.positions.find((x) => x.occupantId === id)!.turns.map((t) => `${t.minute}' ${t.name}`);
+
+  it('lists each one\'s changes under the right player', () => {
+    const layer = buildPlanLayer(base({ subs: cbSubs, players, formationSnapPoints: pair, squadIds: [] }));
+    expect(under(layer, 'Max')).toEqual(["35' Vilho"]);
+    expect(under(layer, 'Sampo')).toEqual(["20' Kasper", "45' Max"]);
+  });
+
+  it('keeps them apart when a player moves from one to the other', () => {
+    const match = new Match({ subs: cbSubs, players, formationSnapPoints: pair, squadIds: [] })
+      .at(20, 5).swap('Kasper', 'Sampo').at(35, 5).swap('Vilho', 'Max').at(44).swap('Max', 'Kasper').at(46);
+    expect(hasTurnsLeft(match.layer)).toBe(false);
   });
 });

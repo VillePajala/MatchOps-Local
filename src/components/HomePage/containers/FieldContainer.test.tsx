@@ -27,7 +27,6 @@ const fieldProps = (): Record<string, unknown> => mockSoccerFieldRender.mock.cal
 import type { ReactNode } from 'react';
 import { FieldContainer } from './FieldContainer';
 import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
-import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import { initialGameSessionStatePlaceholder } from '@/hooks/useGameSessionReducer';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { TestFixtures } from '../../../../tests/fixtures';
@@ -682,143 +681,125 @@ describe('FieldContainer', () => {
   });
 
   /**
-   * The plan on the field (plan-visible spec): a labelled two-way switch,
-   * "Kokoonpano | Vaihdot", above the pitch whenever the match has a plan
-   * (the ONE has-a-plan test, useGamePlan). The field opens on the plan view:
-   * the same discs and sideline with the plan layer on top. Not persisted,
-   * hidden on the tactics board and on a finished match.
+   * The plan's changes on the field and their switch ("Plan on the field",
+   * round 3): one round button, first in the tool row, on by default while the
+   * match has changes left to show.
    * @critical
    */
-  describe('Plan view switch', () => {
-    const SUB_SLOTS = [{ positionLabel: 'LM', relX: 0.96, relY: 0.5 }];
-    const STARTER = TestFixtures.players.fieldPlayer({ id: 'leo', name: 'Leo', relX: 0.25, relY: 0.5 });
-    const WAITING_SUB = TestFixtures.players.fieldPlayer({ id: 'tomas', name: 'Tomas', relX: 0.96, relY: 0.5 });
-    const PLAN = {
-      hasPlan: true,
-      plan: null,
-      planGameId: null,
-      subs: [{ id: 'a', timeSeconds: 600, slotId: 's', positionLabel: 'LM', inPlayerId: 'tomas', outPlayerId: 'leo' }],
-    };
-    const withPlan = (session: Partial<typeof initialGameSessionStatePlaceholder> = {}) => {
+  describe('Plan switch', () => {
+    const LEO = TestFixtures.players.fieldPlayer({ id: 'leo', name: 'Leo', nickname: undefined, relX: 0.25, relY: 0.5 });
+    const NOEL = TestFixtures.players.fieldPlayer({ id: 'noel', name: 'Noel', nickname: undefined, relX: 0.96, relY: 0.5 });
+    const CHANGE = { id: 'a', timeSeconds: 600, slotId: 's', positionLabel: 'LM', inPlayerId: 'noel', outPlayerId: 'leo' };
+    const planned = (subs: unknown[]) => ({
+      state: 'ready' as const,
+      lookup: { hasPlan: true, plan: null, planGameId: null, subs },
+    });
+    type Session = Partial<typeof initialGameSessionStatePlaceholder>;
+    const withPlan = (session: Session = {}, elapsed = 0, gameId = 'game-1') => {
       const base = baseProps();
       return {
         ...base,
-        currentGameId: 'game-1',
-        availablePlayers: [STARTER, WAITING_SUB],
+        currentGameId: gameId,
+        onOpenRulesModal: jest.fn(),
+        availablePlayers: [LEO, NOEL],
         gameSessionState: {
           ...base.gameSessionState,
           numberOfPeriods: 2 as const,
           periodDurationMinutes: 15,
-          selectedPlayerIds: ['leo', 'tomas'],
+          selectedPlayerIds: ['leo', 'noel'],
           ...session,
         },
+        timerVM: { ...base.timerVM, timeElapsedInSeconds: elapsed },
         fieldVM: {
           ...base.fieldVM,
-          playersOnField: [STARTER, WAITING_SUB],
-          subSlots: SUB_SLOTS,
+          playersOnField: [LEO, NOEL],
           formationSnapPoints: [{ relX: 0.25, relY: 0.5 }],
         },
       };
     };
     const layer = () => fieldProps().planLayer as PlanLayer | undefined;
+    const theSwitch = () => screen.queryByRole('switch', { name: 'Substitutions' });
+    const pin = () => screen.getByRole('button', { name: 'Toggle position labels' });
 
     beforeEach(() => {
-      mockGamePlan = { state: 'ready', lookup: { ...PLAN, plan: null } };
+      mockGamePlan = planned([CHANGE]);
     });
     afterEach(() => {
       mockSoccerFieldRender.mockClear();
     });
 
-    it('is not there when the match has no plan', () => {
-      mockGamePlan = { state: 'none', lookup: null };
+    it('opens on, first of the tools, with the changes on the field', () => {
       render(<FieldContainer {...withPlan()} />);
-      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
+      expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
+      const tools = theSwitch()!.parentElement!.querySelectorAll('button');
+      expect(tools[0]).toBe(theSwitch());
+      expect(tools.length).toBeGreaterThan(2);
+      expect(layer()!.positions[0].turns.map((t) => t.name)).toEqual(['Noel']);
+    });
+
+    it('switches off and on again; the position-tag pin only works while it is off', () => {
+      render(<FieldContainer {...withPlan()} />);
+      expect(pin()).toBeDisabled();
+      fireEvent.click(theSwitch()!);
+      expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
       expect(layer()).toBeUndefined();
-    });
-
-    it('shows nothing while the plan lookup runs', () => {
-      mockGamePlan = { state: 'loading', lookup: null };
-      render(<FieldContainer {...withPlan()} />);
-      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
-    });
-
-    it('opens on the plan: the same discs and sideline, plus the layer and its legend', () => {
-      render(<FieldContainer {...withPlan()} />);
-      expect(screen.getByTestId('plan-view-plan')).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByTestId('plan-view-plan')).toHaveTextContent('Substitutions');
-      expect(screen.getByTestId('plan-view-lineup')).toHaveTextContent('Lineup');
-      expect(fieldProps().players).toEqual([STARTER, WAITING_SUB]);
-      expect(fieldProps().subSlots).toEqual(SUB_SLOTS);
-      expect(layer()!.chips.get('leo')!.minutes).toBe(10);
-      expect(layer()!.chips.get('tomas')!.minutes).toBe(20);
-      expect(layer()!.positions[0].turns.map((t) => t.name)).toEqual(['Tomas']);
-      expect(screen.getByTestId('plan-legend')).toHaveTextContent('planned playing time');
-      expect(screen.getByTestId('plan-legend')).not.toHaveTextContent('in this match');
-    });
-
-    it('switches to the plain lineup and back', () => {
-      render(<FieldContainer {...withPlan()} />);
-      fireEvent.click(screen.getByTestId('plan-view-lineup'));
-      expect(screen.getByTestId('plan-view-lineup')).toHaveAttribute('aria-pressed', 'true');
-      expect(layer()).toBeUndefined();
-      expect(screen.queryByTestId('plan-legend')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('plan-view-plan'));
+      expect(pin()).toBeEnabled();
+      fireEvent.click(theSwitch()!);
+      expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
       expect(layer()).toBeDefined();
     });
 
-    it('opens on the plan again after a remount (no memory)', () => {
+    it('stays off for that match, also after leaving the match screen, and only for that one', () => {
       const { unmount } = render(<FieldContainer {...withPlan()} />);
-      fireEvent.click(screen.getByTestId('plan-view-lineup'));
+      fireEvent.click(theSwitch()!);
       unmount();
-      render(<FieldContainer {...withPlan()} />);
-      expect(screen.getByTestId('plan-view-plan')).toHaveAttribute('aria-pressed', 'true');
+      const { rerender } = render(<FieldContainer {...withPlan()} />);
+      expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
+      rerender(<FieldContainer {...withPlan({}, 0, 'game-2')} />);
+      expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
+      rerender(<FieldContainer {...withPlan()} />);
+      expect(theSwitch()).toHaveAttribute('aria-checked', 'false');
     });
 
-    it('names this match on a day plan', () => {
-      mockGamePlan = {
-        state: 'ready',
-        lookup: { ...PLAN, plan: { games: [{ id: 'g1' }, { id: 'g2' }] } as unknown as PlaytimePlan, planGameId: 'g2' },
-      };
-      render(<FieldContainer {...withPlan()} />);
-      expect(screen.getByTestId('plan-legend')).toHaveTextContent('planned playing time in this match');
-    });
-
-    it('is hidden on the tactics board', () => {
-      const props = withPlan();
-      render(<FieldContainer {...props} fieldVM={{ ...props.fieldVM, isTacticsBoardView: true }} />);
-      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
+    it.each<[string, () => ReturnType<typeof withPlan>]>([
+      ['no plan', () => { mockGamePlan = { state: 'none', lookup: null }; return withPlan(); }],
+      ['the plan still loading', () => { mockGamePlan = { state: 'loading', lookup: null }; return withPlan(); }],
+      ['a plan without changes', () => { mockGamePlan = planned([]); return withPlan(); }],
+      ['a finished match', () => withPlan({ gameStatus: 'gameEnd' }, 1800)],
+      ['extra time', () => withPlan({ gameStatus: 'inProgress', currentPeriod: 3, extraTimePeriods: 1, extraTimeMinutes: 5 }, 1810)],
+      ['the tactics board', () => { const props = withPlan(); return { ...props, fieldVM: { ...props.fieldVM, isTacticsBoardView: true } }; }],
+      ['a change only for a player outside the squad', () => withPlan({ selectedPlayerIds: ['leo'] })],
+    ])('is not there with %s: the normal field', (_case, props) => {
+      render(<FieldContainer {...props()} />);
+      expect(theSwitch()).not.toBeInTheDocument();
       expect(layer()).toBeUndefined();
+      expect(pin()).toBeEnabled();
     });
 
-    /** Planned minutes on a finished match would read as measured time. */
-    it('is hidden on a finished match', () => {
-      render(<FieldContainer {...withPlan({ gameStatus: 'gameEnd' })} />);
-      expect(screen.queryByTestId('plan-view-bar')).not.toBeInTheDocument();
-      expect(layer()).toBeUndefined();
-    });
-
-    /** @critical L4 - hand subs after kick-off never change the planned chips. */
-    it('freezes the chips at kick-off', () => {
-      const props = withPlan();
+    it('goes when the last change is made', () => {
+      const props = withPlan({ gameStatus: 'inProgress' }, 605);
       const { rerender } = render(<FieldContainer {...props} />);
-      expect(layer()!.chips.get('tomas')!.minutes).toBe(20);
-      // Kick-off, then the coach swaps the two by hand.
-      const swapped = [
-        { ...STARTER, relX: 0.96, relY: 0.5 },
-        { ...WAITING_SUB, relX: 0.25, relY: 0.5 },
-      ];
-      rerender(
-        <FieldContainer
-          {...props}
-          gameSessionState={{ ...props.gameSessionState, gameStatus: 'inProgress' }}
-          timerVM={{ ...props.timerVM, timeElapsedInSeconds: 120 }}
-          fieldVM={{ ...props.fieldVM, playersOnField: swapped }}
-        />,
-      );
-      expect(layer()!.chips.get('tomas')!.minutes).toBe(20);
-      expect(layer()!.chips.get('leo')!.minutes).toBe(10);
-      // Tomas is on: his turn has dropped off.
-      expect(layer()!.positions[0].turns).toEqual([]);
+      expect(layer()!.positions[0].turns[0].status).toBe('missed');
+      const swapped = [{ ...LEO, relX: 0.96 }, { ...NOEL, relX: 0.25 }];
+      rerender(<FieldContainer {...props} fieldVM={{ ...props.fieldVM, playersOnField: swapped }} />);
+      expect(theSwitch()).not.toBeInTheDocument();
+    });
+
+    /** @critical a missed change can always be cleared in the timer view. */
+    it('lets go of a missed change the coach confirms in the timer view, also after a reload', () => {
+      mockPlannedPrompts = {
+        current: { timeSeconds: 600, due: true, inNames: ['Noel'], outNames: ['Leo'], inShortNames: ['Noel'], outShortNames: ['Leo'], swapNames: [], swapShortNames: [], pairs: [] },
+        overdueEarlier: 0, hasPlan: true, nextAheadSeconds: null,
+      };
+      const live = withPlan({ gameStatus: 'inProgress' }, 630);
+      const props = { ...live, timerVM: { ...live.timerVM, showLargeTimerOverlay: true } };
+      const { unmount } = render(<FieldContainer {...props} />);
+      expect(theSwitch()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'planned done' }));
+      expect(theSwitch()).not.toBeInTheDocument();
+      unmount();
+      render(<FieldContainer {...withPlan({ gameStatus: 'inProgress' }, 700)} />);
+      expect(theSwitch()).not.toBeInTheDocument();
     });
   });
 });

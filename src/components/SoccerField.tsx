@@ -13,8 +13,8 @@ import {
 import tinycolor from 'tinycolor2';
 import logger from '@/utils/logger';
 import { isSidelinePosition, getPositionLabel } from '@/utils/positionLabels';
-import { fairnessText } from '@/utils/playtimePlanner/colors';
-import { turnRowsThatFit, type PlanLayer, type PlanLayerChip, type PlanLayerTurn } from '@/utils/playtimePlanner/planLayer';
+import type { PlanLayer, PlanLayerTurn } from '@/utils/playtimePlanner/planLayer';
+import { layoutPlanBoxes, PLAN_BOX, type PlanBox, type PlanBoxMeasure } from '@/utils/playtimePlanner/planBoxLayout';
 import PlanChainExpanded from '@/components/PlanChainExpanded';
 import type { SubSlot } from '@/utils/formations';
 
@@ -64,9 +64,9 @@ interface SoccerFieldProps {
   /** Sub slots for substitution planning - shows labeled positions on sideline */
   subSlots?: SubSlot[];
   /**
-   * The plan view: a light layer on the normal field - a planned peliaika
-   * chip on each disc and each position's turns under its disc (planLayer).
-   * Undefined = the plain lineup.
+   * The plan switched on: every planned change of a position in one box under
+   * its disc, in the position tag's place (planLayer). The bench is then just
+   * discs and names. Undefined = the normal field.
    */
   planLayer?: PlanLayer;
   /**
@@ -153,9 +153,8 @@ const SUB_RAIL_TOUCHLINE_GAP = 6;
 /** The touchline's inset from the canvas edge (fieldDrawing LINE_MARGIN). */
 const FIELD_LINE_MARGIN = 5;
 /**
- * Highest first-slot centre when there is room: below the field tools
- * (12-52px) and the plan-view label under them (60-~94px), which sit over
- * the same right-hand strip (FieldContainer).
+ * Highest first-slot centre when there is room: well below the field tools
+ * (12-52px), which sit over the same right-hand strip (FieldContainer).
  */
 const SUB_RAIL_TOP = 120;
 /** When the column needs the room it may start higher - but stays below the tool row. */
@@ -491,8 +490,8 @@ interface PlayerDiscStyle {
   /** Waiting on the sideline: a touch quieter than the eleven. */
   sideline?: boolean;
   /**
-   * Waiting in a planned-subs rail slot, i.e. coming in: the smaller rail
-   * disc at ~82% white with a thin amber ring.
+   * Coming in: ~82% white with a thin amber ring. Every sub waiting in a
+   * planned-subs rail slot; with the plan on, only those whose turn it is.
    */
   comingIn?: boolean;
 }
@@ -697,139 +696,83 @@ function paintTacticalDisc(
   ctx.stroke();
 }
 
-/** Where a compact turn pill landed, in CSS pixels - the tap target that
- *  opens the position's whole list of turns. */
-export interface PlannedChainHit {
-  /** Index into the layer's positions. */
-  index: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+/** Text widths for the box layout, measured on the canvas that paints them. */
+function planBoxMeasure(ctx: CanvasRenderingContext2D): PlanBoxMeasure {
+  const width = (font: string) => (text: string) => {
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  };
+  return {
+    minute: width(planMinuteFont()),
+    more: width(planMoreFont()),
+    name: (text, sizePx) => width(planNameFont(sizePx))(text),
+  };
 }
-
-/** One turn row under a disc. */
-const TURN_ROW_H = 22;
-const TURN_PILL_H = 19;
+const planMinuteFont = (): string => `700 12px ${chipFontFamily()}`;
+const planMoreFont = (): string => `700 11px ${chipFontFamily()}`;
+const planNameFont = (sizePx: number): string => `700 ${sizePx}px ${discFontFamily()}`;
 
 /**
- * The planned peliaika chip pinned to a disc's upper-right corner: the
- * planner's totals chip in small - its fairness colour, a white edge, "15'".
+ * One position's changes: a navy box, a line each - the minute right-aligned
+ * in its column, then the name, "+n" at the end when lines are left out. The
+ * box with a change in the next group has an amber outline; a missed change's
+ * line is amber.
  */
-function paintPeliaikaChip(
-  ctx: CanvasRenderingContext2D,
-  chip: PlanLayerChip,
-  x: number,
-  y: number,
-  r: number,
-  scale: number,
-): void {
+function paintPlanBox(ctx: CanvasRenderingContext2D, box: PlanBox, turns: readonly PlanLayerTurn[]): void {
+  const { linePx, padXPx, padYPx, gapPx, radiusPx } = PLAN_BOX;
+  const shown = turns.slice(0, box.lines.length);
+  const outline = () => roundedRectPath(ctx, box.x, box.y, box.w, box.h, radiusPx);
   ctx.save();
-  const text = `${chip.minutes}'`;
-  ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
-  const w = Math.max(24 * scale, ctx.measureText(text).width + 10 * scale);
-  const h = 16 * scale;
-  // Kept on the canvas: a sideline disc stands right at the touchline.
-  const cx = Math.min(x + r * 0.72, ctx.canvas.width / (ctx.getTransform().a || 1) - w / 2 - 2 * scale);
-  const cy = y - r * 0.78;
-  roundedRectPath(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
-  ctx.fillStyle = chip.color;
+  outline();
+  ctx.fillStyle = DISC_NAVY;
   ctx.fill();
-  ctx.lineWidth = 1.5 * scale;
-  ctx.strokeStyle = '#ffffff';
+
+  ctx.save();
+  outline();
+  ctx.clip();
+  shown.forEach((turn, i) => {
+    if (turn.status !== 'missed') return;
+    // The first and last line's fill runs to the box's edge.
+    const top = i === 0 ? box.y : box.y + padYPx + i * linePx;
+    const bottom = i === shown.length - 1 ? box.y + box.h : box.y + padYPx + (i + 1) * linePx;
+    ctx.fillStyle = DISC_ACTION;
+    ctx.fillRect(box.x, top, box.w, bottom - top);
+  });
+  ctx.restore();
+
+  // Read from every change, so one behind "+n" still marks its box.
+  const hasNext = turns.some((t) => t.status === 'next');
+  const hasMissed = turns.some((t) => t.status === 'missed');
+  outline();
+  ctx.lineWidth = hasNext ? 2 : 1;
+  ctx.strokeStyle = hasNext || hasMissed ? DISC_ACTION : 'rgba(255, 255, 255, 0.14)';
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
+
+  const nameX = box.x + padXPx + box.minuteWidth + gapPx;
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, cx, cy + 0.5 * scale);
+  box.lines.forEach((line, i) => {
+    const y = box.y + padYPx + linePx * (i + 0.5) + 0.5;
+    ctx.fillStyle = shown[i]?.status === 'missed' ? DISC_NAVY : '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.font = planMinuteFont();
+    ctx.fillText(line.minute, nameX - gapPx, y);
+    ctx.textAlign = 'left';
+    ctx.font = planNameFont(box.nameSizePx);
+    ctx.fillText(line.name, nameX, y);
+    if (box.hiddenCount > 0 && i === box.lines.length - 1) {
+      ctx.globalAlpha = 0.72;
+      ctx.textAlign = 'right';
+      ctx.font = planMoreFont();
+      ctx.fillText(`+${box.hiddenCount}`, box.x + box.w - padXPx, y);
+      ctx.globalAlpha = 1;
+    }
+  });
   ctx.restore();
 }
 
 /**
- * One turn, as the planner's pill half: a white-edged pill in the incoming
- * player's fairness colour, a dark minute badge, then the name. `more` adds
- * the "+N" of a compact position. An `alert` turn (due, or the next group)
- * gets an amber ring. Returns the pill's rect.
- */
-function paintTurnPill(
-  ctx: CanvasRenderingContext2D,
-  turn: PlanLayerTurn,
-  cx: number,
-  y: number,
-  W: number,
-  scale: number,
-  more: string | null,
-): { x: number; y: number; w: number; h: number } {
-  ctx.save();
-  const h = TURN_PILL_H * scale;
-  const minute = `${turn.minute}'`;
-  ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
-  const badgeW = ctx.measureText(minute).width + 9 * scale;
-  const moreW = more ? ctx.measureText(more).width + 9 * scale : 0;
-  ctx.font = `700 ${13 * scale}px ${discFontFamily()}`;
-  const nameW = ctx.measureText(turn.name).width;
-  const pad = 3 * scale;
-  const w = pad + badgeW + 5 * scale + nameW + 7 * scale + (more ? moreW + 3 * scale : 0);
-  // Kept on the pitch: wide positions sit close to the touchlines.
-  const x = Math.min(Math.max(cx - w / 2, 2 * scale), W - w - 2 * scale);
-
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-  ctx.shadowBlur = 4 * scale;
-  ctx.shadowOffsetY = 1 * scale;
-  roundedRectPath(ctx, x, y, w, h, h / 2);
-  ctx.fillStyle = turn.color;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 1.5 * scale;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  if (turn.alert) {
-    roundedRectPath(ctx, x - 2.5 * scale, y - 2.5 * scale, w + 5 * scale, h + 5 * scale, (h + 5 * scale) / 2);
-    ctx.lineWidth = 2 * scale;
-    ctx.strokeStyle = DISC_ACTION;
-    ctx.stroke();
-  }
-
-  // The minute badge, dark, as in the planner.
-  const by = y + pad;
-  const bh = h - pad * 2;
-  roundedRectPath(ctx, x + pad, by, badgeW, bh, bh / 2);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-  ctx.fill();
-  ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
-  ctx.fillStyle = '#FDE68A';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(minute, x + pad + badgeW / 2, y + h / 2 + 0.5 * scale);
-
-  ctx.font = `700 ${13 * scale}px ${discFontFamily()}`;
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'left';
-  ctx.fillText(turn.name, x + pad + badgeW + 5 * scale, y + h / 2 + 0.5 * scale);
-
-  if (more) {
-    const mx = x + w - pad - moreW;
-    roundedRectPath(ctx, mx, by, moreW, bh, bh / 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.fill();
-    ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
-    ctx.fillStyle = '#FCD34D';
-    ctx.textAlign = 'center';
-    ctx.fillText(more, mx + moreW / 2, y + h / 2 + 0.5 * scale);
-  }
-  ctx.restore();
-  return { x, y, w, h };
-}
-
-/**
- * The plan layer (plan-visible spec, section 4): the normal field stays as it
- * is and the planner's own marks go on top - a planned peliaika chip on every
- * disc that has one, and each position's turns under the disc standing on it.
- * Painted after every disc and tag, so nothing covers it.
- *
- * A position whose turns would run into the disc below it (8v8 and up) is
- * COMPACT: its next turn and "+N"; the caller makes that pill a button that
- * opens the whole list. Returns where the compact pills landed.
+ * The plan's changes, painted after every disc so nothing covers them.
+ * Returns the boxes: the caller lays a real button over each.
  */
 function drawPlanLayer(
   ctx: CanvasRenderingContext2D,
@@ -838,44 +781,48 @@ function drawPlanLayer(
   scene: RailScene,
   W: number,
   H: number,
-  scale: number,
-  fieldRadius: number,
-): PlannedChainHit[] {
-  const hits: PlannedChainHit[] = [];
-  const byId = new Map(players.map((p) => [p.id, p]));
-  const placed = (p: Player | undefined): DiscPlacement | null =>
-    p && typeof p.relX === 'number' && typeof p.relY === 'number' ? scene.player(p) : null;
+): PlanBox[] {
+  const discs = new Map(
+    players
+      .filter((p) => typeof p.relX === 'number' && typeof p.relY === 'number')
+      .map((p) => {
+        const { x, y, r, railIndex } = scene.player(p);
+        return [p.id, { x, y, r, onRail: railIndex >= 0 }] as const;
+      }),
+  );
+  ctx.save();
+  setCanvasLetterSpacing(ctx, '0px');
+  const boxes = layoutPlanBoxes(
+    layer.positions.map((pos, index) => ({
+      index,
+      // Nobody there: the box hangs on the empty spot.
+      disc: (pos.occupantId ? discs.get(pos.occupantId) : undefined) ?? {
+        x: discCenterX(pos.relX, W, FIELD_PLAYER_RADIUS),
+        y: pos.relY * H,
+        r: FIELD_PLAYER_RADIUS,
+        onRail: false,
+      },
+      lines: pos.turns.map((turn) => ({ minute: `${turn.minute}'`, name: turn.name })),
+    })),
+    [...discs.values()],
+    { width: W, height: H },
+    planBoxMeasure(ctx),
+  );
+  boxes.forEach((box) => paintPlanBox(ctx, box, layer.positions[box.index].turns));
+  ctx.restore();
+  return boxes;
+}
 
-  // Turns first, then the chips, so a tall chain never hides a chip below it.
-  layer.positions.forEach((pos, index) => {
-    if (pos.turns.length === 0) return;
-    const spot =
-      placed(pos.occupantId ? byId.get(pos.occupantId) : undefined) ??
-      { x: discCenterX(pos.relX, W, fieldRadius), y: pos.relY * H, r: fieldRadius, railIndex: -1 };
-    const fit = turnRowsThatFit(layer.positions, index, {
-      fieldWidthPx: W,
-      fieldHeightPx: H,
-      discRadiusPx: spot.r,
-      rowPx: TURN_ROW_H * scale,
-    });
-    const compact = pos.turns.length > fit;
-    const shown = compact ? pos.turns.slice(0, 1) : pos.turns;
-    // Under the position tag (which overlaps the disc's lower edge).
-    let y = spot.y + spot.r + 13 * scale;
-    shown.forEach((turn) => {
-      const rect = paintTurnPill(ctx, turn, spot.x, y, W, scale, compact ? `+${pos.turns.length - 1}` : null);
-      if (compact) hits.push({ index, x: rect.x / scale, y: rect.y / scale, w: rect.w / scale, h: rect.h / scale });
-      y += TURN_ROW_H * scale;
-    });
-  });
-
-  players.forEach((p) => {
-    const chip = layer.chips.get(p.id);
-    const spot = placed(p);
-    if (!chip || !spot) return;
-    paintPeliaikaChip(ctx, chip, spot.x, spot.y, spot.r, scale);
-  });
-  return hits;
+/** Where a box is pressed. */
+interface PlanBoxHit {
+  /** Index into the layer's positions. */
+  index: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Height of the tap target, from `y` down. */
+  tapH: number;
 }
 
 /** What a drop near the formation points should do. Exported for tests. */
@@ -1131,16 +1078,16 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 }, ref) => {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // Compact chain pills (as last drawn) and the one whose full chain is open.
-  const [chainHits, setChainHits] = useState<PlannedChainHit[]>([]);
+  // The plan's boxes (as last drawn) and the position whose list is open.
+  const [chainHits, setChainHits] = useState<PlanBoxHit[]>([]);
   const [openChainIndex, setOpenChainIndex] = useState<number | null>(null);
   // Only a real change re-renders: draw() runs every frame-worthy update.
-  const syncChainHits = useCallback((next: PlannedChainHit[]) => {
+  const syncChainHits = useCallback((next: PlanBoxHit[]) => {
     setChainHits((prev) =>
       prev.length === next.length &&
       prev.every((h, i) => {
         const n = next[i];
-        return h.index === n.index && h.x === n.x && h.y === n.y && h.w === n.w && h.h === n.h;
+        return h.index === n.index && h.x === n.x && h.y === n.y && h.w === n.w && h.h === n.h && h.tapH === n.tapH;
       })
         ? prev
         : next,
@@ -1158,6 +1105,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   const [lastTapInfo, setLastTapInfo] = useState<{ time: number; x: number; y: number; targetId: string | null; targetType: 'player' | 'opponent' | 'tactical' | 'ball' | 'emptyPosition' | null } | null>(null);
   const [selectedPlayerForSwapId, setSelectedPlayerForSwapId] = useState<string | null>(null);
   const [ballImage, setBallImage] = useState<HTMLImageElement | null>(null);
+  /** A player is selected or on the move: the pitch and the bench are all targets. */
+  const isPlacingPlayer = !!selectedPlayerForSwapId || !!draggingPlayerId || !!draggingPlayerFromBarInfo;
 
   const touchStartTargetRef = useRef<{
     clientX: number;
@@ -1265,6 +1214,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
    * In tactical view mode, only tactical elements (discs, ball, drawings) are rendered.
    * Regular player/opponent discs are excluded to match the on-screen tactical display.
    * The ball is rendered with circular clipping to mask the white background of the PNG.
+   * The plan's changes are left out: the image is of the line-up, also while they are on.
    *
    * @param exportScale - Resolution multiplier (default: 2 for retina quality)
    * @returns High-resolution canvas element, or null if canvas unavailable
@@ -1416,8 +1366,6 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         }
       });
       chips.forEach((chip) => paintPositionChip(ctx, chip.label, chip.x, chip.y, scale, 'center', chip.size));
-      // The plan layer on top of everything of our team's (never on the tactics board).
-      if (planLayer) drawPlanLayer(ctx, planLayer, players, scene, W, H, scale, playerRadius);
     }
 
     // Draw ball (only in tactics board view) with circular clipping to remove white background
@@ -1467,7 +1415,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     return exportCanvas;
-  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, planLayer, waitingPositions, t]);
+  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, waitingPositions, t]);
 
   // Expose canvas via ref for export functionality
   useImperativeHandle(ref, () => ({
@@ -1760,7 +1708,9 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 
     // Empty rail slots, before the players. An occupied slot is not drawn -
     // the disc waiting in it is the same size and covers it.
-    if (subSlots && subSlots.length > 0 && !isTacticsBoardView) {
+    // With the plan on they only show as places to put someone.
+    const showEmptySlots = !planLayer || isPlacingPlayer;
+    if (subSlots && subSlots.length > 0 && !isTacticsBoardView && showEmptySlots) {
       subSlots.forEach((slot, i) => {
         const spot = scene.rail[i];
         if (!spot || scene.filled.has(i)) return;
@@ -1790,7 +1740,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         isGoalie: player.isGoalie,
         color: player.color,
         sideline: isSidelinePlayer,
-        comingIn: onRail,
+        comingIn: planLayer ? planLayer.comingInIds.has(player.id) && isSidelinePlayer : onRail,
       });
 
       // Selection ring for swap mode: amber means "selected".
@@ -1807,7 +1757,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       }
 
       if (showPlayerNames) {
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, showPositionLabels, formationSnapPoints, t, waitingPositions);
+        // The changes stand in the tags' place while the plan is on.
+        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, showPositionLabels && !planLayer, formationSnapPoints, t, waitingPositions);
         if (chip) chips.push(chip);
         // Rail discs are smaller: their names run a size smaller too (~14px),
         // lifted clear of the chip on the disc's lower half.
@@ -1819,16 +1770,14 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     chips.forEach((chip) => paintPositionChip(context, chip.label, chip.x, chip.y, 1, 'center', chip.size));
     }
 
-    // --- The plan layer, over every disc and tag ---
-    // The compact pills' rects feed the DOM buttons that open a position's turns.
+    // --- The plan's changes, over every disc ---
+    // The boxes feed the DOM buttons that open a position's list.
     syncChainHits(
-      !isTacticsBoardView && planLayer
-        ? drawPlanLayer(context, planLayer, players, scene, W, H, 1, FIELD_PLAYER_RADIUS)
-        : [],
+      !isTacticsBoardView && planLayer ? drawPlanLayer(context, planLayer, players, scene, W, H) : [],
     );
 
     // --- End of draw ---
-  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, planLayer, waitingPositions, syncChainHits]);
+  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, isPlacingPlayer, subSlots, t, formationSnapPoints, planLayer, waitingPositions, syncChainHits]);
 
   // Add the new ResizeObserver effect
   useEffect(() => {
@@ -2788,6 +2737,11 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     };
   }, [handleTouchStart, handleTouchMove, finalizeTouchEnd]); // Stable listener; uses refs for touch id
 
+  // The open list closes when its position has nothing left to list (the change
+  // was made, the plan switched off), so it cannot come back by itself later.
+  const openPosition = openChainIndex !== null && !isTacticsBoardView ? planLayer?.positions[openChainIndex] : undefined;
+  if (openChainIndex !== null && !openPosition?.turns.length) setOpenChainIndex(null);
+
   // --- Render Canvas ---
   // Use field-specific background color to prevent flash when loading futsal games
   const fieldBackgroundColor = getFieldConfig(gameType).style.fieldColor;
@@ -2810,9 +2764,9 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       />
-      {/* A compact turn pill is drawn on the canvas but pressed as a real
-          button laid over it: focusable, labelled, and it opens the
-          position's whole list of turns. */}
+      {/* A box is drawn on the canvas but pressed as a real button laid over
+          it: focusable, labelled, and it opens the position's whole list.
+          While a player is being placed it lets the tap through to the pitch. */}
       {chainHits.map((hit) => {
         const pos = planLayer?.positions[hit.index];
         if (!pos) return null;
@@ -2829,29 +2783,32 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
               defaultValue_one: '{{position}}: {{count}} change, show all',
               defaultValue_other: '{{position}}: {{count}} changes, show all',
             })}
-            data-testid="planned-chain-more"
-            className="absolute rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
-            style={{ left: hit.x, top: hit.y, width: hit.w, height: hit.h }}
+            data-testid="plan-box"
+            className={`absolute rounded-[9px] bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${isPlacingPlayer ? 'pointer-events-none' : ''}`}
+            style={{ left: hit.x, top: hit.y, width: hit.w, height: hit.tapH }}
           />
         );
       })}
-      {openChainIndex !== null && planLayer?.positions[openChainIndex] && (() => {
-        const pos = planLayer.positions[openChainIndex];
+      {openChainIndex !== null && openPosition && (() => {
+        const pos = openPosition;
         const hit = chainHits.find((h) => h.index === openChainIndex);
         const occupant = pos.occupantId ? players.find((p) => p.id === pos.occupantId) : undefined;
-        // Expands in place over the compact pill it came from; the canvas
-        // marks cannot fade one by one, so the field behind it dims instead.
+        // Expands in place over the box it came from; the canvas marks cannot
+        // fade one by one, so the field behind it dims instead.
         return (
           <PlanChainExpanded
             positionLabel={t(`positions.${pos.positionLabel}`, pos.positionLabel)}
             rows={[
-              { key: 'starter', minute: null, name: occupant ? occupant.nickname || occupant.name : '-' },
+              {
+                key: 'starter',
+                minute: null,
+                name: occupant ? occupant.nickname || occupant.name : '-',
+                onNow: planLayer?.started,
+              },
               ...pos.turns.map((turn) => ({
                 key: turn.id,
                 minute: turn.minute,
                 name: turn.name,
-                totalMinutes: planLayer.chips.get(turn.inPlayerId)?.minutes,
-                totalColor: fairnessText(planLayer.chips.get(turn.inPlayerId)?.ratio ?? null),
               })),
             ]}
             anchor={

@@ -6,11 +6,13 @@ import { HiOutlineMapPin, HiOutlinePlus } from 'react-icons/hi2';
 import { venuePinLabel, type VenueSuggestion } from '@/utils/venueSearch';
 import { matchVenues, isKnownVenue, type KnownVenue } from '@/utils/venueBook';
 import { useVenueSuggestions, VENUE_MIN_QUERY } from '@/hooks/useVenueSuggestions';
+import { useListInView } from '@/hooks/useListInView';
 import { labelStyle, sectionLabelStyle, fieldHintStyle } from '@/styles/modalStyles';
 
-/** The suggestion list under a venue field: a raised navy panel. */
+/** The suggestion list under a venue field: a raised navy panel that scrolls
+ *  inside when the keyboard leaves it less room than it wants (useListInView). */
 const dropdownStyle =
-  'absolute z-20 mt-1.5 w-full overflow-hidden rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)]';
+  'absolute z-20 mt-1.5 w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)]';
 
 /**
  * The match location: two labelled fields, because it is two facts.
@@ -88,6 +90,8 @@ export const VenueInput: React.FC<VenueInputProps> = ({
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
+  const nameFieldRef = useRef<HTMLDivElement>(null);
+  const ownListRef = useRef<HTMLUListElement>(null);
 
   const [nameOpen, setNameOpen] = useState(false);
   const [nameActive, setNameActive] = useState(-1);
@@ -156,6 +160,7 @@ export const VenueInput: React.FC<VenueInputProps> = ({
 
   // The create row is the last stop in the list, so the arrows reach it.
   const rowCount = ownVenues.length + (canCreate ? 1 : 0);
+  const listInView = useListInView(nameFieldRef, ownListRef, showOwnVenues ? rowCount : 0);
 
   const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (showOwnVenues) {
@@ -223,7 +228,7 @@ export const VenueInput: React.FC<VenueInputProps> = ({
 
   return (
     <div ref={containerRef} className="space-y-3">
-      <div className="relative">
+      <div ref={nameFieldRef} className="relative">
         <label htmlFor={id} className={labelStyle}>
           {t('venueInput.nameLabel', 'Venue name (optional)')}
         </label>
@@ -252,9 +257,11 @@ export const VenueInput: React.FC<VenueInputProps> = ({
 
         {showOwnVenues ? (
           <ul
+            ref={ownListRef}
             id={`${id}-own`}
             role="listbox"
             className={dropdownStyle}
+            style={{ maxHeight: listInView.maxHeight }}
           >
             <li role="presentation" className={`px-3.5 pb-1 pt-2.5 ${sectionLabelStyle}`}>
               {t('venueInput.yourVenues', 'Your venues')}
@@ -323,6 +330,7 @@ export const VenueInput: React.FC<VenueInputProps> = ({
         onType={typeAddress}
         onPick={pickAddress}
       />
+      {listInView.spacerHeight > 0 ? <div aria-hidden="true" style={{ height: listInView.spacerHeight }} /> : null}
     </div>
   );
 };
@@ -354,6 +362,10 @@ const AddressField: React.FC<{
   const results =
     isOpen && !hasCoordinates && value.trim().length >= VENUE_MIN_QUERY ? suggestions : [];
 
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const listInView = useListInView(fieldRef, listRef, results.length);
+
   const nothingFound =
     isOpen &&
     !hasCoordinates &&
@@ -363,7 +375,7 @@ const AddressField: React.FC<{
     value.trim().length >= VENUE_MIN_QUERY;
 
   return (
-    <div className="relative">
+    <div ref={fieldRef} className="relative">
       <label htmlFor={id} className={labelStyle}>
         {t('venueInput.addressLabel', 'Street address (optional)')}
       </label>
@@ -421,9 +433,11 @@ const AddressField: React.FC<{
 
       {results.length > 0 ? (
         <ul
+          ref={listRef}
           id={`${id}-results`}
           role="listbox"
           className={dropdownStyle}
+          style={{ maxHeight: listInView.maxHeight }}
         >
           {results.map((s) => (
             <li key={s.key} role="option" aria-selected={false}>
@@ -444,6 +458,7 @@ const AddressField: React.FC<{
           ))}
         </ul>
       ) : null}
+      {listInView.spacerHeight > 0 ? <div aria-hidden="true" style={{ height: listInView.spacerHeight }} /> : null}
     </div>
   );
 };

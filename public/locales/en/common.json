@@ -409,10 +409,7 @@
     "addOpponent": "Add Opp",
     "clear": "Clear",
     "reset": "Reset",
-    "planViewLineup": "Lineup",
     "planViewChains": "Substitutions",
-    "planLegend": "planned playing time",
-    "planLegendGame": "planned playing time in this match",
     "subHint": "Sub: press the bench player first, then the player on the field.",
     "subToast": "Sub: {{in}} ↔ {{out}}",
     "listAnd": "and"
