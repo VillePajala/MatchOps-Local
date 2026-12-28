@@ -3980,17 +3980,17 @@
       "halftime": "puoliaika",
       "existing": "Tähän paikkaan suunnitellut",
       "editTitle": "Muokkaa vaihtoa · {{position}}",
-      "minuteTaken": "Tässä paikassa on jo vaihto {{minute}}' ({{player}}). Valitse toinen minuutti.",
-      "alreadyHere": "{{player}} on silloin jo tässä paikassa. Valitse toinen minuutti tai pelaaja.",
-      "alreadyEmpty": "Paikka on silloin jo tyhjä. Valitse toinen minuutti tai pelaaja.",
-      "afterEnd": "Peli päättyy {{minute}}'. Valitse aikaisempi minuutti.",
+      "minuteTaken": "Tässä paikassa on jo vaihto {{minute}}' ({{player}}). Valitse toinen peliminuutti.",
+      "alreadyHere": "{{player}} on silloin jo tässä paikassa. Valitse toinen peliminuutti tai pelaaja.",
+      "alreadyEmpty": "Paikka on silloin jo tyhjä. Valitse toinen peliminuutti tai pelaaja.",
+      "afterEnd": "Peli päättyy {{minute}}'. Valitse aikaisempi peliminuutti.",
       "swapsWith": "{{player}} on silloin jo kentällä. Jos tallennat, {{player}} ja {{other}} vaihtavat paikkaa koko pelin ajaksi.",
       "swapsWithLater": "{{player}} tulee kentälle toiseen paikkaan {{minute}}'. Jos tallennat, {{player}} ja {{other}} vaihtavat paikkaa koko pelin ajaksi.",
       "leavesOpen": "{{player}} on silloin jo kentällä. Jos tallennat, {{player}} siirtyy tähän ja hänen entinen paikkansa jää tyhjäksi.",
       "overlap": "{{player}} on kahdessa paikassa yhtä aikaa ({{from}}–{{to}}'). Muokkaa myös toista vaihtoa.",
       "dropped_one": "Jos tallennat, myös tämä vaihto poistetaan turhana: {{changes}}",
       "dropped_other": "Jos tallennat, myös nämä vaihdot poistetaan turhina: {{changes}}",
-      "comesOnLater": "{{player}} tulee kentälle toiseen paikkaan {{minute}}'. Valitse toinen minuutti tai pelaaja."
+      "comesOnLater": "{{player}} tulee kentälle toiseen paikkaan {{minute}}'. Valitse toinen peliminuutti tai pelaaja."
     },
     "manager": {
       "title": "Suunnitelmat",
