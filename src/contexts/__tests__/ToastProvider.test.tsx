@@ -229,7 +229,7 @@ test('renders an action button that runs its handler and dismisses the toast', (
 
 /**
  * Critical batch: a long undo toast ("Vaihto tehty: <6 names> kentälle · Kumoa")
- * became a narrow column at 150 % text. The words (with the icon) are one wrap
+ * became a narrow column at 150 % text. The words are one wrap
  * item and the buttons another, so the buttons drop under a long message
  * instead of squeezing it; the toast never runs past the screen's left edge.
  */
@@ -253,6 +253,8 @@ test('an action toast keeps its words and its buttons as separate wrap items', (
   const body = screen.getByTestId('toast-body');
   expect(body).toHaveTextContent(/^Sub made:/);
   expect(body).toHaveClass('flex-1', 'min-w-0');
+  // r4: one row when it fits - the icon gives its place to the words.
+  expect(body.querySelector('svg')).toBeNull();
   const undo = screen.getByText('Undo');
   expect(body).not.toContainElement(undo);
   expect(body).not.toContainElement(screen.getByLabelText('Dismiss'));

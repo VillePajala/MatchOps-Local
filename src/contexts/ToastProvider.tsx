@@ -153,17 +153,20 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
           return (
             <div
               key={toast.id}
-              className={`font-ui text-ink pl-4 pr-2 py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-x-3 gap-y-1 ${interactive ? 'pointer-events-auto' : ''} ${toastStyle[toast.type]}`}
+              className={`font-ui text-ink pl-4 py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toastStyle[toast.type]}`}
               role={toast.type === 'error' ? 'alert' : 'status'}
               style={{ animationDuration: `${toast.durationMs}ms` }}
             >
-              {/* The icon and the words are ONE flex item sized to the words: a
-                  message that does not fit beside the buttons takes the whole
-                  first row and the buttons wrap under it (right-aligned), so a
-                  long "Vaihto tehty: <6 names> kentälle" stays a readable toast
-                  instead of a narrow column (critical batch, 150 % text). */}
-              <span data-testid="toast-body" className="flex min-w-0 flex-1 basis-auto items-center gap-3">
-                {toastIcon[toast.type]}
+              {/* One row whenever it can be: a toast lies over the score and the
+                  clock. With an action the words and the buttons share the row (the
+                  icon gives way), the words wrapping beside the buttons if they must.
+                  Only when that would leave them a narrow column (large text) do they
+                  take the first row and the buttons wrap under it, right-aligned. */}
+              <span
+                data-testid="toast-body"
+                className={`flex min-w-0 flex-1 items-center gap-3 ${toast.action ? 'basis-40' : 'basis-auto'}`}
+              >
+                {(!toast.action || toast.type === 'error') && toastIcon[toast.type]}
                 <span className="min-w-0 text-[15px] leading-snug">{toast.message}</span>
               </span>
               {interactive && (
@@ -171,7 +174,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
                   {toast.action && (
                     <button
                       onClick={() => { toast.action!.onClick(); removeToast(toast.id); }}
-                      className="inline-flex min-h-11 items-center text-[15px] font-semibold text-action hover:brightness-110 px-3 rounded-full hover:bg-white/[0.06] transition-colors flex-shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                      className="inline-flex min-h-11 items-center text-[15px] font-semibold text-action hover:brightness-110 px-2 rounded-full hover:bg-white/[0.06] transition-colors flex-shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                     >
                       {toast.action.label}
                     </button>
