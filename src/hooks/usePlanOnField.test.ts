@@ -110,3 +110,20 @@ it('the tactics board hides the field\'s layer but not the timer\'s card', () =>
   expect(result.current.layer).toBeUndefined();
   expect(result.current.prompt.alertLevel).toBe('due');
 });
+
+/** A quick visit to Home right after the tap must not bring the change back. */
+it('what the coach just marked survives leaving the match at once', () => {
+  const first = setup({ elapsedSeconds: 600 });
+  act(() => {
+    first.result.current.markMade(['a']);
+    first.rerender(input({ elapsedSeconds: 600, players: NOEL_ON }));
+  });
+  first.unmount();
+  const { result } = setup({ elapsedSeconds: 640, players: NOEL_ON });
+  expect(result.current.prompt.current?.timeSeconds).toBe(900);
+
+  const second = setup({ gameId: 'g3', elapsedSeconds: 600 });
+  act(() => second.result.current.confirmTime(600));
+  second.unmount();
+  expect(setup({ gameId: 'g3', elapsedSeconds: 640 }).result.current.prompt.current?.timeSeconds).toBe(900);
+});
