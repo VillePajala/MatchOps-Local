@@ -27,6 +27,8 @@ export type PlanFooterState =
   | { kind: 'missing'; created: number; total: number; toCreate: number }
   /** Every counted game exists, but N games still carry an older plan: "Päivitä ottelut (N)". */
   | { kind: 'stale'; count: number }
+  /** Every counted game exists, but one or more have kicked off: those keep the plan they started with. */
+  | { kind: 'started'; count: number }
   /** Every counted game exists and is in step with the plan: "Valmis". */
   | { kind: 'allCreated'; count: number };
 
@@ -41,11 +43,14 @@ export function gamesToCreate(plan: PlaytimePlan, created: Record<string, string
  *
  * @param created     planned game id -> its real game id (createdGameIdsForPlan)
  * @param staleCount  real games of this plan whose lineup or subs differ from the plan
+ * @param started     planned games whose real game has kicked off: a plan edit no longer
+ *                    reaches those, so the footer must not say the plan shows on the field
  */
 export function planFooterState(
   plan: PlaytimePlan,
   created: Record<string, string>,
   staleCount: number,
+  started: ReadonlySet<string> = new Set(),
 ): PlanFooterState | null {
   const counted = plan.games.filter((g) => g.included);
   if (counted.length === 0) return null;
@@ -54,7 +59,7 @@ export function planFooterState(
     return { kind: 'missing', created: createdCount, total: counted.length, toCreate: counted.length - createdCount };
   }
   if (staleCount > 0) return { kind: 'stale', count: staleCount };
-  return { kind: 'allCreated', count: counted.length };
+  return { kind: counted.some((g) => started.has(g.id)) ? 'started' : 'allCreated', count: counted.length };
 }
 
 /** Coordinates rounded so a float round-trip through storage never reads as a change. */

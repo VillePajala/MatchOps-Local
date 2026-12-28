@@ -9,7 +9,9 @@ import '@testing-library/jest-dom';
 import { render, screen, waitFor, fireEvent, act, cleanup, within } from '@testing-library/react';
 import PlaytimePlannerModal from './PlaytimePlannerModal';
 import { todayIso } from '@/utils/todayIso';
-import type { Player } from '@/types';
+import { buildReapplyPatch } from '@/utils/playtimePlanner/reapply';
+import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
+import type { AppState, Player } from '@/types';
 
 const interpolate = (template: string, options?: Record<string, unknown>): string =>
   options
@@ -114,11 +116,18 @@ jest.mock('@/utils/logger', () => {
   return { __esModule: true, default: mockLogger, createLogger: () => mockLogger };
 });
 
+/** A match not yet started, exactly as the plan builds it. */
+const matchOf = (planGameId: string) => {
+  const blank = { gameStatus: 'notStarted', gameEvents: [], availablePlayers: roster } as unknown as AppState;
+  const typed = plan as unknown as PlaytimePlan;
+  return { ...blank, ...buildReapplyPatch(blank, typed, typed.games.find((g) => g.id === planGameId)!, roster).patch };
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   sessionStorage.clear();
   // g1 has a game; g2's game was deleted (link outlived it); g3 never created.
-  mockGames = { game_1_a: { opponentName: 'X' } };
+  mockGames = { game_1_a: { ...matchOf('g1'), opponentName: 'X' } };
   mockLinks = {
     game_1_a: { planId: 'cup', planGameId: 'g1' },
     game_2_b: { planId: 'cup', planGameId: 'g2' },
@@ -126,7 +135,7 @@ beforeEach(() => {
   mockPersist.mockImplementation(
     async (_deps: unknown, request: { prefill: { sourcePlanGameId: string } }, createdAtMs: number) => {
       const id = `game_${createdAtMs}_${request.prefill.sourcePlanGameId}`;
-      mockGames[id] = {};
+      mockGames[id] = matchOf(request.prefill.sourcePlanGameId);
       mockLinks[id] = { planId: 'cup', planGameId: request.prefill.sourcePlanGameId };
       return id;
     },
@@ -344,6 +353,33 @@ describe('planner: games created from the plan', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Create matches' });
       expect(within(dialog).queryByTestId('plan-create-row-g3')).not.toBeInTheDocument();
       expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('1 matches from the plan');
+    } finally {
+      getPlans.mockImplementation(async () => ({ cup: plan }));
+      getPlan.mockImplementation(async () => plan);
+    }
+  });
+
+  /** A started match keeps the plan it started with: the footer must not claim an edit shows on the field. */
+  it.each([
+    ['one game', 1, "This game has already started, so its lineup can't be re-applied."],
+    ['several games', 3, '3 matches created.'],
+  ])('with a started match does not say the plan shows on the field (%s)', async (_what, n, text) => {
+    const { getPlans, getPlan } = jest.requireMock('@/utils/playtimePlanner/storage') as { getPlans: jest.Mock; getPlan: jest.Mock };
+    const started = { ...plan, games: plan.games.slice(0, n) };
+    getPlans.mockImplementation(async () => ({ cup: started }));
+    getPlan.mockImplementation(async () => started);
+    mockGames = Object.fromEntries(started.games.map((g) => [`game_${g.id}`, { gameStatus: 'inProgress', gameEvents: [] }]));
+    mockLinks = Object.fromEntries(started.games.map((g) => [`game_${g.id}`, { planId: 'cup', planGameId: g.id }]));
+    try {
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+      await act(async () => {
+        fireEvent.click(row);
+      });
+      expect(await screen.findByTestId('planner-matches-footer')).toHaveAttribute('data-state', 'started');
+      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(text);
+      expect(screen.getByTestId('planner-footer-done')).toBeInTheDocument();
+      expect(screen.queryByTestId('planner-footer-update')).not.toBeInTheDocument();
     } finally {
       getPlans.mockImplementation(async () => ({ cup: plan }));
       getPlan.mockImplementation(async () => plan);

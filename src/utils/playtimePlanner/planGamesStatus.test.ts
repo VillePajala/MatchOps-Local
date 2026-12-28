@@ -85,6 +85,14 @@ describe('planFooterState', () => {
     expect(planFooterState(three, { g1: 'a', g2: 'b', g3: 'c' }, 0)).toEqual({ kind: 'allCreated', count: 3 });
   });
 
+  /** A started match keeps its plan: the footer must not say the edited one shows on the field. */
+  it('is "started" when a counted game has kicked off, unless others still need creating or updating', () => {
+    const created = { g1: 'a', g2: 'b', g3: 'c' };
+    expect(planFooterState(three, created, 0, new Set(['g2']))).toEqual({ kind: 'started', count: 3 });
+    expect(planFooterState(three, created, 1, new Set(['g2']))).toEqual({ kind: 'stale', count: 1 });
+    expect(planFooterState(three, { g2: 'b' }, 0, new Set(['g2']))).toMatchObject({ kind: 'missing' });
+  });
+
   it('counts only counted games: a "Not counted" game is never offered', () => {
     const plan = makePlan([planGame('g1'), planGame('g2', { included: false })]);
     expect(planFooterState(plan, {}, 0)).toEqual({ kind: 'missing', created: 0, total: 1, toCreate: 1 });

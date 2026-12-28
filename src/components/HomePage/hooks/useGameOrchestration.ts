@@ -50,7 +50,7 @@ import type { FieldContainerProps, FieldInteractions } from '@/components/HomePa
 import type { ReducerDrivenModals } from '@/types';
 import { debug } from '@/utils/debug';
 import { generateSubSlots, isFieldPosition } from '@/utils/formations';
-import { reapplyPlanToGame, type ReapplyResult, hasPlayEvents } from '@/utils/playtimePlanner/reapply';
+import { reapplyPlanToGame, type ReapplyResult, isLiveGameBeforeKickoff } from '@/utils/playtimePlanner/reapply';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { followPlayersOnField, getGameSubs, setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { getPlan } from '@/utils/playtimePlanner/storage';
@@ -394,8 +394,8 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   /**
    * "Make the sub" on the planned-sub card (C5): the planned pairs carried
    * out on the field (one history step) and the "Sub made: ... on the field"
-   * toast with its undo. `onUndone` runs when that undo is taken (the change is
-   * open again). False when every pair was skipped.
+   * toast with its undo; players who only change position are named after it.
+   * `onUndone` runs when that undo is taken (the change is open again). False when every pair was skipped.
    */
   const applyPlannedSubs = useCallback((pairs: readonly PlannedPair[], onUndone?: () => void): boolean => {
     skipPlanFollowRef.current = true;
@@ -405,13 +405,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       return false;
     }
     const { inIds, outIds, after } = applied.change;
-    // Nobody came on: the players only changed positions.
-    const moved = after.map((a) => a.id).filter((id) => !outIds.includes(id));
-    const names = joinNames((inIds.length > 0 ? inIds : moved).map(subName), t('fieldTools.listAnd', 'and'));
+    // On the pitch before and after: they only changed position.
+    const moved = after.map((a) => a.id).filter((id) => !outIds.includes(id) && !inIds.includes(id));
+    const named = (ids: string[]) => joinNames(ids.map(subName), t('fieldTools.listAnd', 'and'));
     offerFieldUndo({
-      message: inIds.length > 0
-        ? t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', { names })
-        : t('timerOverlay.plannedMoveMadeToast', 'Moved: {{names}}', { names }),
+      message: [
+        inIds.length > 0 && t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', { names: named(inIds) }),
+        moved.length > 0 && t('timerOverlay.plannedMoveMadeToast', 'Moved: {{names}}', { names: named(moved) }),
+      ].filter(Boolean).join('. '),
       playersAfter: applied.playersAfter,
       undo: () => {
         skipPlanFollowRef.current = true;
@@ -2545,12 +2546,10 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     return () => setPlannerLiveGameHooks(null);
   }, [setPlannerLiveGameHooks]);
 
+  const isBeforeKickoff = isLiveGameBeforeKickoff(gameSessionState);
   // The re-apply action is offered only for a saved game that was created from a plan
   // and hasn't been played yet (never clobber a game that has events/score).
-  const canReapplyPlan =
-    !!currentGamePlanLink &&
-    gameSessionState.gameStatus === 'notStarted' &&
-    !hasPlayEvents(gameSessionState.gameEvents);
+  const canReapplyPlan = !!currentGamePlanLink && isBeforeKickoff;
 
   // Deterministic init fallback: auto-select latest real game if default or stale
   useEffect(() => {
@@ -2805,15 +2804,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   };
 
   // "Ketkä ovat paikalla?" from the match menu (Onboarding v3): before
-  // kick-off only - the same rule the re-apply itself enforces. The live
-  // game's pending autosave is written first, so the sheet reads (and the
-  // hand-edit check compares) the line-up that is on screen; after a save
-  // the sheet refreshes this game through the planner's live hooks.
+  // kick-off only (isBeforeKickoff). The live game's pending autosave is
+  // written first, so the sheet reads (and the hand-edit check compares) the
+  // line-up that is on screen; after a save the sheet refreshes this game
+  // through the planner's live hooks.
   const canOpenAttendance =
     !!currentGameId &&
     currentGameId !== DEFAULT_GAME_ID &&
-    gameSessionState.gameStatus === 'notStarted' &&
-    !hasPlayEvents(gameSessionState.gameEvents);
+    isBeforeKickoff;
   const handleOpenAttendance = useCallback(async () => {
     if (!currentGameId || currentGameId === DEFAULT_GAME_ID) return;
     await handleFlushLiveGame();

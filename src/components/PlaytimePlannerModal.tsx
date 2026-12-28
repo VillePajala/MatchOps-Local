@@ -105,6 +105,7 @@ import {
   playerPlanImpact,
 } from '@/utils/playtimePlanner/roster';
 import {
+  isGamePlayed,
   reapplyPlanToLinkedGames,
   countReapplicableGames,
 } from '@/utils/playtimePlanner/reapply';
@@ -389,6 +390,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // "Raportti · <plan>": how many of the plan's games have been played
   // (the entry shows from one), and the games while the report is open.
   const [playedLinkedCount, setPlayedLinkedCount] = useState(0);
+  // Planned games whose match has kicked off: it keeps the plan it started with.
+  const [startedPlanGameIds, setStartedPlanGameIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dayReportGames, setDayReportGames] = useState<DayReportGameInput[] | null>(null);
   const dayReportCloseRef = useRef<(() => boolean) | null>(null);
   /** The venue book for "Create all games" (loaded when the sheet opens). */
@@ -1195,6 +1198,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         const created = createdGameIdsForPlan(games, links, planId);
         setLinkedGameIds(created);
         setPlayedLinkedCount(Object.values(created).filter((id) => games[id] && isDayGamePlayed(games[id])).length);
+        setStartedPlanGameIds(
+          new Set(Object.entries(created).filter(([, id]) => games[id] && isGamePlayed(games[id])).map(([planGameId]) => planGameId)),
+        );
         // The footer's "vanha versio" check: this plan's existing games, their
         // stored subs and the roster the re-apply would enrich from. A failure
         // here only costs the "update the matches" state, never the counts.
@@ -1227,6 +1233,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         setLinkedCounts({});
         setLinkedGameIds({});
         setPlayedLinkedCount(0);
+        setStartedPlanGameIds(new Set());
         setLinkedSnapshot({ planId, games: {}, links: {}, subsByGameId: {}, masterRoster: [] });
       }
     },
@@ -1243,7 +1250,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     let cancelled = false;
     void (async () => {
       if (!isOpen || !planId) {
-        if (!cancelled) { setLinkedCounts({}); setLinkedGameIds({}); setPlayedLinkedCount(0); setLinkedSnapshot(null); }
+        if (!cancelled) { setLinkedCounts({}); setLinkedGameIds({}); setPlayedLinkedCount(0); setStartedPlanGameIds(new Set()); setLinkedSnapshot(null); }
         return;
       }
       await refreshLinkedCounts(planId);
@@ -1443,7 +1450,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   );
   const footerState =
     activePlan && linkedSnapshot?.planId === activePlan.id
-      ? planFooterState(activePlan, linkedGameIds, staleGames.length)
+      ? planFooterState(activePlan, linkedGameIds, staleGames.length, startedPlanGameIds)
       : null;
 
   // Arrived from Home's "Luo ottelut": open the sheet once the created games
@@ -3387,7 +3394,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           data-state={footerState.kind}
         >
           <p className="flex items-start gap-2 text-[15px] leading-snug text-ink-2" data-testid="planner-matches-footer-text">
-            {footerState.kind === 'allCreated' ? (
+            {footerState.kind === 'allCreated' || footerState.kind === 'started' ? (
               <HiCheck aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-win" />
             ) : (
               <span aria-hidden="true" className="mt-[5px] h-2.5 w-2.5 flex-shrink-0 rounded-full bg-action" />
@@ -3401,6 +3408,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   )
                 : footerState.kind === 'stale'
                   ? t('planCreateGames.footerStale', 'Plan changed. The matches still have the old version.')
+                  : footerState.kind === 'started'
+                    ? footerState.count === 1
+                      ? t('gameSettingsModal.reapplyPlan.errorPlayed', "This game has already started, so its lineup can't be re-applied.")
+                      : t('planCreateGames.done', '{{count}} matches created.', { count: footerState.count })
                   : t(
                       'planCreateGames.footerAllCreated',
                       'All {{count}} matches created. The lineup and substitutions show on the field.',
@@ -3429,7 +3440,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
             </button>
           )}
-          {footerState.kind === 'allCreated' ? (
+          {footerState.kind === 'allCreated' || footerState.kind === 'started' ? (
             <button
               type="button"
               onClick={handleClose}
