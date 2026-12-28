@@ -1,10 +1,11 @@
 'use client'; // Need this for client-side interactions like canvas
 
-import React, { useRef, useEffect, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
+import React, { useRef, useEffect, useMemo, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types'; // Import Player from types
 import { Point, Opponent, TacticalDisc } from '@/types'; // Import Point and Opponent from page
 import type { GameType } from '@/types/game';
+import type { FieldConfig } from '@/types/fieldConfig';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import {
   drawFieldBackground,
@@ -12,11 +13,27 @@ import {
 } from '@/utils/fieldDrawing';
 import tinycolor from 'tinycolor2';
 import logger from '@/utils/logger';
-import { isSidelinePosition, getPositionLabel } from '@/utils/positionLabels';
+import { isSidelinePosition, getPositionLabel, POSITION_THRESHOLDS } from '@/utils/positionLabels';
 import type { PlanLayer, PlanLayerTurn } from '@/utils/playtimePlanner/planLayer';
 import { layoutPlanBoxes, PLAN_BOX, type PlanBox, type PlanBoxMeasure } from '@/utils/playtimePlanner/planBoxLayout';
 import PlanChainExpanded from '@/components/PlanChainExpanded';
 import type { SubSlot } from '@/utils/formations';
+import { freeBenchSpot } from '@/utils/fieldSubstitution';
+import {
+  BENCH_DISC_RADIUS,
+  BENCH_LANE_PX,
+  BENCH_UNIT_PX,
+  benchOrder,
+  benchSlotLabels,
+  fitBenchName,
+  heldPlaces,
+  isOnBench,
+  layoutBench,
+  markingDepth,
+  matchPitch,
+  type BenchTurn,
+  type PitchRect,
+} from '@/utils/benchLane';
 
 // Define props for SoccerField
 interface SoccerFieldProps {
@@ -60,20 +77,24 @@ interface SoccerFieldProps {
   onTacticalBallMoveEnd: () => void;
   isDrawingEnabled: boolean;
   formationSnapPoints?: Point[];
-  /** Sub slots for substitution planning - shows labeled positions on sideline */
+  /** Sub slots: where a player sent to the bench is stored, and the position a waiting one is for */
   subSlots?: SubSlot[];
   /**
    * The plan switched on: every planned change of a position in one box under
-   * its disc, in the position tag's place (planLayer). The bench is then just
-   * discs and names. Undefined = the normal field.
+   * its disc, in the position tag's place (planLayer). The bench then shows
+   * the minute each player comes on. Undefined = the normal field: positions.
    */
   planLayer?: PlanLayer;
   /**
    * Incoming player id -> the position their next planned change is at. A
-   * waiting sub's tag reads this before its rail slot's label, so it follows
-   * the plan when the coach swaps players (the plan follows the players).
+   * waiting sub's tag reads this before its slot's label, so it follows the
+   * plan when the coach swaps players (the plan follows the players).
    */
   waitingPositions?: ReadonlyMap<string, string>;
+  /** Incoming player id -> their next planned change, in the order they come on: the order of the bench. */
+  benchTurns?: ReadonlyMap<string, BenchTurn>;
+  /** The bench lane beside the pitch came or went (the field tools stay off it). */
+  onBenchLaneChange?: (visible: boolean) => void;
 }
 
 /**
@@ -102,22 +123,22 @@ const FORMATION_SNAP_THRESHOLD_PX = 36; // pixels
 const FORMATION_SNAP_THRESHOLD_SQ = FORMATION_SNAP_THRESHOLD_PX * FORMATION_SNAP_THRESHOLD_PX;
 /** Free space kept between a disc and the canvas edge. */
 const DISC_EDGE_GAP = 4;
-/** A sideline chip's centre sits this far above the disc's bottom edge. */
-const SIDELINE_CHIP_RISE = 4;
-/** A rail disc's name sits this far above centre when a chip is under it. */
-const RAIL_NAME_LIFT = 3;
+/** A disc's centre stays at least its radius plus this above the pitch's lower edge (the keeper). */
+const DISC_BOTTOM_GAP = 3;
+/** Where a player dragged or placed ON the pitch may be stored: past these is the bench. */
+const PITCH_MIN_X = POSITION_THRESHOLDS.SIDELINE_LEFT;
+const PITCH_MAX_X = 0.95;
+/** A player held over the bench lane, before the drop gives them a free place. */
+const BENCH_X = 0.96;
 
 /**
- * Where a disc (player, sub slot, planned-sub marker) is DRAWN horizontally,
- * and where a tap finds it - the hit-tests use this same function, so a tap
- * lands exactly where the disc is painted.
+ * Where a disc on the pitch is DRAWN horizontally, and where a tap finds it -
+ * the hit-tests use this same function, so a tap lands exactly where the disc
+ * is painted.
  *
- * The stored relX is untouched. This only keeps the whole disc on the
- * canvas: the sideline column is stored at relX 0.96, which on a 360-412px
- * phone put the disc's centre 15-17px from the edge with a 24px radius - the
- * screen edge sliced the slots and the subs waiting in them. Anything closer
- * to an edge than one radius plus a small gap is drawn just inside it;
- * everything else is drawn exactly at relX * width, as it always was.
+ * The stored relX is untouched. This only keeps the whole disc inside the
+ * pitch's box: anything closer to an edge than one radius plus a small gap is
+ * drawn just inside it; everything else exactly at relX * width.
  * Exported for tests.
  */
 export function discCenterX(relX: number, width: number, radius: number): number {
@@ -128,224 +149,315 @@ export function discCenterX(relX: number, width: number, radius: number): number
   return Math.min(Math.max(x, min), max);
 }
 
-// ---------------------------------------------------------------------------
-// The planned-subs rail.
-//
-// The sub slots are STORED where generateSubSlots puts them (relX 0.96, relY
-// next to their formation row, so LB/RB pairs stack close together), and a
-// sub parked in a slot is stored at exactly those coordinates. That data is
-// untouched. What changes is where a slot - and whatever waits in it - is
-// DRAWN: an evenly spaced column down the right sideline, in the slots' own
-// top-to-bottom order (ST at the top ... RB at the bottom), so neighbouring
-// slots can never overlap.
-//
-// Everything that finds a slot on screen - drawing, the tap/selection hit
-// tests, the drop snap, placing a player from the bar - goes through
-// computeSubRail/subRailIndexFor, so a tap lands exactly where a slot or a
-// waiting sub is painted.
-// ---------------------------------------------------------------------------
-
-/** Radius of a rail slot and of the disc waiting in it: a 40px circle. */
-export const SUB_RAIL_RADIUS = 20;
-/** Free space between a rail slot's edge and the right touchline. */
-const SUB_RAIL_TOUCHLINE_GAP = 6;
-/** The touchline's inset from the canvas edge (fieldDrawing LINE_MARGIN). */
-const FIELD_LINE_MARGIN = 5;
-/**
- * Highest first-slot centre when there is room: well below the field tools
- * (12-52px), which sit over the same right-hand strip (FieldContainer).
- */
-const SUB_RAIL_TOP = 120;
-/** When the column needs the room it may start higher - but stays below the tool row. */
-const SUB_RAIL_TOP_MIN = 76;
-/** Widest spacing between slot centres; fewer slots sit as a centred group. */
-const SUB_RAIL_MAX_STEP = 68;
-/** Narrowest spacing: a 44px tap target each, so they never overlap. */
-const SUB_RAIL_MIN_STEP = 44;
-/** A tap within this distance of a rail slot's centre lands on it (44px target). */
-const SUB_RAIL_HIT_RADIUS = 22;
-
-/** Where a rail slot is drawn, in the canvas units the caller passed. */
-export interface RailSpot {
-  x: number;
-  y: number;
-  r: number;
-}
-
-/**
- * Where each sub slot is drawn: one entry per slot, in the same order as
- * `slots`. W and H are the canvas size in output pixels; `scale` is output
- * pixels per CSS pixel (1 on screen, 2 for the image export), so the export
- * shows exactly the screen's layout. Exported for tests.
- */
-export function computeSubRail(slots: readonly SubSlot[] | undefined, W: number, H: number, scale = 1): RailSpot[] {
-  const n = slots?.length ?? 0;
-  if (!slots || n === 0 || !(W > 0) || !(H > 0) || !(scale > 0)) return [];
-  const cssW = W / scale;
-  const cssH = H / scale;
-  const r = SUB_RAIL_RADIUS;
-  const x = cssW - FIELD_LINE_MARGIN - SUB_RAIL_TOUCHLINE_GAP - r;
-  const bottom = cssH - FIELD_LINE_MARGIN - SUB_RAIL_TOUCHLINE_GAP - r;
-
-  // Fixed order: top to bottom as stored (generateSubSlots stacks a row's
-  // slots left to right, so LB comes before RB); ties keep their order.
-  const order = slots
-    .map((_, i) => i)
-    .sort((a, b) => slots[a].relY - slots[b].relY || a - b);
-
-  let top = Math.min(SUB_RAIL_TOP, bottom);
-  let step = n > 1 ? Math.min(SUB_RAIL_MAX_STEP, (bottom - top) / (n - 1)) : 0;
-  if (n > 1 && step < SUB_RAIL_MIN_STEP) {
-    // Not enough room below the preferred top: start higher (never above
-    // the tool row) and space evenly over what there is.
-    top = Math.min(Math.max(SUB_RAIL_TOP_MIN, bottom - SUB_RAIL_MIN_STEP * (n - 1)), bottom);
-    step = Math.max(0, (bottom - top) / (n - 1));
-  }
-  // A column shorter than the band sits in its middle.
-  const start = top + Math.max(0, (bottom - top) - step * (n - 1)) / 2;
-
-  const spots: RailSpot[] = new Array(n);
-  order.forEach((slotIndex, k) => {
-    spots[slotIndex] = { x: x * scale, y: (start + k * step) * scale, r: r * scale };
-  });
-  return spots;
-}
-
-/**
- * The slot a stored position belongs to (index into `slots`), or -1. Only a
- * sideline position can be in a slot - a player on the pitch near the right
- * touchline is drawn where they stand. The nearest slot wins when two are
- * within SUB_SLOT_OCCUPATION_THRESHOLD. Exported for tests.
- */
-export function subRailIndexFor(relX: number, relY: number, slots: readonly SubSlot[] | undefined): number {
-  if (!slots || slots.length === 0 || !isSidelinePosition(relX)) return -1;
-  let best = -1;
-  let bestD = Infinity;
-  slots.forEach((slot, i) => {
-    const dx = Math.abs(relX - slot.relX);
-    const dy = Math.abs(relY - slot.relY);
-    if (dx < SUB_SLOT_OCCUPATION_THRESHOLD && dy < SUB_SLOT_OCCUPATION_THRESHOLD && dx + dy < bestD) {
-      best = i;
-      bestD = dx + dy;
-    }
-  });
-  return best;
-}
-
-/**
- * How close (relY) a sub parked by hand has to be to a slot to be drawn in
- * it. Wider than SUB_SLOT_OCCUPATION_THRESHOLD on purpose: a sub nudged a
- * little off its slot used to sit half over the neighbouring slot, and on the
- * rail it would sit over a different slot entirely.
- */
-const SUB_RAIL_CAPTURE = 0.07;
-
-/**
- * Which sideline discs are drawn in which rail slot: player id -> slot index.
- * Closest pairs first, one disc per slot; a disc that loses its slot to a
- * closer one is drawn where it stands. Exported for tests.
- */
-export function assignRailSlots(players: readonly Player[], slots: readonly SubSlot[] | undefined): Map<string, number> {
-  const assigned = new Map<string, number>();
-  if (!slots || slots.length === 0) return assigned;
-  const pairs: { id: string; i: number; d: number }[] = [];
-  players.forEach((p) => {
-    if (typeof p.relX !== 'number' || typeof p.relY !== 'number' || !isSidelinePosition(p.relX)) return;
-    slots.forEach((slot, i) => {
-      const dx = Math.abs((p.relX as number) - slot.relX);
-      const dy = Math.abs((p.relY as number) - slot.relY);
-      if (dx < SUB_SLOT_OCCUPATION_THRESHOLD && dy < SUB_RAIL_CAPTURE) pairs.push({ id: p.id, i, d: dx + dy });
-    });
-  });
-  pairs.sort((a, b) => a.d - b.d);
-  const taken = new Set<number>();
-  for (const pair of pairs) {
-    if (assigned.has(pair.id) || taken.has(pair.i)) continue;
-    assigned.set(pair.id, pair.i);
-    taken.add(pair.i);
-  }
-  return assigned;
-}
-
-/** Where a disc is drawn: on the rail, or where it stands. */
+/** Where a disc is drawn, in the canvas units the scene was built for. */
 interface DiscPlacement {
   x: number;
   y: number;
   r: number;
-  /** Index of the rail slot it is drawn in, or -1. */
-  railIndex: number;
+  /** In the bench lane. */
+  bench: boolean;
+}
+
+interface FieldSceneInput {
+  /** The field area in CSS pixels. */
+  W: number;
+  H: number;
+  /** The pitch in it (matchPitch; the whole area on the tactics board). */
+  pitch: PitchRect;
+  players: readonly Player[];
+  /** The bench lane's places from the top down; null = no lane. */
+  places: readonly string[] | null;
+  /** Offer the "To bench" place. */
+  withPlace: boolean;
+  scroll: number;
+  /** The disc being dragged is drawn under the finger. */
+  drag?: { id: string; x: number; y: number } | null;
+  /** Output pixels per CSS pixel: 1 on screen, 2 for the image export. */
+  scale?: number;
+  /** The image cannot scroll: a lane that is too long is drawn smaller. */
+  shrinkLane?: boolean;
 }
 
 /**
- * The rail laid out for one frame (or one hit test): where each slot is, which
- * disc sits in which, and where any disc or stored point is drawn. Built by the
- * live draw, the export and every hit test from the same inputs, so what is
- * tapped is what is painted.
+ * The field laid out for one frame (or one hit test). The live draw, the image
+ * export and every tap, drag and snap are built from the same inputs here, so
+ * what is pressed is what is painted.
  */
-interface RailScene {
-  rail: RailSpot[];
-  /** Slot indexes a disc is drawn in. */
-  filled: Set<number>;
-  player: (p: Player) => DiscPlacement;
-  coords: (relX: number, relY: number) => DiscPlacement;
+interface FieldScene {
+  pitch: PitchRect;
+  /** The bench lane, right of the pitch, over the whole height. */
+  lane: { x: number; w: number; h: number } | null;
+  /** Output pixels per CSS pixel in the lane. */
+  laneScale: number;
+  scroll: number;
+  scrollMax: number;
+  /** The "To bench" place, when it is offered. */
+  place: { x: number; y: number; r: number } | null;
+  /** A stored point; with a radius, kept so that the whole disc shows. */
+  at: (relX: number, relY: number, radius?: number) => { x: number; y: number };
+  disc: (p: Player) => DiscPlacement | null;
 }
 
-function buildRailScene(
-  players: readonly Player[],
-  slots: readonly SubSlot[] | undefined,
-  W: number,
-  H: number,
-  scale: number,
-  fieldRadius: number,
-  /** A disc being dragged: drawn under the finger, never pulled onto the rail. */
-  excludeId: string | null = null,
-): RailScene {
-  const rail = computeSubRail(slots, W, H, scale);
-  const assigned = assignRailSlots(excludeId ? players.filter((p) => p.id !== excludeId) : players, slots);
-  const filled = new Set(assigned.values());
-  const at = (relX: number, relY: number, i: number): DiscPlacement =>
-    i >= 0 && rail[i]
-      ? { x: rail[i].x, y: rail[i].y, r: rail[i].r, railIndex: i }
-      : { x: discCenterX(relX, W, fieldRadius), y: relY * H, r: fieldRadius, railIndex: -1 };
-  const player = (p: Player): DiscPlacement => at(p.relX as number, p.relY as number, assigned.get(p.id) ?? -1);
-  const coords = (relX: number, relY: number): DiscPlacement => {
-    // A stored point a disc stands on is drawn where that disc is.
-    const owner = players.find((p) => p.relX === relX && p.relY === relY && assigned.has(p.id));
-    if (owner) return player(owner);
-    return at(relX, relY, subRailIndexFor(relX, relY, slots));
+function buildFieldScene({
+  W, H, pitch, players, places, withPlace, scroll: wanted, drag = null, scale = 1, shrinkLane = false,
+}: FieldSceneInput): FieldScene {
+  const px = (v: number) => v * scale;
+  const at = (relX: number, relY: number, radius?: number) => ({
+    x: px(pitch.x + (radius ? discCenterX(relX, pitch.w, radius) : relX * pitch.w)),
+    y: px(pitch.y + (radius ? Math.min(relY * pitch.h, pitch.h - radius - DISC_BOTTOM_GAP) : relY * pitch.h)),
+  });
+  let stack = places && layoutBench(places.length, H, pitch, withPlace);
+  let k = 1;
+  if (places && stack && shrinkLane && stack.scrollMax > 0) {
+    k = H / (H + stack.scrollMax);
+    stack = layoutBench(places.length, H / k, { ...pitch, y: 0, h: H / k }, withPlace);
+  }
+  const scrollMax = stack?.scrollMax ?? 0;
+  const scroll = Math.max(0, Math.min(wanted, scrollMax));
+  const laneX = pitch.x + pitch.w;
+  const inLane = (top: number) => ({
+    x: px(laneX + BENCH_LANE_PX / 2),
+    y: px((top - scroll + BENCH_DISC_RADIUS) * k),
+    r: px(BENCH_DISC_RADIUS * k),
+  });
+  const disc = (p: Player): DiscPlacement | null => {
+    if (!Number.isFinite(p.relX) || !Number.isFinite(p.relY)) return null;
+    const r = FIELD_PLAYER_RADIUS;
+    if (drag?.id === p.id) {
+      const x = Math.min(Math.max(drag.x, r), W - r);
+      return { x: px(x), y: px(Math.min(drag.y, H - r - DISC_BOTTOM_GAP)), r: px(r), bench: false };
+    }
+    const i = places && isOnBench(p) ? places.indexOf(p.id) : -1;
+    if (stack && i >= 0) return { ...inLane(stack.tops[i]), bench: true };
+    return { ...at(p.relX as number, p.relY as number, r), r: px(r), bench: false };
   };
-  return { rail, filled, player, coords };
+  let place: FieldScene['place'] = null;
+  if (withPlace) {
+    place = stack ? inLane(stack.placeTop!) : placeOnPitch(players.flatMap((p) => disc(p) ?? []), at, pitch, px);
+  }
+  return {
+    pitch: { x: px(pitch.x), y: px(pitch.y), w: px(pitch.w), h: px(pitch.h) },
+    lane: stack && { x: px(laneX), w: px(BENCH_LANE_PX), h: px(H) },
+    laneScale: scale * k,
+    scroll,
+    scrollMax,
+    place,
+    at,
+    disc,
+  };
 }
 
 /**
- * An empty rail slot: a dashed 1.5px ring (white ~55%) on a faint navy well,
- * with the place it is for (11px) inside it.
+ * The "To bench" place while nobody is on the bench, so there is no lane: just
+ * inside the right touchline, from the halfway line down, clear of the discs.
  */
-function paintEmptyRailSlot(
+function placeOnPitch(
+  discs: readonly DiscPlacement[],
+  at: FieldScene['at'],
+  pitch: PitchRect,
+  px: (v: number) => number,
+): { x: number; y: number; r: number } {
+  const r = BENCH_DISC_RADIUS;
+  const x = px(pitch.x + pitch.w - r - DISC_EDGE_GAP);
+  const start = at(1, 0.5).y + px(r + DISC_EDGE_GAP);
+  const lowest = at(1, 1).y - px(r + DISC_EDGE_GAP);
+  const highest = at(1, 0).y + px(80); // below the field tools
+  const free = (y: number) => discs.every((d) => Math.hypot(d.x - x, d.y - y) >= d.r + px(r + DISC_EDGE_GAP));
+  for (let y = start; y <= lowest; y += px(4)) if (free(y)) return { x, y, r: px(r) };
+  for (let y = start; y >= highest; y -= px(4)) if (free(y)) return { x, y, r: px(r) };
+  return { x, y: start, r: px(r) };
+}
+
+/** The place a field player can be sent to: a dashed ring on a faint navy well. */
+function paintBenchPlace(
   ctx: CanvasRenderingContext2D,
-  spot: RailSpot,
-  label: string | null,
+  place: { x: number; y: number; r: number },
+  label: string,
   scale: number,
 ): void {
   ctx.save();
   ctx.beginPath();
-  ctx.arc(spot.x, spot.y, spot.r, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+  ctx.arc(place.x, place.y, place.r - 1 * scale, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
   ctx.fill();
   ctx.setLineDash([4 * scale, 3.5 * scale]);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.lineWidth = 1.5 * scale;
   ctx.stroke();
   ctx.setLineDash([]);
-  if (label) {
-    ctx.font = `700 ${11 * scale}px ${chipFontFamily()}`;
-    setCanvasLetterSpacing(ctx, `${0.04 * 11 * scale}px`);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    ctx.fillText(label, spot.x, spot.y + 0.5 * scale);
-  }
   ctx.restore();
+  paintBenchName(ctx, label, place.x, place.y, scale, '#ffffff');
+}
+
+/** A name in the bench lane (fitBenchName), its lines centred on (x, y). */
+function paintBenchName(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  x: number,
+  y: number,
+  scale: number,
+  fill: string,
+  /** Drawn round the letters, for the ones that reach past the disc. */
+  outline?: string,
+): void {
+  if (!name) return;
+  ctx.save();
+  const setFont = (size: number) => {
+    ctx.font = `700 ${size * scale}px ${discFontFamily()}`;
+    setCanvasLetterSpacing(ctx, size > 11 ? `${0.02 * size * scale}px` : '0px');
+  };
+  const { lines, sizePx } = fitBenchName(name, (text, size) => {
+    setFont(size);
+    return ctx.measureText(text).width / scale;
+  });
+  setFont(sizePx);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = fill;
+  lines.forEach((line, i) => {
+    const lineY = y + ((i - (lines.length - 1) / 2) * 12 + 0.5) * scale;
+    if (outline) {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3 * scale;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(line, x, lineY);
+    }
+    ctx.fillText(line, x, lineY);
+  });
+  ctx.restore();
+}
+
+/** What the plate on a bench disc's lower edge says: the minute, or the position. */
+interface BenchPlate {
+  text: string;
+  sizePx: number;
+  late: boolean;
+}
+
+function paintBenchPlate(ctx: CanvasRenderingContext2D, plate: BenchPlate, x: number, y: number, scale: number): void {
+  ctx.save();
+  ctx.font = `700 ${plate.sizePx * scale}px ${chipFontFamily()}`;
+  setCanvasLetterSpacing(ctx, '0px');
+  const w = Math.max(28 * scale, ctx.measureText(plate.text).width + 12 * scale);
+  const h = 18 * scale;
+  roundedRectPath(ctx, x - w / 2, y - h / 2, w, h, h / 2);
+  ctx.fillStyle = plate.late ? DISC_ACTION : DISC_NAVY;
+  ctx.fill();
+  if (!plate.late) {
+    ctx.lineWidth = 1 * scale;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.stroke();
+  }
+  ctx.fillStyle = plate.late ? DISC_NAVY : '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(plate.text, x, y + 0.5 * scale);
+  ctx.restore();
+}
+
+interface BenchPaint {
+  showNames: boolean;
+  /** Null = nothing to say. */
+  plateOf: (p: Player) => BenchPlate | null;
+  /** In the last minute before their change. */
+  isDue: (p: Player) => boolean;
+  chosenId: string | null;
+  placeLabel: string;
+}
+
+/** The bench lane: the waiting players' discs and, while a field player is chosen, the place for them. */
+function paintBench(
+  ctx: CanvasRenderingContext2D,
+  scene: FieldScene,
+  players: readonly Player[],
+  { showNames, plateOf, isDue, chosenId, placeLabel }: BenchPaint,
+): void {
+  const { lane, laneScale: scale, place } = scene;
+  if (!lane) {
+    if (place) paintBenchPlace(ctx, place, placeLabel, scale);
+    return;
+  }
+  for (const player of players) {
+    const spot = scene.disc(player);
+    // Scrolled out of the lane.
+    if (!spot?.bench || spot.y + spot.r * 2 < 0 || spot.y - spot.r * 2 > lane.h) continue;
+    const { x, y, r } = spot;
+    const chosen = player.id === chosenId;
+    const nameColor = paintPlayerDisc(ctx, x, y, r, scale, {
+      isGoalie: player.isGoalie,
+      color: player.color,
+      bench: true,
+      chosen,
+      due: isDue(player),
+    });
+    if (!showNames) continue;
+    const plate = plateOf(player);
+    paintBenchName(
+      ctx,
+      player.nickname || player.name || '',
+      x,
+      plate ? y - 3 * scale : y,
+      scale,
+      nameColor,
+      chosen ? DISC_NAVY : undefined,
+    );
+    if (plate) paintBenchPlate(ctx, plate, x, y - r + (BENCH_UNIT_PX - 9) * scale, scale);
+  }
+  if (place) paintBenchPlace(ctx, place, placeLabel, scale);
+  // A disc that is clearly cut at the edge already says there is more, and an
+  // arrow would cover its name. An unseen "To bench" always gets the arrow.
+  const cut = (seen: (spot: { y: number; r: number }) => number) =>
+    !(place && seen(place) < place.r) &&
+    players.some((p) => {
+      const spot = scene.disc(p);
+      return !!spot?.bench && seen(spot) >= 14 * scale && seen(spot) <= spot.r * 2 - 8 * scale;
+    });
+  if (scene.scroll > 0 && !cut((spot) => spot.y + spot.r)) paintLaneArrow(ctx, lane.x + lane.w / 2, 8 * scale, -1, scale);
+  if (scene.scroll < scene.scrollMax && !cut((spot) => lane.h - spot.y + spot.r)) {
+    paintLaneArrow(ctx, lane.x + lane.w / 2, lane.h - 8 * scale, 1, scale);
+  }
+}
+
+/** "There is more this way": the lane scrolls. */
+function paintLaneArrow(ctx: CanvasRenderingContext2D, x: number, y: number, dir: 1 | -1, scale: number): void {
+  ctx.save();
+  roundedRectPath(ctx, x - 14 * scale, y - 7 * scale, 28 * scale, 14 * scale, 7 * scale);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - 5 * scale, y - 2 * dir * scale);
+  ctx.lineTo(x, y + 2.5 * dir * scale);
+  ctx.lineTo(x + 5 * scale, y - 2 * dir * scale);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2 * scale;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The position tags: a waiting player's own next position, else the slot they are stored in. */
+function benchPositionPlate(
+  player: Player,
+  waitingPositions: ReadonlyMap<string, string> | undefined,
+  slotLabels: ReadonlyMap<string, string>,
+  translate: (key: string) => string,
+): BenchPlate | null {
+  const label = waitingPositions?.get(player.id) ?? slotLabels.get(player.id);
+  return label ? { text: translate(`positions.${label}`), sizePx: 11, late: false } : null;
+}
+
+/** The match field's markings: penalty areas in a real pitch's proportions, whatever its shape. */
+function matchFieldConfig(gameType: GameType, pitch: PitchRect): FieldConfig {
+  const config = getFieldConfig(gameType);
+  if (config.gameType !== 'soccer') return config;
+  const k = markingDepth(pitch);
+  return {
+    ...config,
+    penaltyArea: { ...config.penaltyArea, height: config.penaltyArea.height * k },
+    goalArea: { ...config.goalArea, height: config.goalArea.height * k },
+    penaltySpotDistance: config.penaltySpotDistance * k,
+  };
 }
 
 /** A position chip waiting to be painted after every disc. */
@@ -353,38 +465,21 @@ interface PendingChip {
   label: string;
   x: number;
   y: number;
-  size: number;
 }
 
 /**
- * The position chip a player's disc carries, or null. A sub waiting in a rail
- * slot carries that slot's place (11px, on the disc's lower half - the rail
- * is tight); a player on the pitch at a formation point carries the place it
- * stands in (12px, overlapping the disc's lower edge); the keeper carries
- * none. Shared by the live field and the image export.
+ * The position chip a disc on the pitch carries, or null: at a formation point
+ * the place it stands in (12px, overlapping the disc's lower edge); the keeper
+ * carries none. Shared by the live field and the image export.
  */
 function positionChipFor(
   player: Player,
   spot: DiscPlacement,
-  railSlot: SubSlot | undefined,
   scale: number,
-  showTag: boolean,
   formationSnapPoints: readonly Point[] | undefined,
   translate: (key: string) => string,
-  waitingPositions?: ReadonlyMap<string, string>,
 ): PendingChip | null {
-  if (!showTag || typeof player.relX !== 'number' || typeof player.relY !== 'number') return null;
-  if (railSlot) {
-    // The plan's position for this sub wins over the slot it stands in: after
-    // a swap the plan moves on while the disc stays put.
-    const label = waitingPositions?.get(player.id) ?? railSlot.positionLabel;
-    return {
-      label: translate(`positions.${label}`),
-      x: spot.x,
-      y: spot.y + spot.r - SIDELINE_CHIP_RISE * scale,
-      size: 11,
-    };
-  }
+  if (typeof player.relX !== 'number' || typeof player.relY !== 'number') return null;
   if (isSidelinePosition(player.relX) || player.relY >= 0.9) return null;
   const relX = player.relX;
   const relY = player.relY;
@@ -397,7 +492,6 @@ function positionChipFor(
     label: translate(`positions.${getPositionLabel(relX, relY).label}`),
     x: spot.x,
     y: spot.y + spot.r + 1 * scale,
-    size: 12,
   };
 }
 
@@ -486,13 +580,12 @@ function setCanvasLetterSpacing(ctx: CanvasRenderingContext2D, value: string): v
 interface PlayerDiscStyle {
   isGoalie?: boolean;
   color?: string;
-  /** Waiting on the sideline: a touch quieter than the eleven. */
-  sideline?: boolean;
-  /**
-   * Coming in: ~82% white with a thin amber ring. Every sub waiting in a
-   * planned-subs rail slot; with the plan on, only those whose turn it is.
-   */
-  comingIn?: boolean;
+  /** On the bench: a custom colour is a touch quieter than on the pitch. */
+  bench?: boolean;
+  /** On the bench, coming on within the minute: an amber ring. */
+  due?: boolean;
+  /** On the bench and chosen: navy in a white ring. */
+  chosen?: boolean;
 }
 
 /** Where the default white disc's gradient ends: a clean light grey. */
@@ -509,10 +602,9 @@ function paintPlayerDisc(
   y: number,
   r: number,
   scale: number,
-  { isGoalie, color, sideline, comingIn }: PlayerDiscStyle,
+  { isGoalie, color, bench, due, chosen }: PlayerDiscStyle,
 ): string {
-  const custom = !isGoalie && hasCustomDiscColor(color);
-  const restingWhite = comingIn && !isGoalie && !custom;
+  const custom = !isGoalie && !chosen && hasCustomDiscColor(color);
 
   // Lift off the grass: a soft shadow under the disc only.
   ctx.save();
@@ -521,35 +613,33 @@ function paintPlayerDisc(
   ctx.shadowOffsetY = 3 * scale;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
-  if (isGoalie) {
+  if (isGoalie || chosen) {
     const g = ctx.createLinearGradient(x, y - r, x, y + r);
     g.addColorStop(0, '#2a3854');
     g.addColorStop(1, DISC_NAVY);
     ctx.fillStyle = g;
   } else if (custom) {
     let base = tinycolor(color);
-    if (sideline) base = base.desaturate(SIDELINE_DESATURATION_PERCENT);
+    if (bench) base = base.desaturate(SIDELINE_DESATURATION_PERCENT);
     ctx.fillStyle = base.toString();
-  } else if (restingWhite) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
   } else {
     const g = ctx.createLinearGradient(x, y - r, x, y + r);
     g.addColorStop(0, '#ffffff');
     g.addColorStop(1, DISC_WHITE_END);
     ctx.fillStyle = g;
-    if (sideline) ctx.globalAlpha = 0.84;
   }
   ctx.fill();
   ctx.restore();
 
-  // Coming in: a thin amber ring just outside the disc.
-  if (comingIn) {
+  if (chosen || due) {
+    const width = (chosen ? 3 : 2.5) * scale;
     ctx.beginPath();
-    ctx.arc(x, y, r + 1.5 * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = DISC_ACTION;
-    ctx.lineWidth = 1.5 * scale;
+    ctx.arc(x, y, r + width / 2, 0, Math.PI * 2);
+    ctx.strokeStyle = chosen ? '#ffffff' : DISC_ACTION;
+    ctx.lineWidth = width;
     ctx.stroke();
   }
+  if (chosen) return '#ffffff';
 
   ctx.beginPath();
   if (isGoalie) {
@@ -575,7 +665,7 @@ function paintPlayerDisc(
 /**
  * The name on a disc, with a little letter spacing (+0.02em). Short names (5
  * letters or fewer) a size up; anything that would spill far past the disc
- * shrinks (down to 11px) instead. `baseSize` is the size for a longer name.
+ * shrinks (down to 11px) instead.
  */
 function paintDiscName(
   ctx: CanvasRenderingContext2D,
@@ -585,8 +675,8 @@ function paintDiscName(
   r: number,
   scale: number,
   fill: string,
-  baseSize = 15,
 ): void {
+  const baseSize = 15;
   if (!text) return;
   ctx.save();
   const family = discFontFamily();
@@ -611,8 +701,7 @@ function paintDiscName(
 /**
  * A position label as a full navy pill, readable on any grass stripe. Painted
  * after every disc, overlapping the lower edge of its own, so no neighbouring
- * disc can cover it. `anchor` says which point (x, y) is: the chip's centre,
- * or its right edge. `fontSize` is 12 on the pitch, 11 on the subs rail.
+ * disc can cover it. (x, y) is its centre.
  */
 function paintPositionChip(
   ctx: CanvasRenderingContext2D,
@@ -620,16 +709,14 @@ function paintPositionChip(
   x: number,
   y: number,
   scale: number,
-  anchor: 'center' | 'right' = 'center',
-  fontSize = 12,
 ): void {
+  const fontSize = 12;
   ctx.save();
   ctx.font = `700 ${fontSize * scale}px ${chipFontFamily()}`;
   setCanvasLetterSpacing(ctx, `${0.06 * fontSize * scale}px`);
   const w = Math.max(28 * scale, ctx.measureText(label).width + 13 * scale);
   const h = (fontSize + 6) * scale;
-  const cx = anchor === 'right' ? x - w / 2 : x;
-  roundedRectPath(ctx, cx - w / 2, y - h / 2, w, h, h / 2);
+  roundedRectPath(ctx, x - w / 2, y - h / 2, w, h, h / 2);
   ctx.fillStyle = DISC_NAVY;
   ctx.fill();
   // A faint edge, so the pill still separates from a navy keeper disc.
@@ -639,7 +726,7 @@ function paintPositionChip(
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, cx, y + 0.5 * scale);
+  ctx.fillText(label, x, y + 0.5 * scale);
   ctx.restore();
 }
 
@@ -777,39 +864,42 @@ function drawPlanLayer(
   ctx: CanvasRenderingContext2D,
   layer: PlanLayer,
   players: readonly Player[],
-  scene: RailScene,
-  W: number,
-  H: number,
+  scene: FieldScene,
 ): PlanBox[] {
+  const { pitch } = scene;
+  // The boxes are laid out on the pitch alone; the bench lies outside it.
   const discs = new Map(
-    players
-      .filter((p) => typeof p.relX === 'number' && typeof p.relY === 'number')
-      .map((p) => {
-        const { x, y, r, railIndex } = scene.player(p);
-        return [p.id, { x, y, r, onRail: railIndex >= 0 }] as const;
-      }),
+    players.flatMap((p) => {
+      const spot = scene.disc(p);
+      if (!spot || spot.bench) return [];
+      return [[p.id, { x: spot.x - pitch.x, y: spot.y - pitch.y, r: spot.r, onRail: false }] as const];
+    }),
   );
   ctx.save();
+  ctx.translate(pitch.x, pitch.y);
   setCanvasLetterSpacing(ctx, '0px');
   const boxes = layoutPlanBoxes(
-    layer.positions.map((pos, index) => ({
-      index,
-      // Nobody there: the box hangs on the empty spot.
-      disc: (pos.occupantId ? discs.get(pos.occupantId) : undefined) ?? {
-        x: discCenterX(pos.relX, W, FIELD_PLAYER_RADIUS),
-        y: pos.relY * H,
-        r: FIELD_PLAYER_RADIUS,
-        onRail: false,
-      },
-      lines: pos.turns.map((turn) => ({ minute: `${turn.minute}'`, name: turn.name })),
-    })),
+    layer.positions.map((pos, index) => {
+      const empty = scene.at(pos.relX, pos.relY, FIELD_PLAYER_RADIUS);
+      return {
+        index,
+        // Nobody there: the box hangs on the empty spot.
+        disc: (pos.occupantId ? discs.get(pos.occupantId) : undefined) ?? {
+          x: empty.x - pitch.x,
+          y: empty.y - pitch.y,
+          r: FIELD_PLAYER_RADIUS,
+          onRail: false,
+        },
+        lines: pos.turns.map((turn) => ({ minute: `${turn.minute}'`, name: turn.name })),
+      };
+    }),
     [...discs.values()],
-    { width: W, height: H },
+    { width: pitch.w, height: pitch.h },
     planBoxMeasure(ctx),
   );
   boxes.forEach((box) => paintPlanBox(ctx, box, layer.positions[box.index].turns));
   ctx.restore();
-  return boxes;
+  return boxes.map((box) => ({ ...box, x: box.x + pitch.x, y: box.y + pitch.y }));
 }
 
 /** Where a box is pressed. */
@@ -822,6 +912,24 @@ interface PlanBoxHit {
   h: number;
   /** Height of the tap target, from `y` down. */
   tapH: number;
+}
+
+/** A player moved about on the pitch stays off the bench, however near the touchline. */
+const onPitch = ({ relX, relY }: Point): Point => ({ relX: Math.min(Math.max(relX, PITCH_MIN_X), PITCH_MAX_X), relY });
+
+/** Whether a point is on a disc; in the bench lane the whole width counts, down to the plate's edge. */
+const isOnDisc = ({ x, y, r, bench }: DiscPlacement, px: number, py: number): boolean =>
+  bench
+    ? Math.abs(px - x) <= BENCH_LANE_PX / 2 && py >= y - r && py < y - r + BENCH_UNIT_PX
+    : (px - x) ** 2 + (py - y) ** 2 <= r * r;
+
+/** Where a bench disc (or the "To bench" place, id null) is, for its button. */
+interface BenchHit {
+  id: string | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** What a drop near the formation points should do. Exported for tests. */
@@ -844,9 +952,8 @@ export function resolveSnapAction(
   rectWidth: number,
   rectHeight: number,
   /**
-   * Where a snap point is DRAWN, in pixels. Sub-slot points are drawn on the
-   * planned-subs rail, away from their stored coordinates, and the drop must
-   * snap to what the coach sees. Default: the stored position.
+   * Where a snap point is DRAWN, in pixels (the keeper's is lifted off the goal
+   * line on a short pitch). Default: the stored position.
    */
   toScreen?: (point: Point) => { x: number; y: number },
 ): SnapAction {
@@ -992,11 +1099,13 @@ export const createFieldBackgroundCached = (
   H: number,
   isTacticsView: boolean,
   gameType: GameType = 'soccer',
-  dpr: number = 1
+  dpr: number = 1,
+  /** Where the pitch is on it: the grass runs on past the lines. */
+  pitch: PitchRect = { x: 0, y: 0, w: W, h: H }
 ): HTMLCanvasElement => {
   // dpr is part of the key: the cache holds a device-resolution bitmap, so a
   // DPR change (e.g. moving to an external display) must miss and re-render.
-  const cacheKey = `g${backgroundCacheGeneration}-${W}x${H}@${dpr}-${isTacticsView ? 'tactics' : 'normal'}-${gameType}`;
+  const cacheKey = `g${backgroundCacheGeneration}-${W}x${H}@${dpr}-${isTacticsView ? 'tactics' : 'normal'}-${gameType}-${pitch.x},${pitch.y},${pitch.w}x${pitch.h}`;
 
   // Check if we have a cached version (uses LRU cache)
   const cached = getFromCache(cacheKey);
@@ -1005,7 +1114,7 @@ export const createFieldBackgroundCached = (
   }
 
   // Get field configuration for the game type
-  const fieldConfig = getFieldConfig(gameType);
+  const fieldConfig = isTacticsView ? getFieldConfig(gameType) : matchFieldConfig(gameType, pitch);
 
   // Create offscreen canvas for background at PHYSICAL resolution so the field
   // lines stay crisp - a CSS-pixel (1x) cache blitted onto the DPR-scaled main
@@ -1022,7 +1131,8 @@ export const createFieldBackgroundCached = (
   drawFieldBackground(offscreenCtx, W, H, fieldConfig);
 
   // Draw field markings (lines, areas, spots)
-  drawFieldMarkings(offscreenCtx, W, H, fieldConfig);
+  offscreenCtx.translate(pitch.x, pitch.y);
+  drawFieldMarkings(offscreenCtx, pitch.w, pitch.h, fieldConfig);
 
   // Cache the result using LRU cache (prevents memory leak from unbounded growth)
   const entry: CachedBackground = { canvas: offscreenCanvas, ctx: offscreenCtx, lost: false };
@@ -1073,6 +1183,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   subSlots,
   planLayer,
   waitingPositions,
+  benchTurns,
+  onBenchLaneChange,
 }, ref) => {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1104,7 +1216,36 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   const [selectedPlayerForSwapId, setSelectedPlayerForSwapId] = useState<string | null>(null);
   const [ballImage, setBallImage] = useState<HTMLImageElement | null>(null);
   /** A player is selected or on the move: the pitch and the bench are all targets. */
-  const isPlacingPlayer = !!selectedPlayerForSwapId || !!draggingPlayerId || !!draggingPlayerFromBarInfo;
+  const placingPlayerId = draggingPlayerId ?? selectedPlayerForSwapId ?? draggingPlayerFromBarInfo?.id ?? null;
+  const isPlacingPlayer = placingPlayerId !== null;
+
+  // --- The bench lane ---
+  // It is there when someone is on the bench. While a player is being moved it
+  // stays as it was: it neither comes nor goes, and nobody in it changes place.
+  const benchNow = useMemo(() => benchOrder(players, benchTurns), [players, benchTurns]);
+  const [heldBench, setHeldBench] = useState(benchNow);
+  if (!isPlacingPlayer && heldBench.join('\n') !== benchNow.join('\n')) setHeldBench(benchNow);
+  const benchPlaces = useMemo(
+    () =>
+      isPlacingPlayer
+        // A field player held over the lane is not on the bench yet: making
+        // room for them would move the disc they are about to be dropped on.
+        ? heldPlaces(heldBench, benchNow.filter((id) => id !== draggingPlayerId || heldBench.includes(id)))
+        : benchNow,
+    [isPlacingPlayer, heldBench, benchNow, draggingPlayerId],
+  );
+  const hasLane = !isTacticsBoardView && (isPlacingPlayer ? heldBench : benchNow).length > 0;
+  /** A player who is not on the bench is being moved: there is a place for them on it. */
+  const withBenchPlace = !isTacticsBoardView && isPlacingPlayer && !heldBench.includes(placingPlayerId);
+  const slotLabels = useMemo(() => benchSlotLabels(players, subSlots), [players, subSlots]);
+  const [laneScroll, setLaneScroll] = useState(0);
+  const laneScrollDragRef = useRef<{ x: number; y: number; from: number; active: boolean } | null>(null);
+  useEffect(() => onBenchLaneChange?.(hasLane), [hasLane, onBenchLaneChange]);
+  /** The bench discs as last drawn, for the buttons laid over them. */
+  const [benchHits, setBenchHits] = useState<BenchHit[]>([]);
+  const syncBenchHits = useCallback((next: BenchHit[]) => {
+    setBenchHits((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  }, []);
 
   const touchStartTargetRef = useRef<{
     clientX: number;
@@ -1126,6 +1267,37 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     playersListRef.current = players;
   }, [players]);
   const touchDraggingPlayerIdRef = useRef<string | null>(null);
+  /** Where on the canvas the finger holds the dragged disc; null until it has moved. */
+  const dragPointRef = useRef<{ x: number; y: number } | null>(null);
+
+  /** The pitch on a canvas of this size: see matchPitch. */
+  const pitchOn = useCallback(
+    (W: number, H: number): PitchRect => (isTacticsBoardView ? { x: 0, y: 0, w: W, h: H } : matchPitch(W, H, hasLane)),
+    [isTacticsBoardView, hasLane],
+  );
+
+  /** The field as it is on the screen now - for drawing it and for finding what is under a finger. */
+  const sceneOn = useCallback(
+    (W: number, H: number): FieldScene =>
+      buildFieldScene({
+        W,
+        H,
+        pitch: pitchOn(W, H),
+        players,
+        places: hasLane ? benchPlaces : null,
+        withPlace: withBenchPlace,
+        scroll: laneScroll,
+        drag: draggingPlayerId && dragPointRef.current ? { id: draggingPlayerId, ...dragPointRef.current } : null,
+      }),
+    [pitchOn, players, hasLane, benchPlaces, withBenchPlace, laneScroll, draggingPlayerId],
+  );
+
+  /** The scene, and where in it a point of the window is; null without a laid-out canvas. */
+  const locate = useCallback((clientX: number, clientY: number) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    return { scene: sceneOn(rect.width, rect.height), x: clientX - rect.left, y: clientY - rect.top };
+  }, [sceneOn]);
 
   useEffect(() => {
     const img = new Image();
@@ -1170,16 +1342,16 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
    */
   const maybeSnapPlayerToFormation = useCallback((playerId: string, currentRelPos: Point | null): boolean => {
     if (isTacticsBoardView) return false;
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const rect = canvas.getBoundingClientRect();
-
-    const rail = computeSubRail(subSlots, rect.width, rect.height);
+    const at = locate(0, 0);
+    if (!at) return false;
+    const { pitch } = at.scene;
     const action = resolveSnapAction(
-      formationSnapPoints, players, playerId, currentRelPos, rect.width, rect.height,
+      // The sub slots among them are off the pitch: settlePlayer has dealt with the bench.
+      formationSnapPoints?.filter((point) => !isSidelinePosition(point.relX)),
+      players, playerId, currentRelPos, pitch.w, pitch.h,
       (point) => {
-        const i = subRailIndexFor(point.relX, point.relY, subSlots);
-        return i >= 0 && rail[i] ? rail[i] : { x: point.relX * rect.width, y: point.relY * rect.height };
+        const spot = at.scene.at(point.relX, point.relY, FIELD_PLAYER_RADIUS);
+        return { x: spot.x - pitch.x, y: spot.y - pitch.y };
       },
     );
     if (action.type === 'none') return false;
@@ -1203,7 +1375,73 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     onPlayerMove(playerId, action.point.relX, action.point.relY);
     lastPlayerDragRelPosRef.current = action.point;
     return false;
-  }, [formationSnapPoints, subSlots, isTacticsBoardView, onPlayerMove, onPlayerMoveEnd, players]);
+  }, [formationSnapPoints, isTacticsBoardView, locate, onPlayerMove, onPlayerMoveEnd, players]);
+
+  /**
+   * What of the bench is at a point: a waiting player, or anywhere else a
+   * player can be sent to the bench - the lane, the "To bench" place and, while
+   * there is no lane, past the right touchline. Null = the pitch.
+   */
+  const benchTargetAt = useCallback(
+    ({ scene, x, y }: { scene: FieldScene; x: number; y: number }, movingId: string | null): { occupant: Player | null } | null => {
+      const { lane, place, pitch } = scene;
+      if (lane && x >= lane.x) {
+        const occupant = players.find((p) => p.id !== movingId && scene.disc(p)?.bench && isOnDisc(scene.disc(p)!, x, y));
+        return { occupant: occupant ?? null };
+      }
+      if (place && Math.hypot(x - place.x, y - place.y) <= place.r) return { occupant: null };
+      return !lane && isSidelinePosition((x - pitch.x) / pitch.w) && x > pitch.x + pitch.w / 2 ? { occupant: null } : null;
+    },
+    [players],
+  );
+
+  /** A free place on the bench, as it is stored. */
+  const benchSpotFor = useCallback(
+    (playerId: string): Point => freeBenchSpot(players.filter((p) => p.id !== playerId), subSlots),
+    [players, subSlots],
+  );
+
+  /** A disc of ours follows the finger. */
+  const dragPlayerTo = useCallback((playerId: string, clientX: number, clientY: number, relPos: Point) => {
+    const at = locate(clientX, clientY);
+    if (!at) return;
+    dragPointRef.current = { x: at.x, y: at.y };
+    const { lane } = at.scene;
+    const pos = lane && at.x >= lane.x ? { relX: BENCH_X, relY: relPos.relY } : onPitch(relPos);
+    lastPlayerDragRelPosRef.current = pos;
+    onPlayerMove(playerId, pos.relX, pos.relY);
+  }, [locate, onPlayerMove]);
+
+  /**
+   * The end of a drag: onto the bench, onto a bench player (they change
+   * places), or on the pitch, where the formation points pull. True when the
+   * move is fully handled (see maybeSnapPlayerToFormation).
+   */
+  const settlePlayer = useCallback((playerId: string): boolean => {
+    const point = dragPointRef.current;
+    dragPointRef.current = null;
+    const origin = playerDragOriginRef.current;
+    const cameFromBench = origin !== null && isSidelinePosition(origin.relX);
+    // Pressed but never moved: a bench player stays where they are.
+    if (!point && cameFromBench) return false;
+    const at = point && locate(0, 0);
+    const target = at && benchTargetAt({ scene: at.scene, ...point }, playerId);
+    if (!target) return maybeSnapPlayerToFormation(playerId, lastPlayerDragRelPosRef.current);
+    if (cameFromBench) {
+      onPlayerMove(playerId, origin.relX, origin.relY);
+      return false;
+    }
+    const { occupant } = target;
+    if (occupant && origin) {
+      onPlayerMove(occupant.id, origin.relX, origin.relY);
+      onPlayerMove(playerId, occupant.relX as number, occupant.relY as number);
+      onPlayerMoveEnd([playerId, occupant.id]);
+      return true;
+    }
+    const spot = benchSpotFor(playerId);
+    onPlayerMove(playerId, spot.relX, spot.relY);
+    return false;
+  }, [locate, benchTargetAt, benchSpotFor, maybeSnapPlayerToFormation, onPlayerMove, onPlayerMoveEnd]);
 
   /**
    * Renders the field at high resolution for export.
@@ -1227,6 +1465,21 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 
     if (W <= 0 || H <= 0) return null;
 
+    // Laid out as on the screen, scaled.
+    const scale = exportScale;
+    const scene = buildFieldScene({
+      W: rect.width,
+      H: rect.height,
+      pitch: pitchOn(rect.width, rect.height),
+      players,
+      places: hasLane ? benchPlaces : null,
+      withPlace: false,
+      scroll: 0,
+      scale,
+      shrinkLane: true,
+    });
+    const { pitch } = scene;
+
     // Create temporary high-res canvas
     const exportCanvas = document.createElement('canvas');
     exportCanvas.width = W;
@@ -1235,7 +1488,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     if (!ctx) return null;
 
     // Get field configuration for the current game type
-    const fieldConfig = getFieldConfig(gameType);
+    const fieldConfig = isTacticsBoardView ? getFieldConfig(gameType) : matchFieldConfig(gameType, pitch);
 
     // Render background at full export resolution (no cache)
     const bgCanvas = document.createElement('canvas');
@@ -1248,14 +1501,13 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     drawFieldBackground(bgCtx, W, H, fieldConfig);
 
     // Draw field markings using config-based utilities (handles both soccer and futsal)
-    drawFieldMarkings(bgCtx, W, H, fieldConfig, exportScale);
+    bgCtx.translate(pitch.x, pitch.y);
+    drawFieldMarkings(bgCtx, pitch.w, pitch.h, fieldConfig, exportScale);
 
     // Draw background to export canvas
     ctx.drawImage(bgCanvas, 0, 0);
 
     // Scale factor for elements
-    const scale = exportScale;
-    const playerRadius = FIELD_PLAYER_RADIUS * scale;
     const opponentRadius = FIELD_PLAYER_RADIUS * 0.9 * scale;
 
     // Draw drawings
@@ -1266,10 +1518,11 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     drawings.forEach(path => {
       if (path.length < 2) return;
       ctx.beginPath();
-      ctx.moveTo(path[0].relX * W, path[0].relY * H);
-      for (let i = 1; i < path.length; i++) {
-        ctx.lineTo(path[i].relX * W, path[i].relY * H);
-      }
+      path.forEach((point, i) => {
+        const { x, y } = scene.at(point.relX, point.relY);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
       ctx.stroke();
     });
 
@@ -1277,8 +1530,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     if (!isTacticsBoardView) {
       opponents.forEach(opponent => {
         if (typeof opponent.relX !== 'number' || typeof opponent.relY !== 'number') return;
-        const absX = opponent.relX * W;
-        const absY = opponent.relY * H;
+        const { x: absX, y: absY } = scene.at(opponent.relX, opponent.relY);
 
         const baseColor = tinycolor('#DC2626'); // Opponent Red
 
@@ -1324,53 +1576,36 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       });
     }
 
-    // The planned-subs rail, laid out exactly as on screen (scaled).
-    const scene = buildRailScene(players, subSlots, W, H, scale, playerRadius);
-
-    // Empty rail slots (an occupied one is covered by its disc).
-    if (!isTacticsBoardView && subSlots && subSlots.length > 0) {
-      subSlots.forEach((slot, i) => {
-        const spot = scene.rail[i];
-        if (!spot || scene.filled.has(i)) return;
-        paintEmptyRailSlot(ctx, spot, t(`positions.${slot.positionLabel}`), scale);
-      });
-    }
-
     // Draw players (only in non-tactical view) - same paint as the live field.
     if (!isTacticsBoardView) {
       const chips: PendingChip[] = [];
       players.forEach(player => {
-        if (typeof player.relX !== 'number' || typeof player.relY !== 'number') return;
-        const spot = scene.player(player);
-        const onRail = spot.railIndex >= 0;
-
-        // Sideline players read a touch quieter than the eleven.
-        const isSidelinePlayer = isSidelinePosition(player.relX);
-
+        const spot = scene.disc(player);
+        if (!spot || spot.bench) return;
         const nameColor = paintPlayerDisc(ctx, spot.x, spot.y, spot.r, scale, {
           isGoalie: player.isGoalie,
           color: player.color,
-          sideline: isSidelinePlayer,
-          comingIn: onRail,
         });
-
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, scale, true, formationSnapPoints, t, waitingPositions);
+        const chip = positionChipFor(player, spot, scale, formationSnapPoints, t);
         if (chip) chips.push(chip);
-
         if (showPlayerNames) {
-          // On the rail the chip sits on the disc's lower half: lift the name clear of it.
-          const nameY = onRail && chip ? spot.y - RAIL_NAME_LIFT * scale : spot.y;
-          paintDiscName(ctx, player.nickname || player.name || '', spot.x, nameY, spot.r, scale, nameColor, onRail ? 13 : 15);
+          paintDiscName(ctx, player.nickname || player.name || '', spot.x, spot.y, spot.r, scale, nameColor);
         }
       });
-      chips.forEach((chip) => paintPositionChip(ctx, chip.label, chip.x, chip.y, scale, 'center', chip.size));
+      chips.forEach((chip) => paintPositionChip(ctx, chip.label, chip.x, chip.y, scale));
+      paintBench(ctx, scene, players, {
+        showNames: showPlayerNames,
+        plateOf: (p) => benchPositionPlate(p, waitingPositions, slotLabels, t),
+        isDue: () => false,
+        chosenId: null,
+        placeLabel: '',
+      });
     }
 
     // Draw ball (only in tactics board view) with circular clipping to remove white background
     if (isTacticsBoardView && tacticalBallPosition && ballImage) {
       const ballRadius = PLAYER_RADIUS * 0.6 * scale;
-      const bx = tacticalBallPosition.relX * W;
-      const by = tacticalBallPosition.relY * H;
+      const { x: bx, y: by } = scene.at(tacticalBallPosition.relX, tacticalBallPosition.relY);
 
       // Save context for clipping
       ctx.save();
@@ -1405,15 +1640,14 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       const tacticalDiscRadius = PLAYER_RADIUS * 0.9 * scale;
       tacticalDiscs.forEach(disc => {
         if (typeof disc.relX !== 'number' || typeof disc.relY !== 'number') return;
-        const absX = disc.relX * W;
-        const absY = disc.relY * H;
+        const { x: absX, y: absY } = scene.at(disc.relX, disc.relY);
 
         paintTacticalDisc(ctx, absX, absY, tacticalDiscRadius, scale, disc.type);
       });
     }
 
     return exportCanvas;
-  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, gameType, formationSnapPoints, subSlots, waitingPositions, t]);
+  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, gameType, formationSnapPoints, waitingPositions, slotLabels, pitchOn, hasLane, benchPlaces, t]);
 
   // Expose canvas via ref for export functionality
   useImperativeHandle(ref, () => ({
@@ -1481,6 +1715,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       return;
     }
     zeroSizeRetriesRef.current = 0;
+    const scene = sceneOn(W, H);
 
     // --- Draw Cached Background ---
     // Use prerendered background for performance
@@ -1490,7 +1725,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     // background instead.
     let backgroundCanvas: HTMLCanvasElement | null = null;
     try {
-      backgroundCanvas = createFieldBackgroundCached(context, W, H, isTacticsBoardView, gameType, dpr);
+      backgroundCanvas = createFieldBackgroundCached(context, W, H, isTacticsBoardView, gameType, dpr, scene.pitch);
     } catch (error) {
       logger.error('[SoccerField] Background render failed - drawing without it:', error);
     }
@@ -1537,9 +1772,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     drawings.forEach(path => {
       if (path.length < 2) return;
       
-      // Calculate absolute positions using CSS dimensions (W/H)
-      const startX = path[0].relX * W;
-      const startY = path[0].relY * H;
+      const { x: startX, y: startY } = scene.at(path[0].relX, path[0].relY);
       if (!Number.isFinite(startX) || !Number.isFinite(startY)) {
         logger.warn("Skipping drawing path due to non-finite start point", path[0]);
         return; 
@@ -1549,8 +1782,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       context.moveTo(startX, startY);
       
       for (let i = 1; i < path.length; i++) {
-        const pointX = path[i].relX * W;
-        const pointY = path[i].relY * H;
+        const { x: pointX, y: pointY } = scene.at(path[i].relX, path[i].relY);
         if (!Number.isFinite(pointX) || !Number.isFinite(pointY)) {
           logger.warn("Skipping drawing segment due to non-finite point", path[i]);
           context.stroke(); 
@@ -1572,9 +1804,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         logger.warn("Skipping opponent due to invalid relX/relY", opponent);
         return;
       }
-      // Calculate absolute positions using CSS dimensions (W/H)
-      const absX = opponent.relX * W;
-      const absY = opponent.relY * H;
+      const { x: absX, y: absY } = scene.at(opponent.relX, opponent.relY);
       if (!Number.isFinite(absX) || !Number.isFinite(absY)) {
         logger.warn("Skipping opponent due to non-finite calculated position", { opponent, absX, absY });
         return;
@@ -1628,8 +1858,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     if (isTacticsBoardView) {
       const tacticalDiscRadius = PLAYER_RADIUS * 0.9;
       tacticalDiscs.forEach(disc => {
-        const absX = disc.relX * W;
-        const absY = disc.relY * H;
+        const { x: absX, y: absY } = scene.at(disc.relX, disc.relY);
         if (!Number.isFinite(absX) || !Number.isFinite(absY)) {
           logger.warn("Skipping tactical disc due to non-finite calculated position", { disc, absX, absY });
           return;
@@ -1642,8 +1871,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     // --- Draw Tactical Ball ---
     if (isTacticsBoardView && tacticalBallPosition && ballImage) {
       const ballRadius = PLAYER_RADIUS * 0.6; // Increased size
-      const absX = tacticalBallPosition.relX * W;
-      const absY = tacticalBallPosition.relY * H;
+      const { x: absX, y: absY } = scene.at(tacticalBallPosition.relX, tacticalBallPosition.relY);
       
       context.save();
       context.shadowColor = 'rgba(0, 0, 0, 0.4)';
@@ -1680,8 +1908,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         // Skip GK position (at bottom) and sideline positions
         if (point.relY > 0.9 || isSidelinePosition(point.relX)) return;
 
-        const absX = discCenterX(point.relX, W, positionRadius);
-        const absY = point.relY * H;
+        const { x: absX, y: absY } = scene.at(point.relX, point.relY, positionRadius);
 
         // Check if position is occupied by a player
         const isOccupied = isPositionOccupied(players, point.relX, point.relY);
@@ -1699,83 +1926,71 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       });
     }
 
-    // --- The planned-subs rail (see computeSubRail) ---
-    // A disc being dragged is drawn under the finger, never pulled onto the
-    // rail mid-drag; the drop snaps it into a slot if it lands on one.
-    const scene = buildRailScene(players, subSlots, W, H, 1, FIELD_PLAYER_RADIUS, draggingPlayerId);
-
-    // Empty rail slots, before the players. An occupied slot is not drawn -
-    // the disc waiting in it is the same size and covers it.
-    // With the plan on they only show as places to put someone.
-    const showEmptySlots = !planLayer || isPlacingPlayer;
-    if (subSlots && subSlots.length > 0 && !isTacticsBoardView && showEmptySlots) {
-      subSlots.forEach((slot, i) => {
-        const spot = scene.rail[i];
-        if (!spot || scene.filled.has(i)) return;
-        paintEmptyRailSlot(context, spot, t(`positions.${slot.positionLabel}`), 1);
-      });
-    }
-
     // --- Draw Players ---
     if (!isTacticsBoardView) {
-    // Every chip is painted after every disc, so the next disc down cannot hide it.
-    const chips: PendingChip[] = [];
-    players.forEach(player => {
-      if (typeof player.relX !== 'number' || typeof player.relY !== 'number') {
-        return;
-      }
-      const spot = scene.player(player);
-      if (!Number.isFinite(spot.x) || !Number.isFinite(spot.y)) {
-        logger.warn("Skipping player due to non-finite calculated position", { playerId: player.id, absX: spot.x, absY: spot.y });
-        return;
-      }
-      const onRail = spot.railIndex >= 0;
+      // Every chip is painted after every disc, so the next disc down cannot hide it.
+      const chips: PendingChip[] = [];
+      const paintOnPitch = (player: Player) => {
+        const spot = scene.disc(player);
+        if (!spot || spot.bench) return;
+        const nameColor = paintPlayerDisc(context, spot.x, spot.y, spot.r, 1, {
+          isGoalie: player.isGoalie,
+          color: player.color,
+        });
 
-      // Sideline players read a touch quieter than the eleven.
-      const isSidelinePlayer = isSidelinePosition(player.relX);
+        // Selection ring for swap mode: amber means "selected".
+        if (selectedPlayerForSwapId === player.id) {
+          context.save();
+          context.beginPath();
+          context.arc(spot.x, spot.y, spot.r + 4, 0, Math.PI * 2);
+          context.shadowColor = 'rgba(255, 178, 36, 0.6)';
+          context.shadowBlur = 8;
+          context.strokeStyle = DISC_ACTION;
+          context.lineWidth = 3;
+          context.stroke();
+          context.restore();
+        }
 
-      const nameColor = paintPlayerDisc(context, spot.x, spot.y, spot.r, 1, {
-        isGoalie: player.isGoalie,
-        color: player.color,
-        sideline: isSidelinePlayer,
-        comingIn: planLayer ? planLayer.comingInIds.has(player.id) && isSidelinePlayer : onRail,
+        if (showPlayerNames) {
+          // The changes stand in the tags' place while the plan is on.
+          const chip = planLayer ? null : positionChipFor(player, spot, 1, formationSnapPoints, t);
+          if (chip) chips.push(chip);
+          paintDiscName(context, player.nickname || player.name, spot.x, spot.y, spot.r, 1, nameColor);
+        }
+      };
+      players.filter((p) => p.id !== draggingPlayerId).forEach(paintOnPitch);
+      chips.forEach((chip) => paintPositionChip(context, chip.label, chip.x, chip.y, 1));
+      paintBench(context, scene, players, {
+        showNames: showPlayerNames,
+        plateOf: (p) => {
+          if (!planLayer) return benchPositionPlate(p, waitingPositions, slotLabels, t);
+          const turn = benchTurns?.get(p.id);
+          return turn ? { text: `${turn.minute}'`, sizePx: 12, late: turn.status === 'late' } : null;
+        },
+        isDue: (p) => planLayer !== undefined && benchTurns?.get(p.id)?.status === 'next',
+        chosenId: selectedPlayerForSwapId,
+        placeLabel: t('fieldTools.toBench', 'To bench'),
       });
-
-      // Selection ring for swap mode: amber means "selected".
-      if (selectedPlayerForSwapId === player.id) {
-        context.save();
-        context.beginPath();
-        context.arc(spot.x, spot.y, spot.r + 4, 0, Math.PI * 2);
-        context.shadowColor = 'rgba(255, 178, 36, 0.6)';
-        context.shadowBlur = 8;
-        context.strokeStyle = DISC_ACTION;
-        context.lineWidth = 3;
-        context.stroke();
-        context.restore();
-      }
-
-      if (showPlayerNames) {
-        // The changes stand in the tags' place while the plan is on.
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, !planLayer, formationSnapPoints, t, waitingPositions);
-        if (chip) chips.push(chip);
-        // Rail discs are smaller: their names run a size smaller too (~14px),
-        // lifted clear of the chip on the disc's lower half.
-        const nameY = onRail && chip ? spot.y - RAIL_NAME_LIFT : spot.y;
-        paintDiscName(context, player.nickname || player.name, spot.x, nameY, spot.r, 1, nameColor, onRail ? 13 : 15);
-      }
-
-    });
-    chips.forEach((chip) => paintPositionChip(context, chip.label, chip.x, chip.y, 1, 'center', chip.size));
+      // The disc under the finger, over everything it passes.
+      players.filter((p) => p.id === draggingPlayerId).forEach(paintOnPitch);
     }
 
     // --- The plan's changes, over every disc ---
     // The boxes feed the DOM buttons that open a position's list.
-    syncChainHits(
-      !isTacticsBoardView && planLayer ? drawPlanLayer(context, planLayer, players, scene, W, H) : [],
-    );
+    syncChainHits(!isTacticsBoardView && planLayer ? drawPlanLayer(context, planLayer, players, scene) : []);
+    const { place } = scene;
+    syncBenchHits([
+      ...players.flatMap((p) => {
+        const spot = scene.disc(p);
+        return spot?.bench
+          ? [{ id: p.id, x: spot.x - BENCH_LANE_PX / 2, y: spot.y - spot.r, w: BENCH_LANE_PX, h: BENCH_UNIT_PX }]
+          : [];
+      }).sort((a, b) => a.y - b.y),
+      ...(place ? [{ id: null, x: place.x - place.r, y: place.y - place.r, w: place.r * 2, h: place.r * 2 }] : []),
+    ]);
 
     // --- End of draw ---
-  }, [players, opponents, drawings, showPlayerNames, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, isPlacingPlayer, subSlots, t, formationSnapPoints, planLayer, waitingPositions, syncChainHits]);
+  }, [players, opponents, drawings, showPlayerNames, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, sceneOn, t, formationSnapPoints, planLayer, waitingPositions, benchTurns, slotLabels, syncChainHits, syncBenchHits]);
 
   // Add the new ResizeObserver effect
   useEffect(() => {
@@ -1961,8 +2176,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   // --- Event Handlers --- 
 
   // --- Event Position Helper ---
-  // Function to get the relative position of an event within the canvas
-  // Memoized with empty deps — only reads canvasRef (stable ref)
+  // The position of an event on the PITCH (0-1), wherever that is on the canvas.
   const getRelativeEventPosition = useCallback((
     e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement> | TouchEvent,
     specificTouchId?: number | null
@@ -1998,114 +2212,64 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         return null;
     }
 
-    const relX = (clientX - rect.left) / rect.width;
-    const relY = (clientY - rect.top) / rect.height;
+    const pitch = pitchOn(rect.width, rect.height);
+    const relX = (clientX - rect.left - pitch.x) / pitch.w;
+    const relY = (clientY - rect.top - pitch.y) / pitch.h;
 
     // Clamp values between 0 and 1 (optional, but good practice)
     const clampedX = Math.max(0, Math.min(1, relX));
     const clampedY = Math.max(0, Math.min(1, relY));
 
     return { relX: clampedX, relY: clampedY };
-  }, []);
+  }, [pitchOn]);
 
-  // Helper to check if a point (clientX, clientY) is within a player disk - Corrected Canvas Logic
-  const isPointInPlayer = useCallback((eventClientX: number, eventClientY: number, player: Player): boolean => {
-    const canvas = canvasRef.current;
-    if (!canvas || player.relX === undefined || player.relY === undefined) return false;
-    const rect = canvas.getBoundingClientRect();
-    // The player's centre where it is DRAWN: on the subs rail when waiting
-    // in a slot, otherwise where it stands (discCenterX keeps edge discs on
-    // the canvas). Rail discs take a 44px target.
-    const spot = buildRailScene(players, subSlots, rect.width, rect.height, 1, FIELD_PLAYER_RADIUS).player(player);
-    const hitRadius = spot.railIndex >= 0 ? SUB_RAIL_HIT_RADIUS : FIELD_PLAYER_RADIUS;
-    // Calculate absolute event position relative to the canvas origin
-    const absEventX = eventClientX - rect.left;
-    const absEventY = eventClientY - rect.top;
-    // Calculate distance squared
-    const dx = absEventX - spot.x;
-    const dy = absEventY - spot.y;
-    // Compare distance squared to radius squared
-    return dx * dx + dy * dy <= hitRadius * hitRadius;
-  }, [players, subSlots]);
+  /** Whether a point of the window is on a player's disc, where it is DRAWN (field or bench). */
+  const isPointInPlayer = useCallback((clientX: number, clientY: number, player: Player): boolean => {
+    const at = locate(clientX, clientY);
+    const spot = at?.scene.disc(player);
+    return !!at && !!spot && isOnDisc(spot, at.x, at.y);
+  }, [locate]);
 
-  // Helper to check if a point (clientX, clientY) is within an opponent disk - Corrected Canvas Logic
-  const isPointInOpponent = useCallback((eventClientX: number, eventClientY: number, opponent: Opponent): boolean => {
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const rect = canvas.getBoundingClientRect();
-    // Calculate absolute opponent center
-    const absOpponentX = opponent.relX * rect.width;
-    const absOpponentY = opponent.relY * rect.height;
-    // Calculate absolute event position relative to canvas
-    const absEventX = eventClientX - rect.left;
-    const absEventY = eventClientY - rect.top;
-    // Calculate distance squared
-    const dx = absEventX - absOpponentX;
-    const dy = absEventY - absOpponentY;
-    // Compare distance squared to radius squared (opponent radius is slightly smaller)
-    const opponentRadiusSq = (FIELD_PLAYER_RADIUS * 0.9) * (FIELD_PLAYER_RADIUS * 0.9);
-    return dx * dx + dy * dy <= opponentRadiusSq;
-  }, []); // No dependencies needed
+  /** Whether a point of the window is within `radius` of a stored point on the pitch. */
+  const isPointNear = useCallback((clientX: number, clientY: number, { relX, relY }: Point, radius: number): boolean => {
+    const at = locate(clientX, clientY);
+    if (!at) return false;
+    const spot = at.scene.at(relX, relY);
+    return (at.x - spot.x) ** 2 + (at.y - spot.y) ** 2 <= radius * radius;
+  }, [locate]);
 
-  const isPointInTacticalDisc = useCallback((eventClientX: number, eventClientY: number, disc: TacticalDisc): boolean => {
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const rect = canvas.getBoundingClientRect();
-    const absDiscX = disc.relX * rect.width;
-    const absDiscY = disc.relY * rect.height;
-    const absEventX = eventClientX - rect.left;
-    const absEventY = eventClientY - rect.top;
-    const dx = absEventX - absDiscX;
-    const dy = absEventY - absDiscY;
-    return dx * dx + dy * dy <= PLAYER_RADIUS * PLAYER_RADIUS;
-  }, []);
+  const isPointInOpponent = useCallback(
+    (clientX: number, clientY: number, opponent: Opponent) =>
+      // Opponent discs are slightly smaller.
+      isPointNear(clientX, clientY, opponent, FIELD_PLAYER_RADIUS * 0.9),
+    [isPointNear],
+  );
 
-  const isPointInBall = useCallback((eventClientX: number, eventClientY: number): boolean => {
-    if (!tacticalBallPosition) return false;
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const rect = canvas.getBoundingClientRect();
-    const ballRadius = PLAYER_RADIUS; // Use a larger radius for hit detection
-    const absBallX = tacticalBallPosition.relX * rect.width;
-    const absBallY = tacticalBallPosition.relY * rect.height;
-    const absEventX = eventClientX - rect.left;
-    const absEventY = eventClientY - rect.top;
-    const dx = absEventX - absBallX;
-    const dy = absEventY - absBallY;
-    return dx * dx + dy * dy <= ballRadius * ballRadius;
-  }, [tacticalBallPosition]);
+  const isPointInTacticalDisc = useCallback(
+    (clientX: number, clientY: number, disc: TacticalDisc) => isPointNear(clientX, clientY, disc, PLAYER_RADIUS),
+    [isPointNear],
+  );
 
-  /** Index of the sub slot whose rail circle is under a canvas point (44px target), or -1. */
-  const subRailSlotAt = useCallback((absX: number, absY: number, width: number, height: number): number => {
-    if (!subSlots || subSlots.length === 0) return -1;
-    const rail = computeSubRail(subSlots, width, height);
-    let best = -1;
-    let bestDistSq = SUB_RAIL_HIT_RADIUS * SUB_RAIL_HIT_RADIUS;
-    for (let i = 0; i < subSlots.length; i++) {
-      const spot = rail[i];
-      if (!spot) continue;
-      const distSq = (absX - spot.x) ** 2 + (absY - spot.y) ** 2;
-      if (distSq <= bestDistSq) {
-        best = i;
-        bestDistSq = distSq;
-      }
-    }
-    return best;
-  }, [subSlots]);
+  const isPointInBall = useCallback(
+    // A larger radius than the ball is drawn with.
+    (clientX: number, clientY: number) =>
+      tacticalBallPosition !== null && isPointNear(clientX, clientY, tacticalBallPosition, PLAYER_RADIUS),
+    [isPointNear, tacticalBallPosition],
+  );
 
   /**
-   * Where a player picked from the bar lands for a tap at a canvas point. On
-   * a rail slot that is the slot itself - its stored coordinates, so the sub
-   * is recorded as waiting in it, as before the rail moved slots away from
-   * their stored spots. Anywhere else: exactly where the tap was.
+   * Where a player picked from the bar lands for a tap: on the bench, a free
+   * place there as it is stored; anywhere else exactly where the tap was.
    */
   const placementTarget = useCallback((clientX: number, clientY: number, fallback: Point): Point => {
-    const canvas = canvasRef.current;
-    if (!canvas) return fallback;
-    const rect = canvas.getBoundingClientRect();
-    const i = subRailSlotAt(clientX - rect.left, clientY - rect.top, rect.width, rect.height);
-    const slot = i >= 0 ? subSlots?.[i] : undefined;
-    if (slot) return { relX: slot.relX, relY: slot.relY };
+    const at = locate(clientX, clientY);
+    if (!at) return fallback;
+    const placed = players.find((p) => p.id === placingPlayerId);
+    if (benchTargetAt(at, placingPlayerId)) {
+      return placed && isOnBench(placed)
+        ? { relX: placed.relX as number, relY: placed.relY as number }
+        : benchSpotFor(placingPlayerId ?? '');
+    }
     // On a player on the pitch: exactly that player's spot, so the placement
     // replaces them (they go to the bench, C10) instead of landing on top.
     const occupant = players.find(
@@ -2116,49 +2280,25 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         !isSidelinePosition(p.relX) &&
         isPointInPlayer(clientX, clientY, p),
     );
-    return occupant ? { relX: occupant.relX as number, relY: occupant.relY as number } : fallback;
-  }, [subRailSlotAt, subSlots, players, draggingPlayerFromBarInfo, isPointInPlayer]);
+    return occupant ? { relX: occupant.relX as number, relY: occupant.relY as number } : onPitch(fallback);
+  }, [locate, benchTargetAt, benchSpotFor, placingPlayerId, players, draggingPlayerFromBarInfo, isPointInPlayer]);
 
-  // Helper to find an empty position (formation snap point or sub slot) at the given coordinates
+  // Helper to find an empty place (formation snap point, or the bench) at the given coordinates
   const findEmptyPositionAtPoint = useCallback((eventClientX: number, eventClientY: number): { relX: number; relY: number } | null => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const absEventX = eventClientX - rect.left;
-    const absEventY = eventClientY - rect.top;
-    const hitRadiusSq = FIELD_PLAYER_RADIUS * FIELD_PLAYER_RADIUS;
-
-    // Check formation snap points first
-    if (formationSnapPoints && formationSnapPoints.length > 0) {
-      for (const point of formationSnapPoints) {
-        const absPointX = discCenterX(point.relX, rect.width, FIELD_PLAYER_RADIUS);
-        const absPointY = point.relY * rect.height;
-        const dx = absEventX - absPointX;
-        const dy = absEventY - absPointY;
-        if (dx * dx + dy * dy <= hitRadiusSq) {
-          // Check if this position is unoccupied
-          if (!isPositionOccupied(players, point.relX, point.relY)) {
-            return { relX: point.relX, relY: point.relY };
-          }
-        }
-      }
+    const at = locate(eventClientX, eventClientY);
+    if (!at) return null;
+    for (const point of formationSnapPoints ?? []) {
+      if (isSidelinePosition(point.relX)) continue; // a sub slot: the bench, below
+      const spot = at.scene.at(point.relX, point.relY, FIELD_PLAYER_RADIUS);
+      const isHit = (at.x - spot.x) ** 2 + (at.y - spot.y) ** 2 <= FIELD_PLAYER_RADIUS * FIELD_PLAYER_RADIUS;
+      if (isHit && !isPositionOccupied(players, point.relX, point.relY)) return { relX: point.relX, relY: point.relY };
     }
-
-    // Check sub slots - where the rail draws them. A slot with a disc drawn
-    // in it is not empty, even when that disc stands a little off it.
-    const slotIndex = subRailSlotAt(absEventX, absEventY, rect.width, rect.height);
-    const slot = slotIndex >= 0 ? subSlots?.[slotIndex] : undefined;
-    if (
-      slot &&
-      !isPositionOccupied(players, slot.relX, slot.relY) &&
-      !buildRailScene(players, subSlots, rect.width, rect.height, 1, FIELD_PLAYER_RADIUS).filled.has(slotIndex)
-    ) {
-      return { relX: slot.relX, relY: slot.relY };
-    }
-
-    return null;
-  // canvasRef is intentionally omitted - refs are stable and don't trigger re-renders
-  }, [formationSnapPoints, subSlots, subRailSlotAt, players]);
+    // A field player goes to the bench by its place, or anywhere in the lane.
+    if (!withBenchPlace || !placingPlayerId) return null;
+    const { lane, place } = at.scene;
+    const isOnPlace = place !== null && Math.hypot(at.x - place.x, at.y - place.y) <= place.r;
+    return isOnPlace || (lane && at.x >= lane.x) ? benchSpotFor(placingPlayerId) : null;
+  }, [formationSnapPoints, locate, players, withBenchPlace, placingPlayerId, benchSpotFor]);
 
   // --- Mouse/Touch Handlers (Logic largely the same, but use CSS size for abs calcs) ---
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -2269,8 +2409,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       if (isDraggingTacticalDisc && draggingTacticalDiscId) {
         onTacticalDiscMove(draggingTacticalDiscId, relPos.relX, relPos.relY);
       } else if (isDraggingPlayer && draggingPlayerId) {
-        lastPlayerDragRelPosRef.current = relPos;
-        onPlayerMove(draggingPlayerId, relPos.relX, relPos.relY); // Pass relative
+        dragPlayerTo(draggingPlayerId, e.clientX, e.clientY, relPos);
       } else if (isDraggingOpponent && draggingOpponentId) {
         onOpponentMove(draggingOpponentId, relPos.relX, relPos.relY); // Pass relative
       } else if (isDrawing) {
@@ -2311,8 +2450,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       } else if (isDraggingPlayer) {
         let handledAsSwap = false;
         if (draggingPlayerId) {
-          const currentPos = lastPlayerDragRelPosRef.current ?? null;
-          handledAsSwap = maybeSnapPlayerToFormation(draggingPlayerId, currentPos);
+          handledAsSwap = settlePlayer(draggingPlayerId);
         }
         if (!handledAsSwap) onPlayerMoveEnd(draggingPlayerId ? [draggingPlayerId] : undefined);
         playerDragOriginRef.current = null;
@@ -2359,9 +2497,16 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     suppressTapActionRef.current = false;
     touchStartTargetRef.current = null;
     touchDraggingPlayerIdRef.current = null;
+    dragPointRef.current = null;
+    const at = locate(touch.clientX, touch.clientY);
+    const inScrollingLane = !!at?.scene.lane && at.scene.scrollMax > 0 && at.x >= at.scene.lane.x;
+    laneScrollDragRef.current = inScrollingLane
+      ? { x: touch.clientX, y: touch.clientY, from: at.scene.scroll, active: false }
+      : null;
 
       // *** Check if placing a tapped player ***
-      if (draggingPlayerFromBarInfo) {
+      // (In a lane that scrolls it waits for the finger to lift: this may be a scroll.)
+      if (draggingPlayerFromBarInfo && !inScrollingLane) {
           logger.log("Field TouchStart: Placing player from bar tap:", draggingPlayerFromBarInfo.id);
           // Don't preventDefault here for placing, allow potential scroll if placement fails
           const target = placementTarget(touch.clientX, touch.clientY, relPos);
@@ -2433,7 +2578,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         emptyPositionCoords,
       };
 
-      if (!isTacticsBoardView && tappedTargetType !== 'player' && tappedTargetType !== 'emptyPosition') {
+      if (!isTacticsBoardView && !inScrollingLane && tappedTargetType !== 'player' && tappedTargetType !== 'emptyPosition') {
         setSelectedPlayerForSwapId(null);
       }
 
@@ -2506,14 +2651,65 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       players, onPlayerRemove, isPointInPlayer, opponents, onOpponentRemove, isPointInOpponent,
     draggingPlayerFromBarInfo, onPlayerDropViaTouch, placementTarget,
     lastTapInfo, onDrawingStart, isDrawingEnabled, isDrawing, onDrawingEnd,
-    findEmptyPositionAtPoint, selectedPlayerForSwapId
+    findEmptyPositionAtPoint, selectedPlayerForSwapId, locate
   ]);
+
+  /** Scrolls the bench lane, within what there is to scroll. */
+  const scrollLaneTo = useCallback((to: number) => {
+    const max = locate(0, 0)?.scene.scrollMax ?? 0;
+    setLaneScroll(Math.max(0, Math.min(to, max)));
+  }, [locate]);
+
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const at = locate(e.clientX, e.clientY);
+    if (at?.scene.lane && at.x >= at.scene.lane.x) scrollLaneTo(at.scene.scroll + e.deltaY);
+  };
+
+  /** A tap on one of our discs: chooses it, lets go of it, or completes a swap with the chosen one. */
+  const tapPlayer = useCallback((playerId: string) => {
+    if (!selectedPlayerForSwapId) {
+      setSelectedPlayerForSwapId(playerId);
+      const tapped = players.find(p => p.id === playerId);
+      if (tapped && isOnBench(tapped)) onBenchPlayerSelect?.();
+      return;
+    }
+    if (selectedPlayerForSwapId !== playerId) onPlayersSwap?.(selectedPlayerForSwapId, playerId);
+    setSelectedPlayerForSwapId(null);
+  }, [selectedPlayerForSwapId, players, onBenchPlayerSelect, onPlayersSwap]);
+
+  /** The chosen player takes an empty place. */
+  const moveChosenTo = useCallback(({ relX, relY }: Point) => {
+    if (!selectedPlayerForSwapId) return;
+    onPlayerMove(selectedPlayerForSwapId, relX, relY);
+    onPlayerMoveEnd([selectedPlayerForSwapId]); // Trigger goalie detection and history save
+    setSelectedPlayerForSwapId(null);
+  }, [selectedPlayerForSwapId, onPlayerMove, onPlayerMoveEnd]);
 
   const handleTouchMove = useCallback((e: TouchEvent) => {
       if (activeTouchId === null) return;
 
       const currentTouch = Array.from(e.changedTouches).find(t => t.identifier === activeTouchId);
       if (!currentTouch) return;
+
+      // Up or down in a lane that scrolls: the lane moves, not the disc under the finger.
+      const laneDrag = laneScrollDragRef.current;
+      if (laneDrag) {
+        const dx = currentTouch.clientX - laneDrag.x;
+        const dy = currentTouch.clientY - laneDrag.y;
+        if (!laneDrag.active && dx * dx + dy * dy >= TAP_TO_DRAG_THRESHOLD_SQ) {
+          if (Math.abs(dy) > Math.abs(dx)) {
+            laneDrag.active = true;
+            touchExceededTapThresholdRef.current = true;
+          } else {
+            laneScrollDragRef.current = null;
+          }
+        }
+        if (laneDrag.active) {
+          e.preventDefault();
+          scrollLaneTo(laneDrag.from - dy);
+          return;
+        }
+      }
 
       let isDraggingPlayerForMove = isDraggingPlayer;
       let draggingPlayerIdForMove = draggingPlayerId;
@@ -2562,15 +2758,14 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       } else if (isDraggingTacticalDisc && draggingTacticalDiscId) {
         onTacticalDiscMove(draggingTacticalDiscId, pos.relX, pos.relY);
     } else if (isDraggingPlayerForMove && draggingPlayerIdForMove) {
-      lastPlayerDragRelPosRef.current = pos;
       touchDraggingPlayerIdRef.current = draggingPlayerIdForMove;
-      onPlayerMove(draggingPlayerIdForMove, pos.relX, pos.relY);
+      dragPlayerTo(draggingPlayerIdForMove, currentTouch.clientX, currentTouch.clientY, pos);
     } else if (isDraggingOpponent && draggingOpponentId) {
       onOpponentMove(draggingOpponentId, pos.relX, pos.relY);
     } else if (isDrawing) {
       onDrawingAddPoint(pos);
     }
-  }, [getRelativeEventPosition, activeTouchId, isDrawing, isDraggingPlayer, isDraggingOpponent, draggingPlayerId, draggingOpponentId, onPlayerMove, onOpponentMove, onDrawingAddPoint, isDraggingTacticalDisc, draggingTacticalDiscId, onTacticalDiscMove, isDraggingBall, onTacticalBallMove, isTacticsBoardView]);
+  }, [getRelativeEventPosition, activeTouchId, isDrawing, isDraggingPlayer, isDraggingOpponent, draggingPlayerId, draggingOpponentId, dragPlayerTo, onOpponentMove, onDrawingAddPoint, isDraggingTacticalDisc, draggingTacticalDiscId, onTacticalDiscMove, isDraggingBall, onTacticalBallMove, isTacticsBoardView, scrollLaneTo]);
 
   const finalizeTouchEnd = useCallback(() => {
       const touchStartTarget = touchStartTargetRef.current;
@@ -2594,8 +2789,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       const playerId = draggingPlayerId ?? touchDraggingPlayerIdRef.current;
       let handledAsSwap = false;
       if (playerId) {
-        const currentPos = lastPlayerDragRelPosRef.current ?? null;
-        handledAsSwap = maybeSnapPlayerToFormation(playerId, currentPos);
+        handledAsSwap = settlePlayer(playerId);
       }
       if (!handledAsSwap) onPlayerMoveEnd(playerId ? [playerId] : undefined);
       playerDragOriginRef.current = null;
@@ -2617,32 +2811,25 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
       if (draggingPlayerFromBarInfo) {
-        onPlayerDragCancelViaTouch();
-      }
-
-      if (!isTacticsBoardView && shouldHandleTap) {
+        if (laneScrollDragRef.current && shouldHandleTap) {
+          const { x, y } = laneScrollDragRef.current;
+          const target = placementTarget(x, y, { relX: PITCH_MAX_X, relY: 0.5 });
+          onPlayerDropViaTouch(target.relX, target.relY);
+        } else if (!laneScrollDragRef.current) {
+          onPlayerDragCancelViaTouch();
+        }
+      } else if (!isTacticsBoardView && shouldHandleTap) {
         if (touchStartTarget?.targetType === 'player' && touchStartTarget.targetId) {
-          const tappedPlayerId = touchStartTarget.targetId;
-          if (!selectedPlayerForSwapId) {
-            setSelectedPlayerForSwapId(tappedPlayerId);
-            const tapped = players.find(p => p.id === tappedPlayerId);
-            if (typeof tapped?.relX === 'number' && isSidelinePosition(tapped.relX)) onBenchPlayerSelect?.();
-          } else if (selectedPlayerForSwapId === tappedPlayerId) {
-            setSelectedPlayerForSwapId(null);
-          } else {
-            onPlayersSwap?.(selectedPlayerForSwapId, tappedPlayerId);
-            setSelectedPlayerForSwapId(null);
-          }
-        } else if (touchStartTarget?.targetType === 'emptyPosition' && touchStartTarget.emptyPositionCoords && selectedPlayerForSwapId) {
-          // Move selected player to empty position
-          onPlayerMove(selectedPlayerForSwapId, touchStartTarget.emptyPositionCoords.relX, touchStartTarget.emptyPositionCoords.relY);
-          onPlayerMoveEnd([selectedPlayerForSwapId]); // Trigger goalie detection and history save
-          setSelectedPlayerForSwapId(null);
+          tapPlayer(touchStartTarget.targetId);
+        } else if (touchStartTarget?.targetType === 'emptyPosition' && touchStartTarget.emptyPositionCoords) {
+          moveChosenTo(touchStartTarget.emptyPositionCoords);
         } else if (!touchStartTarget?.targetType) {
           setSelectedPlayerForSwapId(null);
         }
       }
 
+    laneScrollDragRef.current = null;
+    dragPointRef.current = null;
     touchStartTargetRef.current = null;
     touchExceededTapThresholdRef.current = false;
     suppressTapActionRef.current = false;
@@ -2660,14 +2847,13 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       onOpponentMoveEnd,
       onDrawingEnd,
     onPlayerDragCancelViaTouch,
+    onPlayerDropViaTouch,
+    placementTarget,
     isTacticsBoardView,
-    onPlayersSwap,
-    onBenchPlayerSelect,
-    players,
-    onPlayerMove,
-    selectedPlayerForSwapId,
+    tapPlayer,
+    moveChosenTo,
     draggingPlayerId,
-    maybeSnapPlayerToFormation,
+    settlePlayer,
     onTacticalDiscMoveEnd,
     onTacticalBallMoveEnd,
   ]);
@@ -2691,13 +2877,9 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         if (!droppedPlayerId) throw new Error("ID missing");
     } catch (error) { logger.error("Drop data error:", error); return; }
 
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect(); // Use CSS rect
-    const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)); // Use rect.width
-    const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)); // Use rect.height
-
-    const target = placementTarget(e.clientX, e.clientY, { relX, relY });
+    const relPos = getRelativeEventPosition(e);
+    if (!relPos) return;
+    const target = placementTarget(e.clientX, e.clientY, relPos);
     onPlayerDrop(droppedPlayerId, target.relX, target.relY); // Pass relative coords
     if (canvasRef.current) canvasRef.current.style.cursor = 'default';
   };
@@ -2740,6 +2922,17 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   const openPosition = openChainIndex !== null && !isTacticsBoardView ? planLayer?.positions[openChainIndex] : undefined;
   if (openChainIndex !== null && !openPosition?.turns.length) setOpenChainIndex(null);
 
+  /** What a bench disc's plate and ring say, in words. */
+  const benchStateOf = (player: Player): string => {
+    if (!planLayer) return benchPositionPlate(player, waitingPositions, slotLabels, t)?.text ?? '';
+    const turn = benchTurns?.get(player.id);
+    if (!turn) return t('fieldTools.benchNoSub', 'no planned sub');
+    const { minute } = turn;
+    if (turn.status === 'late') return t('fieldTools.benchLate', 'sub late, was due at {{minute}} min', { minute });
+    if (turn.status === 'next') return t('fieldTools.benchNext', 'sub coming up at {{minute}} min', { minute });
+    return t('fieldTools.benchAt', 'sub at {{minute}} min', { minute });
+  };
+
   // --- Render Canvas ---
   // Use field-specific background color to prevent flash when loading futsal games
   const fieldBackgroundColor = getFieldConfig(gameType).style.fieldColor;
@@ -2761,7 +2954,58 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         onMouseLeave={handleMouseLeave}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
+        onWheel={handleWheel}
       />
+      {/* The bench for a screen reader and the keyboard: each disc's name and
+          state. A finger goes through to the canvas, where a disc can also be
+          dragged. */}
+      {benchHits.length > 0 && !isTacticsBoardView && (
+        <div
+          role="group"
+          aria-label={t('fieldTools.bench', 'Bench')}
+          className="absolute inset-0 overflow-hidden pointer-events-none"
+          data-testid="bench"
+        >
+          {benchHits.map((hit) => {
+            const style = { left: hit.x, top: hit.y, width: hit.w, height: hit.h };
+            const className = 'absolute rounded-full bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80';
+            if (hit.id === null) {
+              return selectedPlayerForSwapId ? (
+                <button
+                  key="place"
+                  type="button"
+                  className={className}
+                  style={style}
+                  onClick={() => moveChosenTo(benchSpotFor(selectedPlayerForSwapId))}
+                  aria-label={t('fieldTools.toBench', 'To bench')}
+                  data-testid="bench-place"
+                />
+              ) : null;
+            }
+            const id = hit.id;
+            const player = players.find((p) => p.id === id);
+            if (!player) return null;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={className}
+                style={style}
+                onClick={() => tapPlayer(id)}
+                onFocus={() => {
+                  // Tabbed to while scrolled out of the lane.
+                  const height = canvasRef.current?.getBoundingClientRect().height ?? 0;
+                  if (hit.y < 0) scrollLaneTo(laneScroll + hit.y - 5);
+                  else if (hit.y + hit.h > height) scrollLaneTo(laneScroll + hit.y + hit.h - height + 5);
+                }}
+                aria-pressed={selectedPlayerForSwapId === id}
+                aria-label={[player.nickname || player.name, benchStateOf(player)].filter(Boolean).join(', ')}
+                data-testid="bench-disc"
+              />
+            );
+          })}
+        </div>
+      )}
       {/* A box is drawn on the canvas but pressed as a real button laid over
           it: focusable, labelled, and it opens the position's whole list.
           While a player is being placed it lets the tap through to the pitch. */}
