@@ -1664,6 +1664,51 @@ describe('the bench lane', () => {
     }
   });
 
+  describe('the darker ground', () => {
+    /** Every filled rectangle that starts beside the pitch's right touchline, with its colour. */
+    const shades = (paint: () => void, scale = 1) => {
+      const found: { style: string; rect: number[] }[] = [];
+      const fill = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillRect').mockImplementation(function fillRect(
+        this: CanvasRenderingContext2D, x, y, w, h,
+      ) {
+        if (Math.abs(x - (PITCH.x + PITCH.w - 3) * scale) < 0.01) found.push({ style: String(this.fillStyle), rect: [x, y, w, h] });
+      });
+      try {
+        paint();
+      } finally {
+        fill.mockRestore();
+      }
+      return found;
+    };
+
+    it('runs from the touchline to the edge, top to bottom, on the field and in the image', () => {
+      const ref = React.createRef<SoccerFieldHandle>();
+      const live = shades(() => render(<SoccerField {...props} ref={ref} />));
+      expect(live.length).toBeGreaterThan(0);
+      for (const { rect } of live) expect(rect).toEqual([PITCH.w - 3, 0, BENCH_LANE_PX + 3, H]);
+
+      const image = shades(() => ref.current!.renderForExport(2), 2);
+      expect(image.map((s) => s.rect)).toEqual([[(PITCH.w - 3) * 2, 0, (BENCH_LANE_PX + 3) * 2, H * 2]]);
+      expect(image[0].style).toBe(live[0].style);
+    });
+
+    it('has its own colour on the futsal floor', () => {
+      const grass = shades(() => render(<SoccerField {...props} />));
+      const floor = shades(() => render(<SoccerField {...props} gameType="futsal" />));
+      expect(floor.length).toBeGreaterThan(0);
+      expect(floor[0].style).not.toBe(grass[0].style);
+    });
+
+    it.each([
+      ['nobody is on the bench', { players: [keeper, winger] }],
+      ['the tactics board is open', { isTacticsBoardView: true }],
+    ])('is not there when %s', (_name, change) => {
+      const ref = React.createRef<SoccerFieldHandle>();
+      expect(shades(() => render(<SoccerField {...props} {...change} ref={ref} />))).toEqual([]);
+      expect(shades(() => ref.current!.renderForExport(2), 2)).toEqual([]);
+    });
+  });
+
   it('paints a field player at the same place of the narrower pitch', () => {
     const arcs = jest.spyOn(CanvasRenderingContext2D.prototype, 'arc');
     render(<SoccerField {...props} />);

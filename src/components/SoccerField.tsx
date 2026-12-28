@@ -376,6 +376,23 @@ interface BenchPaint {
   placeLabel: string;
 }
 
+/** What darkens the grass (or the futsal floor) of the bench lane; its texture shows through. */
+const BENCH_LANE_SHADE: Record<GameType, string> = {
+  soccer: 'rgba(6, 30, 18, 0.52)',
+  futsal: 'rgba(6, 18, 38, 0.52)',
+};
+/** The touchline is drawn a little inside the pitch: the shade starts right beside it. */
+const BENCH_LANE_SHADE_OUTSET = 3;
+
+/** The bench lane's darker ground, from the touchline to the screen's edge, top to bottom. */
+function paintBenchLaneGround(ctx: CanvasRenderingContext2D, scene: FieldScene, gameType: GameType): void {
+  const { lane } = scene;
+  if (!lane) return;
+  const outset = BENCH_LANE_SHADE_OUTSET * (lane.w / BENCH_LANE_PX);
+  ctx.fillStyle = BENCH_LANE_SHADE[gameType];
+  ctx.fillRect(lane.x - outset, 0, lane.w + outset, lane.h);
+}
+
 /** The bench lane: the waiting players' discs and, while a field player is chosen, the place for them. */
 function paintBench(
   ctx: CanvasRenderingContext2D,
@@ -1518,6 +1535,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
 
     // Draw background to export canvas
     ctx.drawImage(bgCanvas, 0, 0);
+    paintBenchLaneGround(ctx, scene, gameType);
 
     // Scale factor for elements
     const opponentRadius = FIELD_PLAYER_RADIUS * 0.9 * scale;
@@ -1747,6 +1765,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       // pixels and the lines render crisp.
       context.drawImage(backgroundCanvas, 0, 0, W, H);
     }
+    paintBenchLaneGround(context, scene, gameType);
 
     // --- Draw Tactical Mode Overlays ---
     if (isTacticsBoardView) {
