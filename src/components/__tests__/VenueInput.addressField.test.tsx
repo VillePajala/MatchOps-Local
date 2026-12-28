@@ -11,7 +11,10 @@ import VenueInput from '@/components/VenueInput';
 import { searchVenues } from '@/utils/venueSearch';
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_k: string, d?: string) => d ?? _k }),
+  useTranslation: () => ({
+    t: (k: string, d?: string, vars: Record<string, unknown> = {}) =>
+      (d ?? k).replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(vars[name])),
+  }),
 }));
 jest.mock('@/utils/venueSearch', () => {
   const actual = jest.requireActual('@/utils/venueSearch');
@@ -207,5 +210,34 @@ describe('the pin comes from picking, not typing', () => {
     await settle();
 
     expect(mockSearch).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Owner, r4: "Muurarinkatu 4, Mikkeli" listed Savonlinna's and Tampere's
+ * Muurarinkatu as if they were the answer.
+ * @critical
+ */
+describe('a town that has no such street', () => {
+  const muurarintie = {
+    key: 't', name: 'Muurarintie', context: 'Mikkeli', town: 'Mikkeli', address: null, latitude: 61.7, longitude: 27.3,
+  };
+
+  it('says so, offers the similar street there and keeps the other towns under their own heading', async () => {
+    mockSearch.mockImplementation(async (q: string) =>
+      q === 'Muurarinkatu 4, Mikkeli' ? [muurarinkatu] : q === 'Muurarin Mikkeli' ? [muurarintie] : []);
+    const { address, onChange } = setup('Kenttä');
+    await userEvent.type(address, 'Muurarinkatu 4, Mikkeli');
+    await settle();
+
+    expect(screen.getByText('This address was not found in: Mikkeli.')).toBeInTheDocument();
+    const rows = Array.from(screen.getByRole('listbox').querySelectorAll('li')).map((li) => li.textContent);
+    expect(rows[0]).toBe('Similar street: Mikkeli');
+    expect(rows[1]).toContain('Muurarintie, Mikkeli');
+    expect(rows.slice(2)).toEqual(['In other towns', 'Muurarinkatu 4, Savonlinna']);
+    expect(onChange).toHaveBeenLastCalledWith({ name: 'Kenttä', address: 'Muurarinkatu 4, Mikkeli' });
+
+    await userEvent.click(screen.getByText('Muurarintie, Mikkeli'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ address: 'Muurarintie 4, Mikkeli' }));
   });
 });

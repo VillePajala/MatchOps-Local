@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { HiOutlineMapPin, HiOutlinePlus } from 'react-icons/hi2';
 import { venuePinLabel, type VenueSuggestion } from '@/utils/venueSearch';
+import { pickedAddress } from '@/utils/addressSearch';
 import { matchVenues, isKnownVenue, type KnownVenue } from '@/utils/venueBook';
 import { useVenueSuggestions, VENUE_MIN_QUERY } from '@/hooks/useVenueSuggestions';
 import { useListInView } from '@/hooks/useListInView';
@@ -193,28 +194,13 @@ export const VenueInput: React.FC<VenueInputProps> = ({
   const pickAddress = useCallback(
     (suggestion: VenueSuggestion) => {
       const pin = venuePinLabel(suggestion);
-      // THE HOUSE NUMBER THE COACH TYPED SURVIVES A STREET-ONLY HIT (owner,
-      // 2026-09-21). OpenStreetMap has no numbers for many Finnish streets, so
-      // "Puusepänkatu 1" comes back as the street alone, and storing that
-      // label lost the number - the map then routed to whichever door was
-      // nearest the street's midpoint. When the coach wrote a number and the
-      // lookup found none, the written address is kept (with the town the
-      // lookup did find) and the pin marks the street.
-      const typed = address?.trim() ?? '';
-      const typedHasNumber = /\d/.test(typed);
-      const hitHasNumber = /\d/.test(suggestion.address ?? '');
-      const keepTyped = typedHasNumber && !hitHasNumber;
-      const withTown = (text: string) =>
-        suggestion.town && !text.toLowerCase().includes(suggestion.town.toLowerCase())
-          ? `${text}, ${suggestion.town}`
-          : text;
       onChange({
         // A coach who has already named the place must never have it replaced
         // by an address; one who has not gets the venue's own name for free.
         name: value.trim() || suggestion.name,
         latitude: suggestion.latitude,
         longitude: suggestion.longitude,
-        address: keepTyped ? withTown(typed) : pin,
+        address: pickedAddress(address ?? '', pin, suggestion),
       });
     },
     [onChange, value, address],
@@ -354,25 +340,36 @@ const AddressField: React.FC<{
 }> = ({ inputRef, id, value, hasCoordinates, className, onType, onPick }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const { suggestions, isSearching, searchedFor } = useVenueSuggestions(
+  const { results: found, isSearching, searchedFor } = useVenueSuggestions(
     value,
     hasCoordinates ? value.trim() : null,
   );
 
-  const results =
-    isOpen && !hasCoordinates && value.trim().length >= VENUE_MIN_QUERY ? suggestions : [];
+  const query = value.trim();
+  const isShown = isOpen && !hasCoordinates && query.length >= VENUE_MIN_QUERY;
+  const { town, matches, similar, elsewhere } = found;
+  const rowCount = isShown ? matches.length + similar.length + elsewhere.length : 0;
+  // Another town's street never stands as if it were the answer: once a town
+  // is typed, everything that is not in it (or not that street) is under a
+  // heading that says so.
+  const groups = [
+    { key: 'matches', heading: null, rows: matches },
+    {
+      key: 'similar',
+      heading: t('venueInput.similarStreets', 'Similar street: {{town}}', { town }),
+      rows: similar,
+    },
+    { key: 'elsewhere', heading: town ? t('venueInput.otherTowns', 'In other towns') : null, rows: elsewhere },
+  ].filter((g) => g.rows.length > 0);
 
   const fieldRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const listInView = useListInView(fieldRef, listRef, results.length);
+  const listInView = useListInView(fieldRef, listRef, rowCount);
 
-  const nothingFound =
-    isOpen &&
-    !hasCoordinates &&
-    !isSearching &&
-    searchedFor === value.trim() &&
-    suggestions.length === 0 &&
-    value.trim().length >= VENUE_MIN_QUERY;
+  /** For exactly what is in the box: not for the last search's text. */
+  const isAnswered = isShown && !isSearching && searchedFor === query;
+  const nothingFound = isAnswered && rowCount === 0;
+  const notInTown = isAnswered && town !== null && matches.length === 0;
 
   return (
     <div ref={fieldRef} className="relative">
@@ -391,10 +388,10 @@ const AddressField: React.FC<{
           }}
           onFocus={() => setIsOpen(true)}
           onBlur={() => window.setTimeout(() => setIsOpen(false), 150)}
-          placeholder={t('venueInput.addressPlaceholder', 'e.g. Muurarinkatu 4, Savonlinna')}
+          placeholder={t('venueInput.addressPlaceholder', 'Street and number, town')}
           className={className}
           role="combobox"
-          aria-expanded={results.length > 0}
+          aria-expanded={rowCount > 0}
           aria-autocomplete="list"
           aria-controls={`${id}-results`}
           autoComplete="off"
@@ -425,13 +422,15 @@ const AddressField: React.FC<{
           : t('venueInput.addressHint', 'Pick one from the list to get exact directions.')}
       </p>
 
-      {nothingFound ? (
+      {nothingFound || notInTown ? (
         <p role="status" aria-live="polite" className={fieldHintStyle}>
-          {t('venueInput.addressNothing', 'No match for that address.')}
+          {notInTown
+            ? t('venueInput.addressNotInTown', 'This address was not found in: {{town}}.', { town })
+            : t('venueInput.addressNothing', 'No match for that address.')}
         </p>
       ) : null}
 
-      {results.length > 0 ? (
+      {rowCount > 0 ? (
         <ul
           ref={listRef}
           id={`${id}-results`}
@@ -439,22 +438,31 @@ const AddressField: React.FC<{
           className={dropdownStyle}
           style={{ maxHeight: listInView.maxHeight }}
         >
-          {results.map((s) => (
-            <li key={s.key} role="option" aria-selected={false}>
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onPick(s);
-                }}
-                className="w-full min-h-11 px-3.5 py-2 text-left font-ui text-[15px] text-ink-2 transition-colors hover:bg-white/[0.05]"
-              >
-                <span className="block truncate font-medium">{venuePinLabel(s)}</span>
-                {s.name !== venuePinLabel(s) ? (
-                  <span className="block truncate text-[13px] text-ink-3">{s.name}</span>
-                ) : null}
-              </button>
-            </li>
+          {groups.map((group) => (
+            <React.Fragment key={group.key}>
+              {group.heading ? (
+                <li role="presentation" className={`px-3.5 pb-1 pt-2.5 ${sectionLabelStyle}`}>
+                  {group.heading}
+                </li>
+              ) : null}
+              {group.rows.map((s) => (
+                <li key={s.key} role="option" aria-selected={false}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      onPick(s);
+                    }}
+                    className="w-full min-h-11 px-3.5 py-2 text-left font-ui text-[15px] text-ink-2 transition-colors hover:bg-white/[0.05]"
+                  >
+                    <span className="block truncate font-medium">{venuePinLabel(s)}</span>
+                    {s.address && s.name !== s.address ? (
+                      <span className="block truncate text-[13px] text-ink-3">{s.name}</span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </React.Fragment>
           ))}
         </ul>
       ) : null}
