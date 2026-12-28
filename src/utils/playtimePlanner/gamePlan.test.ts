@@ -79,6 +79,7 @@ describe('lookupGamePlan', () => {
     const r = await lookupGamePlan('game-a');
     expect(r.hasPlan).toBe(true);
     expect(r.plan).toBeNull();
+    expect(r.incomplete).toBe(true);
   });
 
   it('survives a failing subs store', async () => {
@@ -88,5 +89,12 @@ describe('lookupGamePlan', () => {
     const r = await lookupGamePlan('game-a');
     expect(r.hasPlan).toBe(true);
     expect(r.subs).toEqual([]);
+    expect(r.incomplete).toBe(true);
+  });
+
+  it('is complete when both stores answered, whatever they held', async () => {
+    mockLink.mockResolvedValue(null);
+    mockSubs.mockResolvedValue([]);
+    expect((await lookupGamePlan('game-a')).incomplete).toBe(false);
   });
 });
