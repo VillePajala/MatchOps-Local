@@ -47,6 +47,8 @@ const EDGE_BOTTOM = 4;
 /** Clear space to a disc on the pitch: beside the box, and under it. */
 const DISC_AIR = 1;
 const DISC_BELOW_AIR = 1;
+/** Half the height of the name on a disc, and a little air: never under a box. */
+const NAME_CLEAR = 10;
 /** Clear space to a bench disc. */
 const RAIL_AIR = 4;
 /** A disc this much further sideways than its own radius is still "under" the box. */
@@ -123,6 +125,9 @@ interface Item {
 }
 
 const heightOf = (lines: number): number => lines * PLAN_BOX.linePx + PLAN_BOX.padYPx * 2;
+/** The keeper's disc: not even one line fits between it and the field's bottom edge. */
+const hasNoRoomUnder = (disc: PlanBoxDisc, field: PlanBoxField): boolean =>
+  disc.y + disc.r - PLAN_BOX.overlapPx + heightOf(1) > field.height - EDGE_BOTTOM;
 const lineText = (line: PlanBoxLine): string => `${line.minute} ${line.name}`;
 const moreText = (hidden: number): string => `+${hidden}`;
 
@@ -198,6 +203,16 @@ function reachAt(
     const r = o.r + (o.onRail ? RAIL_AIR : DISC_AIR);
     if (dy >= r) continue;
     const reach = Math.sqrt(r * r - dy * dy);
+    // The next disc down, straight under the box, which only touches its upper
+    // edge: no width clears it, so it takes none from the change's name. Over the
+    // keeper it stays as wide as the disc: the keeper's own box stands beside it.
+    if (Math.abs(o.x - x) < reach && o.y - box.y - box.h >= NAME_CLEAR) {
+      if (hasNoRoomUnder(o, field)) {
+        lo = Math.max(lo, o.x - o.r);
+        hi = Math.min(hi, o.x + o.r);
+      }
+      continue;
+    }
     if (o.x > x) hi = Math.min(hi, o.x - reach);
     else lo = Math.max(lo, o.x + reach);
   }
@@ -218,8 +233,7 @@ export function layoutPlanBoxes(
   measure: PlanBoxMeasure,
 ): PlanBox[] {
   const wanted = requests.filter((r) => r.lines.length > 0);
-  const atBottom = (r: PlanBoxRequest) =>
-    r.disc.y + r.disc.r - PLAN_BOX.overlapPx + heightOf(1) > field.height - EDGE_BOTTOM;
+  const atBottom = (r: PlanBoxRequest) => hasNoRoomUnder(r.disc, field);
   const items = wanted.filter((r) => !atBottom(r)).map((r) => startItem(r, discs, field));
   const bottom = wanted.filter(atBottom);
   let sideLines = Infinity;

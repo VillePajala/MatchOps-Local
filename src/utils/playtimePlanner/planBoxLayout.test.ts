@@ -19,9 +19,10 @@ const ADVANCES: Array<[number, string]> = [
 ];
 const measure = (text: string, size: number) =>
   Array.from(text).reduce((sum, ch) => sum + (ADVANCES.find(([, set]) => set.includes(ch))?.[0] ?? 70), 0) * (size / 100);
-/** The pitch on the owner's phone, a 390 and a 412 px wide one, and a 568 px high one. */
+/** The pitch on the owner's phone, an iPhone in Safari, a 390 and a 412 px wide one, and a 568 px high one. */
 const FIELDS = [
   { width: 360, height: 498 },
+  { width: 390, height: 468 },
   { width: 390, height: 648 },
   { width: 412, height: 671 },
   { width: 360, height: 372 },
@@ -158,6 +159,43 @@ describe('layoutPlanBoxes', () => {
     expect(overlap(two[0], two[1])).toBe(false);
   });
 
+  /**
+   * On a short pitch the next disc down starts right under the box. It was read as
+   * a neighbour at the side, and "12' Iivari" was cut to "12' Ii…" (2026-12-29).
+   */
+  describe('the next disc straight under the box', () => {
+    const iivari = { index: 0, disc: disc(200, 200), lines: lines('Iivari') };
+
+    it('touching only its edge: the name is whole, at full size', () => {
+      // The box ends at 237; the disc under it starts at 235.
+      const [box] = lay([iivari], [disc(200, 259)]);
+      expect(box.lines[0]).toMatchObject({ name: 'Iivari', sizePx: PLAN_BOX.textMaxPx });
+      expect(box.w).toBeCloseTo(lay([iivari])[0].w);
+      expect(box.x + box.w / 2).toBeCloseTo(200);
+    });
+
+    it('a little to the side: the same', () => {
+      expect(lay([iivari], [disc(206, 259)])[0].lines[0].name).toBe('Iivari');
+    });
+
+    it('so near that the box reaches its name: the box stays narrow', () => {
+      const [box] = lay([iivari], [disc(200, 246)]);
+      expect(box.w).toBeLessThan(lay([iivari])[0].w);
+    });
+
+    it('the keeper: no wider than the disc, and the keeper\'s own box keeps its lines', () => {
+      const keeper = disc(200, 570);
+      const boxes = lay([
+        { index: 0, disc: keeper, lines: lines('Vilho', 'Aino') },
+        { index: 1, disc: disc(200, 511), lines: lines('Aino') },
+      ]);
+      expect(box1(boxes, 1).lines[0].name).toBe('Aino');
+      expect(box1(boxes, 1).w).toBeLessThanOrEqual(2 * R + 0.01);
+      expect(box1(boxes, 0).hiddenCount).toBe(0);
+      expect(overlap(boxes[0], boxes[1])).toBe(false);
+    });
+  });
+
   it('stands on the keeper, who has no room underneath', () => {
     const keeper = disc(200, 570);
     const [box] = lay([{ index: 0, disc: keeper, lines: lines('Lumi', 'Touko') }]);
@@ -221,6 +259,11 @@ describe.each(FIELDS)('every formation on a $width x $height field', (field) => 
       expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(2 * R);
     }));
   });
+});
+
+it('five rows on a 320 x 568 phone: the single names of the middle column are whole', () => {
+  const { boxes } = scene('8v8-2-1-2-1-1', { width: 320, height: 372 }, every(SHORT, () => 1));
+  expect(boxes.flatMap((b) => b.lines).map((l) => l.name).filter((n) => n.includes('…'))).toEqual([]);
 });
 
 /** The owner's phone and nicknames: a change in every position at once. */
