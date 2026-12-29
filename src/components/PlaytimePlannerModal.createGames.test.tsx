@@ -257,13 +257,10 @@ describe('planner: games created from the plan', () => {
     expect(mockPersist.mock.calls[1][1]).toMatchObject({ opponentName: 'PK-35', teamId: 'team1', homeTeamName: 'FC Koti', gameTime: '' });
     expect(mockInvalidate).toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: 'Create matches' })).not.toBeInTheDocument();
-    // Every counted game exists now: the footer says so and offers "Done".
-    await waitFor(() => expect(screen.getByTestId('planner-matches-footer')).toHaveAttribute('data-state', 'allCreated'));
-    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(
-      'All 3 matches created. The lineup and substitutions show on the field.',
-    );
-    expect(screen.queryByTestId('planner-footer-create')).not.toBeInTheDocument();
-    expect(screen.getByTestId('planner-footer-done')).toHaveTextContent('Done');
+    // Every counted game exists now: the toast said so, the row gives its room to
+    // the pitch and the ribbon has a check on every game.
+    await waitFor(() => expect(screen.queryByTestId('planner-matches-footer')).not.toBeInTheDocument());
+    for (const id of ['g1', 'g2', 'g3']) expect(screen.getByTestId(`planner-ribbon-created-${id}`)).toBeInTheDocument();
   });
 
   /** @edge-case a failed game keeps its row and inputs; the created ones drop out */
@@ -295,12 +292,12 @@ describe('planner: games created from the plan', () => {
     expect(within(dialog).getByRole('button', { name: 'Create 1 matches' })).toBeInTheDocument();
     expect(mockShowToast).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('The matches are not made yet (2/3).'),
+      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('2/3 matches created'),
     );
   });
 
   /** @critical the plan -> matches route: the Games tab's footer leads to creating the matches */
-  it('ends the Games tab with "Create matches (N)" + Close while matches are missing, and marks the ribbon', async () => {
+  it('ends the Games tab with one row, "Create matches (N)", while matches are missing, and marks the ribbon', async () => {
     const onClose = jest.fn();
     render(<PlaytimePlannerModal isOpen onClose={onClose} />);
     const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
@@ -309,9 +306,7 @@ describe('planner: games created from the plan', () => {
     });
     const footer = await screen.findByTestId('planner-matches-footer');
     expect(footer).toHaveAttribute('data-state', 'missing');
-    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(
-      'The matches are not made yet (1/3). Create them and the lineup and substitutions show on the field.',
-    );
+    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('1/3 matches created');
     // The ribbon: a check on the created game, a dot on the others.
     expect(screen.getByTestId('planner-ribbon-created-g1')).toBeInTheDocument();
     expect(screen.getByTestId('planner-ribbon-missing-g2')).toBeInTheDocument();
@@ -320,8 +315,12 @@ describe('planner: games created from the plan', () => {
     expect(screen.queryByTestId('planner-games-create-all')).not.toBeInTheDocument();
     const button = screen.getByTestId('planner-footer-create');
     expect(button).toHaveTextContent('Create matches (2)');
+    // One way out, and it is in the header.
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(screen.getByTestId('planner-header')).toContainElement(close);
+    expect(footer).not.toContainElement(close);
     await act(async () => {
-      fireEvent.click(screen.getByTestId('planner-footer-close'));
+      fireEvent.click(close);
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     await act(async () => {
@@ -347,7 +346,7 @@ describe('planner: games created from the plan', () => {
         fireEvent.click(row);
       });
       expect(await screen.findByTestId('planner-footer-create')).toHaveTextContent('Create matches (1)');
-      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('(1/2)');
+      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('1/2 matches created');
       await act(async () => {
         fireEvent.click(screen.getByTestId('planner-footer-create'));
       });
@@ -360,11 +359,11 @@ describe('planner: games created from the plan', () => {
     }
   });
 
-  /** A started match keeps the plan it started with: the footer must not claim an edit shows on the field. */
+  /** A started match keeps the plan it started with: nothing left to create or update, so no row. */
   it.each([
-    ['one game', 1, "This game has already started, so its lineup can't be re-applied."],
-    ['several games', 3, '3 matches created.'],
-  ])('with a started match does not say the plan shows on the field (%s)', async (_what, n, text) => {
+    ['one game', 1],
+    ['several games', 3],
+  ])('with a started match offers neither creating nor updating (%s)', async (_what, n) => {
     const { getPlans, getPlan } = jest.requireMock('@/utils/playtimePlanner/storage') as { getPlans: jest.Mock; getPlan: jest.Mock };
     const started = { ...plan, games: plan.games.slice(0, n) };
     getPlans.mockImplementation(async () => ({ cup: started }));
@@ -377,10 +376,9 @@ describe('planner: games created from the plan', () => {
       await act(async () => {
         fireEvent.click(row);
       });
-      expect(await screen.findByTestId('planner-matches-footer')).toHaveAttribute('data-state', 'started');
-      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(text);
-      expect(screen.getByTestId('planner-footer-done')).toBeInTheDocument();
-      expect(screen.queryByTestId('planner-footer-update')).not.toBeInTheDocument();
+      // The ribbon's checks show the matches have been read, so the row had its chance.
+      expect(await screen.findByTestId('planner-ribbon-created-g1')).toBeInTheDocument();
+      expect(screen.queryByTestId('planner-matches-footer')).not.toBeInTheDocument();
     } finally {
       getPlans.mockImplementation(async () => ({ cup: plan }));
       getPlan.mockImplementation(async () => plan);
@@ -404,16 +402,122 @@ describe('planner: games created from the plan', () => {
       fireEvent.click(row);
     });
     await waitFor(() => expect(screen.getByTestId('planner-matches-footer')).toHaveAttribute('data-state', 'stale'));
-    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent(
-      'Plan changed. The matches still have the old version.',
-    );
+    expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('Plan changed');
     expect(screen.getByTestId('planner-footer-update')).toHaveTextContent('Update matches (3)');
-    expect(screen.getByTestId('planner-footer-close')).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByTestId('planner-footer-update'));
     });
     await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Updated 3 games from the plan.', 'success'));
     expect(saveGame.mock.calls.map((c) => c[0]).sort()).toEqual(['game_1_a', 'game_2_b', 'game_3_c']);
+  });
+
+  /** @edge-case the toast is gone in seconds: the row keeps saying the update failed, and offers it again */
+  it('keeps saying that the update failed until the next try', async () => {
+    const { saveGame } = jest.requireMock('@/utils/savedGames') as { saveGame: jest.Mock };
+    const realSave = saveGame.getMockImplementation();
+    const blank = { gameStatus: 'notStarted', gameEvents: [], availablePlayers: roster, playersOnField: [], formationSnapPoints: [] };
+    mockGames = { game_1_a: { ...blank }, game_2_b: { ...blank }, game_3_c: { ...blank } };
+    mockLinks = {
+      game_1_a: { planId: 'cup', planGameId: 'g1' },
+      game_2_b: { planId: 'cup', planGameId: 'g2' },
+      game_3_c: { planId: 'cup', planGameId: 'g3' },
+    };
+    saveGame.mockRejectedValue(new Error('offline'));
+    try {
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+      await act(async () => {
+        fireEvent.click(row);
+      });
+      await act(async () => {
+        fireEvent.click(await screen.findByTestId('planner-footer-update'));
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('The update failed'),
+      );
+      expect(screen.getByTestId('planner-footer-update')).toBeEnabled();
+      // The next try starts clean.
+      let finish: (value: unknown) => void = () => {};
+      saveGame.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('planner-footer-update'));
+      });
+      expect(screen.getByTestId('planner-matches-footer-text')).toHaveTextContent('Plan changed');
+      saveGame.mockResolvedValue(null);
+      await act(async () => {
+        finish(null);
+      });
+      await waitFor(() => expect(screen.getByTestId('planner-footer-update')).toBeEnabled());
+    } finally {
+      saveGame.mockReset();
+      if (realSave) saveGame.mockImplementation(realSave);
+    }
+  });
+
+  /** @edge-case the failure belongs to the version that was tried, not to a later edit */
+  it('says "Plan changed", not "failed", once the plan has been edited since', async () => {
+    const { saveGame } = jest.requireMock('@/utils/savedGames') as { saveGame: jest.Mock };
+    const realSave = saveGame.getMockImplementation();
+    const blank = { gameStatus: 'notStarted', gameEvents: [], availablePlayers: roster, playersOnField: [], formationSnapPoints: [] };
+    mockGames = { game_1_a: { ...blank }, game_2_b: { ...blank }, game_3_c: { ...blank } };
+    mockLinks = {
+      game_1_a: { planId: 'cup', planGameId: 'g1' },
+      game_2_b: { planId: 'cup', planGameId: 'g2' },
+      game_3_c: { planId: 'cup', planGameId: 'g3' },
+    };
+    saveGame.mockRejectedValue(new Error('offline'));
+    try {
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+      await act(async () => {
+        fireEvent.click(row);
+      });
+      await act(async () => {
+        fireEvent.click(await screen.findByTestId('planner-footer-update'));
+      });
+      const text = () => screen.getByTestId('planner-matches-footer-text');
+      await waitFor(() => expect(text()).toHaveTextContent('The update failed'));
+      const name = screen.getByLabelText('Game name') as HTMLInputElement;
+      const before = name.value;
+      await act(async () => {
+        fireEvent.change(name, { target: { value: `${before} B` } });
+      });
+      expect(text()).toHaveTextContent('Plan changed');
+      // Back at the version that failed: still true of it.
+      await act(async () => {
+        fireEvent.change(name, { target: { value: before } });
+      });
+      expect(text()).toHaveTextContent('The update failed');
+    } finally {
+      saveGame.mockReset();
+      if (realSave) saveGame.mockImplementation(realSave);
+    }
+  });
+
+  /**
+   * The actions of a selected position used to float over the pitch's bottom
+   * edge, on top of the keeper: the tap meant for the keeper opened the sub sheet.
+   * @critical
+   */
+  it('gives the bottom row to the selected position, and back when the selection ends', async () => {
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} initialTarget={{ planId: 'cup', planGameId: 'g2' }} />);
+    const matches = await screen.findByTestId('planner-matches-footer');
+    const bottom = screen.getByTestId('planner-bottom-row');
+    expect(matches).not.toHaveClass('invisible');
+    const spot = within(screen.getByTestId('planner-scroll')).getByLabelText(/^GK: /);
+    await act(async () => {
+      fireEvent.click(spot);
+    });
+    const actions = screen.getByTestId('plan-field-actions');
+    expect(bottom).toContainElement(actions);
+    expect(within(actions).getByRole('button', { name: 'Sub…' })).toBeInTheDocument();
+    // Still there underneath, so the row - and the pitch - keep their size.
+    expect(screen.getByTestId('planner-matches-footer')).toHaveClass('invisible');
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('planner-scroll')).getByLabelText(/^GK: /));
+    });
+    expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
+    expect(bottom.querySelector('[data-testid="plan-field-actions"]')).toBeNull();
   });
 
   /** Home's "Luo ottelut" lands on the plan's Games tab with the sheet open. */

@@ -492,7 +492,8 @@ describe('PlaytimePlannerModal', () => {
       }
     });
 
-    it('without the layer, a hidden X adds no Back (hardware back steps out as before)', async () => {
+    /** @critical the plan's tabs have no Close at the bottom: the X must be there on a touch phone too */
+    it('without the layer, an open plan shows its X on every tab even where other popups hide it', async () => {
       const original = window.matchMedia;
       Object.defineProperty(window, 'matchMedia', {
         configurable: true,
@@ -505,6 +506,14 @@ describe('PlaytimePlannerModal', () => {
         await enterPlan();
         await screen.findByLabelText('Game name');
         expect(screen.queryByTestId('planner-layer-back')).not.toBeInTheDocument();
+        for (const tab of ['Games', 'Balance', 'Settings']) {
+          await act(async () => {
+            fireEvent.click(screen.getByRole('tab', { name: tab }));
+          });
+          const close = screen.getByRole('button', { name: 'Close' });
+          expect(close).toHaveClass('flex');
+          expect(close).not.toHaveClass('hidden');
+        }
       } finally {
         Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
       }
@@ -531,7 +540,7 @@ describe('PlaytimePlannerModal', () => {
 
   it('explicit Close from an open plan clears the resume key', async () => {
     // The key exists so BACKGROUNDING resumes the workspace; a deliberate
-    // footer Close must not make the next open jump back into the plan.
+    // Close must not make the next open jump back into the plan.
     const onClose = jest.fn();
     mockGetPlans.mockResolvedValue({ existing: existingPlan });
     render(<PlaytimePlannerModal isOpen onClose={onClose} />);
@@ -539,8 +548,7 @@ describe('PlaytimePlannerModal', () => {
     await screen.findByLabelText('Game name');
     expect(sessionStorage.getItem('matchops_planner_active_plan')).toBe('existing');
     await act(async () => {
-      // The header's X (the Games tab's footer has a Close of its own too).
-      fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem('matchops_planner_active_plan')).toBeNull();
@@ -821,6 +829,26 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByRole('checkbox', { name: 'Alex' })).not.toBeChecked();
   });
 
+  /** The pitch gets the screen first; a coach who opens the totals finds them open next time. */
+  it('starts with the playing-time totals folded and remembers them opened', async () => {
+    mockGetPlans.mockResolvedValue({ existing: existingPlan });
+    const first = render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await enterPlan();
+    const toggle = await screen.findByRole('button', { name: 'Playing-time totals' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: 'Playing-time totals' })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(screen.getByRole('group', { name: 'Playing-time totals' })).toBeInTheDocument();
+    first.unmount();
+
+    sessionStorage.removeItem('matchops_planner_active_plan');
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await enterPlan();
+    expect(await screen.findByRole('group', { name: 'Playing-time totals' })).toBeInTheDocument();
+  });
+
   it('swiping ON the fairness strip does NOT flip the game (touch isolation)', async () => {
     const twoGamePlan = {
       ...existingPlan,
@@ -829,6 +857,9 @@ describe('PlaytimePlannerModal', () => {
     mockGetPlans.mockResolvedValue({ existing: twoGamePlan });
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Playing-time totals' }));
+    });
     await screen.findByLabelText('Game name');
 
     // A horizontal swipe starting on a strip cell must stay in the strip.

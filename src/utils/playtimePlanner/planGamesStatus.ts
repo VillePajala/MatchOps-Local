@@ -4,9 +4,9 @@
  * The planner is where a coach builds the plan; the MATCH is where it is used.
  * These pure helpers drive the two places that point from one to the other:
  *
- * - the planner's sticky footer on the Pelit tab (`planFooterState`): create
+ * - the planner's one-row footer on the Pelit tab (`planFooterState`): create
  *   the missing games, or update games that still carry an older version of
- *   the plan, or say that everything is in place;
+ *   the plan. With nothing left to do there is no row;
  * - Home's plan card / row (`findHomePlanPrompt`): the most recently edited
  *   plan whose counted games do not all exist as matches yet.
  *
@@ -21,7 +21,7 @@ import type { PlanGame, PlaytimePlan } from './types';
 import { createdGameIdsForPlan } from './createFromPlan';
 import { buildReapplyPatch } from './reapply';
 
-/** The planner footer's three states (null = no counted games, no footer). */
+/** Where the plan's matches stand (null = no counted games). Only `missing` and `stale` draw a footer row. */
 export type PlanFooterState =
   /** Counted games without a match: "Luo ottelut (N)". */
   | { kind: 'missing'; created: number; total: number; toCreate: number }
@@ -29,7 +29,7 @@ export type PlanFooterState =
   | { kind: 'stale'; count: number }
   /** Every counted game exists, but one or more have kicked off: those keep the plan they started with. */
   | { kind: 'started'; count: number }
-  /** Every counted game exists and is in step with the plan: "Valmis". */
+  /** Every counted game exists and is in step with the plan. */
   | { kind: 'allCreated'; count: number };
 
 /** Counted planned games that have no real game yet, in plan order: what "Luo ottelut" creates. */
@@ -44,7 +44,7 @@ export function gamesToCreate(plan: PlaytimePlan, created: Record<string, string
  * @param created     planned game id -> its real game id (createdGameIdsForPlan)
  * @param staleCount  real games of this plan whose lineup or subs differ from the plan
  * @param started     planned games whose real game has kicked off: a plan edit no longer
- *                    reaches those, so the footer must not say the plan shows on the field
+ *                    reaches those, so they are never offered for updating
  */
 export function planFooterState(
   plan: PlaytimePlan,
