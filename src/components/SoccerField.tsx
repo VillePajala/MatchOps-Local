@@ -336,7 +336,7 @@ function roundedRectPath(
 const DISC_NAVY = '#0f172a';
 /** The subs' discs: light blue, so they never read as one of the eleven. */
 const DISC_SUB = '#a9d8ff';
-/** Amber: selection, the subs' rings and what the plan has next. */
+/** Amber: selection, and what the plan has next (a sub's ring included). */
 const DISC_ACTION = '#ffb224';
 /**
  * The colour every disc used to default to. A player with no colour of their
@@ -395,8 +395,10 @@ function setExactTextWidths(ctx: CanvasRenderingContext2D): void {
 interface PlayerDiscStyle {
   isGoalie?: boolean;
   color?: string;
-  /** Waiting on the bench: light blue with a thin amber ring. */
+  /** Waiting on the bench: light blue with a thin white ring. */
   bench?: boolean;
+  /** The plan is on and this sub's change is on (last minute, or due): the ring is amber. */
+  turnNow?: boolean;
 }
 
 /** Where the default white disc's gradient ends: a clean light grey. */
@@ -414,7 +416,7 @@ function paintPlayerDisc(
   y: number,
   r: number,
   scale: number,
-  { isGoalie, color, bench }: PlayerDiscStyle,
+  { isGoalie, color, bench, turnNow }: PlayerDiscStyle,
 ): string {
   const custom = !isGoalie && !bench && hasCustomDiscColor(color);
 
@@ -443,11 +445,12 @@ function paintPlayerDisc(
   ctx.fill();
   ctx.restore();
 
-  // On the bench: a thin amber ring just outside the disc.
+  // On the bench: a thin ring. White on the disc's edge, amber just outside it
+  // when it is this sub's turn.
   if (bench) {
     ctx.beginPath();
-    ctx.arc(x, y, r + 1.5 * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = DISC_ACTION;
+    ctx.arc(x, y, r + (turnNow ? 1.5 : 0.5) * scale, 0, Math.PI * 2);
+    ctx.strokeStyle = turnNow ? DISC_ACTION : 'rgba(255, 255, 255, 0.9)';
     ctx.lineWidth = 1.5 * scale;
     ctx.stroke();
   }
@@ -1702,10 +1705,13 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         return;
       }
 
+      // The same state as the minute on the disc (positionChipFor).
+      const turnStatus = planLayer ? benchTurns?.get(player.id)?.status : undefined;
       const nameColor = paintPlayerDisc(context, spot.x, spot.y, spot.r, 1, {
         isGoalie: player.isGoalie,
         color: player.color,
         bench: spot.onRail,
+        turnNow: turnStatus === 'next' || turnStatus === 'late',
       });
 
       // Selection ring for swap mode: amber means "selected".

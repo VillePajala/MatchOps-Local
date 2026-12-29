@@ -802,8 +802,12 @@ describe('SoccerField Component - Interaction Testing', () => {
     beforeEach(() => {
       texts = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
       strokes = [];
+      let radius = 0;
       jest.spyOn(CanvasRenderingContext2D.prototype, 'arc').mockImplementation(function arc(_x, _y, r) {
-        strokes.push(`arc ${r}`);
+        radius = r;
+      });
+      jest.spyOn(CanvasRenderingContext2D.prototype, 'stroke').mockImplementation(function stroke(this: CanvasRenderingContext2D) {
+        strokes.push(`arc ${radius} ${this.strokeStyle}`);
       });
     });
     afterEach(() => jest.restoreAllMocks());
@@ -824,20 +828,47 @@ describe('SoccerField Component - Interaction Testing', () => {
       expect(drawn).not.toContain("10' Veeti");
     });
 
-    it('shows on a waiting disc the minute its player comes on, and the ring at all times', () => {
-      const ring = 'arc 21.5'; // the rail disc's radius + 1.5
+    it('shows on a waiting disc the minute its player comes on, only while the changes are on', () => {
       const turns = new Map<string, BenchTurn>([['Veeti', { minute: 12, status: 'next' }]]);
       const { rerender } = render(<SoccerField {...planProps} benchTurns={turns} />);
-      expect(strokes).toContain(ring);
-      expect(drawnTexts(texts)).not.toContain("12'"); // the changes are not on show
-      strokes = [];
+      expect(drawnTexts(texts)).not.toContain("12'");
       texts.mockClear();
       rerender(<SoccerField {...planProps} benchTurns={turns} planLayer={layer(both)} />);
-      expect(strokes).toContain(ring);
       expect(drawnTexts(texts)).toContain("12'");
       texts.mockClear();
       rerender(<SoccerField {...planProps} benchTurns={new Map()} planLayer={layer(both)} />);
       expect(drawnTexts(texts)).not.toContain("12'");
+    });
+
+    /** Amber = "make this change now": only on the sub whose turn it is. */
+    describe('the ring of a waiting disc', () => {
+      const WHITE = 'arc 20.5 rgba(255, 255, 255, 0.9)';
+      const AMBER = 'arc 21.5 #ffb224';
+      const rings = () => strokes.filter((s) => /^arc (20\.5|21\.5) (rgba\(255, 255, 255, 0\.9\)|#ffb224)$/.test(s));
+      const turnsFor = (status: PlanTurnStatus) => new Map<string, BenchTurn>([['Veeti', { minute: 12, status }]]);
+
+      it.each<[string, Partial<React.ComponentProps<typeof SoccerField>>, string[]]>([
+        ['white before the last minute', { planLayer: layer(both), benchTurns: turnsFor('planned') }, [WHITE]],
+        ['amber in the last minute', { planLayer: layer(both), benchTurns: turnsFor('next') }, [AMBER]],
+        ['amber when the change is due', { planLayer: layer(both), benchTurns: turnsFor('late') }, [AMBER]],
+        ['white without a planned change', { planLayer: layer(both), benchTurns: new Map() }, [WHITE]],
+        ['white with the plan off', { benchTurns: turnsFor('late') }, [WHITE]],
+        ['white without a plan', {}, [WHITE]],
+        ['amber when due, also with names hidden', { planLayer: layer(both), benchTurns: turnsFor('late'), showPlayerNames: false }, [AMBER]],
+      ])('is %s', (_name, props, expected) => {
+        render(<SoccerField {...planProps} {...props} />);
+        // One paint may repeat: compare the kinds of ring, not their number.
+        expect([...new Set(rings())]).toEqual(expected);
+      });
+
+      it('is white in the exported picture also while a change is due', () => {
+        const ref = React.createRef<SoccerFieldHandle>();
+        render(<SoccerField {...planProps} ref={ref} planLayer={layer(both)} benchTurns={turnsFor('late')} />);
+        strokes = [];
+        ref.current!.renderForExport(1);
+        expect(strokes.some((s) => s.endsWith('rgba(255, 255, 255, 0.9)'))).toBe(true);
+        expect(strokes.some((s) => s.endsWith('#ffb224'))).toBe(false);
+      });
     });
 
     it('uses the nickname on the pitch and on the bench, the name without one', () => {

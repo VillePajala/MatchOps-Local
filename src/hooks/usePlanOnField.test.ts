@@ -146,3 +146,28 @@ it('gives the bench its order and state: by moment, then as the plan lists them'
   go({ elapsedSeconds: 605, players: NOEL_ON });
   expect(result.current.benchTurns.has('Noel')).toBe(false);
 });
+
+/** The bench ring and minute read this state, the field's box the layer's: they turn together. */
+it('a sub\'s turn goes with the box on the field: last minute, due, made, undone, confirmed', () => {
+  const { result, go } = setup({ elapsedSeconds: 539 });
+  const states = () => [
+    result.current.benchTurns.get('Noel')?.status,
+    result.current.layer?.positions.flatMap((p) => p.turns).find((turn) => turn.inPlayerId === 'Noel')?.status,
+  ];
+  expect(states()).toEqual(['planned', 'planned']);
+  go({ elapsedSeconds: 540 });
+  expect(states()).toEqual(['next', 'next']);
+  go({ elapsedSeconds: 600 });
+  expect(states()).toEqual(['late', 'late']);
+  // "Tee vaihto", then "Kumoa".
+  act(() => result.current.markMade(['a']));
+  go({ elapsedSeconds: 605, players: NOEL_ON });
+  expect(states()).toEqual([undefined, undefined]);
+  act(() => result.current.unmarkMade(['a']));
+  go({ elapsedSeconds: 608, players: FIELD });
+  expect(states()).toEqual(['late', 'late']);
+  // Confirmed as done without moving anyone.
+  act(() => result.current.confirmTime(600));
+  go({ elapsedSeconds: 610, players: FIELD });
+  expect(states()).toEqual([undefined, undefined]);
+});
