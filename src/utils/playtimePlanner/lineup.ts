@@ -12,7 +12,7 @@
  */
 
 import { getPresetById } from '@/config/formationPresets';
-import type { PlanGame, PlanSlotAssignment } from './types';
+import { gameTotalSeconds, type PlanGame, type PlanSlotAssignment } from './types';
 
 /** Goalkeeper placement on the field (near own goal), relX/relY in [0,1]. */
 export const GK_SLOT = { relX: 0.5, relY: 0.92 } as const;
@@ -121,4 +121,28 @@ export function changeGameFormation(game: PlanGame, formationId: string): PlanGa
     startingSlots: ensureStartingSlots(next),
     subs: game.subs.filter((sub) => slotIds.has(sub.slotId)),
   };
+}
+
+/**
+ * What Auto-fill would place now: every empty position paired with a free
+ * player, in roster order. The goalkeeper is filled last, so nobody is turned
+ * into the keeper while an outfield position is still open. Free = not
+ * starting, not absent, and not due to come on in this game (placing them would
+ * drop their planned change). Empty = nothing to fill, or nobody to fill it with.
+ */
+export function autoFillPlacements(
+  game: PlanGame,
+  rosterIds: string[],
+): { slotId: string; playerId: string }[] {
+  const assignments = ensureStartingSlots(game);
+  const totalSeconds = gameTotalSeconds(game);
+  const taken = new Set<string | null>([
+    ...(game.absentIds ?? []),
+    ...game.subs.filter((s) => s.timeSeconds < totalSeconds).map((s) => s.inPlayerId),
+  ]);
+  const free = benchPlayerIds(rosterIds, assignments).filter((id) => !taken.has(id));
+  const empty = assignments.filter((a) => !a.playerId).map((a) => a.slotId);
+  return [...empty.filter((id) => id !== 'gk'), ...empty.filter((id) => id === 'gk')]
+    .slice(0, free.length)
+    .map((slotId, i) => ({ slotId, playerId: free[i] }));
 }

@@ -86,7 +86,9 @@ const game = (id: string, label: string) => ({
   numberOfPeriods: 2,
   periodMinutes: 12,
   included: true,
-  startingSlots: [] as unknown[],
+  // The plan's only player starts: nobody is left for Auto-fill, so the bottom
+  // row is the matches row.
+  startingSlots: [{ slotId: 's0', playerId: 'p1' }] as unknown[],
   subs: [] as unknown[],
 });
 const plan = {
@@ -518,6 +520,135 @@ describe('planner: games created from the plan', () => {
     });
     expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
     expect(bottom.querySelector('[data-testid="plan-field-actions"]')).toBeNull();
+  });
+
+  describe('Auto-fill in the bottom row', () => {
+    const useRoster = async (n: number, run: () => Promise<void>) => {
+      const { getPlans, getPlan } = jest.requireMock('@/utils/playtimePlanner/storage') as {
+        getPlans: jest.Mock;
+        getPlan: jest.Mock;
+      };
+      const wide = {
+        ...plan,
+        players: Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Player${i + 1}` })),
+      };
+      getPlans.mockImplementation(async () => ({ cup: wide }));
+      getPlan.mockImplementation(async () => wide);
+      try {
+        render(<PlaytimePlannerModal isOpen onClose={jest.fn()} initialTarget={{ planId: 'cup', planGameId: 'g2' }} />);
+        await screen.findByTestId('planner-matches-footer');
+        await run();
+      } finally {
+        getPlans.mockImplementation(async () => ({ cup: plan }));
+        getPlan.mockImplementation(async () => plan);
+      }
+    };
+    const click = async (el: HTMLElement) => {
+      await act(async () => {
+        fireEvent.click(el);
+      });
+    };
+    const spot = (name: RegExp) => within(screen.getByTestId('planner-scroll')).getByLabelText(name);
+
+    /** @critical fill the game first, then make its matches */
+    it('stands in the row while positions are empty, and gives it back when all are filled', async () => {
+      await useRoster(10, async () => {
+        const row = screen.getByTestId('planner-fill-row');
+        // 8 positions, one filled.
+        expect(row).toHaveTextContent('7 positions empty');
+        expect(screen.getByTestId('planner-bottom-row')).toContainElement(row);
+        expect(screen.getByTestId('planner-matches-footer')).toHaveClass('invisible');
+        // One Auto-fill, not a second one under the pitch.
+        expect(screen.getAllByRole('button', { name: 'Auto-fill' })).toHaveLength(1);
+        // A selected player's actions come first.
+        await click(spot(/: Player1$/));
+        expect(screen.getByTestId('planner-fill-row')).toHaveClass('invisible');
+        expect(screen.getByTestId('planner-bottom-row')).toContainElement(screen.getByTestId('plan-field-actions'));
+        await click(spot(/: Player1$/));
+        expect(screen.getByTestId('planner-fill-row')).not.toHaveClass('invisible');
+
+        await click(screen.getByTestId('planner-fill-row-button'));
+        expect(screen.queryByTestId('planner-fill-row')).not.toBeInTheDocument();
+        expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
+        // The game on screen is filled; the other games are not touched.
+        await waitFor(() => expect(mockSavePlan).toHaveBeenCalled());
+        const saved = mockSavePlan.mock.calls.at(-1)![0] as PlaytimePlan;
+        expect(saved.games.map((g) => g.startingSlots.filter((s) => s.playerId).length)).toEqual([1, 8, 1]);
+      });
+    });
+
+    it('goes back to the matches when the players run out before the positions', async () => {
+      await useRoster(4, async () => {
+        await click(screen.getByTestId('planner-fill-row-button'));
+        expect(screen.queryByTestId('planner-fill-row')).not.toBeInTheDocument();
+        expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
+        expect(screen.queryByRole('button', { name: 'Auto-fill' })).not.toBeInTheDocument();
+      });
+    });
+
+    /** @critical a position left empty on purpose never blocks the matches */
+    it('"Leave empty" brings the matches row, until more positions open up', async () => {
+      await useRoster(10, async () => {
+        await click(screen.getByRole('button', { name: 'Leave empty' }));
+        expect(screen.queryByTestId('planner-fill-row')).not.toBeInTheDocument();
+        expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
+        // Auto-fill is still at hand under the pitch.
+        expect(screen.getByTestId('planner-scroll')).toContainElement(screen.getByRole('button', { name: 'Auto-fill' }));
+        await click(spot(/: Player1$/));
+        await click(screen.getByRole('button', { name: 'Clear' }));
+        expect(screen.getByTestId('planner-fill-row')).toHaveTextContent('8 positions empty');
+      });
+    });
+
+    it('side by side: each pitch keeps its own button and the row stays the matches row', async () => {
+      await useRoster(10, async () => {
+        await click(screen.getByRole('button', { name: 'Side by side' }));
+        expect(screen.queryByTestId('planner-fill-row')).not.toBeInTheDocument();
+        expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
+        expect(screen.getAllByRole('button', { name: 'Auto-fill' })).toHaveLength(3);
+      });
+    });
+
+    /** One selection at a time: the pitch tapped last has the row. */
+    it('side by side: a selection on another pitch ends the first one', async () => {
+      await useRoster(10, async () => {
+        await click(screen.getByRole('button', { name: 'Side by side' }));
+        const spots = () => within(screen.getByTestId('planner-scroll')).getAllByLabelText(/^#1: Player1$/);
+        expect(spots()).toHaveLength(3);
+        const bottom = screen.getByTestId('planner-bottom-row');
+        await click(spots()[0]);
+        expect(spots().map((s) => s.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+        await click(spots()[1]);
+        expect(spots().map((s) => s.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+        expect(within(bottom).getAllByTestId('plan-field-actions')).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: 'Sub…' })).toHaveLength(1);
+        // It is the second game's: Clear empties that one only.
+        await click(within(bottom).getByRole('button', { name: 'Clear' }));
+        expect(within(screen.getByTestId('planner-scroll')).getAllByLabelText(/^#1: Player1$/)).toHaveLength(2);
+        expect(within(bottom).queryByTestId('plan-field-actions')).not.toBeInTheDocument();
+      });
+    });
+
+    it('a sideways drag that starts on the row never switches the game', async () => {
+      await useRoster(10, async () => {
+        const drag = async (el: HTMLElement) => {
+          await act(async () => {
+            fireEvent.touchStart(el, { touches: [{ clientX: 300, clientY: 660 }] });
+            fireEvent.touchMove(el, { touches: [{ clientX: 180, clientY: 660 }] });
+            fireEvent.touchEnd(el, { changedTouches: [{ clientX: 100, clientY: 660 }] });
+          });
+        };
+        const label = () => (screen.getByLabelText('Game name') as HTMLInputElement).value;
+        expect(label()).toBe('HJK');
+        await drag(screen.getByTestId('planner-fill-row-button'));
+        await click(spot(/: Player1$/));
+        await drag(screen.getByRole('button', { name: 'Sub…' }));
+        expect(label()).toBe('HJK');
+        // The same drag on the pitch does.
+        await drag(spot(/: Player1$/));
+        expect(label()).toBe('Game 3');
+      });
+    });
   });
 
   /** Home's "Luo ottelut" lands on the plan's Games tab with the sheet open. */

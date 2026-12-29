@@ -28,7 +28,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { HiChevronDown } from 'react-icons/hi2';
 import { useTranslation } from 'react-i18next';
-import { getGameSlots, ensureStartingSlots, benchPlayerIds } from '@/utils/playtimePlanner/lineup';
+import { getGameSlots, ensureStartingSlots, benchPlayerIds, autoFillPlacements } from '@/utils/playtimePlanner/lineup';
 import { fairnessFill, fairnessText } from '@/utils/playtimePlanner/colors';
 import { findSimultaneityConflicts, conflictedSlotIds } from '@/utils/playtimePlanner/conflicts';
 import { stintOccupantBefore } from '@/utils/playtimePlanner/swap';
@@ -146,6 +146,8 @@ interface PlanFieldViewProps {
    * stick to the bottom edge).
    */
   actionsHost?: HTMLElement | null;
+  /** The screen's bottom row shows Auto-fill for this game: no second one under the pitch. */
+  autoFillInRow?: boolean;
   /** A placement was selected (again) on this pitch, or its selection ended. */
   onSelectionActiveChange?: (active: boolean) => void;
 }
@@ -205,6 +207,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   absenceOpen,
   onToggleAbsenceOpen,
   actionsHost,
+  autoFillInRow = false,
   onSelectionActiveChange,
 }) => {
   const { t } = useTranslation();
@@ -445,13 +448,9 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
 
   // Fill every empty slot from the bench in order (a snapshot pairing, so it is
   // safe to fire onAssign per slot even though assignments update asynchronously).
-  // Only TRUE bench players fill: it fills gaps and never touches a planned sub.
+  const canAutoFill = emptySlots.length > 0 && bench.length > 0;
   const handleAutoFill = () => {
-    const pool = [...bench];
-    emptyFillOrder.forEach((slot) => {
-      const pick = pool.shift();
-      if (pick) onAssign(slot.slotId, pick);
-    });
+    autoFillPlacements(game, players.map((p) => p.id)).forEach((a) => onAssign(a.slotId, a.playerId));
     setSelection(null);
   };
 
@@ -731,7 +730,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
 
   const inActionsHost = selection !== null && !!actionsHost;
   const actionsRow =
-    selection !== null || (emptySlots.length > 0 && bench.length > 0) ? (
+    selection !== null || (canAutoFill && !autoFillInRow) ? (
       <div
         data-testid="plan-field-actions"
         // In the screen's bottom row a touch must not reach the pitch's
@@ -788,7 +787,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
         )}
         {/* A selected change or player has two actions of its own; a third does
             not fit a narrow phone. */}
-        {emptySlots.length > 0 && bench.length > 0 && selection?.type !== 'sub' && !canClearSelected && (
+        {canAutoFill && selection?.type !== 'sub' && !canClearSelected && (
           <button type="button" onClick={handleAutoFill} className={`${secondaryButtonStyle} flex-1`}>
             {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
           </button>

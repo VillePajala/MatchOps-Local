@@ -86,6 +86,7 @@ import {
   clearSlotSchedule,
   clearAllPlacements,
   changeGameFormation,
+  autoFillPlacements,
 } from '@/utils/playtimePlanner/lineup';
 import { addOrReplaceSub, fitSubsToLength } from '@/utils/playtimePlanner/subs';
 import {
@@ -439,6 +440,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const [selectionGameId, setSelectionGameId] = useState<string | null>(null);
   const handleSelectionActive = (gameId: string, active: boolean) =>
     setSelectionGameId((current) => (active ? gameId : current === gameId ? null : current));
+  // Games whose open positions the coach chose to leave open, with how many: the
+  // bottom row goes on to the matches. More open positions bring Auto-fill back.
+  const [leftOpen, setLeftOpen] = useState<Record<string, number>>({});
   // "Raportti · <plan>": how many of the plan's games have been played
   // (the entry shows from one), and the games while the report is open.
   const [playedLinkedCount, setPlayedLinkedCount] = useState(0);
@@ -2272,6 +2276,14 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   const editingGame = activePlan?.games.find((g) => g.id === editingGameId) ?? activePlan?.games[0] ?? null;
 
+  // The bottom row's Auto-fill, for the one game on screen: while it has open
+  // positions and free players for them. Side by side each pitch keeps its own.
+  const rowGame = view === 'games' && gamesLayout === 'single' ? editingGame : null;
+  const openCount = rowGame ? ensureStartingSlots(rowGame).filter((a) => !a.playerId).length : 0;
+  const rowFill = rowGame && activePlan ? autoFillPlacements(rowGame, activePlan.players.map((p) => p.id)) : [];
+  const showRowFill =
+    rowGame !== null && rowFill.length > 0 && !(hasMatchesRow && openCount <= (leftOpen[rowGame.id] ?? 0));
+
   // Keep the active game's ribbon tab in view - jumping to G14 from the
   // Minutes tab (or by swiping) must not leave the ribbon showing G1-G4.
   // HORIZONTAL only, by hand: scrollIntoView also scrolled the PAGE, yanking
@@ -3435,6 +3447,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 absenceOpen={absenceOpen}
                 onToggleAbsenceOpen={() => setAbsenceOpen((v) => !v)}
                 actionsHost={selectionGameId === editingGame.id ? selectionActionsHost : null}
+                autoFillInRow={showRowFill}
                 onSelectionActiveChange={(active) => handleSelectionActive(editingGame.id, active)}
               />
             </div>
@@ -3560,12 +3573,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       {/* The route from the plan to its matches (planGamesStatus): the coach
           sees the plan in the MATCH, so the Pelit tab ends by saying whether
           the matches exist and carry this version of the plan. */}
-      {view === 'games' && activePlan && (hasMatchesRow || selectionGameId !== null) && (
+      {view === 'games' && activePlan && (hasMatchesRow || showRowFill || selectionGameId !== null) && (
         <div className="grid flex-shrink-0 items-center border-t border-hairline min-h-15" data-testid="planner-bottom-row">
           {hasMatchesRow && (
             <div
               className={`[grid-area:1/1] px-4 py-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 font-ui ${
-                selectionGameId !== null ? 'invisible' : ''
+                selectionGameId !== null || showRowFill ? 'invisible' : ''
               }`}
               data-testid="planner-matches-footer"
               data-state={footerState.kind}
@@ -3610,6 +3623,42 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
                 </button>
               )}
+            </div>
+          )}
+          {/* First fill the game, then make its matches: while positions are
+              open the row offers Auto-fill. The X leaves them open on purpose
+              and brings the matches row back. */}
+          {showRowFill && rowGame && (
+            <div
+              className={`[grid-area:1/1] px-4 py-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 font-ui ${
+                selectionGameId !== null ? 'invisible' : ''
+              }`}
+              data-testid="planner-fill-row"
+            >
+              <p className="flex-[1_1_4rem] min-w-0 text-sm leading-snug text-ink-2" role="status">
+                {t('playtimePlanner.lineup.openPositions', '{{count}} positions empty', { count: openCount })}
+              </p>
+              <div className="flex flex-shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => rowFill.forEach((a) => handleAssign(rowGame.id, a.slotId, a.playerId))}
+                  data-testid="planner-fill-row-button"
+                  className={secondaryButtonStyle}
+                >
+                  {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
+                </button>
+                {hasMatchesRow && (
+                  <button
+                    type="button"
+                    onClick={() => setLeftOpen((prev) => ({ ...prev, [rowGame.id]: openCount }))}
+                    aria-label={t('playtimePlanner.lineup.leaveOpen', 'Leave empty')}
+                    data-testid="planner-fill-row-dismiss"
+                    className={`${iconButtonBaseStyle} -mr-2 text-ink-3 hover:text-ink`}
+                  >
+                    <HiOutlineXMark aria-hidden="true" className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {/* While a player or a planned change is selected, its actions stand
