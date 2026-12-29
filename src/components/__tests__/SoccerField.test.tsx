@@ -899,7 +899,7 @@ describe('SoccerField Component - Interaction Testing', () => {
 // Import helper function and constant for direct testing
 import { isPositionOccupied } from '../SoccerField';
 import { SUB_SLOT_OCCUPATION_THRESHOLD } from '@/utils/matchFieldLayout';
-import { resolveSnapAction, discCenterX } from '../SoccerField';
+import { resolveSnapAction, buildFieldScene, discCenterX } from '../SoccerField';
 
 describe('isPositionOccupied Helper Function', () => {
   const createPlayer = (relX?: number, relY?: number): Player => ({
@@ -2198,40 +2198,63 @@ describe('the players drawn clear of the subs', () => {
       });
     });
 
+    /** Every pair of slots: the one dropped on, and the one a sub waits in. */
+    const pairs = slots.flatMap((_, to) => slots.map((_, waits) => ({ to, waits })));
+    const sizes = [[360, 498], [390, 468], [412, 719]] as const;
+    const waitingIn = (i: number) => createMockPlayer('sub', { relX: slots[i].relX, relY: slots[i].relY });
+
     /**
      * Some slots are stored closer together than a disc is wide: a drop on an
-     * empty one used to bring on the sub waiting in the next.
+     * empty one used to bring on the sub waiting in the next. Every pair here,
+     * the close ones through the whole field below.
      * @critical
      */
-    it.each(
-      [[360, 498], [390, 468], [412, 719]].flatMap(([w, h]) => (['touch', 'mouse'] as const).map((by) => [by, w, h] as const)),
-    )('fills the empty slot a player is dragged to by %s, whoever waits in the others (%i x %i)', (by, w, h) => {
+    it.each(sizes)('changes places only with the sub drawn in the slot dropped on (%i x %i)', (w, h) => {
+      const wide = fieldX(w, true, formationWidth(points));
+      const slotOf = (p: Point) => slots.findIndex((s) => s.relX === p.relX && s.relY === p.relY);
+      pairs.forEach(({ to, waits }) => {
+        const team = [stand, waitingIn(waits)];
+        const { rail: drawn, filled } = buildFieldScene(team, slots, wide, w, h, 1, 'stand');
+        const drop = { x: drawn[to].x, y: drawn[to].y };
+        const action = resolveSnapAction(
+          points, team, 'stand', { relX: wide.toRel(drop.x), relY: drop.y / h }, w, h,
+          (p) => drawn[slotOf(p)] ?? { x: wide.toX(p.relX), y: p.relY * h },
+          { drop, occupantOf: (p) => (slotOf(p) < 0 ? undefined : filled.get(slotOf(p)) ?? null) },
+        );
+        expect({ to, waits, action }).toEqual({
+          to,
+          waits,
+          action: to === waits
+            ? { type: 'swap', occupantId: 'sub' }
+            : { type: 'snap', point: expect.objectContaining({ relX: slots[to].relX, relY: slots[to].relY }) },
+        });
+      });
+    });
+
+    it.each(sizes)('fills the empty slot a player is dragged to by touch or mouse, beside a waiting sub (%i x %i)', (w, h) => {
       HTMLCanvasElement.prototype.getBoundingClientRect = jest.fn(() => ({
         left: 0, top: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0, toJSON: () => ({}),
       })) as unknown as typeof HTMLCanvasElement.prototype.getBoundingClientRect;
       const drawn = computeSubRail(slots, w, h);
       const from: [number, number] = [w / 2, 0.95 * h];
-      const byMouse = (to: [number, number]) => {
+      const byMouse = (_: [number, number], [x, y]: [number, number]) => {
         fireEvent.mouseDown(canvas(), { clientX: from[0], clientY: from[1], button: 0, detail: 1 });
         fireEvent.mouseMove(canvas(), { clientX: w / 2, clientY: h / 2 });
-        fireEvent.mouseMove(canvas(), { clientX: to[0], clientY: to[1] });
-        fireEvent.mouseUp(canvas(), { clientX: to[0], clientY: to[1] });
+        fireEvent.mouseMove(canvas(), { clientX: x, clientY: y });
+        fireEvent.mouseUp(canvas(), { clientX: x, clientY: y });
       };
-      const wrong: string[] = [];
-      slots.forEach((waitsAt, k) => slots.forEach((slot, i) => {
-        const to: [number, number] = [drawn[i].x, drawn[i].y];
-        const sub = createMockPlayer('sub', { relX: waitsAt.relX, relY: waitsAt.relY });
-        const { unmount } = render(<Match start={[stand, sub]} {...field} />);
-        if (by === 'touch') drag(from, to);
-        else byMouse(to);
-        // Onto the waiting sub: the two change places. Onto an empty slot: nobody else moves.
-        const expected = [[slot.relX, slot.relY], i === k ? [0.5, 0.95] : [waitsAt.relX, waitsAt.relY]];
-        if (JSON.stringify([spotOf('stand'), spotOf('sub')]) !== JSON.stringify(expected)) {
-          wrong.push(`to ${slot.positionLabel} (${i}), sub in ${waitsAt.positionLabel} (${k})`);
-        }
+      const apart = pairs.filter(({ to, waits }) => to !== waits);
+      // Stored within a disc's radius of each other, and one ordinary pair.
+      const isClose = ({ to, waits }: { to: number; waits: number }) => Math.abs(slots[to].relY - slots[waits].relY) * h <= 24;
+      const shown = [...apart.filter(isClose), ...apart.filter((p) => !isClose(p)).slice(0, 1)];
+      shown.forEach(({ to, waits }) => [drag, byMouse].forEach((go) => {
+        const { unmount } = render(<Match start={[stand, waitingIn(waits)]} {...field} />);
+        go(from, [drawn[to].x, drawn[to].y]);
+        expect({ to, waits, stand: spotOf('stand'), sub: spotOf('sub') }).toEqual({
+          to, waits, stand: [slots[to].relX, slots[to].relY], sub: [slots[waits].relX, slots[waits].relY],
+        });
         unmount();
       }));
-      expect(wrong).toEqual([]);
     });
   });
 
