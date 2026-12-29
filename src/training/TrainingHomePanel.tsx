@@ -42,7 +42,7 @@ import ActiveClockRow from './ActiveClockRow';
 import type { DrillSection } from './DrillLibrary';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
-import { attendanceSummary } from './practiceCard';
+import { attendanceSummary } from './practiceCardLogic';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import TrainingModal, { useTrainingSentryArea } from './TrainingModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';

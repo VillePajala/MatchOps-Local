@@ -7,7 +7,7 @@
  */
 
 import { activityFromDrill, splitSessions } from './sessionBuilder';
-import { filterByAge, filterDrills, fitsPlayers, hasTag, parseAgeKey, type SportFilter } from './drillLibrary';
+import { filterByAge, filterDrills, fitsPlayers, hasTag, parseAgeKey, type SportFilter } from './drillLibraryLogic';
 import { DRILL_SHELVES, matchesPickerQuery, shelfOf, type DrillShelf } from './drillBrowse';
 import type { Drill, TrainingSession } from './types';
 

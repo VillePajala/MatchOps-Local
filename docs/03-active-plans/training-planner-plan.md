@@ -450,7 +450,7 @@ manual = the owner on a phone. The tab is **Treenit** in Finnish from PR #1154 (
   the station grid highlights the current turn; a short vibration at each station change and block
   end when the toggle is on, none when off (remembered on the device); the timer survives a reload
   (sessionStorage); the screen stays awake; tapping a drill opens its picture and coaching points.
-- **Covered by:** unit `practiceCard`, `practiceCardUi`; E2E (offline, timer with a mocked clock);
+- **Covered by:** unit `practiceCardLogic`, `practiceCardUi`; E2E (offline, timer with a mocked clock);
   manual (vibration and keep-awake on a real phone).
 - **Status:** built.
 
@@ -462,7 +462,7 @@ manual = the owner on a phone. The tab is **Treenit** in Finnish from PR #1154 (
   list row shows e.g. 11/14; a stored `late` shows and counts as Paikalla, `excused` as Poissa; the
   card never writes `late` or `excused`; synced to A2; no free text, no health field; tap targets
   at least 44 px.
-- **Covered by:** unit `practiceCard`, `attendancePrivacy`; E2E; manual.
+- **Covered by:** unit `practiceCardLogic`, `attendancePrivacy`; E2E; manual.
 - **Status:** built.
 
 ### T5. Regroup by who is present

@@ -41,7 +41,7 @@ import {
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
 import { drillAgeLabel } from './DrillEditor';
-import { FOCUS_TAGS_SHOWN, ageKey, parseAgeKey, practiceAgeOf } from './drillLibrary';
+import { FOCUS_TAGS_SHOWN, ageKey, parseAgeKey, practiceAgeOf } from './drillLibraryLogic';
 import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';

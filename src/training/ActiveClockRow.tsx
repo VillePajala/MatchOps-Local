@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineChevronRight, HiOutlineClock } from 'react-icons/hi2';
-import { formatSeconds } from './practiceCard';
+import { formatSeconds } from './practiceCardLogic';
 import { ACTIVE_CLOCK_SLOT, useLiveActiveTime } from './liveActiveTime';
 import { openPauseKind, pauseOverdue, waitingSince } from './activeTime';
 

@@ -47,7 +47,7 @@ import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
 import RastiRun from './RastiRun';
 import { activeKindOf, enteredBlocks, liveEnteredBlock, rastiCue, rastiSectionAt, rastiSections, roundsText, setName, setTitle, type RastiCue } from './rasti';
-import { VIBRATION, usePauseReminder, useVibrationSetting, vibrate } from './vibration';
+import { VIBRATION, canVibrate, usePauseReminder, useVibrationSetting, vibrate } from './vibration';
 import RastiSetGroup from './RastiSetGroup';
 import { finishActiveTime, isPaused, pauseActive, resumeActive, showsActiveTarget, startActiveTime, type ActiveTimeRecord, type LiveActiveTime } from './activeTime';
 import { useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
@@ -69,7 +69,7 @@ import {
   type AdvanceResult,
   type RunFinish,
 } from './practiceRun';
-import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibrary';
+import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibraryLogic';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -95,7 +95,7 @@ import {
   type PracticeTimer,
   type TimerStatus,
   type TimelineEntry,
-} from './practiceCard';
+} from './practiceCardLogic';
 import type { ActivityBlock, DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
@@ -292,6 +292,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   );
   const now = useNow(!!timer || !!live);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
+  const [vibrationSupported] = useState(canVibrate);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { data: teams = [] } = useTeamsQuery();
@@ -607,16 +608,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           </p>
         )}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setVibrateOn(!vibrateOn)}
-            aria-pressed={vibrateOn}
-            aria-label={t('training.card.vibrate', 'Vibration')}
-            className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
-            data-testid="timer-vibrate"
-          >
-            {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
-          </button>
+          {vibrationSupported && (
+            <button
+              type="button"
+              onClick={() => setVibrateOn(!vibrateOn)}
+              aria-pressed={vibrateOn}
+              aria-label={t('training.card.vibrate', 'Vibration')}
+              className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
+              data-testid="timer-vibrate"
+            >
+              {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
+            </button>
+          )}
           <button
             type="button"
             onClick={beginRun}

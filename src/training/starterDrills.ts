@@ -56,7 +56,7 @@ export interface StarterDrillDef {
   equipment: [number, string, string][];
   /**
    * Works indoors on a futsal floor as it is (owner r18): a futsal coach is offered only these, drawn
-   * on Ruutu (drillLibrary starterDrillsFor). Left out: the throw-in drills (futsal restarts with a
+   * on Ruutu (drillLibraryLogic starterDrillsFor). Left out: the throw-in drills (futsal restarts with a
    * kick-in) and the drills built round a big goal and a penalty area.
    */
   indoor?: true;

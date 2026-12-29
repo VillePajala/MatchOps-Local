@@ -7,7 +7,7 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import {
   ModalStickyPrimary,
   ModalSwitch,

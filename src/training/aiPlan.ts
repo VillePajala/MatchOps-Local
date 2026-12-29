@@ -33,7 +33,7 @@ import type { GameType } from '@/types/game';
 import { SKETCH_CUT_OFF, SKETCH_IDEA_MAX, SKETCH_NOTE_MAX, diagramRules, mapSketchAnswer, sketchReasoningEffort, sketchResponseSchema } from './aiSketch';
 import { photoImageTokens } from './photoImage';
 import { DEFAULT_BLOCK_MINUTES, activityFromDrill, drillCopy } from './sessionBuilder';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import { DRILL_CATEGORIES, DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill } from './types';
 
 /** The practice is the biggest answer the app asks for: the whole budget. */

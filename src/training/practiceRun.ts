@@ -11,7 +11,7 @@
  * catches up, block by block.
  */
 
-import { blockMinutes, type PracticeTimer } from './practiceCard';
+import { blockMinutes, type PracticeTimer } from './practiceCardLogic';
 import { TRAINING_LIMITS, type TrainingBlock, type TrainingRunRecord, type TrainingSession } from './types';
 import { pauseOverdue, waitingSince } from './activeTime';
 import { readLiveActiveTime } from './liveActiveTime';

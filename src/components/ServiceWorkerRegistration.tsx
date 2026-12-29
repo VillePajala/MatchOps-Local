@@ -285,6 +285,16 @@ export function isUpdatePromptActive(): boolean {
   return updateOffered;
 }
 
+/**
+ * The update card or the "Päivitetty" note is on screen right now. Narrower than
+ * isUpdatePromptActive: an offer that still waits for Home does not count, so the
+ * install prompt can show on the sign-in screen.
+ */
+let updateCardOnScreen = false;
+export function isUpdateCardOnScreen(): boolean {
+  return updateCardOnScreen;
+}
+
 /** Once shown, the prompt stays up while the coach is on Home and no match or recording runs. */
 function promptMayStay(): boolean {
   return isHomeShowing() && !isMatchLive() && !isRecordingSessionActive();
@@ -694,6 +704,15 @@ export default function ServiceWorkerRegistration() {
     document.addEventListener('visibilitychange', mark);
     return () => document.removeEventListener('visibilitychange', mark);
   }, [onScreen, seenUpTo]);
+
+  // The card on screen, for the install prompt (isUpdateCardOnScreen).
+  const cardOnScreen = onScreen || (phase === 'updating' && !!offer && !dismissed);
+  useEffect(() => {
+    updateCardOnScreen = cardOnScreen;
+    return () => {
+      updateCardOnScreen = false;
+    };
+  }, [cardOnScreen]);
 
   const later = useCallback(() => {
     logger.log('[PWA] Update postponed for this session');

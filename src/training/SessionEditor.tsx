@@ -54,7 +54,7 @@ import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type
 import { SelectionBar, SelectionHead, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { slotText } from './PracticeSlotsSection';
-import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
+import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCardLogic';
 import TrainingModal from './TrainingModal';
 import { AiDetails } from './AiCostInfo';
 import { RowFunnelControls, useAiRowFunnel } from './AiRowFunnel';
@@ -82,7 +82,7 @@ import {
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
-import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamName, starterDrillsFor } from './drillLibrary';
+import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamName, starterDrillsFor } from './drillLibraryLogic';
 import { useCoachSports, useDrills } from './useDrills';
 import type { GameType } from '@/types/game';
 import { useDragReorder } from './useDragReorder';
@@ -107,7 +107,7 @@ import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import { matchingSlot, slotFromSession, upsertSlot } from './calendar';
-import { newTrainingId } from './drillLibrary';
+import { newTrainingId } from './drillLibraryLogic';
 import {
   DRILL_FOCUS_TAGS,
   TRAINING_LIMITS,

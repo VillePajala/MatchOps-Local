@@ -7,7 +7,7 @@ import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow } from './DiagramFullscreen';
 import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RUN_CLOCK_FONT, RunShell, runBlockName } from './PracticeRun';
-import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
+import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCardLogic';
 import { blockEndsAt, clockOf, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { isPaused, openPauseKind, showsActiveTarget, type LiveActiveTime } from './activeTime';
 import { MeasureButton, MeasureLine } from './ActiveTimeViews';

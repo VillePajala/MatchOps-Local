@@ -114,7 +114,7 @@ import { TRAINING_LINE_MARGIN, metresPerPx, pitchLandmarks } from '../trainingPi
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { teamHex, contrastEdge, NEUTRAL, COLOR_HEX } from '../diagramShapes';
 import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, FUTSAL_COURT_DEFAULT, FUTSAL_COURT_PRESETS, areaOf, courtSizeOf, linesOf, normalizeDrillDiagram, normalizeDrill, withCourt, type AreaSpec, type DrillDiagram, type DrillDiagramArrow, type GridSize } from '../types';
-import { duplicateDrill } from '../drillLibrary';
+import { duplicateDrill } from '../drillLibraryLogic';
 import { drillCopy } from '../sessionBuilder';
 import { TestFixtures } from '../../../tests/fixtures';
 

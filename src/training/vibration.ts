@@ -61,9 +61,18 @@ export function useVibrationSetting(): [boolean, (on: boolean) => void] {
   return [on, set];
 }
 
+/**
+ * Whether this browser can vibrate at all. Safari on iPhone (any iOS version,
+ * also as a home-screen app) has no navigator.vibrate, so the switches are hidden
+ * there instead of pretending to work. Feature detection, not the user agent.
+ */
+export function canVibrate(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
+
 export function vibrate(pattern: readonly number[]): void {
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([...pattern]);
+    if (canVibrate()) navigator.vibrate([...pattern]);
   } catch {
     // Some browsers throw when vibration is blocked: never break the timer for it.
   }

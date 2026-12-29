@@ -39,7 +39,7 @@ import {
   waitingSince,
 } from '../activeTime';
 import { normalizeTrainingSession, type ActivityBlock, type TrainingBlock } from '../types';
-import { startTimer, type PracticeTimer } from '../practiceCard';
+import { startTimer, type PracticeTimer } from '../practiceCardLogic';
 import { advanceTimer } from '../practiceRun';
 import { session } from '../../../tests/fixtures/training';
 import type { TFunction } from 'i18next';

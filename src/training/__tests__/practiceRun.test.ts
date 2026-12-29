@@ -1,7 +1,7 @@
 import { session } from '../../../tests/fixtures/training';
 import { pauseActive, resumeActive, startActiveTime } from '../activeTime';
 import { writeLiveActiveTime } from '../liveActiveTime';
-import { startTimer } from '../practiceCard';
+import { startTimer } from '../practiceCardLogic';
 import {
   addMinute,
   advanceTimer,

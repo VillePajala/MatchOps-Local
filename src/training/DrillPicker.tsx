@@ -34,7 +34,7 @@ import {
   type DrillShelf,
   type PickerSection,
 } from './drillBrowse';
-import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type AgeRange, type SportFilter } from './drillLibrary';
+import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type AgeRange, type SportFilter } from './drillLibraryLogic';
 import SportChoice from './SportChoice';
 import type { GameType } from '@/types/game';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';

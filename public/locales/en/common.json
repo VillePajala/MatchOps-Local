@@ -2171,7 +2171,9 @@
     "seasonSaveFailed": "Could not save the season start. Please try again.",
     "restoringReloading": "Backup restored. Reloading...",
     "labsOn": "Experimental features on",
-    "labsOff": "Experimental features off"
+    "labsOff": "Experimental features off",
+    "iosInstallTitle": "Add to Home Screen",
+    "iosInstallDesc": "MatchOps opens from its icon like other apps."
   },
   "playerAssessmentModal": {
     "title": "Record Performance",
@@ -2394,9 +2396,13 @@
     "okButton": "OK"
   },
   "installPrompt": {
-    "message": "Install MatchOps Local for a faster, offline experience!",
+    "message": "Install MatchOps so it opens from its icon like your other apps.",
     "installButton": "Install",
-    "dismissButton": "Not now"
+    "dismissButton": "Not now",
+    "openInSafariMessage": "You can add MatchOps to the Home Screen only in Safari. Copy the link and paste it into Safari's address bar.",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "copyFailed": "Copying the link did not work. Copy it from here:"
   },
   "backupReminder": {
     "message": "It's been a while since your last backup. Keep your data safe with an off-device copy.",
@@ -6391,5 +6397,20 @@
     "lockedHint": "A player who scored or assisted stays in once the goal is recorded.",
     "loadError": "The match could not be opened.",
     "saveError": "Could not save. Please try again."
+  },
+  "iosInstall": {
+    "title": "Add MatchOps to the Home Screen",
+    "intro": "Then MatchOps opens from its icon full screen, like your other apps.",
+    "promptTitle": "Add MatchOps to your Home Screen first, then sign in",
+    "promptIntro": "Then MatchOps opens from its icon, and you stay signed in.",
+    "ios18ShareStep": "Press the Share button <icon/> in the bottom bar.",
+    "ios18AddStep": "Choose <b>Add to Home Screen</b>.",
+    "ios26ShareStep": "Press the three-dot button (⋯) next to the address bar and choose Share.",
+    "ios26AddStep": "Choose <b>Add to Home Screen</b>, leave the Open as Web App option on and press Add.",
+    "openSignedOut": "Open MatchOps from its Home Screen icon and sign in or create an account.",
+    "openSignedIn": "Open MatchOps from its Home Screen icon and sign in again with the same email address. Your games and players load from your account.",
+    "continueInSafari": "Continue in Safari",
+    "safariNote": "If you create your account in Safari, sign in again when you open MatchOps from the Home Screen.",
+    "close": "Close"
   }
 }

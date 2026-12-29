@@ -36,7 +36,7 @@ import EquipmentEditor from './EquipmentEditor';
 import { equipmentForSave, resolveEquipment, syncEquipment } from './equipment';
 import TrainingModal from './TrainingModal';
 import { AiDetails } from './AiCostInfo';
-import { AGE_PRESETS, FOCUS_TAGS_SHOWN, ageKey, ageRangeText, drillAgeRange, focusTagRanking, parseCoachingPoints, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, FOCUS_TAGS_SHOWN, ageKey, ageRangeText, drillAgeRange, focusTagRanking, parseCoachingPoints, type AgeRange } from './drillLibraryLogic';
 import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
   DRILL_FOCUS_TAGS,

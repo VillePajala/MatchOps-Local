@@ -35,7 +35,7 @@ import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, she
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type SportFilter } from './drillLibrary';
+import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type SportFilter } from './drillLibraryLogic';
 import SportChoice from './SportChoice';
 import { DRILL_SHELVES, shelfOf } from './drillBrowse';
 import { LIBRARY_VIEWS, NO_FILTERS, activeFilterCount, clearedFilters, filterLibrary, libraryViewOf, normalizeLibraryFilters, toggleView, type LibraryFilters } from './libraryActions';

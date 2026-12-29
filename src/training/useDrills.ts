@@ -4,7 +4,7 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
 import logger from '@/utils/logger';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
-import { coachSports } from './drillLibrary';
+import { coachSports } from './drillLibraryLogic';
 import type { Drill } from './types';
 
 const NONE: Drill[] = [];

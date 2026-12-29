@@ -225,10 +225,18 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     expect(screen.getByTestId('active-clock-live')).toHaveAttribute('data-state', 'running');
   });
 
+  /** @edge-case iPhone Safari has no navigator.vibrate: no switch, as on the practice card. */
+  it('hides the vibration switch where the browser cannot vibrate', () => {
+    render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    expect(screen.getByTestId('active-clock-start')).toBeInTheDocument();
+    expect(screen.queryByTestId('active-vibrate')).not.toBeInTheDocument();
+  });
+
   /** r36 T32: ONE "Värinä" switch; the clock's old key folds in, and off wins. */
   it('one vibration switch shared with the practice card; the old clock key migrates, off wins', () => {
     window.localStorage.setItem('matchops.training.vibrate', 'on');
     window.localStorage.setItem('matchops.training.activeTime.vibrate', 'off');
+    Object.defineProperty(window.navigator, 'vibrate', { value: jest.fn(), configurable: true, writable: true });
     try {
       render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
       expect(screen.getByTestId('active-vibrate')).not.toBeChecked();
@@ -238,6 +246,7 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
       expect(window.localStorage.getItem('matchops.training.vibrate')).toBe('on');
     } finally {
       window.localStorage.removeItem('matchops.training.vibrate');
+      delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
     }
   });
 

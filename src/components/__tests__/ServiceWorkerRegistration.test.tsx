@@ -20,6 +20,14 @@ import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
 import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
 import { TREENIT_INTRO_CHECK_MS, useTreenitIntro } from '@/training/TreenitIntroSheet';
+import InstallPrompt, { INSTALL_PROMPT_CHECK_MS } from '../InstallPrompt';
+
+// Signed out is enough here; the real modules pull in the storage and auth stacks.
+jest.mock('@/contexts/AuthProvider', () => ({ useOptionalAuth: () => null }));
+jest.mock('@/utils/appSettings', () => ({
+  getInstallPromptDismissedTime: jest.fn().mockResolvedValue(null),
+  setInstallPromptDismissed: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock('@/utils/reloadApp', () => ({
   ...jest.requireActual('@/utils/reloadApp'),
@@ -1084,6 +1092,159 @@ describe('ServiceWorkerRegistration', () => {
       fireEvent.click(screen.getByText('Selvä'));
       await advance(TREENIT_INTRO_CHECK_MS);
       expect(screen.getByTestId('intro-open')).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * One prompt at a time (merge check 2026-12-29: a late beforeinstallprompt opened the
+   * install screen on top of the Treenit intro). What is open stays; the other waits
+   * and is not lost.
+   */
+  describe('the install prompt with the other prompts', () => {
+    function Intro() {
+      const { open, answer } = useTreenitIntro(true);
+      return open ? <div role="dialog" data-testid="intro-open"><button onClick={answer}>Intro later</button></div> : null;
+    }
+    const install = () => screen.queryByRole('alertdialog');
+    const intro = () => screen.queryByTestId('intro-open');
+    const launch = async () => {
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <InstallPrompt />
+          <Intro />
+        </>,
+      );
+      await settle();
+    };
+    /** Chrome offers the install, whenever it likes. */
+    const offerInstall = async () => {
+      await act(async () => {
+        window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true }));
+      });
+      await settle();
+    };
+    const dismissInstall = async () => {
+      const buttons = install()!.querySelectorAll('button');
+      await act(async () => {
+        fireEvent.click(buttons[buttons.length - 1]);
+      });
+      await settle();
+    };
+
+    beforeEach(() => {
+      resetTreenitIntroForTests();
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }),
+      });
+    });
+
+    /** @critical */
+    it('the Treenit intro is open: the install prompt waits, and shows after it', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      await launch();
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(intro()).toBeInTheDocument();
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 5);
+      expect(intro()).toBeInTheDocument();
+      expect(install()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Intro later'));
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(intro()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('the install prompt is open: the intro waits, and shows after it', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      await launch();
+      await offerInstall();
+      expect(install()).toBeInTheDocument();
+      await advance(TREENIT_INTRO_CHECK_MS * 5);
+      expect(install()).toBeInTheDocument();
+      expect(intro()).not.toBeInTheDocument();
+
+      await dismissInstall();
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(install()).not.toBeInTheDocument();
+      expect(intro()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('the update card is open: the install prompt waits for its answer', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 5);
+      expect(prompt()).toBeInTheDocument();
+      expect(install()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('the "Päivitetty" note is open: the install prompt waits for "Selvä"', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '10');
+      localStorage.setItem(NOTES_SEEN_KEY, '9');
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 5);
+      expect(prompt()).toBeInTheDocument();
+      expect(install()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Selvä'));
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    it('the install prompt is open: the update card waits for it', async () => {
+      setHomeShowing(true);
+      await launch();
+      await offerInstall();
+      expect(install()).toBeInTheDocument();
+      registration.waiting = makeWorker('new');
+      await backgroundFor(LATER_REARM_MS);
+      await advance(PENDING_CHECK_MS * 2);
+      expect(install()).toBeInTheDocument();
+      expect(prompt()).not.toBeInTheDocument();
+
+      await dismissInstall();
+      await advance(PENDING_CHECK_MS);
+      expect(install()).not.toBeInTheDocument();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+    });
+
+    it('on the sign-in screen (not Home) it shows, also when an update waits for Home', async () => {
+      registration.waiting = makeWorker('new');
+      await launch();
+      await offerInstall();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    it('waits for a live match to end', async () => {
+      setMatchLive(true);
+      await launch();
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 3);
+      expect(install()).not.toBeInTheDocument();
+      setMatchLive(false);
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(install()).toBeInTheDocument();
     });
   });
 
