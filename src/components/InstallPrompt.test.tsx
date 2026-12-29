@@ -2,7 +2,7 @@ import React from "react";
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import "@/i18n";
-import InstallPrompt from "./InstallPrompt";
+import InstallPrompt, { INSTALL_PROMPT_CHECK_MS } from "./InstallPrompt";
 
 // Mock the appSettings module
 const mockSetInstallPromptDismissed = jest.fn();
@@ -31,6 +31,22 @@ function dispatchInstallEvent(promptMock: jest.Mock) {
   event.prompt = promptMock;
   event.userChoice = Promise.resolve({ outcome: "accepted" });
   window.dispatchEvent(event);
+}
+
+// The prompt shows at the next calm moment, not at once (INSTALL_PROMPT_CHECK_MS).
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+/** Past the moment the prompt would have shown: only then does "not there" mean anything. */
+async function pastCalmCheck() {
+  await act(async () => {}); // The mount's own check first: it starts the timer.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(INSTALL_PROMPT_CHECK_MS + 1);
+  });
 }
 
 describe("InstallPrompt", () => {
@@ -185,10 +201,11 @@ describe("InstallPrompt on iPhone Safari", () => {
 
     // Same session (a reload or another screen): stays away, also on window focus.
     const second = render(<InstallPrompt />);
-    await act(async () => {});
+    await pastCalmCheck();
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
+    await pastCalmCheck();
     expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
     second.unmount();
 
@@ -222,7 +239,7 @@ describe("InstallPrompt on iPhone Safari", () => {
     await act(async () => {
       render(<InstallPrompt />);
     });
-    await act(async () => {});
+    await pastCalmCheck();
     expect(screen.queryByTestId("ios-install-guide")).not.toBeInTheDocument();
   });
 
@@ -321,7 +338,7 @@ describe("InstallPrompt: open in Safari", () => {
     await act(async () => {
       render(<InstallPrompt />);
     });
-    await act(async () => {});
+    await pastCalmCheck();
     expect(screen.queryByTestId("open-in-safari")).not.toBeInTheDocument();
     expect(screen.queryByText("Copy link")).not.toBeInTheDocument();
     if (ua === UA_IOS_SAFARI) {
@@ -392,7 +409,7 @@ describe("InstallPrompt: open in Safari", () => {
 
     mockGetInstallPromptDismissedTime.mockResolvedValue(Date.now() - 23 * 60 * 60 * 1000);
     render(<InstallPrompt />);
-    await act(async () => {});
+    await pastCalmCheck();
     expect(screen.queryByTestId("open-in-safari")).not.toBeInTheDocument();
   });
 });
