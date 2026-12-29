@@ -566,6 +566,15 @@ describe('PracticeCard: run mode (r5)', () => {
     expect(screen.queryByTestId('run-points-more')).not.toBeInTheDocument();
   });
 
+  /** @edge-case iPhone Safari has no navigator.vibrate: the switch is not shown at all. */
+  it('hides the vibration switch where the browser cannot vibrate', () => {
+    expect(typeof (window.navigator as unknown as { vibrate?: unknown }).vibrate).not.toBe('function');
+    renderCard(cardSession());
+    // The switch sits beside Start, before the run.
+    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-vibrate')).not.toBeInTheDocument();
+  });
+
   /** @critical owner 2026-12-04: a short vibration at each station change and block end; can be turned off. */
   it('vibrates at a station change and at the block end, and not when turned off', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });

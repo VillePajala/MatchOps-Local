@@ -2171,7 +2171,9 @@
     "seasonSaveFailed": "Kauden alkua ei voitu tallentaa. Yritä uudelleen.",
     "restoringReloading": "Varmuuskopio palautettu. Ladataan uudelleen...",
     "labsOn": "Kokeelliset ominaisuudet päällä",
-    "labsOff": "Kokeelliset ominaisuudet pois"
+    "labsOff": "Kokeelliset ominaisuudet pois",
+    "iosInstallTitle": "Lisää Koti-valikkoon",
+    "iosInstallDesc": "MatchOps aukeaa kuvakkeesta kuin muutkin sovellukset."
   },
   "playerAssessmentModal": {
     "title": "Kirjaa ottelusuoritukset",
@@ -2394,9 +2396,13 @@
     "okButton": "Selvä"
   },
   "installPrompt": {
-    "message": "Asenna MatchOps, niin se aukeaa nopeammin ja toimii ilman verkkoyhteyttä.",
+    "message": "Asenna MatchOps, niin se aukeaa kuvakkeesta kuin muutkin sovellukset.",
     "installButton": "Asenna",
-    "dismissButton": "Ei nyt"
+    "dismissButton": "Ei nyt",
+    "openInSafariMessage": "MatchOpsin voi lisätä Koti-valikkoon vain Safarissa. Kopioi linkki ja liitä se Safarin osoiteriville.",
+    "copyLink": "Kopioi linkki",
+    "copied": "Kopioitu",
+    "copyFailed": "Linkin kopiointi ei onnistunut. Kopioi se tästä:"
   },
   "backupReminder": {
     "message": "Edellisestä varmuuskopiosta on aikaa. Pidä tietosi turvassa ottamalla kopio laitteen ulkopuolelle.",
@@ -6391,5 +6397,20 @@
     "lockedHint": "Maalin tehnyt tai syöttänyt pelaaja pysyy mukana, kun maali on kirjattu.",
     "loadError": "Ottelua ei voitu avata.",
     "saveError": "Tallennus ei onnistunut. Yritä uudelleen."
+  },
+  "iosInstall": {
+    "title": "Lisää MatchOps Koti-valikkoon",
+    "intro": "Silloin MatchOps aukeaa kuvakkeesta koko näytölle kuin muutkin sovellukset.",
+    "promptTitle": "Lisää MatchOps ensin Koti-valikkoon, kirjaudu vasta sitten",
+    "promptIntro": "Silloin MatchOps aukeaa kuvakkeesta, ja pysyt kirjautuneena.",
+    "ios18ShareStep": "Paina alapalkin Jaa-painiketta <icon/>.",
+    "ios18AddStep": "Valitse <b>Lisää Koti-valikkoon</b>.",
+    "ios26ShareStep": "Paina osoiterivin vieressä kolmen pisteen painiketta (⋯) ja valitse Jaa.",
+    "ios26AddStep": "Valitse <b>Lisää Koti-valikkoon</b>, jätä Avaa verkkoappina -valinta päälle ja paina Lisää.",
+    "openSignedOut": "Avaa MatchOps Koti-valikon kuvakkeesta ja kirjaudu sisään tai luo tili.",
+    "openSignedIn": "Avaa MatchOps Koti-valikon kuvakkeesta ja kirjaudu uudelleen samalla sähköpostiosoitteella. Pelit ja pelaajat latautuvat tililtä.",
+    "continueInSafari": "Jatka Safarissa",
+    "safariNote": "Jos luot tilin Safarissa, kirjaudu uudelleen, kun avaat MatchOpsin Koti-valikosta.",
+    "close": "Sulje"
   }
 }

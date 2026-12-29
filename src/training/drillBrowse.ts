@@ -13,7 +13,7 @@
  *   the theme - no roles, no fixed structure - pre-ticked to fill the length.
  */
 
-import { ageRank, filterByAge, fitsPlayers, hasTag, matchesDrillQuery, type AgeRange } from './drillLibrary';
+import { ageRank, filterByAge, fitsPlayers, hasTag, matchesDrillQuery, type AgeRange } from './drillLibraryLogic';
 import { activityFromDrill } from './sessionBuilder';
 import {
   DRILL_FOCUS_TAGS,

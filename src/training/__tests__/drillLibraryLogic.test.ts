@@ -29,7 +29,7 @@ import {
   practiceSport,
   starterDrillsFor,
   futsalKit,
-} from '../drillLibrary';
+} from '../drillLibraryLogic';
 import { STARTER_DRILL_DEFS } from '../starterDrills';
 import { kindOfText } from '../equipment';
 import {

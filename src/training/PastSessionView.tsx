@@ -25,7 +25,7 @@ import { DrillView } from './CardDrillView';
 import { BREAK_BLUE, BreakDropIcon, runItem } from './PracticeRun';
 import { DoneDisc, RunStrip, RunTiles, ratingLabel, shortDay } from './PracticeSummary';
 import { clockOf, isBreakBlock } from './practiceRun';
-import { minutesToClock, clockToMinutes, sessionTimeline } from './practiceCard';
+import { minutesToClock, clockToMinutes, sessionTimeline } from './practiceCardLogic';
 import type { DrillCopy, TrainingRunRecord, TrainingSession } from './types';
 import { rastiSections } from './rasti';
 import RastiSetGroup from './RastiSetGroup';

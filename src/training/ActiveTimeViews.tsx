@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 import { HiOutlinePencilSquare, HiPause, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext } from 'react-icons/md';
 import { secondaryButtonStyle } from '@/styles/modalStyles';
-import { formatSeconds } from './practiceCard';
+import { formatSeconds } from './practiceCardLogic';
 import {
   ACTIVE_TARGET_PCT,
   activeBlockRows,

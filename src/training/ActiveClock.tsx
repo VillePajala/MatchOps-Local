@@ -11,14 +11,14 @@ import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { useToast } from '@/contexts/ToastProvider';
 import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, primaryButtonStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
 import { RunShell } from './PracticeRun';
-import { formatSeconds, clockToMinutes, minutesToClock } from './practiceCard';
+import { formatSeconds, clockToMinutes, minutesToClock } from './practiceCardLogic';
 import { clockOf, coverRunRoot } from './practiceRun';
-import { practiceAgeGroup } from './drillLibrary';
+import { practiceAgeGroup } from './drillLibraryLogic';
 import { sessionDurationMinutes, type TrainingSession } from './types';
 import { useTrainingSessions } from './useTrainingSessions';
 import { ACTIVE_CLOCK_SLOT, useActiveTimeRecords, useLiveActiveTime } from './useActiveTime';
 import { EditMeasureButton, EditedMark, MeasureButton, MeasureLine, OriginalLine, StatTile, TargetBar, palloliittoLine, pctColor } from './ActiveTimeViews';
-import { useVibrationSetting, usePauseReminder } from './vibration';
+import { canVibrate, useVibrationSetting, usePauseReminder } from './vibration';
 import MeasureEditor from './MeasureEditor';
 import {
   ACTIVE_TARGET_PCT,
@@ -535,6 +535,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
   });
   // ONE "Värinä" switch (r36 T32): the same setting as the practice card's bell.
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
+  const [vibrationSupported] = useState(canVibrate);
   const now = useTick(!!live);
   // Final review S6 / owner D5: the screen stays on while a measurement runs (Tauko included, so the
   // 3-minute pause reminder can buzz and Tauko / Jatka need no unlock), as on the practice card.
@@ -730,26 +731,28 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
               <span className="text-[14px] leading-snug text-ink-2">{palloliittoLine(t)}</span>
             </section>
           )}
-          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-[18px] border border-white/10 bg-surface/80 px-4 py-3">
-            <span className="flex min-w-0 flex-col">
-              <span className="text-[16px] font-semibold text-ink">{t('training.activeTime.vibrate', 'Vibration')}</span>
-              <span className="text-[13px] leading-snug text-ink-3">{t('training.activeTime.vibrateHint', 'A short buzz if a break lasts over 3 minutes')}</span>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={vibrateOn}
-              onChange={(e) => setVibrateOn(e.target.checked)}
-              className="peer sr-only"
-              data-testid="active-vibrate"
-            />
-            <span
-              aria-hidden="true"
-              className={`flex h-7 w-12 flex-shrink-0 items-center rounded-full p-1 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-action ${vibrateOn ? 'bg-action' : 'bg-white/15'}`}
-            >
-              <span className={`h-5 w-5 rounded-full bg-carbon transition-transform ${vibrateOn ? 'translate-x-5' : ''}`} />
-            </span>
-          </label>
+          {vibrationSupported && (
+            <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-[18px] border border-white/10 bg-surface/80 px-4 py-3">
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[16px] font-semibold text-ink">{t('training.activeTime.vibrate', 'Vibration')}</span>
+                <span className="text-[13px] leading-snug text-ink-3">{t('training.activeTime.vibrateHint', 'A short buzz if a break lasts over 3 minutes')}</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={vibrateOn}
+                onChange={(e) => setVibrateOn(e.target.checked)}
+                className="peer sr-only"
+                data-testid="active-vibrate"
+              />
+              <span
+                aria-hidden="true"
+                className={`flex h-7 w-12 flex-shrink-0 items-center rounded-full p-1 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-action ${vibrateOn ? 'bg-action' : 'bg-white/15'}`}
+              >
+                <span className={`h-5 w-5 rounded-full bg-carbon transition-transform ${vibrateOn ? 'translate-x-5' : ''}`} />
+              </span>
+            </label>
+          )}
           {records.length > 0 && (
             <button
               type="button"

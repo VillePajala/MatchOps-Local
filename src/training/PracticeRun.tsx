@@ -10,7 +10,7 @@ import { useTrainingSentryArea } from './TrainingModal';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
-import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
+import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCardLogic';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { blockMinutes, courtOf, pointListsOf, type ActivityBlock, type DrillCopy, type DrillDiagram, type PointList, type TrainingBlock, type TrainingSession } from './types';
 import { isPaused, openPauseKind, type LiveActiveTime } from './activeTime';

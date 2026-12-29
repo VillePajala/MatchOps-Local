@@ -31,7 +31,7 @@ import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel } from './D
 import { pointListLabel } from './pointLists';
 import { displayAspect, emptyDiagram } from './diagram';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
-import { playerRangeText } from './drillLibrary';
+import { playerRangeText } from './drillLibraryLogic';
 import { equipmentText, kindIconType, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
 import { canShareDrill, drillShareText, shareDrill } from './shareDrill';
 import { useTrainingSentryArea } from './TrainingModal';

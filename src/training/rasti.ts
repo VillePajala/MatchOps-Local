@@ -18,7 +18,7 @@
  */
 
 import type { TFunction } from 'i18next';
-import { blockMinutes, type PracticeTimer } from './practiceCard';
+import { blockMinutes, type PracticeTimer } from './practiceCardLogic';
 import { blockEndsAt, isBreakBlock } from './practiceRun';
 import {
   markActiveBlock,

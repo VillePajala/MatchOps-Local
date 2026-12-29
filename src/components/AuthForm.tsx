@@ -91,6 +91,31 @@ const readPendingSignUp = (): string | null => {
  * welcome step and lands straight back on the code (review 7.2).
  */
 export const hasPendingSignUp = (): boolean => readPendingSignUp() !== null;
+
+/**
+ * The address typed on the sign-in / sign-up form, kept for the tab (C8). A
+ * hardware back from the form returns to the welcome step and unmounts the
+ * form; opening it again starts from the same address instead of an empty
+ * field. sessionStorage: gone with the tab, like the pending sign-up above.
+ */
+const EMAIL_DRAFT_KEY = 'matchops.authEmailDraft';
+
+const readEmailDraft = (): string => {
+  try {
+    return sessionStorage.getItem(EMAIL_DRAFT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+const writeEmailDraft = (email: string): void => {
+  try {
+    if (email) sessionStorage.setItem(EMAIL_DRAFT_KEY, email);
+    else sessionStorage.removeItem(EMAIL_DRAFT_KEY);
+  } catch {
+    // Storage unavailable: the address is kept only while the form is open.
+  }
+};
 import * as Sentry from '@sentry/nextjs';
 
 export type AuthMode = 'signIn' | 'signUp' | 'resetPassword';
@@ -106,6 +131,8 @@ export interface AuthFormProps {
   autoFocus?: boolean;
   /** Optional id for the title element (for aria-labelledby) */
   titleId?: string;
+  /** Keep the typed email for the tab, so reopening the form restores it (C8). */
+  rememberEmail?: boolean;
 }
 
 export default function AuthForm({
@@ -114,12 +141,16 @@ export default function AuthForm({
   onSuccess,
   autoFocus = false,
   titleId,
+  rememberEmail = false,
 }: AuthFormProps) {
   const { t } = useTranslation();
   const { signIn, signUp, resetPassword, signOut, verifySignUpOtp, resendSignUpConfirmation, verifyPasswordResetOtp, updatePassword } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => (rememberEmail ? readEmailDraft() : ''));
+  useEffect(() => {
+    if (rememberEmail) writeEmailDraft(email);
+  }, [rememberEmail, email]);
   // Password stored in React state (not refs) for controlled input validation.
   // State is acceptable here: the value is short-lived (cleared on mode switch
   // and after submission), never persisted, and React state is not more

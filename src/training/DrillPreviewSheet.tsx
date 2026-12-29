@@ -17,7 +17,7 @@ import {
 import { PhasedDiagram } from './DrillDiagramBoard';
 import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel } from './DrillEditor';
 import { pointListLabel } from './pointLists';
-import { playerRangeText } from './drillLibrary';
+import { playerRangeText } from './drillLibraryLogic';
 import { pointListsOf, type Drill } from './types';
 
 /** How long a press on a list row opens the preview (ms), and how far the finger may move meanwhile (px). */

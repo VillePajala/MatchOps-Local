@@ -12,7 +12,8 @@ import { InAppPageLink } from '@/components/InAppPageBar';
 import { translateAuthError } from '@/utils/authHelpers';
 import { formatBytes } from '@/utils/bytes';
 import { APP_VERSION } from '@/config/constants';
-import { HiOutlineDocumentArrowDown, HiOutlineDocumentArrowUp, HiOutlineArrowPath, HiOutlineCloudArrowDown, HiOutlineClipboardDocument, HiOutlineShare, HiOutlineEnvelope } from 'react-icons/hi2';
+import { HiOutlineDocumentArrowDown, HiOutlineDocumentArrowUp, HiOutlineArrowPath, HiOutlineCloudArrowDown, HiOutlineClipboardDocument, HiOutlineShare, HiOutlineEnvelope, HiOutlineDevicePhoneMobile } from 'react-icons/hi2';
+import { IosInstallGuideSheet, useIosInstallGuideAvailable } from '@/components/IosInstallGuide';
 import { importFullBackup, prewarmBackup, downloadFullBackup } from '@/utils/fullBackup';
 import type { SnapshotMeta } from '@/utils/backupSnapshots';
 import ConfirmationModal from './ConfirmationModal';
@@ -337,6 +338,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Helper to format date for display (e.g., "July 31")
   const [checkingForUpdates, setCheckingForUpdates] = useState(false);
+  const iosInstallAvailable = useIosInstallGuideAvailable();
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
   const [pendingRestoreContent, setPendingRestoreContent] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
@@ -1330,6 +1333,29 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
+                {/* iPhone Safari only: how to add the app to the Home Screen (D2). */}
+                {iosInstallAvailable && (
+                  <div className={`${listRowStyle} py-3 pr-4`}>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-ui text-base font-medium text-ink">
+                        {t('settingsModal.iosInstallTitle', 'Add to Home Screen')}
+                      </p>
+                      <p className={`${subtextStyle} mt-1`}>
+                        {t('settingsModal.iosInstallDesc', 'MatchOps opens from its icon like other apps.')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowIosInstallGuide(true)}
+                      className={rowIconButton}
+                      aria-label={t('settingsModal.iosInstallTitle', 'Add to Home Screen')}
+                      data-testid="settings-ios-install"
+                    >
+                      <HiOutlineDevicePhoneMobile className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
                 {/* Check for Updates */}
                 <div className={`${listRowStyle} py-3 pr-4`}>
                   <div className="flex-1 min-w-0">
@@ -1460,6 +1486,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
       )}
+
+      {showIosInstallGuide && <IosInstallGuideSheet onClose={() => setShowIosInstallGuide(false)} />}
 
       {transitionMessage && <TransitionOverlay message={transitionMessage} />}
     </div>

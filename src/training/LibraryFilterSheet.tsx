@@ -16,7 +16,7 @@ import {
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import { focusTagLabel, shelfLabel } from './DrillEditor';
-import { AGE_PRESETS, ageKey } from './drillLibrary';
+import { AGE_PRESETS, ageKey } from './drillLibraryLogic';
 import type { DrillShelf } from './drillBrowse';
 import { MINUTE_BUCKETS, activeFilterCount, clearedFilters, type LibraryFilters, type LibraryView, type MinuteBucket } from './libraryActions';
 import { SPORTS, sportName } from './SportChoice';

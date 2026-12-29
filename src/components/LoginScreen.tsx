@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import AuthForm, { hasPendingSignUp } from './AuthForm';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 
 /** The welcome step's four points (Onboarding v3, agreed word for word in fi). */
 const INTRO_POINTS = [
@@ -72,6 +73,21 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   // On the form, "back" returns to the welcome step when there is one.
   const handleBack = offerIntro && !showIntro ? () => setShowIntro(true) : onBack;
 
+  /**
+   * C8: the form is a history entry whenever it has somewhere to go back to,
+   * so the Android hardware back runs the same "Back" as the on-screen button
+   * (form -> welcome step) instead of closing the app. Reuses the lifted-modal
+   * back contract: one sentinel entry while the form is up, retired (deferred,
+   * suppressed pop) when the form goes away by any other route - signing in
+   * included - so no stale entry is left for the next back to swallow. Screens
+   * with no way back (the welcome step itself, a returning device's sign-in
+   * form) push nothing: back there closes the app as before.
+   */
+  const formHasBack = !showIntro && handleBack !== undefined;
+  useModalHardwareBack(formHasBack, () => {
+    handleBack?.();
+  });
+
   // The app language (shared with every other language control; hydration-safe -
   // see useAppLanguage, MATCHOPS-LOCAL-8K).
   const [language, changeLanguage] = useAppLanguage();
@@ -87,7 +103,10 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   const handleChangeLanguage = changeLanguage;
 
   return (
-    <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
+    // html/body are fixed at 100svh with overflow hidden (globals.css), so this
+    // screen scrolls itself: on a small iPhone the account buttons sit below
+    // the fold and must stay reachable.
+    <div className="s1-canvas relative flex flex-col h-screen h-[100svh] font-ui text-ink overflow-x-hidden overflow-y-auto overscroll-contain">
       {/* === MAIN CONTENT === */}
       <div className="relative z-10 flex-1 flex flex-col px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
 
@@ -226,7 +245,7 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
               className="mx-auto mb-2 select-none"
             />
 
-            <AuthForm key={formMode} allowRegistration={allowRegistration} initialMode={formMode} />
+            <AuthForm key={formMode} allowRegistration={allowRegistration} initialMode={formMode} rememberEmail />
 
             {/* Use without account option */}
             {onUseLocalMode && (

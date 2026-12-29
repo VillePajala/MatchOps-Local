@@ -12,7 +12,7 @@
  * session.
  */
 
-import { newDrill, newTrainingId } from './drillLibrary';
+import { newDrill, newTrainingId } from './drillLibraryLogic';
 import {
   TRAINING_LIMITS,
   blockMinutes,

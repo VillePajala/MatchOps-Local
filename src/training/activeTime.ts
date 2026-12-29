@@ -146,7 +146,7 @@ export const ACTIVE_TARGET_PCT = 80;
  * ("Edustus"). U13 and older see the percentage only (owner 2026-12-18).
  */
 export function showsActiveTarget(ageGroup: string | undefined | null): boolean {
-  // The same reading as drillLibrary.teamAgeRange: "U12" / "P12" / "T12" / "12" = up to 12 years.
+  // The same reading as drillLibraryLogic.teamAgeRange: "U12" / "P12" / "T12" / "12" = up to 12 years.
   const m = /^\s*[UuPpTt]?\s*(\d{1,2})\s*$/.exec(ageGroup ?? '');
   return !m || Number(m[1]) <= 12;
 }
