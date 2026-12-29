@@ -19,6 +19,7 @@ import {
   PLAYTIME_GAME_SUBS_KEY,
 } from '@/config/storageKeys';
 import logger from '@/utils/logger';
+import { retryWithBackoff } from '@/utils/retry';
 import {
   PLAYTIME_PLAN_SCHEMA_VERSION,
   isPlaytimePlan,
@@ -53,6 +54,17 @@ export interface LocalPlanStore {
 }
 
 export function createLocalPlanStore(io: PlanStoreIO): LocalPlanStore {
+/**
+ * Every read here. IndexedDB on a phone fails now and then for a moment, and a
+ * match must not look planless because of it, so a failed read is tried again.
+ */
+const readJSON = <T>(key: string, defaultValue: T): Promise<T> =>
+  retryWithBackoff(() => io.getJSON<T>(key, defaultValue), {
+    operationName: 'playtimePlanner read',
+    initialDelayMs: 100,
+    shouldRetry: () => true,
+  });
+
 // ── Plans ───────────────────────────────────────────────────────────────────
 
 /**
@@ -62,7 +74,7 @@ export function createLocalPlanStore(io: PlanStoreIO): LocalPlanStore {
  * stays tolerant: one malformed blob only drops itself.
  */
 const readPlansOrThrow = async (): Promise<PlaytimePlanCollection> => {
-  const raw = await io.getJSON<Record<string, unknown>>(PLAYTIME_PLANS_KEY, {});
+  const raw = await readJSON<Record<string, unknown>>(PLAYTIME_PLANS_KEY, {});
   if (!raw || typeof raw !== 'object') return {};
   const valid: PlaytimePlanCollection = {};
   for (const [id, plan] of Object.entries(raw)) {
@@ -138,7 +150,7 @@ const isPlanLink = (v: unknown): v is PlanLink =>
  * not the whole map) - same tolerance as the plan + sub stores.
  */
 const readLinksOrThrow = async (): Promise<PlanLinksCollection> => {
-  const raw = await io.getJSON<Record<string, unknown>>(PLAYTIME_PLAN_LINKS_KEY, {});
+  const raw = await readJSON<Record<string, unknown>>(PLAYTIME_PLAN_LINKS_KEY, {});
   if (!raw || typeof raw !== 'object') return {};
   const valid: PlanLinksCollection = {};
   for (const [gameId, link] of Object.entries(raw)) {
@@ -245,7 +257,7 @@ const isGameSubsEntry = (v: unknown): v is PlannedGameSub[] =>
  * not the whole map) - same tolerance as the plan store.
  */
 const readSubsOrThrow = async (): Promise<GameSubsCollection> => {
-  const raw = await io.getJSON<Record<string, unknown>>(PLAYTIME_GAME_SUBS_KEY, {});
+  const raw = await readJSON<Record<string, unknown>>(PLAYTIME_GAME_SUBS_KEY, {});
   if (!raw || typeof raw !== 'object') return {};
   const valid: GameSubsCollection = {};
   for (const [gameId, subs] of Object.entries(raw)) {
@@ -264,9 +276,12 @@ const readSubsCollection = async (): Promise<GameSubsCollection> => {
   }
 };
 
-/** Planned subs for one game ([] if none). */
+/**
+ * Planned subs for one game ([] if none). A failed read THROWS: "could not read"
+ * must not pass for "no planned changes" in a match (see gamePlan).
+ */
 const getGameSubs = async (gameId: string): Promise<PlannedGameSub[]> => {
-  const all = await readSubsCollection();
+  const all = await readSubsOrThrow();
   return all[gameId] ?? [];
 };
 

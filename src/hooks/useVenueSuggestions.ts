@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react';
-import { searchVenues, type VenueSuggestion } from '@/utils/venueSearch';
+import { NO_ADDRESS_RESULTS, searchAddress, type AddressResults } from '@/utils/addressSearch';
 
 /**
- * Debounced venue lookup, shared by the two inputs in the location field.
- *
- * WHY A HOOK. The field names the place and a second input attaches its pin.
- * Both search the same service under the same rules, and both must cancel a
- * superseded request cleanly. Two copies of an async-cancellation pattern that
- * have to behave identically is exactly where a bug hides quietly.
+ * Debounced lookup for the street address field: one search when the typing
+ * pauses, and a superseded one is cancelled. What the results mean for the town
+ * that was typed is decided in addressSearch.
  *
  * IT ONLY FETCHES. Whether a list is on screen is the caller's business, which
  * is what lets a pick close the list for good instead of having results
@@ -23,7 +20,7 @@ export const VENUE_MIN_QUERY = 3;
 const DEBOUNCE_MS = 300;
 
 export interface VenueSuggestionsState {
-  suggestions: VenueSuggestion[];
+  results: AddressResults;
   isSearching: boolean;
   /** The query the last completed search was FOR, so "nothing found" is shown
    *  for that exact text and does not linger over the next keystroke. */
@@ -41,7 +38,7 @@ export function useVenueSuggestions(
   query: string,
   ignore?: string | null,
 ): VenueSuggestionsState {
-  const [suggestions, setSuggestions] = useState<VenueSuggestion[]>([]);
+  const [results, setResults] = useState<AddressResults>(NO_ADDRESS_RESULTS);
   const [isSearching, setIsSearching] = useState(false);
   const [searchedFor, setSearchedFor] = useState<string | null>(null);
 
@@ -59,9 +56,9 @@ export function useVenueSuggestions(
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const results = await searchVenues(q, controller.signal);
+        const found = await searchAddress(q, controller.signal);
         if (controller.signal.aborted) return;
-        setSuggestions(results);
+        setResults(found);
         setSearchedFor(q);
       } finally {
         // Not in the aborted branch alone: a superseded request must also stop
@@ -76,7 +73,7 @@ export function useVenueSuggestions(
     };
   }, [q, ignore]);
 
-  return { suggestions, isSearching, searchedFor };
+  return { results, isSearching, searchedFor };
 }
 
 export default useVenueSuggestions;

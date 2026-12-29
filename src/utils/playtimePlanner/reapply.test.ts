@@ -2,6 +2,7 @@ import {
   buildReapplyPatch,
   countReapplicableGames,
   isGamePlayed,
+  isLiveGameBeforeKickoff,
   reapplyPlanToGame,
   reapplyPlanToLinkedGames,
   type ReapplyDeps,
@@ -457,5 +458,16 @@ describe('reapplyPlanToLinkedGames', () => {
       missingNames: [],
     });
     expect(saveGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('isLiveGameBeforeKickoff', () => {
+  const session = { gameStatus: 'notStarted' as const, gameEvents: [], timeElapsedInSeconds: 0 };
+  it('is true only while the match on screen has not kicked off', () => {
+    expect(isLiveGameBeforeKickoff(session)).toBe(true);
+    expect(isLiveGameBeforeKickoff({ ...session, gameStatus: 'inProgress' })).toBe(false);
+    // Reloaded and paused: the status says "not started", the clock does not.
+    expect(isLiveGameBeforeKickoff({ ...session, timeElapsedInSeconds: 725 })).toBe(false);
+    expect(isLiveGameBeforeKickoff({ ...session, gameEvents: [{ id: 'e', type: 'goal', time: 1 }] })).toBe(false);
   });
 });

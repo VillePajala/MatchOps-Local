@@ -3,7 +3,7 @@
  * @critical prefilled sub reminders must round-trip and tolerate corrupt storage
  */
 
-import { getGameSubs, setGameSubs, deleteGameSubs, followPlayersOnField, waitingPositionLabels, type PlannedGameSub } from './gameSubs';
+import { getGameSubs, setGameSubs, deleteGameSubs, followPlayersOnField, type PlannedGameSub } from './gameSubs';
 import { PLAYTIME_GAME_SUBS_KEY } from '@/config/storageKeys';
 
 // Cloud sync PR 3: the public module is a shim over getDataStore(). Back it
@@ -127,6 +127,16 @@ describe('planned game subs store', () => {
     expect(await getGameSubs('g1')).toEqual([]);
   });
 
+  /** A match must not look planless because the phone's storage hiccuped. @critical */
+  it('reads again after a failed read, and says so when it keeps failing', async () => {
+    await setGameSubs('g1', [sub()]);
+    const storage = jest.requireMock('@/utils/storage') as { getStorageJSON: jest.Mock };
+    storage.getStorageJSON.mockRejectedValueOnce(new Error('IndexedDB flake'));
+    expect(await getGameSubs('g1')).toEqual([sub()]);
+    for (let i = 0; i < 3; i++) storage.getStorageJSON.mockRejectedValueOnce(new Error('IndexedDB down'));
+    await expect(getGameSubs('g1')).rejects.toThrow('IndexedDB down');
+  });
+
   it('serializes concurrent saves so no sibling game is dropped (withKeyLock)', async () => {
     await Promise.all([
       setGameSubs('a', [sub({ id: 'a1' })]),
@@ -148,8 +158,7 @@ describe('followPlayersOnField', () => {
   const { demoPlaytimePlan, DEMO_PLAN_GAME_ID } = jest.requireActual('../../../tests/fixtures/plans');
   const { planWithAbsences } = jest.requireActual('@/services/attendance');
   const { buildPrefillFromPlan } = jest.requireActual('./prefill');
-  const { buildPlannedChains } = jest.requireActual('./plannedChains');
-  const { groupSubs } = jest.requireActual('@/hooks/usePlannedSubPrompts');
+  const { occupantsByPosition } = jest.requireActual('./plannedChains');
   type P = import('@/types').Player;
 
   const applied = () => {
@@ -164,9 +173,16 @@ describe('followPlayersOnField', () => {
     const pb = field.find((p) => p.id === b)!;
     return field.map((p) => (p.id === a ? { ...p, relX: pb.relX, relY: pb.relY } : p.id === b ? { ...p, relX: pa.relX, relY: pa.relY } : p));
   };
+  // A position read the way the field reads it: who stands there, then each
+  // planned change there, earliest first.
   const chain = (subs: PlannedGameSub[], points: unknown, field: P[], label: string) => {
-    const c = buildPlannedChains(subs, points, field).find((x: { positionLabel: string }) => x.positionLabel === label);
-    return [c.starterName, ...c.entries.map((e: { minute: number; name: string }) => `${e.minute}' ${e.name}`)];
+    const at = occupantsByPosition(points, field).find((x: { positionLabel: string }) => x.positionLabel === label);
+    const names = new Map(field.map((p) => [p.id, p.nickname?.trim() || p.name]));
+    const changes = subs
+      .filter((s) => s.positionLabel === label && names.has(s.inPlayerId))
+      .sort((a, b) => a.timeSeconds - b.timeSeconds)
+      .map((s) => `${Math.round(s.timeSeconds / 60)}' ${names.get(s.inPlayerId)}`);
+    return [at.player ? names.get(at.player.id) : null, ...changes];
   };
   const kickoff = { elapsedSeconds: 0, beforeKickoff: true };
 
@@ -183,21 +199,6 @@ describe('followPlayersOnField', () => {
     // prompts read the same, and so do everyone's planned minutes.
     const strip = (list: PlannedGameSub[]) => list.map(({ id, timeSeconds, inPlayerId, outPlayerId }) => ({ id, timeSeconds, inPlayerId, outPlayerId }));
     expect(strip(next)).toEqual(strip(subs));
-    const roster = applied().roster;
-    expect(groupSubs(next, roster)).toEqual(groupSubs(subs, roster));
-  });
-
-  /**
-   * Regression: after the swap the waiting sub b10c (parked in the LM sideline
-   * slot) kept the "LM" tag while his chain correctly showed RM.
-   * @edge-case
-   */
-  it("a swap moves the waiting sub's sideline tag along with the plan", () => {
-    const { field, subs, points } = applied();
-    expect(waitingPositionLabels(subs, 0, 60).get('b10c')).toBe('LM');
-    const after = swap(field, 'lm0', 'rm20');
-    const next = followPlayersOnField(subs, field, after, points, kickoff);
-    expect(waitingPositionLabels(next, 0, 60).get('b10c')).toBe('RM');
   });
 
   it('undo (the move back) restores the schedule exactly', () => {
@@ -218,11 +219,29 @@ describe('followPlayersOnField', () => {
     expect(chain(next, points, moved, 'LM')).toEqual([null]);
   });
 
-  it('only changes still ahead of the clock move once the game is on', () => {
+  /**
+   * r4: moving only the changes ahead split a position's run in two, and what
+   * was known of it (which changes are made) was read against the wrong half.
+   */
+  it('once the game is on, the whole run moves, a change that is late included', () => {
     const { field, subs, points } = applied();
     const after = swap(field, 'lm0', 'rm20');
     const next = followPlayersOnField(subs, field, after, points, { elapsedSeconds: 900, beforeKickoff: false });
-    expect(next.find((s) => s.inPlayerId === 'b10c')?.positionLabel).toBe('LM'); // 10' has happened
+    expect(next.find((s) => s.inPlayerId === 'b10c')?.positionLabel).toBe('RM');
+  });
+
+  /** r4: re-pointing it would plan the same swap again, backwards. @critical */
+  it('a planned position swap made by hand, or taken back, leaves the plan alone', () => {
+    const { field, points } = applied();
+    const at = (id: string, positionLabel: string, inPlayerId: string, outPlayerId: string): PlannedGameSub =>
+      sub({ id, timeSeconds: 600, slotId: positionLabel, positionLabel, inPlayerId, outPlayerId });
+    const planned = [at('1', 'LM', 'rm20', 'lm0'), at('2', 'RM', 'lm0', 'rm20')];
+    const after = swap(field, 'lm0', 'rm20');
+    for (const elapsedSeconds of [580, 600, 700]) {
+      const moment = { elapsedSeconds, beforeKickoff: false };
+      expect(followPlayersOnField(planned, field, after, points, moment)).toBe(planned);
+      expect(followPlayersOnField(planned, after, field, points, moment)).toBe(planned);
+    }
   });
 
   it('before kick-off, a bench player in a field player\'s place swaps roles with him', () => {
@@ -241,31 +260,5 @@ describe('followPlayersOnField', () => {
   it('nothing moved: the same schedule back', () => {
     const { field, subs, points } = applied();
     expect(followPlayersOnField(subs, field, field.map((p) => ({ ...p })), points, kickoff)).toBe(subs);
-  });
-});
-
-/**
- * The waiting sub's sideline tag follows the plan, not the slot it stands in.
- * @edge-case
- */
-describe('waitingPositionLabels', () => {
-  const s = (id: string, inPlayerId: string, timeSeconds: number, positionLabel?: string): PlannedGameSub => ({
-    id, inPlayerId, timeSeconds, slotId: 'x', outPlayerId: null, ...(positionLabel ? { positionLabel } : {}),
-  });
-
-  it("names each player's next planned position, earliest first", () => {
-    const subs = [s('b', 'sampo', 1200, 'ST'), s('a', 'sampo', 600, 'RM'), s('c', 'aapo', 900, 'LB')];
-    expect(waitingPositionLabels(subs, 0, 60)).toEqual(new Map([['sampo', 'RM'], ['aapo', 'LB']]));
-  });
-
-  it('keeps a change while it is due, then moves to the next one', () => {
-    const subs = [s('a', 'sampo', 600, 'RM'), s('b', 'sampo', 1200, 'ST')];
-    expect(waitingPositionLabels(subs, 630, 60).get('sampo')).toBe('RM');
-    expect(waitingPositionLabels(subs, 660, 60).get('sampo')).toBe('ST');
-    expect(waitingPositionLabels(subs, 1260, 60).has('sampo')).toBe(false);
-  });
-
-  it('leaves out changes stored without a position', () => {
-    expect(waitingPositionLabels([s('a', 'sampo', 600)], 0, 60).size).toBe(0);
   });
 });

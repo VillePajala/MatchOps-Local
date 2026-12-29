@@ -242,6 +242,7 @@ describe('TimerOverlay', () => {
   describe('planned subs block (Playing-Time Planner)', () => {
     const group = {
       timeSeconds: 1500,
+      status: 'late' as const,
       inNames: ['Eino', 'Niilo', 'Veeti'],
       outNames: ['Aapo', 'Elias', 'Leevi'],
       inShortNames: ['Eino', 'Niilo', 'Veeti'],
@@ -251,8 +252,8 @@ describe('TimerOverlay', () => {
     };
 
     /**
-     * Every change due at one moment reads as one block, with no button to
-     * dismiss it (it moves on by itself when the next group falls due).
+     * Every change due at one moment reads as one block, with no button when
+     * the host gives nothing to press.
      * @critical
      */
     it('shows the whole due group as one block with no dismiss button', () => {
@@ -271,6 +272,7 @@ describe('TimerOverlay', () => {
     it('shows the short names on arrow lines and keeps the full names for screen readers', () => {
       const named = {
         timeSeconds: 1200,
+        status: 'planned' as const,
         inNames: ['Tomas Qvist', 'Muhammed Toor', 'Sauli Siintamo'],
         outNames: ['Jasper Tuulmägi', 'Timo Petrov', 'Jimi Myyrä'],
         inShortNames: ['Tomas', 'Muhammed', 'Sauli'],
@@ -328,13 +330,12 @@ describe('TimerOverlay', () => {
 
     /**
      * D3c: the next planned change is always visible. Ahead of the clock it
-     * is quiet; once its time comes it turns amber, and stays until the next
-     * group is due. Nothing to tap, nothing recorded.
+     * is quiet; once its time comes it turns amber, until it is made.
      * @critical
      */
     it('shows the upcoming change quietly before kick-off, and amber once due', () => {
       const { unmount } = render(
-        <TimerOverlay {...baseProps} gameStatus="notStarted" plannedSubGroup={{ ...group, due: false }} />,
+        <TimerOverlay {...baseProps} gameStatus="notStarted" plannedSubGroup={{ ...group, status: 'planned' }} />,
       );
       const quiet = screen.getByTestId('planned-sub-group');
       expect(quiet).toHaveAttribute('data-due', 'false');
@@ -343,7 +344,7 @@ describe('TimerOverlay', () => {
       expect(within(quiet).queryByRole('button')).not.toBeInTheDocument();
       unmount();
 
-      render(<TimerOverlay {...baseProps} gameStatus="inProgress" plannedSubGroup={{ ...group, due: true }} />);
+      render(<TimerOverlay {...baseProps} gameStatus="inProgress" plannedSubGroup={{ ...group, status: 'late' }} />);
       expect(screen.getByTestId('planned-sub-group')).toHaveAttribute('data-due', 'true');
     });
 
@@ -664,6 +665,7 @@ describe('TimerOverlay', () => {
   describe('clock colour for planned subs (option B)', () => {
     const group = {
       timeSeconds: 1500,
+      status: 'late' as const,
       inNames: ['Eino'],
       outNames: ['Aapo'],
       inShortNames: ['Eino'],
@@ -677,7 +679,7 @@ describe('TimerOverlay', () => {
     /** @critical - the plan colours the clock like the interval timer does. */
     it('turns the clock orange before the next group and red while it is due', () => {
       const { rerender } = render(
-        <TimerOverlay {...live} timeElapsedInSeconds={1450} plannedSubGroup={{ ...group, due: false }} plannedAlertLevel="warning" />,
+        <TimerOverlay {...live} timeElapsedInSeconds={1450} plannedSubGroup={{ ...group, status: 'next' }} plannedAlertLevel="warning" />,
       );
       expect(clock().querySelector('.text-orange-300')).not.toBeNull();
       rerender(<TimerOverlay {...live} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedAlertLevel="due" />);
@@ -702,22 +704,16 @@ describe('TimerOverlay', () => {
       expect(clock().querySelector('.text-red-400')).toBeNull();
     });
 
-    /** @critical - "Done ✓" only acknowledges: one call, nothing else changes. */
-    it('offers "Done" on a due group and reports the tap', () => {
+    /** @critical - "Done ✓" only tells the host: one call; the host moves the card on. */
+    it('offers "Done" on a late group and reports the tap', () => {
       const onPlannedSubDone = jest.fn();
-      const { rerender } = render(
+      render(
         <TimerOverlay {...live} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedAlertLevel="due" onPlannedSubDone={onPlannedSubDone} />,
       );
       fireEvent.click(screen.getByTestId('planned-sub-done'));
       expect(onPlannedSubDone).toHaveBeenCalledTimes(1);
-      rerender(
-        <TimerOverlay {...live} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedAlertLevel="none" plannedSubDone onPlannedSubDone={onPlannedSubDone} />,
-      );
-      expect(screen.queryByTestId('planned-sub-done')).not.toBeInTheDocument();
-      expect(screen.getByTestId('planned-sub-done-label')).toHaveTextContent('Done ✓');
-      expect(screen.getByTestId('planned-sub-group')).toHaveAttribute('data-done', 'true');
-      // The block itself stays: the names are still there to read.
-      expect(screen.getByTestId('planned-sub-on')).toHaveTextContent('Eino');
+      // No field control in the host: no button that could not work.
+      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
     });
 
     /**
@@ -750,45 +746,51 @@ describe('TimerOverlay', () => {
     });
 
     /**
-     * Critical batch: at 150 % text the card's help line sat under the control
-     * capsule. When the C5 card turns up it is scrolled fully into view, with a
-     * scroll margin the size of the capsule.
+     * r4: when the screen is too low for the whole card, it is the two buttons
+     * that are brought into view, clear of the control capsule - the help line
+     * goes under first.
      */
-    it('scrolls the "Make the sub" card into view above the control capsule', () => {
+    it('scrolls the buttons into view above the control capsule when they turn up', () => {
       const scrollIntoView = jest.fn();
       const original = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = scrollIntoView;
       try {
-        const props = { ...live, timeElapsedInSeconds: 1500, plannedSubGroup: group, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
-        const { rerender } = render(<TimerOverlay {...props} plannedAlertLevel="due" plannedSubDone />);
+        const props = { ...live, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
+        const { rerender } = render(<TimerOverlay {...props} plannedSubGroup={{ ...group, status: 'planned' }} />);
         expect(scrollIntoView).not.toHaveBeenCalled();
-        rerender(<TimerOverlay {...props} plannedAlertLevel="due" />);
+        rerender(<TimerOverlay {...props} plannedSubGroup={{ ...group, status: 'next' }} />);
         expect(scrollIntoView).toHaveBeenCalledTimes(1);
-        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
-        expect(scrollIntoView.mock.instances[0]).toBe(screen.getByTestId('planned-sub-group'));
-        expect(screen.getByTestId('planned-sub-group').className).toContain('scroll-mb-[calc(81px+24px+env(safe-area-inset-bottom,0px))]');
+        rerender(<TimerOverlay {...props} plannedSubGroup={group} />);
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'end' });
+        const row = scrollIntoView.mock.instances[0] as unknown as HTMLElement;
+        expect(row).toContainElement(screen.getByTestId('planned-sub-make'));
+        expect(row).toContainElement(screen.getByTestId('planned-sub-done'));
+        expect(row).not.toContainElement(screen.getByTestId('planned-sub-make-help'));
+        expect(row.className).toContain('scroll-mb-[calc(81px+');
       } finally {
         Element.prototype.scrollIntoView = original;
       }
     });
 
-    it('hides "Make the sub" once the group is done, when nobody comes on, and far ahead of time', () => {
-      const props = { ...live, plannedAlertLevel: 'none' as const, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
-      const { rerender } = render(<TimerOverlay {...props} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedSubDone />);
-      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
-      rerender(
-        <TimerOverlay {...props} timeElapsedInSeconds={1500} plannedSubGroup={{ ...group, inNames: [], inShortNames: [], swapNames: ['A', 'B'], swapShortNames: ['A', 'B'] }} />,
+    /** r4: a planned position swap is carried out by the button like any change. */
+    it('offers both buttons for a pure position swap, a minute ahead already', () => {
+      const props = { ...live, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
+      render(
+        <TimerOverlay {...props} plannedSubGroup={{ ...group, status: 'next', inNames: [], inShortNames: [], outNames: [], outShortNames: [], swapNames: ['A', 'B'], swapShortNames: ['A', 'B'] }} />,
       );
-      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
-      rerender(<TimerOverlay {...props} timeElapsedInSeconds={1000} plannedSubGroup={{ ...group, due: false }} />);
-      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
+      expect(screen.getByTestId('planned-sub-make')).toBeInTheDocument();
+      expect(screen.getByTestId('planned-sub-done')).toBeInTheDocument();
+      // Not amber yet: only the clock's colour and the buttons say it is close.
+      expect(screen.getByTestId('planned-sub-group')).toHaveAttribute('data-due', 'false');
     });
 
-    it('hides "Done" while the group is still more than a minute away', () => {
+    it('offers no buttons while the group is more than a minute away', () => {
       render(
-        <TimerOverlay {...live} timeElapsedInSeconds={1000} plannedSubGroup={{ ...group, due: false }} onPlannedSubDone={jest.fn()} />,
+        <TimerOverlay {...live} plannedSubGroup={{ ...group, status: 'planned' }} onPlannedSubDone={jest.fn()} onPlannedSubMake={jest.fn()} />,
       );
       expect(screen.queryByTestId('planned-sub-done')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
     });
   });
 
@@ -813,7 +815,7 @@ describe('TimerOverlay', () => {
       const infoButton = screen.getByTestId('timer-sub-interval');
       expect(infoButton).toHaveTextContent('2 × 10 min');
       expect(infoButton).not.toHaveTextContent(/sub 5 min/);
-      expect(screen.getByTestId('timer-since-sub')).toBeEmptyDOMElement();
+      expect(screen.queryByTestId('timer-since-sub')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Reset sub timer' })).not.toBeInTheDocument();
       expect(screen.queryByText('Play Time History')).not.toBeInTheDocument();
       expect(screen.getByTestId('timer-clock').querySelector('.text-red-400')).toBeNull();
@@ -822,6 +824,12 @@ describe('TimerOverlay', () => {
       const menu = screen.getByTestId('timer-interval-menu');
       expect(within(menu).queryByRole('button', { name: /decrease interval/i })).not.toBeInTheDocument();
       expect(within(menu).getByRole('switch', { name: 'Show sub timer' })).not.toBeChecked();
+    });
+
+    /** Its row is held from the start, so nothing jumps at the first sub. */
+    it('holds the since-sub row empty until the first sub while the sub timer shows', () => {
+      render(<TimerOverlay {...withHistory} lastSubTime={0} completedIntervalDurations={[]} showSubTimer />);
+      expect(screen.getByTestId('timer-since-sub')).toBeEmptyDOMElement();
     });
 
     it('keeps the whole sub timer, alerts and history when shown', () => {
@@ -877,7 +885,7 @@ describe('TimerOverlay', () => {
 
       // Not while a planned change is still on screen, not once the timer shows,
       // not without a plan, and not after full time.
-      const group = { timeSeconds: 900, inNames: ['Eino'], outNames: ['Aapo'], inShortNames: ['Eino'], outShortNames: ['Aapo'], swapNames: [], swapShortNames: [] };
+      const group = { timeSeconds: 900, status: 'planned' as const, inNames: ['Eino'], outNames: ['Aapo'], inShortNames: ['Eino'], outShortNames: ['Aapo'], swapNames: [], swapShortNames: [] };
       rerender(<TimerOverlay {...withHistory} hasPlan showSubTimer={false} plannedSubGroup={group} onShowSubTimerChange={onShowSubTimerChange} />);
       expect(screen.queryByTestId('timer-plan-ended-show-sub-timer')).not.toBeInTheDocument();
       rerender(<TimerOverlay {...withHistory} hasPlan showSubTimer plannedSubGroup={null} onShowSubTimerChange={onShowSubTimerChange} />);
@@ -890,7 +898,7 @@ describe('TimerOverlay', () => {
   });
 
   describe('position swaps in the planned block', () => {
-    const base = { timeSeconds: 600, inNames: [], outNames: [], inShortNames: [], outShortNames: [] };
+    const base = { timeSeconds: 600, status: 'planned' as const, inNames: [], outNames: [], inShortNames: [], outShortNames: [] };
     const visibleText = (el: HTMLElement) =>
       Array.from(el.querySelectorAll('[aria-hidden="true"]')).map((n) => n.textContent).join(' ');
 
@@ -927,13 +935,13 @@ describe('TimerOverlay', () => {
   /**
    * In the iOS home-screen app the page runs under the status bar / Dynamic
    * Island (viewport-fit=cover); the score must start below it. env() is 0
-   * elsewhere, so other devices keep the 30px.
+   * elsewhere, so other devices keep the ordinary top space.
    * @edge-case
    */
   it('keeps the top clear of the iPhone status bar (safe-area inset)', () => {
     const { container } = render(<TimerOverlay {...baseProps} />);
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain('pt-[max(30px,env(safe-area-inset-top))]');
+    expect(root.className).toMatch(/pt-\[max\(.+,env\(safe-area-inset-top\)\)\]/);
     expect(root.className).toContain('env(safe-area-inset-bottom');
   });
 });

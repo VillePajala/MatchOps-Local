@@ -61,7 +61,7 @@ export interface GameSessionState {
   lastSubConfirmationTimeSeconds: number;
   completedIntervalDurations?: IntervalLog[]; // Made optional to align with AppState
   showPlayerNames: boolean;
-  showPositionLabels?: boolean; // Whether to show position labels on the field (default: true)
+  showPositionLabels?: boolean; // Stored and synced only: the field always shows the position names
 }
 
 // IntervalLog is imported from @/types (canonical definition in types/game.ts)
@@ -146,7 +146,6 @@ export type GameSessionAction =
   | { type: 'SET_WENT_TO_OVERTIME'; payload: boolean }
   | { type: 'SET_WENT_TO_PENALTIES'; payload: boolean }
   | { type: 'SET_SHOOTOUT_KICKS'; payload: ShootoutKick[] }
-  | { type: 'SET_SHOW_POSITION_LABELS'; payload: boolean }
   | { type: 'SET_GAME_LOCATION'; payload: string }
   | { type: 'SET_FIELD_NUMBER'; payload: string }
   | { type: 'SET_LOCATION_COORDS'; payload: { lat?: number; lng?: number; address?: string } }
@@ -518,8 +517,6 @@ export const gameSessionReducer = (state: GameSessionState, action: GameSessionA
       return { ...state, wentToPenalties: action.payload ?? undefined };
     case 'SET_SHOOTOUT_KICKS':
       return { ...state, shootoutKicks: action.payload };
-    case 'SET_SHOW_POSITION_LABELS':
-      return { ...state, showPositionLabels: action.payload };
     case 'SET_GAME_LOCATION':
       return { ...state, gameLocation: action.payload };
     case 'SET_FIELD_NUMBER':

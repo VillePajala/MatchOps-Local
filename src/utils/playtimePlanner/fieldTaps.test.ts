@@ -320,17 +320,21 @@ describe('planner field: review repros', () => {
     expect(findSimultaneityConflicts(out.game)).toEqual([]);
   });
 
-  it('#1 a stint moved where a change is planned at that minute replaces it (one change per minute), or is refused', () => {
+  it('#1 a stint moved where a change already brings a player on at that minute is refused, never replacing it', () => {
     const g = makeGame('5v5-2-2', 20, { gk: 'G', s0: 'P1', s1: 'P2', s2: 'P3', s3: null }, [
       sub('s0', 20, 'B1'),
       sub('s3', 20, 'B2'),
     ]);
     // B2 would lose his only minutes: refused.
     expect(moveStintToSlot(g, g.subs[0].id, 's3')).toBeNull();
-    // B2 also plays elsewhere: the move replaces his change at s3.
+    // Also when B2 plays elsewhere too and would keep some minutes.
     const g2 = { ...g, subs: [...g.subs, sub('s2', 30, 'B2')] };
-    const out = moveStintToSlot(g2, g2.subs[0].id, 's3')!;
-    expect(chain(out)).toBe('gk:G@0 | s0:P1@0>?@20 | s1:P2@0 | s2:P3@0>B2@30 | s3:?@0>B1@20');
+    expect(moveStintToSlot(g2, g2.subs[0].id, 's3')).toBeNull();
+    // A "?" change there is waiting for a player: it is filled.
+    const g3 = { ...g, subs: [g.subs[0], sub('s3', 20, null)] };
+    expect(chain(moveStintToSlot(g3, g3.subs[0].id, 's3')!)).toBe(
+      'gk:G@0 | s0:P1@0>?@20 | s1:P2@0 | s2:P3@0 | s3:?@0>B1@20',
+    );
   });
 
   it('#1 a move that would put the player in two places is refused', () => {

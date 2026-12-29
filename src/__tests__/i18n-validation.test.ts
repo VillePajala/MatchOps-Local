@@ -986,7 +986,24 @@ describe('Translation File Validation', () => {
       // "Tee vaihto" + swap toast, Home planning-first states, roster empty state;
       // removed date-move and head-to-head played keys. The plan share text stays
       // as it was (owner review 2026-12-27). 5584.
-      expect(enKeys.length).toBe(5584);
+      // Plan into matches (plan-visible item 1, +18 net): planner footer
+      // planCreateGames.footerMissing/footerCreate_one/_other/footerAllCreated_one/_other/
+      // footerStale/footerUpdate_one/_other + fromPlan_one/_other, -countLine_one/_other,
+      // -createAll, -createAllCount; Home plan card/row basicHome.planCardLabel,
+      // planEditedToday/Yesterday/DaysAgo_one/_other, planCardFacts_one/_other,
+      // planCardNote, planRow_one/_other, createMatches, hidePlan. 5602.
+      // Plan on the field (plan-visible): +basicHome.openMatch; round 3: -fieldTools.planViewLineup
+      // (the switch is one icon button, named by fieldTools.planViewChains). 5602.
+      // Round 4: +venueInput.addressNotInTown/similarStreets/otherTowns, +timerOverlay.plannedMoveMadeToast,
+      // -field.togglePositionLabels. 5605.
+      // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
+      // overview.gameRemoved; subSheet.replaces and subs.remove gone).
+      // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
+      // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
+      // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
+      // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
+      // fillPositionsLabel (_one/_other each). 5624.
+      expect(enKeys.length).toBe(5624);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1301,7 +1318,17 @@ describe('Translation File Validation', () => {
       // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
       // D4 match video (+2, see EN above): 5529. Final review S23 (+1, see EN above): 5530.
       // Critical fix batch 2026-12: +54 net, see EN above. 5584.
-      expect(fiKeys.length).toBe(5584);
+      // Plan into matches (plan-visible item 1): +18 net, see EN above. 5602.
+      // Plan on the field (plan-visible): +1 -1, see EN above. 5602.
+      // Round 4: +4 -1, see EN above. 5605.
+      // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
+      // overview.gameRemoved; subSheet.replaces and subs.remove gone).
+      // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
+      // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
+      // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
+      // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
+      // fillPositionsLabel (_one/_other each). 5624.
+      expect(fiKeys.length).toBe(5624);
     });
   });
 });

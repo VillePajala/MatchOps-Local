@@ -9,6 +9,8 @@ import { type SetupProgress } from '@/components/RecommendedSetupCard';
 import type { HomeSummary } from '@/utils/homeSummary';
 import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
 import { useDayReportPrompt } from '@/hooks/useDayReportPrompt';
+import { useHomePlanPrompt } from '@/hooks/useHomePlanPrompt';
+import { HomePlanCard, HomePlanRow } from '@/components/HomePlanPrompt';
 import PlanDayReportLauncher from '@/components/PlanDayReportLauncher';
 import type { HomeCompetition } from '@/utils/homeSummary';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
@@ -314,6 +316,11 @@ interface StartScreenProps {
   onShowPlan?: (planId: string, gameId: string) => void;
   /** "Näytä suunnitelma" for a game of a multi-game plan: the planner on that game. */
   onOpenPlannerAt?: (planId: string, planGameId: string) => void;
+  /**
+   * Home's plan card / row "Luo ottelut": the planner on that plan, on the
+   * Pelit tab, with the "Luo ottelut" sheet open.
+   */
+  onCreatePlanMatches?: (planId: string, planGameId: string) => void;
   /** Basic Home: "Poista" on a past game that never started (R2). */
   onDeleteGame?: (gameId: string) => Promise<boolean>;
   /** Basic Home: "Suunnittele kokoonpano" for a next match without a plan. */
@@ -373,6 +380,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
   onOpenAttendance,
   onShowPlan,
   onOpenPlannerAt,
+  onCreatePlanMatches,
   onDeleteGame,
   onPlanGame,
   onRecordResult,
@@ -472,6 +480,25 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const dayReportRefreshKey = useMemo(() => ({ homeSummary, dayReportRefresh }), [homeSummary, dayReportRefresh]);
   const dayReportPrompt = useDayReportPrompt(layoutKnown, dayReportRefreshKey);
   const [dayReportPlanId, setDayReportPlanId] = useState<string | null>(null);
+  // A recent plan whose counted games are not all matches yet (both layouts).
+  const homePlan = useHomePlanPrompt(layoutKnown && !!onCreatePlanMatches, homeSummary);
+  const homePlanPrompt = homePlan.prompt;
+  const homePlanCard = homePlanPrompt && onCreatePlanMatches ? (
+    <HomePlanCard
+      prompt={homePlanPrompt}
+      onCreate={() => onCreatePlanMatches(homePlanPrompt.planId, homePlanPrompt.firstMissingGameId)}
+      onEdit={() => onOpenPlannerAt?.(homePlanPrompt.planId, homePlanPrompt.firstMissingGameId)}
+      onHide={homePlan.hide}
+      t={t}
+    />
+  ) : null;
+  const homePlanRow = homePlanPrompt && onCreatePlanMatches ? (
+    <HomePlanRow
+      prompt={homePlanPrompt}
+      onCreate={() => onCreatePlanMatches(homePlanPrompt.planId, homePlanPrompt.firstMissingGameId)}
+      t={t}
+    />
+  ) : null;
   const dayReportRow = dayReportPrompt ? (
     <DayReportPromptRow
       planName={dayReportPrompt.planName}
@@ -710,6 +737,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
               onAddPlayers={onAddPlayers}
               onViewStats={onViewStatsTab ? () => onViewStatsTab('overall') : onViewStats}
               onSwitchToFull={onSwitchToFullLayout}
+              planCard={homePlanCard}
+              planRow={homePlanRow}
               dayReportPrompt={
                 dayReportRow || clubFixtures ? (
                   <>
@@ -1112,6 +1141,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   <HomeIcon name="arrow" className="h-5 w-5" strokeWidth={2.4} />
                 </button>
               ) : null}
+              {/* A recent plan whose matches are not all made yet: a row under
+                  a match under way or booked, otherwise the card. */}
+              {homeSummary?.upcoming || canResume ? homePlanRow : homePlanCard}
               {/* A finished plan day whose report is not written yet. */}
               {dayReportRow}
               {clubFixtures}

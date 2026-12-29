@@ -32,6 +32,7 @@ import {
 } from '@/config/formationPresets';
 import { officialFieldSize } from '@/config/officialFieldSize';
 import { isFieldPosition } from '@/utils/formations';
+import { isSidelinePosition } from '@/utils/positionLabels';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { DEFAULT_PERIODS, suggestPeriodsForAgeGroup } from '@/config/formatsByAgeGroup';
 
@@ -164,7 +165,7 @@ export function inferPresetFromSnapPoints(points: readonly Point[] | null | unde
 /** Field size from how many players stood ON the pitch (sideline subs excluded). */
 function fieldSizeFromOnPitch(game: DefaultsSourceGame | null): FieldSize | null {
   const onPitch = (game?.playersOnField ?? []).filter(
-    (p) => typeof p.relX === 'number' && typeof p.relY === 'number' && p.relX > 0.05 && p.relX < 0.95,
+    (p) => typeof p.relX === 'number' && typeof p.relY === 'number' && !isSidelinePosition(p.relX),
   ).length;
   return onPitch >= 3 ? getRecommendedFieldSize(onPitch) : null;
 }

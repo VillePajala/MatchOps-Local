@@ -66,6 +66,7 @@ type LiftedHandlerProps =
   | 'onOpenAttendance'
   | 'onShowPlan'
   | 'onOpenPlannerAt'
+  | 'onCreatePlanMatches'
   | 'onDeleteGame'
   | 'onPlanGame'
   | 'onEndMatch'
@@ -272,6 +273,10 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
       onShowPlan={(planId, gameId) => setPlanQuickViewTarget({ planId, gameId })}
       onOpenPlannerAt={(planId, planGameId) => {
         setPlannerTarget({ planId, planGameId });
+        setIsPlaytimePlannerOpen(true);
+      }}
+      onCreatePlanMatches={(planId, planGameId) => {
+        setPlannerTarget({ planId, planGameId, openCreate: true });
         setIsPlaytimePlannerOpen(true);
       }}
       // The one inline card at the bottom of Home (both layouts): the consent

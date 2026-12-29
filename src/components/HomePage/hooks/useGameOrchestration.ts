@@ -50,13 +50,13 @@ import type { FieldContainerProps, FieldInteractions } from '@/components/HomePa
 import type { ReducerDrivenModals } from '@/types';
 import { debug } from '@/utils/debug';
 import { generateSubSlots, isFieldPosition } from '@/utils/formations';
-import { reapplyPlanToGame, type ReapplyResult, hasPlayEvents } from '@/utils/playtimePlanner/reapply';
+import { reapplyPlanToGame, type ReapplyResult, isLiveGameBeforeKickoff } from '@/utils/playtimePlanner/reapply';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { followPlayersOnField, getGameSubs, setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { getPlan } from '@/utils/playtimePlanner/storage';
 import { getPlanLink, type PlanLink } from '@/utils/playtimePlanner/planLinks';
 import { mergeClubRosterIntoGamePlayers, playerIdsReferencedByGame, playerShortNames } from '@/utils/gamePlayerList';
-import { joinNames, type FieldSubChange, type PlannedPair } from '@/utils/fieldSubstitution';
+import { plannedChangeMessage, type FieldSubChange, type PlannedPair } from '@/utils/fieldSubstitution';
 import { useFieldUndoOffer } from './useFieldUndoOffer';
 import { gameReplacementCount } from '@/sync/syncEvents';
 import { periodEndSeconds, structureFrom, type MatchStructure } from '@/utils/matchStructure';
@@ -394,8 +394,8 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   /**
    * "Make the sub" on the planned-sub card (C5): the planned pairs carried
    * out on the field (one history step) and the "Sub made: ... on the field"
-   * toast with its undo. `onUndone` runs when that undo is taken (the card
-   * shows the group as not done again). False when every pair was skipped.
+   * toast with its undo; players who only change position are named in it too.
+   * `onUndone` runs when that undo is taken (the change is open again). False when every pair was skipped.
    */
   const applyPlannedSubs = useCallback((pairs: readonly PlannedPair[], onUndone?: () => void): boolean => {
     skipPlanFollowRef.current = true;
@@ -404,10 +404,11 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       skipPlanFollowRef.current = false;
       return false;
     }
+    const { inIds, outIds, after } = applied.change;
+    // On the pitch before and after: they only changed position.
+    const moved = after.map((a) => a.id).filter((id) => !outIds.includes(id) && !inIds.includes(id));
     offerFieldUndo({
-      message: t('timerOverlay.plannedSubMadeToast', 'Sub made: {{names}} on the field', {
-        names: joinNames(applied.change.inIds.map(subName), t('fieldTools.listAnd', 'and')),
-      }),
+      message: plannedChangeMessage(t, inIds.map(subName), moved.map(subName)),
       playersAfter: applied.playersAfter,
       undo: () => {
         skipPlanFollowRef.current = true;
@@ -2541,12 +2542,10 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     return () => setPlannerLiveGameHooks(null);
   }, [setPlannerLiveGameHooks]);
 
+  const isBeforeKickoff = isLiveGameBeforeKickoff(gameSessionState);
   // The re-apply action is offered only for a saved game that was created from a plan
   // and hasn't been played yet (never clobber a game that has events/score).
-  const canReapplyPlan =
-    !!currentGamePlanLink &&
-    gameSessionState.gameStatus === 'notStarted' &&
-    !hasPlayEvents(gameSessionState.gameEvents);
+  const canReapplyPlan = !!currentGamePlanLink && isBeforeKickoff;
 
   // Deterministic init fallback: auto-select latest real game if default or stale
   useEffect(() => {
@@ -2590,7 +2589,6 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   const handleSetWentToOvertime = sessionCoordination.handlers.setWentToOvertime;
   const handleSetWentToPenalties = sessionCoordination.handlers.setWentToPenalties;
   const handleSetShootoutKicks = sessionCoordination.handlers.setShootoutKicks;
-  const handleSetShowPositionLabels = sessionCoordination.handlers.setShowPositionLabels;
   const handleSetGamePersonnel = sessionCoordination.handlers.setGamePersonnel;
 
   // --- AGGREGATE EXPORT HANDLERS ---
@@ -2778,6 +2776,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     fieldVM,
     timerVM,
     currentGameId,
+    isGameApplied: appliedGameId === currentGameId,
     plannedSubsRefreshKey,
     availablePlayers,
     teams: gameDataManagement.teams,
@@ -2792,7 +2791,6 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     onOpenRulesModal: () => setIsRulesDirectoryOpen(true),
     onTeamNameChange: handleTeamNameChange,
     onOpponentNameChange: handleOpponentNameChange,
-    onTogglePositionLabels: handleSetShowPositionLabels,
     onWentToOvertimeChange: handleSetWentToOvertime,
     onShootoutKicksChange: handleSetShootoutKicks,
     onWentToPenaltiesChange: handleSetWentToPenalties,
@@ -2802,15 +2800,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   };
 
   // "Ketkä ovat paikalla?" from the match menu (Onboarding v3): before
-  // kick-off only - the same rule the re-apply itself enforces. The live
-  // game's pending autosave is written first, so the sheet reads (and the
-  // hand-edit check compares) the line-up that is on screen; after a save
-  // the sheet refreshes this game through the planner's live hooks.
+  // kick-off only (isBeforeKickoff). The live game's pending autosave is
+  // written first, so the sheet reads (and the hand-edit check compares) the
+  // line-up that is on screen; after a save the sheet refreshes this game
+  // through the planner's live hooks.
   const canOpenAttendance =
     !!currentGameId &&
     currentGameId !== DEFAULT_GAME_ID &&
-    gameSessionState.gameStatus === 'notStarted' &&
-    !hasPlayEvents(gameSessionState.gameEvents);
+    isBeforeKickoff;
   const handleOpenAttendance = useCallback(async () => {
     if (!currentGameId || currentGameId === DEFAULT_GAME_ID) return;
     await handleFlushLiveGame();

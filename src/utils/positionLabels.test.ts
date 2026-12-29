@@ -15,13 +15,15 @@ import {
 
 describe('positionLabels', () => {
   describe('isSidelinePosition', () => {
-    describe('left sideline', () => {
-      it('returns true for position at left edge (relX = 0)', () => {
-        expect(isSidelinePosition(0)).toBe(true);
+    // Only the right side is the bench: every sub slot is there. Old matches
+    // can have a player at the far left, who is playing.
+    describe('left touchline', () => {
+      it('is the pitch at the very edge (relX = 0)', () => {
+        expect(isSidelinePosition(0)).toBe(false);
       });
 
-      it('returns true for position just inside left boundary', () => {
-        expect(isSidelinePosition(0.03)).toBe(true);
+      it('is the pitch where nobody can be dropped any more', () => {
+        expect(isSidelinePosition(0.03)).toBe(false);
       });
 
       it('returns false for position at left boundary threshold', () => {
@@ -68,9 +70,8 @@ describe('positionLabels', () => {
 
   describe('getPositionLabel', () => {
     describe('sideline positions (SUB)', () => {
-      it('returns SUB for left sideline position', () => {
-        const result = getPositionLabel(0.03, 0.5);
-        expect(result).toEqual({ label: 'SUB', zone: 'sub' });
+      it('gives a player at the far left their own position', () => {
+        expect(getPositionLabel(0.03, 0.5)).toEqual({ label: 'LM', zone: 'mid' });
       });
 
       it('returns SUB for right sideline position', () => {

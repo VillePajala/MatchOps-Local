@@ -94,7 +94,6 @@ export interface UseGameSessionCoordinationReturn {
     setWentToOvertime: (value: boolean) => void;
     setWentToPenalties: (value: boolean) => void;
     setShootoutKicks: (kicks: ShootoutKick[]) => void;
-    setShowPositionLabels: (value: boolean) => void;
     setGamePersonnel: (personnelIds: string[]) => void;
   };
 }
@@ -479,10 +478,6 @@ export function useGameSessionCoordination({
     dispatchGameSession({ type: 'SET_SHOOTOUT_KICKS', payload: kicks });
   }, [dispatchGameSession]);
 
-  const handleSetShowPositionLabels = useCallback((value: boolean) => {
-    dispatchGameSession({ type: 'SET_SHOW_POSITION_LABELS', payload: value });
-  }, [dispatchGameSession]);
-
   const handleSetGamePersonnel = useCallback((personnelIds: string[]) => {
     dispatchGameSession({ type: 'SET_GAME_PERSONNEL', payload: personnelIds });
   }, [dispatchGameSession]);
@@ -658,7 +653,6 @@ export function useGameSessionCoordination({
       setWentToOvertime: handleSetWentToOvertime,
       setWentToPenalties: handleSetWentToPenalties,
       setShootoutKicks: handleSetShootoutKicks,
-      setShowPositionLabels: handleSetShowPositionLabels,
       setGamePersonnel: handleSetGamePersonnel,
     },
   };

@@ -229,7 +229,7 @@ test('renders an action button that runs its handler and dismisses the toast', (
 
 /**
  * Critical batch: a long undo toast ("Vaihto tehty: <6 names> kentälle · Kumoa")
- * became a narrow column at 150 % text. The words (with the icon) are one wrap
+ * became a narrow column at 150 % text. The words are one wrap
  * item and the buttons another, so the buttons drop under a long message
  * instead of squeezing it; the toast never runs past the screen's left edge.
  */
@@ -253,13 +253,43 @@ test('an action toast keeps its words and its buttons as separate wrap items', (
   const body = screen.getByTestId('toast-body');
   expect(body).toHaveTextContent(/^Sub made:/);
   expect(body).toHaveClass('flex-1', 'min-w-0');
+  // Two long names and the undo stay on two lines at 360 px.
+  // In px, both the words and the room kept for them: with 150 % text the
+  // toast must not grow taller or drop its buttons to a second row.
+  expect(body.querySelector('span')).toHaveClass('text-[14px]');
+  expect(body).toHaveClass('basis-[160px]');
+  // r4: one row when it fits - the icon gives its place to the words.
+  expect(body.querySelector('svg')).toBeNull();
   const undo = screen.getByText('Undo');
   expect(body).not.toContainElement(undo);
   expect(body).not.toContainElement(screen.getByLabelText('Dismiss'));
   // The buttons travel together and stay right-aligned when they wrap.
   expect(undo.parentElement).toContainElement(screen.getByLabelText('Dismiss'));
   expect(undo.parentElement).toHaveClass('ml-auto');
-  expect(screen.getByRole('log').className).toContain('calc(100vw-2rem)');
+  expect(screen.getByRole('log').className).toContain('calc(100vw-1rem)');
+});
+
+/** "Vaihto: Touko ↔ Aino" with its undo fits one row at 360 px: the toast is not shrunk to its words. */
+test('a short action toast keeps room for its words and buttons on one row', () => {
+  let show!: ReturnType<typeof useToast>['showToast'];
+  const Grab = () => {
+    const { showToast } = useToast();
+    React.useEffect(() => { show = showToast; }, [showToast]);
+    return null;
+  };
+  render(
+    <ToastProvider>
+      <Grab />
+    </ToastProvider>
+  );
+  act(() => { show('Vaihto: Touko ↔ Aino', 'success', { action: { label: 'Kumoa', onClick: jest.fn() } }); });
+  const body = screen.getByTestId('toast-body');
+  expect(body.parentElement!.className).toContain('min-w-[min(18.5rem,calc(100vw-1rem))]');
+  expect(body).toHaveClass('basis-[160px]');
+  expect(body.querySelector('span')).toHaveClass('text-[15px]');
+  // Nothing to undo: only as wide as its words.
+  act(() => { show('Tallennettu', 'success'); });
+  expect(screen.getByText('Tallennettu').closest('[role="status"]')!.className).not.toContain('min-w-');
 });
 
 /**

@@ -1666,7 +1666,7 @@ describe('useFieldCoordination', () => {
     });
 
     it('C5: nothing changes and nothing is recorded when every pair is skipped', () => {
-      const players = [pl('eetu', 0.5, 0.75), pl('aino', 0.25, 0.5)];
+      const players = [pl('eetu', 0.96, 0.75), pl('aino', 0.96, 0.5)];
       const { result } = renderWithField(players, { availablePlayers: players, selectedPlayerIds: ['eetu', 'aino'] });
       let applied: ReturnType<typeof result.current.handleApplyPlannedSubs> = null;
       act(() => {

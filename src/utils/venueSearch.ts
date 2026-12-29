@@ -29,8 +29,9 @@ const FINLAND_BBOX = '19.0,59.7,31.6,70.1';
 
 const PHOTON_ENDPOINT = 'https://photon.komoot.io/api/';
 
-/** How many suggestions are worth showing on a phone without a scroll. */
-const RESULT_LIMIT = 5;
+/** More than is shown: several of Photon's rows are often the same address, and
+ *  the ones from the typed town may come last (see addressSearch). */
+const RESULT_LIMIT = 10;
 
 export interface VenueSuggestion {
   /** Stable within one result set; Photon ids are not durable enough to store. */
@@ -42,6 +43,8 @@ export interface VenueSuggestion {
   /** The town alone. Kept as a field rather than parsed back out of `context`,
    *  whose first part is the STREET whenever the venue has both. */
   town: string | null;
+  /** Every town, municipality and district name the place is in. */
+  areas?: string[];
   /** Street and number, when OSM has them. This is the half a map can find
    *  and a parent can be sent; the name is the half they recognise. */
   address: string | null;
@@ -100,6 +103,7 @@ function toSuggestion(feature: PhotonFeature, index: number): VenueSuggestion | 
     name,
     context,
     town,
+    areas: [str(p.city), str(p.county), str(p.district), str(p.locality)].filter((a): a is string => a !== null),
     address,
     latitude,
     longitude,

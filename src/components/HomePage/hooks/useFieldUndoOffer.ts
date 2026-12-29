@@ -7,6 +7,7 @@
  * as the substitution left it: the next field change (anything that moves a
  * disc, including the global undo) or the next game event takes the offer
  * down, so an old undo can never clobber something the coach did since.
+ * It goes with the match screen too: from Home there is no field to move back.
  * Comparing positions only (positionsKey) keeps it up through changes that move
  * nobody - a goalie flag set by the move itself, a renamed player.
  */
@@ -71,6 +72,9 @@ export function useFieldUndoOffer({
     if (!active) return;
     if (positionsKey(playersOnField) !== active.key || gameEvents !== active.events) withdraw();
   }, [playersOnField, gameEvents, withdraw]);
+
+  // The match screen closed (Home): nothing is left that could carry the undo out.
+  useEffect(() => withdraw, [withdraw]);
 
   const offer = useCallback<FieldUndoOffer['offer']>(({ message, playersAfter, undo }) => {
     withdraw();

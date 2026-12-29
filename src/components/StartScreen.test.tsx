@@ -87,6 +87,8 @@ jest.mock('@/club/ClubLinkTeamEntry', () => ({
   default: ({ children }: { children: (open: () => void) => React.ReactNode }) => <>{children(mockOpenClubLink)}</>,
 }));
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({ getPlanLink: jest.fn().mockResolvedValue(null) }));
+// The game's planned subs (the other half of the one has-a-plan test): none.
+jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ getGameSubs: jest.fn().mockResolvedValue([]) }));
 // The day-report prompts read plans, links and games; they have their own
 // suites (useDayReportPrompt / dayReportPrompts / dayReportEntryPoints).
 const mockDayReportPrompt = jest.fn((): { planId: string; planName: string; lastGameDate: string } | null => null);

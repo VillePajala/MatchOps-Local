@@ -27,6 +27,8 @@ const mockGetPlan = jest.fn();
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   getPlanLink: (...args: unknown[]) => mockGetPlanLink(...args),
 }));
+// The game's planned subs (the other half of the one has-a-plan test): none.
+jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ getGameSubs: jest.fn().mockResolvedValue([]) }));
 jest.mock('@/utils/playtimePlanner/storage', () => ({
   ...jest.requireActual('@/utils/playtimePlanner/storage'),
   getPlan: (...args: unknown[]) => mockGetPlan(...args),
@@ -123,13 +125,35 @@ describe('HomeBasic next-game card', () => {
     expect(screen.getByTestId('basic-share')).toBeInTheDocument();
   });
 
-  it('before game day the primary action marks absences (save mode)', async () => {
+  /**
+   * @critical plan-visible spec item 3: with a plan, the match is where the
+   * plan is seen - before game day the primary opens the match (as the title
+   * does; the clock never starts without a press), "Mark who is away" is the
+   * quiet second button and the plan pill reads "Edit the plan".
+   */
+  it('before game day with a plan the primary opens the match; absences second', async () => {
     const h = handlers();
     render(<HomeBasic summary={summary()} {...h} locale="en" t={t} />);
-    expect(screen.getByTestId('basic-primary')).toHaveTextContent('Mark who is away');
+    await waitFor(() => expect(screen.getByTestId('basic-primary')).toHaveTextContent('Open the match'));
     fireEvent.click(screen.getByTestId('basic-primary'));
+    expect(h.onOpenGame).toHaveBeenCalledWith('game-1');
+    expect(h.onOpenAttendance).not.toHaveBeenCalled();
+    expect(screen.getByTestId('basic-secondary')).toHaveTextContent('Mark who is away');
+    fireEvent.click(screen.getByTestId('basic-secondary'));
     expect(h.onOpenAttendance).toHaveBeenCalledWith('game-1', 'save');
-    await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+    expect(screen.getByTestId('basic-show-plan')).toHaveTextContent('Edit the plan');
+  });
+
+  /** L8: the primary keeps its place with no label while the lookup runs. */
+  it('holds the primary with no label while the plan lookup runs (no label jump)', async () => {
+    let resolve: (v: unknown) => void = () => {};
+    mockGetPlanLink.mockReturnValue(new Promise((r) => { resolve = r; }));
+    const h = handlers();
+    render(<HomeBasic summary={summary()} {...h} locale="en" t={t} />);
+    expect(screen.getByTestId('basic-primary-pending')).toBeInTheDocument();
+    expect(screen.queryByTestId('basic-primary')).not.toBeInTheDocument();
+    await act(async () => resolve(null));
+    await waitFor(() => expect(screen.getByTestId('basic-primary')).toBeInTheDocument());
   });
 
   it('on game day it is "Start the match", which opens the sheet in start mode', async () => {
@@ -250,10 +274,8 @@ describe('HomeBasic next-game card', () => {
     const car = screen.getByRole('link', { name: 'Directions to the venue' });
     expect(car).toHaveAttribute('href', dir);
     expect(screen.getByTestId('basic-venue-row')).toContainElement(car);
-    expect(screen.getByTestId('basic-primary').parentElement).not.toContainElement(car);
-    fireEvent.click(screen.getByTestId('basic-primary'));
-    expect(h.onOpenAttendance).toHaveBeenCalledWith('game-1', 'save');
     await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+    expect(screen.getByTestId('basic-primary').parentElement).not.toContainElement(car);
   });
 
   it('a past game from today reads "Today", not "0 d ago"', () => {

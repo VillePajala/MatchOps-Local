@@ -14,6 +14,11 @@ export interface PlannerTarget {
   planId: string;
   planGameId: string;
   tab?: 'games' | 'plan';
+  /**
+   * Open the "Luo ottelut" sheet on landing (Home's plan card / row): the
+   * plan's counted games that have no match yet.
+   */
+  openCreate?: boolean;
 }
 
 export interface PlannerLiveGameHooks {

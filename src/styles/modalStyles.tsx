@@ -933,11 +933,14 @@ export const matchCapsuleStyle =
  *  40px of light navy glass, with an invisible pad taking the touch target
  *  to 44px. */
 export const matchFieldToolStyle =
-  `relative inline-flex items-center justify-center w-10 h-10 rounded-full text-white bg-[rgb(15_23_42/0.7)] backdrop-blur-[12px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_12px_-8px_rgb(2_6_23/0.7)] transition-colors hover:bg-[rgb(15_23_42/0.82)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
+  `relative inline-flex items-center justify-center w-[40px] h-[40px] shrink-0 rounded-full text-white bg-[rgb(15_23_42/0.7)] backdrop-blur-[12px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_12px_-8px_rgb(2_6_23/0.7)] transition-colors hover:bg-[rgb(15_23_42/0.82)] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
 
-/** The "on" state of a field tool: white disc, navy icon. */
+/** The "on" state of a field tool: amber disc, navy icon. */
 export const matchFieldToolOnStyle =
-  `relative inline-flex items-center justify-center w-10 h-10 rounded-full text-carbon bg-white shadow-[0_6px_12px_-8px_rgb(2_6_23/0.7)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
+  `relative inline-flex items-center justify-center w-[40px] h-[40px] shrink-0 rounded-full text-[#0f172a] bg-action transition-colors shadow-[0_6px_12px_-8px_rgb(2_6_23/0.7)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
+
+/** A field tool's icon. In px, like the button around it. */
+export const matchFieldToolIconStyle = 'w-[20px] h-[20px]';
 
 /** A 44px round button inside the control capsule (44, not 48, so five of
  *  them plus the clock fit a 360px phone without the capsule scrolling).

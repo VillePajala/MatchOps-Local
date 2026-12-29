@@ -44,10 +44,11 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   const isSmall = size === 'small';
   const isField = variant === 'field';
   // Field variant: a 40px round button (44px touch target via the ::before
-  // pad in fieldBaseClass) matching the other field tools
-  const containerClass = isField ? 'w-10 h-10' : (isSmall ? 'w-6 h-6' : 'w-10 h-10');
-  const iconClass = isField ? 'w-5 h-5' : (isSmall ? 'w-4 h-4' : 'w-6 h-6');
-  const smallIconClass = isField ? 'w-5 h-5' : (isSmall ? 'w-3 h-3' : 'w-5 h-5');
+  // pad in fieldBaseClass) matching the other field tools - in px like them, so
+  // the row keeps its size with large text
+  const containerClass = isField ? 'w-[40px] h-[40px]' : (isSmall ? 'w-6 h-6' : 'w-10 h-10');
+  const iconClass = isField ? 'w-[20px] h-[20px]' : (isSmall ? 'w-4 h-4' : 'w-6 h-6');
+  const smallIconClass = isField ? 'w-[20px] h-[20px]' : (isSmall ? 'w-3 h-3' : 'w-5 h-5');
   const badgeIconClass = isSmall ? 'w-2 h-2' : 'w-3 h-3';
   const { t } = useTranslation();
   const { mode, state, pendingCount, failedCount, isPaused, hasAuthFailure, hasServerFailure, isLoading: syncLoading } = useSyncStatus();

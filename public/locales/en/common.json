@@ -409,8 +409,7 @@
     "addOpponent": "Add Opp",
     "clear": "Clear",
     "reset": "Reset",
-    "planViewLineup": "Lineup",
-    "planViewChains": "Substitutions and minutes",
+    "planViewChains": "Substitutions",
     "subHint": "Sub: press the bench player first, then the player on the field.",
     "subToast": "Sub: {{in}} ↔ {{out}}",
     "listAnd": "and"
@@ -799,7 +798,9 @@
     "minutesShort": "min",
     "plannedSubMake": "Make the sub",
     "plannedSubMakeHelp": "Make the sub puts the players on the field. If you already swapped them yourself, press Done.",
-    "plannedSubMadeToast": "Sub made: {{names}} on the field"
+    "plannedSubMadeToast": "Sub made: {{names}} on the field",
+    "plannedSubAndMoveMadeToast": "Sub made: {{names}} on the field, {{moved}} to a new position",
+    "plannedMoveMadeToast": "Position swap made: {{names}}"
   },
   "instructionsModal": {
     "title": "How It Works",
@@ -3840,15 +3841,16 @@
       "suggestButton": "Suggest lineups",
       "suggestConfirmTitle": "Suggest lineups?",
       "suggestConfirmMessage": "Builds lineups and substitutions for every included game so playing time comes out as even as possible and every player gets on the pitch. The goalkeeper is never subbed mid-game.",
-      "suggestConfirmWarning": "Current lineups and substitutions of included games will be replaced. Undo (on the Games tab) restores them.",
+      "suggestConfirmWarning": "Current lineups and substitutions of included games will be replaced. An Undo button then shows for 10 seconds.",
       "suggestConfirmLabel": "Suggest",
       "suggestDone": "Lineups suggested - check the balance view.",
       "notCounted": "Not counted",
       "addGame": "Add game",
       "removeGame": "Remove game",
       "trimConfirmTitle": "Remove {{name}}?",
-      "trimConfirmMessage": "Its lineup and substitutions are deleted. Undo (on the Games tab) restores them.",
-      "openGame": "Open the game"
+      "trimConfirmMessage": "Its lineup and substitutions are deleted. An Undo button then shows for 10 seconds.",
+      "openGame": "Open the game",
+      "gameRemoved": "Removed: {{name}}"
     },
     "saveError": "Could not save the plan. Your latest changes may not persist.",
     "deleteError": "Could not delete the plan.",
@@ -3859,6 +3861,12 @@
       "clearSlot": "Clear",
       "benchEmpty": "Everyone is on the field.",
       "autoFill": "Auto-fill",
+      "openPositions_one": "{{count}} position empty",
+      "openPositions_other": "{{count}} positions empty",
+      "fillPositions_one": "Fill the position",
+      "fillPositions_other": "Fill positions ({{count}})",
+      "fillPositionsLabel_one": "Fill the position automatically",
+      "fillPositionsLabel_other": "Fill positions ({{count}}) automatically",
       "gameTabs": "Switch game",
       "fairnessStrip": "Playing-time totals",
       "subAction": "Sub…",
@@ -3889,22 +3897,23 @@
       "clearAllGames": "Clear all games",
       "clearAllGamesConfirmTitle": "Clear all games?",
       "clearAllGamesConfirmMessage": "Empties every game's lineup and substitution schedule in this plan.",
-      "clearAllGamesConfirmWarning": "Undo (on the Games tab) restores them.",
+      "clearAllGamesConfirmWarning": "After clearing, an Undo button shows for 10 seconds.",
       "clearAllGamesConfirmLabel": "Clear",
-      "clearedAllGames": "All games cleared"
+      "clearedAllGames": "All games cleared",
+      "editSubAction": "Edit sub"
     },
     "subs": {
       "heading": "Substitutions",
       "none": "No substitutions yet.",
       "row": "{{minute}}' {{player}} in ({{position}})",
-      "remove": "Remove",
       "noBench": "No bench players available.",
       "inLabel": "Player on",
       "added": "Substitution added",
       "removed": "Substitution removed",
       "timeLabel": "Minute",
       "rowInOut": "{{minute}}' {{player}} in for {{out}} ({{position}})",
-      "inGameGroup": "Already in this game"
+      "inGameGroup": "Already in this game",
+      "removedMany": "Removed: {{changes}}"
     },
     "balance": {
       "title": "Playing-time balance",
@@ -3969,8 +3978,19 @@
     "subSheet": {
       "title": "Substitution · {{position}} ({{player}})",
       "halftime": "half-time",
-      "replaces": "Replaces {{player}}",
-      "existing": "Planned for this position"
+      "existing": "Planned for this position",
+      "editTitle": "Edit sub · {{position}}",
+      "minuteTaken": "This position already has a sub at {{minute}}' ({{player}}). Pick another minute.",
+      "alreadyHere": "{{player}} is already in this position then. Pick another minute or player.",
+      "alreadyEmpty": "This position is already empty then. Pick another minute or a player.",
+      "afterEnd": "The game ends at {{minute}}'. Pick an earlier minute.",
+      "swapsWith": "{{player}} is already on the field then. If you save, {{player}} and {{other}} swap places for the whole game.",
+      "swapsWithLater": "{{player}} comes on in another position at {{minute}}'. If you save, {{player}} and {{other}} swap places for the whole game.",
+      "leavesOpen": "{{player}} is already on the field then. If you save, {{player}} moves here and the old position is left empty.",
+      "overlap": "{{player}} is in two positions at once ({{from}}–{{to}}'). Edit the other sub too.",
+      "dropped_one": "If you save, this sub is removed too, as it is no longer needed: {{changes}}",
+      "dropped_other": "If you save, these subs are removed too, as they are no longer needed: {{changes}}",
+      "comesOnLater": "{{player}} comes on in another position at {{minute}}'. Pick another minute or player."
     },
     "manager": {
       "title": "Plans",
@@ -4312,11 +4332,14 @@
     "nameLabel": "Venue name (optional)",
     "namePlaceholder": "What you call the place",
     "addressLabel": "Street address (optional)",
-    "addressPlaceholder": "e.g. Muurarinkatu 4, Savonlinna",
+    "addressPlaceholder": "Street and number, town",
     "addressHint": "Pick one from the list to get exact directions.",
     "addressPinned": "Directions will go straight here.",
     "addressNothing": "No match for that address.",
-    "useTypedName": "Use \"{{name}}\" as a new place"
+    "useTypedName": "Use \"{{name}}\" as a new place",
+    "addressNotInTown": "This address was not found in: {{town}}.",
+    "similarStreets": "Similar street names ({{town}})",
+    "otherTowns": "In other towns"
   },
   "externalGamesModal": {
     "title": "Add stats",
@@ -4324,9 +4347,6 @@
     "intro": "Games not recorded in the app as matches. They count only in this player's stats.",
     "noPlayers": "Add your players on the Club tab first.",
     "choosePlaceholder": "Select a player"
-  },
-  "field": {
-    "togglePositionLabels": "Toggle position labels"
   },
   "goalLog": {
     "title": "Match events"
@@ -4357,7 +4377,8 @@
     "planReady": "Lineup and subs ready",
     "startMatch": "Start the match",
     "markAbsences": "Mark who is away",
-    "showPlan": "Show rotation",
+    "showPlan": "Edit the plan",
+    "openMatch": "Open the match",
     "share": "Share",
     "noNextGame": "No next match",
     "newGame": "New game",
@@ -4395,7 +4416,19 @@
     "reportError": "Could not open the match report. Please try again.",
     "noResultRecorded": "No result recorded",
     "recordResult": "Record the result",
-    "missingResult": "The previous match has no result"
+    "missingResult": "The previous match has no result",
+    "planCardLabel": "Plan · edited {{when}}",
+    "planEditedToday": "today",
+    "planEditedYesterday": "yesterday",
+    "planEditedDaysAgo_one": "yesterday",
+    "planEditedDaysAgo_other": "{{count}} days ago",
+    "planCardFacts_one": "{{count}} match · {{players}} players",
+    "planCardFacts_other": "{{count}} matches · {{players}} players",
+    "planCardNote": "The matches are not made yet. Create them and the lineup and substitutions show on the field.",
+    "planRow_one": "{{count}} match only in the plan",
+    "planRow_other": "{{count}} matches only in the plan",
+    "createMatches": "Create matches",
+    "hidePlan": "Hide"
   },
   "allFeatures": {
     "fullAppLine": "Basic view · See the full app",
@@ -4530,10 +4563,8 @@
     }
   },
   "planCreateGames": {
-    "title": "Create all games",
-    "countLine_one": "{{count}} game will be created",
-    "countLine_other": "{{count}} games will be created",
-    "intro": "Each game gets its line-up and changes from the plan. Fill in the opponent and date - kick-off and venue can be added later.",
+    "title": "Create matches",
+    "intro": "Each match gets its line-up and changes from the plan. Fill in the opponent and date - kick-off and venue can be added later.",
     "team": "Team",
     "noTeam": "No team",
     "teamName": "Your team name",
@@ -4546,8 +4577,8 @@
     "gamesHeading": "Games",
     "gamesHeadingCount": "Games ({{count}})",
     "gamesHint": "Tap a game's title to open or close it.",
-    "gameHeading": "Game {{number}} · {{label}}",
-    "gameNumber": "Game {{number}}",
+    "gameHeading": "Match {{number}} · {{label}}",
+    "gameNumber": "Match {{number}}",
     "noOpponent": "Opponent missing",
     "noDate": "Date missing",
     "opponent": "Opponent",
@@ -4567,16 +4598,23 @@
     "fixErrors": "Fill in the marked fields. Nothing has been created yet.",
     "someFailed": "These games could not be created: {{names}}. Your entries are kept - press again to retry.",
     "creating": "Creating…",
-    "createCount_one": "Create {{count}} game",
-    "createCount_other": "Create {{count}} games",
+    "createCount_one": "Create the match",
+    "createCount_other": "Create {{count}} matches",
     "done_one": "{{count}} match created.",
     "done_other": "{{count}} matches created.",
     "allExisted": "These games had already been created.",
     "summary": "{{created}}/{{total}} games created",
-    "createAll": "Create all games",
     "createOne": "Create match",
     "created": "Created",
-    "createAllCount": "Create all games ({{count}})"
+    "fromPlan_one": "One match from the plan",
+    "fromPlan_other": "{{count}} matches from the plan",
+    "footerMissing": "{{created}}/{{total}} matches created",
+    "footerCreate_one": "Create the match",
+    "footerCreate_other": "Create matches ({{count}})",
+    "footerStale": "Plan changed",
+    "footerUpdateFailed": "The update failed",
+    "footerUpdate_one": "Update the match",
+    "footerUpdate_other": "Update matches ({{count}})"
   },
   "planDayReport": {
     "open": "Report",

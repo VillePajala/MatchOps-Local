@@ -168,6 +168,9 @@ jobs:
       
       - name: Build application
         run: npm run build
+        env:
+          # The type check runs out of memory at Node's default ~2 GB on some runs.
+          NODE_OPTIONS: '--max-old-space-size=4096'
       
       - name: Check build output
         run: |

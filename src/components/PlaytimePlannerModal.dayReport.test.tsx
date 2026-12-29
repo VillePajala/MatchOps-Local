@@ -28,7 +28,8 @@ jest.mock('react-i18next', () => ({
 jest.mock('@/contexts/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
 
 const mockShowToast = jest.fn();
-jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
+const mockDismissToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }) }));
 
 // Storage the planner reads: saved games + plan links. The batch persist adds to both.
 let mockGames: Record<string, unknown> = {};
@@ -43,7 +44,10 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   deletePlanLinksForPlan: jest.fn(async () => true),
   setPlanLink: jest.fn(async () => true),
 }));
-jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ setGameSubs: jest.fn(async () => true) }));
+jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
+  setGameSubs: jest.fn(async () => true),
+  getGameSubs: jest.fn(async () => []),
+}));
 
 const mockInvalidate = jest.fn(async () => undefined);
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
