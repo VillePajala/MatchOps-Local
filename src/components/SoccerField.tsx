@@ -764,8 +764,11 @@ export function resolveSnapAction(
    * snap to what the coach sees. Default: the stored position.
    */
   toScreen?: (point: Point) => { x: number; y: number },
-  /** Where the drop is on screen, and who is drawn in a sub slot; only with `toScreen`. */
-  drawn?: { drop: { x: number; y: number }; occupantOf: (point: Point) => string | undefined },
+  /**
+   * Where the drop is on screen, and who is drawn in a sub slot: null when it
+   * is empty, undefined for a point that is no sub slot. Only with `toScreen`.
+   */
+  drawn?: { drop: { x: number; y: number }; occupantOf: (point: Point) => string | null | undefined },
 ): SnapAction {
   if (!snapPoints || snapPoints.length === 0 || !currentRelPos) return { type: 'none' };
   if (!Number.isFinite(rectWidth) || !Number.isFinite(rectHeight) || rectWidth <= 0 || rectHeight <= 0) {
@@ -788,8 +791,14 @@ export function resolveSnapAction(
   }
   if (!bestPoint || bestDistSq > FORMATION_SNAP_THRESHOLD_SQ) return { type: 'none' };
   const snapTarget = bestPoint;
+  // In a sub slot it is who is DRAWN there that counts, never who is stored
+  // near it: neighbouring slots can be stored closer than a disc is wide.
   const waiting = drawn?.occupantOf(snapTarget);
-  if (waiting !== undefined && waiting !== playerId) return { type: 'swap', occupantId: waiting };
+  if (waiting !== undefined) {
+    return waiting !== null && waiting !== playerId
+      ? { type: 'swap', occupantId: waiting }
+      : { type: 'snap', point: snapTarget };
+  }
 
   const occupants = players.filter(p => {
     if (p.id === playerId) return false;
@@ -1132,7 +1141,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     let action = resolveSnapAction(
       formationSnapPoints, players, playerId, currentRelPos, rect.width, rect.height,
       (point) => scene.rail[slotOf(point)] ?? { x: xs.toX(point.relX), y: point.relY * rect.height },
-      drop ? { drop, occupantOf: (point) => scene.filled.get(slotOf(point)) } : undefined,
+      drop ? { drop, occupantOf: (point) => (slotOf(point) < 0 ? undefined : scene.filled.get(slotOf(point)) ?? null) } : undefined,
     );
     // On a sub who has no slot: change places with them.
     const onExtra = drop && [...scene.filled].find(([i]) => {

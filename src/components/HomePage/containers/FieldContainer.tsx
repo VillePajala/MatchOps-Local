@@ -595,10 +595,11 @@ export function FieldContainer({
 
         {/* The manual-sub hint (C9): one line over the top of the pitch, the
             first time ever a bench player is tapped; gone for good after the
-            first swap or its close button. */}
+            first swap or its close button. Kept left of the subs (their
+            column reaches this high with many of them), so none is covered. */}
         {subHintVisible && !fcIsTactics && (
           <div
-            className="absolute top-[12px] left-[12px] right-[12px] z-30 flex items-start gap-2 pl-4 pr-1 py-1 rounded-[18px] bg-[rgb(15_23_42/0.92)] shadow-[inset_0_0_0_1px_rgb(255_178_36/0.35),0_10px_24px_-10px_rgb(2_6_23/0.9)] font-ui"
+            className="absolute top-[12px] left-[12px] right-[58px] z-30 flex items-start gap-2 pl-4 pr-1 py-1 rounded-[18px] bg-[rgb(15_23_42/0.92)] shadow-[inset_0_0_0_1px_rgb(255_178_36/0.35),0_10px_24px_-10px_rgb(2_6_23/0.9)] font-ui"
             role="status"
             data-testid="sub-hint"
           >

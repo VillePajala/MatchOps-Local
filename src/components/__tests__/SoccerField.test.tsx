@@ -2197,6 +2197,42 @@ describe('the players drawn clear of the subs', () => {
         byMouse.unmount();
       });
     });
+
+    /**
+     * Some slots are stored closer together than a disc is wide: a drop on an
+     * empty one used to bring on the sub waiting in the next.
+     * @critical
+     */
+    it.each(
+      [[360, 498], [390, 468], [412, 719]].flatMap(([w, h]) => (['touch', 'mouse'] as const).map((by) => [by, w, h] as const)),
+    )('fills the empty slot a player is dragged to by %s, whoever waits in the others (%i x %i)', (by, w, h) => {
+      HTMLCanvasElement.prototype.getBoundingClientRect = jest.fn(() => ({
+        left: 0, top: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0, toJSON: () => ({}),
+      })) as unknown as typeof HTMLCanvasElement.prototype.getBoundingClientRect;
+      const drawn = computeSubRail(slots, w, h);
+      const from: [number, number] = [w / 2, 0.95 * h];
+      const byMouse = (to: [number, number]) => {
+        fireEvent.mouseDown(canvas(), { clientX: from[0], clientY: from[1], button: 0, detail: 1 });
+        fireEvent.mouseMove(canvas(), { clientX: w / 2, clientY: h / 2 });
+        fireEvent.mouseMove(canvas(), { clientX: to[0], clientY: to[1] });
+        fireEvent.mouseUp(canvas(), { clientX: to[0], clientY: to[1] });
+      };
+      const wrong: string[] = [];
+      slots.forEach((waitsAt, k) => slots.forEach((slot, i) => {
+        const to: [number, number] = [drawn[i].x, drawn[i].y];
+        const sub = createMockPlayer('sub', { relX: waitsAt.relX, relY: waitsAt.relY });
+        const { unmount } = render(<Match start={[stand, sub]} {...field} />);
+        if (by === 'touch') drag(from, to);
+        else byMouse(to);
+        // Onto the waiting sub: the two change places. Onto an empty slot: nobody else moves.
+        const expected = [[slot.relX, slot.relY], i === k ? [0.5, 0.95] : [waitsAt.relX, waitsAt.relY]];
+        if (JSON.stringify([spotOf('stand'), spotOf('sub')]) !== JSON.stringify(expected)) {
+          wrong.push(`to ${slot.positionLabel} (${i}), sub in ${waitsAt.positionLabel} (${k})`);
+        }
+        unmount();
+      }));
+      expect(wrong).toEqual([]);
+    });
   });
 
   describe('more subs than slots', () => {
