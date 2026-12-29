@@ -2388,7 +2388,10 @@
     "updateNowButton": "Päivitä nyt",
     "updatingButton": "Päivitetään…",
     "laterButton": "Myöhemmin",
-    "notReadyHint": "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen."
+    "notReadyHint": "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen.",
+    "testVersionMessage": "Uusi testiversio on ladattu.",
+    "updatedTitle": "Päivitetty",
+    "okButton": "Selvä"
   },
   "installPrompt": {
     "message": "Asenna MatchOps, niin se aukeaa nopeammin ja toimii ilman verkkoyhteyttä.",

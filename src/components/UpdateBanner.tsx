@@ -8,30 +8,35 @@ import { primaryButtonStyle, secondaryButtonStyle } from "@/styles/modalStyles";
 export type UpdatePromptPhase = 'available' | 'updating';
 
 interface UpdateBannerProps {
-  phase: UpdatePromptPhase;
+  /** `updated`: the update is already in; a note with what changed and only "Selvä". */
+  phase: UpdatePromptPhase | 'updated';
   /** What changed since the running version (already merged and capped). */
   notes?: string[];
   /** "Päivitä nyt": activate the newest version and reload once. */
   onUpdate: () => void;
-  /** "Myöhemmin": hide for the rest of this session. */
+  /** "Myöhemmin": hide for the rest of this session. With `updated`: "Selvä". */
   onLater: () => void;
   /** The last "Päivitä nyt" did not get the new version in control: a short note to try again. */
   notReady?: boolean;
+  /** A preview build: without notes, say that it is a new test version. */
+  testVersion?: boolean;
 }
 
 /**
  * The "update available" prompt (see ServiceWorkerRegistration): what changed,
  * then "Päivitä nyt" or "Myöhemmin". Nothing reloads unless the coach taps
- * "Päivitä nyt". Height is capped to the screen and the list scrolls inside the
+ * "Päivitä nyt". Also the one-time "Päivitetty" note after an update whose
+ * prompt was never on screen (phase `updated`). Height is capped to the screen and the list scrolls inside the
  * card, so a long translation can never push the buttons off a small phone.
  *
  * role="status", not a dialog: the card is not modal, and a dialog role would
  * count as "a dialog is open" for the calm-moment check (dialogOpen()).
  */
-const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onLater, notReady }) => {
+const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onLater, notReady, testVersion }) => {
   const { t } = useTranslation();
   const hasNotes = !!notes && notes.length > 0;
   const updating = phase === 'updating';
+  const updated = phase === 'updated';
 
   return (
     <div
@@ -53,7 +58,7 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onL
         <div className="flex min-h-0 flex-col items-center gap-3 px-5 py-4 text-center">
           <div className="flex min-h-0 min-w-0 flex-col gap-1">
             <p className="text-base font-semibold tracking-tight text-ink">
-              {t("updateBanner.title", "Päivitys saatavilla")}
+              {updated ? t("updateBanner.updatedTitle", "Updated") : t("updateBanner.title", "Päivitys saatavilla")}
             </p>
             {hasNotes ? (
               <ul className="mt-1 min-h-0 overflow-y-auto space-y-0.5 self-center text-left text-[13px] font-medium text-ink-2">
@@ -66,7 +71,9 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onL
               </ul>
             ) : (
               <p className="text-sm leading-relaxed text-ink-2">
-                {t("updateBanner.message", "Uusia ominaisuuksia ja parannuksia.")}
+                {testVersion
+                  ? t("updateBanner.testVersionMessage", "A new test version has been downloaded.")
+                  : t("updateBanner.message", "Uusia ominaisuuksia ja parannuksia.")}
               </p>
             )}
           </div>
@@ -78,14 +85,22 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onL
           ) : null}
 
           <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-2">
-            <button onClick={onLater} disabled={updating} className={secondaryButtonStyle}>
-              {t("updateBanner.laterButton", "Myöhemmin")}
-            </button>
-            <button onClick={onUpdate} disabled={updating} className={primaryButtonStyle}>
-              {updating
-                ? t("updateBanner.updatingButton", "Päivitetään…")
-                : t("updateBanner.updateNowButton", "Päivitä nyt")}
-            </button>
+            {updated ? (
+              <button onClick={onLater} className={primaryButtonStyle}>
+                {t("updateBanner.okButton", "OK")}
+              </button>
+            ) : (
+              <>
+                <button onClick={onLater} disabled={updating} className={secondaryButtonStyle}>
+                  {t("updateBanner.laterButton", "Myöhemmin")}
+                </button>
+                <button onClick={onUpdate} disabled={updating} className={primaryButtonStyle}>
+                  {updating
+                    ? t("updateBanner.updatingButton", "Päivitetään…")
+                    : t("updateBanner.updateNowButton", "Päivitä nyt")}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

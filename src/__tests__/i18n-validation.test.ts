@@ -1003,7 +1003,8 @@ describe('Translation File Validation', () => {
       // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
       // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
       // fillPositionsLabel (_one/_other each). 5624.
-      expect(enKeys.length).toBe(5624);
+      // Update notices: +updateBanner.testVersionMessage, updatedTitle, okButton. 5627.
+      expect(enKeys.length).toBe(5627);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1328,7 +1329,8 @@ describe('Translation File Validation', () => {
       // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
       // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
       // fillPositionsLabel (_one/_other each). 5624.
-      expect(fiKeys.length).toBe(5624);
+      // Update notices: +updateBanner.testVersionMessage, updatedTitle, okButton. 5627.
+      expect(fiKeys.length).toBe(5627);
     });
   });
 });

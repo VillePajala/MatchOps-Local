@@ -1,6 +1,7 @@
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import ServiceWorkerRegistration, {
   SEEN_RELEASE_KEY,
+  NOTES_SEEN_KEY,
   PENDING_CHECK_MS,
   CONTROLLER_CHANGE_TIMEOUT_MS,
   UPDATE_CHECK_TIMEOUT_MS,
@@ -44,14 +45,15 @@ jest.mock('../UpdateBanner', () => ({
     phase: string;
     notes?: string[];
     notReady?: boolean;
+    testVersion?: boolean;
     onUpdate: () => void;
     onLater: () => void;
   }) {
     return (
       <div data-testid="update-banner" data-phase={props.phase} data-not-ready={String(!!props.notReady)}>
-        {(props.notes ?? ['GENERIC']).join(' | ')}
-        <button onClick={props.onUpdate}>Päivitä nyt</button>
-        <button onClick={props.onLater}>Myöhemmin</button>
+        {(props.notes ?? [props.testVersion ? 'TEST VERSION' : 'GENERIC']).join(' | ')}
+        {props.phase !== 'updated' && <button onClick={props.onUpdate}>Päivitä nyt</button>}
+        <button onClick={props.onLater}>{props.phase === 'updated' ? 'Selvä' : 'Myöhemmin'}</button>
       </div>
     );
   },
@@ -888,7 +890,7 @@ describe('ServiceWorkerRegistration', () => {
     });
   });
 
-  describe('release bookkeeping (no "Updated" note after the reload)', () => {
+  describe('release bookkeeping', () => {
     it('fresh install: starts counting from this release', async () => {
       setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
@@ -897,8 +899,8 @@ describe('ServiceWorkerRegistration', () => {
       expect(prompt()).not.toBeInTheDocument();
     });
 
-    /** @critical - the notes were in the prompt; they are not repeated */
-    it('after an update: advances to the running release and shows nothing', async () => {
+    /** @critical - a device from before NOTES_SEEN_KEY: the card may have said it already */
+    it('first launch of the version that tracks seen notes: advances to the running release and shows nothing', async () => {
       localStorage.setItem(SEEN_RELEASE_KEY, '7');
       setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
@@ -913,6 +915,221 @@ describe('ServiceWorkerRegistration', () => {
       render(<ServiceWorkerRegistration />);
       await settle();
       expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('12');
+    });
+  });
+
+  describe('the one-time "Päivitetty" note (2026-12-29)', () => {
+    const changelog = (...releases: { seq: number; internal?: boolean; notes: { fi: string[]; en: string[] } }[]) =>
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases }) });
+    const rel = (seq: number, line: string, internal = false) => ({ seq, internal, notes: { fi: [line], en: [line] } });
+    const seenNotes = () => localStorage.getItem(NOTES_SEEN_KEY);
+    const launch = async () => {
+      const view = render(<ServiceWorkerRegistration />);
+      await settle();
+      return view;
+    };
+
+    beforeEach(() => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '9');
+      localStorage.setItem(NOTES_SEEN_KEY, '9');
+      changelog(rel(11, 'Yksitoista.'), rel(10, 'Kymmenen.'), rel(9, 'Yhdeksän.'));
+    });
+
+    /** @critical */
+    it('notes never on screen: shown once on Home, and only up to the running release', async () => {
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+      expect(prompt()).not.toHaveTextContent('Yksitoista.');
+      expect(prompt()).not.toHaveTextContent('Yhdeksän.');
+      expect(seenNotes()).toBe('10');
+      fireEvent.click(screen.getByText('Selvä'));
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      first.unmount();
+
+      await launch();
+      await advance(PENDING_CHECK_MS * 2);
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    it('several missed updates come as one note', async () => {
+      localStorage.setItem(NOTES_SEEN_KEY, '8');
+      setHomeShowing(true);
+      await launch();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveTextContent('Kymmenen. | Yhdeksän.');
+    });
+
+    it('internal releases only: nothing, and nothing left for later', async () => {
+      changelog(rel(10, 'Sisäinen.', true));
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('10');
+    });
+
+    it('fresh install, or a device from before the tracking: starts from here without a note', async () => {
+      localStorage.removeItem(NOTES_SEEN_KEY);
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('10');
+    });
+
+    /** @critical - closing the app before a calm moment does not lose it */
+    it('waits for a calm moment; closed before it, the next launch shows it', async () => {
+      setHomeShowing(true);
+      setMatchLive(true);
+      const first = await launch();
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('9');
+      first.unmount();
+      setMatchLive(false);
+      await launch();
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+    });
+
+    it('changelog unreadable: no empty note; a later launch tries again', async () => {
+      (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('9');
+      first.unmount();
+      changelog(rel(10, 'Kymmenen.'));
+      await launch();
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+    });
+
+    it('up in the background does not count as seen until the app is in front', async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      setHomeShowing(true);
+      await launch();
+      expect(seenNotes()).toBe('9');
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(seenNotes()).toBe('10');
+    });
+
+    /** @critical - the same news never twice: whatever the answer on the card was */
+    it.each(['Myöhemmin', 'Päivitä nyt'])('a card that was on screen ("%s") counts as seen', async (answer) => {
+      localStorage.setItem(NOTES_SEEN_KEY, '10');
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+      fireEvent.click(screen.getByText(answer));
+      await flush();
+      expect(seenNotes()).toBe('11');
+      first.unmount();
+
+      registration.waiting = null;
+      process.env.NEXT_PUBLIC_RELEASE_SEQ = '11';
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /** @critical - the silence the owner reported */
+    it('a card offered but never on screen does not count: the note follows the update', async () => {
+      localStorage.setItem(NOTES_SEEN_KEY, '10');
+      registration.waiting = makeWorker('new');
+      const first = await launch(); // Home never in front.
+      expect(prompt()).not.toBeInTheDocument();
+      first.unmount();
+
+      registration.waiting = null;
+      process.env.NEXT_PUBLIC_RELEASE_SEQ = '11';
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+    });
+
+    it('a waiting update too: the note first, then the card; one at a time', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      await launch();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(seenNotes()).toBe('10');
+      fireEvent.click(screen.getByText('Selvä'));
+      await settle();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+      expect(seenNotes()).toBe('11');
+    });
+
+    it('a due Treenit intro waits for "Selvä"', async () => {
+      resetTreenitIntroForTests();
+      function IntroProbe() {
+        return useTreenitIntro(true).open ? <div data-testid="intro-open" /> : null;
+      }
+      setHomeShowing(true);
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <IntroProbe />
+        </>,
+      );
+      await settle();
+      await advance(TREENIT_INTRO_CHECK_MS * 3);
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(screen.queryByTestId('intro-open')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Selvä'));
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(screen.getByTestId('intro-open')).toBeInTheDocument();
+    });
+  });
+
+  describe('test versions (Vercel preview builds)', () => {
+    const originalEnv = process.env.NEXT_PUBLIC_VERCEL_ENV;
+    afterEach(() => {
+      if (originalEnv === undefined) delete process.env.NEXT_PUBLIC_VERCEL_ENV;
+      else process.env.NEXT_PUBLIC_VERCEL_ENV = originalEnv;
+    });
+    const noNews = (releases: unknown[]) =>
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases }) });
+
+    /** @critical */
+    it.each([
+      ['no newer release', [{ seq: 10, notes: { fi: ['Jo.'], en: ['Old.'] } }]],
+      ['internal only', [{ seq: 11, internal: true, notes: { fi: ['x'], en: ['x'] } }]],
+    ])('always asks, and Settings agrees (%s)', async (_label, releases) => {
+      process.env.NEXT_PUBLIC_VERCEL_ENV = 'preview';
+      noNews(releases);
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toHaveTextContent('TEST VERSION');
+      await expect(checkForUpdateNow()).resolves.toBe('update-ready');
+    });
+
+    it('with news, the card lists the news', async () => {
+      process.env.NEXT_PUBLIC_VERCEL_ENV = 'preview';
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toHaveTextContent('Uusi asia.');
+    });
+
+    /** @critical */
+    it('production stays silent', async () => {
+      process.env.NEXT_PUBLIC_VERCEL_ENV = 'production';
+      noNews([{ seq: 11, internal: true, notes: { fi: ['x'], en: ['x'] } }]);
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+      await expect(checkForUpdateNow()).resolves.toBe('internal-update');
     });
   });
 

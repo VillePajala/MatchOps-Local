@@ -1,8 +1,8 @@
 /**
  * "Uutta: Treenit" (r25, owner option A): a bottom sheet on Home that tells an
  * EXISTING coach about Treenit, once per device, after the update that brings
- * it. It replaces the short "Päivitetty" note of that update, so the two never
- * stack.
+ * it. That update gets no "Päivitetty" note of its own (NOTES_SEEN_KEY starts
+ * from it), and a later note is acknowledged first, so the two never stack.
  *
  * Who sees it (decided at launch by ServiceWorkerRegistration, which already
  * tracks the releases a device has seen):
@@ -72,8 +72,7 @@ export function subscribeTreenitIntro(listener: () => void): () => void {
  * `welcomeSeen`: the coach had passed the welcome screen before this page load.
  * The first call on a device decides for good: an existing coach (a tracked
  * release, or the welcome passed) -> due; a fresh install -> never.
- * Returns true while the intro is due: the caller then shows no "Päivitetty"
- * note for this update - the intro replaces it.
+ * Returns true while the intro is due.
  */
 export function noteLaunchForTreenitIntro(previousSeen: number | null, welcomeSeen: boolean = WELCOME_SEEN_AT_LOAD): boolean {
   if (!TRAINING_FOR_EVERYONE) return false;

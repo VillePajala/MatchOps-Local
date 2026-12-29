@@ -2388,7 +2388,10 @@
     "updateNowButton": "Update now",
     "updatingButton": "Updating…",
     "laterButton": "Later",
-    "notReadyHint": "The update isn't ready yet. Try again in a moment."
+    "notReadyHint": "The update isn't ready yet. Try again in a moment.",
+    "testVersionMessage": "A new test version has been downloaded.",
+    "updatedTitle": "Updated",
+    "okButton": "OK"
   },
   "installPrompt": {
     "message": "Install MatchOps Local for a faster, offline experience!",
