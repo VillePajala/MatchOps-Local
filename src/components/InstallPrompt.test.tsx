@@ -353,8 +353,9 @@ describe("InstallPrompt: open in Safari", () => {
     await act(async () => {
       render(<InstallPrompt />);
     });
+    const copyLink = await screen.findByText("Copy link");
     await act(async () => {
-      fireEvent.click(await screen.findByText("Copy link"));
+      fireEvent.click(copyLink);
     });
     expect(execCommand).toHaveBeenCalledWith("copy");
     expect(screen.getByText("Copied")).toBeInTheDocument();
@@ -367,8 +368,9 @@ describe("InstallPrompt: open in Safari", () => {
     await act(async () => {
       render(<InstallPrompt />);
     });
+    const copyLink = await screen.findByText("Copy link");
     await act(async () => {
-      fireEvent.click(await screen.findByText("Copy link"));
+      fireEvent.click(copyLink);
     });
     const url = screen.getByTestId("open-in-safari-url");
     expect(url).toHaveTextContent("Copying the link did not work. Copy it from here:");

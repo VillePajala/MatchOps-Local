@@ -7,6 +7,7 @@ import styles from "./InstallPrompt.module.css";
 import logger from "@/utils/logger";
 import { getInstallPromptDismissedTime, setInstallPromptDismissed } from "@/utils/appSettings";
 import { useOptionalAuth } from "@/contexts/AuthProvider";
+import { isUpdateCardOnScreen, updateBlockers } from "./ServiceWorkerRegistration";
 import { IosInstallGuideSheet, useIosInstallGuideAvailable, useOpenInSafariSuggested } from "./IosInstallGuide";
 
 // Define proper interfaces for better type safety
@@ -40,9 +41,25 @@ interface IosNavigator extends Navigator {
  * - Never once installed (standalone: home-screen app, installed PWA, the Play
  *   app TWA) or in a native shell.
  *
+ * One prompt at a time: what is already open stays, and this one waits for it to
+ * close (isCalmForInstallPrompt). Once this is up, the update card and the Treenit
+ * intro wait for it (dialogOpen()).
+ *
  * Mounted once in the root layout, inside AuthProvider, so it shows on every
  * screen, the sign-in screen included.
  */
+
+/** How often a waiting install prompt looks for a calm moment (ms). */
+export const INSTALL_PROMPT_CHECK_MS = 1000;
+
+/**
+ * Nothing else is in front: no dialog or sheet (the Treenit intro too), no update
+ * card or "Päivitetty" note, no live match or recording, nothing being typed. Any
+ * screen will do, not only Home: the sign-in screen shows the prompt as well.
+ */
+function isCalmForInstallPrompt(): boolean {
+  return !isUpdateCardOnScreen() && updateBlockers().every((blocker) => blocker === "not-home");
+}
 
 /** Tab-session flag: the iPhone sheet was put away with "Continue in Safari". */
 const IOS_SHEET_DISMISSED_KEY = "matchops.iosInstallSheetDismissed";
@@ -96,7 +113,9 @@ async function copyText(text: string): Promise<boolean> {
 const InstallPrompt: React.FC = () => {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
+  /** The prompt is due; it shows (`onScreen`) at the next calm moment. */
   const [isVisible, setIsVisible] = useState(false);
+  const [onScreen, setOnScreen] = useState(false);
   const iosGuide = useIosInstallGuideAvailable();
   const openInSafari = useOpenInSafariSuggested();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -140,7 +159,7 @@ const InstallPrompt: React.FC = () => {
       event.preventDefault();
       const promptEvent = event as BeforeInstallPromptEvent;
       setInstallPrompt(promptEvent);
-      setIsVisible(true); // Show immediately when event is caught
+      setIsVisible(true); // Due now; shown at the next calm moment
     };
 
     const handleAppInstalled = () => {
@@ -188,6 +207,23 @@ const InstallPrompt: React.FC = () => {
       // Silent fail - initial check is not critical
     });
   }, [checkInstallationStatus, installPrompt, iosGuide, openInSafari]);
+
+  // Due: show at the first calm moment, then stay until answered. Polled, because
+  // a dialog closing has no event here.
+  useEffect(() => {
+    if (!isVisible || onScreen) return;
+    const evaluate = () => {
+      if (isCalmForInstallPrompt()) setOnScreen(true);
+    };
+    const first = setTimeout(evaluate, 0);
+    const poll = setInterval(evaluate, INSTALL_PROMPT_CHECK_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(poll);
+    };
+  }, [isVisible, onScreen]);
+  // Put away: the next time it is due, it looks for a calm moment again.
+  if (!isVisible && onScreen) setOnScreen(false);
 
   useEffect(() => () => {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
@@ -247,7 +283,7 @@ const InstallPrompt: React.FC = () => {
 
   const { t } = useTranslation();
 
-  if (!isVisible) return null;
+  if (!isVisible || !onScreen) return null;
 
   // iPhone in another browser or an in-app browser: Add to Home Screen works
   // only in Safari, so ask to open the page there and copy its address.
