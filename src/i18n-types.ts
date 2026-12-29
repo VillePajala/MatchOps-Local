@@ -5453,6 +5453,7 @@ export type TranslationKey =
   | 'translateReport.language'
   | 'translateReport.title'
   | 'translateReport.working'
+  | 'treenitIntro.alsoGames'
   | 'treenitIntro.eyebrow'
   | 'treenitIntro.later'
   | 'treenitIntro.open'
