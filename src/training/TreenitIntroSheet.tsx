@@ -132,6 +132,10 @@ export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => v
               </li>
             ))}
           </ol>
+          {/* Not numbered: the numbers belong to the pictures. */}
+          <p className="mt-4 text-[13.5px] leading-[19px] text-ink-2" data-testid="treenit-intro-games">
+            {t('treenitIntro.alsoGames', 'Also new for games: planned substitutions show on the pitch during the match.')}
+          </p>
 
           <div className="mt-5 grid grid-cols-[1fr_1.5fr] gap-2.5">
             <button

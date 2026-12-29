@@ -154,6 +154,7 @@ describe('the sheet', () => {
     render(<TreenitIntroSheet onOpen={jest.fn()} onLater={jest.fn()} />);
     expect(screen.getByTestId('treenit-intro-points').querySelectorAll('li')).toHaveLength(3);
     expect(screen.getByTestId('treenit-intro-shots').querySelectorAll('img')).toHaveLength(3);
+    expect(screen.getByTestId('treenit-intro-games')).toHaveTextContent('planned substitutions show on the pitch');
     const video = screen.getByTestId('treenit-intro-video');
     // The test i18n is English.
     expect(video).toHaveAttribute('href', FEATURE_VIDEOS.treenit.en.url);

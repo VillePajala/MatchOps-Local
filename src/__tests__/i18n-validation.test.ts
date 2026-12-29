@@ -1005,7 +1005,8 @@ describe('Translation File Validation', () => {
       // fillPositionsLabel (_one/_other each). 5624.
       // Update notices: +updateBanner.testVersionMessage, updatedTitle, okButton. 5627.
       // Merged with master (iPhone guide and overlays: +13 iosInstall.*, +4 installPrompt.*, +2 settingsModal.iosInstall*). 5646.
-      expect(enKeys.length).toBe(5646);
+      // Treenit intro: +1 (alsoGames). 5647.
+      expect(enKeys.length).toBe(5647);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1332,7 +1333,8 @@ describe('Translation File Validation', () => {
       // fillPositionsLabel (_one/_other each). 5624.
       // Update notices: +updateBanner.testVersionMessage, updatedTitle, okButton. 5627.
       // Merged with master (iPhone guide and overlays +19, see EN above). 5646.
-      expect(fiKeys.length).toBe(5646);
+      // Treenit intro: +1 (alsoGames). 5647.
+      expect(fiKeys.length).toBe(5647);
     });
   });
 });
