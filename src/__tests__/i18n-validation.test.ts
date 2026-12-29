@@ -1001,8 +1001,9 @@ describe('Translation File Validation', () => {
       // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
       // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
       // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
-      // Auto-fill in the planner's bottom row: +lineup.openPositions_one/_other, +lineup.leaveOpen. 5621.
-      expect(enKeys.length).toBe(5621);
+      // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
+      // fillPositionsLabel (_one/_other each). 5624.
+      expect(enKeys.length).toBe(5624);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1325,8 +1326,9 @@ describe('Translation File Validation', () => {
       // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
       // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
       // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
-      // Auto-fill in the planner's bottom row: +lineup.openPositions_one/_other, +lineup.leaveOpen. 5621.
-      expect(fiKeys.length).toBe(5621);
+      // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
+      // fillPositionsLabel (_one/_other each). 5624.
+      expect(fiKeys.length).toBe(5624);
     });
   });
 });

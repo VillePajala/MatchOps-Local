@@ -786,8 +786,9 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
           </button>
         )}
         {/* A selected change or player has two actions of its own; a third does
-            not fit a narrow phone. */}
-        {canAutoFill && selection?.type !== 'sub' && !canClearSelected && (
+            not fit a narrow phone. The bottom row is for the selection alone:
+            a second line there would cover the keeper. */}
+        {canAutoFill && !inActionsHost && selection?.type !== 'sub' && !canClearSelected && (
           <button type="button" onClick={handleAutoFill} className={`${secondaryButtonStyle} flex-1`}>
             {t('playtimePlanner.lineup.autoFill', 'Auto-fill')}
           </button>
