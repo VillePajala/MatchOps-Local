@@ -454,6 +454,72 @@ describe('planner: games created from the plan', () => {
     }
   });
 
+  /** @edge-case the failure belongs to the version that was tried, not to a later edit */
+  it('says "Plan changed", not "failed", once the plan has been edited since', async () => {
+    const { saveGame } = jest.requireMock('@/utils/savedGames') as { saveGame: jest.Mock };
+    const realSave = saveGame.getMockImplementation();
+    const blank = { gameStatus: 'notStarted', gameEvents: [], availablePlayers: roster, playersOnField: [], formationSnapPoints: [] };
+    mockGames = { game_1_a: { ...blank }, game_2_b: { ...blank }, game_3_c: { ...blank } };
+    mockLinks = {
+      game_1_a: { planId: 'cup', planGameId: 'g1' },
+      game_2_b: { planId: 'cup', planGameId: 'g2' },
+      game_3_c: { planId: 'cup', planGameId: 'g3' },
+    };
+    saveGame.mockRejectedValue(new Error('offline'));
+    try {
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+      await act(async () => {
+        fireEvent.click(row);
+      });
+      await act(async () => {
+        fireEvent.click(await screen.findByTestId('planner-footer-update'));
+      });
+      const text = () => screen.getByTestId('planner-matches-footer-text');
+      await waitFor(() => expect(text()).toHaveTextContent('The update failed'));
+      const name = screen.getByLabelText('Game name') as HTMLInputElement;
+      const before = name.value;
+      await act(async () => {
+        fireEvent.change(name, { target: { value: `${before} B` } });
+      });
+      expect(text()).toHaveTextContent('Plan changed');
+      // Back at the version that failed: still true of it.
+      await act(async () => {
+        fireEvent.change(name, { target: { value: before } });
+      });
+      expect(text()).toHaveTextContent('The update failed');
+    } finally {
+      saveGame.mockReset();
+      if (realSave) saveGame.mockImplementation(realSave);
+    }
+  });
+
+  /**
+   * The actions of a selected position used to float over the pitch's bottom
+   * edge, on top of the keeper: the tap meant for the keeper opened the sub sheet.
+   * @critical
+   */
+  it('gives the bottom row to the selected position, and back when the selection ends', async () => {
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} initialTarget={{ planId: 'cup', planGameId: 'g2' }} />);
+    const matches = await screen.findByTestId('planner-matches-footer');
+    const bottom = screen.getByTestId('planner-bottom-row');
+    expect(matches).not.toHaveClass('invisible');
+    const spot = within(screen.getByTestId('planner-scroll')).getByLabelText(/^GK: /);
+    await act(async () => {
+      fireEvent.click(spot);
+    });
+    const actions = screen.getByTestId('plan-field-actions');
+    expect(bottom).toContainElement(actions);
+    expect(within(actions).getByRole('button', { name: 'Sub…' })).toBeInTheDocument();
+    // Still there underneath, so the row - and the pitch - keep their size.
+    expect(screen.getByTestId('planner-matches-footer')).toHaveClass('invisible');
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('planner-scroll')).getByLabelText(/^GK: /));
+    });
+    expect(screen.getByTestId('planner-matches-footer')).not.toHaveClass('invisible');
+    expect(bottom.querySelector('[data-testid="plan-field-actions"]')).toBeNull();
+  });
+
   /** Home's "Luo ottelut" lands on the plan's Games tab with the sheet open. */
   it('opens the create sheet on landing when the target asks for it', async () => {
     render(

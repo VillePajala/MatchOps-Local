@@ -238,7 +238,14 @@ const PLAN_MENU_ID = '__plan-settings-menu__';
 const compactTitleStyle = 'block w-full font-display font-bold tracking-[0.01em] text-ink text-[min(1.5rem,7vw)] leading-7';
 /** The same title as an editable field (game / plan name): quiet, with an amber
  *  ring while it is being edited. */
-const compactTitleInputStyle = `${compactTitleStyle} bg-transparent text-center rounded-xl focus:outline-none focus:ring-2 focus:ring-action`;
+const compactTitleInputStyle = `${compactTitleStyle} [grid-area:1/1] w-0! min-w-full px-1 text-ellipsis bg-transparent text-center rounded-xl focus:outline-none focus:ring-2 focus:ring-action`;
+
+/** An unseen copy of an editable title behind its field: a field has no width of
+ *  its own text, and the header gives a long title the room of the empty right slot. */
+const compactTitleSizerStyle = '[grid-area:1/1] invisible overflow-hidden whitespace-pre px-1 h-0';
+
+/** What "Päivitä ottelut" writes to the matches, as one comparable string. */
+const planVersionKey = (plan: PlaytimePlan): string => JSON.stringify([plan.id, plan.games, plan.players]);
 
 /** The plan's tabs in a 44px track: the segment is drawn 36px high and its touch
  *  area reaches the track's edges, so the target stays 44px. Equal widths until a
@@ -422,9 +429,16 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     masterRoster: Player[];
   } | null>(null);
   const [isFooterUpdating, setIsFooterUpdating] = useState(false);
-  // The plan whose last "Päivitä ottelut" failed: its footer row says so until
-  // the next try, because the toast is gone in a few seconds.
+  // The version of the plan whose "Päivitä ottelut" failed (planVersionKey): the
+  // footer row says so until the next try, because the toast is gone in a few
+  // seconds. A plan edited since then has not been tried yet.
   const [footerUpdateFailedFor, setFooterUpdateFailedFor] = useState<string | null>(null);
+  // The bottom row's place for a selected player's actions, and the game whose
+  // pitch has it (the one tapped last).
+  const [selectionActionsHost, setSelectionActionsHost] = useState<HTMLElement | null>(null);
+  const [selectionGameId, setSelectionGameId] = useState<string | null>(null);
+  const handleSelectionActive = (gameId: string, active: boolean) =>
+    setSelectionGameId((current) => (active ? gameId : current === gameId ? null : current));
   // "Raportti · <plan>": how many of the plan's games have been played
   // (the entry shows from one), and the games while the report is open.
   const [playedLinkedCount, setPlayedLinkedCount] = useState(0);
@@ -1573,7 +1587,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       ? planFooterState(activePlan, linkedGameIds, staleGames.length, startedPlanGameIds)
       : null;
 
-  const updateFailed = footerState?.kind === 'stale' && footerUpdateFailedFor === activePlan?.id;
+  const updateFailed =
+    footerState?.kind === 'stale' &&
+    footerUpdateFailedFor !== null &&
+    activePlan !== null &&
+    footerUpdateFailedFor === planVersionKey(activePlan);
+  const hasMatchesRow = footerState?.kind === 'missing' || footerState?.kind === 'stale';
 
   // Arrived from Home's "Luo ottelut": open the sheet once the created games
   // are known (the sheet reads its games once, when it opens).
@@ -1616,7 +1635,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, user?.id] });
       if (updatedIds.length > 0) onLinkedGamesUpdated?.(updatedIds);
       await refreshLinkedCounts(plan.id);
-      if (failed > 0) setFooterUpdateFailedFor(plan.id);
+      if (failed > 0) setFooterUpdateFailedFor(planVersionKey(plan));
       showToast(
         failed > 0
           ? t('playtimePlanner.overview.reapplyDonePartial', 'Updated {{count}} games; {{failed}} could not be updated.', {
@@ -1628,7 +1647,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       );
     } catch (err) {
       logger.error('[planner] Footer re-apply failed', err);
-      setFooterUpdateFailedFor(plan.id);
+      setFooterUpdateFailedFor(planVersionKey(plan));
       showToast(t('playtimePlanner.overview.reapplyError', 'Could not update the linked games.'), 'error');
     } finally {
       setIsFooterUpdating(false);
@@ -2412,36 +2431,42 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         {/* Header names what's on screen: tool name outside a plan; the ACTIVE
             GAME (tap-editable) on the single-game surface; the plan name
             (tap-editable on the plan tab) everywhere else in an open plan. */}
-        <div className="flex-1 min-w-0 text-center">
+        <div className={`${compactHeader ? 'grow shrink basis-auto' : 'flex-1'} min-w-0 text-center`}>
           {activePlan && isPlanTab(view) ? (
             view === 'games' && gamesLayout === 'single' && editingGame ? (
-              <input
-                type="text"
-                value={editingGame.label}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateActivePlan(
-                    (plan) => ({
-                      ...plan,
-                      games: plan.games.map((g) => (g.id === editingGame.id ? { ...g, label: value } : g)),
-                    }),
-                    { coalesceKey: `game-label:${editingGame.id}` },
-                  );
-                }}
-                aria-label={t('playtimePlanner.lineup.gameName', 'Game name')}
-                className={compactTitleInputStyle}
-              />
+              <span className="grid">
+                <span aria-hidden="true" className={`${compactTitleStyle} ${compactTitleSizerStyle}`}>{editingGame.label}</span>
+                <input
+                  type="text"
+                  value={editingGame.label}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    updateActivePlan(
+                      (plan) => ({
+                        ...plan,
+                        games: plan.games.map((g) => (g.id === editingGame.id ? { ...g, label: value } : g)),
+                      }),
+                      { coalesceKey: `game-label:${editingGame.id}` },
+                    );
+                  }}
+                  aria-label={t('playtimePlanner.lineup.gameName', 'Game name')}
+                  className={compactTitleInputStyle}
+                />
+              </span>
             ) : view === 'plan' ? (
-              <input
-                type="text"
-                value={activePlan.name}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateActivePlan((plan) => ({ ...plan, name: value }), { coalesceKey: 'plan-name' });
-                }}
-                aria-label={t('playtimePlanner.setup.nameLabel', 'Plan name')}
-                className={compactTitleInputStyle}
-              />
+              <span className="grid">
+                <span aria-hidden="true" className={`${compactTitleStyle} ${compactTitleSizerStyle}`}>{activePlan.name}</span>
+                <input
+                  type="text"
+                  value={activePlan.name}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    updateActivePlan((plan) => ({ ...plan, name: value }), { coalesceKey: 'plan-name' });
+                  }}
+                  aria-label={t('playtimePlanner.setup.nameLabel', 'Plan name')}
+                  className={compactTitleInputStyle}
+                />
+              </span>
             ) : (
               <h2 className={`${compactTitleStyle} truncate`}>{activePlan.name}</h2>
             )
@@ -2450,14 +2475,18 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           )}
           {/* The competition the plan is for, under its title. */}
           {activePlan && isPlanTab(view) && activeCompetitionLabel && (
-            <p data-testid="planner-plan-competition" className="truncate font-ui text-[13px] leading-4 text-ink-3">
+            <p data-testid="planner-plan-competition" className="w-0 min-w-full truncate font-ui text-[13px] leading-4 text-ink-3">
               {activeCompetitionLabel}
             </p>
           )}
         </div>
 
         <div
-          className={`relative flex items-center justify-end ${headerSideSlot} shrink-0`}
+          // Empty on the plan's other tabs: there it only balances the left side,
+          // and a long title takes its room before being shortened.
+          className={`relative flex items-center justify-end ${
+            compactHeader && view !== 'plan' ? `${showBack ? 'w-24' : 'w-11'} min-w-0 shrink-[9999]` : `${headerSideSlot} shrink-0`
+          }`}
           ref={activePlan && view === 'plan' && actionsMenuId === PLAN_MENU_ID ? actionsMenuRef : null}
         >
           {/* The plan's ⋮ menu (Settings tab): export the plan to a file. */}
@@ -3405,6 +3434,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 onToggleAbsent={(playerId) => handleToggleAbsent(editingGame.id, playerId)}
                 absenceOpen={absenceOpen}
                 onToggleAbsenceOpen={() => setAbsenceOpen((v) => !v)}
+                actionsHost={selectionGameId === editingGame.id ? selectionActionsHost : null}
+                onSelectionActiveChange={(active) => handleSelectionActive(editingGame.id, active)}
               />
             </div>
             <div className="border-t border-hairline pt-4">
@@ -3497,6 +3528,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         onPromoteSub={(subId, slotId, playerId) => handlePromoteSubToStarter(g.id, subId, slotId, playerId)}
                         onSetSubPlayer={(subId, playerId) => handleSetSubPlayer(g.id, subId, playerId)}
                         onToggleAbsent={(playerId) => handleToggleAbsent(g.id, playerId)}
+                        actionsHost={selectionGameId === g.id ? selectionActionsHost : null}
+                        onSelectionActiveChange={(active) => handleSelectionActive(g.id, active)}
                       />
                     </div>
                   ))}
@@ -3527,52 +3560,63 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       {/* The route from the plan to its matches (planGamesStatus): the coach
           sees the plan in the MATCH, so the Pelit tab ends by saying whether
           the matches exist and carry this version of the plan. */}
-      {view === 'games' && activePlan && (footerState?.kind === 'missing' || footerState?.kind === 'stale') && (
-        <div
-          className="flex-shrink-0 border-t border-hairline min-h-15 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 font-ui"
-          data-testid="planner-matches-footer"
-          data-state={footerState.kind}
-        >
-          <p
-            className="flex flex-[1_1_7rem] min-w-0 items-center gap-2 text-sm leading-snug text-ink-2"
-            data-testid="planner-matches-footer-text"
-            role="status"
-          >
-            <span
-              aria-hidden="true"
-              className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${updateFailed ? 'bg-loss' : 'bg-action'}`}
-            />
-            <span>
-              {footerState.kind === 'missing'
-                ? t('planCreateGames.footerMissing', '{{created}}/{{total}} matches created', {
-                    created: footerState.created,
-                    total: footerState.total,
-                  })
-                : updateFailed
-                  ? t('planCreateGames.footerUpdateFailed', 'The update failed')
-                  : t('planCreateGames.footerStale', 'Plan changed')}
-            </span>
-          </p>
-          {footerState.kind === 'missing' ? (
-            <button
-              type="button"
-              onClick={() => setShowCreateAll(true)}
-              data-testid="planner-footer-create"
-              className={`${primaryButtonStyle} flex-shrink-0`}
+      {view === 'games' && activePlan && (hasMatchesRow || selectionGameId !== null) && (
+        <div className="grid flex-shrink-0 items-center border-t border-hairline min-h-15" data-testid="planner-bottom-row">
+          {hasMatchesRow && (
+            <div
+              className={`[grid-area:1/1] px-4 py-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 font-ui ${
+                selectionGameId !== null ? 'invisible' : ''
+              }`}
+              data-testid="planner-matches-footer"
+              data-state={footerState.kind}
             >
-              {t('planCreateGames.footerCreate', 'Create matches ({{count}})', { count: footerState.toCreate })}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleFooterUpdate()}
-              disabled={isFooterUpdating}
-              data-testid="planner-footer-update"
-              className={`${primaryButtonStyle} flex-shrink-0`}
-            >
-              {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
-            </button>
+              <p
+                className="flex flex-[1_1_7rem] min-w-0 items-center gap-2 text-sm leading-snug text-ink-2"
+                data-testid="planner-matches-footer-text"
+                role="status"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${updateFailed ? 'bg-loss' : 'bg-action'}`}
+                />
+                <span>
+                  {footerState.kind === 'missing'
+                    ? t('planCreateGames.footerMissing', '{{created}}/{{total}} matches created', {
+                        created: footerState.created,
+                        total: footerState.total,
+                      })
+                    : updateFailed
+                      ? t('planCreateGames.footerUpdateFailed', 'The update failed')
+                      : t('planCreateGames.footerStale', 'Plan changed')}
+                </span>
+              </p>
+              {footerState.kind === 'missing' ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateAll(true)}
+                  data-testid="planner-footer-create"
+                  className={`${primaryButtonStyle} flex-shrink-0`}
+                >
+                  {t('planCreateGames.footerCreate', 'Create matches ({{count}})', { count: footerState.toCreate })}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleFooterUpdate()}
+                  disabled={isFooterUpdating}
+                  data-testid="planner-footer-update"
+                  className={`${primaryButtonStyle} flex-shrink-0`}
+                >
+                  {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
+                </button>
+              )}
+            </div>
           )}
+          {/* While a player or a planned change is selected, its actions stand
+              here instead (PlanFieldView draws them): over the pitch they covered
+              the keeper. The matches row keeps its place underneath, so the
+              row's height - and the pitch above it - does not change. */}
+          <div ref={setSelectionActionsHost} className={`[grid-area:1/1] px-4 py-2 ${selectionGameId === null ? 'hidden' : ''}`} />
         </div>
       )}
 
