@@ -4082,7 +4082,7 @@
       "orderLabel": "Front and back:",
       "order": "when marks overlap, select one, tap ⋯ in the bottom panel and pick Bring to front or Send to back. Areas always stay under the players and equipment.",
       "arrowLabel": "Arrow:",
-      "arrow": "drag from a player or the ball and the arrow starts there. You can also tap the start and then the end. Tap the start again to take it back. At a player the arrow sticks to the player. The length shows in metres while you draw or shape the arrow.",
+      "arrow": "drag from a player or the ball and the arrow starts there. You can also tap the start and then the end. Tap the start again to take it back. Either end sticks to a player or the ball and moves along with it. To let go, tap the arrow and then drag the end off. The length shows in metres while you draw or shape the arrow.",
       "bendLabel": "Bend:",
       "bend": "select an arrow and drag its line. A double tap on the bend removes it.",
       "penLabel": "Pen:",

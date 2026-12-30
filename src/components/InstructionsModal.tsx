@@ -102,7 +102,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
   ['lock', 'Lock:', 'select a mark or an area and tap Lock. A locked mark stays put, and you can add and draw on top of it. To unlock it, select it with the Select tool and tap Lock again.'],
   ['order', 'Front and back:', 'when marks overlap, select one and bring it to the front or send it to the back. Areas always stay under the players and equipment.'],
-  ['arrow', 'Arrow:', 'drag from a player or the ball and the arrow starts there. You can also tap the start and then the end. Tap the start again to take it back. At a player the arrow sticks to the player. The length shows in metres while you draw or shape the arrow.'],
+  ['arrow', 'Arrow:', 'drag from a player or the ball and the arrow starts there. You can also tap the start and then the end. Tap the start again to take it back. Either end sticks to a player or the ball and moves along with it. To let go, tap the arrow and then drag the end off. The length shows in metres while you draw or shape the arrow.'],
   ['bend', 'Bend:', 'select an arrow and drag its line. A double tap on the bend removes it.'],
   ['pen', 'Pen:', 'draw with a finger. A line can start on a player or the ball too. Pick the colour and the line width in the bottom panel.'],
   ['zoom', 'Zoom', 'with two fingers. A double tap shows the whole picture again.'],

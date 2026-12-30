@@ -65,7 +65,7 @@ import {
   sameRef,
   drawsFromItem,
   lineStartOn,
-  snapToPlayer,
+  arrowSnapTarget,
   toDiagramPoint,
   type ArrowTool,
   type DiagramItemRef,
@@ -303,8 +303,10 @@ const HIT_RADIUS = 22;
 const TOOL_HIT_MARGIN = 4;
 const TOOL_LINE_HIT_PX = 10;
 /**
- * An arrow's end snaps onto a player this far beyond the tool's reach: a pass drawn from just
- * outside a player's disc starts on the player (a press on the disc itself moves the player).
+ * An arrow's end, drawn or dragged by its handle, snaps onto a player or the ball this far beyond the
+ * tool's reach: a pass drawn from just outside a player's disc starts on the player. At the normal zoom
+ * that covers what counts as touching the player (diagram.ts, ATTACH_REACH), so an end let go further
+ * off is loose.
  */
 const ARROW_SNAP_EXTRA = 10;
 /** The length label (owner r14) sits this far (screen px) beside the path, and at least this far from the finger. */
@@ -1294,6 +1296,8 @@ interface Gesture {
   moved: boolean;
   /** A long press on the item took effect ("select several" on): its lift is not a tap. */
   held?: boolean;
+  /** The arrow end being dragged is on a player or the ball now. */
+  caught?: boolean;
 }
 
 /** The mini pitch of the piece picker (owner r19): 68 x 105 m at this many px a metre, upright, a goal at the top. */
@@ -1631,6 +1635,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * length in metres shows beside it, never under it); null when no such drag is on.
    */
   const [shaping, setShaping] = useState<DiagramPoint | null>(null);
+  /** The player or ball the arrow end being dragged is caught by now (its middle): a ring goes round it. */
+  const [caughtBy, setCaughtBy] = useState<DiagramPoint | null>(null);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -1811,12 +1817,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     (w: number) => {
       // The disc is drawn at the unzoomed board's size, then scaled with the zoom layer.
       const discPx = disc * (width > 0 ? w / width : 1);
+      const snap = Math.max(HIT_RADIUS, discPx + TOOL_HIT_MARGIN + ARROW_SNAP_EXTRA);
       if (tool === 'select') {
         const r = Math.max(HIT_RADIUS, discPx + TOOL_HIT_MARGIN);
-        return { discPx, item: r, line: r, snap: r };
+        return { discPx, item: r, line: r, snap };
       }
       const item = discPx + TOOL_HIT_MARGIN;
-      return { discPx, item, line: TOOL_LINE_HIT_PX, snap: Math.max(HIT_RADIUS, item + ARROW_SNAP_EXTRA) };
+      return { discPx, item, line: TOOL_LINE_HIT_PX, snap };
     },
     [disc, width, tool],
   );
@@ -1830,7 +1837,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     [diagram, reachAt, turnDeg],
   );
   const snapAt = useCallback(
-    (at: DiagramPoint, w: number, h: number) => snapToPlayer(diagram, at, w, h, reachAt(w).snap),
+    (at: DiagramPoint, w: number, h: number) => arrowSnapTarget(diagram, at, w, h, reachAt(w).snap) ?? at,
     [diagram, reachAt],
   );
 
@@ -1897,6 +1904,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           gesture.current = null;
           stroke.current = null;
           setPreview(null);
+          setShaping(null);
+          setCaughtBy(null);
           dispatch({ type: 'dragCancel' });
         }
         const { mid, dist } = fingerSpread();
@@ -2002,11 +2011,20 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       case 'item':
         dispatch({ type: 'dragMove', dx: at[0] - g.startAt[0], dy: at[1] - g.startAt[1] });
         break;
-      case 'handle':
+      case 'handle': {
+        const { handle } = g.target;
+        // An arrow's end over a player or the ball catches on it (not on the one its other end is on).
+        const arrow = only?.list === 'arrows' && (handle === 'from' || handle === 'to') ? diagram.arrows[only.index] : undefined;
+        const snap = arrow
+          ? (arrowSnapTarget(diagram, at, w, h, reachAt(w).snap, handle === 'from' ? arrow.to : arrow.from) ?? undefined)
+          : undefined;
+        setCaughtBy(snap ?? null);
+        g.caught = !!snap;
         // The "x" is not dragged.
-        if (g.target.handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle: g.target.handle, at, index: g.target.index, turn: turnDeg, offset: g.target.offset });
+        if (handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle, at, snap, index: g.target.index, turn: turnDeg, offset: g.target.offset });
         if (g.target.handle !== 'rotate' && g.target.handle !== 'resize' && g.target.handle !== 'viaRemove') setShaping(at);
         break;
+      }
       case 'route':
         dispatch({ type: 'dragHandle', handle: 'via', at, insertAt: g.target.at });
         setShaping(at);
@@ -2052,6 +2070,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const { at, w, h } = local(e);
     setPreview(null);
     setShaping(null);
+    setCaughtBy(null);
     const path = stroke.current;
     stroke.current = null;
     // The long press did its job (the item is in the selection): lifting the finger is not a tap.
@@ -2104,6 +2123,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
+        // Put on a player or the ball, the arrow is let go: the next drag there moves the player with
+        // the arrow instead of pulling the end off again.
+        if (g.caught) dispatch({ type: 'deselect' });
         setResizing(false);
         if (g.target.handle === 'via' && g.target.index !== undefined) setActiveVia(g.target.index);
         break;
@@ -2134,6 +2156,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     stroke.current = null;
     setPreview(null);
     setShaping(null);
+    setCaughtBy(null);
     dispatch({ type: 'dragCancel' });
     setResizing(false);
   };
@@ -2529,6 +2552,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             selected={previewing ? undefined : selected}
             linked={previewing ? undefined : linked}
             arrowStart={previewing ? null : arrowStart}
+            catching={previewing ? undefined : caughtBy ? [caughtBy] : preview?.kind === 'arrow' ? [preview.from, preview.to] : undefined}
             handles={previewing ? undefined : handles}
             preview={previewing ? null : preview}
             grid={snapMode === 'grid' && !previewing}

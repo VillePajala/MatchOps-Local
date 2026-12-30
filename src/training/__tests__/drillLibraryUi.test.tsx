@@ -4758,6 +4758,93 @@ describe('DrillDiagramEditor: an arrow from a player', () => {
     expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
   });
 
+  it('two players closer than the finger\'s reach: a tap on the other one ends the arrow there, one nearer the start takes it back', () => {
+    const onChange = jest.fn();
+    // 14 px apart; a finger reaches 16 px from the middle.
+    const close = { ...pitch(), players: [...pitch().players, { id: 'p2', x: 36.8, y: 40, side: 'A' as const }] };
+    renderEditor(<DrillDiagramEditor value={close} onChange={onChange} />);
+    pickTool('pass');
+    tapBoard(168, 100);
+    tapBoard(174, 100);
+    expect(screen.queryByTestId('diagram-arrow-start')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    tapBoard(168, 100);
+    tapBoard(181, 100);
+    expect(lastDiagram(onChange).arrows[0]).toMatchObject({ from: [34, 40], to: [36.8, 40] });
+  });
+
+  /** @critical */
+  it('an arrow\'s end dragged by its handle catches a player or the ball (a ring shows it) and moves with the player; dragged off it lets go', () => {
+    const onChange = jest.fn();
+    const loose = { ...pitch(), arrows: [{ kind: 'pass' as const, from: [50, 20] as [number, number], to: [50, 80] as [number, number] }] };
+    renderEditor(<DrillDiagramEditor value={loose} onChange={onChange} />);
+    const el = surface();
+    const press = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, y: number) => fireEvent[type](el, { ...onScreen(el, x, y), pointerId: 1 });
+    const pick = () => {
+      pickTool('select');
+      tapBoard(250, 130);
+    };
+    pick();
+    press('pointerDown', 250, 200);
+    press('pointerMove', 200, 150);
+    expect(screen.queryByTestId('diagram-catch-ring')).not.toBeInTheDocument();
+    press('pointerMove', 185, 110);
+    expect(screen.getByTestId('diagram-catch-ring')).toHaveAttribute('stroke-dasharray');
+    press('pointerUp', 185, 110);
+    expect(screen.queryByTestId('diagram-catch-ring')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).arrows[0]).toMatchObject({ from: [50, 20], to: [34, 40] });
+    // Let go: the next drag from there moves the player, with the arrow's end, one undo step each.
+    expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
+    dragBoard([170, 100], [170, 80], [170, 60]);
+    let moved = lastDiagram(onChange);
+    expect(moved.players[0].y).toBeLessThan(30);
+    expect(moved.arrows[0]).toMatchObject({ from: [50, 20], to: [moved.players[0].x, moved.players[0].y] });
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    moved = lastDiagram(onChange);
+    expect(moved.players[0]).toMatchObject({ x: 34, y: 40 });
+    expect(moved.arrows[0].to).toEqual([34, 40]);
+    // A tap on the visible part selects it; its other end is not pulled onto the same player.
+    tapBoard(210, 75);
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+    press('pointerDown', 250, 50);
+    press('pointerMove', 200, 80);
+    press('pointerMove', 180, 95);
+    expect(screen.queryByTestId('diagram-catch-ring')).not.toBeInTheDocument();
+    press('pointerMove', 75, 180);
+    expect(screen.getByTestId('diagram-catch-ring')).toBeInTheDocument();
+    press('pointerUp', 75, 180);
+    expect(lastDiagram(onChange).arrows[0]).toMatchObject({ from: [14, 70], to: [34, 40] });
+    // 30 px from the middle is past the reach (26 px on this board): loose, still selected.
+    tapBoard(115, 143);
+    press('pointerDown', 170, 100);
+    press('pointerMove', 200, 100);
+    press('pointerUp', 200, 100);
+    expect(lastDiagram(onChange).arrows[0].to).toEqual([40, 40]);
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+    // The ball takes the end that is still on it.
+    fireEvent.keyDown(el, { key: 'Escape' });
+    dragBoard([70, 175], [90, 175], [110, 175]);
+    const d = lastDiagram(onChange);
+    expect(d.objects[0].x).toBeGreaterThan(20);
+    expect(d.arrows[0]).toMatchObject({ from: [d.objects[0].x, d.objects[0].y], to: [40, 40] });
+  });
+
+  it('drawing: rings on the start and on the player or ball the end would catch', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={pitch()} onChange={onChange} />);
+    pickTool('pass');
+    const el = surface();
+    const press = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, y: number) => fireEvent[type](el, { ...onScreen(el, x, y), pointerId: 1 });
+    press('pointerDown', 170, 100);
+    press('pointerMove', 120, 140);
+    expect(screen.getAllByTestId('diagram-catch-ring')).toHaveLength(1);
+    press('pointerMove', 78, 170);
+    expect(screen.getAllByTestId('diagram-catch-ring')).toHaveLength(2);
+    press('pointerUp', 78, 170);
+    expect(screen.queryByTestId('diagram-catch-ring')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).arrows[0]).toMatchObject({ from: [34, 40], to: [14, 70] });
+  });
+
   it('a start on the grass is taken back by a tap on it; Escape and device back take a start back and keep the drawing open', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={pitch()} onChange={onChange} />);
