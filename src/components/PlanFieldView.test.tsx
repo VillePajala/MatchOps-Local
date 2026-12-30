@@ -905,3 +905,25 @@ describe('PlanFieldView: players coming on as a sub are not on the bench', () =>
     expect(onSwapPlayers).toHaveBeenCalledWith('eno', 'toor');
   });
 });
+
+/** Owner's final review 2026-12-30: the selected part of a divided position was only weakly visible. */
+describe('PlanFieldView: the selected part of a divided position', () => {
+  it('glows whole (the pill does not clip it), starter and change alike', () => {
+    const game: PlanGame = {
+      ...makeGame([{ slotId: 's0', playerId: 'p1' }] as PlanGame['startingSlots']),
+      subs: [{ id: 'sub1', timeSeconds: 360, slotId: 's0', inPlayerId: 'p2' }] as PlanGame['subs'],
+    };
+    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
+    const starter = screen.getAllByRole('button', { name: /: Alex$/ })[0];
+    const change = screen.getByRole('button', { name: /^6' Sam/ });
+    expect(starter.parentElement).not.toHaveClass('overflow-hidden');
+    for (const [on, off] of [[starter, change], [change, starter]]) {
+      fireEvent.click(on);
+      if (on.getAttribute('aria-pressed') !== 'true') fireEvent.click(on);
+      expect(on).toHaveAttribute('aria-pressed', 'true');
+      expect(on.style.boxShadow).toContain('--color-action');
+      expect(off.style.boxShadow).toBe('');
+      fireEvent.click(on); // let go
+    }
+  });
+});

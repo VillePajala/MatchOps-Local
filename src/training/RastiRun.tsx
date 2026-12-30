@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineArrowsPointingOut, HiOutlineUser } from 'react-icons/hi2';
+import { HiOutlineArrowsPointingOut, HiOutlineUser, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow } from './DiagramFullscreen';
@@ -18,7 +18,7 @@ import { blockMinutes, pointListsOf, type ActivityBlock, type TrainingSession } 
  * The run view of a rasti section (owner-approved mock 2026-12-17/18, pictures
  * 05-10): the groups do the rastit at the same time; one countdown per round
  * ("Kierros 2 / 3 · vaihtoon"), amber in the last minute, "VAIHTO!" on the
- * whole screen when a round ends, then the change ("Vaihto"): the active-time
+ * whole screen when a round ends (with "Aloita kierros N" on it too), then the change ("Vaihto"): the active-time
  * clock pauses until the coach presses "Aloita kierros N" (Q5, owner
  * 2026-12-18: never by itself; after 3 min "Mittaus on yhä tauolla"). Round 1
  * of a set is announced by the new-set cue and pauses the same way (groups are
@@ -32,7 +32,7 @@ import { blockMinutes, pointListsOf, type ActivityBlock, type TrainingSession } 
 
 /** The last minute of a round: the countdown turns amber (picture 06). */
 export const RASTI_WARNING_SECONDS = 60;
-/** How long "VAIHTO!" / the new-set cue covers the screen unless closed (it also closes on a tap). */
+/** How long "VAIHTO!" / the new-set cue covers the screen unless closed or the round is started from it. */
 export const RASTI_FLASH_MS = 8000;
 
 const MINE_KEY = 'matchops.training.rastiMine.';
@@ -59,6 +59,45 @@ export interface RastiRunProps {
   /** ⏮: the previous round from its start (no cue, no change pause); from round 1, the block before the set. */
   onPrevious: () => void;
   onStop: () => void;
+}
+
+/**
+ * The cue on the whole screen ("VAIHTO!", the new-set cue). Owner 2026-12-30: "Aloita kierros N" is
+ * here too - a coach tapped the orange screen, believed the round had begun, and the measurement
+ * stood still. Only the two buttons do anything; a tap elsewhere does nothing. `onStart` is absent
+ * when no measurement waits for the round (an old timer): then only "Sulje".
+ */
+function CueScreen({ round, onStart, onClose, testId, set, children }: { round: number; onStart?: () => void; onClose: () => void; testId: string; set?: number; children: React.ReactNode }) {
+  const { t } = useTranslation();
+  const focus = 'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white';
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col overflow-y-auto bg-action px-5 pb-[max(20px,env(safe-area-inset-bottom))] text-center text-on-action" data-testid={testId} data-set={set}>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6" role="status">
+        {children}
+      </div>
+      <div className="flex flex-shrink-0 flex-col items-center gap-1.5">
+        {onStart && (
+          <button
+            type="button"
+            onClick={onStart}
+            className={`flex min-h-[72px] w-full items-center justify-center gap-2.5 rounded-full bg-carbon px-4 font-display text-[26px] font-extrabold leading-tight text-white shadow-[0_12px_24px_-10px_rgb(60_25_0/0.7)] ${focus}`}
+            data-testid="rasti-cue-start"
+          >
+            <HiPlay className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
+            {t('training.rasti.startRound', 'Start round {{n}}', { n: round })}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          className={`min-h-11 rounded-full px-6 text-[16px] font-bold underline underline-offset-4 ${focus}`}
+          data-testid="rasti-cue-close"
+        >
+          {t('common.close', 'Close')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function RastiRun({
@@ -134,6 +173,11 @@ export default function RastiRun({
     return () => window.clearTimeout(id);
   }, [cue, onCueClose]);
   useHardwareBackSubLevel(!!cue, onCueClose);
+  /** "Aloita kierros N" on the cue: the round starts and the cue goes, in one tap. */
+  const startFromCue = () => {
+    onStartRound();
+    onCueClose();
+  };
 
   const rastiName = (s: ActivityBlock) => runBlockName(t, s);
   const rastiNo = (s: ActivityBlock) => rastit.indexOf(s) + 1;
@@ -418,12 +462,7 @@ export default function RastiRun({
         )}
         {controls}
         {cue === 'change' && (
-          <button
-            type="button"
-            onClick={onCueClose}
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-action px-6 text-center text-on-action"
-            data-testid="rasti-flash"
-          >
+          <CueScreen round={round} onStart={changing ? startFromCue : undefined} onClose={onCueClose} testId="rasti-flash">
             <span className="text-[14px] font-bold uppercase tracking-[0.18em] opacity-80">
               {t('training.rasti.flashEnded', 'Round {{n}} / {{total}} over', { n: Math.max(1, round - 1), total: rounds })}
             </span>
@@ -434,18 +473,11 @@ export default function RastiRun({
             <span className="mt-2 text-[17px] font-semibold opacity-85">
               {t('training.rasti.flashNext', 'Next round {{n}} / {{total}} · {{min}} min', { n: round, total: rounds, min: minutes })}
             </span>
-            <span className="mt-6 rounded-full bg-black/15 px-4 py-2 text-[14px] font-bold">{t('common.close', 'Close')}</span>
-          </button>
+          </CueScreen>
         )}
         {cue === 'setStart' && (
           // r35 rule 15: round 1 of any set - the groups (= the rastit) are formed; a later set means new groups.
-          <button
-            type="button"
-            onClick={onCueClose}
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-action px-6 text-center text-on-action"
-            data-testid="rasti-set-cue"
-            data-set={setK ?? 1}
-          >
+          <CueScreen round={round} onStart={changing ? startFromCue : undefined} onClose={onCueClose} testId="rasti-set-cue" set={setK ?? 1}>
             <span className="text-[14px] font-bold uppercase tracking-[0.18em] opacity-80">
               {/* The first set (or the only one) announces the start; a later one says which of them it is. */}
               {setK === null || setK === 1
@@ -460,8 +492,7 @@ export default function RastiRun({
             <span className="mt-2 text-[17px] font-semibold opacity-85">
               {t('training.rasti.cueLine', '{{n}} stations · {{min}} min a round · groups rotate', { n: rounds, min: minutes })}
             </span>
-            <span className="mt-6 rounded-full bg-black/15 px-4 py-2 text-[14px] font-bold">{t('common.close', 'Close')}</span>
-          </button>
+          </CueScreen>
         )}
         {big &&
           (big.diagram ? (

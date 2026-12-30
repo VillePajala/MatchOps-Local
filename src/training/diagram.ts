@@ -2103,6 +2103,22 @@ export function hitTest(
   return nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
 
+/**
+ * THE RULE for a press on a player or the ball while a drawing tool is on (owner 2026-12-30, a trial;
+ * `false` brings back the old way: a tap selects, the pen moves). With an arrow tool or the pen such a
+ * press never selects or moves the item, it draws: a drag draws the line, and with an arrow tool a tap
+ * marks the arrow's start on the item (again = take it back). Moving is Valitse's, or a long press.
+ */
+const DRAWS_FROM_ITEMS = true;
+export const drawsFromItem = (diagram: DrillDiagram, tool: DiagramTool, hit: DiagramItemRef): boolean =>
+  DRAWS_FROM_ITEMS && (tool === 'pen' || isArrowTool(tool)) && lineStartOn(diagram, hit) !== null;
+
+/** The middle of a player or a ball (where an arrow from it starts); null for anything else. */
+export function lineStartOn(diagram: DrillDiagram, hit: DiagramItemRef): DiagramPoint | null {
+  const item = hit.list === 'players' ? diagram.players[hit.index] : hit.list === 'objects' ? diagram.objects[hit.index] : undefined;
+  return item && (!('type' in item) || item.type === 'ball') ? [item.x, item.y] : null;
+}
+
 /** The position of a player near the tap (an arrow end snaps onto it), else the tap itself. */
 export function snapToPlayer(
   diagram: DrillDiagram,
@@ -3161,6 +3177,8 @@ export type DiagramEditorAction =
   | { type: 'penStyle'; patch: DrawingPatch }
   | { type: 'lasso'; from: DiagramPoint; to: DiagramPoint }
   | { type: 'select'; refs: DiagramItemRef[] }
+  /** Takes back an arrow's tapped start (back, Escape). */
+  | { type: 'cancelArrow' }
   | { type: 'deselect' }
   | { type: 'deleteSelected' }
   | { type: 'duplicate' }
@@ -3287,6 +3305,12 @@ function commit(state: DiagramEditorState, diagram: DrillDiagram, opts: CommitOp
 
 const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snapMode === 'grid' ? snapToGrid(p, state.diagram) : p);
 
+/** An arrow's end or start: on the middle of a player or the ball it stays there, with the grid on too. */
+const snapArrowEnd = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => {
+  const on = (i: { x: number; y: number }) => i.x === p[0] && i.y === p[1];
+  return state.diagram.players.some(on) || state.diagram.objects.some((o) => o.type === 'ball' && on(o)) ? p : snapIf(state, p);
+};
+
 /** The one selected item, if exactly one is selected. */
 const single = (state: DiagramEditorState): DiagramItemRef | null => (state.selected.length === 1 ? state.selected[0] : null);
 
@@ -3379,6 +3403,12 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       };
     case 'tap': {
       const { tool } = state;
+      if (action.hit && !state.multi && !state.arrowStart && drawsFromItem(state.diagram, tool, action.hit)) {
+        // The pen draws with a moving finger only: a tap just lets go of what was selected.
+        if (tool === 'pen') return { ...state, selected: [], full: false, mergeKey: null };
+        const start = clampPoint(snapArrowEnd(state, lineStartOn(state.diagram, action.hit) ?? action.at));
+        return { ...state, arrowStart: start, selected: [], full: false, mergeKey: null };
+      }
       // Round 5 (owner 2026-12-11): a tap on an existing item selects it whatever tool is on (the
       // tool stays). One exception: the second tap of a tapped arrow ends the arrow there (on a
       // player it snaps onto them), so "tap the start, tap the end" still reaches a player.
@@ -3403,11 +3433,11 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // The pen draws with a moving finger only: a tap on the grass leaves no mark.
       if (tool === 'pen' || tool === 'select') return state;
       if (isArrowTool(tool)) {
-        const end = clampPoint(snapIf(state, action.snap ?? action.at));
+        const end = clampPoint(snapArrowEnd(state, action.snap ?? action.at));
         if (!state.arrowStart) return { ...state, arrowStart: end, full: false, selected: [] };
         const start = state.arrowStart;
-        // Same spot twice: no zero-length arrow; the start stays.
-        if (start[0] === end[0] && start[1] === end[1]) return state;
+        // The start tapped again: taken back (never a zero-length arrow).
+        if (start[0] === end[0] && start[1] === end[1]) return { ...state, arrowStart: null };
         const result = addArrow(state.diagram, tool, start, end);
         return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, arrowStart: null, full: true };
       }
@@ -3481,8 +3511,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'dragCancel':
       return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null, guides: null, align: null } : state;
     case 'drawArrow': {
-      const from = clampPoint(snapIf(state, action.from));
-      const to = clampPoint(snapIf(state, action.to));
+      const from = clampPoint(snapArrowEnd(state, action.from));
+      const to = clampPoint(snapArrowEnd(state, action.to));
       if (from[0] === to[0] && from[1] === to[1]) return state;
       const result = addArrow(state.diagram, action.kind, from, to);
       return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, arrowStart: null, full: true };
@@ -3533,6 +3563,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return { ...state, selected: itemsInBox(state.diagram, action.from, action.to), mergeKey: null };
     case 'select':
       return { ...state, selected: validRefs(state.diagram, action.refs), mergeKey: null };
+    case 'cancelArrow':
+      return { ...state, arrowStart: null };
     case 'deselect':
       return { ...state, selected: [], mergeKey: null };
     case 'deleteSelected':
@@ -3701,7 +3733,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return result.ok ? { ...commit(state, result.diagram, { selected: result.refs }), tool: 'select' } : { ...state, full: true };
     }
     case 'multi':
-      return { ...state, multi: action.on, tool: action.on ? 'select' : state.tool, mergeKey: null };
+      return { ...state, multi: action.on, tool: action.on ? 'select' : state.tool, arrowStart: null, mergeKey: null };
     case 'multiAdd':
       // A long press on an item (owner r6d): "select several" goes on with the item in the selection
       // (what was selected stays); the tool becomes Valitse so the next taps add or remove.
@@ -3726,9 +3758,9 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return commit(state, turned);
     }
     case 'snap':
-      return { ...state, snapMode: action.on ? 'grid' : 'guides' };
+      return { ...state, snapMode: action.on ? 'grid' : 'guides', arrowStart: null };
     case 'snapMode':
-      return { ...state, snapMode: action.mode, guides: null, align: null };
+      return { ...state, snapMode: action.mode, guides: null, align: null, arrowStart: null };
     case 'undo': {
       if (state.past.length === 0) return { ...state, arrowStart: null };
       const previous = state.past[state.past.length - 1];

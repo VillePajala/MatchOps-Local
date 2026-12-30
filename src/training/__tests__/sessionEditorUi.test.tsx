@@ -1945,6 +1945,34 @@ describe('Training part 5 on Home', () => {
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
   });
 
+  /** Owner's final review 2026-12-30: the ordinary tiles are as tall as a rasti set's whole orange frame; every label says min. */
+  it('the hero strip: every label says min, and the ordinary tiles are as tall as the rasti frame', () => {
+    const block = (id: string, over = {}) => ({ id, type: 'activity' as const, phase: 'main' as const, minutes: 8, drillId: null, title: id, ...over });
+    mockSessions = [
+      session({
+        id: 'next',
+        date: iso(0),
+        startTime: '',
+        blocks: [
+          block('a', { minutes: 10 }),
+          block('r1', { rasti: { section: 's', groups: 2 } }),
+          block('r2', { rasti: { section: 's', groups: 2 } }),
+          block('b', { phase: 'break', minutes: 3 }),
+        ],
+      }),
+    ];
+    render(<NextTrainingCard t={t} locale="en" />);
+    const strip = screen.getByTestId('hero-tiles');
+    expect(within(strip).getAllByText(/\d min$/).map((e) => e.textContent)).toEqual(['10 min', '2 × 8 min', '3 min']);
+    // The frame: 54 px pictures + 2 x 4 px padding + 2 x 2 px edge = 66 px.
+    const frame = screen.getByTestId('hero-rasti-set').querySelector('.border-action')!;
+    expect(frame).toHaveClass('border-2', 'p-[4px]');
+    expect(frame.querySelectorAll('.h-\\[54px\\]')).toHaveLength(2);
+    const [ordinary] = within(strip).getAllByTestId('hero-tile-drill');
+    expect(ordinary.querySelector('.h-\\[66px\\]')).toBeInTheDocument();
+    expect(within(strip).getByTestId('hero-tile-break').querySelector('.h-\\[66px\\]')).toBeInTheDocument();
+  });
+
   /** owner r3 2026-12-11: a harjoite with no picture is a navy tile with its name and glyph, never an empty field. */
   it('the hero strip: a harjoite with no picture shows the no-picture tile with its name', () => {
     mockSessions = [

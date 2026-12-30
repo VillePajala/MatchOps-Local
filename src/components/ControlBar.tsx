@@ -23,7 +23,7 @@ import {
   HiOutlineUserGroup,
 } from 'react-icons/hi2';
 import { TASO_URL, mapsDirectionsUrl } from '@/config/externalLinks';
-import { MdDirectionsCar } from 'react-icons/md';
+import { MdDirectionsCar, MdPlayArrow } from 'react-icons/md';
 import FormationPicker from './FormationPicker';
 import SteadyDigits from '@/components/SteadyDigits';
 import { useTranslation } from 'react-i18next';
@@ -85,6 +85,8 @@ interface ControlBarProps {
   // Timer
   timeElapsedInSeconds: number;
   isTimerRunning: boolean;
+  /** Before kick-off (the clock has never run): the pill says "Start" and opens the timer view. */
+  isBeforeKickoff?: boolean;
   onToggleLargeTimerOverlay: () => void;
   // Field Tools (for panel)
   onUndo: () => void;
@@ -169,6 +171,7 @@ const EXTERNAL_LINK_ROW = MENU_ROW;
 const ControlBar: React.FC<ControlBarProps> = React.memo(({
   timeElapsedInSeconds,
   isTimerRunning,
+  isBeforeKickoff = false,
   onToggleLargeTimerOverlay,
   onUndo,
   onRedo,
@@ -212,6 +215,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   // Directions, not a search: see mapsDirectionsUrl. A typed-only location
   // yields null and the row disappears.
   const venueMapUrl = mapsDirectionsUrl(locationLat, locationLng, locationAddress);
+  const showStart = isBeforeKickoff && !isTimerRunning && timeElapsedInSeconds === 0;
   const [isFieldToolsOpen, setIsFieldToolsOpen] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   // Playbook "Match themes": flagged accounts only, for a saved game.
@@ -483,24 +487,35 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
               onSheetOpenChange={setIsFormationSheetOpen}
             />
 
-            {/* Clickable Timer Display - Fixed height and width */}
+            {/* Clickable Timer Display - Fixed height and width. Before kick-off it is
+                the screen's one primary button, "Start" (C1): it only OPENS the timer
+                view - the clock starts from the coach's own press there. */}
             <button
               onClick={onToggleLargeTimerOverlay}
               data-testid="control-timer-pill"
-              className="h-[44px] w-[min(120px,calc(100vw-216px))] shrink-0 flex items-center justify-center gap-[6px] pr-[4px] rounded-full bg-white/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-white/[0.16] transition-colors active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
+              className={`h-[44px] w-[min(120px,calc(100vw-216px))] shrink-0 flex items-center justify-center rounded-full transition active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon ${showStart ? 's1-primary gap-[2px] pr-[8px]' : 'gap-[6px] pr-[4px] bg-white/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-white/[0.16]'}`}
               title={t('controlBar.openTimer', 'Open Timer')}
-              aria-label={t('controlBar.openTimer', 'Open Timer')}
+              aria-label={showStart ? `${t('timerOverlay.startButton', 'Start')} – ${t('controlBar.openTimer', 'Open Timer')}` : t('controlBar.openTimer', 'Open Timer')}
             >
-              {/* Running: an amber pulse of light; stopped: a quiet dot. */}
-              <span
-                className={`w-[8px] h-[8px] shrink-0 rounded-full ${isTimerRunning ? 'bg-action shadow-[0_0_0_3px_rgb(255_178_36/0.2),0_0_10px_rgb(255_178_36/0.7)]' : 'bg-ink-3'}`}
-                aria-hidden="true"
-              />
-              {/* SteadyDigits boxes each digit, so the clock - and every
-                  button beside it in this row - cannot shift once a second. */}
-              <SteadyDigits className="font-display italic font-extrabold text-[clamp(26px,8.2vw,30px)] leading-none whitespace-nowrap text-ink">
-                {formatTime(timeElapsedInSeconds)}
-              </SteadyDigits>
+              {showStart ? (
+                <>
+                  <MdPlayArrow className="h-[24px] w-[24px] shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate font-display text-[20px] font-bold leading-[28px]">{t('timerOverlay.startButton', 'Start')}</span>
+                </>
+              ) : (
+                <>
+                  {/* Running: an amber pulse of light; stopped: a quiet dot. */}
+                  <span
+                    className={`w-[8px] h-[8px] shrink-0 rounded-full ${isTimerRunning ? 'bg-action shadow-[0_0_0_3px_rgb(255_178_36/0.2),0_0_10px_rgb(255_178_36/0.7)]' : 'bg-ink-3'}`}
+                    aria-hidden="true"
+                  />
+                  {/* SteadyDigits boxes each digit, so the clock - and every
+                      button beside it in this row - cannot shift once a second. */}
+                  <SteadyDigits className="font-display italic font-extrabold text-[clamp(26px,8.2vw,30px)] leading-none whitespace-nowrap text-ink">
+                    {formatTime(timeElapsedInSeconds)}
+                  </SteadyDigits>
+                </>
+              )}
             </button>
 
             {/* Reset Field Button (with confirmation). Dimmed grey: it is the
@@ -840,7 +855,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   // 3. Default shallow comparison of 28 props would defeat React.memo
   //
   // MAINTAINER NOTE: If you add a new DATA prop (not a callback), add it here!
-  // Current data props: timeElapsedInSeconds, isTimerRunning, canUndo, canRedo,
+  // Current data props: timeElapsedInSeconds, isTimerRunning, isBeforeKickoff, canUndo, canRedo,
   // canTacticalUndo, canTacticalRedo, isTacticsBoardView, isDrawingEnabled, isGameLoaded,
   // selectedPlayerCount, onGoToStartScreen (truthiness), onOpenTeamStats (truthiness), themesGameId
   //
@@ -848,6 +863,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
   return (
     prevProps.timeElapsedInSeconds === nextProps.timeElapsedInSeconds &&
     prevProps.isTimerRunning === nextProps.isTimerRunning &&
+    prevProps.isBeforeKickoff === nextProps.isBeforeKickoff &&
     prevProps.canUndo === nextProps.canUndo &&
     prevProps.canRedo === nextProps.canRedo &&
     prevProps.canTacticalUndo === nextProps.canTacticalUndo &&

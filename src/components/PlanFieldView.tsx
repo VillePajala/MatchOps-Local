@@ -67,6 +67,9 @@ import {
 const resetButtonStyle =
   'inline-flex items-center min-h-11 px-3 -mr-1 rounded-full font-ui text-sm font-semibold text-red-400 hover:bg-red-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
+/** The selected placement: the match pitch's selection (SoccerField), a thick glowing orange ring. */
+const SELECTION_GLOW = '0 0 0 3px var(--color-action, #ffb224), 0 0 12px 3px rgb(255 178 36 / 0.75)';
+
 /** Clear / Remove sub on a selected placement: a red OUTLINE pill, so the amber
  *  Sub action beside it stays the one primary (round 2, owner). */
 const selectionDangerStyle = `${secondaryButtonStyle} flex-1 px-3! text-red-400! shadow-[inset_0_0_0_1.5px_rgb(248_113_113/0.6)]! hover:bg-red-500/10!`;
@@ -859,7 +862,6 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
             : t('playtimePlanner.lineup.slotEmpty', '{{position}}: empty', {
                 position: positionLabel,
               });
-          const selectionRing = 'ring-2 ring-amber-300 ring-offset-1 ring-offset-green-800';
           const conflictRing = conflictSlots.has(slot.slotId)
             ? 'ring-2 ring-red-500 ring-offset-1 ring-offset-green-800'
             : hlRing(involved);
@@ -904,9 +906,15 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                    its player's ramp colour; sub segments carry the minute tag. */
                 <span
                   className={[
-                    'flex overflow-hidden border-2 transition-colors shadow-md shadow-black/40',
+                    // Not clipped here: each segment rounds its own outer corners, so the
+                    // selected one's ring and glow show whole.
+                    'flex border-2 transition-colors shadow-md shadow-black/40',
                     // 2x2 grid: starter | 1st change / 2nd | 3rd (reading order = time).
-                    stacked ? 'flex-col rounded-2xl' : grid ? 'grid grid-cols-2 rounded-2xl' : 'rounded-full h-10',
+                    stacked
+                      ? 'flex-col rounded-2xl *:first:rounded-t-[14px] *:last:rounded-b-[14px]'
+                      : grid
+                        ? 'grid grid-cols-2 rounded-2xl *:nth-1:rounded-tl-[14px] *:nth-2:rounded-tr-[14px] *:nth-3:rounded-bl-[14px] *:nth-4:rounded-br-[14px]'
+                        : 'rounded-full h-10 *:first:rounded-l-full *:last:rounded-r-full',
                     'border-white/90',
                     conflictRing,
                   ].join(' ')}
@@ -919,12 +927,13 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                     aria-label={starterLabel}
                     aria-pressed={slotSelected}
                     className={[
-                      'flex min-w-0 items-center justify-center px-2 text-[10px] font-bold text-white whitespace-nowrap',
+                      'flex min-w-0 items-center justify-center overflow-hidden px-2 text-[10px] font-bold text-white whitespace-nowrap',
                       stacked ? 'py-1' : grid ? 'h-10' : '',
                       segmentFocus,
-                      slotSelected ? `${selectionRing} z-10` : '',
+                      slotSelected ? 'z-10' : '',
                     ].join(' ')}
                     style={{
+                      boxShadow: slotSelected ? SELECTION_GLOW : undefined,
                       backgroundColor: filled ? fillFor(playerId) ?? '#1e293b' : 'rgba(15,23,42,0.7)',
                       backgroundImage: filled
                         ? 'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%)'
@@ -949,7 +958,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                         })}
                         aria-pressed={subSelected}
                         className={[
-                          'flex min-w-0 items-center justify-center px-2 text-[10px] font-bold text-white whitespace-nowrap border-white/35 gap-1',
+                          'flex min-w-0 items-center justify-center overflow-hidden px-2 text-[10px] font-bold text-white whitespace-nowrap border-white/35 gap-1',
                           stacked
                             ? 'flex-row py-1 border-t'
                             : grid
@@ -960,8 +969,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                           subSelected ? 'z-10' : '',
                         ].join(' ')}
                         style={{
-                          // The pill clips an outer ring: the tapped change gets an inner one.
-                          boxShadow: subSelected ? 'inset 0 0 0 3px var(--color-action, #ffb224)' : undefined,
+                          boxShadow: subSelected ? SELECTION_GLOW : undefined,
                           backgroundColor: fillFor(sub.inPlayerId) ?? '#1e293b',
                           backgroundImage:
                             'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.18), rgba(255,255,255,0) 60%)',
@@ -1012,18 +1020,19 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                     // a small shadow so they sit ON the grass, not in it.
                     slotSelected ? 'scale-110 shadow-lg shadow-black/50' : filled ? 'shadow-md shadow-black/40' : '',
                     segmentFocus,
-                    slotSelected ? selectionRing : conflictRing,
+                    slotSelected ? '' : conflictRing,
                   ].join(' ')}
-                  style={
-                    filled && rampMode
+                  style={{
+                    ...(slotSelected && { boxShadow: SELECTION_GLOW }),
+                    ...(filled && rampMode
                       ? {
                           backgroundColor: fillFor(playerId),
                           backgroundImage:
                             'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.30), rgba(255,255,255,0) 60%)',
                           textShadow: '0 1px 2px rgba(0,0,0,0.5)',
                         }
-                      : undefined
-                  }
+                      : undefined),
+                  }}
                 >
                   {filled && rampMode && slot.isGoalie && (
                     <span className="text-[7px] font-extrabold tracking-wide text-amber-200 leading-none">

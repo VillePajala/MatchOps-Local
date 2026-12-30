@@ -50,7 +50,7 @@ import type { FieldContainerProps, FieldInteractions } from '@/components/HomePa
 import type { ReducerDrivenModals } from '@/types';
 import { debug } from '@/utils/debug';
 import { generateSubSlots, isFieldPosition } from '@/utils/formations';
-import { reapplyPlanToGame, type ReapplyResult, isLiveGameBeforeKickoff } from '@/utils/playtimePlanner/reapply';
+import { reapplyPlanToGame, type ReapplyResult, isLiveGameBeforeKickoff, isWaitingForKickoff } from '@/utils/playtimePlanner/reapply';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { followPlayersOnField, getGameSubs, setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { getPlan } from '@/utils/playtimePlanner/storage';
@@ -2819,6 +2819,8 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     onOpenAttendance: canOpenAttendance ? () => void handleOpenAttendance() : undefined,
     timeElapsedInSeconds,
     isTimerRunning,
+    // Only a match still ahead (never one played without the clock). With the timer view open its own "Start" is the one to press (this one would only close the view).
+    isBeforeKickoff: !showLargeTimerOverlay && isWaitingForKickoff(gameSessionState, todayIso()),
     onToggleLargeTimerOverlay: handleToggleLargeTimerOverlay,
     onUndo: handleUndo,
     onRedo: handleRedo,

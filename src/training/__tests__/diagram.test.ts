@@ -232,7 +232,7 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
   };
   const player = { list: 'players', index: 0 } as const;
 
-  it.each(['playerA', 'playerB', 'coach', 'cone', 'ball', 'goal', 'pass', 'drib', 'run', 'text', 'zone_rect', 'pen'] as const)(
+  it.each(['playerA', 'playerB', 'coach', 'cone', 'ball', 'goal', 'text', 'zone_rect'] as const)(
     'with %s on: the item is selected, nothing is placed, the tool stays',
     (tool) => {
       let s = diagramEditorReducer(withItems(), { type: 'tool', tool });
@@ -247,6 +247,64 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
       expect(s.selected).toEqual([]);
     },
   );
+
+  /**
+   * Owner 2026-12-30: with an arrow tool a tap on a player or the ball marks the arrow's start on it
+   * (never selects it); the same item again takes the start back. A cone is still selected.
+   * @critical
+   */
+  it.each(['pass', 'drib', 'run'] as const)('with %s on: a player or the ball is the start, again takes it back; a cone is selected', (tool) => {
+    const cone = { list: 'objects', index: 0 } as const;
+    let s = diagramEditorReducer(withItems(), { type: 'tool', tool: 'ball' });
+    s = tap(s, 60, 80);
+    const ball = { list: 'objects', index: 1 } as const;
+    s = diagramEditorReducer(s, { type: 'tool', tool });
+    const before = s.diagram;
+    // Something else selected first: the tap on the player starts the arrow at once.
+    s = diagramEditorReducer(s, { type: 'tap', at: [50, 40], hit: cone });
+    expect(s.selected).toEqual([cone]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [20, 40] });
+    expect(s).toMatchObject({ arrowStart: [20, 40], selected: [], tool });
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [20, 40] });
+    expect(s).toMatchObject({ arrowStart: null, selected: [], tool });
+    expect(s.diagram).toBe(before);
+    s = diagramEditorReducer(s, { type: 'tap', at: [61, 81], hit: ball });
+    expect(s.arrowStart).toEqual([60, 80]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [20, 40] });
+    expect(s.diagram.arrows).toEqual([{ kind: tool, from: [60, 80], to: [20, 40] }]);
+    expect(s).toMatchObject({ arrowStart: null, selected: [] });
+  });
+
+  it('with the grid on the start stays on the player (off the grid), and again takes it back', () => {
+    const d = { ...emptyDiagram('grid'), players: [{ id: 'p', x: 21.3, y: 41.7, side: 'A' as const }] };
+    let s = diagramEditorReducer(diagramEditorReducer(initialEditorState(d), { type: 'snapMode', mode: 'grid' }), { type: 'tool', tool: 'pass' });
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player });
+    expect(s.arrowStart).toEqual([21.3, 41.7]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [21.3, 41.7] });
+    expect(s.arrowStart).toBeNull();
+    expect(s.diagram.arrows).toHaveLength(0);
+  });
+
+  it('with the pen on: a tap on a player selects nothing and draws nothing; a cone is selected', () => {
+    let s = diagramEditorReducer(withItems(), { type: 'tool', tool: 'pen' });
+    const before = s.diagram;
+    s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+    expect(s).toMatchObject({ selected: [], arrowStart: null });
+    s = diagramEditorReducer(s, { type: 'tap', at: [50, 40], hit: { list: 'objects', index: 0 } });
+    expect(s.selected).toHaveLength(1);
+    expect(s.diagram).toBe(before);
+  });
+
+  it('a pending start goes with a tool change, undo, a phase change, select several and back', () => {
+    const started = () => {
+      const s = diagramEditorReducer(diagramEditorReducer(withItems(), { type: 'addFrame' }), { type: 'tool', tool: 'pass' });
+      const on = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+      expect(on.arrowStart).not.toBeNull();
+      return on;
+    };
+    const ways = [{ type: 'tool', tool: 'run' }, { type: 'undo' }, { type: 'frame', index: 0 }, { type: 'multi', on: true }, { type: 'snap', on: true }, { type: 'snapMode', mode: 'grid' }, { type: 'cancelArrow' }] as const;
+    for (const way of ways) expect(diagramEditorReducer(started(), way).arrowStart).toBeNull();
+  });
 
   /**
    * Owner 2026-12-11: with something selected, a tap on the empty field only lets
@@ -270,7 +328,8 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
     expect(s.selected).toEqual([]);
     // The pen on the grass: no mark, the selection goes.
     s = diagramEditorReducer(s, { type: 'tool', tool: 'pen' });
-    s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+    s = diagramEditorReducer(s, { type: 'tap', at: [50, 40], hit: { list: 'objects', index: 0 } });
+    expect(s.selected).toHaveLength(1);
     const drawn = s.diagram;
     s = diagramEditorReducer(s, { type: 'tap', at: [60, 90], hit: null });
     expect(s.selected).toEqual([]);
@@ -330,13 +389,13 @@ describe('diagramEditorReducer (select-and-place)', () => {
     expect(s.diagram.arrows[0].from).toEqual([30, 30]);
   });
 
-  it('two taps on the same spot make no zero-length arrow', () => {
+  it('two taps on the same spot make no zero-length arrow: the start is taken back', () => {
     let s = initialEditorState(null);
     s = diagramEditorReducer(s, { type: 'tool', tool: 'pass' });
     s = tap(s, 20, 20);
     s = tap(s, 20, 20);
     expect(s.diagram.arrows).toHaveLength(0);
-    expect(s.arrowStart).toEqual([20, 20]);
+    expect(s.arrowStart).toBeNull();
   });
 
   it('select: tap an item, tap it again to let go; a tap on the grass only lets go (nothing moves)', () => {

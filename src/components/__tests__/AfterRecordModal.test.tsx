@@ -171,6 +171,8 @@ describe('AfterRecordModal', () => {
       fireEvent.click(screen.getByTestId('after-record-opponent-plus'));
     });
     expect(screen.getByTestId('after-record-opponent-count')).toHaveTextContent('2');
+    // A colour of its own (it was near-black on navy on a phone in light mode).
+    expect(screen.getByTestId('after-record-opponent-count')).toHaveClass('text-ink');
     expect(screen.getByTestId('after-record-score')).toHaveTextContent('0–2');
     await act(async () => {
       fireEvent.click(minus);

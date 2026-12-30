@@ -11,6 +11,8 @@ import type { Player } from '@/types';
 import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import type { DayReportGameInput } from '@/utils/playtimePlanner/dayReport';
 import { TestFixtures } from '../../tests/fixtures';
+import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
 const interpolate = (template: string, options?: Record<string, unknown>): string =>
   options
@@ -379,3 +381,66 @@ describe('PlanDayReportModal', () => {
   });
 });
 
+
+/**
+ * The phone's back (owner's final review 2026-12-30: back from the report closed the whole app),
+ * on a history that skips entries pushed without a tap, as Chrome on Android does.
+ * @critical
+ */
+describe('PlanDayReportModal: the phone back never leaves the app', () => {
+  let h: AndroidBackHistory;
+  beforeEach(() => {
+    __resetModalHardwareBackForTests();
+    h = new AndroidBackHistory().install();
+  });
+  afterEach(() => {
+    cleanup();
+    h.uninstall();
+    __resetModalHardwareBackForTests();
+  });
+
+  /** Opened by a tap on a row, as on Home. */
+  const Host = () => {
+    const [open, setOpen] = React.useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>open</button>
+        {open && <PlanDayReportModal subject={plan} savedText="" inputs={inputs} roster={roster} onSave={jest.fn()} onClose={() => setOpen(false)} ownHardwareBack />}
+      </>
+    );
+  };
+  const report = () => screen.queryByTestId('plan-day-report');
+  const back = async () => {
+    await h.userBack();
+    expect(h.exited).toBe(false);
+  };
+
+  it('closes the share view, then the report', async () => {
+    render(<Host />);
+    await h.tap(screen.getByText('open'));
+    await h.tap(screen.getByTestId('day-report-share'));
+    await back();
+    expect(report()).toBeInTheDocument();
+    await back();
+    expect(report()).not.toBeInTheDocument();
+    expect(h.depth).toBe(0);
+  });
+
+  it('asks about unsaved text, and back on the question keeps writing', async () => {
+    render(<Host />);
+    await h.tap(screen.getByText('open'));
+    await h.tap(screen.getByTestId('day-report-open-editor'));
+    await h.type(screen.getByTestId('day-report-text'), 'Kesken');
+    for (let i = 0; i < 2; i += 1) {
+      await back();
+      expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+      await back();
+      expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
+      expect(screen.getByTestId('day-report-text')).toHaveValue('Kesken');
+    }
+    await back();
+    await h.tap(screen.getByRole('button', { name: 'Discard' }));
+    expect(report()).not.toBeInTheDocument();
+    expect(h.depth).toBe(0);
+  });
+});

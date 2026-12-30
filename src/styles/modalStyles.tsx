@@ -412,9 +412,11 @@ export const ScrollableContent: React.FC<{
   className?: string;
   /** Optional scroll listener (e.g. collapse-on-scroll chrome). */
   onScroll?: React.UIEventHandler<HTMLDivElement>;
+  /** The scrolling element itself (e.g. to go back to the top). */
+  scrollRef?: React.Ref<HTMLDivElement>;
   'data-testid'?: string;
-}> = ({ children, className = '', onScroll, 'data-testid': testId }) => (
-  <div className={`flex-1 overflow-y-auto min-h-0 ${className}`} onScroll={onScroll} data-testid={testId}>
+}> = ({ children, className = '', onScroll, scrollRef, 'data-testid': testId }) => (
+  <div ref={scrollRef} className={`flex-1 overflow-y-auto min-h-0 ${className}`} onScroll={onScroll} data-testid={testId}>
     {children}
   </div>
 );
