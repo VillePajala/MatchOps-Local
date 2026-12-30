@@ -306,6 +306,35 @@ describe('warmLazyModals', () => {
     expect(after).toHaveBeenCalledTimes(1); // already fetched, not fetched again
   });
 
+  it('a warmed modal renders in the same step as the tap: the screen underneath never flashes (owner 2026-12-30)', async () => {
+    setOnline(true);
+    const Modal = lazyModal<ModalProps>(() => Promise.resolve({ default: RealModal }));
+    warmLazyModals();
+    await act(async () => {
+      await jest.runAllTimersAsync();
+    });
+    render(<Host Modal={Modal} />);
+    fireEvent.click(screen.getByText('Open stats'));
+    expect(screen.getByText('Stats modal')).toBeInTheDocument(); // no waiting
+  });
+
+  it('a modal opened before the warm-up finished keeps what was typed when it finishes', async () => {
+    setOnline(true);
+    const Typing = () => <input aria-label="Name" />;
+    const Modal = lazyModal<ModalProps>(() => Promise.resolve({ default: Typing }));
+    const view = render(<Modal isOpen label="x" />);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Testi' } });
+    warmLazyModals();
+    await act(async () => {
+      await jest.runAllTimersAsync();
+    });
+    view.rerender(<Modal isOpen label="y" />);
+    expect(screen.getByLabelText('Name')).toHaveValue('Testi');
+  });
+
   it('does nothing with Data Saver on', async () => {
     setOnline(true);
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
