@@ -2103,16 +2103,6 @@ export function hitTest(
   return nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
 
-/**
- * THE RULE for a press on a player or the ball while a drawing tool is on (owner 2026-12-30, a trial;
- * `false` brings back the old way: a tap selects, the pen moves). With an arrow tool or the pen such a
- * press never selects or moves the item, it draws: a drag draws the line, and with an arrow tool a tap
- * marks the arrow's start on the item (again = take it back). Moving is Valitse's, or a long press.
- */
-const DRAWS_FROM_ITEMS = true;
-export const drawsFromItem = (diagram: DrillDiagram, tool: DiagramTool, hit: DiagramItemRef): boolean =>
-  DRAWS_FROM_ITEMS && (tool === 'pen' || isArrowTool(tool)) && lineStartOn(diagram, hit) !== null;
-
 /** The middle of a player or a ball (where an arrow from it starts); null for anything else. */
 export function lineStartOn(diagram: DrillDiagram, hit: DiagramItemRef): DiagramPoint | null {
   const item = hit.list === 'players' ? diagram.players[hit.index] : hit.list === 'objects' ? diagram.objects[hit.index] : undefined;
@@ -2166,6 +2156,13 @@ const isOnMiddle = (p: DiagramPoint, i: { x: number; y: number }): boolean => Ma
  */
 const BALL_TOUCH_REACH = 0.8;
 
+/** The player or ball whose middle is `p`: a player before a ball, the one on top first. */
+export function itemOnMiddle(d: DrillDiagram, p: DiagramPoint): { list: 'players' | 'objects'; index: number } | null {
+  for (let index = d.players.length - 1; index >= 0; index--) if (isOnMiddle(p, d.players[index])) return { list: 'players', index };
+  for (let index = d.objects.length - 1; index >= 0; index--) if (d.objects[index].type === 'ball' && isOnMiddle(p, d.objects[index])) return { list: 'objects', index };
+  return null;
+}
+
 /** An arrow's end and the item it is on. */
 export interface ArrowEndLink {
   arrow: number;
@@ -2181,8 +2178,8 @@ export interface ArrowEndLink {
  * feet that ball is, as a dribble drawn from the ball is the player's.
  */
 function endOwner(d: DrillDiagram, p: DiagramPoint): Pick<ArrowEndLink, 'list' | 'index'> | null {
-  for (let index = d.players.length - 1; index >= 0; index--) if (isOnMiddle(p, d.players[index])) return { list: 'players', index };
-  for (let index = d.objects.length - 1; index >= 0; index--) if (d.objects[index].type === 'ball' && isOnMiddle(p, d.objects[index])) return { list: 'objects', index };
+  const middle = itemOnMiddle(d, p);
+  if (middle) return middle;
   const k = evenK(d);
   const disc = PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d);
   const nearest = <I extends { x: number; y: number; scale?: number }>(items: readonly I[], at: DiagramPoint, reach: number, ok?: (i: I) => boolean): number => {
@@ -2997,6 +2994,8 @@ export interface DiagramEditorState {
   full: boolean;
   /** "Select several": a tap adds or removes an item instead of replacing the selection. */
   multi: boolean;
+  /** The tool that was on when "select several" began: it comes back when the mode ends. */
+  multiFrom: DiagramTool;
   /**
    * How a dragged item lines up (owner 2026-12-13, "Kiinnitys"): `guides` = smart guides and a gentle
    * snap to other items' centres and the area's landmarks, `grid` = the light grid, `off` = free.
@@ -3375,6 +3374,25 @@ export type DiagramEditorAction =
   | { type: 'court'; court: GameType };
 
 /** The editor's start; `court` = the sport of a new, empty drawing (owner r18). */
+/**
+ * THE RULE for a press on a player or the ball with an arrow tool or the pen on (owner 2026-12-30):
+ * a tap selects it (the orange ring), a drag of the selected one moves it, and a drag of one that is
+ * NOT selected draws from it. So the ring always means "this one moves".
+ */
+export const isLineTool = (tool: DiagramTool): boolean => tool === 'pen' || isArrowTool(tool);
+export const drawsFromItem = (state: DiagramEditorState, hit: DiagramItemRef): boolean =>
+  isLineTool(state.tool) && !state.multi && !hasRef(state.selected, hit) && lineStartOn(state.diagram, hit) !== null;
+
+/** Lets go of the selection. "Select several" ends with it, and the tool from before the mode is back on. */
+const letGo = (state: DiagramEditorState): DiagramEditorState => ({
+  ...state,
+  selected: [],
+  ...(state.multi ? { multi: false, tool: state.multiFrom } : {}),
+  arrowStart: null,
+  full: false,
+  mergeKey: null,
+});
+
 export const initialEditorState = (diagram: DrillDiagram | null | undefined, court: GameType = 'soccer'): DiagramEditorState => {
   const doc = diagram ? (hasPhases(diagram) ? withObjectIds(diagram) : diagram) : emptyDiagram('half', court);
   return {
@@ -3389,6 +3407,7 @@ export const initialEditorState = (diagram: DrillDiagram | null | undefined, cou
     arrowStart: null,
     full: false,
     multi: false,
+    multiFrom: 'select',
     snapMode: 'guides',
     align: null,
     guides: null,
@@ -3549,12 +3568,6 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       };
     case 'tap': {
       const { tool } = state;
-      if (action.hit && !state.multi && !state.arrowStart && drawsFromItem(state.diagram, tool, action.hit)) {
-        // The pen draws with a moving finger only: a tap just lets go of what was selected.
-        if (tool === 'pen') return { ...state, selected: [], full: false, mergeKey: null };
-        const start = clampPoint(snapArrowEnd(state, lineStartOn(state.diagram, action.hit) ?? action.at));
-        return { ...state, arrowStart: start, selected: [], full: false, mergeKey: null };
-      }
       // Round 5 (owner 2026-12-11): a tap on an existing item selects it whatever tool is on (the
       // tool stays). One exception: the second tap of a tapped arrow ends the arrow there (on a
       // player it snaps onto them), so "tap the start, tap the end" still reaches a player.
@@ -3574,8 +3587,9 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       }
       // Owner 2026-12-11: with something selected, a tap on the empty field only lets go of the
       // selection - nothing is placed and nothing moves. With nothing selected the tool works as
-      // before (the sticky tool places its item).
-      if (state.selected.length > 0) return { ...state, selected: [], full: false, mergeKey: null };
+      // before (the sticky tool places its item). "Select several" ends too, also with nothing picked
+      // yet (owner 2026-12-30: the mode stayed on unseen and everything moved together).
+      if (state.selected.length > 0 || state.multi) return letGo(state);
       // The pen draws with a moving finger only: a tap on the grass leaves no mark.
       if (tool === 'pen' || tool === 'select') return state;
       if (isArrowTool(tool)) {
@@ -3718,7 +3732,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'cancelArrow':
       return { ...state, arrowStart: null };
     case 'deselect':
-      return { ...state, selected: [], mergeKey: null };
+      return letGo(state);
     case 'deleteSelected':
       return state.selected.length ? commit(state, removeItems(state.diagram, state.selected), { selected: [] }) : state;
     case 'duplicate': {
@@ -3893,13 +3907,15 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return result.ok ? { ...commit(state, result.diagram, { selected: result.refs }), tool: 'select' } : { ...state, full: true };
     }
     case 'multi':
-      return { ...state, multi: action.on, tool: action.on ? 'select' : state.tool, arrowStart: null, mergeKey: null };
+      if (!action.on) return letGo(state);
+      return { ...state, multi: true, multiFrom: state.multi ? state.multiFrom : state.tool, tool: 'select', arrowStart: null, mergeKey: null };
     case 'multiAdd':
       // A long press on an item (owner r6d): "select several" goes on with the item in the selection
       // (what was selected stays); the tool becomes Valitse so the next taps add or remove.
       return {
         ...state,
         multi: true,
+        multiFrom: state.multi ? state.multiFrom : state.tool,
         tool: 'select',
         selected: hasRef(state.selected, action.hit) ? state.selected : [...state.selected, action.hit],
         arrowStart: null,

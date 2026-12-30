@@ -64,6 +64,9 @@ import {
   ownScale,
   sameRef,
   drawsFromItem,
+  hasRef,
+  isLineTool,
+  itemOnMiddle,
   lineStartOn,
   arrowSnapTarget,
   toDiagramPoint,
@@ -271,7 +274,8 @@ import {
  *   numbers do not fit, and Valmis into a round check last (useCapsuleMode).
  * - Select several (r6d): a long press on Valitse, or on an item on the
  *   pitch, turns it on (Valitse reads "Useita · N", filled orange); a tap
- *   on Valitse, "Lopeta", Escape or the phone's back turns it off. With
+ *   on the empty field or on Valitse, ×, Escape or the phone's back turns it
+ *   off and lets go of the selection. With
  *   something selected, "Käännä 90°" and "Peilaa" turn / mirror the
  *   selection as one piece (transformSelection).
  * - Orientation: the app is portrait-only (owner round 2), and the board is
@@ -1277,10 +1281,10 @@ interface DrillDiagramEditorProps {
 type Target =
   | { kind: 'handle'; handle: HandleKind; index?: number; offset?: number }
   /**
-   * An item. `arrow` (owner r11, an arrow tool on): a player or the ball, where a drag draws an
-   * arrow from it rather than moving it (a tap still selects; held first, then moved = moves it).
+   * An item. `draws`: a drag draws from it instead of moving it (diagram.ts, drawsFromItem; held first,
+   * then moved = moves it). `kept`: it was selected with an arrow tool or the pen on, and stays so.
    */
-  | { kind: 'item'; hit: DiagramItemRef; arrow?: { tool: ArrowTool; from: DiagramPoint } }
+  | { kind: 'item'; hit: DiagramItemRef; draws: boolean; kept: boolean }
   /** The line of the selected arrow: a drag puts a new waypoint in at `at` (its index will be `index`). */
   | { kind: 'route'; at: DiagramPoint; index: number }
   | { kind: 'pen' }
@@ -1832,9 +1836,15 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     /** `skipLocked`: a locked item is not there (owner r14: a drag on it, or another tool's tap, goes through it). */
     (at: DiagramPoint, w: number, h: number, skipLocked = false) => {
       const r = reachAt(w);
-      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
+      const hit = hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
+      if (hit || !isArrowTool(tool) || arrowStart) return hit;
+      // An arrow begun just beside a player or the ball would start on it, so the press is on it: a tap
+      // there selects it, and a drag moves it when it is the selected one.
+      const middle = arrowSnapTarget(diagram, at, w, h, r.snap);
+      const near = middle && itemOnMiddle(diagram, middle);
+      return near && !(skipLocked && isLocked(diagram, near)) ? near : null;
     },
-    [diagram, reachAt, turnDeg],
+    [diagram, reachAt, turnDeg, tool, arrowStart],
   );
   const snapAt = useCallback(
     (at: DiagramPoint, w: number, h: number) => arrowSnapTarget(diagram, at, w, h, reachAt(w).snap) ?? at,
@@ -1850,17 +1860,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     [diagram, hitAt, snapAt],
   );
 
-  /**
-   * Owner r11 "nuoli pelaajasta": with Syöttö / Kuljetus / Juoksu on, a drag that starts on a
-   * player or the ball draws the arrow from it, its start on the item's centre (as an end tapped on
-   * a player); a tap there marks the start (diagram.ts, drawsFromItem). Not while "select several" is on (a drag there moves the selection).
-   */
-  const arrowFromItem = (hit: DiagramItemRef): { tool: ArrowTool; from: DiagramPoint } | undefined => {
-    if (!isArrowTool(tool) || multi) return undefined;
-    const from = lineStartOn(diagram, hit);
-    return from ? { tool, from } : undefined;
-  };
-
   const tapAt = useCallback(
     /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
     (at: DiagramPoint, w: number, h: number, pick = true) => {
@@ -1869,7 +1868,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       let snapPoint = isArrowTool(tool) ? (arrowStart ? snapAt : startAt)(at, w, h) : undefined;
       if (snapPoint && arrowStart) {
         // A finger on the start again takes it back, unless it is on ANOTHER player (the arrow ends there).
-        const onItem = hit && drawsFromItem(diagram, tool, hit) ? lineStartOn(diagram, hit) : null;
+        const onItem = hit && lineStartOn(diagram, hit);
         const same = (p: DiagramPoint) => Math.hypot(p[0] - arrowStart[0], p[1] - arrowStart[1]) < 0.01;
         const [sx, sy] = [(arrowStart[0] / PITCH_WIDTH) * w, (arrowStart[1] / PITCH_LENGTH) * h];
         const near = Math.hypot((at[0] / PITCH_WIDTH) * w - sx, (at[1] / PITCH_LENGTH) * h - sy) <= reachAt(w).item;
@@ -1945,7 +1944,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
     else if (route) target = { kind: 'route', at, index: route.index };
-    else if (hit) target = { kind: 'item', hit, arrow: arrowFromItem(hit) };
+    else if (hit) target = { kind: 'item', hit, draws: drawsFromItem(state, hit), kept: isLineTool(tool) && hasRef(selected, hit) };
     else if (tool === 'pen') {
       target = { kind: 'pen' };
       stroke.current = { points: [at], lastPx: px };
@@ -1993,12 +1992,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       stopHold();
-      // An arrow tool, a drag from a player or the ball: the arrow starts on it (held still first = move it).
-      if (g.target.kind === 'item' && g.target.arrow && !g.held) g.target = { kind: 'arrow', ...g.target.arrow };
-      // The pen the same way: it draws over a player or the ball instead of moving them.
-      else if (g.target.kind === 'item' && tool === 'pen' && !g.held && !multi && drawsFromItem(diagram, tool, g.target.hit)) {
-        g.target = { kind: 'pen' };
-        stroke.current = { points: [g.startAt], lastPx: g.startPx };
+      // An arrow tool or the pen, a drag from a player or the ball that is not selected: it draws (held still first = move it).
+      if (g.target.kind === 'item' && g.target.draws && !g.held) {
+        if (isArrowTool(tool)) g.target = { kind: 'arrow', tool, from: lineStartOn(diagram, g.target.hit) ?? g.startAt };
+        else {
+          g.target = { kind: 'pen' };
+          stroke.current = { points: [g.startAt], lastPx: g.startPx };
+        }
       }
       if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
       else if (g.target.kind === 'handle' && g.target.handle === 'resize') {
@@ -2097,7 +2097,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         }
         return;
       }
-      if (target.kind === 'pen') return;
+      // The pen leaves no mark with a tap; on the empty field it only lets go of what is selected.
+      if (target.kind === 'pen' && selected.length === 0) return;
       // Zoomed: two quick taps on one spot fit the whole picture back (the first tap did its job).
       if (zoomed) {
         const now = e.timeStamp;
@@ -2119,7 +2120,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         dispatch({ type: 'dragEnd' });
         // r38 A24: a moved item is not left selected - the tool row (Syöttö, Kuljetus…) comes straight
         // back. A plain tap still selects; "select several" (a long press, or the mode) keeps its picks.
-        if (!g.held && !multi) dispatch({ type: 'deselect' });
+        // With an arrow tool or the pen the item tapped first keeps its ring (it goes on moving) until the coach lets go.
+        if (!g.held && !multi && !g.target.kept) dispatch({ type: 'deselect' });
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
@@ -2220,7 +2222,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (isArrowTool(tool)) {
     hint = arrowStart
       ? t('training.diagram.hintArrowEnd', 'Tap where the arrow ends.')
-      : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap where the arrow starts.');
+      : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap an empty spot where the arrow starts.');
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (isZoneTool(tool)) {
@@ -2275,17 +2277,18 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * on the pitch turns it on with that item). While it is on, a tap on Valitse turns it off; otherwise
    * a tap picks Valitse as before.
    */
-  const toggleMulti = (on: boolean) => {
-    dispatch({ type: 'multi', on });
+  const startMulti = () => {
+    dispatch({ type: 'multi', on: true });
     setStartCard(false);
-    if (on && sheetOpen) setSheetOpen(false);
+    if (sheetOpen) setSheetOpen(false);
   };
   const onSelectTile = () => {
-    if (multi) toggleMulti(false);
-    else pickTool('select');
+    if (multi) dispatch({ type: 'multi', on: false });
+    pickTool('select');
   };
-  const selectPress = useLongPress(() => toggleMulti(!multi));
-  // The phone's back and Escape end "select several" first (the selection stays), then let go of it.
+  const selectPress = useLongPress(() => (multi ? onSelectTile() : startMulti()));
+  // Every way out of "select several" (a tap on the empty field, ×, the menu, back, Escape) lets go of the
+  // selection too, and the tool from before is back on; the Valitse tile leaves Valitse on.
   useHardwareBackSubLevel(fullscreen && multi, () => dispatch({ type: 'multi', on: false }));
   useEscapeToClose(fullscreen && multi && sheet === null && menu === null, () => dispatch({ type: 'multi', on: false }));
   // An arrow's tapped start is taken back first by the phone's back and Escape; the drawing stays open.
@@ -3306,7 +3309,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         onNotice={setNotice}
         onClose={() => {
           // × is the selection's one way out (owner r15): it ends "select several" too.
-          if (multi) dispatch({ type: 'multi', on: false });
           dispatch({ type: 'deselect' });
           closeMenu();
         }}
