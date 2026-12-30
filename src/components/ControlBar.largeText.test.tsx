@@ -19,14 +19,13 @@ jest.mock('@/utils/storage', () => {
 });
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ControlBar from './ControlBar';
 
 const noop = () => {};
 
-const renderBar = () =>
-  render(
+const bar = (over: Partial<React.ComponentProps<typeof ControlBar>> = {}) => (
     <ControlBar
       timeElapsedInSeconds={312}
       isTimerRunning={false}
@@ -56,8 +55,10 @@ const renderBar = () =>
       isGameLoaded={true}
       onOpenPlayerAssessmentModal={noop}
       onGoToStartScreen={noop}
-    />,
-  );
+      {...over}
+    />
+);
+const renderBar = (over: Partial<React.ComponentProps<typeof ControlBar>> = {}) => render(bar(over));
 
 /** Tailwind size classes that scale with the root font size (rem). */
 const REM_SIZE = /(^|\s)(w|h|min-w|min-h|px|py|gap)-(\d+(\.\d+)?)(\s|$)/;
@@ -82,5 +83,43 @@ describe('ControlBar strip at large text (C2)', () => {
     const pill = screen.getByTestId('control-timer-pill');
     expect(pill.className).toContain('w-[min(120px,calc(100vw-216px))]');
     expect(within(pill).getByTestId('steady-digits').className).toMatch(/text-\[clamp\(\d+px,[\d.]+vw,\d+px\)\]/);
+  });
+});
+
+/** C1: before kick-off the pill is where the match starts from. */
+describe('ControlBar clock pill before kick-off', () => {
+  /** @critical the clock never starts from the pill: it only opens the timer view */
+  it('says "Start", keeps the pill size and only opens the timer view', () => {
+    const open = jest.fn();
+    renderBar({ timeElapsedInSeconds: 0, isBeforeKickoff: true, onToggleLargeTimerOverlay: open });
+    const pill = screen.getByTestId('control-timer-pill');
+    expect(pill).toHaveTextContent('Start');
+    expect(pill).not.toHaveTextContent('00:00');
+    expect(pill).toHaveClass('h-[44px]', 'w-[min(120px,calc(100vw-216px))]');
+    expect(pill.outerHTML).not.toMatch(/\btext-(xs|sm|base|lg|xl|2xl)\b/);
+    fireEvent.click(pill);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('is the normal clock once the clock has run, and in a match that is not waiting for a start', () => {
+    for (const over of [
+      { timeElapsedInSeconds: 1, isTimerRunning: true, isBeforeKickoff: true },
+      { timeElapsedInSeconds: 1, isBeforeKickoff: true },
+      { timeElapsedInSeconds: 0, isBeforeKickoff: false },
+    ]) {
+      renderBar(over);
+      expect(screen.getByTestId('control-timer-pill')).toHaveTextContent(over.timeElapsedInSeconds ? '00:01' : '00:00');
+      expect(screen.getByTestId('control-timer-pill')).not.toHaveTextContent('Start');
+      cleanup();
+    }
+  });
+
+  /** @edge-case ControlBar compares its props itself: the pill must follow this one alone (the timer view opening, a kick-off elsewhere). */
+  it('follows isBeforeKickoff when nothing else changes', () => {
+    const { rerender } = renderBar({ timeElapsedInSeconds: 0, isBeforeKickoff: true });
+    rerender(bar({ timeElapsedInSeconds: 0, isBeforeKickoff: false }));
+    expect(screen.getByTestId('control-timer-pill')).toHaveTextContent('00:00');
+    rerender(bar({ timeElapsedInSeconds: 0, isBeforeKickoff: true }));
+    expect(screen.getByTestId('control-timer-pill')).toHaveTextContent('Start');
   });
 });

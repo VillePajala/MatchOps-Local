@@ -295,15 +295,9 @@
      area — e.g. after returning from an external tab like the User Guide — the
      gap blends with the app instead of showing a black/white bar. */
   --background: #0f172a;
-  --foreground: #171717;
-
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f172a;
-    --foreground: #ededed;
-  }
+  /* Light whatever the phone's own mode is (the app is dark-only): a dark default for
+     light mode made every text without a colour of its own invisible on the navy. */
+  --foreground: #ededed;
 }
 
 html, body {

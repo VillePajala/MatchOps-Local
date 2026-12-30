@@ -186,26 +186,30 @@ export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practic
 }
 
 /** The harjoitteet as tiles with their minutes; a break is a blue drop tile. */
-/** One tile of the strip: a picture (or the break's drop), its minutes under it unless `bare`. */
+/**
+ * One tile of the strip: a picture (or the break's drop), its minutes under it unless `bare`. A
+ * rasti's picture is 72 x 54 inside its set's orange frame; every other tile is as tall as that whole
+ * frame (54 + 2 x (4 padding + 2 edge) = 66 px), so all edges and labels line up (owner 2026-12-30).
+ */
 function Tile({ t, tile, bare = false }: { t: TFunction; tile: SessionTile; bare?: boolean }) {
   return (
     <span className="flex flex-shrink-0 flex-col items-center gap-1" data-testid={`hero-tile-${tile.kind}`}>
       {tile.kind === 'break' ? (
-        <span className="drill-pic flex h-[54px] w-[36px] items-center justify-center bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
+        <span className="drill-pic flex h-[66px] w-[44px] items-center justify-center bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
           <BreakDrop />
           <span className="sr-only">{t('training.hub.break', 'Break')}</span>
         </span>
       ) : (
         <>
           {/* r38 A15: the library cards' contain framing (the whole drawing, even inset), never cropped at the tile edge. */}
-          <DrillPicture diagram={tile.diagram} shape="frame" aspect={72 / 54} fallbackWidth={72} label={tile.title} kind={tile.phase} className="h-[54px] w-[72px]" phaseBadge={false} />
+          <DrillPicture diagram={tile.diagram} shape="frame" aspect={72 / 54} fallbackWidth={bare ? 72 : 88} label={tile.title} kind={tile.phase} className={bare ? 'h-[54px] w-[72px]' : 'h-[66px] w-[88px]'} phaseBadge={false} />
           {tile.title && <span className="sr-only">{tile.title}</span>}
         </>
       )}
       {/* r35 rule 10: a stored 0-minute row shows no minutes. */}
       {!bare && tile.minutes > 0 && (
         <span className={`text-[13px] font-semibold tabular-nums ${tile.kind === 'break' ? 'text-sky-300' : 'text-ink-3'}`}>
-          {tile.kind === 'break' ? tile.minutes : t('training.drills.minutesShort', '{{n}} min', { n: tile.minutes })}
+          {t('training.drills.minutesShort', '{{n}} min', { n: tile.minutes })}
         </span>
       )}
     </span>
@@ -214,7 +218,7 @@ function Tile({ t, tile, bare = false }: { t: TFunction; tile: SessionTile; bare
 
 /**
  * The practice's harjoitteet as a strip of tiles. A rasti set (r35 rule 19) sits in one orange-edged
- * bracket labelled "3 × 10" instead of a minutes label per tile.
+ * bracket labelled "3 × 10 min" instead of a minutes label per tile.
  */
 export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) {
   if (tiles.length === 0) return null;
@@ -240,14 +244,14 @@ export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) 
     const even = group.every((g) => g.minutes === group[0].minutes);
     items.push(
       <li key={`rasti-${set}`} className="flex flex-shrink-0 flex-col items-center gap-1" data-testid="hero-rasti-set">
-        <span className="flex gap-1.5 border-2 border-action p-1">
+        <span className="flex gap-1.5 border-2 border-action p-[4px]">
           {group.map((g) => (
             <Tile key={g.id} t={t} tile={g} bare />
           ))}
         </span>
         <span className="text-[13px] font-semibold tabular-nums text-action">
           {even
-            ? t('training.rasti.tilesLabel', '{{n}} × {{min}}', { n: group.length, min: group[0].minutes })
+            ? t('training.rasti.tilesLabel', '{{n}} × {{min}} min', { n: group.length, min: group[0].minutes })
             : t('training.drills.minutesShort', '{{n}} min', { n: group.reduce((sum, g) => sum + g.minutes, 0) })}
         </span>
       </li>,

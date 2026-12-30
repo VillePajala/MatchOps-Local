@@ -1,6 +1,8 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
+import RastiRun from '../RastiRun';
+import { rastiSections } from '../rasti';
 import PracticeCard from '../PracticeCard';
 import PastSessionView from '../PastSessionView';
 import type { ActiveTimeRecord } from '../activeTime';
@@ -165,6 +167,9 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
 });
+
+/** The orange cue's small "Close". */
+const closeCue = () => fireEvent.click(screen.getByTestId('rasti-cue-close'));
 
 describe('PracticeCard: the session at a glance', () => {
   /** @critical A4: every harjoite in order with clock times, a B part with the rotation table. */
@@ -789,7 +794,7 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('STATIONS START');
     expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('3 groups');
     expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('3 stations · 8 min a round · groups rotate');
-    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    closeCue();
     expect(screen.queryByTestId('rasti-set-cue')).not.toBeInTheDocument();
     // Forming the groups is a pause too: "Aloita kierros 1".
     expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 1');
@@ -843,6 +848,77 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 2');
   });
 
+  /**
+   * Owner's final review 2026-12-30: a coach tapped the orange screen, believed the round had begun and the
+   * measurement stood still. The start is on the screen itself; a tap elsewhere does nothing, and the round
+   * never starts by itself.
+   * @critical
+   */
+  it('the orange screens: "Start round N" starts and closes, "Close" only closes, a tap elsewhere does nothing', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(rastiSession(true));
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    const line = () => screen.getByTestId('measure-line').getAttribute('data-state');
+    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    fireEvent.click(screen.getByText('STATIONS START'));
+    expect(screen.getByTestId('rasti-set-cue')).toBeInTheDocument();
+    expect(line()).toBe('rastiStart');
+    expect(screen.getByTestId('rasti-cue-start')).toHaveTextContent('Start round 1');
+    fireEvent.click(screen.getByTestId('rasti-cue-start'));
+    expect(screen.queryByTestId('rasti-set-cue')).not.toBeInTheDocument();
+    expect(line()).toBe('running');
+    act(() => {
+      jest.advanceTimersByTime(8 * 60_000);
+    });
+    expect(line()).toBe('rastiChange');
+    fireEvent.click(screen.getByTestId('rasti-flash'));
+    expect(screen.getByTestId('rasti-cue-start')).toHaveTextContent('Start round 2');
+    closeCue();
+    expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
+    expect(line()).toBe('rastiChange');
+    fireEvent.click(screen.getByTestId('rasti-start-round'));
+    // Left alone, the screen goes by itself and the round still waits.
+    fireEvent.click(screen.getByTestId('timer-next'));
+    act(() => {
+      jest.advanceTimersByTime(9_000);
+    });
+    expect(screen.queryByTestId('rasti-flash')).not.toBeInTheDocument();
+    expect(line()).toBe('rastiChange');
+  });
+
+  it('with no live measurement (an old timer) the orange screen has only "Close"', () => {
+    const practice = rastiSession(true);
+    const onCueClose = jest.fn();
+    const onStartRound = jest.fn();
+    const startedAt = Date.now();
+    render(
+      <RastiRun
+        session={practice}
+        section={rastiSections(practice.blocks)[0]}
+        timer={{ blockIndex: 2, startedAt, runStartedAt: startedAt }}
+        status={{ blockIndex: 2, remainingSeconds: 480, elapsedSeconds: 0 } as React.ComponentProps<typeof RastiRun>['status']}
+        live={null}
+        now={startedAt}
+        covered={false}
+        cue="change"
+        onCueClose={onCueClose}
+        pauseOverdue={false}
+        onToggleActive={jest.fn()}
+        onStartRound={onStartRound}
+        onNext={jest.fn()}
+        onPrevious={jest.fn()}
+        onStop={jest.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('rasti-cue-start')).not.toBeInTheDocument();
+    closeCue();
+    expect(onCueClose).toHaveBeenCalledTimes(1);
+    expect(onStartRound).not.toHaveBeenCalled();
+  });
+
   /** r35 rule 18: device back closes the cue first, and only then the card. */
   it('device back over VAIHTO closes the cue, not the card', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
@@ -866,13 +942,13 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     act(() => {
       jest.advanceTimersByTime(10 * 60_000);
     });
-    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    closeCue();
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     fireEvent.click(screen.getByTestId('timer-next'));
     expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '2');
     expect(screen.getByTestId('rasti-flash')).toBeInTheDocument();
     expect(screen.getByTestId('rasti-start-round')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('rasti-flash'));
+    closeCue();
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     fireEvent.click(screen.getByTestId('timer-previous'));
     expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '1');
@@ -883,11 +959,11 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
     // ⏭ from the last round goes past the set.
     fireEvent.click(screen.getByTestId('timer-next'));
-    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    closeCue();
     fireEvent.click(screen.getByTestId('timer-next'));
-    fireEvent.click(screen.getByTestId('rasti-flash'));
+    closeCue();
     fireEvent.click(screen.getByTestId('timer-next'));
-    fireEvent.click(screen.getByTestId('rasti-flash'));
+    closeCue();
     expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '3');
     fireEvent.click(screen.getByTestId('timer-next'));
     expect(screen.queryByTestId('rasti-run')).not.toBeInTheDocument();
@@ -905,12 +981,12 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
       jest.advanceTimersByTime(10 * 60_000);
     });
     expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('STATIONS START');
-    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    closeCue();
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     for (let i = 0; i < 3; i++) {
       fireEvent.click(screen.getByTestId('timer-next'));
       const cue = screen.queryByTestId('rasti-flash') ?? screen.queryByTestId('rasti-set-cue');
-      if (cue && cue.getAttribute('data-testid') === 'rasti-flash') fireEvent.click(cue);
+      if (cue && cue.getAttribute('data-testid') === 'rasti-flash') closeCue();
     }
     expect(screen.getByTestId('rasti-set-cue')).toHaveAttribute('data-set', '2');
     expect(screen.getByTestId('rasti-set-cue')).toHaveTextContent('STATIONS 2 / 2');
@@ -925,10 +1001,10 @@ describe('PracticeCard: Aktiivinen aika and rastit (owner 2026-12-18)', () => {
     act(() => {
       jest.advanceTimersByTime(10 * 60_000);
     });
-    fireEvent.click(screen.getByTestId('rasti-set-cue'));
+    closeCue();
     fireEvent.click(screen.getByTestId('rasti-start-round'));
     fireEvent.click(screen.getByTestId('timer-next'));
-    fireEvent.click(screen.getByTestId('rasti-flash'));
+    closeCue();
     expect(screen.getByTestId('rasti-start-round')).toHaveTextContent('Start round 2');
     fireEvent.click(screen.getByTestId('timer-previous'));
     expect(screen.getByTestId('rasti-run')).toHaveAttribute('data-round', '1');

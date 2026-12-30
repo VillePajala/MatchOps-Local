@@ -226,6 +226,18 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByText('selected', { exact: false }).parentElement?.textContent).toContain('2 / 2');
   });
 
+  /** Owner's final review 2026-12-30: the setup form and the plan share one scroller, so a new plan opened at the bottom. */
+  it('opens a new plan at the top, however far down the setup form was scrolled', async () => {
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Create plan')).toBeInTheDocument());
+    screen.getByTestId('planner-scroll').scrollTop = 334;
+    await act(async () => {
+      fireEvent.click(screen.getByText('Create plan'));
+    });
+    await waitFor(() => expect(screen.getByLabelText('Game name')).toBeInTheDocument());
+    expect(screen.getByTestId('planner-scroll').scrollTop).toBe(0);
+  });
+
   it('creates a plan (3 games, 2 selected players) and moves to the overview', async () => {
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await waitFor(() => expect(screen.getByText('Create plan')).toBeInTheDocument());

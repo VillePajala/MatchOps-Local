@@ -143,7 +143,10 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
   const canReset = changed || !!record.original;
   const byKey = useMemo(() => new Map(draft.pauses.map((p) => [p.key, p])), [draft.pauses]);
 
+  /** Something was selected: the timeline's length is settled (see the measuring below). */
+  const touchedRef = useRef(false);
   const select = (next: Sel) => {
+    touchedRef.current = true;
     setSel(next);
     setTyping(null);
     setHint(null);
@@ -278,17 +281,17 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     const inner = scroller?.firstElementChild as HTMLElement | null | undefined;
     if (!scroller || !inner) return;
     const body = scroller;
-    let seen = { other: -1, view: '' };
+    let seenView = '';
     const measure = () => {
       const other = inner.offsetHeight - box.offsetHeight;
       const view = `${window.innerWidth}x${window.innerHeight}`;
-      const next = Math.max(0, Math.floor(body.clientHeight - other));
-      // The bar below grows while a seam is selected: the timeline keeps its scale then (the body scrolls
-      // the seam into view, B4), so nothing on it moves under the finger. A new screen size, or a change
-      // above or below the timeline (the reset link), fits it again.
-      const refit = other !== seen.other || view !== seen.view;
-      seen = { other, view };
-      setRoom((r) => (refit ? next : Math.max(r, next)));
+      // From the first tap the timeline keeps its length (owner's final review 2026-12-30): the bar
+      // below changes height with the selection and the reset link comes and goes under the timeline -
+      // the body scrolls for them, and nothing on the timeline moves under the finger. Only a new
+      // screen size fits it again (not the keyboard's, while a time is typed).
+      if (touchedRef.current && (view === seenView || document.activeElement instanceof HTMLInputElement)) return;
+      seenView = view;
+      setRoom(Math.max(0, Math.floor(body.clientHeight - other)));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;

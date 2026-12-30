@@ -475,7 +475,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                   >
                     <HiMinus className="h-5 w-5" aria-hidden="true" />
                   </button>
-                  <span className="min-w-8 text-center font-display text-3xl font-extrabold italic tabular-nums" data-testid="after-record-opponent-count">
+                  <span className="min-w-8 text-center font-display text-3xl font-extrabold italic tabular-nums text-ink" data-testid="after-record-opponent-count">
                     {opponent.count}
                   </span>
                   <button

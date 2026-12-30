@@ -8,6 +8,7 @@ import {
   useModalHardwareBack,
   useHardwareBackSubLevel,
   useHardwareBackReserve,
+  __historyBusyForTests,
   __resetModalHardwareBackForTests,
   __reserveForTests,
   __owedForTests,
@@ -621,6 +622,66 @@ describe('useModalHardwareBack spare reserve (Treenit)', () => {
     view.rerender({ open: false });
     await h.settle();
     expect(h.depth).toBe(0);
+    view.unmount();
+  });
+
+  /** Report over the summary over the list: closing the report by back brings the summary's guard back in the same commit. @critical */
+  it('a back that unmounts the last reserve scope and re-arms the page under it keeps the count right', async () => {
+    const closed: string[] = [];
+    const Report = ({ onClose }: { onClose: () => void }) => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, onClose);
+      return null;
+    };
+    const Host = () => {
+      const [level, setLevel] = React.useState(0);
+      const to = (n: number, name: string) => () => { closed.push(name); setLevel(n); };
+      useModalHardwareBack(level > 0, to(0, 'list'));
+      useHardwareBackSubLevel(level === 2, to(1, 'summary'));
+      return React.createElement('div', null,
+        React.createElement('button', { onClick: () => setLevel(level + 1) }, 'deeper'),
+        level === 3 ? React.createElement(Report, { onClose: to(2, 'report') }) : null);
+    };
+    rtlRender(React.createElement(Host));
+    for (let i = 0; i < 3; i += 1) await h.tap(screen.getByText('deeper'));
+    await h.tap(tapTarget);
+    for (let i = 0; i < 3; i += 1) await h.userBack();
+    expect(closed).toEqual(['report', 'summary', 'list']);
+    expect(h.dropped).toBe(0);
+    expect(h.depth).toBe(0);
+    expect(h.exited).toBe(false);
+    expect(__historyBusyForTests()).toBe(false);
+  });
+
+  /** The first reserve surface of the session, opened by a tap AFTER an earlier back. @critical */
+  it('a tap clears an earlier back before any reserve surface has been open', async () => {
+    const back = jest.fn();
+    const first = renderHook(() => useModalHardwareBack(true, back));
+    await h.userBack();
+    first.unmount();
+    await h.tap(tapTarget);
+    const report = renderHook(() => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, jest.fn());
+    });
+    expect(__owedForTests()).toBe(0);
+    expect(h.depth).toBeGreaterThan(0);
+    report.unmount();
+    await h.settle();
+    expect(h.depth).toBe(0);
+  });
+
+  it('a host made of sub-guards only (the planner over Home) gets spares too, and leaves none behind', async () => {
+    const view = renderHook(({ open }) => {
+      useHardwareBackReserve();
+      useHardwareBackSubLevel(open, jest.fn());
+    }, { initialProps: { open: true } });
+    await h.tap(tapTarget);
+    expect(h.depth).toBe(1 + BACK_RESERVE_SIZE);
+    view.rerender({ open: false });
+    await h.settle();
+    expect(h.depth).toBe(0);
+    expect(__reserveForTests()).toBe(0);
     view.unmount();
   });
 

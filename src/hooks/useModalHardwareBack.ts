@@ -138,7 +138,9 @@ function withoutActivation(): boolean {
  */
 function acquireEntry(state: Record<string, boolean>): void {
   if (takeOverRetiringEntry()) return;
-  if (reserveScopes > 0 && withoutActivation()) {
+  // Also right after the last scope is gone (a back closed the report and the page under it takes its
+  // guard back in the same commit): its spares are still there, and a push now would be dropped.
+  if ((reserveScopes > 0 || reserve > 0) && withoutActivation()) {
     if (reserve > 0) reserve -= 1;
     else owed += 1; // pushed at the next tap (topUpReserve)
     return;
@@ -159,7 +161,8 @@ function pushSentinel(): void {
 /** Push spares up to BACK_RESERVE_SIZE - only called right after a user tap. */
 function topUpReserve(): void {
   topUpTimer = null;
-  if (reserveScopes === 0 || modalStack.length === 0) return;
+  // Something must be open: a lifted surface, or a host made of sub-guards only (the planner over Home).
+  if (reserveScopes === 0 || (modalStack.length === 0 && subGuards.length === 0)) return;
   // Never while one of our traversals is in flight: pushState and back() in
   // the same window race (review 7.7). Resumed once it has landed
   // (resumeTopUp), still inside this tap's activation.
@@ -231,7 +234,7 @@ function attachActivationListeners(): void {
 /**
  * Treenit: while a surface calling this is mounted, the back stack keeps
  * BACK_RESERVE_SIZE spare entries under any open registration (see the
- * reserve above). The match side does not call it and is unchanged.
+ * reserve above). On the match side only the plan / competition report calls it.
  */
 export function useHardwareBackReserve(): void {
   useEffect(() => {
@@ -402,6 +405,12 @@ function removeSubGuard(g: SubGuard): void {
   // same commit can take it over (review 7.7).
   pendingSubRetires += 1;
   scheduleHistoryFlush();
+  retireSparesWhenIdle();
+}
+
+/** The last guard of a host made of sub-guards only is gone: its spares go too (re-checked at the flush). */
+function retireSparesWhenIdle(): void {
+  if (reserve > 0 && modalStack.length === 0 && subGuards.length === 0) scheduleSentinelRetire();
 }
 
 // Layers whose close() kept them open on a back (legacy "return true" step)
@@ -470,6 +479,8 @@ function handleGlobalPop(): void {
     } finally {
       handlingHardwareBack = false;
     }
+    retireSparesWhenIdle();
+    clearOwedWhenIdle();
     return;
   }
   if (!sentinelPushed) {
@@ -548,6 +559,10 @@ export function __resetModalHardwareBackForTests(): void {
   afterBack = false;
   topUpWanted = false;
   if (topUpTimer !== null) { clearTimeout(topUpTimer); topUpTimer = null; }
+  if (activationListenersAttached) {
+    activationListenersAttached = false;
+    for (const type of ['pointerup', 'keydown', 'click']) window.removeEventListener(type, onUserActivation, true);
+  }
 }
 
 export function useModalHardwareBack(isOpen: boolean, onClose: () => void | boolean): void {
@@ -566,6 +581,7 @@ export function useModalHardwareBack(isOpen: boolean, onClose: () => void | bool
       window.addEventListener('popstate', handleGlobalPop);
       listenerAttached = true;
     }
+    attachActivationListeners(); // every tap counts, also before the first reserve surface
 
     const entry: StackEntry = { close: () => onCloseRef.current(), guard: null };
     // Cancel a pending sentinel-retire: if a modal closed THIS commit (its
@@ -636,6 +652,7 @@ export function useHardwareBackSubLevel(active: boolean, onBack: () => void): vo
       window.addEventListener('popstate', handleGlobalPop);
       listenerAttached = true;
     }
+    attachActivationListeners(); // every tap counts, also before the first reserve surface
 
     const guard = pushSubGuard(() => onBackRef.current());
     return () => {

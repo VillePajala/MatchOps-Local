@@ -11,7 +11,7 @@
  */
 
 import { useRememberedListSetting, isBoolean } from '@/hooks/useRememberedListSetting';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   HiCheck,
   HiChevronDown,
@@ -342,6 +342,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const tabsOuterRef = useRef<HTMLDivElement | null>(null);
   const tabsInnerRef = useRef<HTMLDivElement | null>(null);
   const tabsOffsetRef = useRef(0);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const lastScrollTopRef = useRef(0);
   const lastClientHeightRef = useRef(0);
   const applyTabsOffset = useCallback((offset: number) => {
@@ -392,6 +393,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       inner.style.transform = '';
       inner.setAttribute('aria-hidden', 'false');
     }
+  }, [view]);
+  // Every view starts at its top. They share one scroller, so a new plan used to open
+  // as far down as the setup form was scrolled to reach "Create plan".
+  useLayoutEffect(() => {
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }, [view]);
   // Availability fold-out open/closed - lifted so "mark the same kids absent
   // across the morning games" survives ribbon taps (the field remounts per
@@ -2607,6 +2613,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       <ScrollableContent
         className={`px-4 ${view === 'games' ? 'pt-1' : 'pt-4'} pb-4 font-ui`}
         onScroll={handleContentScroll}
+        scrollRef={scrollerRef}
         data-testid="planner-scroll"
       >
         {view === 'loading' && (

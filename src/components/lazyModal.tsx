@@ -19,7 +19,7 @@
  *   the app is idle and online, so the service worker has them for later offline use.
  */
 
-import React, { Component, Suspense, lazy, type ComponentType, type ReactNode } from 'react';
+import React, { Component, Suspense, lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/contexts/ToastProvider';
 import logger from '@/utils/logger';
@@ -109,7 +109,12 @@ export function lazyModal<P extends object>(
   // `Loaded`: the component once `preload()` has fetched it - rendered directly, with no
   // Suspense round (r38 A22: the first open of a view showed an empty screen for a moment).
   const current: { Lazy: ComponentType<P>; Loaded: ComponentType<P> | null } = { Lazy: lazy(loader), Loaded: null };
-  if (warm) loaders.push(loader);
+  const fetchLoaded = async (): Promise<void> => {
+    current.Loaded = (await loader()).default;
+  };
+  // The warm-up keeps the component too, not only the chunk: through React.lazy even a fetched view's
+  // first open renders nothing for a moment, and the screen underneath flashed (owner 2026-12-30).
+  if (warm) loaders.push(fetchLoaded);
 
   function LazyModal(props: P) {
     const { t } = useTranslation();
@@ -128,7 +133,10 @@ export function lazyModal<P extends object>(
       (onClose ?? onCancel)?.();
     };
 
-    const { Lazy, Loaded } = current;
+    const { Lazy } = current;
+    // Chosen once per mount: the warm-up finishing while the view is open must not swap the
+    // component type under it (React would remount it and lose what the coach typed).
+    const [Loaded] = useState(() => current.Loaded);
     return (
       <ChunkErrorBoundary resetKey={isOpen} onChunkError={handleChunkError}>
         {Loaded ? (
@@ -142,14 +150,9 @@ export function lazyModal<P extends object>(
     );
   }
   const preload = (): Promise<void> =>
-    loader().then(
-      (m) => {
-        current.Loaded = m.default;
-      },
-      () => {
-        // Offline or a failed fetch: the view still loads (and retries) when it is opened.
-      },
-    );
+    fetchLoaded().catch(() => {
+      // Offline or a failed fetch: the view still loads (and retries) when it is opened.
+    });
   return Object.assign(LazyModal, { preload });
 }
 

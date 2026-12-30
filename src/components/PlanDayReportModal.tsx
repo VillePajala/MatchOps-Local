@@ -47,7 +47,7 @@ import { recordAiUsage } from '@/utils/aiUsage';
 import { DraftingError, draftDaySummary, estimateDaySummaryUsd } from '@/utils/aiDrafting';
 import { resolveRefsInText } from '@/utils/applyReportDraft';
 import { dayReportSectionHeadings, dayReportSectionLabel } from '@/utils/reportSections';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackReserve, useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { RESULT_CLASSES } from '@/utils/gameResult';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import {
@@ -166,7 +166,17 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
     return false;
   }, [confirmDiscard, dirty, onClose, showShare]);
 
+  // Device back: every inner step (the share view, the "Discard changes?" question,
+  // unsaved text) holds its own history entry, pushed BEFORE the back that needs it.
+  // Stepping back inside used to re-push the modal's one entry after the back; Chrome
+  // skips an entry pushed without a tap, so the next back left the whole app (and in
+  // the planner it went on past the open report, losing the text). A step that a back
+  // itself opens takes a spare entry (the reserve). requestClose's "stay open" answers
+  // are only the safety net while those steps hold their entries.
+  useHardwareBackReserve();
   useModalHardwareBack(ownHardwareBack, requestClose);
+  useHardwareBackSubLevel(dirty && !confirmDiscard, () => setConfirmDiscard(true));
+  useHardwareBackSubLevel(showShare, () => setShowShare(false));
 
   useEffect(() => {
     if (!closeRequestRef) return;
@@ -673,6 +683,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
           onClose();
         }}
         onCancel={() => setConfirmDiscard(false)}
+        hardwareBack
       />
     </div>
   );

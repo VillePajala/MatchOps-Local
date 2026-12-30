@@ -63,7 +63,12 @@ import {
   itemScaleOf,
   ownScale,
   sameRef,
-  snapToPlayer,
+  drawsFromItem,
+  hasRef,
+  isLineTool,
+  itemOnMiddle,
+  lineStartOn,
+  arrowSnapTarget,
   toDiagramPoint,
   type ArrowTool,
   type DiagramItemRef,
@@ -269,7 +274,8 @@ import {
  *   numbers do not fit, and Valmis into a round check last (useCapsuleMode).
  * - Select several (r6d): a long press on Valitse, or on an item on the
  *   pitch, turns it on (Valitse reads "Useita · N", filled orange); a tap
- *   on Valitse, "Lopeta", Escape or the phone's back turns it off. With
+ *   on the empty field or on Valitse, ×, Escape or the phone's back turns it
+ *   off and lets go of the selection. With
  *   something selected, "Käännä 90°" and "Peilaa" turn / mirror the
  *   selection as one piece (transformSelection).
  * - Orientation: the app is portrait-only (owner round 2), and the board is
@@ -301,8 +307,10 @@ const HIT_RADIUS = 22;
 const TOOL_HIT_MARGIN = 4;
 const TOOL_LINE_HIT_PX = 10;
 /**
- * An arrow's end snaps onto a player this far beyond the tool's reach: a pass drawn from just
- * outside a player's disc starts on the player (a press on the disc itself moves the player).
+ * An arrow's end, drawn or dragged by its handle, snaps onto a player or the ball this far beyond the
+ * tool's reach: a pass drawn from just outside a player's disc starts on the player. At the normal zoom
+ * that covers what counts as touching the player (diagram.ts, ATTACH_REACH), so an end let go further
+ * off is loose.
  */
 const ARROW_SNAP_EXTRA = 10;
 /** The length label (owner r14) sits this far (screen px) beside the path, and at least this far from the finger. */
@@ -1273,10 +1281,10 @@ interface DrillDiagramEditorProps {
 type Target =
   | { kind: 'handle'; handle: HandleKind; index?: number; offset?: number }
   /**
-   * An item. `arrow` (owner r11, an arrow tool on): a player or the ball, where a drag draws an
-   * arrow from it rather than moving it (a tap still selects; held first, then moved = moves it).
+   * An item. `draws`: a drag draws from it instead of moving it (diagram.ts, drawsFromItem; held first,
+   * then moved = moves it). `kept`: it was selected with an arrow tool or the pen on, and stays so.
    */
-  | { kind: 'item'; hit: DiagramItemRef; arrow?: { tool: ArrowTool; from: DiagramPoint } }
+  | { kind: 'item'; hit: DiagramItemRef; draws: boolean; kept: boolean }
   /** The line of the selected arrow: a drag puts a new waypoint in at `at` (its index will be `index`). */
   | { kind: 'route'; at: DiagramPoint; index: number }
   | { kind: 'pen' }
@@ -1292,6 +1300,8 @@ interface Gesture {
   moved: boolean;
   /** A long press on the item took effect ("select several" on): its lift is not a tap. */
   held?: boolean;
+  /** The arrow end being dragged is on a player or the ball now. */
+  caught?: boolean;
 }
 
 /** The mini pitch of the piece picker (owner r19): 68 x 105 m at this many px a metre, upright, a goal at the top. */
@@ -1629,6 +1639,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * length in metres shows beside it, never under it); null when no such drag is on.
    */
   const [shaping, setShaping] = useState<DiagramPoint | null>(null);
+  /** The player or ball the arrow end being dragged is caught by now (its middle): a ring goes round it. */
+  const [caughtBy, setCaughtBy] = useState<DiagramPoint | null>(null);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -1652,6 +1664,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     setMenu(null);
     dispatch({ type: 'deselect' });
+    dispatch({ type: 'cancelArrow' });
     setPreviewOn(true);
     playback.goTo(0);
     playback.toggle();
@@ -1808,12 +1821,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     (w: number) => {
       // The disc is drawn at the unzoomed board's size, then scaled with the zoom layer.
       const discPx = disc * (width > 0 ? w / width : 1);
+      const snap = Math.max(HIT_RADIUS, discPx + TOOL_HIT_MARGIN + ARROW_SNAP_EXTRA);
       if (tool === 'select') {
         const r = Math.max(HIT_RADIUS, discPx + TOOL_HIT_MARGIN);
-        return { discPx, item: r, line: r, snap: r };
+        return { discPx, item: r, line: r, snap };
       }
       const item = discPx + TOOL_HIT_MARGIN;
-      return { discPx, item, line: TOOL_LINE_HIT_PX, snap: Math.max(HIT_RADIUS, item + ARROW_SNAP_EXTRA) };
+      return { discPx, item, line: TOOL_LINE_HIT_PX, snap };
     },
     [disc, width, tool],
   );
@@ -1822,42 +1836,47 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     /** `skipLocked`: a locked item is not there (owner r14: a drag on it, or another tool's tap, goes through it). */
     (at: DiagramPoint, w: number, h: number, skipLocked = false) => {
       const r = reachAt(w);
-      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
+      const hit = hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
+      if (hit || !isArrowTool(tool) || arrowStart) return hit;
+      // An arrow begun just beside a player or the ball would start on it, so the press is on it: a tap
+      // there selects it, and a drag moves it when it is the selected one.
+      const middle = arrowSnapTarget(diagram, at, w, h, r.snap);
+      const near = middle && itemOnMiddle(diagram, middle);
+      return near && !(skipLocked && isLocked(diagram, near)) ? near : null;
     },
-    [diagram, reachAt, turnDeg],
+    [diagram, reachAt, turnDeg, tool, arrowStart],
   );
   const snapAt = useCallback(
-    (at: DiagramPoint, w: number, h: number) => snapToPlayer(diagram, at, w, h, reachAt(w).snap),
+    (at: DiagramPoint, w: number, h: number) => arrowSnapTarget(diagram, at, w, h, reachAt(w).snap) ?? at,
     [diagram, reachAt],
   );
 
-  /**
-   * Owner r11 "nuoli pelaajasta": with Syöttö / Kuljetus / Juoksu on, a drag that starts on a
-   * player or the ball draws the arrow from it, its start on the item's centre (as an end tapped on
-   * a player). Not while "select several" is on (a drag there moves the selection).
-   */
-  const arrowFromItem = (hit: DiagramItemRef): { tool: ArrowTool; from: DiagramPoint } | undefined => {
-    if (!isArrowTool(tool) || multi) return undefined;
-    if (hit.list === 'players') {
-      const p = diagram.players[hit.index];
-      return p ? { tool, from: [p.x, p.y] } : undefined;
-    }
-    if (hit.list === 'objects') {
-      const o = diagram.objects[hit.index];
-      return o?.type === 'ball' ? { tool, from: [o.x, o.y] } : undefined;
-    }
-    return undefined;
-  };
+  /** Where an arrow begun here starts: the middle of the player or ball under the finger (a locked one too), else as an end. */
+  const startAt = useCallback(
+    (at: DiagramPoint, w: number, h: number) => {
+      const under = hitAt(at, w, h);
+      return (under && lineStartOn(diagram, under)) ?? snapAt(at, w, h);
+    },
+    [diagram, hitAt, snapAt],
+  );
 
   const tapAt = useCallback(
     /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
     (at: DiagramPoint, w: number, h: number, pick = true) => {
       // Lukitse (owner r14): Valitse selects a locked item with a tap; any other tool reaches what is under it.
       const hit = pick || tool === 'select' ? hitAt(at, w, h, tool !== 'select') : null;
-      const snapPoint = isArrowTool(tool) ? snapAt(at, w, h) : undefined;
+      let snapPoint = isArrowTool(tool) ? (arrowStart ? snapAt : startAt)(at, w, h) : undefined;
+      if (snapPoint && arrowStart) {
+        // A finger on the start again takes it back, unless it is on ANOTHER player (the arrow ends there).
+        const onItem = hit && lineStartOn(diagram, hit);
+        const same = (p: DiagramPoint) => Math.hypot(p[0] - arrowStart[0], p[1] - arrowStart[1]) < 0.01;
+        const [sx, sy] = [(arrowStart[0] / PITCH_WIDTH) * w, (arrowStart[1] / PITCH_LENGTH) * h];
+        const near = Math.hypot((at[0] / PITCH_WIDTH) * w - sx, (at[1] / PITCH_LENGTH) * h - sy) <= reachAt(w).item;
+        if (near && (!onItem || same(onItem))) snapPoint = arrowStart;
+      }
       dispatch({ type: 'tap', at, hit, snap: snapPoint, text: newText });
     },
-    [hitAt, snapAt, tool, newText],
+    [hitAt, snapAt, startAt, reachAt, diagram, arrowStart, tool, newText],
   );
 
   /** The two fingers' middle in the box's own pixels, and their distance. */
@@ -1884,6 +1903,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           gesture.current = null;
           stroke.current = null;
           setPreview(null);
+          setShaping(null);
+          setCaughtBy(null);
           dispatch({ type: 'dragCancel' });
         }
         const { mid, dist } = fingerSpread();
@@ -1923,11 +1944,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
     else if (route) target = { kind: 'route', at, index: route.index };
-    else if (hit) target = { kind: 'item', hit, arrow: arrowFromItem(hit) };
+    else if (hit) target = { kind: 'item', hit, draws: drawsFromItem(state, hit), kept: isLineTool(tool) && hasRef(selected, hit) };
     else if (tool === 'pen') {
       target = { kind: 'pen' };
       stroke.current = { points: [at], lastPx: px };
-    } else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: snapAt(at, w, h) };
+    } else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: startAt(at, w, h) };
     else if (isZoneTool(tool)) target = { kind: 'zone', tool };
     else target = { kind: 'empty' };
     const g: Gesture = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
@@ -1971,8 +1992,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       stopHold();
-      // An arrow tool, a drag from a player or the ball: the arrow starts on it (held still first = move it).
-      if (g.target.kind === 'item' && g.target.arrow && !g.held) g.target = { kind: 'arrow', ...g.target.arrow };
+      // An arrow tool or the pen, a drag from a player or the ball that is not selected: it draws (held still first = move it).
+      if (g.target.kind === 'item' && g.target.draws && !g.held) {
+        if (isArrowTool(tool)) g.target = { kind: 'arrow', tool, from: lineStartOn(diagram, g.target.hit) ?? g.startAt };
+        else {
+          g.target = { kind: 'pen' };
+          stroke.current = { points: [g.startAt], lastPx: g.startPx };
+        }
+      }
       if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
       else if (g.target.kind === 'handle' && g.target.handle === 'resize') {
         // An area's size (owner r13): its edges snap with the guides; the handles and the size in metres stay up.
@@ -1984,11 +2011,20 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       case 'item':
         dispatch({ type: 'dragMove', dx: at[0] - g.startAt[0], dy: at[1] - g.startAt[1] });
         break;
-      case 'handle':
+      case 'handle': {
+        const { handle } = g.target;
+        // An arrow's end over a player or the ball catches on it (not on the one its other end is on).
+        const arrow = only?.list === 'arrows' && (handle === 'from' || handle === 'to') ? diagram.arrows[only.index] : undefined;
+        const snap = arrow
+          ? (arrowSnapTarget(diagram, at, w, h, reachAt(w).snap, handle === 'from' ? arrow.to : arrow.from) ?? undefined)
+          : undefined;
+        setCaughtBy(snap ?? null);
+        g.caught = !!snap;
         // The "x" is not dragged.
-        if (g.target.handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle: g.target.handle, at, index: g.target.index, turn: turnDeg, offset: g.target.offset });
+        if (handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle, at, snap, index: g.target.index, turn: turnDeg, offset: g.target.offset });
         if (g.target.handle !== 'rotate' && g.target.handle !== 'resize' && g.target.handle !== 'viaRemove') setShaping(at);
         break;
+      }
       case 'route':
         dispatch({ type: 'dragHandle', handle: 'via', at, insertAt: g.target.at });
         setShaping(at);
@@ -2034,6 +2070,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const { at, w, h } = local(e);
     setPreview(null);
     setShaping(null);
+    setCaughtBy(null);
     const path = stroke.current;
     stroke.current = null;
     // The long press did its job (the item is in the selection): lifting the finger is not a tap.
@@ -2060,7 +2097,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         }
         return;
       }
-      if (target.kind === 'pen') return;
+      // The pen leaves no mark with a tap; on the empty field it only lets go of what is selected.
+      if (target.kind === 'pen' && selected.length === 0) return;
       // Zoomed: two quick taps on one spot fit the whole picture back (the first tap did its job).
       if (zoomed) {
         const now = e.timeStamp;
@@ -2082,10 +2120,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         dispatch({ type: 'dragEnd' });
         // r38 A24: a moved item is not left selected - the tool row (Syöttö, Kuljetus…) comes straight
         // back. A plain tap still selects; "select several" (a long press, or the mode) keeps its picks.
-        if (!g.held && !multi) dispatch({ type: 'deselect' });
+        // With an arrow tool or the pen the item tapped first keeps its ring (it goes on moving) until the coach lets go.
+        if (!g.held && !multi && !g.target.kept) dispatch({ type: 'deselect' });
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
+        // Put on a player or the ball, the arrow is let go: the next drag there moves the player with
+        // the arrow instead of pulling the end off again.
+        if (g.caught) dispatch({ type: 'deselect' });
         setResizing(false);
         if (g.target.handle === 'via' && g.target.index !== undefined) setActiveVia(g.target.index);
         break;
@@ -2116,6 +2158,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     stroke.current = null;
     setPreview(null);
     setShaping(null);
+    setCaughtBy(null);
     dispatch({ type: 'dragCancel' });
     setResizing(false);
   };
@@ -2179,7 +2222,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (isArrowTool(tool)) {
     hint = arrowStart
       ? t('training.diagram.hintArrowEnd', 'Tap where the arrow ends.')
-      : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap where the arrow starts.');
+      : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap an empty spot where the arrow starts.');
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (isZoneTool(tool)) {
@@ -2234,19 +2277,23 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * on the pitch turns it on with that item). While it is on, a tap on Valitse turns it off; otherwise
    * a tap picks Valitse as before.
    */
-  const toggleMulti = (on: boolean) => {
-    dispatch({ type: 'multi', on });
+  const startMulti = () => {
+    dispatch({ type: 'multi', on: true });
     setStartCard(false);
-    if (on && sheetOpen) setSheetOpen(false);
+    if (sheetOpen) setSheetOpen(false);
   };
   const onSelectTile = () => {
-    if (multi) toggleMulti(false);
-    else pickTool('select');
+    if (multi) dispatch({ type: 'multi', on: false });
+    pickTool('select');
   };
-  const selectPress = useLongPress(() => toggleMulti(!multi));
-  // The phone's back and Escape end "select several" first (the selection stays), then let go of it.
+  const selectPress = useLongPress(() => (multi ? onSelectTile() : startMulti()));
+  // Every way out of "select several" (a tap on the empty field, ×, the menu, back, Escape) lets go of the
+  // selection too, and the tool from before is back on; the Valitse tile leaves Valitse on.
   useHardwareBackSubLevel(fullscreen && multi, () => dispatch({ type: 'multi', on: false }));
   useEscapeToClose(fullscreen && multi && sheet === null && menu === null, () => dispatch({ type: 'multi', on: false }));
+  // An arrow's tapped start is taken back first by the phone's back and Escape; the drawing stays open.
+  useHardwareBackSubLevel(fullscreen && arrowStart !== null, () => dispatch({ type: 'cancelArrow' }));
+  useEscapeToClose(fullscreen && arrowStart !== null && sheet === null && menu === null, () => dispatch({ type: 'cancelArrow' }));
   // The bar (owner r6d): the phase capsule shows its numbers while they fit, else dots; Valmis turns round last.
   const capRoomRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -2508,6 +2555,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             selected={previewing ? undefined : selected}
             linked={previewing ? undefined : linked}
             arrowStart={previewing ? null : arrowStart}
+            catching={previewing ? undefined : caughtBy ? [caughtBy] : preview?.kind === 'arrow' ? [preview.from, preview.to] : undefined}
             handles={previewing ? undefined : handles}
             preview={previewing ? null : preview}
             grid={snapMode === 'grid' && !previewing}
@@ -3134,6 +3182,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           TILE_TOOLS.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
         }
         name={toolLabel(t, tool, court)}
+        note={arrowStart ? t('training.diagram.hintArrowEnd', 'Tap where the arrow ends.') : undefined}
         testId="diagram-edge-hint"
         nameTestId="diagram-edge-tool"
         textHidden
@@ -3260,7 +3309,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         onNotice={setNotice}
         onClose={() => {
           // × is the selection's one way out (owner r15): it ends "select several" too.
-          if (multi) dispatch({ type: 'multi', on: false });
           dispatch({ type: 'deselect' });
           closeMenu();
         }}
@@ -3465,7 +3513,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <FullscreenShell
         label={t('training.diagram.fullscreenTitle', 'Drill picture, full screen')}
         onClose={closeFullscreen}
-        escape={sheet === null && menu === null && !phaseMenu && !guideOpen && selected.length === 0 && !multi && !startCard}
+        escape={sheet === null && menu === null && !phaseMenu && !guideOpen && selected.length === 0 && !multi && !startCard && arrowStart === null}
         testId="diagram-fullscreen"
         bare
       >
@@ -4539,6 +4587,7 @@ function Segmented<K extends string>({
 function PanelHeader({
   glyph,
   name,
+  note,
   count,
   right,
   testId,
@@ -4548,6 +4597,8 @@ function PanelHeader({
 }: {
   glyph?: React.ReactNode;
   name?: string;
+  /** A line under the name while the tool waits for something (an arrow's end). */
+  note?: string;
   count?: string;
   right: React.ReactNode;
   testId?: string;
@@ -4572,7 +4623,13 @@ function PanelHeader({
             {count}
           </span>
         )}
-        {name && <span className="truncate text-[16px] font-bold leading-5 tracking-[-0.005em] text-ink">{name}</span>}
+        {name && (
+          <span className="flex min-w-0 flex-col">
+            <span className={`truncate text-[16px] font-bold tracking-[-0.005em] text-ink ${note ? 'leading-[18px]' : 'leading-5'}`}>{name}</span>
+            {/* Not cut: with a large text it may reach into the empty edge of the "?" button. */}
+            {note && <span className="whitespace-nowrap text-[12px] font-medium leading-[14px] text-ink-2">{note}</span>}
+          </span>
+        )}
       </div>
       {/* 44 px targets on a 32 px row: they reach 6 px over its top and bottom. */}
       <div className="-my-1.5 flex h-11 flex-shrink-0 items-center">{right}</div>

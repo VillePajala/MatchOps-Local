@@ -2103,18 +2103,156 @@ export function hitTest(
   return nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
 
-/** The position of a player near the tap (an arrow end snaps onto it), else the tap itself. */
-export function snapToPlayer(
+/** The middle of a player or a ball (where an arrow from it starts); null for anything else. */
+export function lineStartOn(diagram: DrillDiagram, hit: DiagramItemRef): DiagramPoint | null {
+  const item = hit.list === 'players' ? diagram.players[hit.index] : hit.list === 'objects' ? diagram.objects[hit.index] : undefined;
+  return item && (!('type' in item) || item.type === 'ball') ? [item.x, item.y] : null;
+}
+
+/**
+ * The middle of the player or ball an arrow's end at `at` snaps onto (the nearest within `radiusPx`;
+ * a player wins over a ball on the same spot), or null. `not`: an item there does not count (the
+ * arrow's other end is on it: an arrow never ends where it starts).
+ */
+export function arrowSnapTarget(
   diagram: DrillDiagram,
   at: DiagramPoint,
   width: number,
   height: number,
   radiusPx: number,
-): DiagramPoint {
-  const ref = hitTest({ ...withDrawings(diagram, []), objects: [], arrows: [], zones: [], texts: [] }, at, width, height, radiusPx);
-  if (ref?.list !== 'players') return at;
-  const p = diagram.players[ref.index];
-  return [p.x, p.y];
+  not?: DiagramPoint,
+): DiagramPoint | null {
+  const ok = (i: { x: number; y: number }) => !not || !isOnMiddle(not, i);
+  const targets: DrillDiagram = {
+    ...withDrawings(diagram, []),
+    players: diagram.players.filter(ok),
+    objects: diagram.objects.filter((o) => o.type === 'ball' && ok(o)),
+    arrows: [],
+    zones: [],
+    texts: [],
+  };
+  const ref = hitTest(targets, at, width, height, radiusPx);
+  return ref && lineStartOn(targets, ref);
+}
+
+// ---------------------------------------------------------------------------
+// An arrow's ends follow the player or ball they are on (owner 2026-12-30). Nothing is stored: an end
+// on an item's middle, or touching it as the ready-made drills draw them, is attached to it, and
+// dragging the end off lets go.
+// ---------------------------------------------------------------------------
+
+/**
+ * How near an item's middle an end counts as on it (diagram units). A snapped end is exactly there and
+ * every stored point is rounded to 0.1, so this allows one rounding step each way (0.1, 0.1) and no
+ * more: about half a pixel on a phone, far inside what an end placed freely beside a middle is off by.
+ */
+export const ON_MIDDLE = 0.15;
+const isOnMiddle = (p: DiagramPoint, i: { x: number; y: number }): boolean => Math.hypot(p[0] - i.x, p[1] - i.y) < ON_MIDDLE;
+
+/**
+ * How near a lone ball an end counts as touching it, in even units of the disc radius (a player's is
+ * ATTACH_REACH, as for a turn). Both measured on the starter drills, whose arrows start and end beside
+ * the discs. An end put down by hand this near a player snaps onto the middle at the normal zoom.
+ */
+const BALL_TOUCH_REACH = 0.8;
+
+/** The player or ball whose middle is `p`: a player before a ball, the one on top first. */
+export function itemOnMiddle(d: DrillDiagram, p: DiagramPoint): { list: 'players' | 'objects'; index: number } | null {
+  for (let index = d.players.length - 1; index >= 0; index--) if (isOnMiddle(p, d.players[index])) return { list: 'players', index };
+  for (let index = d.objects.length - 1; index >= 0; index--) if (d.objects[index].type === 'ball' && isOnMiddle(p, d.objects[index])) return { list: 'objects', index };
+  return null;
+}
+
+/** An arrow's end and the item it is on. */
+export interface ArrowEndLink {
+  arrow: number;
+  end: 'from' | 'to';
+  list: 'players' | 'objects';
+  index: number;
+}
+
+/**
+ * Whose the end is. On a middle: a player before a ball on the same spot (a ball taken from the feet
+ * leaves the player's arrows alone), and of players on one spot the one on top, which is the one a
+ * press grabs. Else the nearest player it touches; else the ball it touches - or the player at whose
+ * feet that ball is, as a dribble drawn from the ball is the player's.
+ */
+function endOwner(d: DrillDiagram, p: DiagramPoint): Pick<ArrowEndLink, 'list' | 'index'> | null {
+  const middle = itemOnMiddle(d, p);
+  if (middle) return middle;
+  const k = evenK(d);
+  const disc = PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d);
+  const nearest = <I extends { x: number; y: number; scale?: number }>(items: readonly I[], at: DiagramPoint, reach: number, ok?: (i: I) => boolean): number => {
+    let best = -1;
+    let bestD = Infinity;
+    items.forEach((i, index) => {
+      const far = evenDist(at, [i.x, i.y], k);
+      if (far <= disc * ownScale(i) * reach && far < bestD && (!ok || ok(i))) [best, bestD] = [index, far];
+    });
+    return best;
+  };
+  const player = nearest(d.players, p, ATTACH_REACH);
+  if (player >= 0) return { list: 'players', index: player };
+  const ball = nearest(d.objects, p, BALL_TOUCH_REACH, (o) => o.type === 'ball');
+  if (ball < 0) return null;
+  const feet = nearest(d.players, [d.objects[ball].x, d.objects[ball].y], ATTACH_REACH);
+  return feet >= 0 ? { list: 'players', index: feet } : { list: 'objects', index: ball };
+}
+
+/**
+ * The arrow ends that go along when `moving` moves in frame `frame` of `doc` (`d` is that frame).
+ * Worked out once, before the move, so passing over a loose end never picks it up. A locked arrow's
+ * ends go along too (the lock keeps the finger off the arrow, not the arrow off its player).
+ *
+ * An arrow that carries someone to the next phase (see carriedBy) keeps its end: that end is where
+ * they stand in the next phase, not the player who happens to be there now, and moving it would lose
+ * the curve in the playback. Its start goes along with the one it carries.
+ */
+export function arrowEndLinks(d: DrillDiagram, moving: readonly DiagramItemRef[], doc: DrillDiagram = d, frame = 0): ArrowEndLink[] {
+  const carried = frame + 1 < frameCount(doc) ? carriedBy(d, diagramAtFrame(doc, frame + 1)) : null;
+  const links: ArrowEndLink[] = [];
+  d.arrows.forEach((a, arrow) => {
+    const carries = carried?.get(a);
+    for (const end of ['from', 'to'] as const) {
+      const owner = endOwner(d, a[end]);
+      if (!owner || !hasRef(moving, owner)) continue;
+      if (carries && (end === 'to' || !hasRef(carries, owner))) continue;
+      links.push({ arrow, end, ...owner });
+    }
+  });
+  return links;
+}
+
+/**
+ * `moved` (made from `base` by moving items) with the linked arrow ends brought along: on the middle
+ * again, or as far beside the item as they were. Only the end moves; when both ends moved by the same amount the route's points go along, so the arrow keeps
+ * its shape. An arrow in `whole` moved as an item itself and is left as it is.
+ */
+export function followArrowEnds(base: DrillDiagram, moved: DrillDiagram, links: readonly ArrowEndLink[], whole: readonly DiagramItemRef[] = []): DrillDiagram {
+  if (moved === base || links.length === 0) return moved;
+  let changed = false;
+  const arrows = moved.arrows.map((a, arrow) => {
+    if (hasRef(whole, { list: 'arrows', index: arrow })) return a;
+    const by: Partial<Record<'from' | 'to', DiagramPoint>> = {};
+    const next = { ...a };
+    for (const l of links) {
+      if (l.arrow !== arrow) continue;
+      const [was, now] = [base[l.list][l.index], moved[l.list][l.index]];
+      if (!was || !now || (was.x === now.x && was.y === now.y)) continue;
+      const [dx, dy] = [round1(now.x - was.x), round1(now.y - was.y)];
+      next[l.end] = isOnMiddle(a[l.end], was) ? [now.x, now.y] : clampPoint([a[l.end][0] + dx, a[l.end][1] + dy]);
+      by[l.end] = [dx, dy];
+    }
+    // Two items brought onto one spot: the arrow between them stays rather than shrink to nothing.
+    if ((!by.from && !by.to) || (next.from[0] === next.to[0] && next.from[1] === next.to[1])) return a;
+    changed = true;
+    if (a.via && by.from && by.to && by.from[0] === by.to[0] && by.from[1] === by.to[1]) {
+      const [dx, dy] = by.from;
+      next.via = a.via.map(([x, y]) => clampPoint([x + dx, y + dy]));
+    }
+    return next;
+  });
+  return changed ? { ...moved, arrows } : moved;
 }
 
 /** Everything whose anchor (an arrow: its whole route, a pen stroke: all of it) lies in the box from a to b: the lasso. */
@@ -2713,6 +2851,33 @@ interface FollowPlan {
   objects: Map<number, FollowPath>;
 }
 
+/** Who moves along which arrow from the frame `early` to the next one, `late`: players on a run or dribble, a ball on a pass or dribble. */
+function carries(early: DrillDiagram, late: DrillDiagram): { ref: DiagramItemRef; arrow: DrillDiagramArrow; start: DiagramPoint; end: DiagramPoint }[] {
+  const out: ReturnType<typeof carries> = [];
+  const k = evenK(early);
+  const disc = PITCH_WIDTH * (DISC_SHARE[early.area] ?? DISC_SHARE.half) * itemScaleOf(early);
+  const add = (ref: DiagramItemRef, p: { x: number; y: number }, q: { x: number; y: number } | undefined, kinds: readonly ArrowTool[], reach: number) => {
+    if (!q || (q.x === p.x && q.y === p.y)) return;
+    const start: DiagramPoint = [p.x, p.y];
+    const end: DiagramPoint = [q.x, q.y];
+    const arrow = matchArrow(early.arrows, kinds, start, end, reach, k);
+    if (arrow) out.push({ ref, arrow, start, end });
+  };
+  const lateById = new Map(late.players.map((p) => [p.id, p]));
+  early.players.forEach((p, index) => add({ list: 'players', index }, p, lateById.get(p.id), ['run', 'drib'], disc * ownScale(p) * FOLLOW_PLAYER_REACH));
+  early.objects.forEach((o, index) => {
+    if (o.type === 'ball') add({ list: 'objects', index }, o, late.objects[index], ['pass', 'drib'], disc * ATTACH_REACH);
+  });
+  return out;
+}
+
+/** The arrows of `early` that carry someone to `late`, each with whom. */
+function carriedBy(early: DrillDiagram, late: DrillDiagram): Map<DrillDiagramArrow, DiagramItemRef[]> {
+  const by = new Map<DrillDiagramArrow, DiagramItemRef[]>();
+  for (const { ref, arrow } of carries(early, late)) by.set(arrow, [...(by.get(arrow) ?? []), ref]);
+  return by;
+}
+
 /** Plans per drill and frame pair: tweenFrames runs every animation frame, the paths only once. */
 const followPlans = new WeakMap<DrillDiagram, Map<string, FollowPlan>>();
 
@@ -2729,24 +2894,11 @@ function followPlan(d: DrillDiagram, a: DrillDiagram, b: DrillDiagram, from: num
     const reverse = from > to;
     const [early, late] = reverse ? [b, a] : [a, b];
     const k = evenK(d);
-    const disc = PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d);
-    const lateById = new Map(late.players.map((p) => [p.id, p]));
-    for (const p of early.players) {
-      const q = lateById.get(p.id);
-      if (!q || (q.x === p.x && q.y === p.y)) continue;
-      const start: DiagramPoint = [p.x, p.y];
-      const end: DiagramPoint = [q.x, q.y];
-      const arrow = matchArrow(early.arrows, ['run', 'drib'], start, end, disc * ownScale(p) * FOLLOW_PLAYER_REACH, k);
-      if (arrow) plan.players.set(p.id, followPath(arrow, start, end, k, reverse));
+    for (const { ref, arrow, start, end } of carries(early, late)) {
+      const path = followPath(arrow, start, end, k, reverse);
+      if (ref.list === 'players') plan.players.set(early.players[ref.index].id, path);
+      else plan.objects.set(ref.index, path);
     }
-    early.objects.forEach((o, i) => {
-      const q = late.objects[i];
-      if (o.type !== 'ball' || !q || (q.x === o.x && q.y === o.y)) return;
-      const start: DiagramPoint = [o.x, o.y];
-      const end: DiagramPoint = [q.x, q.y];
-      const arrow = matchArrow(early.arrows, ['pass', 'drib'], start, end, disc * ATTACH_REACH, k);
-      if (arrow) plan.objects.set(i, followPath(arrow, start, end, k, reverse));
-    });
   }
   const byPair = followPlans.get(d) ?? new Map<string, FollowPlan>();
   byPair.set(key, plan);
@@ -2842,6 +2994,8 @@ export interface DiagramEditorState {
   full: boolean;
   /** "Select several": a tap adds or removes an item instead of replacing the selection. */
   multi: boolean;
+  /** The tool that was on when "select several" began: it comes back when the mode ends. */
+  multiFrom: DiagramTool;
   /**
    * How a dragged item lines up (owner 2026-12-13, "Kiinnitys"): `guides` = smart guides and a gentle
    * snap to other items' centres and the area's landmarks, `grid` = the light grid, `off` = free.
@@ -2857,6 +3011,8 @@ export interface DiagramEditorState {
   colors: Partial<Record<DrillObjectType, DiagramColor>>;
   /** The diagram when a drag started: the drag is drawn from it and is one undo step. */
   dragBase: DrillDiagram | null;
+  /** The arrow ends that go along with what is moving: set when a drag, or a run of arrow-key steps, begins. */
+  links: readonly ArrowEndLink[];
   /** Consecutive edits with the same key (typing a label) are one undo step. */
   mergeKey: string | null;
   /** The pen's colour and width for the next stroke ("Kynä"). */
@@ -3147,7 +3303,8 @@ export type DiagramEditorAction =
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
    * a new waypoint goes in at that spot and follows the finger.
    */
-  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint; turn?: number; offset?: number }
+  /** `snap`: an arrow's end is over a player or the ball, whose middle this is (arrowSnapTarget). */
+  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; snap?: DiagramPoint; index?: number; insertAt?: DiagramPoint; turn?: number; offset?: number }
   | { type: 'dragEnd' }
   | { type: 'dragCancel' }
   | { type: 'drawArrow'; kind: ArrowTool; from: DiagramPoint; to: DiagramPoint }
@@ -3161,6 +3318,8 @@ export type DiagramEditorAction =
   | { type: 'penStyle'; patch: DrawingPatch }
   | { type: 'lasso'; from: DiagramPoint; to: DiagramPoint }
   | { type: 'select'; refs: DiagramItemRef[] }
+  /** Takes back an arrow's tapped start (back, Escape). */
+  | { type: 'cancelArrow' }
   | { type: 'deselect' }
   | { type: 'deleteSelected' }
   | { type: 'duplicate' }
@@ -3215,6 +3374,25 @@ export type DiagramEditorAction =
   | { type: 'court'; court: GameType };
 
 /** The editor's start; `court` = the sport of a new, empty drawing (owner r18). */
+/**
+ * THE RULE for a press on a player or the ball with an arrow tool or the pen on (owner 2026-12-30):
+ * a tap selects it (the orange ring), a drag of the selected one moves it, and a drag of one that is
+ * NOT selected draws from it. So the ring always means "this one moves".
+ */
+export const isLineTool = (tool: DiagramTool): boolean => tool === 'pen' || isArrowTool(tool);
+export const drawsFromItem = (state: DiagramEditorState, hit: DiagramItemRef): boolean =>
+  isLineTool(state.tool) && !state.multi && !hasRef(state.selected, hit) && lineStartOn(state.diagram, hit) !== null;
+
+/** Lets go of the selection. "Select several" ends with it, and the tool from before the mode is back on. */
+const letGo = (state: DiagramEditorState): DiagramEditorState => ({
+  ...state,
+  selected: [],
+  ...(state.multi ? { multi: false, tool: state.multiFrom } : {}),
+  arrowStart: null,
+  full: false,
+  mergeKey: null,
+});
+
 export const initialEditorState = (diagram: DrillDiagram | null | undefined, court: GameType = 'soccer'): DiagramEditorState => {
   const doc = diagram ? (hasPhases(diagram) ? withObjectIds(diagram) : diagram) : emptyDiagram('half', court);
   return {
@@ -3229,12 +3407,14 @@ export const initialEditorState = (diagram: DrillDiagram | null | undefined, cou
     arrowStart: null,
     full: false,
     multi: false,
+    multiFrom: 'select',
     snapMode: 'guides',
     align: null,
     guides: null,
     recent: 'marker',
     colors: {},
     dragBase: null,
+    links: [],
     mergeKey: null,
     pen: { color: 'white', w: 1 },
   };
@@ -3286,6 +3466,15 @@ function commit(state: DiagramEditorState, diagram: DrillDiagram, opts: CommitOp
 }
 
 const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snapMode === 'grid' ? snapToGrid(p, state.diagram) : p);
+
+/** An arrow's end or start: on the middle of a player or the ball it stays there, with the grid on too. */
+const snapArrowEnd = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => {
+  const on = (i: { x: number; y: number }) => i.x === p[0] && i.y === p[1];
+  return state.diagram.players.some(on) || state.diagram.objects.some((o) => o.type === 'ball' && on(o)) ? p : snapIf(state, p);
+};
+
+/** The arrow ends that go along when `moving` moves in the frame being edited. */
+const linksOf = (state: DiagramEditorState, moving: readonly DiagramItemRef[]): ArrowEndLink[] => arrowEndLinks(state.diagram, moving, state.doc, state.frame);
 
 /** The one selected item, if exactly one is selected. */
 const single = (state: DiagramEditorState): DiagramItemRef | null => (state.selected.length === 1 ? state.selected[0] : null);
@@ -3398,16 +3587,17 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       }
       // Owner 2026-12-11: with something selected, a tap on the empty field only lets go of the
       // selection - nothing is placed and nothing moves. With nothing selected the tool works as
-      // before (the sticky tool places its item).
-      if (state.selected.length > 0) return { ...state, selected: [], full: false, mergeKey: null };
+      // before (the sticky tool places its item). "Select several" ends too, also with nothing picked
+      // yet (owner 2026-12-30: the mode stayed on unseen and everything moved together).
+      if (state.selected.length > 0 || state.multi) return letGo(state);
       // The pen draws with a moving finger only: a tap on the grass leaves no mark.
       if (tool === 'pen' || tool === 'select') return state;
       if (isArrowTool(tool)) {
-        const end = clampPoint(snapIf(state, action.snap ?? action.at));
+        const end = clampPoint(snapArrowEnd(state, action.snap ?? action.at));
         if (!state.arrowStart) return { ...state, arrowStart: end, full: false, selected: [] };
         const start = state.arrowStart;
-        // Same spot twice: no zero-length arrow; the start stays.
-        if (start[0] === end[0] && start[1] === end[1]) return state;
+        // The start tapped again: taken back (never a zero-length arrow).
+        if (start[0] === end[0] && start[1] === end[1]) return { ...state, arrowStart: null };
         const result = addArrow(state.diagram, tool, start, end);
         return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, arrowStart: null, full: true };
       }
@@ -3429,7 +3619,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const moving = unlockedRefs(state.diagram, selected);
       const align =
         state.snapMode === 'guides' && action.align && (action.hit || boxHandle) && moving.length > 0 ? alignTargets(state.diagram, moving, action.align) : null;
-      return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null, align, guides: null };
+      const links = action.hit ? linksOf(state, moving) : [];
+      return { ...state, selected, dragBase: state.diagram, links, arrowStart: null, full: false, mergeKey: null, align, guides: null };
     }
     case 'dragMove': {
       const base = state.dragBase;
@@ -3453,7 +3644,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const goals = moving
         .filter((r) => r.list === 'objects' && base.objects[r.index] && (moving.length === 1 || goalOnLine(base.objects[r.index], base.area)))
         .map((r) => r.index);
-      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), moved), guides };
+      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), followArrowEnds(base, moved, state.links, moving)), guides };
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
@@ -3468,6 +3659,11 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         const r = resizeZoneSide(box, side, snapIf(state, clampPoint(action.at)), base, snap);
         return { ...state, dragBase: base, diagram: { ...base, zones: patchAt(base.zones, one.index, () => r.zone) }, guides: r.guides };
       }
+      if (action.snap && one?.list === 'arrows' && (action.handle === 'from' || action.handle === 'to')) {
+        // Onto the player or ball under the finger: past the grid, exactly on the middle.
+        const [end, at] = [action.handle, clampPoint(action.snap)];
+        return { ...state, dragBase: base, diagram: { ...base, arrows: patchAt(base.arrows, one.index, (a) => ({ ...a, [end]: at })) } };
+      }
       return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn, action.offset) };
     }
     case 'dragEnd': {
@@ -3481,8 +3677,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'dragCancel':
       return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null, guides: null, align: null } : state;
     case 'drawArrow': {
-      const from = clampPoint(snapIf(state, action.from));
-      const to = clampPoint(snapIf(state, action.to));
+      const from = clampPoint(snapArrowEnd(state, action.from));
+      const to = clampPoint(snapArrowEnd(state, action.to));
       if (from[0] === to[0] && from[1] === to[1]) return state;
       const result = addArrow(state.diagram, action.kind, from, to);
       return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, arrowStart: null, full: true };
@@ -3533,8 +3729,10 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return { ...state, selected: itemsInBox(state.diagram, action.from, action.to), mergeKey: null };
     case 'select':
       return { ...state, selected: validRefs(state.diagram, action.refs), mergeKey: null };
+    case 'cancelArrow':
+      return { ...state, arrowStart: null };
     case 'deselect':
-      return { ...state, selected: [], mergeKey: null };
+      return letGo(state);
     case 'deleteSelected':
       return state.selected.length ? commit(state, removeItems(state.diagram, state.selected), { selected: [] }) : state;
     case 'duplicate': {
@@ -3543,12 +3741,20 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'rotate':
       return commit(state, rotateItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.deg));
-    case 'align':
-      return commit(state, alignItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.how));
+    case 'align': {
+      // (Lining up moves players, things and texts, never a selected arrow: its ends follow like any other's.)
+      const moving = unlockedRefs(state.diagram, state.selected);
+      return commit(state, followArrowEnds(state.diagram, alignItems(state.diagram, moving, action.how), linksOf(state, moving)));
+    }
     case 'numberPlayers':
       return commit(state, numberPlayers(state.diagram, state.selected));
-    case 'nudge':
-      return commit(state, translateItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.dx, action.dy), { mergeKey: 'nudge' });
+    case 'nudge': {
+      const moving = unlockedRefs(state.diagram, state.selected);
+      // One run of steps is one move (one undo step): what goes along is decided at its first step.
+      const links = state.mergeKey === 'nudge' ? state.links : linksOf(state, moving);
+      const moved = translateItems(state.diagram, moving, action.dx, action.dy);
+      return { ...commit(state, followArrowEnds(state.diagram, moved, links, moving), { mergeKey: 'nudge' }), links };
+    }
     case 'lock':
       return commit(state, setLocked(state.diagram, state.selected, action.on));
     case 'order': {
@@ -3701,13 +3907,15 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return result.ok ? { ...commit(state, result.diagram, { selected: result.refs }), tool: 'select' } : { ...state, full: true };
     }
     case 'multi':
-      return { ...state, multi: action.on, tool: action.on ? 'select' : state.tool, mergeKey: null };
+      if (!action.on) return letGo(state);
+      return { ...state, multi: true, multiFrom: state.multi ? state.multiFrom : state.tool, tool: 'select', arrowStart: null, mergeKey: null };
     case 'multiAdd':
       // A long press on an item (owner r6d): "select several" goes on with the item in the selection
       // (what was selected stays); the tool becomes Valitse so the next taps add or remove.
       return {
         ...state,
         multi: true,
+        multiFrom: state.multi ? state.multiFrom : state.tool,
         tool: 'select',
         selected: hasRef(state.selected, action.hit) ? state.selected : [...state.selected, action.hit],
         arrowStart: null,
@@ -3726,9 +3934,9 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return commit(state, turned);
     }
     case 'snap':
-      return { ...state, snapMode: action.on ? 'grid' : 'guides' };
+      return { ...state, snapMode: action.on ? 'grid' : 'guides', arrowStart: null };
     case 'snapMode':
-      return { ...state, snapMode: action.mode, guides: null, align: null };
+      return { ...state, snapMode: action.mode, guides: null, align: null, arrowStart: null };
     case 'undo': {
       if (state.past.length === 0) return { ...state, arrowStart: null };
       const previous = state.past[state.past.length - 1];

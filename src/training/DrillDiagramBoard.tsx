@@ -109,6 +109,8 @@ interface DrillDiagramBoardProps {
   linked?: readonly DiagramItemRef[];
   /** An arrow tool's first tap, drawn as a marker until the second. */
   arrowStart?: DiagramPoint | null;
+  /** The ends of the arrow being drawn or dragged: a player or ball one of them is on gets the start's ring. */
+  catching?: readonly DiagramPoint[];
   handles?: readonly DiagramHandle[];
   preview?: BoardPreview | null;
   /** The light snap grid. */
@@ -229,6 +231,7 @@ function DrillDiagramBoard({
   selected = NO_SELECTION,
   linked = NO_SELECTION,
   arrowStart = null,
+  catching,
   handles,
   preview = null,
   grid = false,
@@ -281,6 +284,19 @@ function DrillDiagramBoard({
       ctx.restore();
     },
     [W, H, area, config, b, turn, grassToo, linesStyle, part],
+  );
+  /** The drawn radius of the player or ball an arrow's end sits on (0: it is on the grass). */
+  const itemRAt = (at: DiagramPoint): number => {
+    const on = (i: { x: number; y: number }) => Math.hypot(i.x - at[0], i.y - at[1]) < 0.01;
+    const player = diagram.players.find(on);
+    if (player) return playerPx(player);
+    const ball = diagram.objects.find((o) => o.type === 'ball' && on(o));
+    return ball ? rk * ownScale(ball) * drawFactor(diagram, 'ball') : 0;
+  };
+  const startItemR = arrowStart ? itemRAt(arrowStart) : 0;
+  /** A white dashed ring round the player or ball an arrow catches, clearly not the solid orange selection. */
+  const catchRing = (itemR: number, testId: string) => (
+    <circle r={itemR + 6} fill="rgba(255,255,255,0.18)" stroke="#fff" strokeWidth={2.5} strokeDasharray="5 4" data-testid={testId} />
   );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
   const isLinked = (ref: DiagramItemRef) => hasRef(linked, ref);
@@ -868,10 +884,25 @@ function DrillDiagramBoard({
 
         {previewShape()}
 
+        {catching?.map((at, i) => {
+          const itemR = itemRAt(at);
+          return itemR > 0 ? (
+            <g key={i} transform={`translate(${px(at)[0].toFixed(1)} ${px(at)[1].toFixed(1)})`} pointerEvents="none">
+              {catchRing(itemR, 'diagram-catch-ring')}
+            </g>
+          ) : null;
+        })}
+
         {arrowStart && (
           <g transform={`translate(${px(arrowStart)[0].toFixed(1)} ${px(arrowStart)[1].toFixed(1)})`} data-testid="diagram-arrow-start">
-            <circle r={Math.max(7, r * 0.5)} fill="rgba(255,255,255,0.25)" stroke="#fff" strokeWidth={2} strokeDasharray="3 3" />
-            <circle r={3} fill="#fff" />
+            {startItemR > 0 ? (
+              catchRing(startItemR, 'diagram-arrow-start-ring')
+            ) : (
+              <>
+                <circle r={Math.max(7, r * 0.5)} fill="rgba(255,255,255,0.25)" stroke="#fff" strokeWidth={2} strokeDasharray="3 3" />
+                <circle r={3} fill="#fff" />
+              </>
+            )}
           </g>
         )}
 

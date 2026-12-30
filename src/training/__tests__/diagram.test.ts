@@ -1,4 +1,5 @@
 import { easeStandard } from '@/playbook/motion';
+import { getStarterDrills } from '../starterDrills';
 import { boardToBox, boxToBoard, fitBoard, turnedNudge } from '../DiagramFullscreen';
 import {
   DIAGRAM_UNDO_MAX,
@@ -15,6 +16,7 @@ import {
   numberPlayers,
   resizeZoneTo,
   rotateItems,
+  drawsFromItem,
   snapToGrid,
   translateItems,
   zoneCorner,
@@ -32,7 +34,8 @@ import {
   moveItem,
   placeItem,
   removeItem,
-  snapToPlayer,
+  arrowSnapTarget,
+  arrowEndLinks,
   toDiagramPoint,
   type DiagramEditorState,
   PHASE_TWEEN_MS,
@@ -128,7 +131,7 @@ const tap = (state: DiagramEditorState, x: number, y: number) => {
     type: 'tap',
     at,
     hit: state.tool === 'select' ? hitTest(state.diagram, at, W, H, 5) : null,
-    snap: ['pass', 'run', 'drib'].includes(state.tool) ? snapToPlayer(state.diagram, at, W, H, 5) : undefined,
+    snap: ['pass', 'run', 'drib'].includes(state.tool) ? (arrowSnapTarget(state.diagram, at, W, H, 5) ?? at) : undefined,
   });
 };
 
@@ -232,7 +235,7 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
   };
   const player = { list: 'players', index: 0 } as const;
 
-  it.each(['playerA', 'playerB', 'coach', 'cone', 'ball', 'goal', 'pass', 'drib', 'run', 'text', 'zone_rect', 'pen'] as const)(
+  it.each(['playerA', 'playerB', 'coach', 'cone', 'ball', 'goal', 'text', 'zone_rect'] as const)(
     'with %s on: the item is selected, nothing is placed, the tool stays',
     (tool) => {
       let s = diagramEditorReducer(withItems(), { type: 'tool', tool });
@@ -247,6 +250,101 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
       expect(s.selected).toEqual([]);
     },
   );
+
+  /**
+   * THE RULE (owner 2026-12-30) with an arrow tool or the pen on: a tap on a player or the ball selects it
+   * and never starts an arrow; a drag draws from it only while it is not selected.
+   * @critical
+   */
+  it.each(['pass', 'drib', 'run', 'pen'] as const)('with %s on: a tapped player or ball is selected, and only an unselected one is drawn from', (tool) => {
+    const cone = { list: 'objects', index: 0 } as const;
+    const ball = { list: 'objects', index: 1 } as const;
+    let s = tap(diagramEditorReducer(withItems(), { type: 'tool', tool: 'ball' }), 60, 80);
+    s = diagramEditorReducer(s, { type: 'tool', tool });
+    const before = s.diagram;
+    expect([player, ball, cone].map((hit) => drawsFromItem(s, hit))).toEqual([true, true, false]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [20, 40] });
+    expect(s).toMatchObject({ arrowStart: null, selected: [player], tool });
+    expect([player, ball].map((hit) => drawsFromItem(s, hit))).toEqual([false, true]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [61, 81], hit: ball, snap: [60, 80] });
+    expect(s).toMatchObject({ arrowStart: null, selected: [ball], tool });
+    // The grass lets go (and starts nothing): it is drawn from again.
+    s = diagramEditorReducer(s, { type: 'tap', at: [30, 70], hit: null });
+    expect(s).toMatchObject({ arrowStart: null, selected: [], tool });
+    expect(drawsFromItem(s, ball)).toBe(true);
+    expect(s.diagram).toBe(before);
+  });
+
+  it('other tools never draw from a player', () => {
+    for (const tool of ['select', 'cone', 'zone_rect'] as const)
+      expect(drawsFromItem(diagramEditorReducer(withItems(), { type: 'tool', tool }), player)).toBe(false);
+  });
+
+  it.each(['pass', 'drib', 'run'] as const)('with %s on and a start on the grass, a tap on a player ends the arrow there and selects nothing', (tool) => {
+    let s = diagramEditorReducer(withItems(), { type: 'tool', tool });
+    s = diagramEditorReducer(s, { type: 'tap', at: [60, 80], hit: null });
+    expect(s.arrowStart).toEqual([60, 80]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [20, 40] });
+    expect(s.diagram.arrows).toEqual([{ kind: tool, from: [60, 80], to: [20, 40] }]);
+    expect(s).toMatchObject({ arrowStart: null, selected: [], tool });
+  });
+
+  it('with the grid on a start snapped onto a player stays on it (off the grid), and again takes it back', () => {
+    const d = { ...emptyDiagram('grid'), players: [{ id: 'p', x: 21.3, y: 41.7, side: 'A' as const }] };
+    let s = diagramEditorReducer(diagramEditorReducer(initialEditorState(d), { type: 'snapMode', mode: 'grid' }), { type: 'tool', tool: 'pass' });
+    // As on a locked player: no hit, the start snaps onto it.
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: null, snap: [21.3, 41.7] });
+    expect(s.arrowStart).toEqual([21.3, 41.7]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [21.3, 41.7] });
+    expect(s.arrowStart).toBeNull();
+    expect(s.diagram.arrows).toHaveLength(0);
+  });
+
+  it('a pending start goes with a tool change, undo, a phase change, select several and back', () => {
+    const started = () => {
+      const s = diagramEditorReducer(diagramEditorReducer(withItems(), { type: 'addFrame' }), { type: 'tool', tool: 'pass' });
+      const on = diagramEditorReducer(s, { type: 'tap', at: [60, 80], hit: null });
+      expect(on.arrowStart).not.toBeNull();
+      return on;
+    };
+    const ways = [{ type: 'tool', tool: 'run' }, { type: 'undo' }, { type: 'frame', index: 0 }, { type: 'multi', on: true }, { type: 'snap', on: true }, { type: 'snapMode', mode: 'grid' }, { type: 'cancelArrow' }] as const;
+    for (const way of ways) expect(diagramEditorReducer(started(), way).arrowStart).toBeNull();
+  });
+
+  /** The ring never outlives the drawing: what was selected is let go when a line is drawn, undone or the phase changes. */
+  it('nothing is left selected after a drawn arrow, a pen stroke, undo and a phase change', () => {
+    const cone = { list: 'objects', index: 0 } as const;
+    const chosen = (tool: 'pass' | 'pen') => {
+      const s = diagramEditorReducer(diagramEditorReducer(withItems(), { type: 'addFrame' }), { type: 'tool', tool });
+      return diagramEditorReducer(s, { type: 'tap', at: [50, 40], hit: cone });
+    };
+    expect(chosen('pass').selected).toEqual([cone]);
+    const ways = [
+      ['pass', { type: 'drawArrow', kind: 'pass', from: [20, 40], to: [60, 80] }],
+      ['pen', { type: 'drawStroke', points: [[20, 40], [40, 60], [60, 60]] }],
+      ['pass', { type: 'undo' }],
+      ['pass', { type: 'frame', index: 0 }],
+    ] as const;
+    for (const [tool, way] of ways) expect(diagramEditorReducer(chosen(tool), way as unknown as Parameters<typeof diagramEditorReducer>[1])).toMatchObject({ selected: [], tool });
+  });
+
+  /** Owner 2026-12-30: "select several" stayed on unseen. Every way out ends it, lets go, and brings the tool back. @critical */
+  it('select several: the empty field, x, back and the menu end it, clear the selection and bring the earlier tool back', () => {
+    const cone = { list: 'objects', index: 0 } as const;
+    const ways: Parameters<typeof diagramEditorReducer>[1][] = [{ type: 'tap', at: [30, 70], hit: null }, { type: 'multi', on: false }, { type: 'deselect' }];
+    for (const way of ways) {
+      const pass = diagramEditorReducer(withItems(), { type: 'tool', tool: 'pass' });
+      let s = diagramEditorReducer(pass, { type: 'multiAdd', hit: player });
+      s = diagramEditorReducer(diagramEditorReducer(s, { type: 'tap', at: [50, 40], hit: cone }), { type: 'multi', on: true });
+      expect(s).toMatchObject({ multi: true, tool: 'select', selected: [player, cone] });
+      s = diagramEditorReducer(s, way);
+      expect(s).toMatchObject({ multi: false, tool: 'pass', selected: [], arrowStart: null });
+      expect(s.diagram).toBe(pass.diagram);
+      expect(drawsFromItem(s, player)).toBe(true);
+      // Also with nothing picked yet; the tap itself starts no arrow.
+      expect(diagramEditorReducer(diagramEditorReducer(pass, { type: 'multi', on: true }), way)).toMatchObject({ multi: false, tool: 'pass', arrowStart: null });
+    }
+  });
 
   /**
    * Owner 2026-12-11: with something selected, a tap on the empty field only lets
@@ -270,7 +368,8 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
     expect(s.selected).toEqual([]);
     // The pen on the grass: no mark, the selection goes.
     s = diagramEditorReducer(s, { type: 'tool', tool: 'pen' });
-    s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+    s = diagramEditorReducer(s, { type: 'tap', at: [50, 40], hit: { list: 'objects', index: 0 } });
+    expect(s.selected).toHaveLength(1);
     const drawn = s.diagram;
     s = diagramEditorReducer(s, { type: 'tap', at: [60, 90], hit: null });
     expect(s.selected).toEqual([]);
@@ -330,13 +429,13 @@ describe('diagramEditorReducer (select-and-place)', () => {
     expect(s.diagram.arrows[0].from).toEqual([30, 30]);
   });
 
-  it('two taps on the same spot make no zero-length arrow', () => {
+  it('two taps on the same spot make no zero-length arrow: the start is taken back', () => {
     let s = initialEditorState(null);
     s = diagramEditorReducer(s, { type: 'tool', tool: 'pass' });
     s = tap(s, 20, 20);
     s = tap(s, 20, 20);
     expect(s.diagram.arrows).toHaveLength(0);
-    expect(s.arrowStart).toEqual([20, 20]);
+    expect(s.arrowStart).toBeNull();
   });
 
   it('select: tap an item, tap it again to let go; a tap on the grass only lets go (nothing moves)', () => {
@@ -3641,5 +3740,249 @@ describe('the futsal court size (owner r20)', () => {
     expect(cleared.diagram.players).toHaveLength(0);
     expect(cleared.diagram.courtSize).toEqual({ w: 20, h: 40 });
     expect(diagramEditorReducer(sized, { type: 'undo' }).diagram).not.toHaveProperty('courtSize');
+  });
+});
+
+/** Owner 2026-12-30: an arrow's end on a player or the ball is attached to it, and goes along when it moves. */
+describe('arrow ends on players and the ball', () => {
+  const P = (index: number) => ({ list: 'players' as const, index });
+  const O = (index: number) => ({ list: 'objects' as const, index });
+  const A = (index: number) => ({ list: 'arrows' as const, index });
+  /** A pass from A (20, 30) to B (40, 60), a loose run beside them, and a ball. */
+  const two = (over: Partial<DrillDiagram> = {}): DrillDiagram => ({
+    ...emptyDiagram('grid'),
+    players: [
+      { id: 'a', x: 20, y: 30, side: 'A' },
+      { id: 'b', x: 40, y: 60, side: 'A' },
+    ],
+    objects: [{ id: 'ball', type: 'ball', x: 55, y: 20 }],
+    arrows: [{ kind: 'pass', from: [20, 30], to: [40, 60] }],
+    ...over,
+  });
+  const start = (d: DrillDiagram, snapMode: 'off' | 'guides' | 'grid' = 'off') => run(initialEditorState(d), { type: 'snapMode', mode: snapMode });
+  const dragged = (d: DrillDiagram, hit: ReturnType<typeof P> | ReturnType<typeof O>, dx: number, dy: number) =>
+    run(start(d), { type: 'dragStart', hit }, { type: 'dragMove', dx, dy }, { type: 'dragEnd' });
+
+  /** @critical */
+  it('moving a player takes the end on it along, and only that end; one undo brings both back', () => {
+    const d = two();
+    const a = dragged(d, P(0), 5, -10);
+    expect(a.diagram.players[0]).toMatchObject({ x: 25, y: 20 });
+    expect(a.diagram.arrows[0]).toEqual({ kind: 'pass', from: [25, 20], to: [40, 60] });
+    expect(a.past).toHaveLength(1);
+    expect(run(a, { type: 'undo' }).diagram).toEqual(d);
+    expect(dragged(d, P(1), 3, 3).diagram.arrows[0]).toMatchObject({ from: [20, 30], to: [43, 63] });
+  });
+
+  it('the ball takes its arrows too; a cone does not', () => {
+    const d = two({
+      objects: [
+        { id: 'ball', type: 'ball', x: 55, y: 20 },
+        { id: 'c', type: 'cone', x: 10, y: 80 },
+      ],
+      arrows: [{ kind: 'pass', from: [55, 20], to: [10, 80] }],
+    });
+    expect(dragged(d, O(0), -5, 5).diagram.arrows[0]).toMatchObject({ from: [50, 25], to: [10, 80] });
+    expect(dragged(d, O(1), 5, 5).diagram.arrows[0]).toEqual(d.arrows[0]);
+  });
+
+  it('a cancelled drag brings everything back', () => {
+    const d = two();
+    const s = run(start(d), { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 5, dy: 5 }, { type: 'dragCancel' });
+    expect(s.diagram).toEqual(d);
+    expect(s.past).toHaveLength(0);
+  });
+
+  it('both ends moved alike: the route goes along; one end moved: the route stays; the bend is kept', () => {
+    const d = two({ arrows: [{ kind: 'run', from: [20, 30], to: [40, 60], via: [[35, 40]] }, { kind: 'pass', from: [20, 30], to: [40, 60], bend: 0.3 }] });
+    const both = run(start(d), { type: 'select', refs: [P(0), P(1)] }, { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 4, dy: 2 }, { type: 'dragEnd' });
+    expect(both.diagram.arrows).toEqual([
+      { kind: 'run', from: [24, 32], to: [44, 62], via: [[39, 42]] },
+      { kind: 'pass', from: [24, 32], to: [44, 62], bend: 0.3 },
+    ]);
+    const one = dragged(d, P(0), 4, 2);
+    expect(one.diagram.arrows[0]).toMatchObject({ from: [24, 32], to: [40, 60], via: [[35, 40]] });
+    expect(one.diagram.arrows[1].bend).toBe(0.3);
+  });
+
+  it('a selected arrow moves as a whole, once', () => {
+    const s = run(start(two()), { type: 'select', refs: [P(0), A(0)] }, { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 4, dy: 2 }, { type: 'dragEnd' });
+    expect(s.diagram.arrows[0]).toMatchObject({ from: [24, 32], to: [44, 62] });
+  });
+
+  it('follows in the grid and with the guides, at the edge, by arrow keys and when lined up', () => {
+    const at = (d: DrillDiagram) => [d.players[0].x, d.players[0].y];
+    for (const mode of ['grid', 'guides'] as const) {
+      const s = run(start(two(), mode), { type: 'dragStart', hit: P(0), align: { landmarks: { xs: [34], ys: [] }, tol: [2, 2] } }, { type: 'dragMove', dx: 13, dy: 7.3 }, { type: 'dragEnd' });
+      expect(at(s.diagram)).not.toEqual([33, 37.3]);
+      expect(s.diagram.arrows[0].from).toEqual(at(s.diagram));
+    }
+    const edge = dragged(two(), P(0), -50, 0).diagram;
+    expect(edge.arrows[0].from).toEqual([0, 30]);
+    const keys = run(start(two()), { type: 'select', refs: [P(0)] }, { type: 'nudge', dx: 1, dy: 0.7 }, { type: 'nudge', dx: 1, dy: 0.7 });
+    expect(keys.diagram.arrows[0].from).toEqual(at(keys.diagram));
+    expect(run(keys, { type: 'undo' }).diagram).toEqual(two());
+    const row = run(start(two()), { type: 'select', refs: [P(0), P(1), A(0)] }, { type: 'align', how: 'row' });
+    expect(row.diagram.players[0].y).toBe(row.diagram.players[1].y);
+    expect(row.diagram.arrows[0].from).toEqual(at(row.diagram));
+    expect(row.diagram.arrows[0].to).toEqual([row.diagram.players[1].x, row.diagram.players[1].y]);
+  });
+
+  it('a loose end is never picked up on the way, by a drag or by arrow keys', () => {
+    const loose: DrillDiagram['arrows'] = [{ kind: 'run', from: [28, 30], to: [36, 30] }];
+    const s = run(start(two({ arrows: loose })), { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 8, dy: 0 }, { type: 'dragMove', dx: 16, dy: 0 }, { type: 'dragMove', dx: 25, dy: 0 }, { type: 'dragEnd' });
+    expect(s.diagram.arrows).toEqual(loose);
+    const step = { type: 'nudge', dx: 4, dy: 0 } as const;
+    expect(run(start(two({ arrows: loose })), { type: 'select', refs: [P(0)] }, step, step, step, step).diagram.arrows).toEqual(loose);
+  });
+
+  /** The ready-made drills' arrows start and end beside the discs, not on the middle. @critical */
+  it('an end touching the disc follows by the same amount (its offset kept); on the middle allows one rounding step; further off is loose', () => {
+    const near = (x: number) => dragged(two({ arrows: [{ kind: 'pass', from: [x, 30.1], to: [40, 80] }] }), P(0), 5, 0).diagram.arrows[0].from;
+    expect(near(20.1)).toEqual([25, 30]);
+    expect(near(20.2)).toEqual([25.2, 30.1]);
+    // The grid's disc radius is 68 * 0.0402 = 2.73 units; the reach is 1.8 of them (4.92).
+    expect(near(24.9)).toEqual([29.9, 30.1]);
+    expect(near(25)).toEqual([25, 30.1]);
+  });
+
+  it('touching two players: the nearest one\'s; on a middle beats touching', () => {
+    const players = (bx: number): DrillDiagram['players'] => [
+      { id: 'a', x: 20, y: 30, side: 'A' },
+      { id: 'b', x: bx, y: 30, side: 'A' },
+    ];
+    const d = two({ players: players(26), arrows: [{ kind: 'run', from: [22, 30], to: [20, 80] }] });
+    expect(dragged(d, P(1), 5, 0).diagram.arrows).toEqual(d.arrows);
+    expect(dragged(d, P(0), 0, -5).diagram.arrows[0].from).toEqual([22, 25]);
+    // On the ball's middle, beside a player: the ball's.
+    const onBall = two({ objects: [{ id: 'ball', type: 'ball', x: 23, y: 30 }], arrows: [{ kind: 'pass', from: [23, 30], to: [20, 80] }] });
+    expect(dragged(onBall, P(0), 0, -5).diagram.arrows).toEqual(onBall.arrows);
+    expect(dragged(onBall, O(0), 5, 0).diagram.arrows[0].from).toEqual([28, 30]);
+  });
+
+  it('a dribble drawn from the ball at a player\'s feet is the player\'s (the ball itself stays); one from a lone ball is the ball\'s', () => {
+    // The start is out of the player's own reach (6 units off) but on the ball at their feet.
+    const feet = two({ objects: [{ id: 'ball', type: 'ball', x: 24.5, y: 30 }], arrows: [{ kind: 'drib', from: [26, 30], to: [20, 90] }] });
+    const s = dragged(feet, P(0), 0, -5).diagram;
+    expect(s.arrows[0]).toMatchObject({ from: [26, 25], to: [20, 90] });
+    expect(s.objects[0]).toMatchObject({ x: 24.5, y: 30 });
+    expect(dragged(feet, O(0), 5, 0).diagram.arrows).toEqual(feet.arrows);
+    const lone = two({ arrows: [{ kind: 'drib', from: [56.5, 20], to: [20, 90] }] });
+    expect(dragged(lone, O(0), -5, 0).diagram.arrows[0].from).toEqual([51.5, 20]);
+  });
+
+  /** @critical */
+  it('the starter drills: every one has arrows that follow, and each end follows a player it is drawn beside', () => {
+    let ends = 0;
+    let linked = 0;
+    for (const drill of getStarterDrills('fi')) {
+      if (!drill.diagram) continue;
+      const d = diagramAtFrame(drill.diagram, 0);
+      ends += d.arrows.length * 2;
+      const links = arrowEndLinks(d, [...d.players.map((_, i) => P(i)), ...d.objects.map((_, i) => O(i))]);
+      linked += links.length;
+      if (d.arrows.length) expect(links.length).toBeGreaterThan(0);
+      const [l] = links;
+      if (!l || l.list !== 'players') continue;
+      const p = d.players[l.index];
+      const before = d.arrows[l.arrow][l.end];
+      const after = dragged(d, P(l.index), p.x > 34 ? -3 : 3, 0).diagram;
+      const q = after.arrows[l.arrow][l.end];
+      expect([q[0] - after.players[l.index].x, q[1] - after.players[l.index].y].map((n) => n.toFixed(1))).toEqual([before[0] - p.x, before[1] - p.y].map((n) => n.toFixed(1)));
+    }
+    expect(linked / ends).toBeGreaterThan(0.6);
+  });
+
+  it('on one spot: the player before the ball, and the player on top of two', () => {
+    const d = two({
+      players: [
+        { id: 'a', x: 20, y: 30, side: 'A' },
+        { id: 'b', x: 20, y: 30, side: 'B' },
+      ],
+      objects: [{ id: 'ball', type: 'ball', x: 20, y: 30 }],
+    });
+    expect(dragged(d, O(0), 5, 0).diagram.arrows[0]).toEqual(d.arrows[0]);
+    expect(dragged(d, P(0), 5, 0).diagram.arrows[0]).toEqual(d.arrows[0]);
+    expect(dragged(d, P(1), 5, 0).diagram.arrows[0].from).toEqual([25, 30]);
+  });
+
+  it('a player dropped exactly on the one at the other end: the arrow stays rather than vanish', () => {
+    expect(dragged(two(), P(0), 20, 30).diagram.arrows[0]).toEqual(two().arrows[0]);
+  });
+
+  it('locks: a locked arrow follows its player; a locked player stays, with its end', () => {
+    expect(dragged(two({ arrows: [{ ...two().arrows[0], locked: true }] }), P(0), 5, 0).diagram.arrows[0]).toMatchObject({ from: [25, 30], locked: true });
+    const d = two();
+    d.players[0].locked = true;
+    const s = run(start(d), { type: 'select', refs: [P(0), P(1)] }, { type: 'dragStart', hit: P(1) }, { type: 'dragMove', dx: 5, dy: 0 }, { type: 'dragEnd' });
+    expect(s.diagram.arrows[0]).toMatchObject({ from: [20, 30], to: [45, 60] });
+  });
+
+  it('a handle over a player or the ball puts the end on its middle, past the grid; further off it is loose', () => {
+    const s = run(start(two(), 'grid'), { type: 'select', refs: [A(0)] }, { type: 'dragStart' }, { type: 'dragHandle', handle: 'to', at: [54, 21], snap: [55, 20] });
+    expect(s.diagram.arrows[0].to).toEqual([55, 20]);
+    const off = run(s, { type: 'dragHandle', handle: 'to', at: [51, 33] }, { type: 'dragEnd' });
+    expect(off.diagram.arrows[0].to).toEqual(snapToGrid([51, 33], off.diagram));
+    expect(run(off, { type: 'undo' }).diagram).toEqual(two());
+  });
+
+  it('arrowSnapTarget: the nearest player or ball in reach, a player before a ball on its spot, never the one ruled out', () => {
+    const d = two({ objects: [{ id: 'ball', type: 'ball', x: 40, y: 60 }, { id: 'c', type: 'cone', x: 5, y: 5 }, { id: 'o', type: 'ball', x: 23, y: 30 }] });
+    const near = (at: [number, number], not?: [number, number]) => arrowSnapTarget(d, at, 680, 1000, 22, not);
+    expect(near([21, 30])).toEqual([20, 30]);
+    expect(near([22.4, 30])).toEqual([23, 30]);
+    expect(near([5, 5])).toBeNull();
+    expect(near([40, 63])).toBeNull();
+    expect(near([40, 61], [40, 60])).toBeNull();
+  });
+
+  it('copying and deleting a player leave the arrows as they are', () => {
+    const s = run(start(two()), { type: 'select', refs: [P(0)] });
+    expect(run(s, { type: 'duplicate' }).diagram.arrows).toEqual(two().arrows);
+    expect(run(s, { type: 'deleteSelected' }).diagram.arrows).toEqual(two().arrows);
+  });
+
+  describe('phases', () => {
+    /** A runs (a curve) to B's spot, B runs on from there; phase 2 has them there, with A's pass to B. */
+    const phased = (): DrillDiagram =>
+      two({
+        arrows: [
+          { kind: 'run', from: [20, 30], to: [40, 60], bend: 0.4 },
+          { kind: 'run', from: [40, 60], to: [60, 90] },
+        ],
+        phases: [
+          { at: { a: { x: 40, y: 60 }, b: { x: 60, y: 90 }, ball: { x: 55, y: 20 } }, arrows: [{ kind: 'pass', from: [40, 60], to: [60, 90] }] },
+        ],
+      });
+    /** How far off the straight line the first player is halfway (a followed curve bows out). */
+    const bow = (d: DrillDiagram) => {
+      const from = d.players[0];
+      const to = diagramAtFrame(d, 1).players[0];
+      const p = tweenFrames(d, 0, 1, 0.4).diagram.players[0];
+      const k = evenK(d);
+      const [ux, uy, vx, vy] = [to.x - from.x, (to.y - from.y) * k, p.x - from.x, (p.y - from.y) * k];
+      return Math.abs(ux * vy - uy * vx) / Math.hypot(ux, uy);
+    };
+
+    it('only the shown phase\'s arrows go along', () => {
+      const s = run(start(phased()), { type: 'frame', index: 1 }, { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 10, dy: 0 }, { type: 'dragEnd' });
+      expect(s.doc.phases?.[0].arrows[0]).toMatchObject({ from: [50, 60], to: [60, 90] });
+      expect(s.doc.arrows).toEqual(phased().arrows);
+    });
+
+    it('the runner moved in phase 1: the run starts on them, so they still run its curve', () => {
+      const d = dragged(phased(), P(0), -10, 10).doc;
+      expect(d.arrows[0]).toMatchObject({ from: [10, 40], to: [40, 60] });
+      expect(bow(d)).toBeGreaterThan(1);
+    });
+
+    /** @critical */
+    it('the player standing where someone runs to moved in phase 1: that run still ends where the runner goes', () => {
+      expect(bow(phased())).toBeGreaterThan(1);
+      const d = dragged(phased(), P(1), 15, 0).doc;
+      expect(d.arrows[0].to).toEqual([40, 60]);
+      expect(d.arrows[1].from).toEqual([55, 60]);
+      expect(bow(d)).toBeCloseTo(bow(phased()), 5);
+    });
   });
 });

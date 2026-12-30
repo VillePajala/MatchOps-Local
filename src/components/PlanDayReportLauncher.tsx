@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import PlanDayReportModal from '@/components/PlanDayReportModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { getSavedGames } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
@@ -46,6 +47,10 @@ const PlanDayReportLauncher: React.FC<PlanDayReportLauncherProps> = ({ planId, g
   const { showToast } = useToast();
   const { userId } = useDataStore();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // The back entry is taken at the tap, not when the load ends: a slow load would push it
+  // too long after the tap (Chrome then skips it, and back leaves the app). The report
+  // takes the entry over when it mounts; a back while loading just closes this.
+  useModalHardwareBack(!loaded, onClose);
   // A snapshot of the screen at the tap, and the latest close/toast handlers:
   // read through refs so a parent re-render never re-runs the load (which
   // would reset the editor).

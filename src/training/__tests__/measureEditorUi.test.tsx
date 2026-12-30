@@ -278,3 +278,47 @@ describe('the Aktiivinen aika card of an edited measurement', () => {
     expect(screen.queryByTestId('active-edit')).toBeNull();
   });
 });
+
+/** Owner's final review 2026-12-30: the timeline shrank at the first change (306 -> 179 px on a 360 phone). */
+describe('MeasureEditor timeline length', () => {
+  it('keeps its length and its marks when a seam is selected and the reset link appears', async () => {
+    jest.spyOn(window, 'getComputedStyle').mockImplementation((el) => (
+      { overflowY: el.firstElementChild?.querySelector('[data-testid="seam-timeline"]') ? 'auto' : 'visible' } as CSSStyleDeclaration
+    ));
+    // The scroll body shrinks when the bar below grows (a selected seam).
+    const body = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => (screen.queryByTestId('seam-controls') ? 520 : 600));
+    const observers: (() => void)[] = [];
+    const original = global.ResizeObserver;
+    global.ResizeObserver = class {
+      constructor(cb: () => void) { observers.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    // Everything in the body but the timeline: the reset link adds 56 px.
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.testid === 'seam-timeline') return 0;
+      return screen.queryByTestId('editor-reset') ? 100 : 44;
+    });
+    try {
+      render(<MeasureEditor record={RUN} onSave={jest.fn(async () => true)} onClose={jest.fn()} />);
+      const resized = async () => act(async () => observers.forEach((cb) => cb()));
+      await resized();
+      const line = screen.getByTestId('seam-timeline');
+      const length = line.style.height;
+      expect(length).toBe('556px');
+      await act(async () => { fireEvent.click(document.querySelectorAll('[data-seam]')[1]); });
+      await resized();
+      expect(line.style.height).toBe(length);
+      await act(async () => { fireEvent.click(screen.getByTestId('seam-plus')); });
+      expect(screen.getByTestId('editor-reset')).toBeInTheDocument();
+      await resized();
+      expect(line.style.height).toBe(length);
+    } finally {
+      global.ResizeObserver = original;
+      body.mockRestore();
+      height.mockRestore();
+      jest.restoreAllMocks();
+    }
+  });
+});

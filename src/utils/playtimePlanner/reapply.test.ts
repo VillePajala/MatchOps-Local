@@ -3,6 +3,7 @@ import {
   countReapplicableGames,
   isGamePlayed,
   isLiveGameBeforeKickoff,
+  isWaitingForKickoff,
   reapplyPlanToGame,
   reapplyPlanToLinkedGames,
   type ReapplyDeps,
@@ -458,6 +459,22 @@ describe('reapplyPlanToLinkedGames', () => {
       missingNames: [],
     });
     expect(saveGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('isWaitingForKickoff', () => {
+  const base = { gameStatus: 'notStarted' as const, gameEvents: [], timeElapsedInSeconds: 0, homeScore: 0, awayScore: 0, gameDate: '2026-12-30' };
+  const today = '2026-12-30';
+
+  it('today and later: waits; a match recorded afterwards without the clock (0-0 too) does not', () => {
+    expect(isWaitingForKickoff(base, today)).toBe(true);
+    expect(isWaitingForKickoff({ ...base, gameDate: '2027-01-02' }, today)).toBe(true);
+    // Recorded with "Kirjaa tulos": ended, 0-0, the clock never ran.
+    expect(isWaitingForKickoff({ ...base, gameStatus: 'gameEnd' }, today)).toBe(false);
+    // Its day is over and the result still to be recorded.
+    expect(isWaitingForKickoff({ ...base, gameDate: '2026-12-29' }, today)).toBe(false);
+    expect(isWaitingForKickoff({ ...base, awayScore: 1 }, today)).toBe(false);
+    expect(isWaitingForKickoff({ ...base, timeElapsedInSeconds: 5 }, today)).toBe(false);
   });
 });
 
