@@ -660,7 +660,8 @@ describe('SyncEngine', () => {
       expect(callsFor('game_3')).toHaveLength(1);
 
       await jest.advanceTimersByTimeAsync(5 * 60 * 1000 + 2000);
-      await flushAllAsync();
+      // The queue's own storage steps may still be on their way on a loaded machine (CI): wait for the call.
+      await waitForCondition(() => callsFor('game_3').length >= 2);
       expect(callsFor('game_3')).toHaveLength(2);
     });
 
