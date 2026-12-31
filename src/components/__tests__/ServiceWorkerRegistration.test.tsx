@@ -15,6 +15,7 @@ import ServiceWorkerRegistration, {
   updateBlockers,
 } from '../ServiceWorkerRegistration';
 import { setHomeShowing } from '../setupWizardActive';
+import { setUpdateSlot } from '../noticeStore';
 import { setMatchLive } from '@/utils/matchTimerSignal';
 import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import logger from '@/utils/logger';
@@ -317,6 +318,63 @@ describe('ServiceWorkerRegistration', () => {
       await settle();
       expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
       expect(prompt()).toHaveTextContent('GENERIC');
+    });
+  });
+
+  describe('the place on Home', () => {
+    let slot: HTMLElement;
+    beforeEach(() => {
+      slot = document.createElement('div');
+      document.body.appendChild(slot);
+      act(() => setUpdateSlot(slot));
+    });
+    afterEach(() => act(() => setUpdateSlot(null)));
+
+    it("sits in Home's notices, not over the page", async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(slot).toContainElement(prompt());
+    });
+
+    /** A window over Home would hide it: it lies on top until the window closes. @critical */
+    it('stays visible over a window opened on Home, and goes back after', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      await act(async () => {
+        document.body.appendChild(dialog);
+      });
+      await settle();
+      expect(prompt()).toBeInTheDocument();
+      expect(slot).not.toContainElement(prompt());
+
+      await act(async () => {
+        dialog.remove();
+      });
+      await settle();
+      expect(slot).toContainElement(prompt());
+    });
+
+    /** @edge-case */
+    it('"Päivitetään…" stays visible when the coach leaves Home', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      fireEvent.click(screen.getByText('Päivitä nyt'));
+      await settle();
+      act(() => {
+        setHomeShowing(false);
+        setUpdateSlot(null);
+      });
+      expect(prompt()).toHaveAttribute('data-phase', 'updating');
     });
   });
 

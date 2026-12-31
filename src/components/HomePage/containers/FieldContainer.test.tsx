@@ -18,6 +18,7 @@ const mockSoccerFieldRender = jest.fn();
 const fieldProps = (): Record<string, unknown> => mockSoccerFieldRender.mock.calls.at(-1)?.[0] ?? {};
 import { useState, type ReactNode } from 'react';
 import { FieldContainer } from './FieldContainer';
+import { setMatchOffline } from '@/components/noticeStore';
 import type { PlanLayer } from '@/utils/playtimePlanner/planLayer';
 import { initialGameSessionStatePlaceholder } from '@/hooks/useGameSessionReducer';
 import { DEFAULT_GAME_ID } from '@/config/constants';
@@ -272,6 +273,32 @@ describe('FieldContainer', () => {
   afterEach(() => {
     mockGamePlan = NO_PLAN;
     localStorage.clear();
+  });
+
+  describe('offline in the match', () => {
+    afterEach(() => act(() => setMatchOffline(false)));
+
+    /** The line comes and goes over the match: nothing else changes. @critical */
+    it.each([
+      ['the field', false, 'field'],
+      ['the big clock', true, 'clock'],
+    ])('on %s the line shows without changing anything else', (_name, showLargeTimerOverlay, place) => {
+      const base = baseProps();
+      const { container } = render(
+        <FieldContainer {...base} timerVM={{ ...base.timerVM, showLargeTimerOverlay }} />,
+      );
+      const before = container.innerHTML;
+      expect(screen.queryByTestId('offline-grace-banner')).toBeNull();
+
+      act(() => setMatchOffline(true));
+      const line = screen.getByTestId('offline-grace-banner');
+      expect(line).toHaveAttribute('data-place', place);
+      expect(line).toHaveClass('pointer-events-none');
+      expect(container.innerHTML.replace(line.outerHTML, '')).toBe(before);
+
+      act(() => setMatchOffline(false));
+      expect(container.innerHTML).toBe(before);
+    });
   });
 
   describe('one sub mechanism by default, per game', () => {

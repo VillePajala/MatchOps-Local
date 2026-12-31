@@ -98,6 +98,8 @@ interface TimerOverlayProps {
   onPlannedSubMake?: () => void;
   /** Kirjuri voice notes (PR 2): press-hold recorder controls; absent = feature not wired. */
   dictation?: DictationControls;
+  /** The offline line lies above the capsule (OfflineGraceBanner): room to scroll the last row clear of it. */
+  offlineLine?: boolean;
   /**
    * Whether the sub interval reminds ("Muistuta vaihdoista"): the interval in the
    * info line, the clock's own alerts and the interval history. The row with the
@@ -152,6 +154,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   isTimerRunning,
   onStartPauseTimer,
   dictation,
+  offlineLine = false,
   onResetTimer,
   onEndPeriod,
   onToggleGoalLogModal = () => { logger.warn('onToggleGoalLogModal handler not provided'); },
@@ -481,7 +484,10 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     // a gesture bar. The top clears the iPhone status bar / Dynamic Island
     // (env() is 0 off iOS, so 30px there as before).
     <div
-      className="fixed inset-0 z-30 flex flex-col items-center px-4 pt-[max(min(30px,calc(var(--gap)*2)),env(safe-area-inset-top))] pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] overflow-y-auto font-ui text-ink backdrop-blur-lg"
+      className={`fixed inset-0 z-30 flex flex-col items-center px-4 pt-[max(min(30px,calc(var(--gap)*2)),env(safe-area-inset-top))] ${
+        // More room below never moves the rows above it: they run from the top.
+        offlineLine ? 'pb-[calc(81px+56px+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))]'
+      } overflow-y-auto font-ui text-ink backdrop-blur-lg`}
       style={{ ['--gap' as string]: OVERLAY_GAP, background: 'radial-gradient(110% 38% at 50% -8%, rgb(30 41 59 / 0.7) 0%, transparent 72%), rgb(15 23 42 / 0.975)' }}
     >
       <div className="w-full max-w-lg flex flex-col items-center">

@@ -41,4 +41,18 @@ describe('OfflineGraceBanner', () => {
     // The global rule also sets display:flex/column; block keeps layout independent of it.
     expect(banner.style.display).toBe('block');
   });
+
+  /** In a match the line lies over the view: no space taken, no tap caught. @critical */
+  it.each(['field', 'clock'] as const)('in the match (%s) it takes no space and no taps', (place) => {
+    render(<OfflineGraceBanner place={place} />);
+    const line = screen.getByRole('status');
+    expect(line).toHaveClass('pointer-events-none', place === 'field' ? 'absolute' : 'fixed');
+  });
+
+  it('on Home it is in the page flow', () => {
+    render(<OfflineGraceBanner place="home" />);
+    const line = screen.getByRole('status');
+    expect(line).not.toHaveClass('fixed');
+    expect(line).not.toHaveClass('absolute');
+  });
 });

@@ -129,6 +129,13 @@ export const cardStyle =
   "s1-list p-4";
 
 /**
+ * A notice on Home (offline, update, backup...): one lighter navy card in the
+ * page flow under the header (HomeNotices). The caller gives the padding.
+ */
+export const noticeCardStyle =
+  "w-full rounded-2xl bg-surface-2 font-ui text-ink shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)]";
+
+/**
  * A row INSIDE a card (`cardStyle` / `s1-list`): no border, fill or radius of
  * its own - rows are separated by a hairline above each one (not above the
  * first), like the home lists. A card never holds cards.

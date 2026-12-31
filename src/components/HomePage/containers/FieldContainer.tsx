@@ -5,6 +5,8 @@ import logger from '@/utils/logger';
 import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiArrowsRightLeft } from 'react-icons/hi2';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import OfflineGraceBanner from '@/components/OfflineGraceBanner';
+import { useMatchOffline } from '@/components/noticeStore';
 import TimerOverlay from '@/components/TimerOverlay';
 import ShootoutModal from '@/components/ShootoutModal';
 import SoccerField, { SoccerFieldHandle } from '@/components/SoccerField';
@@ -249,6 +251,7 @@ export function FieldContainer({
   const { t, i18n } = useTranslation();
   const { showToast, dismissToast } = useToast();
   const assessmentsEnabled = useAssessmentsEnabled();
+  const isOffline = useMatchOffline();
   const [isShootoutModalOpen, setIsShootoutModalOpen] = useState(false);
   const fieldRef = useRef<SoccerFieldHandle>(null);
 
@@ -539,8 +542,11 @@ export function FieldContainer({
           onClose={toggleLargeOverlay}
           isLoaded={tmInitialLoad}
           dictation={dictation}
+          offlineLine={isOffline}
         />
       )}
+
+      {tmShowOverlay && isOffline && <OfflineGraceBanner place="clock" />}
 
       <ShootoutModal
         isOpen={isShootoutModalOpen}
@@ -645,6 +651,10 @@ export function FieldContainer({
             </button>
           </div>
         )}
+
+        {/* Offline: a slim line on the empty grass under the tools. It takes no
+            space and no taps, so nothing moves as the connection comes and goes. */}
+        {isOffline && !tmShowOverlay && <OfflineGraceBanner place="field" />}
 
         {/* The tool row on the grass: sync status (left) and the field tools
             (right). The tools sit above the penalty area, clear of the subs
