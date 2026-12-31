@@ -181,17 +181,15 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
 
 /**
  * A chapter's cards. Phones: a swipeable scroll-snap carousel with dots. Wider screens: the first
- * card as one large row, then a grid with the chapter video as its first (tall) cell.
+ * card large with the chapter video beside it, then a grid.
  */
 function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
   const { t } = useTranslation('common');
   const trackRef = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(0);
   const slideCount = ch.slides.length;
-  // Large screens: the lead row, then the video beside two rows of three, then rows of four.
-  // A last row of two is centred (starts in the second column).
-  const afterVideo = slideCount - 1 - 6;
-  const lastRowStart = afterVideo > 0 && afterVideo % 4 === 2 ? slideCount - 2 : -1;
+  // Large screens: the lead card with the video beside it, then full rows of three or four.
+  const cardSpan = (slideCount - 1) % 3 === 0 ? 'lg:col-span-4' : 'lg:col-span-3';
 
   const onScroll = useCallback(() => {
     const track = trackRef.current;
@@ -229,7 +227,7 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
       <ul
         ref={trackRef}
         onScroll={onScroll}
-        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden motion-safe:scroll-smooth md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-5 md:overflow-visible md:px-0 md:pb-0"
+        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden motion-safe:scroll-smooth md:grid md:grid-cols-2 lg:grid-cols-12 md:gap-5 md:overflow-visible md:px-0 md:pb-0"
       >
         {ch.slides.map((sl, i) => (
           <Fragment key={sl.key}>
@@ -237,8 +235,8 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
               data-slide
               id={sl.anchor}
               className={`snap-center shrink-0 w-[78%] max-w-[320px] md:w-auto md:max-w-none scroll-mt-20 ${
-                i === 0 ? 'md:col-span-2 lg:col-span-4' : ''
-              } ${i === lastRowStart ? 'lg:col-start-2' : ''}`}
+                i === 0 ? 'md:col-span-2 lg:col-span-9' : cardSpan
+              }`}
               {...(isPhone
                 ? {
                     role: 'group',
@@ -250,8 +248,8 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
               <SlideCard slide={sl} accent={ch.accent} lead={i === 0} />
             </li>
             {i === 0 && (
-              // Wider screens: the chapter video heads the grid (phones get it behind a button).
-              <li className="hidden md:flex md:row-span-2 flex-col items-center justify-center rounded-card border border-slate-700/50 bg-slate-900/60 p-4">
+              // Wider screens: the chapter video stands beside the lead card (phones get it behind a button).
+              <li className="hidden md:flex md:row-span-2 lg:row-span-1 lg:col-span-3 flex-col items-center justify-center rounded-card border border-slate-700/50 bg-slate-900/60 p-4">
                 <div className="w-full max-w-[240px]">
                   <MusicVideo
                     src={ch.video.src}
