@@ -649,35 +649,6 @@ describe('planner: games created from the plan', () => {
       }
     });
 
-    it('side by side: each pitch keeps its own button and the row stays the matches row', async () => {
-      await useRoster(10, async () => {
-        await click(screen.getByRole('button', { name: 'Side by side' }));
-        expect(screen.queryByTestId('planner-fill-button')).not.toBeInTheDocument();
-        expect(screen.getByTestId('planner-matches-footer-text')).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: 'Auto-fill' })).toHaveLength(3);
-      });
-    });
-
-    /** One selection at a time: the pitch tapped last has the row. */
-    it('side by side: a selection on another pitch ends the first one', async () => {
-      await useRoster(10, async () => {
-        await click(screen.getByRole('button', { name: 'Side by side' }));
-        const spots = () => within(screen.getByTestId('planner-scroll')).getAllByLabelText(/^#1: Player1$/);
-        expect(spots()).toHaveLength(3);
-        const bottom = screen.getByTestId('planner-bottom-row');
-        await click(spots()[0]);
-        expect(spots().map((s) => s.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
-        await click(spots()[1]);
-        expect(spots().map((s) => s.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
-        expect(within(bottom).getAllByTestId('plan-field-actions')).toHaveLength(1);
-        expect(screen.getAllByRole('button', { name: 'Sub…' })).toHaveLength(1);
-        // It is the second game's: Clear empties that one only.
-        await click(within(bottom).getByRole('button', { name: 'Clear' }));
-        expect(within(screen.getByTestId('planner-scroll')).getAllByLabelText(/^#1: Player1$/)).toHaveLength(2);
-        expect(within(bottom).queryByTestId('plan-field-actions')).not.toBeInTheDocument();
-      });
-    });
-
     it('a sideways drag that starts on the row never switches the game', async () => {
       await useRoster(10, async () => {
         const drag = async (el: HTMLElement) => {

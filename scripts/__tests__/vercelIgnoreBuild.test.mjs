@@ -132,6 +132,11 @@ describe('branchFiles', () => {
     expect(branchFiles()).toEqual(['app.ts']);
   });
 
+  it('cannot tell (so it builds) when the branch holds nothing but merges', () => {
+    git('commit', '--allow-empty', '-m', 'Merge pull request #2 from x/y');
+    expect(branchFiles()).toBeNull();
+  });
+
   it('sees the app change under a later docs commit, and nothing older than the branch', () => {
     commit('notes.md', 'docs');
     expect(branchFiles().sort()).toEqual(['app.ts', 'notes.md']);

@@ -885,7 +885,8 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByDisplayValue('Game 1')).toBeInTheDocument();
   });
 
-  it('grid view shows every game as an editable card with the totals strip on top', async () => {
+  /** The side-by-side view and its button were removed (owner 2026-12-31). */
+  it('shows one game at a time, and the game row holds nothing but the games', async () => {
     const twoGamePlan = {
       ...existingPlan,
       games: [existingPlan.games[0], { ...existingPlan.games[0], id: 'g2', label: 'Game 2' }],
@@ -893,22 +894,14 @@ describe('PlaytimePlannerModal', () => {
     mockGetPlans.mockResolvedValue({ existing: twoGamePlan });
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
-    await screen.findByLabelText('Game name');
+    expect(await screen.findByLabelText('Game name')).toHaveValue('Game 1');
+    expect(screen.queryByRole('button', { name: 'Side by side' })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('planner-fill-button')).toHaveLength(1);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Side by side' }));
+      fireEvent.click(screen.getByTitle('Game 2'));
     });
-    // Both game cards render with their own editable field (bench hint per card).
-    expect(screen.getByRole('heading', { name: 'Game 1' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Game 2' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Auto-fill' })).toHaveLength(2);
-    // The shared strip sits above the cards.
-    expect(screen.getByRole('button', { name: /Playing-time totals/ })).toBeInTheDocument();
-    // The toggle returns to the single-game layout (header edits the game).
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Single game' }));
-    });
-    expect(screen.getByLabelText('Game name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Game name')).toHaveValue('Game 2');
   });
 
   it('suggests fair lineups behind a confirm', async () => {

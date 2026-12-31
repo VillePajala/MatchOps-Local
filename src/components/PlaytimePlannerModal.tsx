@@ -23,7 +23,6 @@ import {
   HiOutlineDocumentDuplicate,
   HiOutlineEllipsisVertical,
   HiOutlinePencil,
-  HiOutlineSquares2X2,
   HiOutlineTrash,
   HiOutlineUsers,
   HiOutlineXMark,
@@ -52,7 +51,6 @@ import {
   cardStyle,
   iconButtonDangerStyle,
   iconButtonEditStyle,
-  iconButtonBaseStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
   dangerButtonStyle,
@@ -327,12 +325,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // doubles as the format summary) and the pending remove-last-game confirm.
   const [showFormatEditor, setShowFormatEditor] = useState(false);
   const [trimConfirm, setTrimConfirm] = useState<PlanGame | null>(null);
-  // Games tab layout: one editable field, or every game side by side
-  // (standalone's view toggle; replaces the old separate grid view).
-  const [gamesLayout, setGamesLayout] = useState<'single' | 'grid'>('single');
   // Fairness strip: folded until the coach opens it, so the pitch gets the
   // screen (owner 2026-12-29); this device then remembers the choice. Held HERE
-  // so it also survives tab/layout switches.
+  // so it also survives tab switches.
   const [stripCollapsed, setStripCollapsed] = useRememberedListSetting('plans.playingTimeFolded', true, isBoolean);
   // FINGER-TRACKING tab strip: its visible height follows the scroll delta
   // pixel-for-pixel (clamped 0..full height), so hiding and revealing happen
@@ -2280,9 +2275,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const editingGame = activePlan?.games.find((g) => g.id === editingGameId) ?? activePlan?.games[0] ?? null;
 
   // The bottom row's Auto-fill, for the one game on screen: while it has open
-  // positions and free players for them. Side by side each pitch keeps its own.
+  // positions and free players for them.
   // A failed update keeps the row to itself: its text and the retry.
-  const rowGame = view === 'games' && gamesLayout === 'single' ? editingGame : null;
+  const rowGame = view === 'games' ? editingGame : null;
   const openCount = rowGame ? ensureStartingSlots(rowGame).filter((a) => !a.playerId).length : 0;
   const rowFill = rowGame && activePlan ? autoFillPlacements(rowGame, activePlan.players.map((p) => p.id)) : [];
   const showRowFill = rowFill.length > 0 && !updateFailed;
@@ -2392,36 +2387,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       : comp.name;
   })();
 
-  // Games-tab layout toggle (single <-> side by side): a small icon at the END
-  // of the game-tab row (round 2, owner - was a floating button over the
-  // lineup). Only when the plan has more than one game.
-  const layoutToggle =
-    view === 'games' && activePlan && activePlan.games.length > 1 ? (
-      <button
-        type="button"
-        onClick={() => setGamesLayout((l) => (l === 'single' ? 'grid' : 'single'))}
-        aria-pressed={gamesLayout === 'grid'}
-        aria-label={
-          gamesLayout === 'single'
-            ? t('playtimePlanner.lineup.viewGrid', 'Side by side')
-            : t('playtimePlanner.lineup.viewSingle', 'Single game')
-        }
-        title={
-          gamesLayout === 'single'
-            ? t('playtimePlanner.lineup.viewGrid', 'Side by side')
-            : t('playtimePlanner.lineup.viewSingle', 'Single game')
-        }
-        data-testid="planner-layout-toggle"
-        className={`${iconButtonBaseStyle} shrink-0 ${
-          gamesLayout === 'grid'
-            ? 'text-action shadow-[inset_0_0_0_1.5px_var(--color-action)]'
-            : 'text-ink-3 hover:text-ink hover:bg-white/[0.06]'
-        }`}
-      >
-        <HiOutlineSquares2X2 className="w-5 h-5" aria-hidden="true" />
-      </button>
-    ) : null;
-
   return (
     <ModalContainer containerRef={modalRootRef} aria-label={t('playtimePlanner.title', 'Match planner')}>
       {/* The header row - the same geometry as every other popup
@@ -2461,7 +2426,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             (tap-editable on the plan tab) everywhere else in an open plan. */}
         <div className={`${compactHeader ? 'grow shrink basis-auto' : 'flex-1'} min-w-0 text-center`}>
           {activePlan && isPlanTab(view) ? (
-            view === 'games' && gamesLayout === 'single' && editingGame ? (
+            view === 'games' && editingGame ? (
               <span className="grid">
                 <span aria-hidden="true" className={`${compactTitleStyle} ${compactTitleSizerStyle}`}>{editingGame.label}</span>
                 <input
@@ -3327,13 +3292,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             role="tabpanel"
             id="planner-panel-games"
             aria-labelledby="planner-tab-games"
-            className={gamesLayout === 'single' ? 'space-y-0.5' : 'space-y-4'}
-            onTouchStart={gamesLayout === 'single' ? handleLineupTouchStart : undefined}
-            onTouchEnd={gamesLayout === 'single' ? handleLineupTouchEnd : undefined}
+            className="space-y-0.5"
+            onTouchStart={handleLineupTouchStart}
+            onTouchEnd={handleLineupTouchEnd}
             data-testid="lineup-swipe-area"
           >
-            {gamesLayout === 'single' ? (
-              <>
             {/* Game ribbon (standalone-planner style): two-line tabs - short
                 label on top, the GAME NAME under it - so the strip carries each
                 game's identity, not anonymous pills. The active tab gets the
@@ -3342,11 +3305,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 (top-right): tap it to count the game in/out of the totals -
                 this is the ONLY place inclusion is toggled, so the strip
                 renders even for a single-game plan. Excluded tabs dim. */}
-            <div className="flex items-center gap-1.5">
             <nav
               ref={ribbonRef}
               aria-label={t('playtimePlanner.lineup.gameTabs', 'Switch game')}
-              className="flex gap-1.5 overflow-x-auto py-0.5 -mx-1 px-1 flex-1 min-w-0"
+              className="flex gap-1.5 overflow-x-auto py-0.5 -mx-1 px-1"
               onTouchStart={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
@@ -3430,8 +3392,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 );
               })}
             </nav>
-            {layoutToggle}
-            </div>
             <div className={`w-full max-w-sm mx-auto ${stripCollapsed ? '' : 'pb-2'}`}>
               <PlanFairnessStrip
                 rows={fairness.rows}
@@ -3477,97 +3437,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 onEdit={(subId) => openSubEdit(editingGame, subId)}
               />
             </div>
-              </>
-            ) : (
-              <>
-                {/* Same spot as in the single-game view: the end of the row. */}
-                <div className="flex justify-end -mt-1 -mb-2">{layoutToggle}</div>
-                <PlanFairnessStrip
-                  rows={fairness.rows}
-                  highlightPlayerIds={highlightPlayerIds}
-                  onToggleHighlight={toggleHighlight}
-                  collapsed={stripCollapsed}
-                  onToggleCollapsed={() => setStripCollapsed((c) => !c)}
-                />
-                {/* All games side by side (stacked on phones): every card is the
-                    SAME fully editable field as the single-game layout -
-                    tap-assign, sub sheet, live minutes. */}
-                <div className="grid gap-4 md:grid-cols-2">
-                  {activePlan.games.map((g) => (
-                    <div
-                      key={g.id}
-                      className={`${cardStyle} space-y-2 ${!g.included ? 'opacity-60' : ''}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-xl font-bold leading-tight text-ink min-w-0 truncate">{g.label}</h3>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingGameId(g.id);
-                              setSubSheetTarget(null);
-                              setGamesLayout('single');
-                            }}
-                            aria-label={`${t('playtimePlanner.overview.editLineup', 'Edit lineup')}: ${g.label}`}
-                            title={t('playtimePlanner.overview.editLineup', 'Edit lineup')}
-                            className={`${iconButtonEditStyle} -my-2`}
-                          >
-                            {/* A small pencil (round 2, owner): the text link
-                                left the game heading no room. */}
-                            <HiOutlinePencil className="w-5 h-5" aria-hidden="true" />
-                          </button>
-                          {/* Same include toggle as the ribbon dot - the grid is
-                              the comparison view, so counting a game in/out must
-                              not require leaving it. */}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateActivePlan((plan) => ({
-                                ...plan,
-                                games: plan.games.map((gg) => (gg.id === g.id ? { ...gg, included: !gg.included } : gg)),
-                              }))
-                            }
-                            aria-pressed={g.included}
-                            aria-label={`${
-                              g.included
-                                ? t('playtimePlanner.lineup.includedToggle', 'Counted in totals - tap to exclude')
-                                : t('playtimePlanner.lineup.excludedToggle', 'Excluded from totals - tap to include')
-                            }: ${g.label}`}
-                            title={
-                              g.included
-                                ? t('playtimePlanner.lineup.includedToggle', 'Counted in totals - tap to exclude')
-                                : t('playtimePlanner.lineup.excludedToggle', 'Excluded from totals - tap to include')
-                            }
-                            className="inline-flex items-center justify-center min-w-11 min-h-11 -my-2 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                          >
-                            <span aria-hidden="true" className={includeDotStyle(g.included)} />
-                          </button>
-                        </div>
-                      </div>
-                      <PlanFieldView
-                        game={g}
-                        players={activePlan.players}
-                        onAssign={(slotId, playerId) => handleAssign(g.id, slotId, playerId)}
-                        minutesByPlayer={fairness.byPlayer}
-                        highlightPlayerIds={highlightPlayerIds}
-                        onRequestSub={(slotId) => setSubSheetTarget({ gameId: g.id, slotId })}
-                onEditSub={(subId) => openSubEdit(g, subId)}
-                        onSwapPlayers={(a, b) => handleSwapPlayers(g.id, a, b)}
-                        onClearSlot={(slotId) => handleClearSlot(g.id, slotId)}
-                        onClearAll={() => handleClearAllPlacements(g.id)}
-                        onRemoveSub={(subId) => handleRemoveSub(g.id, subId)}
-                        onMoveSub={(subId, slotId) => handleMoveSub(g.id, subId, slotId)}
-                        onPromoteSub={(subId, slotId, playerId) => handlePromoteSubToStarter(g.id, subId, slotId, playerId)}
-                        onSetSubPlayer={(subId, playerId) => handleSetSubPlayer(g.id, subId, playerId)}
-                        onToggleAbsent={(playerId) => handleToggleAbsent(g.id, playerId)}
-                        actionsHost={selectionGameId === g.id ? selectionActionsHost : null}
-                        onSelectionActiveChange={(active) => handleSelectionActive(g.id, active)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
           </div>
         )}
 
@@ -3581,7 +3450,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             onOpenGame={(gameId) => {
               setEditingGameId(gameId);
               setSubSheetTarget(null);
-              setGamesLayout('single');
               setView('games');
             }}
           />
