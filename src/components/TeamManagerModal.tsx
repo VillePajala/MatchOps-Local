@@ -316,7 +316,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
             <button
               onClick={handleCreateTeam}
               data-testid="tour-add-team"
-              className={`${primaryButtonStyle} w-full min-h-[52px] text-base`}
+              className={`${primaryButtonStyle} w-full min-h-[52px]`}
               aria-label={t('teamManager.createNewTeam', 'Create new team')}
             >
               <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />

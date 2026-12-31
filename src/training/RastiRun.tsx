@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiOutlineUser, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
+import { primaryButtonLargeFixedStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow } from './DiagramFullscreen';
 import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RUN_CLOCK_FONT, RunShell, runBlockName } from './PracticeRun';
@@ -365,8 +366,7 @@ export default function RastiRun({
           type="button"
           onClick={onNext}
           aria-label={round < rounds ? t('training.rasti.nextRound', 'Next round') : t('training.card.next', 'Next drill')}
-          className="s1-primary flex h-[56px] min-w-0 flex-1 items-center justify-center gap-[8px] rounded-full px-[12px] font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
+          className={`${primaryButtonLargeFixedStyle} h-[56px] min-h-0! min-w-0 flex-1 px-[12px]!`}
           data-testid="timer-next"
         >
           <span className="whitespace-nowrap text-center">{t('training.card.nextShort', 'Next')}</span>

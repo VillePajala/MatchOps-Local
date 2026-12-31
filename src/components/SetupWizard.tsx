@@ -699,7 +699,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 setStep(2);
               }}
               disabled={!teamName.trim()}
-              className={`${primaryButtonStyle} mt-7 w-full min-h-12 text-base`}
+              className={`${primaryButtonStyle} mt-7 w-full min-h-12`}
             >
               {t('setupWizard.next', 'Continue')}
             </button>
@@ -808,7 +808,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 data-testid="wizard-finish"
                 onClick={() => void handleFinish()}
                 disabled={isSaving}
-                className={`${primaryButtonStyle} flex-none mt-3 w-full min-h-12 text-base`}
+                className={`${primaryButtonStyle} flex-none mt-3 w-full min-h-12`}
               >
                 {isSaving ? t('setupWizard.saving', 'Saving…') : t('setupWizard.finish', 'Done')}
               </button>

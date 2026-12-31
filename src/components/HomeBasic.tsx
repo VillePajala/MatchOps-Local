@@ -33,6 +33,7 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { splitPastedNames, PASTE_MAX_NAMES } from '@/utils/splitPastedNames';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
+import { primaryButtonLargeStyle } from '@/styles/modalStyles';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import {
@@ -223,7 +224,7 @@ function AllFeaturesSheet({ onClose, onSwitchToFull, t }: {
           }}
           disabled={!onSwitchToFull}
           data-testid="switch-to-full"
-          className={`s1-primary mt-5 flex h-14 w-full items-center justify-center rounded-full px-5 text-base font-bold ${HOME_FOCUS}`}
+          className={`${primaryButtonLargeStyle} mt-5 w-full`}
         >
           {t('allFeatures.switchToFull', 'Switch to the Full view')}
         </button>
@@ -310,7 +311,7 @@ function AddPlayersCard({ onAddPlayers, t }: {
         type="button"
         onClick={() => void submit()}
         disabled={!onAddPlayers || names.length === 0 || saving}
-        className={`s1-primary mt-3 flex h-14 w-full items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-50 ${HOME_FOCUS}`}
+        className={`${primaryButtonLargeStyle} mt-3 w-full`}
         data-testid="basic-add-players-submit"
       >
         {saving ? t('setupWizard.saving', 'Saving…') : t('basicHome.addPlayersContinue', 'Continue')}

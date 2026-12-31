@@ -8,6 +8,7 @@ import type { TeamRecord } from '@/utils/teamRecord';
 import { formatDriveTime } from '@/utils/travelPlan';
 import { formatTime } from '@/utils/time';
 import DepartureSheet from '@/components/DepartureSheet';
+import { primaryButtonLargeStyle } from '@/styles/modalStyles';
 import { HiOutlineIdentification, HiOutlineShare, HiOutlineUser, HiOutlineUserGroup } from 'react-icons/hi2';
 
 /**
@@ -146,9 +147,7 @@ const badgeLetter = (result: GameResult, t: TFunction): string =>
 
 const HERO_LABEL = 'inline-flex items-center gap-2.5 text-xs font-bold uppercase tracking-[0.16em]';
 const HERO_BODY = `block w-full text-left rounded-2xl transition-opacity hover:opacity-90 ${HOME_FOCUS}`;
-// min-h, not h: at 150 % text a label that needs two lines grows the pill
-// instead of spilling out of it (critical batch, Home card buttons).
-const PRIMARY_BTN = `s1-primary flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 py-2 text-center text-base font-bold leading-tight transition-[filter] ${HOME_FOCUS}`;
+const PRIMARY_BTN = `${primaryButtonLargeStyle} w-full`;
 
 /** Role and day: the top line of the hero card. */
 function HeroTop({ left, right }: { left: React.ReactNode; right?: React.ReactNode }) {
@@ -1717,7 +1716,7 @@ export function BasicStaleCard({ game, daysAgo, onOpen, onEndMatch, onPlanNext, 
           type="button"
           onClick={onEndMatch}
           disabled={!onEndMatch || ending}
-          className={`${PRIMARY_BTN} disabled:opacity-50`}
+          className={PRIMARY_BTN}
           data-testid="basic-end-match"
         >
           {t('timerOverlay.endMatchButton', 'End match')}

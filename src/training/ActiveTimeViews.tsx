@@ -4,7 +4,7 @@ import React from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlinePencilSquare, HiPause, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext } from 'react-icons/md';
-import { secondaryButtonStyle } from '@/styles/modalStyles';
+import { primaryButtonLargeFixedStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { formatSeconds } from './practiceCardLogic';
 import {
   ACTIVE_TARGET_PCT,
@@ -147,7 +147,7 @@ const MEASURE_ICON_PX = 28;
 
 /**
  * The measurement button: the big bottom button of every run view (r36 T32 variant A). The same
- * shape and type as the run views' other big buttons (s1-primary, 56 px, the display face); the
+ * shape and type as the run views' other big buttons (primaryButtonLargeFixedStyle); the
  * icon and the label are one centred group with an 8 px gap. The label is never cut and never
  * wraps (the row keeps one height): the first that fits on one line wins - the label with the
  * icon, the label alone, the short label with the icon ("Kierros 3", "Seuraava"), the short label
@@ -245,8 +245,7 @@ export function MeasureButton({
       disabled={disabled}
       aria-label={hint ? `${label}: ${hint}` : fit.short ? label : undefined}
       aria-pressed={action.kind === 'pause' || action.kind === 'resume' || action.kind === 'begin' ? action.kind !== 'pause' : undefined}
-      className="s1-primary relative flex h-[56px] min-w-0 flex-1 overflow-hidden rounded-full font-display font-extrabold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-      style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
+      className={`${primaryButtonLargeFixedStyle} relative h-[56px] min-h-0! min-w-0 flex-1 overflow-hidden p-0!`}
       data-testid={testId ?? (action.kind === 'startRound' ? 'rasti-start-round' : action.kind === 'next' ? 'measure-next' : 'active-toggle')}
       data-action={action.kind}
       data-paused={action.kind === 'resume' ? 'true' : undefined}

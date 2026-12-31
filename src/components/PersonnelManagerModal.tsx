@@ -236,7 +236,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
             <div className="px-4 pt-2 pb-4">
               <button
                 onClick={() => setCreatePersonnelModalOpen(true)}
-                className={`${primaryButtonStyle} w-full min-h-[52px] text-base`}
+                className={`${primaryButtonStyle} w-full min-h-[52px]`}
                 disabled={isUpdating}
               >
                 <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />

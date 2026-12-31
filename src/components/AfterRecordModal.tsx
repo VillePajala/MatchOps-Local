@@ -62,6 +62,7 @@ import {
   modalContainerStyle,
   popoverItemStyle,
   popoverMenuStyle,
+  primaryButtonStandardStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
   subtextStyle,
@@ -558,7 +559,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
               onClick={() => void handleFinish()}
               disabled={finishing}
               data-testid="after-record-done"
-              className={`${primaryButtonStyle} w-full min-h-12`}
+              className={`${primaryButtonStandardStyle} w-full`}
             >
               {t('common.doneButton', 'Done')}
             </button>

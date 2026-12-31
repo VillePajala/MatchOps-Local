@@ -248,7 +248,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
               <button
                 onClick={handleAddPlayer}
                 data-testid="tour-add-player"
-                className={`${primaryButtonStyle} w-full min-h-[52px] text-base`}
+                className={`${primaryButtonStyle} w-full min-h-[52px]`}
                 disabled={isRosterUpdating}
               >
                 <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />

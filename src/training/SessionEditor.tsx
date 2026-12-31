@@ -47,6 +47,7 @@ import {
   modalStickyBarStyle,
   popoverItemStyle,
   popoverMenuStyle,
+  primaryButtonLargeFixedStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
@@ -962,7 +963,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 onClick={markPicked}
                 aria-disabled={!canMark}
                 aria-describedby={canMark ? undefined : 'session-select-reason'}
-                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap font-bold`}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap`}
                 data-testid="selection-rasti"
               >
                 <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
@@ -993,7 +994,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               type="button"
               onClick={requestSave}
               disabled={saving}
-              className={`${primaryButtonStyle} min-h-14 min-w-[46%] px-6 font-display text-[22px]! font-bold`}
+              className={`${primaryButtonLargeFixedStyle} min-w-[46%]`}
               data-testid="session-save"
             >
               <HiCheck className="h-6 w-6" aria-hidden="true" />

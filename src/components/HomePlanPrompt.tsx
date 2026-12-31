@@ -18,9 +18,10 @@
 import React from 'react';
 import type { TFunction } from 'i18next';
 import { HOME_FOCUS } from '@/components/HomeDashboard';
+import { primaryButtonLargeStyle } from '@/styles/modalStyles';
 import { daysSinceEdit, type HomePlanPrompt } from '@/utils/playtimePlanner/planGamesStatus';
 
-const PRIMARY_BTN = `s1-primary flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 py-2 text-center text-base font-bold leading-tight transition-[filter] ${HOME_FOCUS}`;
+const PRIMARY_BTN = `${primaryButtonLargeStyle} w-full`;
 const GHOST_FULL = `s1-ghost flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[15px] leading-tight font-semibold text-ink transition-colors ${HOME_FOCUS}`;
 
 /** "tänään" / "eilen" / "3 päivää sitten" - lower case, the label is set in capitals. */
