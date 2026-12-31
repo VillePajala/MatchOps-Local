@@ -4,6 +4,15 @@
     {
       "date": "2026-12-31",
       "en": [
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-12-31",
+      "en": [
         "Subs on the clock: see how long ago the last sub was, and mark a sub that was not in the plan.",
         "A planned sub you do not make: tap \"Skip\", and the next changes show the right names."
       ],

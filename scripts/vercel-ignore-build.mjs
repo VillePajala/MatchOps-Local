@@ -100,7 +100,7 @@ export function branchFiles(head = 'HEAD') {
       const out = git(['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha]);
       out.split('\n').filter(Boolean).forEach((file) => files.add(file));
     }
-    return [...files];
+    return files.size ? [...files] : null; // only merges: cannot tell, so build
   } catch {
     return null;
   }
