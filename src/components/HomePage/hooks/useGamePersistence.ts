@@ -701,7 +701,7 @@ export function useGamePersistence({
         subIntervalMinutes: gameSessionState.subIntervalMinutes, // Sub interval setting (adjustable on timer overlay)
         periodDurationMinutes: gameSessionState.periodDurationMinutes, // Period duration (adjustable in game settings)
         showPlayerNames: gameSessionState.showPlayerNames, // Player name visibility toggle
-        showPositionLabels: gameSessionState.showPositionLabels, // Position labels toggle (FieldContainer button)
+        showPositionLabels: gameSessionState.showPositionLabels, // Carried as stored (the field always shows them)
         // THE MATCH'S OWN DETAILS. None of these were watched, so a coach who
         // opened Ottelutiedot and changed ONLY the kick-off time, the pitch,
         // the date or the venue changed nothing the autosave looked at - the

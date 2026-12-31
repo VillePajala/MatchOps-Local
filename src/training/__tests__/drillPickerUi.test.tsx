@@ -18,6 +18,22 @@ jest.mock('react-i18next', () => ({
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
+// jsdom has no PointerEvent: without one fireEvent.pointer* drops clientX / clientY / pointerId / button.
+if (typeof window.PointerEvent === 'undefined') {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
+}
+
 const own: Drill[] = [
   drill({ id: 'pass', name: 'Passing square', category: 'technical', focusTags: ['passing'], playersMin: 4, playersMax: 12 }),
   drill({ id: 'shoot', name: 'Shooting lane', category: 'finishing', focusTags: ['shooting'], playersMin: 4, playersMax: 8 }),
@@ -46,6 +62,24 @@ const renderPicker = (theme?: string) => {
 };
 
 describe('DrillPicker (#14)', () => {
+  /** U18: a row's name is the drill's text, not the picture's labels or its phases badge. */
+  it("a row's accessible name leaves out the picture's text", () => {
+    const pictured = drill({
+      id: 'pic',
+      name: 'Pictured drill',
+      category: 'technical',
+      diagram: {
+        ...drill().diagram!,
+        texts: [{ x: 30, y: 30, text: '8–10 m' }],
+        phases: [{ at: {}, arrows: [] }],
+      },
+    });
+    render(<DrillPicker drills={[pictured]} starterDrills={[]} sessions={[]} title="Add a drill" onPick={jest.fn()} onClose={jest.fn()} />);
+    const row = screen.getByRole('button', { name: /^Pictured drill/ });
+    expect(row).toHaveTextContent('8–10 m');
+    expect(screen.queryByRole('button', { name: /8–10 m/ })).not.toBeInTheDocument();
+  });
+
   /** @critical The owner's order: theme matches, recently used, then by category. */
   it('lists theme matches first, then recently used, then the rest by category', () => {
     renderPicker('Passing');
@@ -115,7 +149,7 @@ describe('DrillPicker (#14)', () => {
     expect(shown()).toEqual(expect.arrayContaining(['kids', 'any', 'starter_warm', 'starter_pass']));
     expect(shown()).not.toContain('teens');
     // The row says the ages.
-    expect(screen.getByRole('button', { name: /Kids game/ }).textContent).toContain('6\u2060–\u20609\u00a0yrs');
+    expect(screen.getByRole('button', { name: /^Kids game/ }).textContent).toContain('6\u2060–\u20609\u00a0yrs');
     fireEvent.change(select, { target: { value: '13-15' } });
     expect(shown()).toContain('teens');
     expect(shown()).not.toContain('kids');
@@ -204,6 +238,8 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     expect(ticks()).toEqual([true, true, true, false]);
     expect(screen.getByTestId('theme-practice-count-3')).toHaveAttribute('aria-pressed', 'true');
     expect(total()).toBe('3 drills · 75 / 75 min');
+    // r38 A8 (owner): no hint under the chips (it sat behind the bottom bar, which already shows the count).
+    expect(screen.queryByTestId('theme-practice-count-hint')).toBeNull();
     expect(within(rowOf('pass2')).getByTestId('theme-practice-meta')).toHaveTextContent(/^25 min/);
 
     // A fourth ticked at its own 12 min, then split evenly: 75 over 4 in fives, the leftover to the longest.
@@ -212,6 +248,9 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     fireEvent.click(screen.getByTestId('theme-practice-split'));
     expect(total()).toBe('4 drills · 75 / 75 min');
     expect(rows().map((r) => within(r).getByTestId('theme-practice-meta').textContent?.split(' ')[0])).toEqual(['20', '20', '20', '15']);
+    // A second split changes nothing: no second toast, so the first Undo is not replaced (verifier S1).
+    fireEvent.click(screen.getByTestId('theme-practice-split'));
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
     // Undo in the toast puts the minutes back.
     const [, , options] = mockShowToast.mock.calls[0];
     act(() => options.action.onClick());
@@ -251,7 +290,7 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     const inIt = rowOf('pass2');
     expect(inIt).toHaveAttribute('data-in-practice', 'true');
     expect(within(inIt).getByTestId('theme-practice-tick')).toBeDisabled();
-    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the session');
+    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the practice session');
     // 35 min left: two of 12 fit, the third would overshoot.
     expect(ticks()).toEqual([false, true, true, false]);
     expect(total()).toBe('2 drills · 64 / 75 min');
@@ -266,6 +305,43 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     const { blocks } = onApply.mock.calls[0][0];
     expect(blocks.map((b: { drillId: string }) => b.drillId)).toEqual(['pass', 'pass3', 'starter_pass']);
     expect(blocks.map((b: { minutes: number }) => b.minutes)).toEqual([10, 10, 15]);
+  });
+
+  /**
+   * r33 T7: the theme pills come first and wrap (the first ones + "Show all (N)"); the chosen one
+   * shows on its own line with an x; "Or write your own theme" (e.g. 1v1) replaces the pill.
+   * T8: the suggestion pictures use the sharp-picture frame (drill-pic).
+   */
+  it('theme pills first, the chosen theme on its own line, and typing your own replaces the pill', () => {
+    render(<ThemePracticeSheet sessions={history} drills={lib} starterDrills={starters} initialMinutes={75} onApply={jest.fn()} onClose={jest.fn()} />);
+    const chips = screen.getByTestId('theme-practice-chips');
+    expect(chips.className).toContain('flex-wrap');
+    const shown = screen.getAllByTestId('theme-practice-chip').length;
+    const all = screen.getByTestId('theme-practice-chips-all');
+    expect(all.textContent).toMatch(/\(\d+\)/);
+    expect(screen.queryByTestId('theme-practice-chosen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theme-practice-input')).toHaveAttribute('placeholder', 'e.g. 1v1');
+    expect(screen.getByText('Or write your own theme')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'Passing') as HTMLElement);
+    expect(screen.getByTestId('theme-practice-chosen')).toHaveTextContent('Chosen theme: Passing');
+    expect(screen.getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'Passing')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('theme-practice-input')).toHaveValue('');
+    for (const pic of screen.getAllByTestId('theme-practice-thumb')) expect(pic).toHaveClass('drill-pic');
+
+    // Typing your own replaces the pill.
+    fireEvent.change(screen.getByTestId('theme-practice-input'), { target: { value: '1v1' } });
+    expect(screen.getByTestId('theme-practice-chosen')).toHaveTextContent('Chosen theme: 1v1');
+    expect(screen.getAllByTestId('theme-practice-chip').every((b) => b.getAttribute('aria-pressed') !== 'true')).toBe(true);
+
+    // The x clears it.
+    fireEvent.click(screen.getByTestId('theme-practice-chosen-clear'));
+    expect(screen.queryByTestId('theme-practice-chosen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theme-practice-input')).toHaveValue('');
+
+    fireEvent.click(all);
+    expect(screen.getAllByTestId('theme-practice-chip').length).toBeGreaterThan(shown);
+    expect(screen.queryByTestId('theme-practice-chips-all')).not.toBeInTheDocument();
   });
 
   it('with fewer than three matches the rest of the library follows under "Other drills"', () => {
@@ -309,5 +385,130 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     fireEvent.change(screen.getByTestId('theme-practice-age'), { target: { value: '10-12' } });
     expect(rows()).toHaveLength(2);
     expect(screen.getByTestId('theme-practice-age-note')).toBeInTheDocument();
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): a drill is looked at before it goes in - the ⓘ button or a long press. */
+describe('the drill preview sheet (P)', () => {
+  const rich = drill({
+    id: 'rich',
+    name: 'Rich drill',
+    category: 'rondo',
+    durationMinutes: 15,
+    playersMin: 5,
+    playersMax: 10,
+    ageMin: 9,
+    ageMax: 12,
+    description: 'Keep the ball.\n\nSwitch after a minute.',
+    coachingPoints: ['Open body', 'Pass to the far foot'],
+    technicalPoints: ['Inside of the foot'],
+    easier: 'A bigger square',
+    harder: 'Two touches',
+    diagram: { ...drill().diagram!, phases: [{ at: { a1: { x: 30, y: 30 } }, arrows: [] }] },
+  });
+
+  it('ⓘ opens the drill big: the picture (phases), minutes / players / ages, the text, the points, Helpota / Vaikeuta; "Add" picks it', () => {
+    const onPick = jest.fn();
+    const onClose = jest.fn();
+    render(<DrillPicker drills={[rich, ...own]} starterDrills={starters} title="Add a drill" onPick={onPick} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the drill: Rich drill' }));
+    const sheet = screen.getByRole('dialog', { name: 'Rich drill' });
+    expect(within(sheet).getByTestId('drill-preview-meta')).toHaveTextContent('Rondo · 15 min · 5–10 pl. · 9');
+    expect(within(sheet).getByTestId('phased-diagram')).toBeInTheDocument();
+    expect(within(sheet).getByTestId('drill-preview-description').querySelectorAll('p')).toHaveLength(2);
+    // O10: Painopisteet under its own heading, Tekninen sisältö as a list of its own; no empty Taktinen.
+    expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Key points');
+    expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Pass to the far foot');
+    expect(within(sheet).getByTestId('drill-preview-points-technical')).toHaveTextContent('Technical content');
+    expect(within(sheet).getByTestId('drill-preview-points-technical')).toHaveTextContent('Inside of the foot');
+    expect(within(sheet).queryByTestId('drill-preview-points-tactical')).not.toBeInTheDocument();
+    expect(within(sheet).getByTestId('drill-preview-adaptations')).toHaveTextContent('A bigger square');
+    expect(within(sheet).getByTestId('drill-preview-adaptations')).toHaveTextContent('Two touches');
+    // Focus goes into the sheet.
+    expect(within(sheet).getByTestId('drill-preview-close')).toHaveFocus();
+    fireEvent.click(within(sheet).getByTestId('drill-preview-add'));
+    expect(onPick).toHaveBeenCalledWith(rich);
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('the X and Escape close only the sheet; the picker stays (one close control, polish #3)', () => {
+    const onPick = jest.fn();
+    const onClose = jest.fn();
+    render(<DrillPicker drills={[rich]} title="Add a drill" onPick={onPick} onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('drill-picker-info'));
+    // Polish #3: no second "Close" button in the footer.
+    expect(screen.queryByTestId('drill-preview-dismiss')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('drill-preview')).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('drill-preview-close'));
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-picker-info'));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-picker')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('a long press on a row opens the sheet and does not pick; a moving finger (a scroll) does not open it', () => {
+    jest.useFakeTimers();
+    try {
+      const onPick = jest.fn();
+      render(<DrillPicker drills={[rich]} title="Add a drill" onPick={onPick} onClose={jest.fn()} />);
+      const rowButton = screen.getByRole('button', { name: /^Rich drill/ });
+      fireEvent.pointerDown(rowButton, { button: 0, clientX: 50, clientY: 50 });
+      fireEvent.pointerMove(rowButton, { clientX: 50, clientY: 90 });
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+
+      fireEvent.pointerDown(rowButton, { button: 0, clientX: 50, clientY: 50 });
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(screen.getByTestId('drill-preview')).toBeInTheDocument();
+      fireEvent.pointerUp(rowButton);
+      fireEvent.click(rowButton);
+      expect(onPick).not.toHaveBeenCalled();
+      // A plain tap afterwards picks as before.
+      fireEvent.click(screen.getByTestId('drill-preview-close'));
+      fireEvent.click(rowButton);
+      expect(onPick).toHaveBeenCalledWith(rich);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('in "Valitse teemaan sopivat": "Add" ticks the drill; one already in the practice cannot be added', () => {
+    const lib = [
+      drill({ id: 'pass', name: 'Passing square', focusTags: ['passing'], durationMinutes: 10 }),
+      drill({ id: 'pass2', name: 'Another pass', focusTags: ['passing'], durationMinutes: 10 }),
+    ];
+    render(
+      <ThemePracticeSheet
+        sessions={[]}
+        drills={lib}
+        starterDrills={[]}
+        initialTheme="Passing"
+        initialMinutes={10}
+        inPractice={new Set(['pass2'])}
+        usedMinutes={10}
+        onApply={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    const rowOf = (id: string) => screen.getAllByTestId('theme-practice-item').find((r) => r.getAttribute('data-drill-id') === id)!;
+    const tick = (id: string) => within(rowOf(id)).getByTestId('theme-practice-tick') as HTMLInputElement;
+    expect(tick('pass').checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the drill: Passing square' }));
+    fireEvent.click(screen.getByTestId('drill-preview-add'));
+    expect(tick('pass').checked).toBe(true);
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the drill: Another pass' }));
+    expect(screen.getByTestId('drill-preview-add')).toBeDisabled();
+    expect(screen.getByTestId('drill-preview-add')).toHaveTextContent('Already in the practice session');
   });
 });

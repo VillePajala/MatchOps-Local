@@ -859,7 +859,7 @@ describe('competition cards', () => {
   };
   const game = (o: Record<string, unknown>) => ({
     teamName: 'Us', opponentName: 'Them', gameDate: '2026-08-08', homeOrAway: 'home',
-    homeScore: 0, awayScore: 0, isPlayed: true, gameEvents: [], ...o,
+    homeScore: 0, awayScore: 0, isPlayed: true, gameStatus: 'gameEnd', gameEvents: [], ...o,
   });
   /** Games per linked id, as getFilteredGames returns them. */
   const linkGames = (byId: Record<string, Array<Record<string, unknown>>>) => {
@@ -882,7 +882,7 @@ describe('competition cards', () => {
         game({ homeScore: 1, awayScore: 1 }),                       // D
         game({ homeOrAway: 'away', homeScore: 2, awayScore: 1 }),   // L (we are away)
         game({ homeScore: 4, awayScore: 0 }),                       // W
-        game({ homeScore: 0, awayScore: 0, isPlayed: false }),      // not played: ignored
+        game({ homeScore: 0, awayScore: 0, isPlayed: false, gameStatus: 'notStarted' }), // not played: ignored
       ],
     });
     renderWithProviders({ kind: 'tournament' });
@@ -939,7 +939,7 @@ describe('competition cards', () => {
   });
 
   it('shows neither a record nor a chip for a past competition with no played games', async () => {
-    linkGames({ t1: [game({ isPlayed: false })] });
+    linkGames({ t1: [game({ isPlayed: false, gameStatus: 'notStarted' })] });
     renderWithProviders({
       kind: 'tournament',
       tournaments: [{ id: 't1', name: 'Rained off', startDate: isoPlus(-3) }] as Tournament[],

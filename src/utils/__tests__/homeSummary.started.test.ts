@@ -67,8 +67,7 @@ describe('started = played (R2)', () => {
   it('basic: a past-dated game that never started is overdue, never a result', () => {
     const s = basic({ a: g({ isPlayed: true, gameDate: '2026-11-15' }) }, 'a');
     expect(s.upcoming).toBeNull();
-    expect(s.overdue?.id).toBe('a');
-    expect(s.overdue?.daysOverdue).toBe(4);
+    expect(s.basicCard).toMatchObject({ kind: 'past', game: { id: 'a', daysOverdue: 4 } });
     expect(s.lastPlayed).toBeNull();
     expect(s.playedCount).toBe(0);
   });
@@ -78,7 +77,7 @@ describe('started = played (R2)', () => {
       old: g({ gameDate: '2026-11-01', isPlayed: false }),
       recent: g({ gameDate: '2026-11-15', isPlayed: false }),
     });
-    expect(s.overdue?.id).toBe('recent');
+    expect(s.basicCard).toMatchObject({ kind: 'past', game: { id: 'recent' } });
   });
 
   it('basic: a booked game wins over an overdue one', () => {
@@ -87,30 +86,34 @@ describe('started = played (R2)', () => {
       next: g({ gameDate: '2026-11-22' }),
     });
     expect(s.upcoming?.id).toBe('next');
-    expect(s.overdue?.id).toBe('past');
+    expect(s.basicCard).toMatchObject({ kind: 'next', game: { id: 'next' } });
+    // ...and the past one is the missing-result row under it.
+    expect(s.missingResult?.id).toBe('past');
   });
 
   it('basic: a played game counts whatever its flag says', () => {
     const s = basic({ a: g({ isPlayed: false, gameDate: '2026-11-15', gameStatus: 'gameEnd', homeScore: 2 }) });
     expect(s.playedCount).toBe(1);
     expect(s.lastPlayed?.id).toBe('a');
-    expect(s.overdue).toBeNull();
+    expect(s.basicCard).toMatchObject({ kind: 'ended', game: { id: 'a' } });
   });
 
   /**
-   * The full layout keeps trusting the flag for PAST matches: those accounts
-   * have history entered by hand, where a 0-0 with nothing recorded may be real.
+   * The played rule (C6) is the same in the full layout: a past 0-0 that was
+   * only flagged played, with nothing on the clock, is not a result.
    */
-  it('full: a past 0-0 marked played stays a result; no overdue card', () => {
+  it('full: a past 0-0 that never kicked off is not a result either', () => {
     const s = full({ a: g({ isPlayed: true, gameDate: '2026-11-15' }) });
-    expect(s.playedCount).toBe(1);
-    expect(s.overdue).toBeNull();
+    expect(s.playedCount).toBe(0);
+    expect(s.recent).toEqual([]);
     expect(s.upcoming).toBeNull();
+    expect(s.basicCard).toBeUndefined();
   });
 
-  it('full: a started game marked unplayed keeps its old upcoming behaviour', () => {
+  it('full: a match under way is never the next fixture, whatever its flag', () => {
     const s = full({ a: g({ isPlayed: false, gameDate: '2026-11-22', gameStatus: 'inProgress', timeElapsedInSeconds: 30 }) });
-    expect(s.upcoming?.id).toBe('a');
+    expect(s.upcoming).toBeNull();
+    expect(s.recent.map((r) => [r.id, r.live])).toEqual([['a', true]]);
   });
 
   it('counts every game for "Kaikki ottelut"', () => {
@@ -152,8 +155,7 @@ describe('basic card priorities (R5)', () => {
       },
       'next',
     );
-    expect(s.unfinished?.id).toBe('live');
-    expect(s.unfinished?.inProgress).toBe(true);
+    expect(s.basicCard).toMatchObject({ kind: 'running', game: { id: 'live', inProgress: true } });
     // The live match is never the "next game".
     expect(s.upcoming?.id).toBe('next');
   });
@@ -166,6 +168,6 @@ describe('basic card priorities (R5)', () => {
       },
       'a',
     );
-    expect(s.unfinished?.id).toBe('a');
+    expect(s.basicCard).toMatchObject({ kind: 'running', game: { id: 'a' } });
   });
 });

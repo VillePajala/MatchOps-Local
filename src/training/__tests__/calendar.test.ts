@@ -164,6 +164,16 @@ describe('calendar marks (#25)', () => {
     expect(marks.get('2026-12-12')?.map((m) => (m.kind === 'practice' ? m.session.id : m.kind))).toEqual(['q', 'game', 'p']);
   });
 
+  /** r25: two practices at the same date and time are allowed; both show, the slot counts as planned, a tap lists them. */
+  it('two practices at the same time: two marks, the slot planned, a tap opens the day list', () => {
+    // 2026-12-08 is a Tuesday (tue slot 17:00).
+    const both = [s('a', '2026-12-08', { startTime: '17:00' }), s('b', '2026-12-08', { startTime: '17:00' })];
+    const marks = calendarMarks(both, [], schedule(), '2026-12-07', '2026-12-13', '2026-12-01').get('2026-12-08') ?? [];
+    expect(marks.map((m) => (m.kind === 'practice' ? m.session.id : m.kind))).toEqual(['a', 'b']);
+    expect(dayAction(marks)).toEqual({ kind: 'list' });
+    expect(unplannedOccurrences(schedule(), both, '2026-12-07', '2026-12-13').map((o) => o.date)).toEqual(['2026-12-10']);
+  });
+
   it('what a tap on a day does', () => {
     const practice = s('p', '2026-12-08');
     const pm = { kind: 'practice' as const, date: practice.date, time: '', session: practice };
@@ -257,7 +267,7 @@ describe('nextPracticeDate / defaults with slots (#26)', () => {
   });
 });
 
-describe('"Toistuu joka viikko" (#26)', () => {
+describe('"Treeniaika toistuu viikoittain" (#26)', () => {
   it('a practice on a slot day and time matches it', () => {
     expect(matchingSlot([tue, thu], { date: '2026-12-15', startTime: '17:00' })?.id).toBe('slot_tue');
     expect(matchingSlot([tue, thu], { date: '2026-12-15', startTime: '17:30' })).toBeUndefined();

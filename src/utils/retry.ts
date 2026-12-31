@@ -180,6 +180,7 @@ export interface PushFailures {
   /** Training planner drills / sessions that failed to push. */
   drills?: string[];
   trainingSessions?: string[];
+  activeTimeRecords?: string[];
 }
 
 /**
@@ -217,6 +218,7 @@ export function countPushFailures(failures: PushFailures): number {
     failures.gameThemes,
     failures.drills,
     failures.trainingSessions,
+    failures.activeTimeRecords,
   ].reduce((sum, arr) => sum + (arr?.length || 0), 0);
 
   const booleanFailures =

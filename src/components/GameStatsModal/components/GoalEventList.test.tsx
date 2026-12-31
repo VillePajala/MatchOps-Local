@@ -10,14 +10,14 @@ jest.mock('react-i18next', () => ({
 
 const players = [{ id: 'p1', name: 'Emma' }] as unknown as Player[];
 
-const renderList = (goals: GameEvent[], extra: { availablePlayers?: Player[]; nameStyle?: 'full' | 'nickname' } = {}) =>
+const renderList = (goals: GameEvent[], extra: { availablePlayers?: Player[]; nameStyle?: 'full' | 'nickname'; editingGoalId?: string } = {}) =>
   render(
     <GoalEventList
       goals={goals}
       availablePlayers={extra.availablePlayers ?? players}
       nameStyle={extra.nameStyle}
       opponentName="FC Rival"
-      editingGoalId={null}
+      editingGoalId={extra.editingGoalId ?? null}
       editGoalTime=""
       editGoalScorerId=""
       editGoalAssisterId={undefined}
@@ -72,6 +72,28 @@ describe('GoalEventList', () => {
       expect(screen.getByText('Ainu')).toBeInTheDocument();
       expect(screen.queryByText('Aino Virtanen')).not.toBeInTheDocument();
       expect(screen.getByText(/Eero Mäki/)).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * A goal recorded afterwards has no minute: no time is shown (never "00:00"),
+   * and its edit form has no time field.
+   * @critical
+   */
+  describe('untimed goals', () => {
+    it('shows no time for an untimed goal, and the time for a timed one', () => {
+      renderList([
+        { id: 'g1', type: 'goal', time: 120, scorerId: 'p1' } as GameEvent,
+        { id: 'g2', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p1' } as GameEvent,
+        { id: 'g3', type: 'opponentGoal', time: 0 } as GameEvent,
+      ]);
+      expect(screen.getByText('02:00')).toBeInTheDocument();
+      expect(screen.queryByText('00:00')).not.toBeInTheDocument();
+    });
+
+    it('edits an untimed goal without a time field', () => {
+      renderList([{ id: 'g2', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p1' } as GameEvent], { editingGoalId: 'g2' });
+      expect(screen.queryByPlaceholderText('MM:SS')).not.toBeInTheDocument();
     });
   });
 });

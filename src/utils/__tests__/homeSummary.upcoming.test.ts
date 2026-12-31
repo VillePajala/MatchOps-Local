@@ -83,7 +83,7 @@ describe('upcoming fixtures', () => {
   /** Unplayed games stay out of Recent - the strips must not double up. */
   it('never appears in the recent strip as well', () => {
     const s = summary({
-      past: g({ gameDate: '2026-09-14' }),
+      past: g({ gameDate: '2026-09-14', gameStatus: 'gameEnd' }),
       future: g({ isPlayed: false, gameDate: '2026-09-20' }),
     });
 
@@ -99,12 +99,12 @@ describe('upcoming fixtures', () => {
    */
   it('orders Recent by date, then kick-off time, newest first', () => {
     const s = summary({
-      morning: g({ gameDate: '2026-09-14', gameTime: '09:00' }),
-      untimed: g({ gameDate: '2026-09-14' }),
-      evening: g({ gameDate: '2026-09-14', gameTime: '18:30' }),
-      noon: g({ gameDate: '2026-09-14', gameTime: '12:00' }),
-      older: g({ gameDate: '2026-09-10', gameTime: '20:00' }),
-      newer: g({ gameDate: '2026-09-16' }),
+      morning: g({ gameDate: '2026-09-14', gameTime: '09:00', gameStatus: 'gameEnd' }),
+      untimed: g({ gameDate: '2026-09-14', gameStatus: 'gameEnd' }),
+      evening: g({ gameDate: '2026-09-14', gameTime: '18:30', gameStatus: 'gameEnd' }),
+      noon: g({ gameDate: '2026-09-14', gameTime: '12:00', gameStatus: 'gameEnd' }),
+      older: g({ gameDate: '2026-09-10', gameTime: '20:00', gameStatus: 'gameEnd' }),
+      newer: g({ gameDate: '2026-09-16', gameStatus: 'gameEnd' }),
     });
 
     expect(s.recent.map((r) => r.id)).toEqual(['newer', 'evening', 'noon', 'morning', 'untimed', 'older']);
@@ -253,17 +253,16 @@ describe('a match today: upcoming until its kick-off window has passed', () => {
     expect(build({ a: timed() }).upcoming?.id).toBe('a');
   });
 
-  it('basic layout: a match past its window today becomes the overdue card, 0 days ago', () => {
+  it('basic layout: a match past its window today becomes the past card, 0 days ago', () => {
     const s = build({ a: timed() }, at(12), true);
     expect(s.upcoming).toBeNull();
-    expect(s.overdue?.id).toBe('a');
-    expect(s.overdue?.daysOverdue).toBe(0);
+    expect(s.basicCard).toMatchObject({ kind: 'past', game: { id: 'a', daysOverdue: 0 } });
   });
 
-  it('basic layout: before the window ends it is upcoming, not overdue', () => {
+  it('basic layout: before the window ends it is upcoming, not the past card', () => {
     const s = build({ a: timed() }, at(9), true);
     expect(s.upcoming?.id).toBe('a');
-    expect(s.overdue).toBeNull();
+    expect(s.basicCard).toMatchObject({ kind: 'next', game: { id: 'a' } });
   });
 });
 

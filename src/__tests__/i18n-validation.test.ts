@@ -353,6 +353,20 @@ describe('Translation File Validation', () => {
   });
 
   describe('Pluralization', () => {
+    /** r29 O14: the club card's record line counts games with a real plural (FI "1 peli" / "10 peliä"). */
+    it('the club record line pluralises its games in both languages', async () => {
+      const { default: i18next } = await import('i18next');
+      const load = (lng: string) => JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/locales', lng, 'common.json'), 'utf8'));
+      const inst = i18next.createInstance();
+      await inst.init({ lng: 'fi', fallbackLng: false, resources: { fi: { translation: load('fi') }, en: { translation: load('en') } } });
+      expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 peli');
+      expect(inst.t('startScreen.clubRecordGames', { count: 10 })).toBe('10 peliä');
+      expect(inst.t('training.run.morePoints', { count: 4 })).toBe('+4 lisää');
+      await inst.changeLanguage('en');
+      expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 game');
+      expect(inst.t('startScreen.clubRecordGames', { count: 10 })).toBe('10 games');
+    });
+
     it('pluralization keys should be complete (_one and _other pairs)', () => {
       const pluralSuffixes = ['_zero', '_one', '_two', '_few', '_many', '_other'];
       const incompletePairs: string[] = [];
@@ -837,19 +851,162 @@ describe('Translation File Validation', () => {
       // penThick, hintPen, hintRoute). 4760.
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
-      // Player names in statistics: +settingsModal.statsNameStyleLabel / Full / Nickname / Hint. 4813.
-      // Samsung Internet force-dark notice: +samsungDarkNotice.title / body / openInChrome / close. 4817.
-      // Update prompt back: -updateBanner.updatedTitle/okButton/dismissButton, +title/updateNowButton/updatingButton/laterButton/notReadyHint. 4819.
-      // Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode, unsupportedBrowser, full, blocked, slow, corrupted, unavailable). 4827.
-      // iPhone Track 1: +19 iosInstall.* (the Add to Home Screen guide card, sheet and steps). 4846.
-      // iPhone guide before sign-in: +iosInstall.startTitle / startBody / continueInSafari / afterSignedOut. 4850.
-      // iPhone install overlay (InstallPrompt opens the steps; the Home and start cards go): -7 iosInstall.* (cardTitle, cardBody, showGuide, dismissCard, startTitle, startBody, continueInSafari). 4843.
-      // iPhone overlay wording: +2 installPrompt.iosMessage, installPrompt.iosButton (a button can't install on iPhone). 4845.
-      // iPhone outside Safari: +4 installPrompt.openInSafariMessage, copyLink, copied, copyFailed (the "open this in Safari" note). 4849.
-      // iPhone bottom sheet (C20, only this Safari's steps): -11 iosInstall.* (ios26Title, ios26Step1-4, ios18Title, ios18Step1-3,
-      // after, afterSignedOut), -2 installPrompt.iosMessage / iosButton; +10 iosInstall.* (promptTitle, promptIntro,
-      // ios18ShareStep, ios18AddStep, ios26ShareStep, ios26AddStep, openSignedOut, openSignedIn, continueInSafari, safariNote). 4846.
-      expect(enKeys.length).toBe(4846);
+      // Treenit LATER polish: +training.drills.focusHint, +training.share.saveSeveral;
+      // -training.session.drillBlock (rows name the drill's type), -training.calendar.title
+      // (one "Month · Week · List" control). Net 0: 4807.
+      // Treenit release (feature switch, Basic row, first-open card, guide, legal): 4833.
+      // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
+      // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
+      // Dictation echo guard: +training.ai.dictateTooShort / dictateSilent. 4846.
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      // Treenit #35 Luonnostele (AI) "Kuva": +20 training.ai.* (mode, modeDraw, modePhoto, photoIntro,
+      // privacyPhoto, draftNotePhoto, note, photo.* x13). 4829.
+      // Treenit #35 "Harjoitus kuvasta (AI)": +15 training.aiPlan.* (entry, title, intro, idea,
+      // ideaPlaceholder, dictateDone, privacy, create, sending, errorCutOff, errorInvalid, draftNote,
+      // counts, leftOut_one / _other). 4844.
+      // preview/treenit-all: both above together. 4884.
+      // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4888.
+      // Words (W, owner 2026-12-10): -1 training.share.filePrefix (a file name is the date, time and theme),
+      // +1 training.sessions.noTheme (a list row with no theme). 4888.
+      // preview/treenit-all: with the AI funnel (A). 4912.
+      // Treenit structure (S, owner 2026-12-10): +3 training.segment.*, +1 training.intro.where,
+      // +6 training.newSession.*, +6 training.newDrill.* (the two "+ Uusi" sheets); -1 training.aiPlan.entry,
+      // -1 training.drillsRowSub (the photo button and the Harjoitteet row are gone). 4902 on its own;
+      // preview/treenit-all with the AI funnel: 4926.
+      // + full-screen editor (E, +13 -4). 4935.
+      // Planning + sharing (P, owner 2026-12-10): +26 training.equipment.kind.* (13 fixed types, _one / _other),
+      // +13 training.equipment.* (unitPlayer, groups, groupsLess, groupsMore, groupsHint, own, unitLabel, unitCount,
+      // unitPerPlayer, fromDiagram, manual, reset, resetLabel), +5 drills.focusShowAll, picker.preview,
+      // card.tapToEnlarge, session.dragHandle, session.dragHint.
+      // preview/treenit-all with P: 4979.
+      // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
+      // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
+      // equipment.reset, diagram.sizeShort. 4981.
+      // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
+      // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
+      // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
+      // Round 4 design A (magnet sheet, start card, zoom; Välineet magnets): +16 (diagram hintSelected, hintZoom,
+      // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
+      // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
+      // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
+      // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
+      // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
+      // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
+      // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
+      // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
+      // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      // r5 session editor (timeline): +22 session.editorTitle, minutesFree, break, fromLibrary, noDrillMinutes,
+      // blockMinutesOf, saveShort, settingsTitle, settingsDone, settingsOpen, team, wholeAgeGroup, share, menu,
+      // removeMode, removeDone, removingHint, menuEmpty, lastNote, themeNew, addDrillShort, addBreak; -6 session.newTitle,
+      // editTitle, minutesLeft, save, drillsTotal, addDrill. 5012.
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
+      // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
+      // Treenit polish: +29 (share.savedPdf/savedImages _one/_other, saveAgain, oneTap; calendar.weekTapHint;
+      // ai.costLine, costUnderCent, costCents/costCentsMax _one/_other, details, dictateCostShort; suggest.countQuestion,
+      // countHint; slots.periodAlways, periodFromOnly, periodToOnly, daysOffNone, daysOffCount _one/_other;
+      // session.menuSplitHint, menuRemoveHint, menuDeleteHint; warmupPlanModal.total, showAll, showLess)
+      // -9 (share.readyPdf/readyImages _one/_other, share.save, ai.dictateCost, suggest.count, session.themesAll,
+      // session.themesFewer). 5129.
+      // Treenit back fix: +3 (run.chipRunning, run.chipFinished, settings.discardBody). 5132.
+      // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
+      // Merged with master (#1213 departure drive time: +2). 5136.
+      // Editor layout r6d: +9 (diagram sizeChipShort, layoutsShort, multiTile, multiExit, selectLongPress, turn90, mirror,
+      // turnTooBig, transformGroup). 5145.
+      // Player names in statistics (master): +4 settingsModal.statsNameStyle*. 5149.
+      // r9 editor menu + phase popover + guide (owner 2026-12-13): +training.diagram.areaField / multiSub / howToDraw /
+      // areaShort.full / edge.goal, +8 training.phases.* (frameMenu, duplicate, duplicateSub, duplicateCap, oneNote,
+      // earlier, later, removeShort), -training.phases.remove / moveEarlier / moveLater (the old "..." phase rows),
+      // +appGuide.drawTitle / newBadge, +24 appGuide.draw.* (12 lines, each a label and a text); Kiinnitys: +snapLabel/Guides/Grid/Off, -grid; r10 Koko ja viivat: +lookChip, linesLabel, linesNote, linesGridNote, linesName.*, appGuide.draw.look(Label), -sizeHint, sizeChip, sizeChipShort. 5194. r11: -training.diagram.startHint (the start card's hint). 5193. r13: library row A2 + sheet B (-source.* 4, -active, -remove; +view.* 3, filterTitle, any, ageUnit, minutesUnit, minutesSegment.* 3, playersFits, summary, clearFilters, closeSearch), area resize (+edge.zoneSelected, hintArea, areaSize, appGuide.draw.area(Label)). 5206. r14: +tool.gate / rebounder / corner_flag, hintLocked, edge.locked, lengthM, lock, orderGroup / Front / Back, equipment.kind rebounder / corner_flag (one, other), appGuide.draw lock / order / gate (+Label); r14 item 6: diagram.gridSizeLabel / Value / Custom / W / H, appGuide.draw.gridSize (+Label). 5233. r15 panels: +diagram.turn90Short / itemMore / orderNone / edge.multiMore, -multiExit / rotateShort. 5235.
+      // r17 (owner 2026-12-14): +training.diagram.areaName.eighth, goalSize, goalSizeName.* 3, goalSizeDims.* 3,
+      // equipment.kind goal_3x2 / goal_8v8 (one, other). 5238.
+      // r18 futsal + Penkki: +training.sport.label / soccer / futsal, diagram.tool.bench, equipment.kind
+      // bench / futsal_ball (one, other). 5246.
+      // r19 pieces of the pitch + Laji for everyone: +training.diagram.pieceTitle / pieceHint / pieceName,
+      // pieceSide.left / right, pieceRow.* 6, appGuide.draw.piece(Label), appGuide.trainingSport. 5260.
+      // r20 futsal court size: +training.diagram.courtSizeLabel / courtSizeSmallHall, appGuide.draw.courtSize(Label). 5264.
+      // r24: -share.privacy / privacyPlain, +equipment.kind.futsal_goal_one / _other, +diagram.tool.futsalGoal
+      // (themeNew -> themeMore and share.other -> back are renames). 5265.
+      // Merged with master (Samsung Internet force-dark notice: +samsungDarkNotice.title / body / openInChrome / close). 5269.
+      // r25: +treenitIntro.* 12 ("Uutta: Treenit" sheet), +training.session.removedDrill / removedBreak / sameTime,
+      // +training.drills.removeFromPractice; -training.session.removeMode / removeDone / removingHint / menuEmpty /
+      // menuSplitHint / menuRemoveHint / removed (the ⋯ menu's "Poista harjoitteita" mode and its words). 5278.
+      // r27: -training.diagram.previewDraw (the empty card's label is previewDrawShort, "Piirrä harjoite"). 5277.
+      // Legal batch 2026-12-17: +legal.provider / errorReportsNotice, +privacySettings.replayLabel / replayHint,
+      // +privacyPolicy.dataStorage.localDataItems.assessments / localModeContent, +privacyPolicy.changes.language,
+      // +termsOfService.agreement.age / description.finland / intellectualProperty.userContent /
+      // entireAgreement.language / dataProcessing.items.transfers;
+      // -privacyPolicy.dataWeCollect.errorReportingItems.performance (no performance traces). 5288.
+      // r28: +training.video.watch / watchShort / watchTreenit / drawMenuSub, +appGuide.videosTitle / videoSub,
+      // +backupRestore.drillsImported_one/_other / trainingSessionsImported_one/_other, +training.hub.startFromTheme,
+      // +training.session.deleteMode / deleteModeDone / removeFromPracticeNamed (5302);
+      // O8 +training.card.scheduleNow / startFromBeginning. 5304.
+      // r29: O9 +training.run.drillEndsAt / morePoints, -training.run.remainingLeft / drillEnds ("→ 19:02");
+      // O10 -training.drills.pointsHeading / pointsHeadingShort (no heading choice: the lists are their own);
+      // O14 +startScreen.clubRecordLabel / clubRecordGames_one/_other / clubRecordWin / Draw / Loss / clubRecordAria,
+      // -startScreen.clubCountPersonnel (the tile reuses rowPersonnel "Taustahenkilöt"). 5308.
+      // Merged with master (#1225 update prompt back: -updateBanner.updatedTitle / okButton / dismissButton,
+      // +title / updateNowButton / updatingButton / laterButton / notReadyHint). 5310.
+      // r30: +fullBackup.invalidFile / newerBackup (a rejected file shows a plain message). 5312.
+      // r31: +migration.summary.drills_one/_other / trainingSessions_one/_other (Treenit data in the move summary), +playtimePlans. 5317.
+      // Rastit + Aktiivinen aika (owner 2026-12-18): +training.activeTime.* (52), +training.rasti.* (37),
+      // +migration.summary.activeTimeRecords_one/_other, +backupRestore.activeTimeRecordsImported_one/_other,
+      // +settingsModal.restorePoints.summaryActiveTime_one/_other. 5420.
+      // r33: +training.library.showList/showGrid, +training.past.deleteBody/deleteBodyMeasured,
+      // +training.suggest.chosenTheme/clearTheme/ownTheme/ownThemePlaceholder, +videoPlayer.title/offline,
+      // +startScreen.clubRecordNone, +common.activeTimeCount_one/_other,
+      // +privacyPolicy.thirdPartyServices.youtube/youtubeDesc/youtubeLink (16); -startScreen.clubRecordWin/Draw/Loss,
+      // -settingsModal.restorePoints.summaryActiveTime_one/_other, -backupRestore.activeTimeRecordsImported_one/_other (7). 5429.
+      // r35 batch: +36 (T19 update outcomes 5, T20 rasti selection + set names + the new-set cue + the rasti
+      // pause notes + the set views 23, T23/Q3/Q4 measurement copy 7, Valitse poistettavat 1) and -17 (the start
+      // question 5, the suggestion 7, rowTitle, autoStart, updateDownloaded, deleteMode, starter.browse). 5448.
+      // r35 verifier: +1 (training.rasti.markedEnded, a marking that took an earlier set apart). 5449. Muokkaa mittausta: +51 (training.measureEdit.*). 5500; verifier fixes +3: 5503.
+      // T28/T29 "D" (long-press selection + one-row set header): +training.select.* (12), +training.rasti.perRoundValue /
+      // minShort / setMenu / setMenuNoTime / unmarkHint / unmarked (6); -training.session.deleteModeSelect / deleteModeDone /
+      // removeFromPracticeNamed, -training.rasti.select / selectHint / mark / rotate (7). 5514.
+      // Merged with master (Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode,
+      // unsupportedBrowser, full, blocked, slow, corrupted, unavailable)). 5522.
+      // r36 T32 one measurement model: +status.* (8), nextDrill, splitLead/Own/Changes/Planned (7),
+      // waitBefore, vibrateHint, openPaused/openWaiting, chipPaused, measureEdit.pause; -pausedLine,
+      // rasti.pausedNote, stillPaused, changeTitle, groupsTitle. 5543.
+      // r36 owner review: +training.run.addMinute, rasti.startRoundShort, rasti.mineShort. 5546.
+      // r36 verifier: +run.chipPausedLate, activeTime.openPausedLate, openWaitingLate (5549).
+      // Owner 2026-12-19 "only pauses": -26 pause-kind keys (status.rastiStart/change, split*, waitBefore,
+      // measureEdit kind labels), +measureEdit.pauseIn/shortPause (5525).
+      // Owner 2026-12-19 "paused or not": -run.chipPausedLate, activeTime.openPausedLate, openWaitingLate,
+      // status.waitLate, status.coachLate (5520). Owner "Oma rasti": -rasti.leading (the marked chip). 5519.
+      // r37 T39: +activeTime.beginShort (the clock's one-line start button). 5520.
+      // r38 A8 (owner): -suggest.countHint (hidden behind the theme sheet's bottom bar). 5519.
+      // r38 A16/A17: +rasti.roundsPrefix, markedRounds, markedRoundsDiff, markedEndedTail; -rasti.marked, markedEnded. 5521.
+      // r38 B1: +picker.addedRow, addedDone_one, addedDone_other (the picker stays open). 5524.
+      // r38 A25: +slots.onSlot, onSlotHint (a slot practice says so instead of the switch). 5526.
+      // r38 A27: +session.movedRow (Kumoa after a drag). 5527.
+      // D4 match video: +startScreen.matchDayVideo, appGuide.matchDayTitle. 5529.
+      // Final review S23: +training.measureEdit.clockPlaceholder ("tt.mm.ss" in FI). 5530.
+      // Critical fix batch 2026-12 (+54 net): Kirjaa tulos (afterRecord.*), planned-sub
+      // "Tee vaihto" + swap toast, Home planning-first states, roster empty state;
+      // removed date-move and head-to-head played keys. The plan share text stays
+      // as it was (owner review 2026-12-27). 5584.
+      // Plan into matches (plan-visible item 1, +18 net): planner footer
+      // planCreateGames.footerMissing/footerCreate_one/_other/footerAllCreated_one/_other/
+      // footerStale/footerUpdate_one/_other + fromPlan_one/_other, -countLine_one/_other,
+      // -createAll, -createAllCount; Home plan card/row basicHome.planCardLabel,
+      // planEditedToday/Yesterday/DaysAgo_one/_other, planCardFacts_one/_other,
+      // planCardNote, planRow_one/_other, createMatches, hidePlan. 5602.
+      // Plan on the field (plan-visible): +basicHome.openMatch; round 3: -fieldTools.planViewLineup
+      // (the switch is one icon button, named by fieldTools.planViewChains). 5602.
+      // Round 4: +venueInput.addressNotInTown/similarStreets/otherTowns, +timerOverlay.plannedMoveMadeToast,
+      // -field.togglePositionLabels. 5605.
+      // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
+      // overview.gameRemoved; subSheet.replaces and subs.remove gone).
+      // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
+      // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
+      // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
+      // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
+      // fillPositionsLabel (_one/_other each). 5624.
+      // Update notices: +updateBanner.testVersionMessage, updatedTitle, okButton. 5627.
+      // Merged with master (iPhone guide and overlays: +13 iosInstall.*, +4 installPrompt.*, +2 settingsModal.iosInstall*). 5646.
+      // Treenit intro: +1 (alsoGames). 5647.
+      expect(enKeys.length).toBe(5647);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1117,17 +1274,67 @@ describe('Translation File Validation', () => {
       // Treenit #33 phases (+13, see EN above). 4753.
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
-      // Player names in statistics (+4, see EN above). 4813.
-      // Samsung Internet force-dark notice (+4, see EN above). 4817.
-      // Update prompt back (+2, see EN above). 4819.
-      // Sentry triage storage messages: +8 storageErrors.* (reopenApp, privateMode, unsupportedBrowser, full, blocked, slow, corrupted, unavailable). 4827.
-      // iPhone Track 1: +19 iosInstall.* (the Add to Home Screen guide card, sheet and steps). 4846.
-      // iPhone guide before sign-in (+4, see EN above). 4850.
-      // iPhone install overlay (-7, see EN above). 4843.
-      // iPhone overlay wording (+2, see EN above). 4845.
-      // iPhone outside Safari (+4, see EN above). 4849.
-      // iPhone bottom sheet (C20) (-3, see EN above). 4846.
-      expect(fiKeys.length).toBe(4846);
+      // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
+      // Dictation echo guard (+2, see EN above). 4846.
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      // Treenit #35 "Kuva" (+20, see EN above). 4829.
+      // Treenit #35 "Harjoitus kuvasta" (+15, see EN above). 4844.
+      // preview/treenit-all: both above together. 4884.
+      // Ottelulehti share style (+4, see EN above). 4888.
+      // Words (-1 +1, see EN above). 4888.
+      // Treenit structure (+16 -2, see EN above). preview/treenit-all with the AI funnel: 4926.
+      // + full-screen editor (E, +13 -4). 4935.
+      // Planning + sharing (+44, see EN above).
+      // preview/treenit-all with P: 4979.
+      // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
+      // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
+      // equipment.reset, diagram.sizeShort. 4981.
+      // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
+      // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
+      // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
+      // Round 4 design A (magnet sheet, start card, zoom; Välineet magnets): +16 (diagram hintSelected, hintZoom,
+      // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
+      // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
+      // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
+      // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
+      // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
+      // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
+      // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
+      // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
+      // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      // r5 session editor: +22 -6 (see EN above). 5012.
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
+      // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
+      // Treenit polish: +29 -9 (see EN above). 5129.
+      // Treenit back fix: +3 (see EN above). 5132.
+      // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
+      // Merged with master (#1213 departure drive time: +2). 5136.
+      // Editor layout r6d: +9 (see EN above). 5145.
+      // Player names in statistics (master, +4, see EN above). 5149.
+      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265; merged with master (Samsung notice +4): 5269; r25 (see EN above): 5278; r27 (see EN above): 5277; legal batch 2026-12-17 (see EN above): 5288; r28 + O8 (see EN above): 5304; r29 (see EN above): 5308; merged with master (update prompt back +2): 5310; r30 (see EN above): 5312; r31 (see EN above): 5317.
+      // Rastit + Aktiivinen aika (see EN above). 5420. r33 (see EN above): 5429.
+      // r35 batch (see EN above): 5448; the verifier's toast: 5449; Muokkaa mittausta (+51): 5500; +3: 5503.
+      // T28/T29 "D": +18 / -7 (see EN). 5514.
+      // Merged with master (Sentry triage storage messages +8, see EN above). 5522.
+      // r36 T32 (see EN above): 5543.
+      // r36 owner review (see EN above): 5546.
+      // r37 T39 (see EN above): 5520. r38 A8: 5519. r38 A16/A17: 5521. r38 B1: 5524. r38 A25: 5526. r38 A27: 5527.
+      // D4 match video (+2, see EN above): 5529. Final review S23 (+1, see EN above): 5530.
+      // Critical fix batch 2026-12: +54 net, see EN above. 5584.
+      // Plan into matches (plan-visible item 1): +18 net, see EN above. 5602.
+      // Plan on the field (plan-visible): +1 -1, see EN above. 5602.
+      // Round 4: +4 -1, see EN above. 5605.
+      // +11: planned change can be edited (lineup.editSubAction, subSheet.* +10, subs.removedMany,
+      // overview.gameRemoved; subSheet.replaces and subs.remove gone).
+      // +2: subSheet.dropped as _one/_other, +subSheet.comesOnLater. 5618.
+      // +timerOverlay.plannedSubAndMoveMadeToast. 5605 + 13 + 1 = 5619.
+      // One-row planner footer: -planCreateGames.footerAllCreated_one/_other, +footerUpdateFailed. 5618.
+      // Auto-fill in the planner's bottom row: +lineup.openPositions, fillPositions,
+      // fillPositionsLabel (_one/_other each). 5624.
+      // Update notices: +updateBanner.testVersionMessage, updatedTitle, okButton. 5627.
+      // Merged with master (iPhone guide and overlays +19, see EN above). 5646.
+      // Treenit intro: +1 (alsoGames). 5647.
+      expect(fiKeys.length).toBe(5647);
     });
   });
 });
@@ -1193,5 +1400,20 @@ describe('Keys used in code', () => {
       }
     }
     expect([...missing].sort()).toEqual([]);
+  });
+});
+
+/**
+ * House rule (owner): Finnish UI copy says "Paina" / "vedä", never "napauta" or "raahaa".
+ * @edge-case
+ */
+describe('FI copy wording', () => {
+  it('has no "napauta" or "raahata" forms', () => {
+    const fiAll = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/locales/fi/common.json'), 'utf8')) as Record<string, unknown>;
+    const offending = getAllKeys(fiAll).filter((k) => {
+      const v = getValueAtPath(fiAll, k);
+      return typeof v === 'string' && /napaut|raaha/i.test(v);
+    });
+    expect(offending).toEqual([]);
   });
 });

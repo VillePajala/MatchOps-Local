@@ -498,7 +498,7 @@ describe('calculatePlayerStats - external games belong to the team they were pla
     gameDate: '2024-03-01',
     selectedPlayerIds: ['p1'],
     gameEvents: [],
-    isPlayed: true,
+    isPlayed: true, gameStatus: 'gameEnd' as const,
   } as unknown as AppState;
 
   const adj = (over: Partial<PlayerStatAdjustment>): PlayerStatAdjustment =>
@@ -570,14 +570,18 @@ describe('calculatePlayerStats - external games belong to the team they were pla
 describe('isGameInPlayerScope', () => {
   /** One rule for the stats table and the player summary text. */
   it('applies played, friendlies opt-in, and the team filter including legacy', () => {
+    const ended = { gameStatus: 'gameEnd' as const };
+    // The played rule (C6): the flag alone neither counts nor excludes a game.
     expect(isGameInPlayerScope({ isPlayed: false })).toBe(false);
-    expect(isGameInPlayerScope({ isFriendly: true })).toBe(false);
-    expect(isGameInPlayerScope({ isFriendly: true }, undefined, true)).toBe(true);
-    expect(isGameInPlayerScope({ teamId: 'a' }, 'a')).toBe(true);
-    expect(isGameInPlayerScope({ teamId: 'a' }, 'b')).toBe(false);
-    expect(isGameInPlayerScope({ teamId: '' }, 'legacy')).toBe(true);
-    expect(isGameInPlayerScope({ teamId: 'a' }, 'legacy')).toBe(false);
-    expect(isGameInPlayerScope({})).toBe(true);
+    expect(isGameInPlayerScope({ isPlayed: true })).toBe(false);
+    expect(isGameInPlayerScope({ gameStatus: 'inProgress', timeElapsedInSeconds: 300 })).toBe(false);
+    expect(isGameInPlayerScope({ ...ended, isFriendly: true })).toBe(false);
+    expect(isGameInPlayerScope({ ...ended, isFriendly: true }, undefined, true)).toBe(true);
+    expect(isGameInPlayerScope({ ...ended, teamId: 'a' }, 'a')).toBe(true);
+    expect(isGameInPlayerScope({ ...ended, teamId: 'a' }, 'b')).toBe(false);
+    expect(isGameInPlayerScope({ ...ended, teamId: '' }, 'legacy')).toBe(true);
+    expect(isGameInPlayerScope({ ...ended, teamId: 'a' }, 'legacy')).toBe(false);
+    expect(isGameInPlayerScope(ended)).toBe(true);
   });
 });
 

@@ -13,6 +13,9 @@ import {
   recordAppStateMilestones,
   recordGameFinished,
   recordMilestone,
+  creationMilestonePatch,
+  recordCreationMilestones,
+  recordFirstMatchStarted,
 } from '../onboardingMilestones';
 import { parseAppLayout, resolveAppLayout, sanitizeOnboardingMilestones } from '../appLayout';
 import type { AppSettings } from '@/types/settings';
@@ -218,5 +221,73 @@ describe('recordAppStateMilestones (the layout notice marks)', () => {
     await recordMilestone('switchedToFull', 'u1', T2);
     await flushMilestoneWrites();
     expect(stored.onboardingMilestones).toEqual({ switchedToFull: T2.toISOString() });
+  });
+});
+
+describe('planning-first milestones (critical batch)', () => {
+  const SIGNED = '2026-12-01T08:00:00.000Z';
+  const ms = (iso: string) => Date.parse(iso);
+
+  it('stamps the first and second plan and the second game with their own creation times', () => {
+    const patch = creationMilestonePatch(
+      { signedUp: SIGNED },
+      [ms('2026-12-03T10:00:00.000Z'), ms('2026-12-02T10:00:00.000Z')],
+      [ms('2026-12-05T10:00:00.000Z'), ms('2026-12-04T10:00:00.000Z'), ms('2026-12-06T10:00:00.000Z')],
+    );
+    expect(patch?.onboardingMilestones).toEqual({
+      signedUp: SIGNED,
+      firstPlanCreated: '2026-12-04T10:00:00.000Z',
+      secondPlanCreated: '2026-12-05T10:00:00.000Z',
+      secondGameCreated: '2026-12-03T10:00:00.000Z',
+    });
+  });
+
+  it('needs two games for the game milestone and keeps earlier stamps', () => {
+    const current = { signedUp: SIGNED, firstPlanCreated: '2026-12-02T00:00:00.000Z' };
+    expect(creationMilestonePatch(current, [ms('2026-12-03T10:00:00.000Z')], [ms('2026-12-09T10:00:00.000Z')])).toBeNull();
+  });
+
+  /** @edge-case - an account from before milestone tracking gets nothing */
+  it('does nothing without a sign-up stamp', () => {
+    expect(creationMilestonePatch({}, [1, 2], [3])).toBeNull();
+    expect(creationMilestonePatch(undefined, [1, 2], [3])).toBeNull();
+  });
+
+  /** @edge-case - a creation time before the sign-up (another phone's clock) */
+  it('moves a creation time before the sign-up to the sign-up', () => {
+    const patch = creationMilestonePatch({ signedUp: SIGNED }, [], [ms('2026-11-30T10:00:00.000Z'), NaN]);
+    expect(patch?.onboardingMilestones?.firstPlanCreated).toBe(SIGNED);
+    expect(patch?.onboardingMilestones?.secondPlanCreated).toBeUndefined();
+  });
+
+  it('records through the settings and respects the diagnostics switch', async () => {
+    stored = { currentGameId: null, onboardingMilestones: { signedUp: SIGNED } };
+    await recordCreationMilestones('u', [ms('2026-12-02T10:00:00.000Z'), ms('2026-12-03T10:00:00.000Z')], []);
+    await flushMilestoneWrites();
+    expect(stored.onboardingMilestones?.secondGameCreated).toBe('2026-12-03T10:00:00.000Z');
+
+    stored = { currentGameId: null, diagnosticsEnabled: false, onboardingMilestones: { signedUp: SIGNED } };
+    await recordCreationMilestones('u', [], [ms('2026-12-02T10:00:00.000Z')]);
+    await flushMilestoneWrites();
+    expect(stored.onboardingMilestones?.firstPlanCreated).toBeUndefined();
+  });
+
+  it('records the first clock start once, only for tracked accounts', async () => {
+    stored = { currentGameId: null, onboardingMilestones: { signedUp: SIGNED } };
+    await recordFirstMatchStarted('u', T1);
+    await recordFirstMatchStarted('u', T2);
+    await flushMilestoneWrites();
+    expect(stored.onboardingMilestones?.firstMatchStarted).toBe(T1.toISOString());
+
+    stored = { currentGameId: null };
+    await recordFirstMatchStarted('u', T1);
+    await flushMilestoneWrites();
+    expect(stored.onboardingMilestones?.firstMatchStarted).toBeUndefined();
+  });
+
+  it('survives the stored-value sanitizer', () => {
+    expect(
+      sanitizeOnboardingMilestones({ firstPlanCreated: SIGNED, secondPlanCreated: SIGNED, secondGameCreated: SIGNED, firstMatchStarted: SIGNED }),
+    ).toEqual({ firstPlanCreated: SIGNED, secondPlanCreated: SIGNED, secondGameCreated: SIGNED, firstMatchStarted: SIGNED });
   });
 });

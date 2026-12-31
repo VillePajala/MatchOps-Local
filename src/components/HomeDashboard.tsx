@@ -6,7 +6,9 @@ import type { HomeSummary, HomeResumeGame, HomeRecentGame, HomeUpcomingGame, Hom
 import { RESULT_CLASSES, type GameResult } from '@/utils/gameResult';
 import type { TeamRecord } from '@/utils/teamRecord';
 import { formatDriveTime } from '@/utils/travelPlan';
+import { formatTime } from '@/utils/time';
 import DepartureSheet from '@/components/DepartureSheet';
+import { HiOutlineIdentification, HiOutlineShare, HiOutlineUser, HiOutlineUserGroup } from 'react-icons/hi2';
 
 /**
  * HOME SCREEN, S1 "SYKE REFINED" (owner-approved redesign, phase 1 of 3).
@@ -144,7 +146,9 @@ const badgeLetter = (result: GameResult, t: TFunction): string =>
 
 const HERO_LABEL = 'inline-flex items-center gap-2.5 text-xs font-bold uppercase tracking-[0.16em]';
 const HERO_BODY = `block w-full text-left rounded-2xl transition-opacity hover:opacity-90 ${HOME_FOCUS}`;
-const PRIMARY_BTN = `s1-primary flex h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 text-base font-bold transition-[filter] ${HOME_FOCUS}`;
+// min-h, not h: at 150 % text a label that needs two lines grows the pill
+// instead of spilling out of it (critical batch, Home card buttons).
+const PRIMARY_BTN = `s1-primary flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 py-2 text-center text-base font-bold leading-tight transition-[filter] ${HOME_FOCUS}`;
 
 /** Role and day: the top line of the hero card. */
 function HeroTop({ left, right }: { left: React.ReactNode; right?: React.ReactNode }) {
@@ -183,6 +187,29 @@ function HeroChip({ children }: { children: React.ReactNode }) {
 function HeroEyebrow({ children, nowrap }: { children: React.ReactNode; nowrap?: boolean }) {
   return <span className={`min-w-0 text-right text-[13px] font-medium text-ink-2 ${nowrap ? 'whitespace-nowrap' : ''}`}>{children}</span>;
 }
+
+/**
+ * "Käynnissä" with a green dot: a match under way (C6). Never a result pill -
+ * the score is not final until full time.
+ */
+function UnderWayPill({ t }: { t: TFunction }) {
+  return (
+    <span
+      className={`${HERO_LABEL} h-7 shrink-0 gap-2 rounded-full bg-win/15 pl-2.5 pr-3 tracking-[0.12em] text-win ring-1 ring-inset ring-win/40`}
+      data-testid="hero-under-way"
+    >
+      <i className="h-2 w-2 rounded-full bg-win shadow-[0_0_0_3px_rgb(63_224_140/0.2)]" aria-hidden="true" />
+      {t('basicHome.underWay', 'In progress')}
+    </span>
+  );
+}
+
+/** "1. jakso · 09:00": where a match under way (or left unfinished) stands. */
+export const periodClock = (game: Pick<HomeResumeGame, 'currentPeriod' | 'timeElapsedSeconds'>, t: TFunction): string =>
+  t('basicHome.periodClock', 'Period {{period}} · {{time}}', {
+    period: game.currentPeriod && game.currentPeriod > 0 ? game.currentPeriod : 1,
+    time: formatTime(game.timeElapsedSeconds ?? 0),
+  });
 
 /** Win / Draw / Loss as a pill on a played match. */
 function ResultPill({ result, t }: { result: GameResult; t: TFunction }) {
@@ -324,7 +351,7 @@ function AddressRow({ venue, sub, href, t }: { venue?: string; sub?: string; hre
  * delivers a guess. A SIBLING of the card's buttons, never a child: a link
  * inside a button is invalid HTML.
  */
-function DirectionsButton({ href, t }: { href: string; t: TFunction }) {
+function DirectionsButton({ href, t, size = 'h-14 w-14' }: { href: string; t: TFunction; size?: string }) {
   return (
     <a
       href={href}
@@ -332,7 +359,7 @@ function DirectionsButton({ href, t }: { href: string; t: TFunction }) {
       rel="noopener noreferrer"
       aria-label={t('startScreen.driveToVenue', 'Directions to the venue')}
       title={t('startScreen.driveToVenue', 'Directions to the venue')}
-      className={`s1-glass grid h-14 w-14 place-items-center rounded-full text-ink transition-opacity hover:opacity-90 ${HOME_FOCUS}`}
+      className={`s1-glass grid ${size} flex-shrink-0 place-items-center rounded-full text-ink transition-opacity hover:opacity-90 ${HOME_FOCUS}`}
     >
       <HomeIcon name="nav" className="h-[22px] w-[22px] -translate-x-px translate-y-px" />
     </a>
@@ -342,7 +369,9 @@ function DirectionsButton({ href, t }: { href: string; t: TFunction }) {
 /** The action row: primary pill, and directions beside it when the venue is pinned. */
 function HeroActions({ primary, mapsUrl, t }: { primary: React.ReactNode; mapsUrl: string | null; t: TFunction }) {
   return (
-    <div className={`mt-4 grid gap-3 ${mapsUrl ? 'grid-cols-[1fr_56px]' : 'grid-cols-1'}`}>
+    // auto, not 56px: the round button is sized in rem, so at 150 % text a
+    // fixed column clipped it at the card's edge.
+    <div className={`mt-4 grid gap-3 ${mapsUrl ? 'grid-cols-[1fr_auto] items-center' : 'grid-cols-1'}`}>
       {primary}
       {mapsUrl && <DirectionsButton href={mapsUrl} t={t} />}
     </div>
@@ -392,7 +421,8 @@ export function ResumeCard({ resume, onResume, locale, t }: {
   locale: string;
   t: TFunction;
 }) {
-  const result = resume.isPlayed ? resultOf(resume.ourScore, resume.theirScore) : null;
+  // Never a result on a match under way (C6), whatever the caller passed.
+  const result = resume.isPlayed && !resume.inProgress ? resultOf(resume.ourScore, resume.theirScore) : null;
   // Not started: nothing on the clock or the scoreboard yet, and a kick-off to
   // show. Then the kick-off is the number, as on a fixture.
   const notStarted = !resume.isPlayed && !resume.timeElapsedSeconds
@@ -412,7 +442,10 @@ export function ResumeCard({ resume, onResume, locale, t }: {
 
   return (
     <div className={`s1-hero ${heroTint} p-5 text-ink`}>
-      {result ? (
+      {resume.inProgress ? (
+        // Under way (C6): "Käynnissä" and where the clock stands, no result.
+        <HeroTop left={<UnderWayPill t={t} />} right={<HeroEyebrow nowrap>{periodClock(resume, t)}</HeroEyebrow>} />
+      ) : result ? (
         <HeroTop
           left={<ResultPill result={result} t={t} />}
           // Never broken mid-text: when it does not fit beside the pill, the
@@ -483,7 +516,9 @@ export function ResumeCard({ resume, onResume, locale, t }: {
           // The arrow stays TEXT: the accessible name reads "Continue →", the
           // card's action, distinct from the plain launcher's Continue button.
           <button type="button" onClick={onResume} className={PRIMARY_BTN} data-testid="hero-primary">
-            {finished ? t('startScreen.openGame', 'Open') : t('startScreen.resumeCard', 'Continue')} →
+            {resume.inProgress
+              ? t('basicHome.continueMatch', 'Continue the match')
+              : <>{finished ? t('startScreen.openGame', 'Open') : t('startScreen.resumeCard', 'Continue')} →</>}
           </button>
         }
       />
@@ -637,7 +672,7 @@ function NextMatchCard({
           <div className="mt-2.5 flex flex-wrap gap-2.5">
             {planActions.onShowPlan && (
               <button type="button" onClick={planActions.onShowPlan} className={PLAN_PILL} data-testid="next-match-show-plan">
-                {t('basicHome.showPlan', 'Show rotation')}
+                {t('basicHome.showPlan', 'Edit the plan')}
               </button>
             )}
             {planActions.onShare && (
@@ -724,20 +759,29 @@ function RecentRow({ game, onOpen, accented, first, t }: {
       className={`${LIST_ROW} ${accented ? 'bg-action/[0.07] ring-1 ring-inset ring-action/45' : ''}`}
     >
       {!first && !accented && <RowRule />}
-      <span className={`grid h-8 w-8 flex-none place-items-center rounded-full font-display text-[17px] font-bold leading-none ${RESULT_CLASSES[game.result].disc}`}>
-        {badgeLetter(game.result, t)}
-      </span>
+      {game.live ? (
+        // Under way (C6): a green dot, never a result letter.
+        <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-win/15" data-testid="home-recent-live">
+          <i className="h-2 w-2 rounded-full bg-win" aria-hidden="true" />
+        </span>
+      ) : (
+        <span className={`grid h-8 w-8 flex-none place-items-center rounded-full font-display text-[17px] font-bold leading-none ${RESULT_CLASSES[game.result].disc}`}>
+          {badgeLetter(game.result, t)}
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <b className="block truncate text-[15px] font-semibold leading-5 text-ink">{game.opponent || '—'}</b>
         {/* Town only - see HomeRecentGame.venueTown for why not the venue. */}
         <span className="block truncate text-xs leading-4 text-ink-3">
+          {game.live && <span>{t('basicHome.underWayLower', 'in progress')}</span>}
+          {game.live && game.date && ' · '}
           {game.date && <span>{formatDayMonth(game.date)}</span>}
           {game.date && game.venueTown && ' · '}
           {game.venueTown && <span>{game.venueTown}</span>}
         </span>
       </span>
       <span
-        className={`min-w-[46px] pr-[3px] text-right font-display text-[28px] font-bold italic leading-none tabular-nums ${RESULT_CLASSES[game.result].numeral}`}
+        className={`min-w-[46px] pr-[3px] text-right font-display text-[28px] font-bold italic leading-none tabular-nums ${game.live ? 'text-ink-2' : RESULT_CLASSES[game.result].numeral}`}
         data-testid="home-recent-score"
       >
         {game.ourScore}–{game.theirScore}
@@ -1044,85 +1088,131 @@ export function HomeSeasonHero({ vuosi, recent, onOpen, t }: {
 }
 
 /**
- * Seura tab: the club card (owner's pick "A · Seurakortti", 2026-11-19), the
- * sister of the Pelit tab's hero. Three counts that each open their manager,
- * then the season record - the same club-wide number Home already computes,
- * nothing new. No top scorer: Home is about teams, not individuals (owner,
- * 2026-11-21).
+ * Seura tab: the club card (owner's pick "A · Seurakortti", 2026-11-19; r29 O14 = V2,
+ * 2026-12-17): the club's name and season, three clearly tappable tiles (icon, number,
+ * label, chevron) that open the players / teams / personnel managers, and the season's
+ * record for the WHOLE club - a thin bar split green / grey / red by result and the record in
+ * words, "12 peliä · 2 voittoa · 8 tasapeliä · 2 tappiota" (r33 T11): every team, the current club
+ * season, friendlies out (the summary built with teamFilter 'all', never the Pelit /
+ * Tilastot team choice). The record opens Tilastot. No top scorer: Home is about teams,
+ * not individuals (owner, 2026-11-21).
  *
- * Counts show a dash until the enriched summary has loaded, so a still-loading
- * 0 never reads as "you have none". The footer only appears once the season
- * has a played game: a 0-0-0 line says nothing.
+ * Counts show a dash until the enriched summary has loaded, so a still-loading 0 never
+ * reads as "you have none". The record only appears once the season has a played game; before
+ * that a quiet "Ei pelejä tällä kaudella".
  */
-export function HomeClubCard({ title, showClubEyebrow, counts, vuosi, onPlayers, onTeams, onPersonnel, t }: {
+export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPersonnel, onRecord, t }: {
   /** The shared club name from the team names, or the neutral "Seura". */
   title: string;
-  /** True when `title` is a real club name, so the eyebrow says "Seura". */
-  showClubEyebrow: boolean;
   counts?: HomeCounts;
+  /** The club-wide season record (all teams; see above). */
   vuosi: HomeSummary['vuosi'];
   onPlayers?: () => void;
   onTeams?: () => void;
   onPersonnel?: () => void;
+  /** Opens Tilastot (the record's own numbers in full). */
+  onRecord?: () => void;
   t: TFunction;
 }) {
   const seasonLabel = vuosi && vuosi.label !== 'off-season' ? vuosi.label : null;
-  const eyebrow = [
-    showClubEyebrow ? t('startScreen.tabTeam', 'Club') : null,
-    seasonLabel ? `${t('startScreen.dashSeason', 'Season')} ${seasonLabel}` : null,
-  ].filter(Boolean).join(' · ');
   const showRecord = !!vuosi && vuosi.gamesPlayed > 0;
-  const stat = (n: number | undefined, label: string, onClick: (() => void) | undefined, testId: string, first = false) => (
+  const tile = (n: number | undefined, label: string, Icon: React.ComponentType<{ className?: string }>, onClick: (() => void) | undefined, testId: string) => (
     <button
       type="button"
       onClick={onClick}
       disabled={!onClick}
       data-testid={testId}
-      className={`relative flex min-h-16 min-w-0 flex-col items-start justify-center gap-1 rounded-[14px] px-1.5 py-1.5 text-left transition-colors ${HOME_FOCUS} ${
-        // A straight hairline between the counts; an inset shadow followed the
-        // rounded corner and drew a bracket.
-        first ? '' : 'before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-hairline'
-      } ${onClick ? 'hover:bg-white/[0.04] active:bg-white/[0.06]' : 'cursor-not-allowed opacity-40'}`}
+      className={`flex min-h-[104px] min-w-0 flex-col items-start gap-1 rounded-[14px] bg-white/[0.03] p-2.5 text-left ring-1 ring-inset ring-white/10 transition-colors ${HOME_FOCUS} ${
+        onClick ? 'hover:bg-white/[0.06] active:bg-white/[0.08]' : 'cursor-not-allowed opacity-40'
+      }`}
     >
-      {n === undefined ? (
-        <span className="font-display text-[34px] font-extrabold italic leading-none text-ink-3" aria-hidden="true">–</span>
-      ) : (
-        <span className="s1-numeral pr-[3px] font-display text-[34px] font-extrabold italic leading-none tabular-nums">{n}</span>
-      )}
-      <span className="flex max-w-full items-center text-xs font-medium text-ink-2">
-        <span className="truncate">{label}</span>
-        <HomeIcon name="chev" className="h-3 w-3 flex-shrink-0 text-ink-3" strokeWidth={2} />
+      <span className="flex w-full items-center justify-between text-ink-2" aria-hidden="true">
+        <Icon className="h-5 w-5" />
+        <HomeIcon name="chev" className="h-4 w-4 text-ink-3" strokeWidth={2} />
       </span>
+      {n === undefined ? (
+        <span className="mt-auto font-display text-[30px] font-extrabold italic leading-none text-ink-3" aria-hidden="true">–</span>
+      ) : (
+        <span className="s1-numeral mt-auto pr-[3px] font-display text-[30px] font-extrabold italic leading-none tabular-nums">{n}</span>
+      )}
+      {/* "Taustahenkilöt" does not fit a third of a phone: the FI string carries a soft hyphen at the
+          compound ("Tausta-henkilöt"), so it breaks there and nowhere else. */}
+      <span className="max-w-full text-[13px] font-semibold leading-tight text-ink-2 [hyphens:manual] [overflow-wrap:anywhere]">{label}</span>
     </button>
   );
+  const recordAria = vuosi
+    ? t('startScreen.clubRecordAria', '{{label}}: {{games}}, {{wins}}, {{draws}}, {{losses}}', {
+        label: t('startScreen.clubRecordLabel', 'Season record · all teams'),
+        games: t('startScreen.clubRecordGames', '{{count}} games', { count: vuosi.gamesPlayed }),
+        wins: t('seasonTournamentModal.recordWins', '{{count}} wins', { count: vuosi.wins }),
+        draws: t('seasonTournamentModal.recordDraws', '{{count}} draws', { count: vuosi.ties }),
+        losses: t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: vuosi.losses }),
+      })
+    : '';
+  // r33 T11 (owner option B): a thin bar split by result in proportion, then the record in words.
+  const recordParts = vuosi
+    ? [
+        { n: vuosi.wins, tone: 'bg-win', testId: 'club-record-bar-wins' },
+        { n: vuosi.ties, tone: 'bg-draw/55', testId: 'club-record-bar-draws' },
+        { n: vuosi.losses, tone: 'bg-loss', testId: 'club-record-bar-losses' },
+      ].filter((x) => x.n > 0)
+    : [];
+  const recordBody = vuosi && (
+    <>
+      <span className="block text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-3" aria-hidden="true">
+        {t('startScreen.clubRecordLabel', 'Season record · all teams')}
+      </span>
+      <span className="mt-2 flex h-1.5 w-full gap-[2px] overflow-hidden rounded-full" aria-hidden="true" data-testid="club-record-bar">
+        {recordParts.map((x) => (
+          <span key={x.testId} className={`h-full ${x.tone}`} style={{ flexGrow: x.n, flexBasis: 0 }} data-testid={x.testId} data-n={x.n} />
+        ))}
+      </span>
+      <span className="mt-2 block text-[15px] font-medium leading-snug text-ink-2" aria-hidden="true" data-testid="club-record-text">
+        {[
+          t('startScreen.clubRecordGames', '{{count}} games', { count: vuosi.gamesPlayed }),
+          t('seasonTournamentModal.recordWins', '{{count}} wins', { count: vuosi.wins }),
+          t('seasonTournamentModal.recordDraws', '{{count}} draws', { count: vuosi.ties }),
+          t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: vuosi.losses }),
+        ].join(' · ')}
+      </span>
+    </>
+  );
   return (
-    // px-4, not the other heroes' p-5: at 320px the third-width counts need
-    // the room for "Joukkueet" and its chevron without truncating.
     <div className="s1-hero s1-hero-quiet px-4 py-5 text-ink" data-testid="club-card">
-      {eyebrow && (
-        <span className="block text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">{eyebrow}</span>
+      <h2 className="break-words font-display text-[34px] font-bold leading-none tracking-[0.005em] text-ink">{title}</h2>
+      {seasonLabel && (
+        <p className="mt-1.5 text-[15px] text-ink-2" data-testid="club-card-season-label">
+          {t('startScreen.dashSeason', 'Season')} {seasonLabel}
+        </p>
       )}
-      <h2 className={`${eyebrow ? 'mt-2' : ''} break-words font-display text-[34px] font-bold leading-none tracking-[0.005em] text-ink`}>
-        {title}
-      </h2>
-      <div className="-mx-1.5 mt-4 grid grid-cols-3">
-        {stat(counts?.players, t('startScreen.rowPlayers', 'Players'), onPlayers, 'club-count-players', true)}
-        {stat(counts?.teams, t('startScreen.rowTeams', 'Teams'), onTeams, 'club-count-teams')}
-        {stat(counts?.personnel, t('startScreen.clubCountPersonnel', 'Staff'), onPersonnel, 'club-count-personnel')}
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {tile(counts?.players, t('startScreen.rowPlayers', 'Players'), HiOutlineUser, onPlayers, 'club-count-players')}
+        {tile(counts?.teams, t('startScreen.rowTeams', 'Teams'), HiOutlineUserGroup, onTeams, 'club-count-teams')}
+        {tile(counts?.personnel, t('startScreen.rowPersonnel', 'Personnel'), HiOutlineIdentification, onPersonnel, 'club-count-personnel')}
       </div>
+      {vuosi && !showRecord && (
+        <p className="mt-4 border-t border-hairline pt-3 text-[14px] text-ink-3" data-testid="club-card-no-games">
+          {t('startScreen.clubRecordNone', 'No games this season')}
+        </p>
+      )}
       {showRecord && (
-        <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-hairline pt-3 text-[13px] text-ink-2" data-testid="club-card-season">
-          <span
-            className="whitespace-nowrap font-display text-lg font-bold italic leading-none tabular-nums"
-            title={t('startScreen.dashRecordTitle', 'Wins - draws - losses')}
-          >
-            <span className="sr-only">{t('startScreen.dashRecordTitle', 'Wins - draws - losses')}: </span>
-            <span className="text-win">{vuosi.wins}</span>
-            <span className="text-ink-3">-</span>
-            <span className="text-draw">{vuosi.ties}</span>
-            <span className="text-ink-3">-</span>
-            <span className="text-loss">{vuosi.losses}</span>
-          </span>
+        <div className="mt-4 border-t border-hairline pt-3">
+          {onRecord ? (
+            <button
+              type="button"
+              onClick={onRecord}
+              aria-label={recordAria}
+              className={`-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2 rounded-[12px] px-1.5 py-1 text-left hover:bg-white/[0.04] ${HOME_FOCUS}`}
+              data-testid="club-card-season"
+            >
+              <span className="min-w-0 flex-1">{recordBody}</span>
+              <HomeIcon name="chev" className="h-4 w-4 flex-shrink-0 text-ink-3" strokeWidth={2} />
+            </button>
+          ) : (
+            <div role="group" aria-label={recordAria} data-testid="club-card-season">
+              {recordBody}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1352,8 +1442,6 @@ export function HomeTeamsCard({ summary, teams, onOpenTeam, t }: {
 
 /* ------------------------------------------------- basic layout (Kevennetty näkymä) */
 
-/** The quiet outline pill under the basic card's primary action. */
-const GHOST_PILL = `s1-ghost flex h-12 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-2.5 text-[15px] font-semibold text-ink transition-colors ${HOME_FOCUS}`;
 /** Basic card's plan row: sized to the words, wraps instead of squeezing. */
 const BASIC_PLAN_PILL = `s1-ghost flex h-12 flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[15px] font-semibold text-ink transition-colors ${HOME_FOCUS}`;
 
@@ -1361,23 +1449,36 @@ const BASIC_PLAN_PILL = `s1-ghost flex h-12 flex-auto items-center justify-cente
 export type BasicCardPlanState = 'loading' | 'none' | 'ready';
 
 /**
- * The basic layout's next-game card (Onboarding v3, step 6): the same hero
- * surface and top line as the full layout's next-match card, then the match,
- * "Suunnitelma valmis · N pelaajaa", ONE primary action - "Aloita ottelu" on game
- * day, "Merkitse poissaolijat" before it - and "Näytä suunnitelma" / "Jaa" for a
- * game made from a plan. The venue (a map link) and the car button for a pinned
- * venue as on the full card; no departure-time row - the basic layout leaves it out.
+ * The basic layout's next-match card (Onboarding v3, step 6; critical batch
+ * "Home card"): planning first. The match, then what is known about its plan,
+ * then ONE primary action:
+ *
+ *   future, no plan  "Ei vielä suunnitelmaa · N pelaajaa"   Suunnittele kokoonpano (+ Merkitse poissaolijat)
+ *   future, plan     "✓ Kokoonpano ja vaihdot valmiina · N"  Avaa ottelu (+ Merkitse poissaolijat,
+ *                                                            Muokkaa suunnitelmaa, Jaa)
+ *   today, no plan   "Tänään"                                Aloita ottelu (+ Suunnittele kokoonpano)
+ *   today, plan      "Tänään"                                Aloita ottelu (+ Muokkaa suunnitelmaa, Jaa)
+ *
+ * With a plan, the match is where the plan is seen (it opens on the plan
+ * view), so before match day the primary opens the match - the same as the
+ * card's title, which coaches do not read as a button. The clock never starts
+ * without a press. The planner is for editing. While the plan lookup runs,
+ * the primary keeps its place with no label, so it never jumps from one label
+ * to the other (plan-visible spec, L8).
+ *
+ * The venue (a map link) and the car button for a pinned venue as on the full
+ * card; no departure-time row - the basic layout leaves it out. The date is
+ * not edited here (owner 2026-12-27): it changes in the match's own settings.
  */
 export function BasicNextGameCard({
   game,
   planState,
   onOpen,
-  onPrimary,
+  onStart,
+  onMarkAbsences,
+  onPlanLineup,
   onShowPlan,
   onShare,
-  onMoveDate,
-  onDelete,
-  today,
   locale,
   t,
 }: {
@@ -1385,150 +1486,104 @@ export function BasicNextGameCard({
   planState: BasicCardPlanState;
   /** Opens the game on the pitch (the card body). */
   onOpen: () => void;
-  /** Game day: start (the attendance sheet, then the game); otherwise mark absences. */
-  onPrimary: () => void;
+  /** Match day: "Aloita ottelu" (the attendance sheet, then the game). */
+  onStart: () => void;
+  /** "Merkitse poissaolijat" (the attendance sheet, saved for later). */
+  onMarkAbsences: () => void;
+  /** "Suunnittele kokoonpano": a plan for this game. */
+  onPlanLineup?: () => void;
   onShowPlan?: () => void;
   onShare?: () => void;
-  /**
-   * A game whose day passed without it kicking off (`game.daysOverdue`, R2):
-   * "Siirrä päivää" saves a new date. Resolves false when the save failed.
-   */
-  onMoveDate?: (gameDate: string) => Promise<boolean>;
-  /** ...and "Poista" (the caller confirms first). */
-  onDelete?: () => void;
-  /** Today, YYYY-MM-DD - the date editor's starting value. */
-  today?: string;
   locale: string;
   t: TFunction;
 }) {
-  const overdue = game.daysOverdue !== undefined;
-  const [editingDate, setEditingDate] = useState(false);
-  const [dateDraft, setDateDraft] = useState('');
-  const [savingDate, setSavingDate] = useState(false);
-  const gameDay = !overdue && game.daysAway === 0;
-  const countdown = overdue
-    ? game.daysOverdue === 0
-      // Today, past its kick-off window without kicking off (isFixtureDayOver).
-      ? t('startScreen.dashToday', 'Today')
-      : t('basicHome.overdueDays', '{{count}} d ago', { count: game.daysOverdue })
-    : gameDay
-      ? t('startScreen.dashToday', 'Today')
-      : game.daysAway === 1
-        ? t('startScreen.dashTomorrow', 'Tomorrow')
-        : t('startScreen.dashInDays', '{{count}} d', { count: game.daysAway });
+  const gameDay = game.daysAway === 0;
+  const countdown = gameDay
+    ? t('startScreen.dashToday', 'Today')
+    : game.daysAway === 1
+      ? t('startScreen.dashTomorrow', 'Tomorrow')
+      : t('startScreen.dashInDays', '{{count}} d', { count: game.daysAway });
   const when = [formatWeekdayDate(game.date, locale), game.time].filter(Boolean).join(' ');
-  const opponent = game.opponent || t('startScreen.dashResumeGame', 'Game');
-  const title = game.teamName ? `${game.teamName} – ${opponent}` : opponent;
   const players = t('basicHome.players', '{{count}} players', { count: game.squadCount ?? 0 });
+  const planned = planState === 'ready';
+  const unplanned = planState === 'none';
+  const loading = planState === 'loading';
+  // The one amber action: start on match day; before it, open the planned
+  // match, or plan first. Null while the lookup runs before match day.
+  const primary = gameDay
+    ? { label: t('basicHome.startMatch', 'Start the match'), onClick: onStart }
+    : planned
+      ? { label: t('basicHome.openMatch', 'Open the match'), onClick: onOpen }
+      : unplanned && onPlanLineup
+        ? { label: t('basicHome.planLineup', 'Plan the lineup'), onClick: onPlanLineup }
+        : loading
+          ? null
+          : { label: t('basicHome.markAbsences', 'Mark who is away'), onClick: onMarkAbsences };
+  // The quiet second button: the other step that is still open.
+  const secondary = gameDay
+    ? unplanned && onPlanLineup ? { label: t('basicHome.planLineup', 'Plan the lineup'), onClick: onPlanLineup } : null
+    : planned || (unplanned && onPlanLineup)
+      ? { label: t('basicHome.markAbsences', 'Mark who is away'), onClick: onMarkAbsences }
+      : null;
 
   return (
     <div className="s1-hero p-5 text-ink" data-testid="basic-next-game">
       <HeroTop
-        left={<LiveLabel>{[t('basicHome.nextGame', 'Next game'), when].filter(Boolean).join(' · ')}</LiveLabel>}
+        left={<LiveLabel>{[t('startScreen.dashNextMatch', 'Next match'), when].filter(Boolean).join(' · ')}</LiveLabel>}
         right={<HeroChip>{countdown}</HeroChip>}
       />
       <button type="button" onClick={onOpen} className={`${HERO_BODY} mt-3`}>
-        <span className="block break-words font-display text-[28px] font-bold leading-[1.1] tracking-[0.005em] text-ink">
-          {title}
-        </span>
+        <BasicTitle game={game} t={t} />
         <span className="mt-2 flex items-center gap-2 text-[15px] text-ink-2" data-testid="basic-plan-line">
-          {planState === 'ready' && <HomeIcon name="check" className="h-[18px] w-[18px] text-win" strokeWidth={2.4} />}
-          {planState === 'ready' ? `${t('basicHome.planReady', 'Rotation ready')} · ${players}` : players}
+          {planned && <HomeIcon name="check" className="h-[18px] w-[18px] flex-shrink-0 text-win" strokeWidth={2.4} />}
+          <span>
+            {planned
+              ? `${t('basicHome.planReady', 'Lineup and subs ready')} · ${players}`
+              : unplanned
+                ? `${t('basicHome.noPlanYet', 'No plan yet')} · ${players}`
+                : players}
+          </span>
         </span>
       </button>
-      {overdue ? (
-        <>
-          <p className="mt-3 text-[15px] leading-snug text-ink-2" data-testid="basic-overdue-note">
-            {t('basicHome.overdueNote', 'This game was not started. Move it to a new date or remove it.')}
-          </p>
-          {editingDate ? (
-            <form
-              className="mt-4 flex flex-col gap-2.5"
-              data-testid="basic-move-date-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!dateDraft || savingDate || !onMoveDate) return;
-                setSavingDate(true);
-                void onMoveDate(dateDraft).then((ok) => {
-                  setSavingDate(false);
-                  if (ok) setEditingDate(false);
-                });
-              }}
-            >
-              <input
-                type="date"
-                required
-                value={dateDraft}
-                onChange={(e) => setDateDraft(e.target.value)}
-                aria-label={t('basicHome.newDate', 'New date')}
-                data-testid="basic-move-date-input"
-                className="h-12 w-full rounded-2xl bg-white/[0.06] px-4 text-base text-ink [color-scheme:dark] ring-1 ring-inset ring-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              />
-              <div className="flex gap-2.5">
-                <button type="button" onClick={() => setEditingDate(false)} className={GHOST_PILL}>
-                  {t('common.cancel', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={!dateDraft || savingDate}
-                  className={`s1-primary flex h-12 min-w-0 flex-1 items-center justify-center rounded-full px-2.5 text-[15px] font-bold disabled:opacity-50 ${HOME_FOCUS}`}
-                  data-testid="basic-move-date-save"
-                >
-                  {t('common.save', 'Save')}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <div className="mt-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateDraft(today ?? game.date);
-                    setEditingDate(true);
-                  }}
-                  disabled={!onMoveDate}
-                  className={PRIMARY_BTN}
-                  data-testid="basic-move-date"
-                >
-                  {t('basicHome.moveDate', 'Move to another day')}
-                </button>
-              </div>
-              {onDelete && (
-                <div className="mt-2.5 flex gap-2.5">
-                  <button type="button" onClick={onDelete} className={GHOST_PILL} data-testid="basic-delete-game">
-                    {t('basicHome.deleteGame', 'Remove')}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          {/* Where, and the way there: the venue opens the map, the car button
-              routes to a pinned venue - as on the full layout's card. Still no
-              departure-time row: that stays a Full-view feature. */}
+      {/* Where, and the way there: the venue opens the map, the car button
+          routes to a pinned venue. Unlike the full card the car button sits
+          beside the venue, not beside the primary: the basic card's labels
+          ("Suunnittele kokoonpano") need the whole width on a 360 px phone. */}
+      <div className="flex items-center gap-3" data-testid="basic-venue-row">
+        <div className="min-w-0 flex-1">
           <AddressRow venue={venueName(game.venue)} sub={game.venueAddress ?? game.venueTown} href={game.venueMapUrl} t={t} />
-          <HeroActions
-            mapsUrl={game.mapsUrl}
-            t={t}
-            primary={
-              <button type="button" onClick={onPrimary} className={PRIMARY_BTN} data-testid="basic-primary">
-                {gameDay ? t('basicHome.startMatch', 'Start the match') : t('basicHome.markAbsences', 'Mark who is away')}
-              </button>
-            }
-          />
-        </>
+        </div>
+        {game.mapsUrl && (
+          <div className="mt-2">
+            <DirectionsButton href={game.mapsUrl} t={t} size="h-12 w-12" />
+          </div>
+        )}
+      </div>
+      <div className="mt-4">
+        {primary ? (
+          <button type="button" onClick={primary.onClick} className={PRIMARY_BTN} data-testid="basic-primary">
+            {primary.label}
+          </button>
+        ) : (
+          // Holds the primary's place while the plan lookup runs (no label jump).
+          <div className={`${PRIMARY_BTN} opacity-60`} aria-hidden="true" data-testid="basic-primary-pending" />
+        )}
+      </div>
+      {secondary && (
+        <div className="mt-2.5 flex">
+          <button type="button" onClick={secondary.onClick} className={BASIC_GHOST_FULL} data-testid="basic-secondary">
+            {secondary.label}
+          </button>
+        </div>
       )}
       {/* The plan pills size to their words (flex-auto) and wrap rather than
-          squeeze: two equal halves cut "Näytä suunnitelma" to the pill's edge on
+          squeeze: two equal halves cut "Muokkaa suunnitelmaa" to the pill's edge on
           a phone. Same rule as the full layout's PLAN_PILL row. */}
-      {!overdue && planState === 'ready' && (onShowPlan || onShare) && (
+      {planned && (onShowPlan || onShare) && (
         <div className="mt-2.5 flex flex-wrap gap-2.5">
           {onShowPlan && (
             <button type="button" onClick={onShowPlan} className={BASIC_PLAN_PILL} data-testid="basic-show-plan">
-              {t('basicHome.showPlan', 'Show rotation')}
+              {t('basicHome.showPlan', 'Edit the plan')}
             </button>
           )}
           {onShare && (
@@ -1542,56 +1597,280 @@ export function BasicNextGameCard({
   );
 }
 
+/** A full-width quiet button under a card's primary action. */
+const BASIC_GHOST_FULL = `s1-ghost flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[15px] leading-tight font-semibold text-ink transition-colors ${HOME_FOCUS}`;
+
+/** "<our team> – <opponent>": both sides, as the match sheet names them. */
+function BasicTitle({ game, t }: { game: { teamName?: string; opponent: string }; t: TFunction }) {
+  const opponent = game.opponent || t('startScreen.dashResumeGame', 'Game');
+  return (
+    <span className="block min-w-0 break-words font-display text-[28px] font-bold leading-[1.1] tracking-[0.005em] text-ink">
+      {game.teamName ? `${game.teamName} – ${opponent}` : opponent}
+    </span>
+  );
+}
+
+/** "Edellinen ottelu · la 9.1.": the label of every card about a game behind the coach. */
+function PreviousLabel({ date, time, locale, t }: { date?: string; time?: string; locale: string; t: TFunction }) {
+  return (
+    <span className={`${HERO_LABEL} text-ink-3`} data-testid="basic-previous-label">
+      {[t('basicHome.previousGame', 'Previous match'), [date ? formatWeekdayDate(date, locale) : '', time].filter(Boolean).join(' ')]
+        .filter(Boolean)
+        .join(' · ')}
+    </span>
+  );
+}
+
+/** "Tänään" or "N pv sitten" on a card about a past game. */
+const daysAgoChip = (days: number, t: TFunction): string =>
+  days <= 0 ? t('startScreen.dashToday', 'Today') : t('basicHome.overdueDays', '{{count}} d ago', { count: days });
+
+/** "+ Suunnittele seuraava ottelu": the date and opponent, then the plan (the next-match step). */
+function PlanNextLabel({ t }: { t: TFunction }) {
+  return (
+    <>
+      {/* One inline run, so a wrapped label reads "+ Suunnittele / seuraava
+          ottelu", centred, as in the mock - not an icon column beside a
+          text column. */}
+      <span>
+        <HomeIcon name="plus" className="mr-1.5 inline-block h-4 w-4 -translate-y-px align-middle" strokeWidth={2.6} />
+        {t('basicHome.planNext', 'Plan the next match')}
+      </span>
+    </>
+  );
+}
+
 /**
- * The basic layout's card when no game is booked: the latest result, if there
- * is one, and "Uusi ottelu". The body opens that game.
+ * The basic card for the newest game, finished (c7b): the result, both teams,
+ * "Ei seuraavaa ottelua", then planning the next one first and sharing the
+ * match report. Only while no future match is booked - a booked match wins.
  */
-export function BasicNoNextGameCard({
-  last,
-  onOpenLast,
-  onNewGame,
-  locale,
-  t,
-}: {
-  last: HomeResumeGame | null;
-  onOpenLast?: () => void;
-  onNewGame?: () => void;
+export function BasicEndedCard({ game, onOpen, onPlanNext, onShareReport, locale, t }: {
+  game: HomeResumeGame;
+  onOpen: () => void;
+  onPlanNext?: () => void;
+  onShareReport?: () => void;
   locale: string;
   t: TFunction;
 }) {
-  const result = last && last.isPlayed ? resultOf(last.ourScore, last.theirScore) : null;
+  const result = resultOf(game.ourScore, game.theirScore);
+  return (
+    <div className="s1-hero s1-hero-quiet p-5 text-ink" data-testid="basic-ended-game">
+      <HeroTop left={<PreviousLabel date={game.date} locale={locale} t={t} />} right={<ResultPill result={result} t={t} />} />
+      <button type="button" onClick={onOpen} className={`${HERO_BODY} mt-3 flex items-end justify-between gap-3`}>
+        <BasicTitle game={game} t={t} />
+        <span
+          className={`${RESULT_CLASSES[result].numeral} shrink-0 font-display text-[44px] font-extrabold italic leading-none tabular-nums`}
+          data-testid="basic-score"
+        >
+          {`${game.ourScore}–${game.theirScore}`}
+        </span>
+      </button>
+      <p className="mt-2 text-[15px] text-ink-2">{t('basicHome.noNextGame', 'No next match')}</p>
+      <div className="mt-4">
+        <button type="button" onClick={onPlanNext} disabled={!onPlanNext} className={PRIMARY_BTN} data-testid="basic-plan-next">
+          <PlanNextLabel t={t} />
+        </button>
+      </div>
+      {onShareReport && (
+        <div className="mt-2.5 flex">
+          <button type="button" onClick={onShareReport} className={BASIC_GHOST_FULL} data-testid="basic-share-report">
+            <HiOutlineShare className="h-5 w-5" aria-hidden="true" />
+            {t('gameStatsModal.shareReport', 'Share match report')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A past match whose clock ran and that was never ended (c6stale): "Kesken"
+ * and where it stopped, a grey score (not a result yet), and "Päätä ottelu",
+ * which ends it so it counts.
+ */
+export function BasicStaleCard({ game, daysAgo, onOpen, onEndMatch, onPlanNext, ending, locale, t }: {
+  game: HomeResumeGame;
+  daysAgo: number;
+  onOpen: () => void;
+  onEndMatch?: () => void;
+  onPlanNext?: () => void;
+  /** "Päätä ottelu" is saving. */
+  ending?: boolean;
+  locale: string;
+  t: TFunction;
+}) {
+  return (
+    <div className="s1-hero s1-hero-quiet p-5 text-ink" data-testid="basic-stale-game">
+      <HeroTop left={<PreviousLabel date={game.date} locale={locale} t={t} />} right={<HeroChip>{daysAgoChip(daysAgo, t)}</HeroChip>} />
+      <button type="button" onClick={onOpen} className={`${HERO_BODY} mt-3 flex items-end justify-between gap-3`}>
+        <BasicTitle game={game} t={t} />
+        <span className="shrink-0 font-display text-[44px] font-extrabold italic leading-none tabular-nums text-ink-3" data-testid="basic-score">
+          {`${game.ourScore}–${game.theirScore}`}
+        </span>
+      </button>
+      <p className="mt-2 text-[15px] text-ink-2" data-testid="basic-stale-line">
+        {`${t('basicHome.unfinished', 'Unfinished')} · ${periodClock(game, t)}`}
+      </p>
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={onEndMatch}
+          disabled={!onEndMatch || ending}
+          className={`${PRIMARY_BTN} disabled:opacity-50`}
+          data-testid="basic-end-match"
+        >
+          {t('timerOverlay.endMatchButton', 'End match')}
+        </button>
+      </div>
+      {onPlanNext && (
+        <div className="mt-2.5 flex">
+          <button type="button" onClick={onPlanNext} className={BASIC_GHOST_FULL} data-testid="basic-plan-next">
+            <PlanNextLabel t={t} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The newest game, whose day is over without it ever kicking off (r2HomePast):
+ * "Tulosta ei ole kirjattu". Planning the next match is the main path; the
+ * result can be recorded afterwards, and a match that never happened removed.
+ * The title still opens the match.
+ */
+export function BasicPastCard({ game, onOpen, onPlanNext, onRecordResult, onDelete, locale, t }: {
+  game: HomeUpcomingGame;
+  onOpen: () => void;
+  onPlanNext?: () => void;
+  onRecordResult?: () => void;
+  /** "Poista" (the caller confirms first). */
+  onDelete?: () => void;
+  locale: string;
+  t: TFunction;
+}) {
+  return (
+    <div className="s1-hero s1-hero-quiet p-5 text-ink" data-testid="basic-past-game">
+      <HeroTop
+        left={<PreviousLabel date={game.date} time={game.time} locale={locale} t={t} />}
+        right={<HeroChip>{daysAgoChip(game.daysOverdue ?? 0, t)}</HeroChip>}
+      />
+      <button type="button" onClick={onOpen} className={`${HERO_BODY} mt-3`}>
+        <BasicTitle game={game} t={t} />
+      </button>
+      <p className="mt-2 text-[15px] text-ink-2" data-testid="basic-no-result">
+        {t('basicHome.noResultRecorded', 'No result recorded')}
+      </p>
+      <div className="mt-4">
+        <button type="button" onClick={onPlanNext} disabled={!onPlanNext} className={PRIMARY_BTN} data-testid="basic-plan-next">
+          <PlanNextLabel t={t} />
+        </button>
+      </div>
+      {onRecordResult && (
+        <div className="mt-2.5 flex">
+          <button type="button" onClick={onRecordResult} className={BASIC_GHOST_FULL} data-testid="basic-record-result">
+            {t('basicHome.recordResult', 'Record the result')}
+          </button>
+        </div>
+      )}
+      {onDelete && (
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={onDelete}
+            className={`min-h-11 rounded-lg px-3 text-[15px] font-semibold text-ink-2 underline underline-offset-4 hover:text-ink ${HOME_FOCUS}`}
+            data-testid="basic-delete-game"
+          >
+            {t('basicHome.deleteGame', 'Remove')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Under a future match's card: one quiet row for the previous match whose
+ * result is missing (r2HomeNextPlusPast). "Kirjaa tulos" records it; ✕ hides
+ * the row for that game for good.
+ */
+export function BasicMissingResultRow({ game, onRecordResult, onDismiss, locale, t }: {
+  game: HomeUpcomingGame;
+  onRecordResult?: () => void;
+  onDismiss: () => void;
+  locale: string;
+  t: TFunction;
+}) {
+  return (
+    <div className={`${HOME_CARD} flex min-h-14 items-center gap-2 py-2 pl-4 pr-1.5`} data-testid="basic-missing-result">
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-[15px] leading-snug text-ink">{t('basicHome.missingResult', 'The previous match has no result')}</p>
+        <p className="break-words text-[13px] leading-snug text-ink-3">
+          {[game.opponent, formatWeekdayDate(game.date, locale)].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      {onRecordResult && (
+        <button
+          type="button"
+          onClick={onRecordResult}
+          className={`min-h-11 flex-shrink-0 rounded-lg px-2 text-[15px] font-semibold text-ink underline underline-offset-4 ${HOME_FOCUS}`}
+          data-testid="basic-missing-result-record"
+        >
+          {t('basicHome.recordResult', 'Record the result')}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t('common.close', 'Close')}
+        className={`grid h-11 w-11 flex-shrink-0 place-items-center rounded-full text-ink-3 hover:bg-white/[0.06] hover:text-ink ${HOME_FOCUS}`}
+        data-testid="basic-missing-result-dismiss"
+      >
+        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Under a planned next match, while nothing later is booked (hpPlanned):
+ * "+ Suunnittele seuraava ottelu / Lisää päivä ja vastustaja, sitten
+ * kokoonpano". Opens the next-match step, which creates nothing by itself.
+ */
+export function BasicPlanNextRow({ onPlanNext, t }: { onPlanNext: () => void; t: TFunction }) {
+  return (
+    <button
+      type="button"
+      onClick={onPlanNext}
+      data-testid="basic-plan-next-row"
+      className={`flex min-h-14 w-full items-center gap-3.5 rounded-[22px] border border-dashed border-action/50 py-2.5 pl-4 pr-4 text-left transition-colors hover:bg-white/[0.04] ${HOME_FOCUS}`}
+    >
+      <span className="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-action/15 text-action">
+        <HomeIcon name="plus" className="h-4 w-4" strokeWidth={2.6} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <b className="block break-words text-base font-semibold leading-snug text-ink">{t('basicHome.planNext', 'Plan the next match')}</b>
+        <span className="block break-words text-[13px] leading-snug text-ink-3">
+          {t('basicHome.planNextHint', 'Add the date and opponent, then the lineup')}
+        </span>
+      </span>
+      <HomeIcon name="chev" className="h-4 w-4 flex-shrink-0 text-ink-3" strokeWidth={2} />
+    </button>
+  );
+}
+
+/**
+ * The basic card while the account has no games at all: "Uusi ottelu". (Once
+ * a game exists, a game behind the coach has its own card - see HomeBasic.)
+ */
+export function BasicNoNextGameCard({ onNewGame, t }: { onNewGame?: () => void; t: TFunction }) {
   return (
     <div className="s1-hero s1-hero-quiet p-5 text-ink" data-testid="basic-no-next-game">
-      {last ? (
-        <>
-          <HeroTop
-            left={
-              <span className={`${HERO_LABEL} text-ink-3`}>
-                {[t('basicHome.lastGame', 'Last game'), last.date ? formatWeekdayDate(last.date, locale) : '']
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            }
-            right={result ? <ResultPill result={result} t={t} /> : undefined}
-          />
-          <button type="button" onClick={onOpenLast} className={`${HERO_BODY} mt-3 flex items-end justify-between gap-3`}>
-            <span className="min-w-0 break-words font-display text-[28px] font-bold leading-[1.1] text-ink">
-              {last.opponent || t('startScreen.dashResumeGame', 'Game')}
-            </span>
-            <span
-              className={`${result ? RESULT_CLASSES[result].numeral : 's1-numeral'} shrink-0 font-display text-[44px] font-extrabold italic leading-none tabular-nums`}
-            >
-              {`${last.ourScore}–${last.theirScore}`}
-            </span>
-          </button>
-          <p className="mt-3 text-[15px] text-ink-2">{t('basicHome.noNextGame', 'No next game yet')}</p>
-        </>
-      ) : (
-        <>
-          <HeroTop left={<span className={`${HERO_LABEL} text-ink-3`}>{t('basicHome.nextGame', 'Next game')}</span>} />
-          <p className="mt-2 text-[15px] text-ink-2">{t('startScreen.dashNoMatchesYet', 'No matches yet.')}</p>
-        </>
-      )}
+      <HeroTop left={<span className={`${HERO_LABEL} text-ink-3`}>{t('basicHome.nextGame', 'Next game')}</span>} />
+      <p className="mt-2 text-[15px] text-ink-2">{t('startScreen.dashNoMatchesYet', 'No matches yet.')}</p>
       <div className="mt-4">
         <button type="button" onClick={onNewGame} className={PRIMARY_BTN} data-testid="basic-new-game">
           <HomeIcon name="plus" className="h-5 w-5" strokeWidth={2.4} />

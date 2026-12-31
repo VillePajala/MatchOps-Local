@@ -8,6 +8,7 @@ import { DEFAULT_ARRIVAL_BUFFER_MINUTES } from '@/utils/travelPlan';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/contexts/ToastProvider';
 import { useTranslation } from 'react-i18next';
+import { InAppPageLink } from '@/components/InAppPageBar';
 import { translateAuthError } from '@/utils/authHelpers';
 import { formatBytes } from '@/utils/bytes';
 import { APP_VERSION } from '@/config/constants';
@@ -36,6 +37,8 @@ import {
   segmentTrackStyle,
   segmentStyle,
   segmentSelectedStyle,
+  segmentFitStyle,
+  segmentFitSelectedStyle,
   linkStyle,
   neutralBadgeStyle,
 } from '@/styles/modalStyles';
@@ -54,6 +57,7 @@ import TransitionOverlay from './TransitionOverlay';
 import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { formatAppDateTime } from '@/utils/localeFormat';
 import NumericInput from '@/components/NumericInput';
+import { checkForUpdateNow } from './ServiceWorkerRegistration';
 
 /**
  * MarketingConsentToggle - Toggle for granting/withdrawing marketing consent.
@@ -407,7 +411,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       setShowRestoreConfirm(true);
     } catch (error) {
       logger.error('[SettingsModal] Failed to load restore point:', error);
-      showToast(t('fullBackup.restoreError', 'Error importing backup: {{error}}'), 'error');
+      showToast(t('fullBackup.restoreError', 'The backup could not be restored. Please try again.'), 'error');
     }
   };
 
@@ -420,6 +424,26 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       case 'auto':
       default: return t('settingsModal.restorePoints.reasonAuto', 'Automatic');
     }
+  };
+
+  // One line of what a restore point holds (r32): matches and players, plus drills
+  // and practices when there are any - a Treenit-only point read "0 matches, 0 players".
+  const restorePointSummary = (summary: SnapshotMeta['summary']): string => {
+    const drills = summary.drills ?? 0;
+    const practices = summary.trainingSessions ?? 0;
+    const measurements = summary.activeTimeRecords ?? 0;
+    const hasTraining = drills > 0 || practices > 0 || measurements > 0;
+    const parts: string[] = [];
+    if (!hasTraining || summary.games > 0 || summary.players > 0) {
+      parts.push(
+        t('settingsModal.restorePoints.summaryGames', { count: summary.games, defaultValue: '{{count}} games' }),
+        t('settingsModal.restorePoints.summaryPlayers', { count: summary.players, defaultValue: '{{count}} players' }),
+      );
+    }
+    if (drills > 0) parts.push(t('settingsModal.restorePoints.summaryDrills', { count: drills, defaultValue: '{{count}} drills' }));
+    if (practices > 0) parts.push(t('settingsModal.restorePoints.summaryPractices', { count: practices, defaultValue: '{{count}} practices' }));
+    if (measurements > 0) parts.push(t('common.activeTimeCount', { count: measurements, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' }));
+    return parts.join(', ');
   };
 
   const handleRestoreFileSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -452,17 +476,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         // Data Safety - Layer 1: snapshot the current data BEFORE the restore
         // overwrites it, so the user can roll back to their pre-restore state.
         // (importFullBackup also has its own in-flight rollback; this is a durable,
-        // user-visible restore point on top of that.)
-        try {
-          const { createSnapshot } = await import('@/utils/backupSnapshots');
-          await createSnapshot(userId, 'pre-restore');
-        } catch (snapshotError) {
-          logger.warn('[SettingsModal] Pre-restore snapshot failed (non-fatal):', snapshotError);
-        }
-
-        // Pass delayReload=true to prevent automatic reload - we'll reload after showing results modal
-        // Pass userId for user-scoped storage
-        const result = await importFullBackup(pendingRestoreContent, undefined, showToast, true, true, userId);
+        // user-visible restore point on top of that.) Only once the file has passed
+        // its checks (r32): a broken file changes nothing and leaves no point behind.
+        const result = await importFullBackup(pendingRestoreContent, undefined, showToast, true, true, userId, {
+          beforeWrite: async () => {
+            const { createSnapshot } = await import('@/utils/backupSnapshots');
+            await createSnapshot(userId, 'pre-restore');
+          },
+        });
         if (result) {
           // Show results modal
           setBackupRestoreResult(result);
@@ -476,7 +497,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         }
       } catch (error) {
         logger.error('[SettingsModal] Restore backup failed:', error);
-        showToast(t('fullBackup.restoreError', 'Error importing backup: {{error}}'), 'error');
+        showToast(t('fullBackup.restoreError', 'The backup could not be restored. Please try again.'), 'error');
       } finally {
         // End loading state
         setIsRestoring(false);
@@ -496,35 +517,43 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }, 100);
   };
 
+  // T19 (r35 rule 30): one check, shared with the Home card's classification, so
+  // this toast and the "Päivitys saatavilla" card never disagree.
   const handleCheckForUpdates = async () => {
     setCheckingForUpdates(true);
     logger.log('[PWA] Manual update check triggered from Settings');
-
     try {
-      if ('serviceWorker' in navigator) {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (registration) {
-          logger.log('[PWA] Manual check - forcing registration.update()');
-          await registration.update();
-
-          // After update(), a new SW may be waiting (installed) or installing.
-          // Either way ServiceWorkerRegistration asks about it at the next calm
-          // moment (Home in front, no match, no dialog) - say so.
-          if (registration.waiting || registration.installing) {
-            logger.log('[PWA] Update found - the prompt asks on Home');
-            showToast(t('settingsModal.updateDownloaded', 'Update downloaded. You can update the app on Home.'), 'info');
-          } else {
-            logger.log('[PWA] No update available - app is up to date');
-            showToast(t('settingsModal.upToDate', 'App is up to date!'), 'success');
-          }
-        } else {
-          logger.error('[PWA] No service worker registration found');
-          showToast(t('settingsModal.noServiceWorker', 'Service worker not registered'), 'error');
-        }
+      const outcome = await checkForUpdateNow();
+      logger.log(`[PWA] Manual update check: ${outcome}`);
+      switch (outcome) {
+        case 'unsupported':
+          showToast(t('settingsModal.updateCheckUnsupported', "Updates can't be checked in this browser."), 'info');
+          break;
+        case 'no-registration':
+          showToast(t('settingsModal.noServiceWorker', "Couldn't check for updates. Close the app and open it again."), 'error');
+          break;
+        case 'check-failed':
+          showToast(t('settingsModal.updateCheckFailed', "Couldn't check for updates. Check your connection and try again."), 'error');
+          break;
+        case 'up-to-date':
+          showToast(t('settingsModal.upToDate', 'The app is up to date.'), 'success');
+          break;
+        case 'update-ready':
+          showToast(t('settingsModal.updateReady', 'An update is ready. Update it on Home with Update now.'), 'info');
+          break;
+        case 'internal-update':
+          showToast(t('settingsModal.updateInternal', 'A small fix has been downloaded. It is applied the next time you open the app.'), 'info');
+          break;
+        case 'install-failed':
+          showToast(t('settingsModal.updateInstallFailed', "The update couldn't be downloaded. Try again later."), 'error');
+          break;
+        case 'still-installing':
+          showToast(t('settingsModal.updateStillDownloading', "The update is downloading. The update card appears on Home when it's ready."), 'info');
+          break;
       }
     } catch (error) {
       logger.error('[PWA] Manual update check failed:', error);
-      showToast(t('settingsModal.updateCheckFailed', 'Failed to check for updates'), 'error');
+      showToast(t('settingsModal.updateCheckFailed', "Couldn't check for updates. Check your connection and try again."), 'error');
     } finally {
       setCheckingForUpdates(false);
     }
@@ -729,7 +758,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => void handleAppLayoutChange(value)}
                       aria-pressed={appLayout === value}
                       disabled={!appLayout}
-                      className={appLayout === value ? segmentSelectedStyle : segmentStyle}
+                      // Sized to the label, one line (r30): "Kevennetty näkymä" wrapped at 360 px.
+                      className={appLayout === value ? segmentFitSelectedStyle : segmentFitStyle}
                     >
                       {label}
                     </button>
@@ -1015,7 +1045,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     {restorePoints === null
                       ? t('settingsModal.restorePoints.loading', 'Loading restore points...')
                       : restorePoints.length > 0
-                        ? t('settingsModal.restorePoints.lastBackup', 'Last automatic backup: {{when}}', { when: formatAppDateTime(restorePoints[0].createdAt) })
+                        // The newest AUTOMATIC point, as the line says (r32).
+                        ? t('settingsModal.restorePoints.lastBackup', 'Last automatic backup: {{when}}', { when: formatAppDateTime((restorePoints.find((p) => p.reason === 'auto') ?? restorePoints[0]).createdAt) })
                         : t('settingsModal.restorePoints.empty', 'No restore points yet - one is created automatically.')}
                   </p>
                 </div>
@@ -1029,7 +1060,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             <span className="ml-2 text-xs text-ink-3">({restorePointReasonLabel(snap.reason)})</span>
                           </p>
                           <p className={`${subtextStyle} mt-1`}>
-                            {t('settingsModal.restorePoints.summary', '{{games}} games, {{players}} players', { games: snap.summary.games, players: snap.summary.players })}
+                            {restorePointSummary(snap.summary)}
                           </p>
                         </div>
                         <button
@@ -1249,19 +1280,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="space-y-2">
                 {/* Version */}
-                <div className={`${listRowStyle} py-3 pr-4`}>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-ui text-base font-medium text-ink">
-                      {t('settingsModal.appVersion', 'App Version')}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
+                {/*
+                  The label keeps its natural width (never squeezed under the
+                  value); when a long preview value + badge does not fit beside
+                  it (320-360px) the value wraps onto its own line, right-aligned.
+                */}
+                <div className={`${listRowStyle} flex-wrap gap-y-1 py-3 pr-4`} data-testid="app-version-row">
+                  <p className="font-ui text-base font-medium text-ink shrink-0 whitespace-nowrap">
+                    {t('settingsModal.appVersion', 'App Version')}
+                  </p>
+                  <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
                     {/* Also the labs switch: tapped LABS_TAP_COUNT times in a row. */}
                     <button
                       type="button"
                       onClick={handleVersionTap}
                       data-testid="app-version"
-                      className="font-ui text-base text-ink-2 bg-transparent border-0 p-0 cursor-default select-none"
+                      className="font-ui text-base text-ink-2 bg-transparent border-0 p-0 cursor-default select-none text-right [overflow-wrap:anywhere]"
                     >
                       {APP_VERSION}
                     </button>
@@ -1394,22 +1428,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Legal Links */}
               <div className={`${listRowStyle} py-3`}>
                 <div className="flex gap-5 font-ui text-sm">
-                  <a
-                    href="/privacy-policy"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={linkStyle}
-                  >
+                  {/* Same view, with a way back (r28 O1: a new window in the installed app had none). */}
+                  <InAppPageLink href="/privacy-policy" className={linkStyle} testId="settings-privacy-link">
                     {t('settingsModal.privacyPolicy', 'Privacy Policy')}
-                  </a>
-                  <a
-                    href="/terms"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={linkStyle}
-                  >
+                  </InAppPageLink>
+                  <InAppPageLink href="/terms" className={linkStyle} testId="settings-terms-link">
                     {t('settingsModal.termsOfService', 'Terms of Service')}
-                  </a>
+                  </InAppPageLink>
                 </div>
               </div>
             </div>

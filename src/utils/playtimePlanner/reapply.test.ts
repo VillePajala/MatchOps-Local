@@ -2,6 +2,8 @@ import {
   buildReapplyPatch,
   countReapplicableGames,
   isGamePlayed,
+  isLiveGameBeforeKickoff,
+  isWaitingForKickoff,
   reapplyPlanToGame,
   reapplyPlanToLinkedGames,
   type ReapplyDeps,
@@ -457,5 +459,32 @@ describe('reapplyPlanToLinkedGames', () => {
       missingNames: [],
     });
     expect(saveGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('isWaitingForKickoff', () => {
+  const base = { gameStatus: 'notStarted' as const, gameEvents: [], timeElapsedInSeconds: 0, homeScore: 0, awayScore: 0, gameDate: '2026-12-30' };
+  const today = '2026-12-30';
+
+  it('today and later: waits; a match recorded afterwards without the clock (0-0 too) does not', () => {
+    expect(isWaitingForKickoff(base, today)).toBe(true);
+    expect(isWaitingForKickoff({ ...base, gameDate: '2027-01-02' }, today)).toBe(true);
+    // Recorded with "Kirjaa tulos": ended, 0-0, the clock never ran.
+    expect(isWaitingForKickoff({ ...base, gameStatus: 'gameEnd' }, today)).toBe(false);
+    // Its day is over and the result still to be recorded.
+    expect(isWaitingForKickoff({ ...base, gameDate: '2026-12-29' }, today)).toBe(false);
+    expect(isWaitingForKickoff({ ...base, awayScore: 1 }, today)).toBe(false);
+    expect(isWaitingForKickoff({ ...base, timeElapsedInSeconds: 5 }, today)).toBe(false);
+  });
+});
+
+describe('isLiveGameBeforeKickoff', () => {
+  const session = { gameStatus: 'notStarted' as const, gameEvents: [], timeElapsedInSeconds: 0 };
+  it('is true only while the match on screen has not kicked off', () => {
+    expect(isLiveGameBeforeKickoff(session)).toBe(true);
+    expect(isLiveGameBeforeKickoff({ ...session, gameStatus: 'inProgress' })).toBe(false);
+    // Reloaded and paused: the status says "not started", the clock does not.
+    expect(isLiveGameBeforeKickoff({ ...session, timeElapsedInSeconds: 725 })).toBe(false);
+    expect(isLiveGameBeforeKickoff({ ...session, gameEvents: [{ id: 'e', type: 'goal', time: 1 }] })).toBe(false);
   });
 });

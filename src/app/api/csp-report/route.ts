@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
+import { scrubReportedUrl } from '@/utils/sentryScrub';
+import { DIAGNOSTICS_OFF_COOKIE } from '@/utils/diagnosticsPreference';
 
 /**
  * CSP Violation Report Endpoint
@@ -11,6 +13,15 @@ import * as Sentry from '@sentry/nextjs';
  * - CSP rules that are too strict and breaking features
  * - Potential XSS attempts being blocked
  * - Third-party scripts being blocked unexpectedly
+ *
+ * Privacy (legal review P6, 2026-12):
+ * - every URL field is scrubbed (tokens, `user_id=eq.<uuid>` filters and any
+ *   UUID) before it reaches Sentry;
+ * - a report from a device whose coach turned error reporting off (Settings
+ *   -> Data) is dropped. The browser sends these reports on its own, so the
+ *   switch reaches the server as a cookie (`DIAGNOSTICS_OFF_COOKIE`); such a
+ *   device also gets a CSP without reporting directives (next.config.ts), so
+ *   this check is the second layer.
  */
 
 /**
@@ -80,6 +91,11 @@ function extractViolations(parsed: unknown): NormalizedViolation[] {
 }
 
 export async function POST(request: NextRequest) {
+  // Error reporting is off on the reporting device: accept, store nothing.
+  if (request.cookies.get(DIAGNOSTICS_OFF_COOKIE)?.value === '1') {
+    return new NextResponse(null, { status: 204 });
+  }
+
   // Reject oversized payloads to prevent abuse (CSP reports should be small).
   // Read body as text first to enforce limit even without Content-Length header.
   const MAX_BODY_SIZE = 10000;
@@ -115,10 +131,10 @@ export async function POST(request: NextRequest) {
               directive: violation.effectiveDirective,
             },
             extra: {
-              documentUri: violation.documentUri,
+              documentUri: scrubReportedUrl(violation.documentUri),
               violatedDirective: violation.violatedDirective,
-              blockedUri: violation.blockedUri,
-              sourceFile: violation.sourceFile,
+              blockedUri: scrubReportedUrl(violation.blockedUri),
+              sourceFile: scrubReportedUrl(violation.sourceFile),
               lineNumber: violation.lineNumber,
             },
           });
@@ -130,8 +146,8 @@ export async function POST(request: NextRequest) {
       // Also log for local development
       devLogger?.warn('[CSP Violation]', {
         directive: violation.effectiveDirective,
-        blockedUri: violation.blockedUri,
-        sourceFile: violation.sourceFile,
+        blockedUri: scrubReportedUrl(violation.blockedUri),
+        sourceFile: scrubReportedUrl(violation.sourceFile),
       });
     }
 

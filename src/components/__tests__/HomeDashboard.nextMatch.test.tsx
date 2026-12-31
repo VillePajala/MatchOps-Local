@@ -143,6 +143,16 @@ describe('the venue on the card', () => {
 });
 
 describe('the strip', () => {
+  /** C6: a match under way in the recent strip: a green dot and "in progress", no letter. @critical */
+  it('shows a match under way with a green dot and "in progress", never a result letter', () => {
+    render(<HomeDashboard summary={base({ recent: [{ ...recent('live', 'HJK'), live: true }] })} t={t} />);
+    expect(screen.getByTestId('home-recent-live')).toBeInTheDocument();
+    expect(screen.getByText('in progress')).toBeInTheDocument();
+    expect(screen.queryByText('V')).not.toBeInTheDocument();
+    expect(screen.queryByText('W')).not.toBeInTheDocument();
+    expect(screen.getByTestId('home-recent-score')).toHaveClass('text-ink-2');
+  });
+
   it('offers the toggle only when there are both kinds', () => {
     const { rerender } = render(<HomeDashboard summary={base({ recent: [recent('a', 'HJK')] })} t={t} />);
     expect(screen.queryByRole('tab')).toBeNull();
@@ -601,7 +611,8 @@ describe('the top card composition', () => {
 
   /**
    * Owner, 2026-11-19: a match that is over is OPENED - "Jatka" promised one
-   * still running. A match under way, or one not yet begun, keeps "Jatka".
+   * still running. A match under way says "Jatka ottelua" (C6); one not yet
+   * begun keeps "Jatka".
    * @critical
    */
   it('says "Open" on a finished match and "Continue" on one still going', () => {
@@ -609,13 +620,32 @@ describe('the top card composition', () => {
     expect(screen.getByTestId('hero-primary')).toHaveTextContent('Open →');
 
     rerender(<HomeDashboard summary={base({ resume: { ...played, inProgress: true } })} t={t} />);
-    expect(screen.getByTestId('hero-primary')).toHaveTextContent('Continue →');
+    expect(screen.getByTestId('hero-primary')).toHaveTextContent('Continue the match');
 
     rerender(<HomeDashboard summary={base({ resume: { ...played, isPlayed: false } })} t={t} />);
     expect(screen.getByTestId('hero-primary')).toHaveTextContent('Continue →');
 
     rerender(<HomeDashboard summary={base({ resume: { ...played, started: false } })} t={t} />);
     expect(screen.getByTestId('hero-primary')).toHaveTextContent('Continue →');
+  });
+
+  /**
+   * C6: a match under way never shows a result - "In progress" with where the
+   * clock is, whatever the score or the played flag says.
+   * @critical
+   */
+  it('a match under way shows "In progress" and the clock, never a result pill', () => {
+    render(
+      <HomeDashboard
+        summary={base({ resume: { ...played, isPlayed: true, inProgress: true, currentPeriod: 1, timeElapsedSeconds: 540 } })}
+        t={t}
+      />,
+    );
+    expect(screen.getByTestId('hero-under-way')).toHaveTextContent('In progress');
+    expect(screen.getByText('Period 1 · 09:00')).toBeInTheDocument();
+    expect(screen.queryByText('Win')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loss')).not.toBeInTheDocument();
+    expect(screen.queryByText('Draw')).not.toBeInTheDocument();
   });
 
   /** One "vs" pattern in every hero state (owner, 2026-11-19): inline before the name. */

@@ -53,6 +53,10 @@ export const GAME_THEMES_KEY = 'pelitapaGameThemes';
 // Synced as their own entities to `drills` / `training_sessions` (migration 071).
 export const TRAINING_DRILLS_KEY = 'trainingDrills';
 export const TRAINING_SESSIONS_KEY = 'trainingSessions';
+// Aktiivinen aika measurements (map id -> record; the live, still-running one
+// is UI state in localStorage, see src/training/activeTime.ts). Synced as their
+// own entity to `active_time_records` (migration 086).
+export const ACTIVE_TIME_RECORDS_KEY = 'activeTimeRecords';
 
 // UI state storage keys
 export const INSTALL_PROMPT_DISMISSED_KEY = 'installPromptDismissed';

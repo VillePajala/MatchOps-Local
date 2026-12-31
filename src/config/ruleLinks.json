@@ -24,7 +24,7 @@
       "id": "futsalRules",
       "url": "https://www-assets.palloliitto.fi/62562/1771237342-futsalsaannot-2025-26.pdf",
       "labelKey": "rulesDirectory.futsalRules",
-      "fallbackLabel": "Futsalsäännöt 2025-26",
+      "fallbackLabel": "Futsalsäännöt 2025–26",
       "listedOn": "https://www.palloliitto.fi/saannot-maaraykset-ja-ohjeet",
       "group": "rulebooks"
     },
@@ -32,7 +32,7 @@
       "id": "futsalFormats",
       "url": "https://www.datocms-assets.com/62562/1786687580-futsalin-viralliset-pelimuodot-2026-2027.pdf",
       "labelKey": "rulesDirectory.futsalFormats",
-      "fallbackLabel": "Futsalin viralliset pelimuodot 2026-2027",
+      "fallbackLabel": "Futsalin viralliset pelimuodot 2026–2027",
       "listedOn": "https://www.palloliitto.fi/ajankohtaista/futsalin-uudet-pelimuodot-lapsuus-ja-nuoruusvaiheessa",
       "note": "Announced from a news article rather than the rules index, so the article is what the check watches. Replaces the Kaikki Pelaa programme link: Palloliitto delisted that PDF and the age-group rules it carried now live per season and per series. Move listedOn to the index page if this document ever appears there.",
       "group": "rulebooks"

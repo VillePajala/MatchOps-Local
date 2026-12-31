@@ -65,6 +65,13 @@ describe('PlanChainExpanded', () => {
     expect(items[3]).toHaveTextContent("12'Rafael");
   });
 
+  it('does not call the player standing there in a running match the starter', () => {
+    renderCard({ rows: [{ key: 'starter', minute: null, name: 'Kalle', onNow: true }, ...ROWS.slice(1)] });
+    const first = screen.getAllByRole('listitem')[0];
+    expect(first).toHaveTextContent('Kalle');
+    expect(first).not.toHaveTextContent('Start');
+  });
+
   it('sits on the field at the card it expands from', () => {
     renderCard();
     const dialog = screen.getByRole('dialog');

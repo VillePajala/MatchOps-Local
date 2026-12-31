@@ -76,13 +76,55 @@ const homeListeners = new Set<() => void>();
 export const setHomeShowing = (value: boolean): void => {
   if (homeShowing === value) return;
   homeShowing = value;
+  // Coming to Home starts a new visit (see the inline prompts below).
+  if (value) homeVisit += 1;
   // Leaving Home ends the first visit after onboarding (see below).
   if (!value && onboardingJustFinished) {
     onboardingJustFinished = false;
     onboardingListeners.forEach((l) => l());
   }
+  // ...and frees the visit's one prompt.
+  if (!value && homePromptThisVisit !== null) {
+    homePromptThisVisit = null;
+    promptListeners.forEach((l) => l());
+  }
   homeListeners.forEach((l) => l());
 };
+
+// --- One prompt per Home visit (critical batch "no dialogs") -----------------
+// The marketing-consent card and the basic-layout notice never share a visit:
+// the first to show claims it, the other waits for a later one. A visit runs
+// from Home coming to the front until it leaves (a match, a reload).
+let homeVisit = 0;
+export type HomePromptKind = 'consent' | 'layoutNotice';
+let homePromptThisVisit: HomePromptKind | null = null;
+const promptListeners = new Set<() => void>();
+
+/** Which Home visit this is (counts up each time Home comes to the front). */
+export const getHomeVisit = (): number => homeVisit;
+
+/** Takes this visit's one prompt. False when the other kind already has it. */
+export const claimHomePrompt = (kind: HomePromptKind): boolean => {
+  if (homePromptThisVisit === kind) return true;
+  if (homePromptThisVisit !== null) return false;
+  homePromptThisVisit = kind;
+  promptListeners.forEach((l) => l());
+  return true;
+};
+
+const subscribePrompt = (listener: () => void) => {
+  promptListeners.add(listener);
+  return () => {
+    promptListeners.delete(listener);
+  };
+};
+const getPromptSnapshot = () => homePromptThisVisit;
+const getPromptServerSnapshot = (): HomePromptKind | null => null;
+
+/** The prompt that has this Home visit, if any. */
+export function useHomePromptThisVisit(): HomePromptKind | null {
+  return useSyncExternalStore(subscribePrompt, getPromptSnapshot, getPromptServerSnapshot);
+}
 
 const subscribeHome = (listener: () => void) => {
   homeListeners.add(listener);

@@ -2,12 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineScale } from 'react-icons/hi2';
+import { HiOutlineInformationCircle, HiOutlineScale, HiXMark } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import type { GameType } from '@/types/game';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillPicture from './DrillPicture';
 import {
   ModalStickyPrimary,
   Z_LAYER,
@@ -15,13 +14,16 @@ import {
   chipSelectedStyle,
   chipStyle,
   groupedListStyle,
+  iconButtonEditStyle,
   inputBaseStyle,
   labelStyle,
+  linkStyle,
   sectionLabelStyle,
   subtextStyle,
 } from '@/styles/modalStyles';
 import { Stepper, minutesText } from './SessionBlocks';
 import TrainingModal from './TrainingModal';
+import DrillPreviewSheet, { useLongPress } from './DrillPreviewSheet';
 import {
   COUNT_CHIPS,
   drillMinutes,
@@ -39,13 +41,13 @@ import {
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
 import { drillAgeLabel } from './DrillEditor';
-import { ageKey, parseAgeKey } from './drillLibraryLogic';
+import { FOCUS_TAGS_SHOWN, ageKey, parseAgeKey, practiceAgeOf } from './drillLibraryLogic';
+import { getStarterDrills } from './starterDrills';
+import { useDrills } from './useDrills';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
-/** Theme chips shown (the most used first; the text field takes any other). */
-const THEME_CHIPS_MAX = 10;
-
-const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
+const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 whitespace-nowrap`;
 const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 /** "Käytetty kerran" reads as the second half of "15 min · käytetty kerran". */
 const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
@@ -66,7 +68,7 @@ interface Picks {
  * the practice's length; any row toggles. "Harjoitteita: 3 4 5 6" ticks that
  * many and splits the length evenly; "Jaa aika tasan" splits it over the
  * ticked ones (with Undo). With fewer than three matches the rest of the
- * library follows under "Muut harjoitteet". "Lisää harjoitukseen" hands the
+ * library follows under "Muut harjoitteet". "Lisää harjoitustapahtumaan" hands the
  * ticked drills (library copies, in list order) to the session editor, where
  * the coach orders them freely. Opened on a practice that already has
  * harjoitteet (owner 2026-12-07), the drills already there show as "Jo
@@ -81,7 +83,6 @@ export default function ThemePracticeSheet({
   inPractice,
   usedMinutes = 0,
   sessionId,
-  gameType = 'soccer',
   title,
   practiceAge = null,
   onApply,
@@ -94,15 +95,14 @@ export default function ThemePracticeSheet({
   initialMinutes: number;
   /**
    * The library drills already in the practice (owner 2026-12-07): shown as
-   * "jo harjoituksessa", never ticked, never added twice.
+   * "jo harjoitustapahtumassa", never ticked, never added twice.
    */
   inPractice?: ReadonlySet<string>;
   /** The minutes the practice's harjoitteet already take: the pre-tick fills only what is left. */
   usedMinutes?: number;
   /** The practice being planned (left out of what the library learned). */
   sessionId?: string;
-  gameType?: GameType;
-  /** The sheet's title (default "Uusi harjoitus teemasta"). */
+  /** The sheet's title (default "Uusi harjoitustapahtuma teemasta"). */
   title?: string;
   /** The practice's age group (#31): the list starts filtered to it. */
   practiceAge?: PracticeAge | null;
@@ -115,14 +115,34 @@ export default function ThemePracticeSheet({
   const [minutes, setMinutes] = useState(initialMinutes > 0 ? initialMinutes : 75);
   const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
   const ageOptions = useMemo(() => ageFilterOptions(t, practiceAge), [t, practiceAge]);
-  useEscapeToClose(true, onClose);
+  // P: the preview sheet over the list owns Escape while it is open (back closes the topmost by itself).
+  const [preview, setPreview] = useState<Drill | null>(null);
+  useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
   const others = useMemo(() => sessions.filter((s) => s.id !== sessionId), [sessions, sessionId]);
   const themeOptions = useMemo(
-    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))).slice(0, THEME_CHIPS_MAX),
+    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
     [others, t],
   );
+  // T7 (owner r33): the pills first, wrapping (the first ones and the chosen one, the rest behind
+  // "Näytä kaikki (N)", as in the drill form), the choice on its own line, then "Tai kirjoita oma
+  // teema". Typing replaces the chosen pill; a pill empties the field.
+  const [typed, setTyped] = useState(() => (themeOptions.some((x) => sameText(x, initialTheme)) ? '' : (initialTheme ?? '')));
+  const [allThemes, setAllThemes] = useState(false);
+  const shownThemes = allThemes ? themeOptions : themeOptions.filter((x, i) => i < FOCUS_TAGS_SHOWN || sameText(x, theme));
+  const pickTheme = (x: string) => {
+    setTheme(sameText(x, theme) ? '' : x);
+    setTyped('');
+  };
+  const typeTheme = (text: string) => {
+    setTyped(text);
+    setTheme(text);
+  };
+  const clearTheme = () => {
+    setTheme('');
+    setTyped('');
+  };
   const ctx = useMemo<ThemeListContext>(
     () => ({
       drills: [...drills, ...starterDrills],
@@ -155,6 +175,11 @@ export default function ThemePracticeSheet({
   const total = used + tickedList.reduce((sum, d) => sum + minutesOf(d), 0);
   const free = shown.filter((d) => !already.has(d.id)).length;
 
+  const longPress = useLongPress((row) => {
+    const d = shown.find((x) => x.id === row.dataset.drillId);
+    if (d) setPreview(d);
+  });
+
   const toggle = (id: string) =>
     !already.has(id) &&
     setTouched({ ...picks, ticked: ticked.has(id) ? picks.ticked.filter((x) => x !== id) : [...picks.ticked, id] });
@@ -172,7 +197,10 @@ export default function ThemePracticeSheet({
 
   const splitTicked = () => {
     const before = picks;
-    setTouched({ ...picks, minutes: { ...picks.minutes, ...split(tickedList.map((d) => d.id), tickedList.map(minutesOf)) } });
+    const shares = split(tickedList.map((d) => d.id), tickedList.map(minutesOf));
+    // No change, no toast: an identical Kumoa toast would replace the earlier one and undo nothing.
+    if (tickedList.every((d) => shares[d.id] === minutesOf(d))) return;
+    setTouched({ ...picks, minutes: { ...picks.minutes, ...shares } });
     showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
       action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => setTouched(before) },
     });
@@ -189,11 +217,15 @@ export default function ThemePracticeSheet({
   /** A row: the whole row toggles (a native checkbox inside its label, at least 56 px tall). */
   const row = (d: Drill) => {
     const inIt = already.has(d.id);
-    const n = inIt ? t('training.suggest.inPractice', 'Already in the session') : note(d);
+    const n = inIt ? t('training.suggest.inPractice', 'Already in the practice session') : note(d);
     return (
-      <li key={d.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
+      <li
+        key={d.id}
+        className="relative flex items-stretch before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+      >
         <label
-          className={`flex min-h-14 items-center gap-3 py-2.5 pl-4 pr-3 ${inIt ? 'cursor-default opacity-55' : 'cursor-pointer'}`}
+          {...longPress}
+          className={`flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 pr-1 select-none [-webkit-touch-callout:none] ${inIt ? 'cursor-default opacity-55' : 'cursor-pointer'}`}
           data-testid="theme-practice-item"
           data-drill-id={d.id}
           data-in-practice={inIt || undefined}
@@ -206,11 +238,8 @@ export default function ThemePracticeSheet({
             onChange={() => toggle(d.id)}
             data-testid="theme-practice-tick"
           />
-          {d.diagram && (
-            <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
-              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} />
-            </span>
-          )}
+          {/* T8: the sharp picture, as every small drill picture (O13). */}
+          <DrillPicture diagram={d.diagram} shape="square" fallbackWidth={56} kind={d.category} className="w-14" testId="theme-practice-thumb" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink" data-testid="theme-practice-name">
               {d.name}
@@ -222,13 +251,23 @@ export default function ThemePracticeSheet({
             </span>
           </span>
         </label>
+        {/* P: the drill before it is ticked (also a long press on the row) */}
+        <button
+          type="button"
+          onClick={() => setPreview(d)}
+          aria-label={t('training.picker.preview', 'Show the drill: {{name}}', { name: d.name })}
+          className={`${iconButtonEditStyle} my-auto mr-1.5 flex-shrink-0`}
+          data-testid="theme-practice-info"
+        >
+          <HiOutlineInformationCircle className="h-6 w-6" aria-hidden="true" />
+        </button>
       </li>
     );
   };
 
   return (
     <TrainingModal
-      title={title ?? t('training.suggest.title', 'New session from a theme')}
+      title={title ?? t('training.suggest.title', 'New practice session from a theme')}
       onClose={onClose}
       closeLabel={t('common.close', 'Close')}
       closeTestId="theme-practice-close"
@@ -236,65 +275,102 @@ export default function ThemePracticeSheet({
       testId="theme-practice"
       footer={
         <div className="border-t border-hairline">
-          <p className="px-4 pt-3 text-center text-[14px] font-semibold text-ink-2 tabular-nums" aria-live="polite" data-testid="theme-practice-total">
-            {t('training.suggest.tickedCount', '{{count}} drills', { count: tickedList.length })}
-            {' · '}
-            {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned: minutes })}
-          </p>
+          {/* Polish #1: the even split sits by the total it changes (one row less in the body). */}
+          <div className="flex items-center gap-2 px-4 pt-2">
+            <p className="min-w-0 flex-1 text-[14px] font-semibold text-ink-2 tabular-nums" aria-live="polite" data-testid="theme-practice-total">
+              {t('training.suggest.tickedCount', '{{count}} drills', { count: tickedList.length })}
+              {' · '}
+              {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned: minutes })}
+            </p>
+            <button
+              type="button"
+              className="inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-action hover:bg-white/[0.05] disabled:text-ink-3 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              disabled={tickedList.length === 0}
+              onClick={splitTicked}
+              data-testid="theme-practice-split"
+            >
+              <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
+              {t('training.session.splitEven', 'Split the time evenly')}
+            </button>
+          </div>
           <ModalStickyPrimary
             className="border-t-0! pt-2!"
             disabled={tickedList.length === 0}
             onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(tickedList, ticked, minutesOf) })}
             dataTestId="theme-practice-apply"
           >
-            {t('training.suggest.apply', 'Add to the session')}
+            {t('training.suggest.apply', 'Add to the practice session')}
           </ModalStickyPrimary>
         </div>
       }
     >
-      {/* Theme */}
+      {/* Theme (T7): the pills, the choice, then an own theme */}
       <div className="flex flex-col">
-        <label htmlFor="theme-practice-theme" className={labelStyle}>
+        <span id="theme-practice-theme-label" className={labelStyle}>
           {t('training.session.theme', 'Theme')}
-        </label>
-        <input
-          id="theme-practice-theme"
-          type="text"
-          value={theme}
-          maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
-          onChange={(e) => setTheme(e.target.value)}
-          placeholder={t('training.session.themePlaceholder', 'e.g. Passing and moving')}
-          className={inputBaseStyle}
-          data-testid="theme-practice-input"
-        />
-        <div
-          role="group"
-          aria-label={t('training.session.themeChips', 'Themes')}
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-2 pb-1"
-          data-testid="theme-practice-chips"
-        >
-          {themeOptions.map((x) => {
+        </span>
+        <div role="group" aria-labelledby="theme-practice-theme-label" className="flex flex-wrap gap-2" data-testid="theme-practice-chips">
+          {shownThemes.map((x) => {
             const on = sameText(x, theme);
             return (
-              <button key={x} type="button" className={chip(on)} aria-pressed={on} onClick={() => setTheme(on ? '' : x)} data-testid="theme-practice-chip">
+              <button key={x} type="button" className={chip(on)} aria-pressed={on} onClick={() => pickTheme(x)} data-testid="theme-practice-chip">
                 {x}
               </button>
             );
           })}
+          {themeOptions.length > shownThemes.length && (
+            <button
+              type="button"
+              onClick={() => setAllThemes(true)}
+              aria-expanded={false}
+              className={`${linkStyle} min-h-10 px-2 text-[14px]`}
+              data-testid="theme-practice-chips-all"
+            >
+              {t('training.drills.focusShowAll', 'Show all ({{count}})', { count: themeOptions.length })}
+            </button>
+          )}
         </div>
+        {theme.trim() && (
+          <div className="mt-2 flex min-h-11 items-center gap-1 pl-1" data-testid="theme-practice-chosen">
+            <p className="min-w-0 flex-1 text-[15px] text-ink-2">
+              {t('training.suggest.chosenTheme', 'Chosen theme:')} <span className="break-words font-semibold text-ink">{theme.trim()}</span>
+            </p>
+            <button
+              type="button"
+              onClick={clearTheme}
+              aria-label={t('training.suggest.clearTheme', 'Clear the theme')}
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="theme-practice-chosen-clear"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-ink-2" aria-hidden="true">
+                <HiXMark className="h-4 w-4" />
+              </span>
+            </button>
+          </div>
+        )}
+        <label htmlFor="theme-practice-theme" className={`${labelStyle} mt-3`}>
+          {t('training.suggest.ownTheme', 'Or write your own theme')}
+        </label>
+        <input
+          id="theme-practice-theme"
+          type="text"
+          value={typed}
+          maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
+          onChange={(e) => typeTheme(e.target.value)}
+          placeholder={t('training.suggest.ownThemePlaceholder', 'e.g. 1v1')}
+          className={inputBaseStyle}
+          data-testid="theme-practice-input"
+        />
       </div>
 
-      {/* Length */}
-      <div className="flex items-center gap-3">
-        <span className={`${labelStyle} mb-0! min-w-0 flex-1`}>{t('training.session.planned', 'Session length')}</span>
-        <Stepper value={minutes} onChange={(n) => setMinutes(Math.max(15, n))} min={15} label={t('training.session.planned', 'Session length')} testId="theme-practice-minutes" />
-      </div>
-
-      {/* #29: how many (ticks that many, the length split evenly) and an even split of the ticked ones;
-          the split goes under the count chips when the row is too narrow for both (nothing scrolls out of sight). */}
-      {/* The ages (#31): starts on the practice's age group; never empties the list */}
-      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+      {/* Polish #1: the ages and the length share one row (two half-empty rows before). The ages
+          (#31) start on the practice's age group and never empty the list. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-testid="theme-practice-settings-row">
         <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="theme-practice-age" />
+        <div className="flex items-center gap-2">
+          <span className="text-[14px] font-medium text-ink-2">{t('training.session.planned', 'Session length')}</span>
+          <Stepper value={minutes} onChange={(n) => setMinutes(Math.max(15, n))} min={15} label={t('training.session.planned', 'Session length')} testId="theme-practice-minutes" />
+        </div>
       </div>
       {list.ageFellBack && theme.trim() && (
         <p className={`${subtextStyle} px-1`} role="status" data-testid="theme-practice-age-note">
@@ -304,46 +380,41 @@ export default function ThemePracticeSheet({
         </p>
       )}
 
+      {/* Polish #1: "how many drills?" in words, the numbers as one joined control, and what a tap does. */}
       {shown.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="theme-practice-count-row">
-          <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 items-center gap-1.5">
-            <span id="theme-practice-count-label" className="mr-1 flex-shrink-0 text-[14px] font-medium text-ink-2">
-              {t('training.suggest.count', 'Drills')}
+        <div className="flex flex-col gap-1.5" data-testid="theme-practice-count-row">
+          <div className="flex items-center gap-3">
+            <span id="theme-practice-count-label" className="min-w-0 flex-1 text-[15px] font-semibold text-ink">
+              {t('training.suggest.countQuestion', 'How many drills?')}
             </span>
-            {COUNT_CHIPS.map((n) => {
-              const on = tickedList.length === n;
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  className={`${chip(on)} min-h-11! min-w-11 justify-center tabular-nums`}
-                  aria-pressed={on}
-                  disabled={n > free}
-                  onClick={() => chooseCount(n)}
-                  data-testid={`theme-practice-count-${n}`}
-                >
-                  {n}
-                </button>
-              );
-            })}
+            <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 overflow-hidden rounded-full border border-white/15">
+              {COUNT_CHIPS.map((n) => {
+                const on = tickedList.length === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`min-h-11 min-w-12 px-2 font-display text-[19px] font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action disabled:opacity-35 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-white/10 ${
+                      on ? 'bg-action text-carbon' : 'text-ink hover:bg-white/[0.06]'
+                    }`}
+                    aria-pressed={on}
+                    disabled={n > free}
+                    onClick={() => chooseCount(n)}
+                    data-testid={`theme-practice-count-${n}`}
+                  >
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <button
-            type="button"
-            className={`${chip(false)} min-h-11!`}
-            disabled={tickedList.length === 0}
-            onClick={splitTicked}
-            data-testid="theme-practice-split"
-          >
-            <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
-            {t('training.session.splitEven', 'Split the time evenly')}
-          </button>
         </div>
       )}
 
       {/* The tick list */}
       {!theme.trim() ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-hint">
-          {t('training.suggest.pickTheme', 'Choose a theme to see the drills of your library that suit it.')}
+          {t('training.suggest.pickTheme', 'Choose a theme to see the drills that suit it, your own and the starter drills.')}
         </p>
       ) : shown.length === 0 ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-empty">
@@ -373,6 +444,36 @@ export default function ThemePracticeSheet({
           )}
         </>
       )}
+      {preview && (
+        <DrillPreviewSheet
+          drill={preview}
+          addDisabledText={already.has(preview.id) ? t('training.suggest.inPractice', 'Already in the practice session') : undefined}
+          onAdd={() => {
+            // Adding = ticking it here (the sheet's own button adds the ticked ones).
+            if (!ticked.has(preview.id)) toggle(preview.id);
+            setPreview(null);
+          }}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </TrainingModal>
   );
+}
+
+/**
+ * "Uusi harjoitustapahtuma teemasta" from the Treenit tab, with the coach's library and
+ * the starter drills. Loaded with this sheet's chunk (T8), so Home does not
+ * carry the starter drills.
+ */
+export function ThemePracticeFromLibrary({
+  locale,
+  teamId,
+  ...props
+}: { locale?: string; teamId?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills' | 'practiceAge'>) {
+  const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
+  // The new practice's team, else the one age group all the coach's teams share (#31).
+  const { data: teams = [] } = useTeamsQuery();
+  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
+  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
 }

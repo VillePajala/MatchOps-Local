@@ -1421,7 +1421,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 own lists instead of nesting inside this card. */}
             <section>
               <h3 className={`${sectionLabelStyle} px-1 mb-2.5`}>
-                {t('newGameSetupModal.teamsAndRosterLabel', 'Teams & Roster')}
+                {t('newGameSetupModal.teamsAndRosterLabel', 'Teams and players')}
               </h3>
               <div className={`${cardStyle} space-y-4`}>
 
@@ -1437,7 +1437,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                   className={selectStyle}
                 >
                   <option value="">
-                    {t('newGameSetupModal.noTeamMasterRoster', 'No Team (Use Master Roster)')}
+                    {t('newGameSetupModal.noTeamMasterRoster', 'No team (all players)')}
                   </option>
                   {sortTeamsByName(teams.filter(team => !team.archived)).map((team) => (
                     <option key={team.id} value={team.id}>
@@ -1453,8 +1453,8 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 {!selectedTeamId && (
                   <p className={fieldHintStyle}>
                     {teams.some((team) => !team.archived)
-                      ? t('newGameSetupModal.selectTeamTip', 'Tip: pick a team to auto-fill its roster and linked competition.')
-                      : t('newGameSetupModal.masterRosterNote', 'Using master roster - all players available.')}
+                      ? t('newGameSetupModal.selectTeamTip', 'Tip: pick a team and its players and competition come along.')
+                      : t('newGameSetupModal.masterRosterNote', 'Using all players.')}
                   </p>
                 )}
               </div>
@@ -1575,7 +1575,9 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                 title={t('newGameSetupModal.selectPlayers', 'Select Players')}
                 playersSelectedText={t('newGameSetupModal.playersSelected', 'selected')}
                 selectAllText={t('newGameSetupModal.selectAll', 'Select All')}
-                noPlayersText={t('newGameSetupModal.noPlayersAddInline', 'No players yet - add your first player below.')}
+                noPlayersText={t('newGameSetupModal.noPlayersAddInline', 'Add players here. First names are enough.')}
+                emptyTitle={t('newGameSetupModal.noPlayersTitle', 'No players in the team yet')}
+                emptyAddLabel={t('newGameSetupModal.addPlayersButton', 'Add players')}
                 onAddPlayer={
                   onAddPlayerToRoster
                     ? async (name: string, nickname?: string) => {
@@ -2111,7 +2113,9 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
 
           {/* Chrome slimming: the ONE commit action as a sticky bottom bar
               (thumb zone); Cancel is the header X / hardware back. */}
-          <ModalStickyPrimary onClick={handleStartClick}>
+          {/* Disabled while the team has no players at all (review C4): the
+              empty card above is the next step, not an error toast. */}
+          <ModalStickyPrimary onClick={handleStartClick} disabled={availablePlayersForSetup.length === 0}>
             {t('newGameSetupModal.createGame', 'Create Game')}
           </ModalStickyPrimary>
 
@@ -2121,8 +2125,8 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       {/* Confirmation Modal */}
       <ConfirmationModal
         isOpen={showManageRosterConfirm}
-        title={t('newGameSetupModal.emptyTeamRosterTitle', 'Empty Team Roster')}
-        message={t('newGameSetupModal.emptyTeamRosterPrompt', 'The selected team has no players. Would you like to manage the team roster now?')}
+        title={t('newGameSetupModal.emptyTeamRosterTitle', 'No players in the team')}
+        message={t('newGameSetupModal.emptyTeamRosterPrompt', 'The selected team has no players. Add players now?')}
         onConfirm={() => {
           if (emptyRosterTeamId && onManageTeamRoster) {
             onManageTeamRoster(emptyRosterTeamId);
@@ -2134,7 +2138,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
           setShowManageRosterConfirm(false);
           setEmptyRosterTeamId(null);
         }}
-        confirmLabel={t('newGameSetupModal.manageRoster', 'Manage Roster')}
+        confirmLabel={t('newGameSetupModal.manageRoster', 'Add players')}
         cancelLabel={t('newGameSetupModal.continueWithoutPlayers', 'Continue Without Players')}
         variant="primary"
       />

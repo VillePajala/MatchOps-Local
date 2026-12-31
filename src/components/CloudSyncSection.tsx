@@ -847,9 +847,9 @@ export default function CloudSyncSection({
         </p>
       )}
 
-      {/* Switch to Local Mode note - explains the cloud data deletion option */}
-      {currentMode === 'cloud' && (
-        <p className={subtextStyle}>
+      {/* Switch to Local Mode note - explains the cloud data deletion option (only while the switch shows, r33 T14) */}
+      {currentMode === 'cloud' && !localSwitchBlocked && (
+        <p className={subtextStyle} data-testid="cloud-switch-local-note">
           {t('cloudSync.switchToLocalNote', 'When switching to local mode, you can choose to keep or delete your cloud data.')}
         </p>
       )}

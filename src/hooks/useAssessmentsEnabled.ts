@@ -9,6 +9,13 @@
  * and data deletion remove them as before. To bring the feature back, set this
  * to true, read the stored per-account setting again here (git history of
  * this file) and restore the Settings switch.
+ *
+ * LEGAL: re-enabling also requires adding assessments to the families' notice
+ * (`privacySettings.familyNoticeText`, both languages; owner decision
+ * 2026-12-17, legal review F1). The notice leaves them out only because no
+ * coach can record new ratings while this is false. The privacy policy
+ * already lists them (`privacyPolicy.dataStorage.localDataItems.assessments`);
+ * drop its "not in use" sentence at the same time.
  */
 export const ASSESSMENTS_FEATURE_AVAILABLE = false;
 

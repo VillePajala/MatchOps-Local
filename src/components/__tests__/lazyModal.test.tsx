@@ -77,6 +77,21 @@ describe('lazyModal', () => {
     expect(await screen.findByText('Stats modal')).toBeInTheDocument();
   });
 
+  /** r38 A22: a preloaded modal renders in the same commit as the tap (no empty Suspense moment). */
+  it('after preload() the modal renders at once on its first open; a failed preload changes nothing', async () => {
+    const Modal = lazyModal<ModalProps>(() => Promise.resolve({ default: RealModal }));
+    await Modal.preload();
+    render(<Host Modal={Modal} />);
+    act(() => {
+      fireEvent.click(screen.getByText('Open stats'));
+    });
+    // Synchronously there, without awaiting a load.
+    expect(screen.getByText('Stats modal')).toBeInTheDocument();
+
+    const Failing = lazyModal<ModalProps>(() => Promise.reject(new Error('Failed to load chunk')));
+    await expect(Failing.preload()).resolves.toBeUndefined();
+  });
+
   it('keeps the screen, closes the modal and shows a toast when the code cannot be fetched; the next open retries', async () => {
     const loader = jest
       .fn<Promise<{ default: React.ComponentType<ModalProps> }>, []>()
@@ -289,6 +304,35 @@ describe('warmLazyModals', () => {
     });
     expect(failing).toHaveBeenCalledTimes(2);
     expect(after).toHaveBeenCalledTimes(1); // already fetched, not fetched again
+  });
+
+  it('a warmed modal renders in the same step as the tap: the screen underneath never flashes (owner 2026-12-30)', async () => {
+    setOnline(true);
+    const Modal = lazyModal<ModalProps>(() => Promise.resolve({ default: RealModal }));
+    warmLazyModals();
+    await act(async () => {
+      await jest.runAllTimersAsync();
+    });
+    render(<Host Modal={Modal} />);
+    fireEvent.click(screen.getByText('Open stats'));
+    expect(screen.getByText('Stats modal')).toBeInTheDocument(); // no waiting
+  });
+
+  it('a modal opened before the warm-up finished keeps what was typed when it finishes', async () => {
+    setOnline(true);
+    const Typing = () => <input aria-label="Name" />;
+    const Modal = lazyModal<ModalProps>(() => Promise.resolve({ default: Typing }));
+    const view = render(<Modal isOpen label="x" />);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Testi' } });
+    warmLazyModals();
+    await act(async () => {
+      await jest.runAllTimersAsync();
+    });
+    view.rerender(<Modal isOpen label="y" />);
+    expect(screen.getByLabelText('Name')).toHaveValue('Testi');
   });
 
   it('does nothing with Data Saver on', async () => {

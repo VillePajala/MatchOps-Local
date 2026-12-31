@@ -103,9 +103,9 @@ describe('bad input', () => {
 describe('currentClubSeasonForPlayer', () => {
   const START = '2000-08-01';
   const END = '2000-07-31';
-  const thisSeasonRated = { gameDate: '2026-05-10', isPlayed: true, assessments: { p1: {} } };
-  const thisSeasonPlayed = { gameDate: '2026-06-20', isPlayed: true };
-  const nextSeasonFixture = { gameDate: '2026-09-05', isPlayed: false };
+  const thisSeasonRated = { gameDate: '2026-05-10', isPlayed: true, gameStatus: 'gameEnd' as const, assessments: { p1: {} } };
+  const thisSeasonPlayed = { gameDate: '2026-06-20', isPlayed: true, gameStatus: 'gameEnd' as const };
+  const nextSeasonFixture = { gameDate: '2026-09-05', isPlayed: false, gameStatus: 'notStarted' as const };
 
   it('uses the latest rated game, not a later fixture', () => {
     const expected = getClubSeasonForDate('2026-05-10', START, END);
@@ -119,7 +119,7 @@ describe('currentClubSeasonForPlayer', () => {
   });
 
   it('ignores a rating on a game since marked not played', () => {
-    const unplayedRated = { gameDate: '2026-09-05', isPlayed: false, assessments: { p1: {} } };
+    const unplayedRated = { gameDate: '2026-09-05', isPlayed: false, gameStatus: 'notStarted' as const, assessments: { p1: {} } };
     const expected = getClubSeasonForDate('2026-05-10', START, END);
     expect(currentClubSeasonForPlayer([thisSeasonRated, unplayedRated], 'p1', START, END)).toBe(expected);
   });

@@ -12,7 +12,7 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import Link from 'next/link';
+import { InAppPageLink } from '@/components/InAppPageBar';
 import { HiOutlineEye, HiOutlineEyeSlash } from 'react-icons/hi2';
 import { useAuth } from '@/contexts/AuthProvider';
 import { isNetworkErrorMessage, normalizeEmail, translateAuthError } from '@/utils/authHelpers';
@@ -849,28 +849,28 @@ export default function AuthForm({
               />
               <span className="text-ink-2 text-[13px] leading-relaxed">
                 {t('auth.termsConsent', 'I have read and agree to the')}{' '}
-                <Link
+                {/* Over the form (r33 T9: LegalSheet): back returns to it as it was. */}
+                <InAppPageLink
                   href="/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className={linkStyle}
-                  onClick={(e) => e.stopPropagation()}
                 >
                   {t('auth.termsLink', 'Terms of Service')}
-                </Link>{' '}
+                </InAppPageLink>{' '}
                 {t('auth.and', 'and')}{' '}
-                <Link
+                <InAppPageLink
                   href="/privacy-policy"
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className={linkStyle}
-                  onClick={(e) => e.stopPropagation()}
                 >
                   {t('auth.privacyLink', 'Privacy Policy')}
-                </Link>
+                </InAppPageLink>
               </span>
             </label>
 
+            {/* Error reports are on by default: say so where the coach accepts
+                the terms (legal review P7, owner 2026-12-17). */}
+            <p className={fieldHintStyle} data-testid="error-reports-notice">
+              {t('legal.errorReportsNotice', 'The app sends error reports (Sentry, EU) so that we can fix bugs. The reports contain neither your email address nor any text you type. You can turn them off: Settings → Data.')}
+            </p>
           </>
         )}
 

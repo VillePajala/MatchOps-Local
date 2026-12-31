@@ -39,6 +39,7 @@ import {
   type ReverseMigrationMode,
 } from '@/services/reverseMigrationService';
 import logger from '@/utils/logger';
+import { formatAppPercent } from '@/utils/localeFormat';
 
 /**
  * Sanitize error messages to prevent information leakage.
@@ -52,6 +53,12 @@ function sanitizeErrorMessage(error: unknown, t: (key: string, fallback: string)
   const message = error.message.toLowerCase();
 
   // Network/connectivity errors
+  // The service answered with an error (5xx) - not the connection (r32). Checked
+  // before "network": an exhausted retry of a 5xx still reads "network error".
+  if (message.includes('server error')) {
+    return t('migration.errors.server', "The service didn't respond correctly. Please try again shortly.");
+  }
+
   if (message.includes('network') || message.includes('fetch') || message.includes('offline')) {
     return t('migration.errors.network', 'Network error. Please check your connection and try again.');
   }
@@ -292,12 +299,15 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
     const items = [
       { label: t('migration.summary.players', 'Players'), count: counts.players },
       { label: t('migration.summary.teams', 'Teams'), count: counts.teams },
-      { label: t('migration.summary.teamRosters', 'Team Roster Assignments'), count: counts.teamRosters },
+      { label: t('migration.summary.teamRosters', 'Team players'), count: counts.teamRosters },
       { label: t('migration.summary.seasons', 'Leagues'), count: counts.seasons },
       { label: t('migration.summary.tournaments', 'Tournaments'), count: counts.tournaments },
       { label: t('migration.summary.games', 'Games'), count: counts.games },
       { label: t('migration.summary.personnel', 'Personnel'), count: counts.personnel },
       { label: t('migration.summary.playerAdjustments', 'Player Adjustments'), count: counts.playerAdjustments },
+      // The training planner (r31)
+      { label: t('migration.summary.drills', 'Drills', { count: counts.drills ?? 0 }), count: counts.drills ?? 0 },
+      { label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }), count: counts.trainingSessions ?? 0 },
     ];
 
     const booleanItems = [
@@ -317,6 +327,12 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
               <span className="text-ink font-medium">{count}</span>
             </div>
           ))}
+          {/* Aktiivinen aika (r33 T17): one phrase, "Aktiivinen aika: 3 mittausta". */}
+          {(counts.activeTimeRecords ?? 0) > 0 && (
+            <div className="text-sm text-ink-3" data-testid="reverse-summary-active-time">
+              {t('common.activeTimeCount', { count: counts.activeTimeRecords ?? 0, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}
+            </div>
+          )}
           {booleanItems.map(({ label, value }) => (
             <div key={label} className="flex justify-between text-sm">
               <span className="text-ink-3">{label}</span>
@@ -349,12 +365,18 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       'playeradjustments': 'playerAdjustments',
       'warmupplan': 'warmupPlan',
       'settings': 'settings',
+      'adjustments': 'playerAdjustments',
+      'playtimeplans': 'playtimePlans',
+      // The training planner's own progress steps (r32); plural keys.
+      'drills': 'drills',
+      'trainingsessions': 'trainingSessions',
+      'activetimerecords': 'activeTimeRecords',
     };
 
     const translationKey = entityKeyMap[key.toLowerCase()];
     if (!translationKey) return entity;
 
-    const translatedName = t(`migration.summary.${translationKey}`, baseName);
+    const translatedName = t(`migration.summary.${translationKey}`, { defaultValue: baseName, count: 2 });
     return suffix ? `${translatedName} (${suffix})` : translatedName;
   };
 
@@ -378,7 +400,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
             />
           </div>
           <div className="absolute right-0 top-4 text-xs text-ink-3">
-            {percent}%
+            {formatAppPercent(percent, 0)}
           </div>
         </div>
 
@@ -505,7 +527,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                       {t('reverseMigration.choose.keepCloud', 'Keep cloud copy')}
                     </div>
                     <p className="text-sm text-ink-3 mt-1">
-                      {t('reverseMigration.choose.keepCloudDescription', 'Your data stays in Supabase. You can re-enable cloud sync later without losing anything.')}
+                      {t('reverseMigration.choose.keepCloudDescription', 'Your data stays in the cloud. You can re-enable cloud sync later without losing anything.')}
                     </p>
                   </div>
                 </div>
@@ -579,6 +601,15 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                 <ul className="text-sm text-ink-2 space-y-1">
                   <li>&bull; {dataSummary.players} {t('migration.summary.players', 'Players')}</li>
                   <li>&bull; {dataSummary.games} {t('migration.summary.games', 'Games')}</li>
+                  {(dataSummary.drills ?? 0) > 0 && (
+                    <li>&bull; {dataSummary.drills} {t('migration.summary.drills', 'Drills', { count: dataSummary.drills })}</li>
+                  )}
+                  {(dataSummary.trainingSessions ?? 0) > 0 && (
+                    <li>&bull; {dataSummary.trainingSessions} {t('migration.summary.trainingSessions', 'Practice sessions', { count: dataSummary.trainingSessions })}</li>
+                  )}
+                  {(dataSummary.activeTimeRecords ?? 0) > 0 && (
+                    <li>&bull; {t('common.activeTimeCount', { count: dataSummary.activeTimeRecords, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}</li>
+                  )}
                   <li>&bull; {t('reverseMigration.confirm.allData', 'All associated data')}</li>
                 </ul>
               )}

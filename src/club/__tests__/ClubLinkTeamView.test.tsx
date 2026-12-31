@@ -23,7 +23,7 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 jest.mock('@/styles/modalStyles', () => ({ useModalCloseVisible: () => true }));
-jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
+jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn(), useHardwareBackSubLevel: jest.fn() }));
 
 let mockPending = 0;
 jest.mock('@/hooks/useSyncStatus', () => ({ useSyncStatus: () => ({ pendingCount: mockPending }) }));

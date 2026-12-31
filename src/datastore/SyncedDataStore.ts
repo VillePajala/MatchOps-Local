@@ -34,6 +34,7 @@ import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { emptyClubAccess, type ClubAccess, type ClubCoach } from '@/types/club';
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
+import type { ActiveTimeRecord } from '@/training/activeTime';
 import { sessionWithoutCoach, sessionWithoutPlayer } from '@/training/types';
 import { LocalDataStore } from './LocalDataStore';
 import { normalizeWarmupPlanForSave } from './normalizers';
@@ -111,6 +112,8 @@ export interface PushAllToCloudResult {
   /** Training planner drills / sessions pushed */
   drills?: number;
   trainingSessions?: number;
+  /** Aktiivinen aika measurements pushed (086) */
+  activeTimeRecords?: number;
   /**
    * How many of the failed items were handed to the sync queue, so the engine keeps
    * retrying them like any other unsent change (review 3.16).
@@ -149,6 +152,8 @@ export interface PushAllToCloudResult {
     /** IDs of training drills / sessions that failed to push */
     drills?: string[];
     trainingSessions?: string[];
+    /** IDs of Aktiivinen aika measurements that failed to push */
+    activeTimeRecords?: string[];
   };
   /**
    * Warnings about orphaned references that were fixed during push.
@@ -1259,6 +1264,7 @@ export class SyncedDataStore implements DataStore {
       gameThemes: 0,
       drills: 0,
       trainingSessions: 0,
+      activeTimeRecords: 0,
       failures: {
         players: [] as string[],
         teams: [] as string[],
@@ -1276,6 +1282,7 @@ export class SyncedDataStore implements DataStore {
         gameThemes: [] as string[],
         drills: [] as string[],
         trainingSessions: [] as string[],
+        activeTimeRecords: [] as string[],
       },
     };
 
@@ -1743,6 +1750,21 @@ export class SyncedDataStore implements DataStore {
             getSafeErrorMessage(error));
         }
       }
+      // 10d. Aktiivinen aika measurements (086): self-contained like the sessions.
+      const allActiveTime = await this.localStore.getActiveTimeRecords();
+      for (const record of allActiveTime) {
+        try {
+          await retryWithBackoff(
+            () => remoteStore.saveActiveTimeRecord(record),
+            { operationName: `saveActiveTimeRecord(${record.id})` }
+          );
+          summary.activeTimeRecords = (summary.activeTimeRecords ?? 0) + 1;
+        } catch (error) {
+          summary.failures.activeTimeRecords?.push(record.id);
+          logger.error(`[SyncedDataStore] Failed active time record ${record.id} after retries:`,
+            getSafeErrorMessage(error));
+        }
+      }
 
       // 11. Player adjustments
       // Assumption: Typically 0-20 adjustments per import (0-2 per player, ~10 players).
@@ -1804,6 +1826,7 @@ export class SyncedDataStore implements DataStore {
       }
       byId(allDrills, f.drills ?? [], 'drill');
       byId(allSessions, f.trainingSessions ?? [], 'trainingSession');
+      byId(allActiveTime, f.activeTimeRecords ?? [], 'activeTimeRecord');
       for (const [type, id, data] of requeue) {
         // queueSync never throws; a change it cannot queue is kept as a missed op (3.9).
         await this.queueSync(type, id, 'update', data);
@@ -2113,6 +2136,24 @@ export class SyncedDataStore implements DataStore {
     const deleted = await this.localStore.deleteTrainingSession(id);
     if (deleted) {
       await this.queueSync('trainingSession', id, 'delete', null);
+    }
+    return deleted;
+  }
+
+  async getActiveTimeRecords(): Promise<ActiveTimeRecord[]> {
+    return this.localStore.getActiveTimeRecords();
+  }
+
+  async saveActiveTimeRecord(record: ActiveTimeRecord): Promise<ActiveTimeRecord> {
+    const saved = await this.localStore.saveActiveTimeRecord(record);
+    await this.queueSync('activeTimeRecord', saved.id, 'update', saved);
+    return saved;
+  }
+
+  async deleteActiveTimeRecord(id: string): Promise<boolean> {
+    const deleted = await this.localStore.deleteActiveTimeRecord(id);
+    if (deleted) {
+      await this.queueSync('activeTimeRecord', id, 'delete', null);
     }
     return deleted;
   }

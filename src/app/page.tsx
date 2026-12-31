@@ -24,6 +24,7 @@ import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT } from '@/sync/s
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
+import { useDailyRestorePoint } from '@/hooks/useDailyRestorePoint';
 import { useRecheckOnLeavingMatch } from '@/hooks/useRecheckOnLeavingMatch';
 import { useAppResume, FORCE_RELOAD_AFTER_BACKGROUND_MS, shouldPullCloudOnResume } from '@/hooks/useAppResume';
 import { useDiagnosticsPreferenceSync } from '@/hooks/useDiagnosticsPreference';
@@ -50,7 +51,7 @@ import type { Player, Season, Team, Tournament } from '@/types';
 import type { TranslationKey } from '@/i18n-types';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { queryKeys } from '@/config/queryKeys';
-import { beginNewAccountOnboarding, hasSeenSetupWizard, recordGameFinished } from '@/utils/onboardingMilestones';
+import { beginNewAccountOnboarding, hasSeenSetupWizard, recordCreationMilestones, recordGameFinished } from '@/utils/onboardingMilestones';
 import { layoutNoticeFacts, observeFinishedGames, type LayoutNoticeFacts } from '@/utils/layoutNotice';
 import { resolveAppLayout } from '@/utils/appLayout';
 import { isSetupWizardEligible } from '@/utils/setupWizardGate';
@@ -61,8 +62,6 @@ import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getSeasons } from '@/utils/seasons';
 import { getTournaments } from '@/utils/tournaments';
 import { getTeams } from '@/utils/teams';
-import { getAllPlanLinks } from '@/utils/playtimePlanner/planLinks';
-import { getPlans } from '@/utils/playtimePlanner/storage';
 import { planGameOrder } from '@/utils/playtimePlanner/createFromPlan';
 import { getAllPersonnel } from '@/utils/personnelManager';
 import { runMigration } from '@/utils/migration';
@@ -85,10 +84,12 @@ import {
   getFirstLaunchRoute,
   shouldInviteToCloud,
   snoozeCloudInvitation,
+  setMigrationOfferPostponed,
+  clearMigrationOfferPostponed,
 } from '@/config/backendConfig';
 // Migration services are dynamically imported at call sites to avoid pulling
 // Supabase into the bundle for local-mode users (code-splitting optimization)
-import { resetFactory } from '@/datastore/factory';
+import { getDataStore, resetFactory } from '@/datastore/factory';
 import { importFromFilePicker } from '@/utils/importHelper';
 import TransitionOverlay from '@/components/TransitionOverlay';
 import logger from '@/utils/logger';
@@ -107,17 +108,44 @@ const FORCE_RELOAD_NOTIFICATION_DELAY_MS = 800;
  * step). Best effort: without it Home falls back to creation order and keeps
  * the step as it was.
  */
-async function readPlanSignals(): Promise<{
+async function readPlanSignals(userId: string | undefined): Promise<{
   order: ReturnType<typeof planGameOrder> | undefined;
   hasPlan: boolean | undefined;
+  /** Each plan's creation time (ms), for the planning milestones. */
+  planCreatedAts: number[];
 }> {
   try {
-    const [links, plans] = await Promise.all([getAllPlanLinks(), getPlans()]);
-    return { order: planGameOrder(links, plans), hasPlan: Object.keys(plans).length > 0 };
+    // The signed-in account's store, explicitly: an id-less read could land on
+    // another store during a sign-in switch and see no plans.
+    const store = await getDataStore(userId);
+    const [links, plans] = await Promise.all([store.getPlaytimePlanLinks(), store.getPlaytimePlans()]);
+    return {
+      order: planGameOrder(links, plans),
+      hasPlan: Object.keys(plans).length > 0,
+      planCreatedAts: Object.values(plans).map((p) => Date.parse(p.createdAt)),
+    };
   } catch (err) {
     logger.warn('Failed to read plan order for Home', { error: err });
-    return { order: undefined, hasPlan: undefined };
+    return { order: undefined, hasPlan: undefined, planCreatedAts: [] };
   }
+}
+
+/** When a game was created (ms): `createdAt`, else the time in its id (`game_<ms>_...`). */
+function gameCreatedAtMs(id: string, game: AppState | undefined): number {
+  const created = game?.createdAt ? Date.parse(game.createdAt) : NaN;
+  if (!Number.isNaN(created)) return created;
+  return Number.parseInt(id.split('_')[1] ?? '', 10);
+}
+
+/**
+ * Whether the coach has any own drill or practice (r32): the setup wizard does not
+ * open for a Treenit coach. Reads this device's copy (synced data included); a
+ * failed read rejects, so the caller treats the signals as unknown.
+ */
+async function readHasTrainingData(userId: string | undefined): Promise<boolean> {
+  const store = await getDataStore(userId);
+  const [drills, sessions] = await Promise.all([store.getDrills(), store.getTrainingSessions()]);
+  return drills.length > 0 || sessions.length > 0;
 }
 
 export default function Home() {
@@ -161,8 +189,12 @@ export default function Home() {
   // Recommended-setup signals for the Start Screen card (full-route discovery)
   const [hasCompetition, setHasCompetition] = useState(false);
   const [hasTeam, setHasTeam] = useState(false);
+  /** Any own drill or practice - keeps the setup wizard away (r32). */
+  const [hasTrainingData, setHasTrainingData] = useState(false);
   const [hasTeamLinkedGame, setHasTeamLinkedGame] = useState(false);
-  const [hasPlan, setHasPlan] = useState(false);
+  // undefined until the plans are read: the consent card must not freeze a
+  // Home visit as "no plan" before the read lands.
+  const [hasPlan, setHasPlan] = useState<boolean | undefined>(undefined);
   // Home dashboard (opt-in): the view preference + the computed Pelit-tab summary.
   const [homeSummary, setHomeSummary] = useState<HomeSummary | null>(null);
   /**
@@ -177,7 +209,7 @@ export default function Home() {
   const publishHomeSummaries = useCallback((args: Parameters<typeof buildHomeSummary>) => {
     setHomeSummary(buildHomeSummary(args[0], { ...args[1], teamFilter: 'all' }));
     setHomeStatsSummary(buildHomeSummary(...args));
-    setLayoutNoticeFactsState(layoutNoticeFacts(args[0], args[1].today, DEFAULT_GAME_ID, args[1].nowMinutes));
+    setLayoutNoticeFactsState(layoutNoticeFacts(args[0], args[1].today, DEFAULT_GAME_ID));
   }, []);
   /**
    * Which team Home is about. Kept here because it decides what the dashboard
@@ -207,6 +239,8 @@ export default function Home() {
   }, [publishHomeSummaries]);
   const [lastGameType, setLastGameType] = useState<GameType | undefined>(undefined);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  /** A local -> cloud move finished and its data is still being pulled and read (r33 T13). */
+  const [moveSettling, setMoveSettling] = useState(false);
   /**
    * Which (account, refresh) the Home flags were last read for. A cloud pull
    * on a new device bumps refreshTrigger and ends the loading screen in the
@@ -620,9 +654,24 @@ export default function Home() {
       );
       const signals = Promise.all([
         getSeasons(userId), getTournaments(userId), getTeams(userId), getAllPersonnel(userId),
-        readPlanSignals(),
+        // A failed drill read must not drop the other signals with it: it counts
+        // as "has training data" - unknown is not empty, so no setup wizard.
+        readPlanSignals(userId), readHasTrainingData(userId).catch((err) => {
+          logger.warn('Failed to read training data for setup signals', { error: err });
+          return true;
+        }),
       ])
-        .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals]) => {
+        .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals, trainingData]) => {
+          setHasTrainingData(trainingData);
+          // Planning-first milestones: first/second plan and second game, each
+          // stamped with its own creation time (a no-op for older accounts).
+          void recordCreationMilestones(
+            userId,
+            Object.entries(games)
+              .filter(([id]) => id !== 'unsaved_game')
+              .map(([id, g]) => gameCreatedAtMs(id, g)),
+            planSignals.planCreatedAts,
+          );
           const planOrder = planSignals.order;
           if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
           setHasCompetition(seasonsList.length > 0 || tournamentsList.length > 0);
@@ -703,10 +752,19 @@ export default function Home() {
         // closes, and the dashboard counts every entity, not only teams.
         getAllPersonnel(userId),
         // Games created from a plan follow the plan's order on Home.
-        readPlanSignals(),
+        readPlanSignals(userId),
       ]);
       const planOrder = planSignals.order;
       if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
+      // Plans and games made since boot reach their milestones here too (the
+      // boot read only sees what existed at launch).
+      void recordCreationMilestones(
+        userId,
+        Object.entries(games)
+          .filter(([id]) => id !== 'unsaved_game')
+          .map(([id, g]) => gameCreatedAtMs(id, g)),
+        planSignals.planCreatedAts,
+      );
       if (roster) setHasPlayers(roster.length > 0);
       // Also refreshed here so a cloud pull that brought or removed games updates
       // first-time mode and the stats rows (the scratch workspace is not a game).
@@ -723,6 +781,10 @@ export default function Home() {
       }
       setHasCompetition(seasonsList.length > 0 || tournamentsList.length > 0);
       setHasTeam(teamsList.length > 0);
+      // Best effort here: a failed read keeps the last known value.
+      void readHasTrainingData(userId).then(setHasTrainingData).catch((err) => {
+        logger.warn('Failed to read training data for setup signals', { error: err });
+      });
       setHasTeamLinkedGame(
         Object.values(games || {}).some(
           (g) => !!g?.teamId && g.teamId !== '' && g.teamId !== 'External'
@@ -1613,60 +1675,71 @@ export default function Home() {
 
   // Handle migration wizard completion
   const handleMigrationComplete = useCallback(async () => {
-    if (userId) {
-      setMigrationCompleted(userId);
-      // Never offer this anonymous data again, even after sign-out (review 3.2).
-      const { markAnonymousDataMoved } = await import('@/services/migrationService');
-      await markAnonymousDataMoved(userId);
-    }
-    setShowMigrationWizard(false);
-
-    // CRITICAL: Reset factory to ensure fresh DataStore instance
-    // Without this, the factory may return a stale cached DataStore
-    // that was initialized before migration completed
+    // r33 T13: from here until the refresh below, the start state read before the move is stale
+    // (an empty cloud account): the setup wizard must not open on it. Set before the move wizard
+    // closes, cleared in the same batch as the refresh that re-reads the moved data.
+    setMoveSettling(true);
     try {
-      await resetFactory();
-      logger.info('[page.tsx] Factory reset after migration complete');
-    } catch (error) {
-      logger.warn('[page.tsx] Factory reset failed, continuing with cache invalidation', { error });
-    }
-
-    // After migration completes (local → cloud sync), we need to pull any
-    // cloud data that wasn't in local. This handles the scenario where:
-    // - User had local data (e.g., 5 games from testing)
-    // - User also had cloud data (e.g., 81 games from another device)
-    // - Migration pushed local → cloud (now cloud has 86 games)
-    // - But local still only has 5 games!
-    // Hydration pulls cloud → local so local has all 86 games
-    if (userId) {
-      logger.info('[page.tsx] POST-MIGRATION HYDRATION: Starting cloud→local pull', { userId });
-      const { hydrateLocalFromCloudWithRetry } = await import('@/services/reverseMigrationService');
-      const hydrationResult = await hydrateLocalFromCloudWithRetry(userId);
-      if (hydrationResult.success) {
-        logger.info('[page.tsx] POST-MIGRATION HYDRATION: Success', {
-          imported: hydrationResult.counts,
-          skipped: hydrationResult.skipped,
-        });
-      } else {
-        logger.warn('[page.tsx] POST-MIGRATION HYDRATION: Failed', {
-          errors: hydrationResult.errors,
-          imported: hydrationResult.counts,
-          skipped: hydrationResult.skipped,
-        });
-        // Non-fatal: user can refresh to retry
-        showToast(
-          t('page.partialSyncComplete', 'Sync complete. Some cloud data may not have loaded - refresh to retry.'),
-          'info'
-        );
+      if (userId) {
+        setMigrationCompleted(userId);
+        clearMigrationOfferPostponed(userId);
+        // Never offer this anonymous data again, even after sign-out (review 3.2).
+        const { markAnonymousDataMoved } = await import('@/services/migrationService');
+        await markAnonymousDataMoved(userId);
       }
-    }
+      setShowMigrationWizard(false);
 
-    // CRITICAL: Refetch ALL React Query queries to load fresh data
-    // invalidateQueries() only marks as stale; refetchQueries() forces immediate refetch
-    // Without this, the app shows stale/empty data until user manually reloads
-    await queryClient.refetchQueries();
-    // Also trigger state refresh
-    setRefreshTrigger(prev => prev + 1);
+      // CRITICAL: Reset factory to ensure fresh DataStore instance
+      // Without this, the factory may return a stale cached DataStore
+      // that was initialized before migration completed
+      try {
+        await resetFactory();
+        logger.info('[page.tsx] Factory reset after migration complete');
+      } catch (error) {
+        logger.warn('[page.tsx] Factory reset failed, continuing with cache invalidation', { error });
+      }
+
+      // After migration completes (local → cloud sync), we need to pull any
+      // cloud data that wasn't in local. This handles the scenario where:
+      // - User had local data (e.g., 5 games from testing)
+      // - User also had cloud data (e.g., 81 games from another device)
+      // - Migration pushed local → cloud (now cloud has 86 games)
+      // - But local still only has 5 games!
+      // Hydration pulls cloud → local so local has all 86 games
+      if (userId) {
+        logger.info('[page.tsx] POST-MIGRATION HYDRATION: Starting cloud→local pull', { userId });
+        const { hydrateLocalFromCloudWithRetry } = await import('@/services/reverseMigrationService');
+        const hydrationResult = await hydrateLocalFromCloudWithRetry(userId);
+        if (hydrationResult.success) {
+          logger.info('[page.tsx] POST-MIGRATION HYDRATION: Success', {
+            imported: hydrationResult.counts,
+            skipped: hydrationResult.skipped,
+          });
+        } else {
+          logger.warn('[page.tsx] POST-MIGRATION HYDRATION: Failed', {
+            errors: hydrationResult.errors,
+            imported: hydrationResult.counts,
+            skipped: hydrationResult.skipped,
+          });
+          // Non-fatal: user can refresh to retry
+          showToast(
+            t('page.partialSyncComplete', 'Sync complete. Some cloud data may not have loaded - refresh to retry.'),
+            'info'
+          );
+        }
+      }
+
+      // CRITICAL: Refetch ALL React Query queries to load fresh data
+      // invalidateQueries() only marks as stale; refetchQueries() forces immediate refetch
+      // Without this, the app shows stale/empty data until user manually reloads
+      await queryClient.refetchQueries();
+    } finally {
+      // Also trigger state refresh - always, so the start state is read again even when a
+      // step above failed; the settling flag goes in the same render (a new check key, so
+      // the setup wizard waits for the fresh read).
+      setRefreshTrigger(prev => prev + 1);
+      setMoveSettling(false);
+    }
   }, [userId, queryClient, showToast, t]);
 
   // Handle migration wizard skip - set flag so wizard doesn't reappear, continue in cloud mode
@@ -1675,6 +1748,7 @@ export default function Home() {
   // Within this sign-in the completion flag below keeps it away.
   const handleMigrationSkip = useCallback(async () => {
     logger.info('[page.tsx] Migration skipped permanently');
+    if (userId) clearMigrationOfferPostponed(userId); // answered (r32)
     // The offer is shown without a cloud check, so the account's own data has
     // not been pulled yet (review 7.3): pull it now, and only then set the flag.
     setCloudCheckPending('cloud');
@@ -1683,7 +1757,22 @@ export default function Home() {
     // Continue in cloud mode — refetch data from cloud
     await queryClient.refetchQueries();
     setRefreshTrigger(prev => prev + 1);
-  }, [queryClient]);
+  }, [queryClient, userId]);
+
+  // The wizard closed after a failure (r32): the move failed or the counts could not
+  // be read. That is no answer, so no completion flag: the account's own data is
+  // pulled as usual ('unverified' sets no flag) and the offer comes back at the next
+  // start. "Peruuta" on the error screen used to run "Not now" and never offer again.
+  const handleMigrationPostpone = useCallback(async () => {
+    logger.info('[page.tsx] Migration wizard closed after a failure; offer kept');
+    // Part of the data may already be in the cloud, which on its own would record
+    // the local data as taken and never offer it again.
+    if (userId) setMigrationOfferPostponed(userId);
+    setCloudCheckPending('unverified');
+    setShowMigrationWizard(false);
+    await queryClient.refetchQueries();
+    setRefreshTrigger(prev => prev + 1);
+  }, [queryClient, userId]);
 
   // Handle migration wizard discard - clear local data, set flag, continue in cloud mode
   const handleMigrationDiscard = useCallback(async () => {
@@ -1702,6 +1791,7 @@ export default function Home() {
       if (userId) {
         const { markAnonymousDataMoved } = await import('@/services/migrationService');
         await markAnonymousDataMoved(userId);
+        clearMigrationOfferPostponed(userId);
       }
     } catch (error) {
       logger.error('[page.tsx] Failed to clear local data:', error);
@@ -1949,7 +2039,17 @@ export default function Home() {
     if (!userId && mode === 'cloud') return;
     let cancelled = false;
     void (async () => {
-      const games = await getSavedGames(userId);
+      // The read sits inside the try too: at start-up the store for the first
+      // user scope can close under it (userId settling), and an uncaught
+      // NotInitializedError here was an unhandled rejection on every boot with
+      // data. The effect runs again for the settled scope.
+      let games: SavedGamesCollection;
+      try {
+        games = await getSavedGames(userId);
+      } catch (err) {
+        if (!cancelled) logger.warn('Could not read games for the venue address tidy-up', { error: err });
+        return;
+      }
       if (!cancelled) await healVenueAddressesOnce(games);
     })();
     return () => { cancelled = true; };
@@ -2008,6 +2108,23 @@ export default function Home() {
     if (screen === 'home') enterMatch();
   }, [screen, enterMatch]);
 
+  // "Kirjaa tulos" (after-record mode): the game on that screen. Page state so
+  // both Kaikki ottelut (in ClubModalsHost) and Home's card can open it; held
+  // per account, so a screen left open never reappears for another sign-in.
+  const [afterRecord, setAfterRecord] = useState<{ gameId: string; userId: string | undefined } | null>(null);
+  const afterRecordGameId = afterRecord && afterRecord.userId === userId ? afterRecord.gameId : null;
+  /** Opens "Kirjaa tulos" for a game. Home's card takes this as `onRecordResult`. */
+  const openAfterRecord = useCallback((gameId: string) => setAfterRecord({ gameId, userId }), [userId]);
+  const closeAfterRecord = useCallback((changed: boolean) => {
+    setAfterRecord(null);
+    // Editing an already recorded game changes its result: Home follows.
+    if (changed) void refreshSetupSignals();
+  }, [refreshSetupSignals]);
+  /** "Valmis": the game is recorded - Home's card and counts follow it. */
+  const handleRecorded = useCallback((_gameId: string) => {
+    void refreshSetupSignals();
+  }, [refreshSetupSignals]);
+
   // Front-page planner entry LIFTED (L.3c): the bridge opens the host-level
   // planner in place - no game mount, no session-key arming.
 
@@ -2029,6 +2146,17 @@ export default function Home() {
   useEffect(() => {
     if (!showLoadingScreen) markLaunch('app_visible');
   }, [showLoadingScreen]);
+  // The day's automatic restore point, for every coach (r32): it ran only when a match
+  // view opened, so a Treenit-only coach never got one. After the start state has
+  // been read for this account, with no loading screen or migration on screen.
+  useDailyRestorePoint(
+    tabMayBoot &&
+      !showLoadingScreen &&
+      !showMigrationWizard &&
+      (mode !== 'cloud' || (isAuthenticated && !!userId)) &&
+      stateCheckedFor === `${userId ?? 'local'}:${refreshTrigger}`,
+    userId,
+  );
 
   // Splash hand-off: when loading ends, the SAME LoadingScreen instance stays
   // mounted for LOADING_SCREEN_EXIT_MS as a non-interactive overlay that fades
@@ -2069,8 +2197,10 @@ export default function Home() {
       isFirstTimeUser,
       hasTeam,
       hasCompetition,
+      hasTrainingData,
       accountWizardSeen,
       deviceWizardSeen: setupWizardDismissedFor === setupWizardKey || isSetupWizardDone(userId),
+      moveSettling,
     });
   // Onboarding v3: once open, the wizard stays until IT says it is done. Its
   // later steps (next game, plan) run after "Valmis" created the team and
@@ -2156,7 +2286,16 @@ export default function Home() {
         {!isBlockedByOtherTab && !showLoadingScreen && !showWelcome &&
           !(initTimedOut && mode === 'cloud') && !needsAuth && !showMigrationWizard && (
           <>
-            <ClubModalsHost onEnterMatch={enterMatch} onActiveGameDeleted={handleActiveGameDeleted} />
+            <ClubModalsHost
+              onEnterMatch={enterMatch}
+              onActiveGameDeleted={handleActiveGameDeleted}
+              afterRecordGameId={afterRecordGameId}
+              onOpenAfterRecord={openAfterRecord}
+              onCloseAfterRecord={closeAfterRecord}
+              onRecorded={handleRecorded}
+              // Same remount as a deleted game: the match reloads from storage.
+              onActiveGameRewritten={handleActiveGameDeleted}
+            />
             {screen === 'start' && hasDeepLink && initialAction && (
               <DeepLinkClubRouter action={initialAction} onConsumed={clearAction} />
             )}
@@ -2263,6 +2402,7 @@ export default function Home() {
             <MigrationWizard
               onComplete={handleMigrationComplete}
               onSkip={handleMigrationSkip}
+              onPostpone={handleMigrationPostpone}
               onDiscard={handleMigrationDiscard}
             />
           </ErrorBoundary>
@@ -2309,12 +2449,13 @@ export default function Home() {
               // While the account's data is not known yet, no setup checklist and
               // no "create your team" hero (review 7.3): on an empty device it would
               // lead a returning coach into duplicating their team.
+              consentHasPlan={cloudCheckPending !== null ? undefined : hasPlan}
               setupProgress={cloudCheckPending !== null ? undefined : {
                 players: hasPlayers,
                 competition: hasCompetition,
                 team: hasTeam,
                 teamLinkedGame: hasTeamLinkedGame,
-                plan: hasPlan,
+                plan: hasPlan ?? false,
               }}
               onEnableCloudSync={handleEnableCloudSync}
               onSignInExistingSubscriber={handleSignInExistingSubscriber}
@@ -2329,6 +2470,7 @@ export default function Home() {
               teamScope={teamScope}
               onTeamScopeChange={handleTeamScopeChange}
               onOpenGameById={handleOpenGameById}
+              onRecordResult={openAfterRecord}
               onAdjustTravel={handleAdjustTravel}
               onSetupModalsClosed={refreshSetupSignals}
               layoutNoticeFacts={layoutNoticeFactsState}

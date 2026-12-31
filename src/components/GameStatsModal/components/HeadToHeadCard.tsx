@@ -42,28 +42,32 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
         {t('gameStatsModal.headToHeadHint', 'Your record against each team in this view.')}
       </p>
 
-      {/* Fixed layout: the number columns get set widths and the team column
-          takes the rest, wrapping a long name onto a second line - so the numbers always fit
-          on a 320-412px phone. overflow-x-auto stays as a last resort for very
-          large text; the page itself must never scroll sideways. */}
-      <div className="s1-list overflow-x-auto py-1">
+      {/* Fixed layout: the team column keeps at least 44 % and wraps a long
+          name by words onto a second line; the number columns share the rest.
+          The games-played column is left out: W-D-L already adds up to it.
+          On a narrow card at large text (the card under ~15rem, i.e. a 360 px
+          phone at 150 % text) the goals column goes too, so a name is never
+          squeezed into one letter per line (review C3). overflow-x-auto stays
+          as a last resort; the page itself must never scroll sideways. */}
+      <div className="s1-list @container overflow-x-auto py-1">
         <table className="w-full table-fixed">
           <thead>
             <tr className="h-[34px] text-xs font-semibold uppercase tracking-[0.03em] text-ink-3">
-              <th scope="col" className="text-left font-semibold py-0 pl-3.5 pr-1.5">
+              <th scope="col" className="w-[44%] text-left font-semibold py-0 pl-3.5 pr-1.5">
                 {t('gameStatsModal.headToHeadTeam', 'Team')}
               </th>
-              <th scope="col" className="w-7 text-center font-semibold py-0 px-0.5">
-                {t('gameStatsModal.headToHeadPlayed', 'P')}
+              <th scope="col" className="text-center font-semibold py-0 px-0.5 whitespace-nowrap">
+                {t('gameStatsModal.headToHeadRecord', 'W–D–L')}
               </th>
-              <th scope="col" className="w-[3.75rem] text-center font-semibold py-0 px-0.5 whitespace-nowrap">
-                {t('gameStatsModal.headToHeadRecord', 'W-D-L')}
-              </th>
-              <th scope="col" className="w-14 text-right font-semibold py-0 px-1 whitespace-nowrap">
+              <th
+                scope="col"
+                className="text-right font-semibold py-0 px-1 whitespace-nowrap @max-[15rem]:hidden"
+                data-testid="head-to-head-goals-col"
+              >
                 {t('gameStatsModal.headToHeadGoals', 'Goals')}
               </th>
-              <th scope="col" className="w-11 text-right font-semibold py-0 pl-1 pr-3">
-                {t('gameStatsModal.headToHeadGd', 'GD')}
+              <th scope="col" className="text-right font-semibold py-0 pl-1 pr-3 whitespace-nowrap">
+                {t('gameStatsModal.headToHeadGd', '+/−')}
               </th>
             </tr>
           </thead>
@@ -77,19 +81,16 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
                 <td className="py-1 pl-3.5 pr-1.5 text-[15px] font-semibold leading-tight text-ink break-words" title={row.opponent}>
                   {row.opponent}
                 </td>
-                <td className="py-0 px-0.5 text-center text-[15px] text-ink-2">
-                  {row.gamesPlayed}
-                </td>
                 {/* Green-grey-red is the app's own W-D-L convention, so the
                     shape of a row reads before any of it is actually read. */}
                 <td className="py-0 px-0.5 text-center text-[15px] font-bold whitespace-nowrap">
                   <span className={row.wins > 0 ? 'text-win' : 'text-ink-3'}>{row.wins}</span>
-                  <span className="font-medium text-ink-3/60">-</span>
+                  <span className="font-medium text-ink-3/60">–</span>
                   <span className={row.ties > 0 ? 'text-draw' : 'text-ink-3'}>{row.ties}</span>
-                  <span className="font-medium text-ink-3/60">-</span>
+                  <span className="font-medium text-ink-3/60">–</span>
                   <span className={row.losses > 0 ? 'text-loss' : 'text-ink-3'}>{row.losses}</span>
                 </td>
-                <td className="py-0 px-1 text-right text-[15px] text-ink-2 whitespace-nowrap">
+                <td className="py-0 px-1 text-right text-[15px] text-ink-2 whitespace-nowrap @max-[15rem]:hidden">
                   {row.goalsFor}–{row.goalsAgainst}
                 </td>
                 <td
@@ -101,8 +102,8 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
                         : 'text-draw'
                   }`}
                 >
-                  {row.goalDifference > 0 ? '+' : ''}
-                  {row.goalDifference}
+                  {row.goalDifference > 0 ? '+' : row.goalDifference < 0 ? '−' : ''}
+                  {Math.abs(row.goalDifference)}
                 </td>
               </tr>
             ))}

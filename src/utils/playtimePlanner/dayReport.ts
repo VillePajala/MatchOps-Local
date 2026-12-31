@@ -20,7 +20,7 @@ import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
 import { resolveGameResult, type GameResult } from '@/utils/gameResult';
 import { getShootoutTally } from '@/utils/shootout';
-import { orderPositionIds, POSITION_ABBREV_FALLBACK, POSITION_IDS } from '@/config/positions';
+import { orderPositionIds, positionAbbrevKey, POSITION_IDS } from '@/config/positions';
 import { getPositionLabel, isSidelinePosition } from '@/utils/positionLabels';
 import { hasPlayEvents } from './reapply';
 import type { PlaytimePlan } from './types';
@@ -155,7 +155,7 @@ const commonValue = (values: Array<string | undefined>): string | undefined => {
 };
 
 /** The game fields the position source reads. */
-export type PositionSourceGame = Pick<Partial<AppState>, 'playerPositions' | 'playersOnField' | 'selectedPlayerIds'>;
+export type PositionSourceGame = Pick<Partial<AppState>, 'playerPositions' | 'playersOnField' | 'selectedPlayerIds' | 'gameType'>;
 
 /**
  * Starting pitch label (GK, LB, CDM, LDM ...) per squad player on the field,
@@ -211,9 +211,10 @@ export function positionsForGame(game: AppState, t: DayReportTranslate): Map<str
 
   if (recorded.length > 0) {
     for (const [playerId, ids] of recorded) {
-      const labels = orderPositionIds(ids).map((id) =>
-        t(`playingPositions.${id}.abbrev`, POSITION_ABBREV_FALLBACK[id] ?? id.toUpperCase()),
-      );
+      const labels = orderPositionIds(ids).map((id) => {
+        const { key, fallback } = positionAbbrevKey(id, game.gameType);
+        return t(key, fallback);
+      });
       out.set(playerId, labels.join(', '));
     }
   } else {

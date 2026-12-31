@@ -19,6 +19,7 @@ const STORAGE_KEY = 'matchops_home_team_scope';
 /** A team id, 'legacy' for games naming no team, or 'all'. */
 import type { Season, Team, Tournament } from '@/types';
 import { getTeamDisplayName } from './teams';
+import { countsAsPlayed, type PlayedFacts } from './matchPlayedDefault';
 
 export type HomeTeamScope = string;
 
@@ -114,11 +115,11 @@ export function writeHomeTeamScope(scope: HomeTeamScope): void {
  * collection: a phantom entry must never decide which team Home opens on.
  */
 export function mostRecentTeamId(
-  games: Record<string, { teamId?: string; gameDate?: string; isPlayed?: boolean } | undefined> | null,
+  games: Record<string, (PlayedFacts & { teamId?: string; gameDate?: string }) | undefined> | null,
   scratchId: string,
 ): string | null {
   const played = Object.entries(games ?? {})
-    .filter(([id, g]) => id !== scratchId && g && g.isPlayed !== false && !!g.gameDate)
+    .filter(([id, g]) => id !== scratchId && g && countsAsPlayed(g) && !!g.gameDate)
     .sort((a, b) => (b[1]!.gameDate || '').localeCompare(a[1]!.gameDate || ''));
   return played[0]?.[1]?.teamId || null;
 }

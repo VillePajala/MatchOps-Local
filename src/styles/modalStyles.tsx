@@ -15,7 +15,8 @@
  */
 
 import React, { useCallback, useRef, useSyncExternalStore } from 'react';
-import { HiOutlineXMark } from 'react-icons/hi2';
+import { HiChevronLeft, HiOutlineXMark } from 'react-icons/hi2';
+import { HyphenatedText } from '@/components/HyphenatedText';
 
 /**
  * The house focus ring: amber, only for keyboard focus (`focus-visible`), so a
@@ -80,14 +81,24 @@ const titleLongSize = "text-[clamp(1.375rem,6.4vw,1.625rem)]";
 const LONG_TITLE_CHARS = 16;
 
 /**
+ * One more step down for a title with a single word this long: a Finnish
+ * compound such as "Harjoitustapahtuma" (18) is ~200px at the long size, wider
+ * than the room beside a back arrow and two actions on a 360px phone (~180px), and
+ * a word cannot wrap at a space. At 5.6vw it fits there whole (r23).
+ */
+const LONG_WORD_CHARS = 18;
+const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
+
+/**
  * The title classes for a given title text: `titleStyle`, or one size step
- * down for a long title so it fits one line instead of wrapping. Use it for a
- * header that renders its own title (e.g. an editable name field).
+ * down for a long title so it fits one line instead of wrapping (two steps for
+ * a very long single word). Use it for a header that renders its own title
+ * (e.g. an editable name field).
  */
 export function titleStyleFor(title: React.ReactNode): string {
-  return typeof title === 'string' && title.length > LONG_TITLE_CHARS
-    ? `${titleBase} ${titleLongSize}`
-    : titleStyle;
+  if (typeof title !== 'string') return titleStyle;
+  if (title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS)) return `${titleBase} ${titleLongWordSize}`;
+  return title.length > LONG_TITLE_CHARS ? `${titleBase} ${titleLongSize}` : titleStyle;
 }
 
 /** A field's label (13px Inter, secondary ink). */
@@ -153,7 +164,7 @@ export const popoverItemStyle =
  * and form semantics; `role="switch"` announces it as a switch.
  */
 export const switchInputStyle =
-  `relative flex-none appearance-none w-[50px] h-[30px] rounded-full cursor-pointer bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)] transition-colors checked:bg-action checked:shadow-none before:content-[''] before:absolute before:top-[3px] before:left-[3px] before:w-6 before:h-6 before:rounded-full before:bg-ink-2 before:shadow-[0_1px_3px_rgb(0_0_0/0.5)] before:transition-transform checked:before:translate-x-5 checked:before:bg-white disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `relative flex-none appearance-none w-[50px] h-[30px] rounded-full cursor-pointer bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)] transition-colors checked:bg-action checked:shadow-none before:content-[''] before:absolute before:top-[3px] before:left-[3px] before:w-[24px] before:h-[24px] before:rounded-full before:bg-ink-2 before:shadow-[0_1px_3px_rgb(0_0_0/0.5)] before:transition-transform checked:before:translate-x-[20px] checked:before:bg-white disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
  * An inline text link: ink, underlined. Not amber - amber is reserved for the
@@ -248,6 +259,17 @@ export const segmentStyle =
 /** The chosen segment. */
 export const segmentSelectedStyle =
   `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/**
+ * A segment sized to its label and never wrapped, for a short choice with one long label (the team
+ * form's "Mikä tahansa | Jalkapallo | Futsal"); otherwise segmentStyle / segmentSelectedStyle.
+ */
+export const segmentFitStyle =
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/** The chosen segmentFitStyle. */
+export const segmentFitSelectedStyle =
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /** The native checkbox drawn as the house 24px amber check (`.s1-check`). */
 export const checkboxStyle =
@@ -390,9 +412,11 @@ export const ScrollableContent: React.FC<{
   className?: string;
   /** Optional scroll listener (e.g. collapse-on-scroll chrome). */
   onScroll?: React.UIEventHandler<HTMLDivElement>;
+  /** The scrolling element itself (e.g. to go back to the top). */
+  scrollRef?: React.Ref<HTMLDivElement>;
   'data-testid'?: string;
-}> = ({ children, className = '', onScroll, 'data-testid': testId }) => (
-  <div className={`flex-1 overflow-y-auto min-h-0 ${className}`} onScroll={onScroll} data-testid={testId}>
+}> = ({ children, className = '', onScroll, scrollRef, 'data-testid': testId }) => (
+  <div ref={scrollRef} className={`flex-1 overflow-y-auto min-h-0 ${className}`} onScroll={onScroll} data-testid={testId}>
     {children}
   </div>
 );
@@ -577,7 +601,8 @@ export const ModalSwitch: React.FC<{
       className={`relative flex-none w-[50px] h-[30px] rounded-full transition-colors ${checked ? 'bg-action' : 'bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)]'}`}
     >
       <span
-        className={`absolute top-[3px] left-[3px] w-6 h-6 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.5)] transition-transform ${checked ? 'translate-x-5 bg-white' : 'bg-ink-2'}`}
+        // px like its 50 x 30 track: rem sizes grew the knob out of the track at a large text size (r36).
+        className={`absolute top-[3px] left-[3px] w-[24px] h-[24px] rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.5)] transition-transform ${checked ? 'translate-x-[20px] bg-white' : 'bg-ink-2'}`}
       />
     </span>
   </button>
@@ -617,8 +642,17 @@ export const CollapsibleModalHeader: React.FC<{
   titleId?: string;
   /** Optional stable test anchor for the close X. */
   closeTestId?: string;
-}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId }) => {
-  const showClose = useModalCloseVisible();
+  /** The surface draws its own close button (in `actions`): no X on the left. */
+  hideClose?: boolean;
+  /**
+   * A page-like surface (the Treenit session editor): a "<" back arrow on the
+   * left on every screen size, and the title beside it, left-aligned - as in
+   * the approved r5 design. Same `onClose`, same label.
+   */
+  back?: boolean;
+}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose, back = false }) => {
+  const closeVisible = useModalCloseVisible();
+  const showClose = (closeVisible || back) && !hideClose;
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
   // actions, those 40px slots just steal width and wrap otherwise-one-line
@@ -633,16 +667,27 @@ export const CollapsibleModalHeader: React.FC<{
   return (
   <div className="flex-shrink-0">
     <div className="flex items-center gap-2 pt-8 pb-3 px-4">
-      <div className={`flex items-center justify-start ${sideSlot} shrink-0`}>
-        <button type="button" onClick={onClose} disabled={closeDisabled} aria-label={closeLabel} title={closeLabel} data-testid={closeTestId} className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}>
-          <HiOutlineXMark className="w-5 h-5" />
+      <div className={`flex items-center justify-start ${back ? 'shrink-0' : `${sideSlot} shrink-0`}`}>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={closeDisabled}
+          aria-label={closeLabel}
+          title={closeLabel}
+          data-testid={closeTestId}
+          className={`${showClose ? 'flex' : 'hidden'} ${back ? `items-center justify-center w-11 h-11 -ml-2 rounded-full text-ink hover:bg-white/[0.06] flex-shrink-0 ${focusRing}` : modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}
+        >
+          {back ? <HiChevronLeft className="w-6 h-6" aria-hidden="true" /> : <HiOutlineXMark className="w-5 h-5" />}
         </button>
       </div>
       {/* No truncation: the full title must always show (owner feedback
-          2026-07-17). Centered; a long title takes one size step down rather
-          than wrapping. `break-words` so even a single long word (e.g. a
-          Finnish compound) wraps instead of overflowing/clipping. */}
-      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 text-center text-balance break-words leading-tight min-w-0`}>{title}</h2>
+          2026-07-17). Centered (left beside a back arrow); a long title takes one
+          size step down rather than wrapping. A single word that still cannot fit
+          breaks with a hyphen at a syllable (HyphenatedText + `hyphens-auto`, r23);
+          `break-words` only as the very last resort, never overflow/clipping. */}
+      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance hyphens-auto break-words leading-tight min-w-0`}>
+        {typeof title === 'string' ? <HyphenatedText text={title} /> : title}
+      </h2>
       <div className={`flex items-center justify-end gap-1.5 ${sideSlot} shrink-0`}>{actions}</div>
     </div>
     {children && (
@@ -890,13 +935,18 @@ export const matchCapsuleStyle =
  *  40px of light navy glass, with an invisible pad taking the touch target
  *  to 44px. */
 export const matchFieldToolStyle =
-  `relative inline-flex items-center justify-center w-10 h-10 rounded-full text-white bg-[rgb(15_23_42/0.7)] backdrop-blur-[12px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_12px_-8px_rgb(2_6_23/0.7)] transition-colors hover:bg-[rgb(15_23_42/0.82)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
+  `relative inline-flex items-center justify-center w-[40px] h-[40px] shrink-0 rounded-full text-white bg-[rgb(15_23_42/0.7)] backdrop-blur-[12px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_6px_12px_-8px_rgb(2_6_23/0.7)] transition-colors hover:bg-[rgb(15_23_42/0.82)] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
 
-/** The "on" state of a field tool: white disc, navy icon. */
+/** The "on" state of a field tool: amber disc, navy icon. */
 export const matchFieldToolOnStyle =
-  `relative inline-flex items-center justify-center w-10 h-10 rounded-full text-carbon bg-white shadow-[0_6px_12px_-8px_rgb(2_6_23/0.7)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
+  `relative inline-flex items-center justify-center w-[40px] h-[40px] shrink-0 rounded-full text-[#0f172a] bg-action transition-colors shadow-[0_6px_12px_-8px_rgb(2_6_23/0.7)] active:scale-95 before:absolute before:-inset-0.5 before:rounded-full before:content-[''] ${focusRing}`;
+
+/** A field tool's icon. In px, like the button around it. */
+export const matchFieldToolIconStyle = 'w-[20px] h-[20px]';
 
 /** A 44px round button inside the control capsule (44, not 48, so five of
- *  them plus the clock fit a 360px phone without the capsule scrolling). */
+ *  them plus the clock fit a 360px phone without the capsule scrolling).
+ *  Sized in px, not rem: at 150 % text the rem sizes grew to 66px and pushed
+ *  Taktiikkataulu and Valikko out of the capsule at 360px (review C2). */
 export const matchCapsuleButtonStyle =
-  `inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-full text-white bg-white/[0.07] transition-colors hover:bg-white/[0.12] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRing}`;
+  `inline-flex items-center justify-center w-[44px] h-[44px] shrink-0 rounded-full text-white bg-white/[0.07] transition-colors hover:bg-white/[0.12] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRing}`;

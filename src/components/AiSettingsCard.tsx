@@ -11,6 +11,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { InAppPageLink } from '@/components/InAppPageBar';
 import { useToast } from '@/contexts/ToastProvider';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import AiConsentGate, { DictationRules } from '@/components/AiConsentGate';
@@ -219,13 +220,13 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
         </p>
         <p className={`${subtextStyle} leading-relaxed`}>
           {t('aiSettings.experimentalNote', 'Needs your own OpenAI account and API key. Built for coaches comfortable with that; not for everyone yet.')}{' '}
-          <a href="/voice-notes" target="_blank" rel="noopener noreferrer" className={linkStyle} data-testid="ai-parent-page">
+          <InAppPageLink href="/voice-notes" className={linkStyle} testId="ai-parent-page">
             {t('aiSettings.parentPageLink', 'Page for families: what leaves the phone')}
-          </a>
+          </InAppPageLink>
         </p>
         {/* Treenit #35: a drill sketch takes the same path (this card shows only with labs on). */}
         <p className={`${subtextStyle} leading-relaxed`} data-testid="ai-drill-sketch-note">
-          {t('aiSettings.drillSketchNote', 'Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create drill. Dictating the idea sends only your own voice for transcription when you press Stop; the audio is not kept.')}
+          {t('aiSettings.drillSketchNote', 'Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create with AI. Dictating the idea sends only your own voice for transcription when you press Stop; the audio is not kept.')}
         </p>
       </div>
 

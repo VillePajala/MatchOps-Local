@@ -13,12 +13,15 @@ import {
   PlayerStatAdjustment,
 } from '@/types';
 import { formatTime } from './time';
+import { isUntimedEvent, orderEventsByTime } from './goalTiming';
 import { resolveGameResult } from '@/utils/gameResult';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import { gameSquadForExport } from '@/utils/playerStats';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
 import { adjustmentInScope, type AdjustmentScope } from '@/utils/adjustmentScope';
 import { computeHeadToHead } from '@/utils/headToHead';
 import { ASSESSMENT_METRICS } from '@/config/assessmentMetrics';
+import { positionAbbrevKey } from '@/config/positions';
 import { extraTimeGoals } from './matchStructure';
 
 // Only export columns for metrics that actually have data, so a coach using a
@@ -146,8 +149,8 @@ const calculateRecord = (
   let ties = 0;
 
   Object.values(games).forEach((game) => {
-    // Skip games explicitly marked as "not yet played" in game settings
-    if (game.isPlayed === false) return;
+    // Only games that count as played (full time, or a clock that ran).
+    if (!countsAsPlayed(game)) return;
 
     const wld = resolveGameResult(game);
     if (wld === 'W') wins++;
@@ -240,11 +243,10 @@ export const exportCurrentGameExcel = (
   XLSX.utils.book_append_sheet(workbook, playerStatsSheet, translate('export.sheetPlayerStats', 'Player Stats'));
 
   // Sheet 2: Events
-  const sortedEvents = game.gameEvents
-    .filter((e) => e.type === 'goal' || e.type === 'opponentGoal')
-    .sort((a, b) => a.time - b.time);
+  const sortedEvents = orderEventsByTime(game.gameEvents.filter((e) => e.type === 'goal' || e.type === 'opponentGoal'));
   const eventData = sortedEvents.map((event) => ({
-    [translate('export.time', 'Time')]: formatTime(event.time),
+    // A goal recorded afterwards has no minute: an empty cell, never "00:00".
+    [translate('export.time', 'Time')]: isUntimedEvent(event) ? '' : formatTime(event.time),
     [translate('export.type', 'Type')]: event.type === 'goal' ? translate('export.goal', 'Goal') : translate('export.opponentGoal', 'Opponent Goal'),
     [translate('export.scorer', 'Scorer')]:
       event.type === 'goal'
@@ -266,7 +268,7 @@ export const exportCurrentGameExcel = (
   const ourScore = isHome ? game.homeScore : game.awayScore;
   const theirScore = isHome ? game.awayScore : game.homeScore;
   let result = translate('export.notStarted', 'Not Started');
-  if (game.isPlayed) {
+  if (countsAsPlayed(game)) {
     const wld = resolveGameResult(game);
     if (wld === 'W') result = translate('export.win', 'Win');
     else if (wld === 'L') result = translate('export.loss', 'Loss');
@@ -769,7 +771,7 @@ export const exportAggregateExcel = (
         [translate('export.goals', 'Goals')]: adj.goalsDelta,
         [translate('export.assists', 'Assists')]: adj.assistsDelta,
         [translate('export.fairPlayCards', 'Fair Play Cards')]: adj.fairPlayCardsDelta ?? 0,
-        [translate('export.positions', 'Positions')]: (adj.positions ?? []).map((p) => translate(`playingPositions.${p}.abbrev`, p.toUpperCase())).join(', '),
+        [translate('export.positions', 'Positions')]: (adj.positions ?? []).map((p) => { const { key, fallback } = positionAbbrevKey(p, adj.gameType); return translate(key, fallback); }).join(', '),
         [translate('export.gameType', 'Sport')]: adj.gameType ? translate(adj.gameType === 'futsal' ? 'common.gameTypeFutsal' : 'common.gameTypeSoccer', adj.gameType === 'futsal' ? 'Futsal' : 'Soccer') : '',
         [translate('export.gender', 'Gender')]: adj.gender ? translate(adj.gender === 'girls' ? 'common.genderGirls' : 'common.genderBoys', adj.gender === 'girls' ? 'Girls' : 'Boys') : '',
         [translate('export.ageGroup', 'Age Group')]: adj.ageGroup ?? '',

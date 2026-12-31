@@ -8,7 +8,7 @@ const opts = { today: '2024-06-15', ...CAL, hasConfiguredSeasonDates: true };
 
 const g = (o: Partial<AppState> = {}): AppState => ({
   teamName: 'Meidän', opponentName: 'Vastustaja', gameDate: '2024-06-01', homeOrAway: 'home',
-  homeScore: 0, awayScore: 0, isPlayed: true, seasonId: '', tournamentId: '', teamId: '',
+  homeScore: 0, awayScore: 0, isPlayed: true, gameStatus: 'gameEnd', seasonId: '', tournamentId: '', teamId: '',
   selectedPlayerIds: [], assessments: {}, ...o,
 } as AppState);
 
@@ -44,7 +44,7 @@ describe('buildHomeSummary — Vuosi record', () => {
     const games: SavedGamesCollection = {
       inSeason: g({ gameDate: '2024-03-01', homeScore: 1, awayScore: 0 }),
       lastYear: g({ gameDate: '2023-03-01', homeScore: 9, awayScore: 0 }),
-      unplayed: g({ gameDate: '2024-04-01', isPlayed: false }),
+      unplayed: g({ gameDate: '2024-04-01', isPlayed: false, gameStatus: 'notStarted' }),
     };
     const { vuosi } = buildHomeSummary(games, opts);
     expect(vuosi!.gamesPlayed).toBe(1);
@@ -70,7 +70,7 @@ describe('buildHomeSummary — Vuosi record', () => {
 describe('buildHomeSummary — resume card', () => {
   it('builds the resume card from currentGameId (score from our perspective)', () => {
     const games: SavedGamesCollection = {
-      cur: g({ opponentName: 'FC Inter', homeOrAway: 'away', homeScore: 1, awayScore: 2, isPlayed: false }),
+      cur: g({ opponentName: 'FC Inter', homeOrAway: 'away', homeScore: 1, awayScore: 2, isPlayed: false, gameStatus: 'notStarted' }),
     };
     const { resume } = buildHomeSummary(games, { ...opts, currentGameId: 'cur' });
     expect(resume).not.toBeNull();
@@ -118,7 +118,7 @@ describe('buildHomeSummary - team records', () => {
     b1: g({ teamId: 'teamB', teamName: 'Kotkat T11', gameDate: '2024-03-02', homeScore: 4, awayScore: 0 }),
     // Not in the record: a friendly, an unplayed fixture, last season.
     bFriendly: g({ teamId: 'teamB', gameDate: '2024-03-03', isFriendly: true, homeScore: 9, awayScore: 0 }),
-    bUnplayed: g({ teamId: 'teamB', gameDate: '2024-04-03', isPlayed: false }),
+    bUnplayed: g({ teamId: 'teamB', gameDate: '2024-04-03', isPlayed: false, gameStatus: 'notStarted' }),
     bOld: g({ teamId: 'teamB', gameDate: '2023-03-03', homeScore: 5, awayScore: 0 }),
   };
 
@@ -178,7 +178,7 @@ describe('buildHomeSummary — recent strip', () => {
       old:      g({ gameDate: '2024-01-01' }),
       mid:      g({ gameDate: '2024-05-01' }),
       recent:   g({ gameDate: '2024-06-01' }),
-      unplayed: g({ gameDate: '2024-07-01', isPlayed: false }),
+      unplayed: g({ gameDate: '2024-07-01', isPlayed: false, gameStatus: 'notStarted' }),
       undated:  g({ gameDate: '' }),
     };
     const { recent } = buildHomeSummary(games, { ...opts, recentLimit: 10 });
@@ -290,7 +290,7 @@ describe('buildHomeSummary - record of a season with no games yet', () => {
   it('does not switch on an unplayed or friendly game only', () => {
     const games = {
       ...lastSeason,
-      fixture: g({ gameDate: '2026-08-20', isPlayed: false }),
+      fixture: g({ gameDate: '2026-08-20', isPlayed: false, gameStatus: 'notStarted' }),
       friendly: g({ gameDate: '2026-08-22', isFriendly: true, homeScore: 5, awayScore: 0 }),
     };
     expect(buildHomeSummary(games, spanOpts).vuosi!.label).toBe('25/26');
@@ -320,7 +320,7 @@ describe('buildHomeSummary - competitions', () => {
         { id: 'e1', type: 'goal', time: 1 },
         { id: 'e2', type: 'opponentGoal', time: 2 },
       ] } as Partial<AppState>),
-      b: g({ seasonId: 's-new', isPlayed: false }),
+      b: g({ seasonId: 's-new', isPlayed: false, gameStatus: 'notStarted' }),
       c: g({ tournamentId: 't1', gameEvents: [{ id: 'e3', type: 'goal', time: 1 }] } as Partial<AppState>),
     };
     const summary = buildHomeSummary(games, {

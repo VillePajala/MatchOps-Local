@@ -78,6 +78,21 @@ describe('UpdateBanner', () => {
     expect(screen.queryByText(/ei ole vielä valmis|isn't ready yet/)).not.toBeInTheDocument();
   });
 
+  it('a test version without notes says so', () => {
+    renderBanner({ testVersion: true });
+    expect(screen.getByText(/Uusi testiversio on ladattu|new test version/)).toBeInTheDocument();
+  });
+
+  it('after an update: "Päivitetty", the notes and only "Selvä"', () => {
+    const { onUpdate, onLater } = renderBanner({ phase: 'updated', notes: ['Some fixes'] });
+    expect(screen.getByText(/^(Päivitetty|Updated)$/)).toBeInTheDocument();
+    expect(screen.getByText('Some fixes')).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /^(Selvä|OK)$/ }));
+    expect(onLater).toHaveBeenCalledTimes(1);
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   /** Not a dialog: it must not count as "a dialog is open" for the calm-moment check. */
   it('is a status card, not a dialog', () => {
     renderBanner();

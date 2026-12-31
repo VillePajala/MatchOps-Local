@@ -8,10 +8,10 @@
  * scorers stay anonymous, matching the app's opponent-anonymity pattern.
  */
 
-import type { GameEvent, ShootoutKick } from '@/types/game';
+import type { GameEvent, GameType, ShootoutKick } from '@/types/game';
 import type { Player } from '@/types';
 import { resolveGameResult } from '@/utils/gameResult';
-import { orderPositionIds, POSITION_ABBREV_FALLBACK } from '@/config/positions';
+import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
 import { extraTimeGoals } from './matchStructure';
 import { getPositionLabel, isSidelinePosition } from './positionLabels';
 
@@ -29,6 +29,8 @@ export interface RecapGame {
   shootoutKicks?: ShootoutKick[];
   /** Position id(s) each player was assigned, keyed by player id. */
   playerPositions?: Record<string, string[]>;
+  /** The sport: futsal's keeper has its own short code (FI "MV", T35). */
+  gameType?: GameType;
   /**
    * The pitch as saved (the starting line-up). The line-up falls back to it
    * when no actual positions were recorded - the same source the match sheet
@@ -44,8 +46,11 @@ export interface RecapGame {
   extraTimeMinutes?: number;
 }
 
-/** key + fallback -> localized string (a thin slice of i18next's `t`). */
-export type RecapTranslate = (key: string, fallback: string) => string;
+/**
+ * key + fallback -> localized string (a thin slice of i18next's `t`). Options
+ * carry interpolation values and the count for plural keys.
+ */
+export type RecapTranslate = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 
 const firstName = (fullName: string): string => fullName.trim().split(/\s+/)[0] ?? fullName;
 
@@ -92,6 +97,7 @@ const buildLineupLines = (
   playerPositions: Record<string, string[]> | undefined,
   players: Player[],
   t: RecapTranslate,
+  sport?: GameType,
 ): string[] => {
   if (!playerPositions) return [];
   const byPosition = new Map<string, string[]>();
@@ -103,7 +109,8 @@ const buildLineupLines = (
     });
   });
   return orderPositionIds([...byPosition.keys()]).map(posId => {
-    const abbrev = t(`playingPositions.${posId}.abbrev`, POSITION_ABBREV_FALLBACK[posId] ?? posId.toUpperCase());
+    const { key, fallback } = positionAbbrevKey(posId, sport);
+    const abbrev = t(key, fallback);
     const names = (byPosition.get(posId) ?? []).slice().sort((a, b) => a.localeCompare(b));
     return `${abbrev}: ${names.join(', ')}`;
   });
@@ -177,11 +184,23 @@ export function buildGameRecap(game: RecapGame, players: Player[], t: RecapTrans
   blocks.push(headerLines.join('\n'));
 
   const gaLines = goalsAssistsLines(scorerIds, assisterIds, players, t);
+  // Goals recorded with "scorer unknown" are no one's tally, but they are part
+  // of the score, so the block says how many there were.
+  const unknownScorers = goalEvents.length - scorerIds.length;
+  if (unknownScorers > 0) {
+    const one = 'Also {{count}} goal, scorer unknown';
+    const other = 'Also {{count}} goals, scorer unknown';
+    gaLines.push(t('recap.unknownScorers', unknownScorers === 1 ? one : other, {
+      count: unknownScorers,
+      defaultValue_one: one,
+      defaultValue_other: other,
+    }));
+  }
   if (gaLines.length) blocks.push([`${t('recap.goalsAssists', 'Goals + assists')}:`, ...gaLines].join('\n'));
 
   // Actual positions when any were recorded; otherwise the starting line-up
   // (review R13), so a coach who never filled positions still shares one.
-  const recordedLines = buildLineupLines(game.playerPositions, players, t);
+  const recordedLines = buildLineupLines(game.playerPositions, players, t, game.gameType);
   const lineupLines = recordedLines.length ? recordedLines : buildStartingLineupLines(game, players, t);
   if (lineupLines.length) blocks.push([`${t('recap.lineup', 'Lineup')}:`, ...lineupLines].join('\n'));
 

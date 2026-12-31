@@ -4,8 +4,13 @@
  * the list is shown in. Used by DrillLibrary and useDrills.
  */
 
-import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, type Drill, type DrillCategory } from './types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, withCourt, type Drill, type DrillCategory, type DrillDiagram, type GridSize } from './types';
 import type { GameType } from '@/types/game';
+import { INDOOR_STARTER_IDS, getStarterDrills } from './starterDrills';
+import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, QUARTER_LENGTH_M, QUARTER_WIDTH_M } from './diagram';
+
+const PITCH_WIDTH_M = 68;
+const PITCH_LENGTH_M = 105;
 
 /** A random id with a readable prefix (crypto when there is one). */
 export function newTrainingId(prefix: string): string {
@@ -47,6 +52,8 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
     id: newTrainingId('drill'),
     name: `${base}${suffix}`,
     coachingPoints: [...drill.coachingPoints],
+    ...(drill.technicalPoints ? { technicalPoints: [...drill.technicalPoints] } : {}),
+    ...(drill.tacticalPoints ? { tacticalPoints: [...drill.tacticalPoints] } : {}),
     ...(drill.focusTags ? { focusTags: [...drill.focusTags] } : {}),
     equipment: drill.equipment.map((e) => ({ ...e })),
     diagram: drill.diagram ? structuredCloneDiagram(drill.diagram) : null,
@@ -60,7 +67,7 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
 /**
  * "Kopioi omaksi": an editable own copy of a starter drill under a new id,
  * with the same name (the coach's library does not hold the original). The
- * age range and the Helpota / Vaikeuta notes come along.
+ * age range, the Helpota / Vaikeuta notes and the Tekninen / Taktinen sisältö lists come along.
  */
 export function copyStarterDrill(drill: Drill, now: string = new Date().toISOString()): Drill {
   return { ...duplicateDrill(drill, '', now), name: drill.name.slice(0, TRAINING_LIMITS.NAME_MAX) };
@@ -115,6 +122,43 @@ export function tagsIn(drills: readonly Pick<Drill, 'focusTags'>[]): string[] {
   ];
 }
 
+/** Teemat chips shown before "Näytä kaikki" (phase 1 P): the selected ones and this many of the most used. */
+export const FOCUS_TAGS_SHOWN = 6;
+
+/**
+ * Every theme the editor offers, the most used first (phase 1 P): each fixed
+ * theme and each own theme of the given drills, by how many drills have it;
+ * ties keep the fixed list's order, then own themes A-Z. Own themes count
+ * case-insensitively (the first spelling seen).
+ */
+export function focusTagRanking(drills: readonly Pick<Drill, 'focusTags'>[]): string[] {
+  const counts = new Map<string, number>();
+  const spelling = new Map<string, string>();
+  for (const tag of DRILL_FOCUS_TAGS) {
+    counts.set(tag, 0);
+    spelling.set(tag, tag);
+  }
+  for (const d of drills) {
+    for (const tag of new Set(d.focusTags ?? [])) {
+      const key = isFixedFocusTag(tag) ? tag : tag.toLocaleLowerCase('fi');
+      if (!spelling.has(key)) spelling.set(key, tag);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  const fixedOrder = (key: string) => {
+    const i = (DRILL_FOCUS_TAGS as readonly string[]).indexOf(key);
+    return i < 0 ? DRILL_FOCUS_TAGS.length : i;
+  };
+  return [...counts.keys()]
+    .sort(
+      (a, b) =>
+        (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
+        fixedOrder(a) - fixedOrder(b) ||
+        (spelling.get(a) ?? a).localeCompare(spelling.get(b) ?? b, 'fi', { sensitivity: 'base' }),
+    )
+    .map((key) => spelling.get(key) ?? key);
+}
+
 /** "4-8", "4+", "-8", or '' when the drill has no count. */
 export function playerRangeText(drill: Pick<Drill, 'playersMin' | 'playersMax'>): string {
   const { playersMin: min, playersMax: max } = drill;
@@ -134,11 +178,15 @@ export interface AgeRange {
   max?: number;
 }
 
-/** The editor's and the filters' quick choices (owner 2026-12-07): 6-9, 10-12, 13-15 years. */
-export const AGE_PRESETS: readonly Required<AgeRange>[] = [
+/**
+ * The editor's and the filters' quick choices (owner 2026-12-07): 6-9, 10-12,
+ * 13-15 years, and 16+ (phase 1 P, 2026-12-10: open at the top - youth and adults).
+ */
+export const AGE_PRESETS: readonly (AgeRange & { min: number })[] = [
   { min: 6, max: 9 },
   { min: 10, max: 12 },
   { min: 13, max: 15 },
+  { min: 16 },
 ];
 
 /** "6-9", "13-", "-9": a range as a select value; '' for none. */
@@ -192,6 +240,30 @@ export function practiceAgeGroup(
   if (own) return own;
   const all = new Set(teams.map((x) => x.ageGroup?.trim()).filter((a): a is string => !!a));
   return all.size === 1 ? [...all][0] : undefined;
+}
+
+/**
+ * Who the practice is for, in the Practice Card's header (U11): the practice's
+ * own team, else the coach's only team, else the one age group all teams share
+ * (as the PDF shows). Undefined (the caller says "Whole age group") only when
+ * there are several teams with different or no age groups.
+ */
+export function practiceGroupLabel(
+  teams: readonly { id: string; name?: string; ageGroup?: string }[],
+  teamId: string | undefined,
+): string | undefined {
+  return practiceTeamName(teams, teamId) || practiceAgeGroup(teams, teamId);
+}
+
+/**
+ * The team a practice is for, by name (the shared files' header, #8): the
+ * practice's own team, else the coach's only team (a whole-age-group practice
+ * has no team of its own). Undefined with several teams and none chosen.
+ */
+export function practiceTeamName(teams: readonly { id: string; name?: string }[], teamId: string | undefined): string | undefined {
+  const own = teamId ? teams.find((x) => x.id === teamId) : undefined;
+  const one = own ?? (teams.length === 1 ? teams[0] : undefined);
+  return one?.name?.trim() || undefined;
 }
 
 /** The practice's age group and the ages it means (#31), or null when unknown or not an age ("U10" -> 9-10). */
@@ -289,4 +361,115 @@ export function parseCoachingPoints(text: string): string[] {
     .filter(Boolean)
     .map((line) => line.slice(0, TRAINING_LIMITS.SHORT_TEXT_MAX))
     .slice(0, TRAINING_LIMITS.LIST_MAX);
+}
+
+/**
+ * The coach's main sport (owner r18, futsal in Treenit), from their teams' sport (Team.gameType;
+ * none = soccer): the sport most of the teams play (a tie or no teams: soccer) - the default for a
+ * new practice without a team and the starter drills under the library's "Kaikki". Every coach sees
+ * the sport choice and filter (owner r19), whatever their teams play. Derived only: nothing is stored.
+ */
+export function coachSports(teams: readonly { gameType?: GameType }[]): { main: GameType } {
+  const futsalTeams = teams.filter((x) => x.gameType === 'futsal').length;
+  return { main: futsalTeams > teams.length - futsalTeams ? 'futsal' : 'soccer' };
+}
+
+/**
+ * A practice's sport (owner r18): its team's, else the sport most of its drawings are on (a practice
+ * built of futsal drills is a futsal practice), else the coach's main sport. Derived, not stored (a
+ * stored sport would need a column: training_sessions has none).
+ */
+export function practiceSport(
+  teams: readonly { id: string; gameType?: GameType }[],
+  teamId: string | undefined,
+  drawings: readonly ({ court?: 'futsal' } | null | undefined)[],
+  main: GameType,
+): GameType {
+  const team = teamId ? teams.find((x) => x.id === teamId) : undefined;
+  if (team) return team.gameType === 'futsal' ? 'futsal' : 'soccer';
+  const drawn = drawings.filter((d): d is { court?: 'futsal' } => !!d);
+  if (drawn.length > 0) {
+    const futsal = drawn.filter((d) => d.court === 'futsal').length;
+    if (futsal !== drawn.length - futsal) return futsal > drawn.length - futsal ? 'futsal' : 'soccer';
+  }
+  return main;
+}
+
+/** The library's sport filter (owner r18): every sport, or one. */
+export type SportFilter = 'all' | GameType;
+
+/**
+ * How wide a futsal starter's Ruutu is (owner r18: the 20 m width of the r18 futsal court). Kept at
+ * 20 m when the court's size became settable (owner r20): the starters stay as they were.
+ */
+const FUTSAL_STARTER_GRID_W_M = 20;
+
+/**
+ * A piece of a pitch (metres across x along) as a 20 m wide Ruutu (FUTSAL_STARTER_GRID_W_M), the same shape:
+ * eighth 34 x 26.25 -> 20 x 15 (r19: landscape), quarter 34 x 52.5 -> 20 x 31, half 68 x 52.5 ->
+ * 20 x 15, full 68 x 105 -> 20 x 31 (no starter is on the half or the whole pitch today).
+ */
+const futsalGridOf = (acrossM: number, alongM: number): GridSize => ({
+  w: FUTSAL_STARTER_GRID_W_M,
+  h: Math.round((FUTSAL_STARTER_GRID_W_M * alongM) / acrossM),
+});
+
+/**
+ * The Ruutu a starter drawing becomes on the futsal floor (owner r18): a piece of the pitch as a
+ * Ruutu of the same shape, 20 m wide (the eighth as 20 x 15 m, the quarter as
+ * 20 x 31 m); a Ruutu keeps its size. A piece of the pitch (areaPart) means nothing on Ruutu.
+ */
+const FUTSAL_STARTER_GRID: Partial<Record<DrillDiagram['area'], GridSize>> = {
+  eighth: futsalGridOf(EIGHTH_WIDTH_M, EIGHTH_LENGTH_M),
+  quarter: futsalGridOf(QUARTER_WIDTH_M, QUARTER_LENGTH_M),
+  half: futsalGridOf(PITCH_WIDTH_M, PITCH_LENGTH_M / 2),
+  full: futsalGridOf(PITCH_WIDTH_M, PITCH_LENGTH_M),
+};
+
+/** A starter drawing on the futsal floor: on Ruutu (nothing of a grass pitch shows), the futsal court's floor and goal. */
+function futsalStarterDiagram(d: DrillDiagram): DrillDiagram {
+  const { gridSize: _g, lines: _l, areaPart: _p, ...rest } = d;
+  const grid = d.area === 'grid' ? d.gridSize : FUTSAL_STARTER_GRID[d.area];
+  return withCourt({ ...rest, area: 'grid', ...(grid ? { gridSize: grid } : {}) }, 'futsal');
+}
+
+/**
+ * A kit line on futsal: every ball word is the futsal ball, wherever it is in the line and whatever its
+ * case ("palloa / ryhmä" -> "futsalpalloa / ryhmä", "6 Balls" -> "6 futsal Balls"). A word already
+ * saying futsal is left as it is.
+ */
+export const futsalKit = (text: string): string =>
+  text
+    .replace(/(^|[\s(/])(pallo)/gi, (_m, pre: string, word: string) => `${pre}${word[0] === 'P' ? 'Futsalpallo' : 'futsalpallo'}${word.slice(5)}`)
+    // No lookbehind (older iOS Safari cannot parse one): the word before is checked in the callback.
+    .replace(/\b(balls?)\b/gi, (word: string, _w: string, at: number, all: string) => (/futsal\s$/i.test(all.slice(0, at)) ? word : `futsal ${word}`));
+
+/** A starter drill as a futsal coach is offered it (owner r18): futsal, on Ruutu, the futsal ball in its kit. */
+export function futsalStarter(drill: Drill): Drill {
+  return {
+    ...drill,
+    gameType: 'futsal',
+    diagram: drill.diagram ? futsalStarterDiagram(drill.diagram) : null,
+    equipment: drill.equipment.map((e) => ({ ...e, type: futsalKit(e.type) })),
+  };
+}
+
+const futsalCache = new Map<string, Drill[]>();
+
+/**
+ * The starter drills for a sport (owner r18): every one for soccer; for futsal only the indoor ones
+ * (StarterDrillDef.indoor), drawn on Ruutu on the futsal floor. A starter keeps its id either way, so
+ * a practice's harjoite still finds it.
+ */
+export function starterDrillsFor(language: string | undefined, sport: GameType): Drill[] {
+  const all = getStarterDrills(language);
+  if (sport !== 'futsal') return all;
+  const key = language?.toLowerCase().startsWith('fi') ? 'fi' : 'en';
+  // Made once per language; every caller gets its own array, so sorting or filtering one never touches
+  // the next caller's (the drills themselves are read-only, as getStarterDrills' are).
+  const hit = futsalCache.get(key);
+  if (hit) return [...hit];
+  const list = all.filter((d) => INDOOR_STARTER_IDS.has(d.id)).map(futsalStarter);
+  futsalCache.set(key, list);
+  return [...list];
 }

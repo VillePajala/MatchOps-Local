@@ -8,6 +8,7 @@ import {
   type PlaybookRows,
 } from '../usePlaybooks';
 import type { Concept } from '../types';
+import { AUTH_SESSION_REFRESHED_EVENT } from '@/sync/syncEvents';
 
 type AuthState = { user: { id: string; isAnonymous: boolean } | null; mode: 'local' | 'cloud' };
 let mockAuth: AuthState = { user: null, mode: 'local' };
@@ -203,6 +204,43 @@ describe('usePlaybooks', () => {
     await waitFor(() => expect(result.current.status).toBe('offline'));
     expect(mockSelect.playbooks).not.toHaveBeenCalled();
     expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', BUILT_IN_PLAYBOOK_ID]);
+  });
+
+  /** @critical right after a fresh sign-in the client may not hold the session yet */
+  it('no session at first: retried after a short wait, the playbooks arrive without an app-resume', async () => {
+    jest.useFakeTimers();
+    try {
+      serve(rows());
+      mockGetSession.mockResolvedValueOnce({ data: { session: null } });
+      const { result, unmount } = renderHook(() => usePlaybooks());
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.status).toBe('offline');
+      expect(mockSelect.playbooks).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(result.current.status).toBe('ready');
+      expect(result.current.playbooks.map((p) => p.id)).toEqual(['club', BUILT_IN_PLAYBOOK_ID]);
+      expect(jest.getTimerCount()).toBe(0);
+      unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('the auth session arriving fetches again at once', async () => {
+    serve(rows());
+    mockGetSession.mockResolvedValueOnce({ data: { session: null } });
+    const { result } = renderHook(() => usePlaybooks());
+    await waitFor(() => expect(result.current.status).toBe('offline'));
+    act(() => {
+      window.dispatchEvent(new Event(AUTH_SESSION_REFRESHED_EVENT));
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(mockSelect.playbooks).toHaveBeenCalledTimes(1);
   });
 
   it('refetches when the app resumes; concurrent refreshes share one request', async () => {

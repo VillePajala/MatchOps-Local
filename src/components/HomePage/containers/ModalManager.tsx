@@ -90,6 +90,8 @@ interface ModalManagerHandlers {
   toggleGameStatsModal: () => void;
   exportOneExcel: (gameId: string) => void;
   exportOneJson: (gameId: string) => void;
+  /** C7: the finish screen's "Valmis". */
+  finishDone?: () => void;
   closeGameSettingsModal: () => void;
   teamNameChange: (name: string) => void;
   opponentNameChange: (name: string) => void;
@@ -275,6 +277,7 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
           onOpenGameSettings={handlers.wrapUpToGameSettings}
           onOpenAssessments={assessmentsEnabled ? handlers.wrapUpToAssessments : undefined}
           onAddGoal={handlers.wrapUpToGoalLog}
+          onFinishDone={handlers.finishDone}
         />
       )}
 
@@ -395,7 +398,7 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
                 {t('orphanedGame.reassignTitle', 'Reassign Game to Team')}
               </h2>
               <p className="text-slate-300 mb-4">
-                {t('orphanedGame.reassignDescription', 'Select a team to associate this game with, or choose "No Team" to use the master roster.')}
+                {t('orphanedGame.reassignDescription', 'Choose the team to link the match to, or "No team" to use all players.')}
               </p>
 
               <div className="space-y-2 mb-6 max-h-60 overflow-y-auto">
@@ -403,7 +406,7 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
                   onClick={() => handlers.teamReassignment(null)}
                   className="w-full text-left px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-md text-slate-200 transition-colors"
                 >
-                  {t('orphanedGame.noTeam', 'No Team (Use Master Roster)')}
+                  {t('orphanedGame.noTeam', 'No team (all players)')}
                 </button>
                 {data.availableTeams.map(team => (
                   <button
@@ -436,8 +439,8 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
 
         <ConfirmationModal
           isOpen={state.showNoPlayersConfirm}
-          title={t('controlBar.noPlayersTitle', 'No Players in Roster')}
-          message={t('controlBar.noPlayersForNewGame', 'You need at least one player in your roster to create a game. Would you like to add players now?')}
+          title={t('controlBar.noPlayersTitle', 'No players')}
+          message={t('controlBar.noPlayersForNewGame', 'A match needs players. Add them now?')}
           onConfirm={handlers.confirmNoPlayers}
           onCancel={() => handlers.setShowNoPlayersConfirm(false)}
           confirmLabel={t('common.addPlayers', 'Add Players')}

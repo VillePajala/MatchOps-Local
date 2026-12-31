@@ -4,6 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '@/i18n';
 import InstructionsModal from './InstructionsModal';
 import { resetLabsForTests, setLabsEnabled } from '@/utils/labs';
+import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 
 let mockLayout: 'basic' | 'full' | undefined = 'full';
 jest.mock('@/hooks/useAppLayout', () => ({ useAppLayout: () => mockLayout }));
@@ -104,5 +105,87 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
       setLabsEnabled(false);
       resetLabsForTests();
     }
+  });
+
+  /** The drill editor's section (owner-approved r9, 2026-12-13): after Treenit, with the "Uusi" badge, 13 lines. */
+  it('"Draw a drill" is in both languages after Training, with a New badge; opened at it, it starts open', async () => {
+    for (const lng of ['fi', 'en']) {
+      await i18n.changeLanguage(lng);
+      const { unmount } = render(
+        <I18nextProvider i18n={i18n}>
+          <InstructionsModal isOpen onClose={jest.fn()} section="drawDrill" />
+        </I18nextProvider>,
+      );
+      const section = screen.getByTestId('guide-draw-drill');
+      expect(section).toHaveAttribute('data-open', 'true');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'Piirrä harjoite' : 'Draw a drill');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'Uusi' : 'New');
+      expect(section.querySelectorAll('li')).toHaveLength(21);
+      expect(section).toHaveTextContent(lng === 'fi' ? 'se asettuu viivalle verkko ulospäin' : 'it sits on the line, the net facing out');
+      // Owner r21: the eighth is shown in portrait, its goal end on the right.
+      expect(section).toHaveTextContent(
+        lng === 'fi'
+          ? 'Neljänneksen kuvassa maalipää on aina ylhäällä ja kahdeksanneksen kuvassa oikealla'
+          : "A quarter's picture always has the goal end at the top and an eighth's on the right",
+      );
+      expect(section).toHaveTextContent(lng === 'fi' ? 'pieni sali 30 × 15 m' : 'a small hall 30 × 15 m');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'monistaa vaiheen nuolineen' : 'duplicate the phase with its arrows');
+      // Right after the Training section.
+      const titles = Array.from(document.querySelectorAll('section > button')).map((b) => b.textContent);
+      const training = titles.findIndex((x) => x === i18n.t('appGuide.trainingTitle'));
+      expect(titles[training + 1]).toContain(i18n.t('appGuide.drawTitle'));
+      unmount();
+    }
+    await i18n.changeLanguage('fi');
+  });
+
+  it('opened normally, "Draw a drill" starts closed like every section', () => {
+    renderModal();
+    expect(screen.getByTestId('guide-draw-drill')).not.toHaveAttribute('data-open');
+  });
+});
+
+/** r28 O2 (owner option B): a "Videos" section first, closed like the rest, both videos in the app's language. */
+describe('InstructionsModal: the Videos section', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  /** r33 T10: the videos play in the app's own full-screen player. */
+  it('is the first section, closed; open, it lists the videos, which play in the app', () => {
+    renderModal();
+    const section = screen.getByTestId('guide-videos');
+    expect(screen.getByTestId('instructions-modal').querySelector('section')).toBe(section);
+    expect(section).not.toHaveAttribute('data-open');
+    expand(i18n.t('appGuide.videosTitle'));
+    const match = screen.getByTestId('guide-video-ottelupaiva');
+    const treenit = screen.getByTestId('guide-video-treenit');
+    const draw = screen.getByTestId('guide-video-drawDrill');
+    expect(match).toHaveAttribute('href', FEATURE_VIDEOS.ottelupaiva.en.url);
+    expect(match).toHaveTextContent(`Match dayVideo · ${FEATURE_VIDEOS.ottelupaiva.en.length}`);
+    expect(treenit).toHaveAttribute('href', FEATURE_VIDEOS.treenit.en.url);
+    expect(treenit).not.toHaveAttribute('target');
+    expect(treenit).toHaveTextContent(`TrainingVideo · ${FEATURE_VIDEOS.treenit.en.length}`);
+    expect(draw).toHaveAttribute('href', FEATURE_VIDEOS.drawDrill.en.url);
+    expect(draw).toHaveTextContent(`Draw a drillVideo · ${FEATURE_VIDEOS.drawDrill.en.length}`);
+    fireEvent.click(draw);
+    expect(screen.getByTestId('video-player-frame')).toHaveAttribute('src', featureVideoEmbedUrl(FEATURE_VIDEOS.drawDrill.en));
+    fireEvent.click(screen.getByTestId('video-player-close'));
+    expect(screen.queryByTestId('video-player-frame')).not.toBeInTheDocument();
+    expect(screen.getByTestId('instructions-modal')).toBeInTheDocument();
+  });
+
+  it('in Finnish: the Finnish uploads', async () => {
+    await i18n.changeLanguage('fi');
+    renderModal();
+    expand('Videot');
+    expect(screen.getByTestId('guide-video-ottelupaiva')).toHaveAttribute('href', FEATURE_VIDEOS.ottelupaiva.fi.url);
+    expect(screen.getByTestId('guide-video-ottelupaiva')).toHaveTextContent(`OttelupäiväVideo · ${FEATURE_VIDEOS.ottelupaiva.fi.length}`);
+    expect(screen.getByTestId('guide-video-treenit')).toHaveAttribute('href', FEATURE_VIDEOS.treenit.fi.url);
+    expect(screen.getByTestId('guide-video-treenit')).toHaveTextContent(`TreenitVideo · ${FEATURE_VIDEOS.treenit.fi.length}`);
+    expect(screen.getByTestId('guide-video-drawDrill')).toHaveAttribute('href', FEATURE_VIDEOS.drawDrill.fi.url);
   });
 });

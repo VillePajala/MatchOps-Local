@@ -6,16 +6,23 @@
  * there is no tab bar.
  *
  * Zones, top to bottom:
- *   1. the card, first match wins (review R2/R5/R12):
- *        a match under way          -> "Jatka ottelua"
- *        the next game              -> "Aloita ottelu" / "Merkitse poissaolijat"
- *        a game that never started  -> "Siirrä päivää" / "Poista"
+ *   1. the card (`summary.basicCard`, see BasicHomeCard for the priorities):
+ *        a match under way today    -> "Käynnissä", "Jatka ottelua"
+ *        the next match             -> plan first: "Suunnittele kokoonpano" /
+ *                                      "Merkitse poissaolijat"; match day "Aloita ottelu"
+ *        the newest past game:
+ *          ended                    -> its result, "+ Suunnittele seuraava ottelu"
+ *          kicked off, never ended  -> "Kesken", "Päätä ottelu"
+ *          never kicked off         -> "Tulosta ei ole kirjattu", "Kirjaa tulos", "Poista"
  *        no players yet             -> "Lisää pelaajat" (then the next game)
- *        otherwise                  -> the last result and "Uusi ottelu"
+ *        no games                   -> "Uusi ottelu"
+ *      Under a planned next match: "+ Suunnittele seuraava ottelu" while nothing
+ *      later is booked; under a future match: the previous match's missing result.
  *   2. rows that appear once there is something behind them: the team (opens
- *      the player list), all games (from the first), statistics (from the
- *      first played game),
- *   3. "Kaikki toiminnot": what the Full view adds, and one switch to it.
+ *      the player list), all games (from the first), Treenit (always, opens
+ *      the training planner), statistics (from the first played game),
+ *   3. one inline card at most (the marketing-consent card, given by the caller),
+ *   4. "Kaikki toiminnot": what the Full view adds, and one switch to it.
  *
  * Copy rule: facts only - "Suunnitelma valmis · 14 pelaajaa", never a fairness
  * claim.
@@ -26,7 +33,6 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { splitPastedNames, PASTE_MAX_NAMES } from '@/utils/splitPastedNames';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
-import { toLocalIsoDate } from '@/utils/nextGameDates';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import {
@@ -34,15 +40,22 @@ import {
   HiOutlineFolderOpen,
   HiOutlineChartBar,
   HiOutlineChevronRight,
+  HiOutlineClipboardDocumentList,
   HiOutlineXMark,
 } from 'react-icons/hi2';
 import type { HomeSummary } from '@/utils/homeSummary';
+import { dismissMissingResult, isMissingResultDismissed } from '@/utils/missingResultDismissals';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useToast } from '@/contexts/ToastProvider';
 import { useNextGamePlan } from '@/hooks/useNextGamePlan';
 import {
+  BasicEndedCard,
+  BasicMissingResultRow,
   BasicNextGameCard,
   BasicNoNextGameCard,
+  BasicPastCard,
+  BasicPlanNextRow,
+  BasicStaleCard,
   ResumeCard,
   HOME_CARD,
   HOME_FOCUS,
@@ -65,24 +78,51 @@ export interface HomeBasicProps {
   /** The team row: the player list (tap a player to edit, add, remove - R4). */
   onOpenPlayers?: () => void;
   onLoadGame?: () => void;
-  /** "Siirrä päivää" on a game that never started (R2). Resolves false on failure. */
-  onMoveGameDate?: (gameId: string, gameDate: string) => Promise<boolean>;
-  /** "Poista" on a game that never started (R2), after the confirm. Resolves false on failure. */
+  /** "Poista" on a past game that never started (R2), after the confirm. Resolves false on failure. */
   onDeleteGame?: (gameId: string) => Promise<boolean>;
+  /** "Suunnittele kokoonpano": a plan for a next match that has none. */
+  onPlanGame?: (gameId: string) => void;
+  /**
+   * "Kirjaa tulos" on a past match that never kicked off (the past card and
+   * the missing-result row): the after-record finish mode.
+   */
+  onRecordResult?: (gameId: string) => void;
+  /** "Päätä ottelu" on a past match left unfinished. Resolves false on failure. */
+  onEndMatch?: (gameId: string) => Promise<boolean>;
+  /** "Jaa otteluraportti" on the ended-match card. */
+  onShareReport?: (gameId: string) => void;
+  /**
+   * The one inline card at the bottom of Home (the marketing-consent card).
+   * Left out on a visit that already shows the missing-result row: one inline
+   * notice per visit.
+   */
+  inlineCard?: React.ReactNode;
   /**
    * "Lisää pelaajat" with no players yet (R12): creates the named players and
    * resolves how many were created, in order (the rest stay in the field).
    */
   onAddPlayers?: (names: string[]) => Promise<number>;
-  /** Today, YYYY-MM-DD (the date editor's starting value). */
-  today?: string;
   onViewStats?: () => void;
   /** "Vaihda koko näkymään". */
   onSwitchToFull?: () => void;
+  /**
+   * A recent plan whose counted games are not all matches yet
+   * (useHomePlanPrompt): the card replaces the last-result / no-game card when
+   * no match is under way or booked; otherwise the row goes under the card.
+   */
+  planCard?: React.ReactNode;
+  planRow?: React.ReactNode;
   /** "<plan> valmis · Tee raportti" (DayReportPromptRow), when a played day has no report yet. */
   dayReportPrompt?: React.ReactNode;
-  /** The next training (training flag only): one row that opens its Practice Card. */
+  /** The next training (Treenit on): one row that opens its Practice Card. */
   nextTraining?: React.ReactNode;
+  /**
+   * The "Treenit" row (Treenit on; release review U1): the basic layout has no
+   * tab bar, so this row is its way into the training planner.
+   */
+  onOpenTraining?: () => void;
+  /** "Uusi" on the Treenit row until the coach first opens Treenit (this device). */
+  trainingBadge?: string;
   locale: string;
   t: TFunction;
 }
@@ -90,17 +130,28 @@ export interface HomeBasicProps {
 const ROW =
   `group/row relative flex w-full min-h-14 items-center gap-3.5 pl-4 pr-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] first:rounded-t-[22px] last:rounded-b-[22px] ${HOME_FOCUS}`;
 
-function BasicRow({ icon: Icon, label, onClick, testId }: {
+function BasicRow({ icon: Icon, label, onClick, testId, badge }: {
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
   label: string;
   onClick?: () => void;
   testId?: string;
+  /** A small "Uusi" pill after the label (Treenit until first opened). */
+  badge?: string;
 }) {
   return (
     <button type="button" onClick={onClick} disabled={!onClick} className={ROW} data-testid={testId}>
       <Icon className="h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
       <span className="flex min-h-14 flex-1 items-center gap-3 border-t border-hairline group-first/row:border-transparent">
         <span className="flex-1 break-words text-base font-semibold leading-snug text-ink">{label}</span>
+        {badge && (
+          <span
+            className="flex-shrink-0 rounded-full bg-action px-1.5 text-[10px] font-bold uppercase leading-[16px] tracking-[0.04em] text-on-action"
+            data-testid={testId ? `${testId}-badge` : undefined}
+          >
+            <span className="sr-only">, </span>
+            {badge}
+          </span>
+        )}
         <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
       </span>
     </button>
@@ -116,7 +167,7 @@ function AllFeaturesSheet({ onClose, onSwitchToFull, t }: {
   useModalHardwareBack(true, onClose);
   useEscapeToClose(true, onClose);
   const items = [
-    t('allFeatures.itemTabs', 'Home with tabs: games, club, competitions and statistics'),
+    t('allFeatures.itemTabs', 'Home with tabs: games, training, club, competitions and statistics'),
     t('allFeatures.itemPlanner', 'Match planning for several games, such as a tournament day'),
     t('allFeatures.itemCompetitions', 'Leagues and tournaments'),
     t('allFeatures.itemClub', 'Staff, warm-up plan and rules'),
@@ -278,33 +329,48 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   onOpenPlannerAt,
   onOpenPlayers,
   onLoadGame,
-  onMoveGameDate,
   onDeleteGame,
+  onPlanGame,
+  onRecordResult,
+  onEndMatch,
+  onShareReport,
+  inlineCard,
   onAddPlayers,
-  today,
   onViewStats,
   onSwitchToFull,
+  planCard,
+  planRow,
   dayReportPrompt,
   nextTraining,
+  onOpenTraining,
+  trainingBadge,
   locale,
   t,
 }) => {
   const [allFeaturesOpen, setAllFeaturesOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // The game on the card: the next one, else one whose day passed without it
-  // kicking off (R2) - which keeps its "Siirrä päivää / Poista" card.
-  const upcoming = summary?.upcoming ?? summary?.overdue ?? null;
-  const nextPlan = useNextGamePlan({ game: upcoming, refreshKey: summary, onShowPlan, onOpenPlannerAt, locale, t });
+  const [endingId, setEndingId] = useState<string | null>(null);
+  // Closed this visit (also when storage refused to remember it).
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
+  const card = summary?.basicCard ?? { kind: 'empty' as const };
+  const next = card.kind === 'next' ? card.game : null;
+  const nextPlan = useNextGamePlan({ game: next, refreshKey: summary, onShowPlan, onOpenPlannerAt, locale, t });
 
-  // A match under way always wins the card (R5), the current game or another.
-  const unfinished = summary?.unfinished ?? (summary?.resume?.inProgress ? summary.resume : null);
-  // Never a match that has not begun as "Viimeisin peli 0-0" (R2).
-  const last = (summary?.resume?.started ? summary.resume : null) ?? summary?.lastPlayed ?? null;
   const counts = summary?.countsReady ? summary.counts : undefined;
   const playedCount = summary?.playedCount ?? 0;
   const gameCount = summary?.gameCount ?? 0;
   const noPlayers = !!counts && counts.players === 0;
+  const planNext = onNewGame;
+  // The plan card beats the last-result card and the empty one; a match under
+  // way, a booked one and a past match still to settle keep their card.
+  const planCardWins = !!planCard && (card.kind === 'ended' || card.kind === 'empty');
+
+  // Under a planned next match, before its day, while nothing later is booked.
+  const showPlanNextRow =
+    !!next && !!planNext && nextPlan.state === 'ready' && next.daysAway > 0 && !summary?.hasLaterMatch;
+  const missing = next ? summary?.missingResult ?? null : null;
+  const showMissingRow = !!missing && missing.id !== dismissedId && !isMissingResultDismissed(missing.id);
 
   const handleConfirmDelete = useCallback(async () => {
     if (!confirmDeleteId || !onDeleteGame || deleting) return;
@@ -315,6 +381,100 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
       setDeleting(false);
     }
   }, [confirmDeleteId, onDeleteGame, deleting]);
+
+  const handleEndMatch = useCallback(async (gameId: string) => {
+    if (!onEndMatch || endingId) return;
+    setEndingId(gameId);
+    try {
+      await onEndMatch(gameId);
+    } finally {
+      setEndingId(null);
+    }
+  }, [onEndMatch, endingId]);
+
+  const renderCard = (): React.ReactNode => {
+    switch (card.kind) {
+      case 'running': {
+        const running = card.game;
+        return (
+          <ResumeCard
+            resume={running}
+            onResume={
+              // The current game resumes in place; another one under way opens by id.
+              running.id === summary?.resume?.id ? onResumeGame : () => onOpenGame(running.id)
+            }
+            locale={locale}
+            t={t}
+          />
+        );
+      }
+      case 'next': {
+        const game = card.game;
+        return (
+          <BasicNextGameCard
+            game={game}
+            planState={nextPlan.state}
+            onOpen={() => onOpenGame(game.id)}
+            onStart={() => onOpenAttendance?.(game.id, 'start')}
+            onMarkAbsences={() => onOpenAttendance?.(game.id, 'save')}
+            onPlanLineup={onPlanGame ? () => onPlanGame(game.id) : undefined}
+            onShowPlan={nextPlan.showPlan}
+            onShare={nextPlan.share}
+            locale={locale}
+            t={t}
+          />
+        );
+      }
+      case 'ended': {
+        const game = card.game;
+        return (
+          <BasicEndedCard
+            game={game}
+            onOpen={() => onOpenGame(game.id)}
+            onPlanNext={planNext}
+            onShareReport={onShareReport ? () => onShareReport(game.id) : undefined}
+            locale={locale}
+            t={t}
+          />
+        );
+      }
+      case 'stale': {
+        const game = card.game;
+        return (
+          <BasicStaleCard
+            game={game}
+            daysAgo={card.daysAgo}
+            onOpen={() => onOpenGame(game.id)}
+            onEndMatch={onEndMatch ? () => void handleEndMatch(game.id) : undefined}
+            ending={endingId === game.id}
+            onPlanNext={planNext}
+            locale={locale}
+            t={t}
+          />
+        );
+      }
+      case 'past': {
+        const game = card.game;
+        return (
+          <BasicPastCard
+            game={game}
+            onOpen={() => onOpenGame(game.id)}
+            onPlanNext={planNext}
+            onRecordResult={onRecordResult ? () => onRecordResult(game.id) : undefined}
+            onDelete={onDeleteGame ? () => setConfirmDeleteId(game.id) : undefined}
+            locale={locale}
+            t={t}
+          />
+        );
+      }
+      default:
+        return noPlayers ? (
+          <AddPlayersCard onAddPlayers={onAddPlayers} t={t} />
+        ) : (
+          <BasicNoNextGameCard onNewGame={onNewGame} t={t} />
+        );
+    }
+  };
 
   return (
     <div className="flex min-h-full flex-col gap-3.5" data-testid="home-basic">
@@ -327,38 +487,28 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
         <span className="truncate">{t('allFeatures.fullAppLine', 'Basic view · See the full app')}</span>
         <HiOutlineChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </button>
-      {unfinished ? (
-        <ResumeCard
-          // Under way, so no result yet: no win/draw/loss pill on a live score.
-          resume={{ ...unfinished, isPlayed: false }}
-          onResume={
-            // The current game resumes in place; another one under way opens by id.
-            unfinished.id === summary?.resume?.id ? onResumeGame : () => onOpenGame(unfinished.id)
-          }
-          locale={locale}
-          t={t}
-        />
-      ) : upcoming ? (
-        <BasicNextGameCard
-          game={upcoming}
-          planState={nextPlan.state}
-          onOpen={() => onOpenGame(upcoming.id)}
-          onPrimary={() => onOpenAttendance?.(upcoming.id, upcoming.daysAway === 0 ? 'start' : 'save')}
-          onShowPlan={nextPlan.showPlan}
-          onShare={nextPlan.share}
-          onMoveDate={onMoveGameDate ? (date) => onMoveGameDate(upcoming.id, date) : undefined}
-          onDelete={onDeleteGame ? () => setConfirmDeleteId(upcoming.id) : undefined}
-          today={today ?? toLocalIsoDate(new Date())}
-          locale={locale}
-          t={t}
-        />
-      ) : noPlayers ? (
+      {/* No players yet: add them first, unless a match is already running or booked. */}
+      {noPlayers && card.kind !== 'running' && card.kind !== 'next' ? (
         <AddPlayersCard onAddPlayers={onAddPlayers} t={t} />
+      ) : planCard && planCardWins ? (
+        planCard
       ) : (
-        <BasicNoNextGameCard
-          last={last}
-          onOpenLast={last ? () => onOpenGame(last.id) : undefined}
-          onNewGame={onNewGame}
+        renderCard()
+      )}
+
+      {/* The plan's row: a card with something to do stays first. */}
+      {!noPlayers && !planCardWins && planRow}
+
+      {showPlanNextRow && planNext && <BasicPlanNextRow onPlanNext={planNext} t={t} />}
+
+      {showMissingRow && missing && (
+        <BasicMissingResultRow
+          game={missing}
+          onRecordResult={onRecordResult ? () => onRecordResult(missing.id) : undefined}
+          onDismiss={() => {
+            dismissMissingResult(missing.id);
+            setDismissedId(missing.id);
+          }}
           locale={locale}
           t={t}
         />
@@ -388,6 +538,15 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
             testId="basic-all-games-row"
           />
         )}
+        {onOpenTraining && (
+          <BasicRow
+            icon={HiOutlineClipboardDocumentList}
+            label={t('basicHome.trainingRow', 'Training · plan practice sessions')}
+            onClick={onOpenTraining}
+            testId="basic-training-row"
+            badge={trainingBadge}
+          />
+        )}
         {playedCount >= STATS_ROW_FROM_GAMES && (
           <BasicRow
             icon={HiOutlineChartBar}
@@ -399,8 +558,9 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
       </div>
 
       {/* "Uusi ottelu" is the card's own action when nothing is booked; with a
-          game booked it is here, one tap below the card. */}
-      {(unfinished || upcoming) && onNewGame && (
+          game running or booked it is here, one tap below the card (left out
+          when the "Suunnittele seuraava ottelu" row above already offers it). */}
+      {(card.kind === 'running' || card.kind === 'next') && !showPlanNextRow && onNewGame && (
         <button
           type="button"
           onClick={onNewGame}
@@ -410,6 +570,9 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
           {t('basicHome.newGame', 'New game')}
         </button>
       )}
+
+      {/* One inline notice per visit: the missing-result row, or this card. */}
+      {!showMissingRow && inlineCard}
 
       <div className="flex-1" />
       <button

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import UpdateBanner, { type UpdatePromptPhase } from './UpdateBanner';
+import { noteLaunchForTreenitIntro } from '@/training/treenitIntro';
 import logger from '@/utils/logger';
 import i18n from '@/i18n';
 import { runBeforeReload } from '@/utils/beforeReload';
@@ -31,7 +32,9 @@ import {
  *    calm moment (isSafeToApplyUpdate: Home in front, no live match or timer, no
  *    recording, no dialog, nothing typed) and hides when the coach leaves Home
  *    or a match goes live. Internal-only updates ask nothing: the browser
- *    applies them at the next cold launch.
+ *    applies them at the next cold launch. EXCEPT on Vercel preview builds
+ *    (owner, 2026-12-29): there every new version asks, so a tester always knows
+ *    when a new test version is in.
  * 3. ONE prompt per update, always to the newest version. "Päivitä nyt" checks
  *    the server once more and waits for a newer worker that is still installing,
  *    then activates the NEWEST waiting worker and reloads once. This keeps the
@@ -45,12 +48,24 @@ import {
  *    in the background (a quick app switch keeps it hidden).
  * 5. Nothing reloads by itself. Not even when another tab activated the new
  *    version: the card then offers the reload.
- * 6. No "Updated" note after the reload: the notes were in the prompt.
- *    SEEN_RELEASE_KEY still advances to the running release.
+ * 6. "Päivitetty" (owner, 2026-12-29): the card only comes up while the OLD
+ *    version is open. An online launch loads the newest pages straight away
+ *    (sw.js is network-first), so many coaches never got it. Then the running release's notes the coach has NOT seen show once on
+ *    Home, at the same calm moment, with "Selvä". Notes count as seen when they
+ *    are on screen (NOTES_SEEN_KEY), on the card or in this note. The note goes
+ *    before a waiting card and before the Treenit intro; never two at once.
  */
 
-/** The last release whose notes the coach has seen (or that was installed fresh). */
+/** The last release this device has run; advances at every launch (the Treenit intro reads it). */
 export const SEEN_RELEASE_KEY = 'matchops_update_seen_release';
+
+/**
+ * The newest release whose notes have been on screen on this device. Missing (a
+ * fresh install, or the first launch of the version that added it): starts from
+ * the running release without a note. The versions before it did not record
+ * whether the card was seen, so a note there could repeat what the card said.
+ */
+export const NOTES_SEEN_KEY = 'matchops_update_notes_seen';
 
 /** While an update waits, how often to look for a calm moment to ask (a dialog closing has no event). */
 export const PENDING_CHECK_MS = 10_000;
@@ -165,10 +180,10 @@ export function isSafeToApplyUpdate(): boolean {
   return updateBlockers().length === 0;
 }
 
-function readSeenRelease(): number | null {
+function readSeq(key: string): number | null {
   try {
     // eslint-disable-next-line no-restricted-globals -- per-device UI marker, not app data
-    const raw = localStorage.getItem(SEEN_RELEASE_KEY);
+    const raw = localStorage.getItem(key);
     if (raw === null) return null;
     const seq = Number(raw);
     return Number.isInteger(seq) && seq >= 0 ? seq : null;
@@ -177,13 +192,23 @@ function readSeenRelease(): number | null {
   }
 }
 
-function writeSeenRelease(seq: number): void {
+function writeSeq(key: string, seq: number): void {
   try {
     // eslint-disable-next-line no-restricted-globals -- per-device UI marker, not app data
-    localStorage.setItem(SEEN_RELEASE_KEY, String(seq));
+    localStorage.setItem(key, String(seq));
   } catch {
-    // Unwritable storage: nothing reads it for display any more - harmless.
+    // Unwritable storage: read as missing at the next launch, so no note repeats.
   }
+}
+
+/** Notes up to release `seq` have been on screen. Never moves backwards. */
+function markNotesSeen(seq: number): void {
+  if (seq > (readSeq(NOTES_SEEN_KEY) ?? 0)) writeSeq(NOTES_SEEN_KEY, seq);
+}
+
+/** A Vercel preview build (a test version). Inlined at build time by next.config.ts. */
+function isTestVersion(): boolean {
+  return process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview';
 }
 
 /** Resolves when `worker` leaves 'installing' (or after `timeoutMs`). */
@@ -206,37 +231,68 @@ function waitForInstall(worker: ServiceWorker, timeoutMs: number): Promise<void>
   });
 }
 
-/**
- * The prompt's notes: what changed after the running release, up to the newest
- * deploy (changelog.json is always the newest deploy's, never cached).
- * - `null`: nothing a coach would see (every newer release is internal, or no
- *   newer release at all): no prompt.
- * - `{ notes: undefined }`: the changelog could not be read: the prompt still
- *   shows, with the generic message, so a broken changelog never hides an update.
- */
-async function loadPromptNotes(): Promise<{ notes?: string[] } | null> {
-  const running = currentReleaseSeq();
-  if (!running) return { notes: undefined };
+type Offer = {
+  /** What changed; undefined = the generic message. */
+  notes?: string[];
+  /** The newest release the notes cover: seen once the card has been on screen. */
+  upTo?: number;
+  /** A preview build with nothing listed: say it is a new test version. */
+  testVersion?: boolean;
+};
+
+/** The newest deploy's releases (changelog.json, never cached); null when unreadable. */
+async function fetchReleases(): Promise<ChangelogRelease[] | null> {
   try {
     const res = await fetch('/changelog.json?t=' + Date.now(), { cache: 'no-store' });
     if (res.ok) {
       const data = (await res.json()) as { releases?: ChangelogRelease[] };
-      if (Array.isArray(data.releases)) {
-        // Language from i18n directly (already loaded from localStorage); avoids
-        // DataStore initialization conflicts (MATCHOPS-LOCAL-2N).
-        const notes = buildUpdateNotes(
-          data.releases,
-          running,
-          Number.POSITIVE_INFINITY,
-          notesLanguage(i18n.language),
-        );
-        return notes ? { notes } : null;
-      }
+      if (Array.isArray(data.releases)) return data.releases;
     }
   } catch {
     logger.debug('[PWA] Could not fetch changelog');
   }
-  return { notes: undefined };
+  return null;
+}
+
+/**
+ * The prompt's notes: what changed after the running release, up to the newest
+ * deploy.
+ * - `null`: nothing a coach would see (every newer release is internal, or no
+ *   newer release at all): no prompt. Never on a preview build.
+ * - no `notes`: the changelog could not be read: the prompt still shows, with
+ *   the generic message, so a broken changelog never hides an update.
+ */
+function buildOffer(releases: ChangelogRelease[] | null): Offer | null {
+  const running = currentReleaseSeq();
+  const testVersion = isTestVersion();
+  if (!running || !releases) return { testVersion };
+  // Language from i18n directly (already loaded from localStorage); avoids
+  // DataStore initialization conflicts (MATCHOPS-LOCAL-2N).
+  const notes = buildUpdateNotes(releases, running, Number.POSITIVE_INFINITY, notesLanguage(i18n.language));
+  if (notes) return { notes, upTo: Math.max(...releases.map((r) => r.seq)) };
+  return testVersion ? { testVersion } : null;
+}
+
+/**
+ * An update is on offer and not answered yet (r30): the prompt is up, or waits for its
+ * calm moment, or "Päivitä nyt" is reloading - or a "Päivitetty" note is not
+ * acknowledged yet. Other prompts that use the calm moment
+ * (the Treenit intro) wait for it to be answered - otherwise they open on top of it,
+ * the card being role="status" and not a dialog. "Myöhemmin" ends it for the session.
+ */
+let updateOffered = false;
+export function isUpdatePromptActive(): boolean {
+  return updateOffered;
+}
+
+/**
+ * The update card or the "Päivitetty" note is on screen right now. Narrower than
+ * isUpdatePromptActive: an offer that still waits for Home does not count, so the
+ * install prompt can show on the sign-in screen.
+ */
+let updateCardOnScreen = false;
+export function isUpdateCardOnScreen(): boolean {
+  return updateCardOnScreen;
 }
 
 /** Once shown, the prompt stays up while the coach is on Home and no match or recording runs. */
@@ -244,7 +300,68 @@ function promptMayStay(): boolean {
   return isHomeShowing() && !isMatchLive() && !isRecordingSessionActive();
 }
 
-type Offer = { notes?: string[] };
+/**
+ * Another tab activated the new version while this page was open: the Home card
+ * offers the reload (handleControllerChange), so the manual check says the same.
+ * Reset when the component unmounts.
+ */
+let versionTakenOver = false;
+
+/** How long the manual check waits for a worker that is still installing. */
+export const MANUAL_INSTALL_WAIT_MS = 30_000;
+
+/**
+ * What Settings' "Tarkista päivitykset" found (T19, r35 rule 30). Settings shows
+ * one toast per outcome; the classification is the Home card's (buildOffer),
+ * so the toast and the card never disagree.
+ */
+export type UpdateCheckOutcome =
+  /** The browser has no service worker support. */
+  | 'unsupported'
+  /** No registration (the app has not registered its worker in this browser). */
+  | 'no-registration'
+  /** registration.update() failed or timed out (offline, the preview login wall). */
+  | 'check-failed'
+  /** Nothing installing or waiting (also a byte-identical sw.js). */
+  | 'up-to-date'
+  /** A visible update waits (now or from before), or already took over: the Home card offers it. */
+  | 'update-ready'
+  /** Only internal releases are newer: no Home card, applies at the next launch. */
+  | 'internal-update'
+  /** The new worker's install failed (it ended redundant). */
+  | 'install-failed'
+  /** Still installing after MANUAL_INSTALL_WAIT_MS: the Home card follows when it is done. */
+  | 'still-installing';
+
+/** One manual update check, for Settings: check the server, wait for an install, classify. */
+export async function checkForUpdateNow(): Promise<UpdateCheckOutcome> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return 'unsupported';
+  let reg: ServiceWorkerRegistration | undefined;
+  try {
+    reg = await navigator.serviceWorker.getRegistration();
+  } catch (error) {
+    logger.error('[PWA] Manual check - could not read the registration', error);
+    return 'no-registration';
+  }
+  if (!reg) return 'no-registration';
+  try {
+    await updateWithTimeout(reg);
+  } catch (error) {
+    logger.warn('[PWA] Manual check - update() failed', error);
+    return 'check-failed';
+  }
+  const installing = reg.installing;
+  if (installing) {
+    await waitForInstall(installing, MANUAL_INSTALL_WAIT_MS);
+    if (installing.state === 'installing') return 'still-installing';
+    // A failed install with no older download waiting: a newer version exists
+    // but did not install - never "up to date" (Q6).
+    if (installing.state === 'redundant' && !reg.waiting && !versionTakenOver) return 'install-failed';
+  }
+  if (versionTakenOver) return 'update-ready';
+  if (!reg.waiting) return 'up-to-date';
+  return buildOffer(await fetchReleases()) ? 'update-ready' : 'internal-update';
+}
 
 export default function ServiceWorkerRegistration() {
   const homeShowing = useHomeShowing();
@@ -255,15 +372,48 @@ export default function ServiceWorkerRegistration() {
   // "Päivitä nyt" did not get the new version in control: say so on the card.
   const [notReady, setNotReady] = useState(false);
   const applyRef = useRef<() => void>(() => {});
+  // "Päivitetty": notes of the running release the coach has not seen yet.
+  const [updatedNote, setUpdatedNote] = useState<string[] | null>(null);
+  // Unseen notes may exist and the changelog has not been read yet.
+  const noteUndecidedRef = useRef(false);
 
-  // The running release is the one whose notes count as seen (they were in the
-  // prompt that led here, or this is a fresh install).
+  const decideUpdatedNote = useCallback((releases: ChangelogRelease[] | null) => {
+    // Unreadable: undecided and unseen, so a later launch tries again.
+    if (!releases || !noteUndecidedRef.current) return;
+    noteUndecidedRef.current = false;
+    const current = currentReleaseSeq();
+    const notes = buildUpdateNotes(releases, readSeq(NOTES_SEEN_KEY) ?? current, current, notesLanguage(i18n.language));
+    if (notes) setUpdatedNote(notes);
+    else markNotesSeen(current); // Internal releases only.
+  }, []);
+
+  // Launch bookkeeping, and the "Päivitetty" note when notes were missed.
   useEffect(() => {
     const current = currentReleaseSeq();
     if (!current) return;
-    const seen = readSeenRelease();
-    if (seen === null || current > seen) writeSeenRelease(current);
-  }, []);
+    const seen = readSeq(SEEN_RELEASE_KEY);
+    // r25 "Uutta: Treenit": decide (once per device, before the release marker below is
+    // written) whether an existing coach gets the intro on Home. The release that brings
+    // the intro is also the first with NOTES_SEEN_KEY, so it never gets a "Päivitetty"
+    // note as well.
+    noteLaunchForTreenitIntro(seen);
+    if (seen === null || current > seen) writeSeq(SEEN_RELEASE_KEY, current);
+
+    const notesSeen = readSeq(NOTES_SEEN_KEY);
+    if (notesSeen === null) {
+      writeSeq(NOTES_SEEN_KEY, current);
+      return;
+    }
+    if (notesSeen >= current) return;
+    let disposed = false;
+    noteUndecidedRef.current = true;
+    void fetchReleases().then((releases) => {
+      if (!disposed) decideUpdatedNote(releases);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [decideUpdatedNote]);
 
   // --- Service worker: download in the background, ask before applying ---
   useEffect(() => {
@@ -306,8 +456,11 @@ export default function ServiceWorkerRegistration() {
       if (disposed || reloading) return;
       if (!takenOver && !registration?.waiting) return;
       const token = ++offerToken;
-      const result = await loadPromptNotes();
+      const releases = await fetchReleases();
       if (disposed || token !== offerToken) return;
+      // Missed notes first: the card, once on screen, marks everything up to its newest seen.
+      decideUpdatedNote(releases);
+      const result = buildOffer(releases);
       if (!result && !takenOver) {
         logger.log(`[PWA] Update waiting (${reason}) is internal-only - no prompt; applies at the next launch`);
         // A newer, visible update may have come and gone (Later, then an internal
@@ -315,7 +468,7 @@ export default function ServiceWorkerRegistration() {
         return;
       }
       logger.log(`[PWA] Update waiting (${reason}) - asking`);
-      setOffer({ notes: result?.notes });
+      setOffer(result ?? {});
     };
 
     /** "Päivitä nyt": straight to the newest version, one reload. */
@@ -429,6 +582,7 @@ export default function ServiceWorkerRegistration() {
       }
       // Another tab activated the new version. Never reload by itself: offer it.
       takenOver = true;
+      versionTakenOver = true;
       void refreshOffer('taken-over');
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
@@ -496,6 +650,7 @@ export default function ServiceWorkerRegistration() {
 
     return () => {
       disposed = true;
+      versionTakenOver = false;
       applyRef.current = () => {};
       if (applyTimer) clearTimeout(applyTimer);
       retryTimers.forEach((timer) => clearTimeout(timer));
@@ -505,10 +660,18 @@ export default function ServiceWorkerRegistration() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
     };
-  }, []);
+  }, [decideUpdatedNote]);
+
+  // The offer for the other prompts (isUpdatePromptActive).
+  useEffect(() => {
+    updateOffered = !!updatedNote || (!!offer && !dismissed);
+    return () => {
+      updateOffered = false;
+    };
+  }, [offer, dismissed, updatedNote]);
 
   // --- When the prompt may show: a calm moment first; then it stays on Home ---
-  const waiting = !!offer && !dismissed && phase === 'available';
+  const waiting = !!updatedNote || (!!offer && !dismissed && phase === 'available');
   useEffect(() => {
     if (!waiting) return;
     const evaluate = () => {
@@ -526,7 +689,30 @@ export default function ServiceWorkerRegistration() {
       clearTimeout(first);
       clearInterval(poll);
     };
-  }, [waiting, homeShowing]);
+  }, [waiting, homeShowing, updatedNote]);
+
+  // Notes on screen in front of the coach count as seen. The app may be in the
+  // background when the card comes up: then only once it is back in front.
+  const onScreen = waiting && shown && homeShowing;
+  const seenUpTo = updatedNote ? currentReleaseSeq() : offer?.upTo;
+  useEffect(() => {
+    if (!onScreen || !seenUpTo) return;
+    const mark = () => {
+      if (document.visibilityState === 'visible') markNotesSeen(seenUpTo);
+    };
+    mark();
+    document.addEventListener('visibilitychange', mark);
+    return () => document.removeEventListener('visibilitychange', mark);
+  }, [onScreen, seenUpTo]);
+
+  // The card on screen, for the install prompt (isUpdateCardOnScreen).
+  const cardOnScreen = onScreen || (phase === 'updating' && !!offer && !dismissed);
+  useEffect(() => {
+    updateCardOnScreen = cardOnScreen;
+    return () => {
+      updateCardOnScreen = false;
+    };
+  }, [cardOnScreen]);
 
   const later = useCallback(() => {
     logger.log('[PWA] Update postponed for this session');
@@ -534,7 +720,14 @@ export default function ServiceWorkerRegistration() {
     setShown(false);
   }, []);
   const updateNow = useCallback(() => applyRef.current(), []);
+  const acknowledge = useCallback(() => {
+    setUpdatedNote(null);
+    setShown(false); // A waiting card finds its own calm moment.
+  }, []);
 
+  if (updatedNote && phase !== 'updating') {
+    return onScreen ? <UpdateBanner phase="updated" notes={updatedNote} onUpdate={updateNow} onLater={acknowledge} /> : null;
+  }
   if (!offer || dismissed) return null;
   // While updating the card stays (the reload follows); otherwise only on Home.
   if (phase !== 'updating' && !(shown && homeShowing)) return null;
@@ -542,6 +735,7 @@ export default function ServiceWorkerRegistration() {
     <UpdateBanner
       phase={phase}
       notes={offer.notes}
+      testVersion={offer.testVersion}
       notReady={notReady && phase === 'available'}
       onUpdate={updateNow}
       onLater={later}

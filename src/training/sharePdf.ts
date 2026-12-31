@@ -17,6 +17,8 @@ export interface PdfPage {
 
 /** A4 landscape in PDF points (1/72 inch). */
 export const A4_LANDSCAPE = { w: 841.89, h: 595.28 } as const;
+/** A4 portrait: the shared practice's pages (the owner's Ottelulehti mock-ups, 1654 x 2339 px canvases). */
+export const A4_PORTRAIT = { w: 595.28, h: 841.89 } as const;
 
 /** A PDF text string as UTF-16BE hex (any language in the document title). */
 export function pdfTextString(text: string): string {

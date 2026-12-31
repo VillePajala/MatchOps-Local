@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { FaPlay, FaPause, FaUndo } from 'react-icons/fa'; // Import icons
 import { useTranslation } from 'react-i18next'; // Import translation hook
 import { IntervalLog, SubAlertLevel } from '@/types'; // Import types
-import { PLANNED_WARNING_SECONDS, mostUrgentAlert, type PlannedSubGroup } from '@/hooks/usePlannedSubPrompts';
+import { mostUrgentAlert, type PlannedSubGroup } from '@/utils/playtimePlanner/planPrompt';
 import { formatTime } from '@/utils/time';
 import SteadyDigits from '@/components/SteadyDigits';
 import logger from '@/utils/logger';
@@ -68,23 +68,25 @@ interface TimerOverlayProps {
   onClose?: () => void;
   isLoaded: boolean;
   /**
-   * Playing-Time Planner: the next planned change to show (see
-   * usePlannedSubPrompts) - the latest due group, or the first one still ahead
-   * (`due: false`). A group without `due` is treated as due.
+   * Playing-Time Planner: the planned change to show (planPrompt) - the latest
+   * one that is late, or the first one still ahead.
    */
-  plannedSubGroup?: (PlannedSubGroup & { due?: boolean }) | null;
-  /** How many earlier groups were also due (shown as "+N earlier"). */
+  plannedSubGroup?: PlannedSubGroup | null;
+  /** How many earlier changes are late too (shown as "+N earlier"). */
   plannedSubsEarlier?: number;
   /**
-   * The plan's own clock colour (plannedClockAlertLevel): orange a minute
-   * before the next group, red while it is due. Applies whether or not the
-   * interval sub timer shows; with both, the more urgent colour wins.
+   * The plan's own clock colour: orange a minute before the next change, red
+   * while one is late. Applies whether or not the interval sub timer shows;
+   * with both, the more urgent colour wins.
    */
   plannedAlertLevel?: SubAlertLevel;
-  /** The coach has marked the shown group done - the clock is quiet for it. */
-  plannedSubDone?: boolean;
-  /** "Done ✓" on the block: acknowledges the shown group. Absent: no button. */
+  /** "Done ✓" on the block: the coach made the change without the app. Absent: no button. */
   onPlannedSubDone?: () => void;
+  /**
+   * "Make the sub" (C5): the host carries out the change on the field and shows
+   * the undo. Both buttons show from a minute before the change.
+   */
+  onPlannedSubMake?: () => void;
   /** Kirjuri voice notes (PR 2): press-hold recorder controls; absent = feature not wired. */
   dictation?: DictationControls;
   /**
@@ -108,6 +110,22 @@ interface TimerOverlayProps {
   /** "Make a plan for this game" in the interval menu of a game without a plan. */
   onOpenPlanner?: () => void;
 }
+
+/**
+ * The space between the rows, by the screen's height: today's spacing where
+ * there is room, tighter on a short phone. The buttons never shrink.
+ */
+const OVERLAY_GAP = 'clamp(8px, calc(8px + (100dvh - 640px) * 0.1), 20px)';
+/**
+ * What a match with a plan needs beside the clock for the change card to clear
+ * the control capsule, buttons included, with four players changing: the score,
+ * the info line, the two button rows, the card, the capsule and the gaps. The
+ * clock gets the rest. Fixed, not measured: a card with more or fewer names must
+ * not resize the clock during play.
+ */
+const PLAN_REST = '227px + 15.5rem + 6 * var(--gap) + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)';
+/** The "since sub" row, when it is there as well. */
+const SINCE_SUB_ROW = '28px';
 
 /**
  * The big clock's width in em: SteadyDigits' boxes (0.56em per digit, 0.24em
@@ -161,8 +179,8 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   plannedSubGroup = null,
   plannedSubsEarlier = 0,
   plannedAlertLevel = 'none',
-  plannedSubDone = false,
   onPlannedSubDone,
+  onPlannedSubMake,
   showSubTimerReset = true,
   showSubTimer = true,
   hasPlan = false,
@@ -419,16 +437,26 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   // Full time with somewhere to go (D3b): the hand-off is the one big action
   // and the clock steps down to a small readout above it.
   const finishMode = gameStatus === 'gameEnd' && Boolean(onFinishGame);
-  // The next planned change (D3c): a group due now, amber, for its short due
-  // window (usePlannedSubPrompts); otherwise the next one ahead, quiet. Never
-  // after full time - the plan has nothing left to say then.
+  // The planned change on top of the queue (D3c): one that is late, amber, until
+  // it is made; otherwise the next one ahead, quiet. Never after full time - the
+  // plan has nothing left to say then.
   const shownSubGroup = gameStatus === 'gameEnd' ? null : plannedSubGroup;
-  const shownSubDue = shownSubGroup !== null && shownSubGroup.due !== false;
-  // "Done ✓" from a minute before the group until its window ends: the coach
-  // may make the change a little early. It only quiets the clock.
-  const shownSubSoon = shownSubGroup !== null
-    && (shownSubDue || shownSubGroup.timeSeconds - timeElapsedInSeconds <= PLANNED_WARNING_SECONDS);
-  const shownSubAmber = shownSubDue && !plannedSubDone;
+  const shownSubLate = shownSubGroup?.status === 'late';
+  // The buttons from a minute before the change: the coach may make it a little early.
+  const showSubActions = shownSubGroup !== null && shownSubGroup.status !== 'planned' && Boolean(onPlannedSubDone);
+  // When the buttons turn up and the screen is too low for them, bring them into
+  // view, never behind the control capsule (the row's scroll margin below).
+  // 'end', not 'nearest': Chrome leaves a row that is on the screen but under the
+  // capsule where it is.
+  const planActionsRef = useRef<HTMLDivElement>(null);
+  const shownSubTime = shownSubGroup?.timeSeconds;
+  useEffect(() => {
+    if (showSubActions) planActionsRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [showSubActions, shownSubTime]);
+  // The since-sub row belongs to the interval sub timer; without it the row is
+  // gone, not empty. With it, it keeps its height from the start of the match.
+  const clockFits = `100cqw / ${clockWidthEm(clockText)}`;
+  const clockRoom = `100dvh - (${PLAN_REST}${showSubTimer ? ` + ${SINCE_SUB_ROW}` : ''})`;
   // A change planned for the end of a regulation period happens at the break.
   const shownSubAtBreak = shownSubGroup !== null
     && Array.from({ length: Math.max(0, numberOfPeriods - 1) }, (_, i) => periodEndSeconds(structure, i + 1))
@@ -452,8 +480,8 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     // a gesture bar. The top clears the iPhone status bar / Dynamic Island
     // (env() is 0 off iOS, so 30px there as before).
     <div
-      className="fixed inset-0 z-30 flex flex-col items-center px-4 pt-[max(30px,env(safe-area-inset-top))] pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] overflow-y-auto font-ui text-ink backdrop-blur-lg"
-      style={{ background: 'radial-gradient(110% 38% at 50% -8%, rgb(30 41 59 / 0.7) 0%, transparent 72%), rgb(15 23 42 / 0.975)' }}
+      className="fixed inset-0 z-30 flex flex-col items-center px-4 pt-[max(min(30px,calc(var(--gap)*2)),env(safe-area-inset-top))] pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] overflow-y-auto font-ui text-ink backdrop-blur-lg"
+      style={{ ['--gap' as string]: OVERLAY_GAP, background: 'radial-gradient(110% 38% at 50% -8%, rgb(30 41 59 / 0.7) 0%, transparent 72%), rgb(15 23 42 / 0.975)' }}
     >
       <div className="w-full max-w-lg flex flex-col items-center">
         {/* Game Score Display - MOVED TO TOP ABOVE TIMER.
@@ -465,7 +493,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             called. minmax(0,1fr) lets a column narrow below its text: a long
             name shrinks (clamp) and then wraps to at most two lines and
             truncates, instead of pushing into the score. */}
-        <div className="mb-4 w-full">
+        <div className="mb-[min(1rem,var(--gap))] w-full">
           <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 text-[clamp(13px,3.9vw,17px)] font-semibold">
             <span className="text-ink text-right leading-tight line-clamp-2 break-words text-balance" title={displayHomeTeamName}>{displayHomeTeamName}</span>
             <span className="flex items-center justify-center gap-2.5 whitespace-nowrap">
@@ -515,11 +543,12 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             clock's boxed width in em, so it fits exactly at any phone width
             and text size. The boxed width depends only on how many characters
             the clock has, never on which digits, so the size holds still
-            while it ticks (it steps down once, at 100:00). */}
+            while it ticks (it steps down once, at 100:00). In a match with a plan it
+            also leaves the height the change card needs (PLAN_REST). */}
         <div className="mb-1 w-full" style={{ containerType: 'inline-size' }} data-testid="timer-clock">
           <div
             className="flex justify-center whitespace-nowrap"
-            style={{ fontSize: finishMode ? '2.75rem' : `min(10rem, calc(100cqw / ${clockWidthEm(clockText)}))` }}
+            style={{ fontSize: finishMode ? '2.75rem' : `min(10rem, calc(${clockFits})${hasPlan ? `, max(72px, calc(${clockRoom}))` : ''})` }}
           >
             <SteadyDigits className={`block font-display italic font-extrabold leading-none tracking-[-0.01em] pr-[0.06em] ${clockAlertClass ?? 's1-numeral'}`}>
               {clockText}
@@ -531,7 +560,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             is a button that opens the - / + adjuster below, so the row is the
             same before kick-off and while the clock runs - nothing shifts the
             buttons under the coach's thumb. */}
-        <div className="text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5">
+        <div className={`text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 ${showSubTimer ? '' : 'mb-[min(1rem,var(--gap))]'}`}>
           {periodPillLabel && (
             <span className="inline-flex items-center px-3 py-[5px] rounded-full text-sm font-bold bg-white/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] text-ink">
               {periodPillLabel}
@@ -563,14 +592,16 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         {/* Time since the last substitution - only once there has been one.
             The row keeps its height either way, so the first sub does not
             push the buttons down. */}
-        <div className="mb-4 mt-1 h-6 flex items-center justify-center text-sm font-medium text-ink-3" data-testid="timer-since-sub">
-          {showSubTimer && hasMadeSub && gameStatus !== 'notStarted' && (
+        {showSubTimer && (
+        <div className="mb-[min(1rem,var(--gap))] mt-1 h-6 flex items-center justify-center text-sm font-medium text-ink-3" data-testid="timer-since-sub">
+          {hasMadeSub && gameStatus !== 'notStarted' && (
             <span>
               {t('timerOverlay.sinceSub', 'Since sub')}{' '}
               <SteadyDigits className="text-ink-2 font-semibold">{formatTime(timeSinceLastSub)}</SteadyDigits>
             </span>
           )}
         </div>
+        )}
 
         {/* Full time (D3b): one clear hand-off into "Finish this game", right
             under the clock, which has stepped down to a small readout. */}
@@ -648,7 +679,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         )}
 
         {/* Timer Controls */}
-        <div className="flex w-full items-center gap-3 mb-3">
+        <div className="flex w-full items-center gap-3 mb-[min(0.75rem,var(--gap))]">
           <button
             onClick={onStartPauseTimer}
             data-testid="tour-timer-startpause"
@@ -690,7 +721,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             Our goal is the common one: a light solid button at ~60% of the
             row; the opponent's goal stays a red outline at ~40% (7:5, so
             "Vastustaja +1" still fits one line on a 320px phone). */}
-        <div className="grid w-full grid-cols-[7fr_5fr] gap-2.5 mb-5" data-testid="timer-goal-buttons">
+        <div className="grid w-full grid-cols-[7fr_5fr] gap-2.5 mb-[min(1.25rem,var(--gap))]" data-testid="timer-goal-buttons">
           <button
             type="button"
             onClick={onToggleGoalLogModal}
@@ -777,11 +808,11 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         )}
 
         {/* The next planned change (Playing-Time Planner, D3c): every change
-            planned for one moment, as one block. Persistent - no dismiss, and
-            it records nothing: it moves on by itself once its time has passed.
-            Its optional "Done ✓" only quiets the clock colour for that group. Amber while due, quiet while still ahead. Shown
-            before kick-off and through the breaks (half-time is exactly when
-            planned subs happen), never after full time.
+            still to be made at one moment, as one block. Amber once its time
+            has come, until the change is made, by the buttons or by hand on the
+            field; then the next one takes its place. Shown before kick-off and
+            through the breaks (half-time is exactly when planned subs happen),
+            never after full time.
             Compact (owner, 2026-11-19): two short lines with the disc names
             (nickname, else first name) behind an arrow - up = on, down = off.
             Screen readers get the words "On"/"Off" and the full names instead
@@ -790,41 +821,19 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
           <div
             role="status"
             data-testid="planned-sub-group"
-            data-due={shownSubDue ? 'true' : 'false'}
-            data-done={plannedSubDone ? 'true' : 'false'}
-            className={`relative w-full mb-3 px-4 py-3 text-left rounded-[18px] ${
-              shownSubAmber
+            data-due={shownSubLate ? 'true' : 'false'}
+            className={`w-full mb-3 px-4 py-3 text-left rounded-[18px] ${
+              shownSubLate
                 ? 'bg-[linear-gradient(180deg,rgb(255_178_36/0.16),rgb(255_178_36/0.07))] shadow-[inset_0_0_0_1.5px_rgb(255_178_36/0.75)]'
                 : 's1-list'
             }`}
           >
-            {/* "Done ✓": acknowledges this group only - the clock goes back to
-                normal at once. Never changes the field or the plan. */}
-            {onPlannedSubDone && shownSubSoon && (
-              plannedSubDone ? (
-                <span
-                  data-testid="planned-sub-done-label"
-                  className="absolute right-3 top-2.5 text-xs font-bold text-ink-3"
-                >
-                  {t('timerOverlay.plannedSubDone', 'Done ✓')}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="planned-sub-done"
-                  onClick={onPlannedSubDone}
-                  className={`absolute right-2 top-1.5 min-h-9 px-3 rounded-full text-[13px] font-bold text-ink s1-ghost pointer-events-auto ${focusRingClass}`}
-                >
-                  {t('timerOverlay.plannedSubDone', 'Done ✓')}
-                </button>
-              )
-            )}
-            <div className={`text-xs font-bold uppercase tracking-[0.14em] pr-20 ${shownSubAmber ? 'text-action' : 'text-ink-3'}`}>
+            <div className={`text-xs font-bold uppercase tracking-[0.14em] ${shownSubLate ? 'text-action' : 'text-ink-3'}`}>
               {t('timerOverlay.plannedSubTitle', 'Next change')} · {formatTime(shownSubGroup.timeSeconds)}
               {shownSubAtBreak && (
                 <span className="normal-case tracking-normal"> ({t('timerOverlay.plannedSubAtBreak', 'at the break')})</span>
               )}
-              {shownSubDue && plannedSubsEarlier > 0 && (
+              {shownSubLate && plannedSubsEarlier > 0 && (
                 <span className="ml-2 normal-case tracking-normal font-medium text-ink-3">
                   {t('timerOverlay.plannedSubsEarlier', '+{{count}} earlier', { count: plannedSubsEarlier })}
                 </span>
@@ -852,15 +861,44 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             )}
             {/* Players who stay on and only change position (a swap, or the
                 middle of a chain) - not "on" and "off". */}
-            {(shownSubGroup.swapNames?.length ?? 0) > 0 && (
+            {shownSubGroup.swapNames.length > 0 && (
               <p
                 className={`${shownSubGroup.inNames.length === 0 ? 'mt-1 ' : ''}flex items-baseline gap-2 text-[15px] font-medium text-ink-2`}
                 data-testid="planned-sub-swap"
               >
                 <span aria-hidden="true" className="w-3 shrink-0 text-center text-ink-3">↔</span>
-                <span aria-hidden="true" className="min-w-0">{swapLine(shownSubGroup.swapShortNames ?? [])}</span>
-                <span className="sr-only">{swapLine(shownSubGroup.swapNames ?? [])}</span>
+                <span aria-hidden="true" className="min-w-0">{swapLine(shownSubGroup.swapShortNames)}</span>
+                <span className="sr-only">{swapLine(shownSubGroup.swapNames)}</span>
               </p>
+            )}
+            {/* C5: "Make the sub" carries the change out on the field; "Done ✓"
+                stays the acknowledgement for a change made by hand. */}
+            {showSubActions && (
+              <>
+                <div ref={planActionsRef} className="mt-3 flex items-center gap-2 scroll-mb-[calc(81px+12px+env(safe-area-inset-bottom,0px))]">
+                  {onPlannedSubMake && (
+                  <button
+                    type="button"
+                    data-testid="planned-sub-make"
+                    onClick={onPlannedSubMake}
+                    className={`flex-1 min-w-0 min-h-11 px-4 rounded-full text-[15px] font-bold s1-primary pointer-events-auto ${focusRingClass}`}
+                  >
+                    {t('timerOverlay.plannedSubMake', 'Make the sub')}
+                  </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="planned-sub-done"
+                    onClick={onPlannedSubDone}
+                    className={`shrink-0 min-h-11 px-4 rounded-full text-[15px] font-bold text-ink s1-ghost pointer-events-auto ${focusRingClass}`}
+                  >
+                    {t('timerOverlay.plannedSubDone', 'Done ✓')}
+                  </button>
+                </div>
+                <p data-testid="planned-sub-make-help" className="mt-2 text-[13px] leading-snug text-ink-3">
+                  {t('timerOverlay.plannedSubMakeHelp', 'Make the sub puts the players on the field. If you already swapped them yourself, press Done.')}
+                </p>
+              </>
             )}
           </div>
         )}

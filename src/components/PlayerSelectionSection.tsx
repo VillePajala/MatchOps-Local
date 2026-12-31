@@ -69,6 +69,15 @@ export interface PlayerSelectionSectionProps {
   addPlayerPlaceholder?: string;
   /** Placeholder for the OPTIONAL nickname input (what the disc shows). */
   addPlayerNicknamePlaceholder?: string;
+  /**
+   * The empty roster as a card (review C4): a bold title over `noPlayersText`
+   * and one primary button that opens the inline add row right there, instead
+   * of a grey line pointing at a place to go. Needs `onAddPlayer`; without a
+   * title the empty list keeps the plain one-line text.
+   */
+  emptyTitle?: string;
+  /** The empty card's button label (e.g. "Lisää pelaajat"). */
+  emptyAddLabel?: string;
 
   /**
    * Additional CSS classes to apply to the wrapper div.
@@ -101,6 +110,8 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
   addPlayerConfirmLabel,
   addPlayerPlaceholder,
   addPlayerNicknamePlaceholder,
+  emptyTitle,
+  emptyAddLabel,
 }) => {
   const { t } = useTranslation();
   // Same order as the club roster list: by last name.
@@ -120,6 +131,8 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
   const [newPlayerName, setNewPlayerName] = useState('');
   const [isSubmittingAdd, setIsSubmittingAdd] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+  // The empty card replaces both the grey line and the "+ add" trigger under it.
+  const emptyCard = availablePlayers.length === 0 && !!onAddPlayer && !!emptyTitle;
 
   const submitAddPlayer = async () => {
     const name = newPlayerName.trim();
@@ -243,10 +256,26 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
             ))}
           </div>
         </>
+      ) : emptyCard ? (
+        <div className="px-4 pt-5 pb-4 text-center" data-testid="player-selection-empty">
+          <p className="text-base font-bold leading-snug text-ink">{emptyTitle}</p>
+          <p className="mt-1.5 text-[15px] leading-snug text-ink-2">{noPlayersText}</p>
+          {!isAddingOpen && (
+            <button
+              type="button"
+              onClick={() => setIsAddingOpen(true)}
+              disabled={disabled}
+              data-testid="player-selection-empty-add"
+              className="mx-auto mt-4 flex min-h-12 w-full max-w-[260px] items-center justify-center gap-2 rounded-full px-5 font-ui text-base font-bold s1-primary disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            >
+              + {emptyAddLabel ?? addPlayerLabel}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="text-center px-4 py-5 text-sm text-ink-3">{noPlayersText}</div>
       )}
-      {onAddPlayer && (
+      {onAddPlayer && (!emptyCard || isAddingOpen) && (
         <div className="p-4 flex-shrink-0 border-t border-hairline">
           {isAddingOpen ? (
             <>

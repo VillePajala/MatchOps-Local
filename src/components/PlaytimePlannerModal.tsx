@@ -11,7 +11,7 @@
  */
 
 import { useRememberedListSetting, isBoolean } from '@/hooks/useRememberedListSetting';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   HiCheck,
   HiChevronDown,
@@ -45,7 +45,6 @@ import {
   ModalContainer,
   ScrollableContent,
   titleStyle,
-  titleStyleFor,
   labelStyle,
   subtextStyle,
   inputBaseStyle,
@@ -87,8 +86,9 @@ import {
   clearSlotSchedule,
   clearAllPlacements,
   changeGameFormation,
+  autoFillPlacements,
 } from '@/utils/playtimePlanner/lineup';
-import { addOrReplaceSub, fitSubsToLength, removeSub } from '@/utils/playtimePlanner/subs';
+import { addOrReplaceSub, fitSubsToLength } from '@/utils/playtimePlanner/subs';
 import {
   moveStintToSlot,
   placePlayerInSlot,
@@ -105,17 +105,18 @@ import {
   playerPlanImpact,
 } from '@/utils/playtimePlanner/roster';
 import {
+  isGamePlayed,
   reapplyPlanToLinkedGames,
   countReapplicableGames,
 } from '@/utils/playtimePlanner/reapply';
-import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
+import { getGameSubs, setGameSubs, type PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
+import { gamesToCreate, planFooterState, staleLinkedGames } from '@/utils/playtimePlanner/planGamesStatus';
 import { getAllPlanLinks, deletePlanLinksForPlan, setPlanLink } from '@/utils/playtimePlanner/planLinks';
 import {
   competitionDefaultDate,
   competitionEntity,
   createdGameIdsForPlan,
   createGamesFromPlan,
-  notCreatedPlanGames,
   planCompetition,
   teamDefaultCompetition,
   validSeries,
@@ -139,6 +140,14 @@ import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldVie
 import PlanFairnessStrip, { type FairnessStripRow } from '@/components/PlanFairnessStrip';
 import PlanSubsEditor from '@/components/PlanSubsEditor';
 import PlanSubSheet from '@/components/PlanSubSheet';
+import {
+  editPlannedSub,
+  giveRefusal,
+  moveRefusal,
+  refusalText,
+  removePlannedSub,
+  type StintRefusal,
+} from '@/utils/playtimePlanner/editSub';
 import PlayerSelectionSection from '@/components/PlayerSelectionSection';
 import PlanBalanceView from '@/components/PlanBalanceView';
 import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer, PlanCompetition } from '@/utils/playtimePlanner/types';
@@ -147,6 +156,10 @@ import type { AppState, Player } from '@/types';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
 import { downloadBlob } from '@/utils/downloadBlob';
 import NumericInput from '@/components/NumericInput';
+
+/** How long "Kumoa" is on offer: one removed change, and an edit of whole games. */
+const SUB_UNDO_TOAST_MS = 6000;
+const PLAN_UNDO_TOAST_MS = 10000;
 
 interface PlaytimePlannerModalProps {
   isOpen: boolean;
@@ -168,7 +181,7 @@ interface PlaytimePlannerModalProps {
    * coach arrives from a match via "this game's plan", so they do not have to
    * find the plan and then the game inside it.
    */
-  initialTarget?: { planId: string; planGameId: string; tab?: 'games' | 'plan' } | null;
+  initialTarget?: { planId: string; planGameId: string; tab?: 'games' | 'plan'; openCreate?: boolean } | null;
   /** Consumed once: cleared so a later open lands on the manager as usual. */
   onTargetConsumed?: () => void;
   /** Open a real game created from the planned game. Absent = no jump offered. */
@@ -217,14 +230,28 @@ const competitionFromSelect = (value: string, tournaments: Tournament[]): PlanCo
   return { kind: 'tournament', id, seriesId: validSeries(tournaments.find((tt) => tt.id === id))[0]?.id ?? null };
 };
 
-/** An editable title (game / plan name): the popup title, drawn as a quiet field
- *  that shows an amber ring while it is being edited. */
 /** `actionsMenuId` values for the two non-row ⋮ menus (row menus use plan ids). */
 const LIST_MENU_ID = '__plan-list-menu__';
 const PLAN_MENU_ID = '__plan-settings-menu__';
 
-const editableTitleStyle = (text: string) =>
-  `${titleStyleFor(text)} w-full bg-transparent text-center rounded-xl focus:outline-none focus:ring-2 focus:ring-action`;
+/** An open plan's title: one tight 24px line, so the header stays one row high.
+ *  The vw cap keeps an ordinary name whole between the header buttons at a large text size. */
+const compactTitleStyle = 'block w-full font-display font-bold tracking-[0.01em] text-ink text-[min(1.5rem,7vw)] leading-7';
+/** The same title as an editable field (game / plan name): quiet, with an amber
+ *  ring while it is being edited. */
+const compactTitleInputStyle = `${compactTitleStyle} [grid-area:1/1] w-0! min-w-full px-1 text-ellipsis bg-transparent text-center rounded-xl focus:outline-none focus:ring-2 focus:ring-action`;
+
+/** An unseen copy of an editable title behind its field: a field has no width of
+ *  its own text, and the header gives a long title the room of the empty right slot. */
+const compactTitleSizerStyle = '[grid-area:1/1] invisible overflow-hidden whitespace-pre px-1 h-0';
+
+/** What "Päivitä ottelut" writes to the matches, as one comparable string. */
+const planVersionKey = (plan: PlaytimePlan): string => JSON.stringify([plan.id, plan.games, plan.players]);
+
+/** The plan's tabs in a 44px track: the segment is drawn 36px high and its touch
+ *  area reaches the track's edges, so the target stays 44px. Equal widths until a
+ *  large text size needs more for a long label; the vw cap keeps all three whole. */
+const compactSegmentStyle = "min-h-9! min-w-fit! px-1! text-[min(0.875rem,5.4vw)]! relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']";
 
 /** The tap-to-fold header of a plan-tab card (Replace a player, Games & format). */
 const foldHeaderStyle =
@@ -261,7 +288,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
   const queryClient = useQueryClient();
 
   const [view, setView] = useState<View>('loading');
@@ -303,9 +330,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Games tab layout: one editable field, or every game side by side
   // (standalone's view toggle; replaces the old separate grid view).
   const [gamesLayout, setGamesLayout] = useState<'single' | 'grid'>('single');
-  // Fairness strip fold state lives HERE so it survives tab/layout switches
-  // (local state reset on every unmount re-expanded it constantly).
-  const [stripCollapsed, setStripCollapsed] = useState(false);
+  // Fairness strip: folded until the coach opens it, so the pitch gets the
+  // screen (owner 2026-12-29); this device then remembers the choice. Held HERE
+  // so it also survives tab/layout switches.
+  const [stripCollapsed, setStripCollapsed] = useRememberedListSetting('plans.playingTimeFolded', true, isBoolean);
   // FINGER-TRACKING tab strip: its visible height follows the scroll delta
   // pixel-for-pixel (clamped 0..full height), so hiding and revealing happen
   // exactly at the user's scrolling pace - no threshold, no timed snap that
@@ -314,7 +342,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const tabsOuterRef = useRef<HTMLDivElement | null>(null);
   const tabsInnerRef = useRef<HTMLDivElement | null>(null);
   const tabsOffsetRef = useRef(0);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const lastScrollTopRef = useRef(0);
+  const lastClientHeightRef = useRef(0);
   const applyTabsOffset = useCallback((offset: number) => {
     const outer = tabsOuterRef.current;
     const inner = tabsInnerRef.current;
@@ -328,12 +358,27 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   }, []);
   const handleContentScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
-      const y = e.currentTarget.scrollTop;
+      const { scrollTop: y, scrollHeight, clientHeight } = e.currentTarget;
       const delta = y - lastScrollTopRef.current;
+      const grew = clientHeight > lastClientHeightRef.current;
       lastScrollTopRef.current = y;
+      lastClientHeightRef.current = clientHeight;
       if (delta === 0) return;
+      // Content only a little taller than the view: hiding the strip would make
+      // it fit, with no scrolling left to bring the strip back. It stays.
+      const stripHeight = tabsInnerRef.current?.offsetHeight ?? 0;
+      const room = scrollHeight - clientHeight + tabsOffsetRef.current;
       // At (or rubber-banding past) the top the strip is always fully shown.
-      applyTabsOffset(y <= 0 ? 0 : tabsOffsetRef.current + delta);
+      if (y <= 0 || room <= 2 * stripHeight) {
+        applyTabsOffset(0);
+        return;
+      }
+      // At the very bottom, hiding the strip makes the view taller and the
+      // browser pulls the position back by as much. That is not a finger
+      // scrolling up: answering it showed the strip again, which pushed the
+      // position down again - the whole planner flickered on every frame.
+      if (delta < 0 && grew && y >= scrollHeight - clientHeight - 1) return;
+      applyTabsOffset(tabsOffsetRef.current + delta);
     },
     [applyTabsOffset],
   );
@@ -348,6 +393,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       inner.style.transform = '';
       inner.setAttribute('aria-hidden', 'false');
     }
+  }, [view]);
+  // Every view starts at its top. They share one scroller, so a new plan used to open
+  // as far down as the setup form was scrolled to reach "Create plan".
+  useLayoutEffect(() => {
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }, [view]);
   // Availability fold-out open/closed - lifted so "mark the same kids absent
   // across the morning games" survives ribbon taps (the field remounts per
@@ -369,12 +419,38 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const [showClearAllGamesConfirm, setShowClearAllGamesConfirm] = useState(false);
   // Open substitution sheet target: which game + slot (null = closed). Game id
   // is part of the target because the grid view edits ALL games at once.
-  const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string } | null>(null);
+  const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string; subId?: string } | null>(null);
   // "Luo kaikki pelit" sheet (create a game for every planned game without one).
   const [showCreateAll, setShowCreateAll] = useState(false);
+  // Home's "Luo ottelut" lands here with the sheet to open - but only once the
+  // plan's created games are known, or the sheet would offer games that exist.
+  const [pendingCreateOpen, setPendingCreateOpen] = useState(false);
+  // The plan's real games as last read (with their planned subs and the master
+  // roster): the footer re-checks them against the plan on every edit, so it
+  // can say "Otteluissa on vielä vanha versio" the moment the plan changes.
+  const [linkedSnapshot, setLinkedSnapshot] = useState<{
+    planId: string;
+    games: Record<string, AppState>;
+    links: Record<string, { planId: string; planGameId: string }>;
+    subsByGameId: Record<string, PlannedGameSub[]>;
+    masterRoster: Player[];
+  } | null>(null);
+  const [isFooterUpdating, setIsFooterUpdating] = useState(false);
+  // The version of the plan whose "Päivitä ottelut" failed (planVersionKey): the
+  // footer row says so until the next try, because the toast is gone in a few
+  // seconds. A plan edited since then has not been tried yet.
+  const [footerUpdateFailedFor, setFooterUpdateFailedFor] = useState<string | null>(null);
+  // The bottom row's place for a selected player's actions, and the game whose
+  // pitch has it (the one tapped last).
+  const [selectionActionsHost, setSelectionActionsHost] = useState<HTMLElement | null>(null);
+  const [selectionGameId, setSelectionGameId] = useState<string | null>(null);
+  const handleSelectionActive = (gameId: string, active: boolean) =>
+    setSelectionGameId((current) => (active ? gameId : current === gameId ? null : current));
   // "Raportti · <plan>": how many of the plan's games have been played
   // (the entry shows from one), and the games while the report is open.
   const [playedLinkedCount, setPlayedLinkedCount] = useState(0);
+  // Planned games whose match has kicked off: it keeps the plan it started with.
+  const [startedPlanGameIds, setStartedPlanGameIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dayReportGames, setDayReportGames] = useState<DayReportGameInput[] | null>(null);
   const dayReportCloseRef = useRef<(() => boolean) | null>(null);
   /** The venue book for "Create all games" (loaded when the sheet opens). */
@@ -559,7 +635,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       } catch (error) {
         if (teamSelectRef.current !== requestId) return;
         logger.error('[PlaytimePlannerModal] Failed to load team roster:', error);
-        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load that team's roster."), 'error');
+        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load the team's players."), 'error');
       }
     },
     [pickableRoster, teams, seasons, tournaments, user, showToast, t, countEdited],
@@ -673,6 +749,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             // 'plan' when coming back from "Luo ottelu" (cancelled): the coach
             // left from the plan tab's game list and lands there again.
             setView(target.tab ?? 'games');
+            if (target.openCreate) setPendingCreateOpen(true);
             onTargetConsumedRef.current?.();
             return;
           }
@@ -877,6 +954,65 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     }, 600);
   }, [activePlan, persist]);
 
+  // An edit that takes something away says so in a toast with a working "Kumoa".
+  // The undo puts the WHOLE plan back exactly as it was before the edit, so it is
+  // offered only while the plan is still exactly what the edit left: the next
+  // edit, opening another plan, leaving the plan or closing the planner takes the
+  // offer down. An old undo can therefore never wipe out something done since
+  // (same rule as the match field's useFieldUndoOffer).
+  const undoOfferRef = useRef<{ after: PlaytimePlan; toastId: string | undefined } | null>(null);
+  const editWithUndo = useCallback(
+    (mutate: (plan: PlaytimePlan) => PlaytimePlan, message: string, durationMs: number, onUndone?: () => void) => {
+      const before = activePlanRef.current;
+      if (!before) return;
+      const after = mutate(before);
+      if (after === before) return;
+      const offer: { after: PlaytimePlan; toastId: string | undefined } = { after, toastId: undefined };
+      updateActivePlan((plan) => (plan === before ? after : mutate(plan)));
+      // The offer this one replaces can no longer undo anything: its toast goes.
+      const replaced = undoOfferRef.current;
+      if (replaced?.toastId) dismissToast(replaced.toastId);
+      undoOfferRef.current = offer;
+      offer.toastId = showToast(message, 'success', {
+        durationMs,
+        action: {
+          label: t('controlBar.undo', 'Undo'),
+          onClick: () => {
+            if (undoOfferRef.current !== offer || activePlanRef.current !== after) return;
+            undoOfferRef.current = null;
+            updateActivePlan(() => before);
+            onUndone?.();
+          },
+        },
+      });
+    },
+    [showToast, dismissToast, t, updateActivePlan],
+  );
+  const planOnScreen = isOpen && isPlanTab(view);
+  useEffect(() => {
+    const offer = undoOfferRef.current;
+    if (!offer || (planOnScreen && activePlan === offer.after)) return;
+    undoOfferRef.current = null;
+    if (offer.toastId) dismissToast(offer.toastId);
+  }, [activePlan, planOnScreen, dismissToast]);
+  useEffect(
+    () => () => {
+      const offer = undoOfferRef.current;
+      undoOfferRef.current = null;
+      if (offer?.toastId) dismissToast(offer.toastId);
+    },
+    [dismissToast],
+  );
+
+  // The change being edited can disappear under its open sheet (an undo tapped
+  // in the toast above it). The sheet closes; it never turns into another one.
+  const sheetTargetGone =
+    subSheetTarget?.subId !== undefined &&
+    !activePlan?.games.find((g) => g.id === subSheetTarget.gameId)?.subs.some((s) => s.id === subSheetTarget.subId);
+  useEffect(() => {
+    if (sheetTargetGone) setSubSheetTarget(null);
+  }, [sheetTargetGone]);
+
   // Horizontal swipe on the lineup flips to the previous/next game (standalone
   // heuristic: >60px, clearly more horizontal than vertical, <700ms). Complements
   // the tab strip for one-handed use.
@@ -927,6 +1063,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     },
     [updateActivePlan],
   );
+
+  // Open the sub sheet on one planned change (from the field, the list or the sheet).
+  const openSubEdit = useCallback((game: PlanGame, subId: string) => {
+    const sub = game.subs.find((s) => s.id === subId);
+    if (sub) setSubSheetTarget({ gameId: game.id, slotId: sub.slotId, subId });
+  }, []);
 
   // Add / remove a scheduled substitution in a game.
   // Screen-reader announcement for sub creation/removal: the sheet closes on
@@ -1039,32 +1181,23 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   );
 
   // Empty EVERY game's field in the plan (behind a confirm - it nukes the
-  // whole schedule; the planner's undo restores it in one tap).
+  // whole schedule; the toast's undo restores it in one tap). The toast is a
+  // live region itself, so nothing else is announced.
   const handleClearAllGames = useCallback(() => {
-    updateActivePlan((plan) => ({
-      ...plan,
-      games: plan.games.map((g) => ({ ...g, ...clearAllPlacements(g) })),
-    }));
-    setSubAnnouncement((prev) => ({
-      text: t('playtimePlanner.lineup.clearedAllGames', 'All games cleared'),
-      nonce: prev.nonce + 1,
-    }));
-  }, [updateActivePlan, t]);
+    editWithUndo(
+      (plan) => ({ ...plan, games: plan.games.map((g) => ({ ...g, ...clearAllPlacements(g) })) }),
+      t('playtimePlanner.lineup.clearedAllGames', 'All games cleared'),
+      PLAN_UNDO_TOAST_MS,
+    );
+  }, [editWithUndo, t]);
 
   // A stint edit that would put a player in two places at once (or leave
   // someone with no minutes) is refused with the same hint as a blocked
-  // promotion: swap the players instead.
+  // promotion, or with its own reason (a minute already taken, ...).
   const showStintBlocked = useCallback(
-    (playerId: string | null) => {
-      const name = activePlan?.players.find((p) => p.id === playerId)?.name ?? playerId ?? '?';
-      showToast(
-        t(
-          'playtimePlanner.lineup.promoteBlocked',
-          '{{player}} already plays in another position then. Swap the players instead.',
-          { player: name },
-        ),
-        'info',
-      );
+    (refusal: StintRefusal) => {
+      const nameOf = (id: string | null) => activePlan?.players.find((p) => p.id === id)?.name ?? id ?? '?';
+      showToast(refusalText(t, refusal, nameOf), 'info');
     },
     [activePlan, showToast, t],
   );
@@ -1076,7 +1209,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       const current = activePlan?.games.find((g) => g.id === gameId);
       if (!current) return;
       if (moveStintToSlot(current, subId, slotId) === null) {
-        showStintBlocked(current.subs.find((s) => s.id === subId)?.inPlayerId ?? null);
+        showStintBlocked(moveRefusal(current, subId, slotId));
         return;
       }
       updateActivePlan((plan) => ({
@@ -1094,9 +1227,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const handleSetSubPlayer = useCallback(
     (gameId: string, subId: string, playerId: string) => {
       const current = activePlan?.games.find((g) => g.id === gameId);
-      if (!current) return;
+      const stint = current?.subs.find((s) => s.id === subId);
+      if (!current || !stint) return;
       if (tryGiveStintToPlayer(current, subId, playerId) === null) {
-        showStintBlocked(playerId);
+        showStintBlocked(giveRefusal(current, stint, playerId));
         return;
       }
       updateActivePlan((plan) => ({
@@ -1111,18 +1245,43 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     [activePlan, updateActivePlan, showStintBlocked, t],
   );
 
-  const handleRemoveSub = useCallback(
-    (gameId: string, subId: string) => {
+  // Save the sub sheet's edit: the same pure step the sheet showed the result of.
+  const handleEditSub = useCallback(
+    (gameId: string, subId: string, edit: { minute: number; playerId: string | null }) => {
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? { ...g, subs: removeSub(g.subs, subId) } : g)),
+        games: plan.games.map((g) => (g.id === gameId ? editPlannedSub(g, subId, edit)?.game ?? g : g)),
       }));
       setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.subs.removed', 'Substitution removed'),
+        text: t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
         nonce: prev.nonce + 1,
       }));
     },
     [updateActivePlan, t],
+  );
+
+  // Remove one planned change, without asking: the toast undoes it. When a later
+  // change goes with it (it would bring on whoever is already there), the toast
+  // names them all.
+  const handleRemoveSub = useCallback(
+    (gameId: string, subId: string) => {
+      const plan = activePlanRef.current;
+      const game = plan?.games.find((g) => g.id === gameId);
+      if (!plan || !game) return;
+      const { removed } = removePlannedSub(game, subId);
+      if (removed.length === 0) return;
+      const nameOf = (id: string | null) => (id ? plan.players.find((p) => p.id === id)?.name ?? id : '?');
+      editWithUndo(
+        (p) => ({ ...p, games: p.games.map((g) => (g.id === gameId ? removePlannedSub(g, subId).game : g)) }),
+        removed.length === 1
+          ? t('playtimePlanner.subs.removed', 'Substitution removed')
+          : t('playtimePlanner.subs.removedMany', 'Removed: {{changes}}', {
+              changes: removed.map((s) => `${Math.round(s.timeSeconds / 60)}' ${nameOf(s.inPlayerId)}`).join(', '),
+            }),
+        SUB_UNDO_TOAST_MS,
+      );
+    },
+    [editWithUndo, t],
   );
 
   // Flush a pending debounced save when the modal is hidden (Escape, Close, or
@@ -1180,11 +1339,43 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         const created = createdGameIdsForPlan(games, links, planId);
         setLinkedGameIds(created);
         setPlayedLinkedCount(Object.values(created).filter((id) => games[id] && isDayGamePlayed(games[id])).length);
+        setStartedPlanGameIds(
+          new Set(Object.entries(created).filter(([, id]) => games[id] && isGamePlayed(games[id])).map(([planGameId]) => planGameId)),
+        );
+        // The footer's "vanha versio" check: this plan's existing games, their
+        // stored subs and the roster the re-apply would enrich from. A failure
+        // here only costs the "update the matches" state, never the counts.
+        const ownIds = Object.entries(links)
+          .filter(([id, link]) => link.planId === planId && games[id])
+          .map(([id]) => id);
+        let subsByGameId: Record<string, PlannedGameSub[]> = {};
+        let masterRoster: Player[] = [];
+        try {
+          const [rosterNow, subsList] = await Promise.all([
+            getMasterRoster(user?.id),
+            Promise.all(ownIds.map((id) => getGameSubs(id))),
+          ]);
+          masterRoster = rosterNow;
+          subsByGameId = Object.fromEntries(ownIds.map((id, i) => [id, subsList[i]]));
+        } catch (err) {
+          logger.warn('[planner] Could not read the planned subs of the plan\'s games (non-fatal)', err);
+          // Without the stored subs every game would read as changed: check none.
+          ownIds.length = 0;
+        }
+        setLinkedSnapshot({
+          planId,
+          games: Object.fromEntries(ownIds.map((id) => [id, games[id]])),
+          links: Object.fromEntries(ownIds.map((id) => [id, links[id]])),
+          subsByGameId,
+          masterRoster,
+        });
       } catch (err) {
         logger.error('[planner] Failed to count linked games (non-fatal)', err);
         setLinkedCounts({});
         setLinkedGameIds({});
         setPlayedLinkedCount(0);
+        setStartedPlanGameIds(new Set());
+        setLinkedSnapshot({ planId, games: {}, links: {}, subsByGameId: {}, masterRoster: [] });
       }
     },
     [user],
@@ -1200,7 +1391,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     let cancelled = false;
     void (async () => {
       if (!isOpen || !planId) {
-        if (!cancelled) { setLinkedCounts({}); setLinkedGameIds({}); setPlayedLinkedCount(0); }
+        if (!cancelled) { setLinkedCounts({}); setLinkedGameIds({}); setPlayedLinkedCount(0); setStartedPlanGameIds(new Set()); setLinkedSnapshot(null); }
         return;
       }
       await refreshLinkedCounts(planId);
@@ -1381,6 +1572,94 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     },
     [activePlan, linkedCounts, user, flushSave, onFlushLiveGame, queryClient, refreshLinkedCounts, onLinkedGamesUpdated, showToast, t],
   );
+
+  // The Pelit tab's footer: the route from the plan to its matches (see
+  // planGamesStatus). Re-derived on every plan edit against the games as last
+  // read, so an edit flips "all created" to "update the matches" at once.
+  const staleGames = useMemo(
+    () =>
+      activePlan && linkedSnapshot?.planId === activePlan.id
+        ? staleLinkedGames(
+            activePlan,
+            linkedSnapshot.games,
+            linkedSnapshot.links,
+            linkedSnapshot.subsByGameId,
+            linkedSnapshot.masterRoster,
+          )
+        : [],
+    [activePlan, linkedSnapshot],
+  );
+  const footerState =
+    activePlan && linkedSnapshot?.planId === activePlan.id
+      ? planFooterState(activePlan, linkedGameIds, staleGames.length, startedPlanGameIds)
+      : null;
+
+  const updateFailed =
+    footerState?.kind === 'stale' &&
+    footerUpdateFailedFor !== null &&
+    activePlan !== null &&
+    footerUpdateFailedFor === planVersionKey(activePlan);
+  const hasMatchesRow = footerState?.kind === 'missing' || footerState?.kind === 'stale';
+
+  // Arrived from Home's "Luo ottelut": open the sheet once the created games
+  // are known (the sheet reads its games once, when it opens).
+  useEffect(() => {
+    if (!pendingCreateOpen || !activePlan || linkedSnapshot?.planId !== activePlan.id) return;
+    setPendingCreateOpen(false);
+    if (gamesToCreate(activePlan, linkedGameIds).length > 0) setShowCreateAll(true);
+  }, [pendingCreateOpen, activePlan, linkedSnapshot, linkedGameIds]);
+
+  // "Päivitä ottelut (N)": the existing per-planned-game re-apply, run for
+  // every planned game that has a match carrying an older version. Played
+  // games are skipped by the re-apply itself.
+  const handleFooterUpdate = useCallback(async () => {
+    const plan = activePlanRef.current;
+    if (!plan || staleGames.length === 0 || isFooterUpdating) return;
+    setIsFooterUpdating(true);
+    setFooterUpdateFailedFor(null);
+    try {
+      await flushSave();
+      await onFlushLiveGame?.();
+      let updated = 0;
+      let failed = 0;
+      const updatedIds: string[] = [];
+      for (const planGameId of [...new Set(staleGames.map((g) => g.planGameId))]) {
+        const summary = await reapplyPlanToLinkedGames(
+          {
+            getAllGames: () => getSavedGames(user?.id),
+            getAllPlanLinks,
+            getMasterRoster: () => getMasterRoster(user?.id),
+            saveGame: (id, g) => utilSaveGame(id, g, user?.id),
+            setGameSubs,
+          },
+          plan,
+          planGameId,
+        );
+        updated += summary.updated;
+        failed += summary.failed;
+        updatedIds.push(...summary.updatedIds);
+      }
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, user?.id] });
+      if (updatedIds.length > 0) onLinkedGamesUpdated?.(updatedIds);
+      await refreshLinkedCounts(plan.id);
+      if (failed > 0) setFooterUpdateFailedFor(planVersionKey(plan));
+      showToast(
+        failed > 0
+          ? t('playtimePlanner.overview.reapplyDonePartial', 'Updated {{count}} games; {{failed}} could not be updated.', {
+              count: updated,
+              failed,
+            })
+          : t('playtimePlanner.overview.reapplyDone', 'Updated {{count}} games from the plan.', { count: updated }),
+        failed > 0 ? 'error' : 'success',
+      );
+    } catch (err) {
+      logger.error('[planner] Footer re-apply failed', err);
+      setFooterUpdateFailedFor(planVersionKey(plan));
+      showToast(t('playtimePlanner.overview.reapplyError', 'Could not update the linked games.'), 'error');
+    } finally {
+      setIsFooterUpdating(false);
+    }
+  }, [staleGames, isFooterUpdating, flushSave, onFlushLiveGame, user, queryClient, onLinkedGamesUpdated, refreshLinkedCounts, showToast, t]);
 
   // Duplicate from the manager's 3-dot menu: the copy lands as a new row (the
   // user stays in the manager) instead of opening. When the source is the
@@ -1656,7 +1935,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       } catch (error) {
         if (teamSelectRef.current !== requestId) return;
         logger.error('[PlaytimePlannerModal] Failed to load team roster:', error);
-        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load that team's roster."), 'error');
+        showToast(t('playtimePlanner.setup.teamLoadError', "Could not load the team's players."), 'error');
       }
     },
     [activePlan, pickableRoster, updateActivePlan, user, showToast, t],
@@ -1750,15 +2029,22 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   const performRemoveGame = useCallback(
     (gameId: string) => {
-      updateActivePlan((plan) =>
-        plan.games.length > 1 ? { ...plan, games: plan.games.filter((g) => g.id !== gameId) } : plan,
+      const label = activePlanRef.current?.games.find((g) => g.id === gameId)?.label ?? '';
+      const wasEditing = editingGameId === gameId;
+      editWithUndo(
+        (plan) => (plan.games.length > 1 ? { ...plan, games: plan.games.filter((g) => g.id !== gameId) } : plan),
+        t('playtimePlanner.overview.gameRemoved', 'Removed: {{name}}', { name: label }),
+        PLAN_UNDO_TOAST_MS,
+        () => {
+          if (wasEditing) setEditingGameId(gameId);
+        },
       );
       // A stale id would misroute the swipe gesture (findIndex -1 walks to
       // games[0]); null falls back to the first game everywhere.
       setEditingGameId((id) => (id === gameId ? null : id));
       setTrimConfirm(null);
     },
-    [updateActivePlan],
+    [editWithUndo, editingGameId, t],
   );
   const requestRemoveGame = useCallback(
     (game: PlanGame) => {
@@ -1913,9 +2199,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // is hidden, a visible "Back" returns there - hardware back must not be the
   // only way out of a screen a brand-new coach was sent into.
   const showBack = singlePlanLayer && !showClose;
-  const headerSideSlot = showBack
-    ? 'w-24'
-    : showClose || (activePlan && view === 'plan') ? 'min-w-11' : 'w-0';
+  // An open plan always has a visible way out, on every device: its Games tab
+  // has no Close button at the bottom any more (owner 2026-12-29, the pitch
+  // needs the room). It gets the compact header too.
+  const compactHeader = activePlan !== null && isPlanTab(view);
+  const showHeaderClose = showClose || compactHeader;
+  const headerSideSlot = showBack ? 'w-24' : showHeaderClose ? 'min-w-11' : 'w-0';
 
   // Open a plan from the manager (re-opening the already-loaded plan is instant).
   const handleOpenPlan = useCallback(
@@ -1989,6 +2278,27 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   );
 
   const editingGame = activePlan?.games.find((g) => g.id === editingGameId) ?? activePlan?.games[0] ?? null;
+
+  // The bottom row's Auto-fill, for the one game on screen: while it has open
+  // positions and free players for them. Side by side each pitch keeps its own.
+  // A failed update keeps the row to itself: its text and the retry.
+  const rowGame = view === 'games' && gamesLayout === 'single' ? editingGame : null;
+  const openCount = rowGame ? ensureStartingSlots(rowGame).filter((a) => !a.playerId).length : 0;
+  const rowFill = rowGame && activePlan ? autoFillPlacements(rowGame, activePlan.players.map((p) => p.id)) : [];
+  const showRowFill = rowFill.length > 0 && !updateFailed;
+  const fillButton = rowGame && showRowFill && (
+    <button
+      type="button"
+      onClick={() => rowFill.forEach((a) => handleAssign(rowGame.id, a.slotId, a.playerId))}
+      aria-label={t('playtimePlanner.lineup.fillPositionsLabel', 'Fill positions ({{count}}) automatically', {
+        count: rowFill.length,
+      })}
+      data-testid="planner-fill-button"
+      className={`${secondaryButtonStyle} px-3! ${hasMatchesRow ? 'flex-auto' : 'flex-shrink-0'}`}
+    >
+      {t('playtimePlanner.lineup.fillPositions', 'Fill positions ({{count}})', { count: rowFill.length })}
+    </button>
+  );
 
   // Keep the active game's ribbon tab in view - jumping to G14 from the
   // Minutes tab (or by swiping) must not leave the ribbon showing G1-G4.
@@ -2082,9 +2392,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       : comp.name;
   })();
 
-  /** Planned games without a real game yet (the "Luo kaikki pelit" count). */
-  const notCreatedCount = activePlan ? activePlan.games.filter((g) => !linkedGameIds[g.id]).length : 0;
-
   // Games-tab layout toggle (single <-> side by side): a small icon at the END
   // of the game-tab row (round 2, owner - was a floating button over the
   // lineup). Only when the plan has more than one game.
@@ -2121,7 +2428,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           (CollapsibleModalHeader): X on the left, the title on the true centre
           line, and a 44px slot on the right holding the plan menu or an
           invisible spacer. The X fully closes from any view. */}
-      <div className="flex-shrink-0 flex items-center gap-2 pt-8 pb-3 px-4">
+      <div
+        className={`flex-shrink-0 flex items-center gap-2 px-4 ${compactHeader ? 'min-h-13 py-1' : 'pt-8 pb-3'}`}
+        data-testid="planner-header"
+      >
         <div className={`flex items-center justify-start ${headerSideSlot} shrink-0`}>
           {showBack ? (
             <button
@@ -2139,7 +2449,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               onClick={handleClose}
               aria-label={t('common.close', 'Close')}
               title={t('common.close', 'Close')}
-              className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle}`}
+              className={`${showHeaderClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle}`}
             >
               <HiOutlineXMark className="w-5 h-5" />
             </button>
@@ -2149,52 +2459,62 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         {/* Header names what's on screen: tool name outside a plan; the ACTIVE
             GAME (tap-editable) on the single-game surface; the plan name
             (tap-editable on the plan tab) everywhere else in an open plan. */}
-        <div className="flex-1 min-w-0 text-center">
+        <div className={`${compactHeader ? 'grow shrink basis-auto' : 'flex-1'} min-w-0 text-center`}>
           {activePlan && isPlanTab(view) ? (
             view === 'games' && gamesLayout === 'single' && editingGame ? (
-              <input
-                type="text"
-                value={editingGame.label}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateActivePlan(
-                    (plan) => ({
-                      ...plan,
-                      games: plan.games.map((g) => (g.id === editingGame.id ? { ...g, label: value } : g)),
-                    }),
-                    { coalesceKey: `game-label:${editingGame.id}` },
-                  );
-                }}
-                aria-label={t('playtimePlanner.lineup.gameName', 'Game name')}
-                className={editableTitleStyle(editingGame.label)}
-              />
+              <span className="grid">
+                <span aria-hidden="true" className={`${compactTitleStyle} ${compactTitleSizerStyle}`}>{editingGame.label}</span>
+                <input
+                  type="text"
+                  value={editingGame.label}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    updateActivePlan(
+                      (plan) => ({
+                        ...plan,
+                        games: plan.games.map((g) => (g.id === editingGame.id ? { ...g, label: value } : g)),
+                      }),
+                      { coalesceKey: `game-label:${editingGame.id}` },
+                    );
+                  }}
+                  aria-label={t('playtimePlanner.lineup.gameName', 'Game name')}
+                  className={compactTitleInputStyle}
+                />
+              </span>
             ) : view === 'plan' ? (
-              <input
-                type="text"
-                value={activePlan.name}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateActivePlan((plan) => ({ ...plan, name: value }), { coalesceKey: 'plan-name' });
-                }}
-                aria-label={t('playtimePlanner.setup.nameLabel', 'Plan name')}
-                className={editableTitleStyle(activePlan.name)}
-              />
+              <span className="grid">
+                <span aria-hidden="true" className={`${compactTitleStyle} ${compactTitleSizerStyle}`}>{activePlan.name}</span>
+                <input
+                  type="text"
+                  value={activePlan.name}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    updateActivePlan((plan) => ({ ...plan, name: value }), { coalesceKey: 'plan-name' });
+                  }}
+                  aria-label={t('playtimePlanner.setup.nameLabel', 'Plan name')}
+                  className={compactTitleInputStyle}
+                />
+              </span>
             ) : (
-              <h2 className={`${titleStyleFor(activePlan.name)} leading-tight truncate`}>{activePlan.name}</h2>
+              <h2 className={`${compactTitleStyle} truncate`}>{activePlan.name}</h2>
             )
           ) : (
             <h2 className={`${titleStyle} leading-tight`}>{t('playtimePlanner.title', 'Match planner')}</h2>
           )}
           {/* The competition the plan is for, under its title. */}
           {activePlan && isPlanTab(view) && activeCompetitionLabel && (
-            <p data-testid="planner-plan-competition" className="mt-0.5 truncate font-ui text-[13px] text-ink-3">
+            <p data-testid="planner-plan-competition" className="w-0 min-w-full truncate font-ui text-[13px] leading-4 text-ink-3">
               {activeCompetitionLabel}
             </p>
           )}
         </div>
 
         <div
-          className={`relative flex items-center justify-end ${headerSideSlot} shrink-0`}
+          // Empty on the plan's other tabs: there it only balances the left side,
+          // and a long title takes its room before being shortened.
+          className={`relative flex items-center justify-end ${
+            compactHeader && view !== 'plan' ? `${showBack ? 'w-24' : 'w-11'} min-w-0 shrink-[9999]` : `${headerSideSlot} shrink-0`
+          }`}
           ref={activePlan && view === 'plan' && actionsMenuId === PLAN_MENU_ID ? actionsMenuRef : null}
         >
           {/* The plan's ⋮ menu (Settings tab): export the plan to a file. */}
@@ -2248,7 +2568,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         <div ref={tabsOuterRef} className="flex-shrink-0 overflow-hidden">
         <div
           ref={tabsInnerRef}
-          className="px-4 pb-3 border-b border-hairline"
+          className="px-4 pb-1 border-b border-hairline"
         >
           <div
             className={segmentTrackStyle}
@@ -2280,7 +2600,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   setSubSheetTarget(null);
                   setView(tab);
                 }}
-                className={view === tab ? segmentSelectedStyle : segmentStyle}
+                className={`${view === tab ? segmentSelectedStyle : segmentStyle} ${compactSegmentStyle}`}
               >
                 {label}
               </button>
@@ -2291,8 +2611,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       )}
 
       <ScrollableContent
-        className="px-4 pt-4 pb-4 font-ui"
+        className={`px-4 ${view === 'games' ? 'pt-1' : 'pt-4'} pb-4 font-ui`}
         onScroll={handleContentScroll}
+        scrollRef={scrollerRef}
         data-testid="planner-scroll"
       >
         {view === 'loading' && (
@@ -2319,7 +2640,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               <div className="text-center py-8">
                 <HiOutlineUsers className="w-12 h-12 mx-auto mb-3 text-ink-3" aria-hidden="true" />
                 <p className="text-lg font-semibold text-ink mb-1">
-                  {t('playtimePlanner.setup.rosterEmpty', 'Add players to your roster first.')}
+                  {t('playtimePlanner.setup.rosterEmpty', 'Add players first.')}
                 </p>
                 <p className={subtextStyle}>
                   {t('playtimePlanner.setup.rosterEmptyHint', 'Open All Players from the main menu to add your squad.')}
@@ -2376,7 +2697,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   title={t('playtimePlanner.setup.rosterLabel', 'Players')}
                   playersSelectedText={t('newGameSetupModal.playersSelected', 'selected')}
                   selectAllText={t('newGameSetupModal.selectAll', 'Select All')}
-                  noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in roster. Add players in Roster Settings.')}
+                  noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in the team yet.')}
                 />
 
                 <section>
@@ -2642,7 +2963,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               title={t('playtimePlanner.setup.rosterLabel', 'Players')}
               playersSelectedText={t('newGameSetupModal.playersSelected', 'selected')}
               selectAllText={t('newGameSetupModal.selectAll', 'Select All')}
-              noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in roster. Add players in Roster Settings.')}
+              noPlayersText={t('newGameSetupModal.noPlayersInRoster', 'No players in the team yet.')}
             />
             {/* Replace-a-player - the one roster edit checkboxes can't express:
                 hands one player's lineup spots and subs to another. */}
@@ -2853,7 +3174,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   to make the rest (a game deleted since counts as not made). */}
               {(() => {
                 const createdCount = activePlan.games.filter((g) => linkedGameIds[g.id]).length;
-                const remaining = activePlan.games.length - createdCount;
                 return (
                   <div className="px-1 mb-3 space-y-2">
                     <p className={subtextStyle} data-testid="planner-created-summary">
@@ -2862,16 +3182,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         total: activePlan.games.length,
                       })}
                     </p>
-                    {remaining > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateAll(true)}
-                        data-testid="planner-create-all"
-                        className={`${secondaryButtonStyle} w-full`}
-                      >
-                        {t('planCreateGames.createAll', 'Create all games')}
-                      </button>
-                    )}
                     {/* The plan's report over the games made from it, once at
                         least one of them has been played - for ANY plan, also a
                         one-game one (only the finish-screen and Home prompts
@@ -3015,7 +3325,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             role="tabpanel"
             id="planner-panel-games"
             aria-labelledby="planner-tab-games"
-            className="space-y-4"
+            className={gamesLayout === 'single' ? 'space-y-0.5' : 'space-y-4'}
             onTouchStart={gamesLayout === 'single' ? handleLineupTouchStart : undefined}
             onTouchEnd={gamesLayout === 'single' ? handleLineupTouchEnd : undefined}
             data-testid="lineup-swipe-area"
@@ -3034,7 +3344,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             <nav
               ref={ribbonRef}
               aria-label={t('playtimePlanner.lineup.gameTabs', 'Switch game')}
-              className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 flex-1 min-w-0"
+              className="flex gap-1.5 overflow-x-auto py-0.5 -mx-1 px-1 flex-1 min-w-0"
               onTouchStart={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.stopPropagation()}
               onTouchEnd={(e) => e.stopPropagation()}
@@ -3057,7 +3367,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                       aria-current={isCurrent ? 'true' : undefined}
                       title={g.label}
                       className={[
-                        'flex flex-col justify-center min-w-[6.5rem] max-w-[11rem] min-h-14 pl-3 pr-7 py-2 rounded-2xl text-left font-ui transition-colors',
+                        'flex flex-col justify-center min-w-[6.5rem] max-w-[11rem] min-h-11 pl-3 pr-7 py-1 rounded-2xl text-left font-ui transition-colors',
                         'focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon',
                         isCurrent
                           ? 's1-seg-on shadow-[inset_0_0_0_1.5px_var(--color-action),0_2px_6px_-2px_rgb(2_6_23/0.75)]'
@@ -3068,11 +3378,28 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                       {/* The game's name (the opponent) only - the "P1" prefix
                           left no room for it (round 2, owner). */}
                       <span
-                        className={`block text-sm font-semibold truncate ${
+                        className={`flex items-center gap-1.5 text-sm font-semibold ${
                           isCurrent ? 'text-ink' : 'text-ink-2'
                         }`}
                       >
-                        {g.label}
+                        {/* Is there a match for this planned game yet: a green
+                            check once created, a grey dot before. Plans have no
+                            date or time, so the ribbon shows only the label. */}
+                        {linkedSnapshot?.planId === activePlan.id &&
+                          (linkedGameIds[g.id] ? (
+                            <HiCheck
+                              aria-label={t('planCreateGames.created', 'Created')}
+                              data-testid={`planner-ribbon-created-${g.id}`}
+                              className="h-4 w-4 flex-shrink-0 text-win"
+                            />
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              data-testid={`planner-ribbon-missing-${g.id}`}
+                              className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-ink-3/70"
+                            />
+                          ))}
+                        <span className="truncate">{g.label}</span>
                       </span>
                       {incomplete && (
                         /* Placed count instead of a second dot - two unlabeled
@@ -3125,6 +3452,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 minutesByPlayer={fairness.byPlayer}
                 highlightPlayerIds={highlightPlayerIds}
                 onRequestSub={(slotId) => setSubSheetTarget({ gameId: editingGame.id, slotId })}
+                onEditSub={(subId) => openSubEdit(editingGame, subId)}
                 onSwapPlayers={(a, b) => handleSwapPlayers(editingGame.id, a, b)}
                 onClearSlot={(slotId) => handleClearSlot(editingGame.id, slotId)}
                 onClearAll={() => handleClearAllPlacements(editingGame.id)}
@@ -3135,13 +3463,16 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 onToggleAbsent={(playerId) => handleToggleAbsent(editingGame.id, playerId)}
                 absenceOpen={absenceOpen}
                 onToggleAbsenceOpen={() => setAbsenceOpen((v) => !v)}
+                actionsHost={selectionGameId === editingGame.id ? selectionActionsHost : null}
+                autoFillInRow={showRowFill}
+                onSelectionActiveChange={(active) => handleSelectionActive(editingGame.id, active)}
               />
             </div>
             <div className="border-t border-hairline pt-4">
               <PlanSubsEditor
                 game={editingGame}
                 players={activePlan.players}
-                onRemove={(subId) => handleRemoveSub(editingGame.id, subId)}
+                onEdit={(subId) => openSubEdit(editingGame, subId)}
               />
             </div>
               </>
@@ -3218,6 +3549,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         minutesByPlayer={fairness.byPlayer}
                         highlightPlayerIds={highlightPlayerIds}
                         onRequestSub={(slotId) => setSubSheetTarget({ gameId: g.id, slotId })}
+                onEditSub={(subId) => openSubEdit(g, subId)}
                         onSwapPlayers={(a, b) => handleSwapPlayers(g.id, a, b)}
                         onClearSlot={(slotId) => handleClearSlot(g.id, slotId)}
                         onClearAll={() => handleClearAllPlacements(g.id)}
@@ -3226,25 +3558,13 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         onPromoteSub={(subId, slotId, playerId) => handlePromoteSubToStarter(g.id, subId, slotId, playerId)}
                         onSetSubPlayer={(subId, playerId) => handleSetSubPlayer(g.id, subId, playerId)}
                         onToggleAbsent={(playerId) => handleToggleAbsent(g.id, playerId)}
+                        actionsHost={selectionGameId === g.id ? selectionActionsHost : null}
+                        onSelectionActiveChange={(active) => handleSelectionActive(g.id, active)}
                       />
                     </div>
                   ))}
                 </div>
               </>
-            )}
-            {/* "Create all games" here too, not only on the Settings tab: the
-                games view is where a finished plan is looked at. */}
-            {notCreatedCount > 0 && (
-              <div className="border-t border-hairline pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateAll(true)}
-                  data-testid="planner-games-create-all"
-                  className={`${secondaryButtonStyle} w-full`}
-                >
-                  {t('planCreateGames.createAllCount', 'Create all games ({{count}})', { count: notCreatedCount })}
-                </button>
-              </div>
             )}
           </div>
         )}
@@ -3267,6 +3587,87 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
       </ScrollableContent>
 
+      {/* The route from the plan to its matches (planGamesStatus): the coach
+          sees the plan in the MATCH, so the Pelit tab ends by saying whether
+          the matches exist and carry this version of the plan. */}
+      {view === 'games' && activePlan && (hasMatchesRow || showRowFill || selectionGameId !== null) && (
+        <div className="grid flex-shrink-0 items-center border-t border-hairline min-h-15" data-testid="planner-bottom-row">
+          {hasMatchesRow && (
+            <div
+              className={`[grid-area:1/1] px-4 py-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 font-ui ${
+                selectionGameId !== null ? 'invisible' : ''
+              }`}
+              data-testid="planner-matches-footer"
+              data-state={footerState.kind}
+            >
+              {/* With positions to fill, the button takes the text's place: the game's
+                  tab already says 6/8. */}
+              {fillButton || (
+                <p
+                  className="flex flex-[1_1_7rem] min-w-0 items-center gap-2 text-sm leading-snug text-ink-2"
+                  data-testid="planner-matches-footer-text"
+                  role="status"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${updateFailed ? 'bg-loss' : 'bg-action'}`}
+                  />
+                  <span>
+                    {footerState.kind === 'missing'
+                      ? t('planCreateGames.footerMissing', '{{created}}/{{total}} matches created', {
+                          created: footerState.created,
+                          total: footerState.total,
+                        })
+                      : updateFailed
+                        ? t('planCreateGames.footerUpdateFailed', 'The update failed')
+                        : t('planCreateGames.footerStale', 'Plan changed')}
+                  </span>
+                </p>
+              )}
+              {footerState.kind === 'missing' ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateAll(true)}
+                  data-testid="planner-footer-create"
+                  className={`${primaryButtonStyle} ${showRowFill ? 'px-3! flex-auto' : 'flex-shrink-0'}`}
+                >
+                  {t('planCreateGames.footerCreate', 'Create matches ({{count}})', { count: footerState.toCreate })}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleFooterUpdate()}
+                  disabled={isFooterUpdating}
+                  data-testid="planner-footer-update"
+                  className={`${primaryButtonStyle} ${showRowFill ? 'px-3! flex-auto' : 'flex-shrink-0'}`}
+                >
+                  {t('planCreateGames.footerUpdate', 'Update matches ({{count}})', { count: footerState.count })}
+                </button>
+              )}
+            </div>
+          )}
+          {/* Positions to fill and no matches to make. */}
+          {!hasMatchesRow && showRowFill && (
+            <div
+              className={`[grid-area:1/1] px-4 py-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 font-ui ${
+                selectionGameId !== null ? 'invisible' : ''
+              }`}
+              data-testid="planner-fill-row"
+            >
+              <p className="flex-[1_1_7rem] min-w-0 text-sm leading-snug text-ink-2" role="status">
+                {t('playtimePlanner.lineup.openPositions', '{{count}} positions empty', { count: openCount })}
+              </p>
+              {fillButton}
+            </div>
+          )}
+          {/* While a player or a planned change is selected, its actions stand
+              here instead (PlanFieldView draws them): over the pitch they covered
+              the keeper. The matches row keeps its place underneath, so the
+              row's height - and the pitch above it - does not change. */}
+          <div ref={setSelectionActionsHost} className={`[grid-area:1/1] px-4 py-2 ${selectionGameId === null ? 'hidden' : ''}`} />
+        </div>
+      )}
+
       {/* Polite live region: announces sub add/remove to assistive tech. The
           sheet closes on add, so this must outlive it. Visually hidden. */}
       <div role="status" aria-live="polite" className="sr-only">
@@ -3280,13 +3681,20 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       </div>
 
       {subSheetTarget !== null &&
+        !sheetTargetGone &&
         activePlan &&
         (() => {
           const sheetGame = activePlan.games.find((g) => g.id === subSheetTarget.gameId);
           if (!sheetGame) return null;
           return (
             <PlanSubSheet
+              // Adding and each edited change start fresh from their own values.
+              key={subSheetTarget.subId ?? 'add'}
+              editSubId={subSheetTarget.subId}
+              onEdit={(subId) => openSubEdit(sheetGame, subId)}
+              onSave={(subId, edit) => handleEditSub(subSheetTarget.gameId, subId, edit)}
               game={sheetGame}
+              gameLabel={activePlan.games.length > 1 ? sheetGame.label : undefined}
               slotId={subSheetTarget.slotId}
               players={activePlan.players}
               minutesByPlayer={fairness.byPlayer}
@@ -3312,7 +3720,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       {showCreateAll && activePlan && (
         <PlanCreateGamesSheet
           plan={activePlan}
-          games={notCreatedPlanGames(activePlan, linkedGameIds)}
+          games={gamesToCreate(activePlan, linkedGameIds)}
           teams={teams}
           seasons={seasons}
           tournaments={tournaments}
@@ -3334,7 +3742,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
         warningMessage={t(
           'playtimePlanner.overview.suggestConfirmWarning',
-          'Current lineups and substitutions of included games will be replaced. Undo (on the Games tab) restores them.',
+          'Current lineups and substitutions of included games will be replaced. An Undo button then shows for 10 seconds.',
         )}
         onConfirm={() => {
           setShowSuggestConfirm(false);
@@ -3342,8 +3750,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             showToast(t('playtimePlanner.balance.noGames', 'No games counted yet. Mark games as included.'), 'info');
             return;
           }
-          updateActivePlan((plan) => suggestFairShareLineup(plan));
-          showToast(t('playtimePlanner.overview.suggestDone', 'Lineups suggested - check the balance view.'), 'success');
+          editWithUndo(
+            (plan) => suggestFairShareLineup(plan),
+            t('playtimePlanner.overview.suggestDone', 'Lineups suggested - check the balance view.'),
+            PLAN_UNDO_TOAST_MS,
+          );
         }}
         onCancel={() => setShowSuggestConfirm(false)}
         confirmLabel={t('playtimePlanner.overview.suggestConfirmLabel', 'Suggest')}
@@ -3358,7 +3769,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
         warningMessage={t(
           'playtimePlanner.lineup.clearAllGamesConfirmWarning',
-          'Undo (on the Games tab) restores them.',
+          'After clearing, an Undo button shows for 10 seconds.',
         )}
         onConfirm={() => {
           setShowClearAllGamesConfirm(false);
@@ -3405,7 +3816,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         title={t('playtimePlanner.overview.trimConfirmTitle', 'Remove {{name}}?', { name: trimConfirm?.label ?? '' })}
         message={t(
           'playtimePlanner.overview.trimConfirmMessage',
-          'Its lineup and substitutions are deleted. Undo (on the Games tab) restores them.',
+          'Its lineup and substitutions are deleted. An Undo button then shows for 10 seconds.',
         )}
         onConfirm={() => {
           if (trimConfirm) performRemoveGame(trimConfirm.id);

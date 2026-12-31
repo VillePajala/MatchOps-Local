@@ -12,11 +12,24 @@
  * empty map (CR-C2). Only a corrupt record is tolerated: it is dropped (logged)
  * and the rest of the collection stays.
  *
+ * Speed (release review T4): each collection is one JSON value, and every
+ * session holds full drill copies with their pictures, so normalising the
+ * whole collection on every read and every save (each attendance tap) grows
+ * with the coach's history. With the IO's raw string access the store keeps,
+ * per key, the stored string it last saw and the JSON of its normalised
+ * records: while the stored string is EXACTLY that one, a read only parses the
+ * normalised JSON (fresh objects every time - nothing shared leaves the store)
+ * and skips normalising. Any other writer (another LocalDataStore instance, a
+ * backup restore, clearing the data) changes the string, which simply misses
+ * the snapshot - the store never trusts memory over what is stored.
+ *
  * LocalDataStore is the only runtime consumer.
  */
 
 import { withKeyLock } from '@/utils/storageKeyLock';
-import { TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
+import { ACTIVE_TIME_RECORDS_KEY, TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
+import { ValidationError } from '@/interfaces/DataStoreErrors';
+import { compareActiveTimeRecords, normalizeActiveTimeRecord, type ActiveTimeRecord } from './activeTime';
 import logger from '@/utils/logger';
 import {
   compareTrainingSessions,
@@ -35,6 +48,13 @@ import {
 export interface TrainingStoreIO {
   getJSON<T>(key: string, defaultValue: T): Promise<T>;
   setJSON(key: string, value: unknown): Promise<void>;
+  /**
+   * Optional raw access to the same values (both or neither): the stored
+   * string as it is (null when missing), and a write of a prepared string.
+   * With them the store skips re-normalising unchanged collections (T4).
+   */
+  getRaw?(key: string): Promise<string | null>;
+  setRaw?(key: string, value: string): Promise<void>;
 }
 
 export interface LocalTrainingStore {
@@ -51,6 +71,11 @@ export interface LocalTrainingStore {
    */
   restoreDrills(incoming: Drill[]): Promise<number>;
   restoreTrainingSessions(incoming: TrainingSession[]): Promise<number>;
+  /** Aktiivinen aika measurements (086): the same whole-record collection. */
+  getActiveTimeRecords(): Promise<ActiveTimeRecord[]>;
+  saveActiveTimeRecord(record: ActiveTimeRecord): Promise<ActiveTimeRecord>;
+  deleteActiveTimeRecord(id: string): Promise<boolean>;
+  restoreActiveTimeRecords(incoming: ActiveTimeRecord[]): Promise<number>;
   /**
    * Cascades (plan section 4.2): take a deleted player out of every session's
    * attendance and station groups / a deleted personnel member out of the
@@ -63,9 +88,17 @@ export interface LocalTrainingStore {
 
 type Collection<T> = Record<string, T>;
 
+/** The stored string last seen for a key, and the JSON of its normalised records (T4). */
+interface Snapshot {
+  stored: string | null;
+  normalizedJson: string;
+}
+
 export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStore {
-  const read = async <T,>(key: string, normalize: (raw: unknown) => T | null, what: string): Promise<Collection<T>> => {
-    const raw = await io.getJSON<Record<string, unknown>>(key, {});
+  const getRaw = io.getRaw && io.setRaw ? io.getRaw.bind(io) : null;
+  const snapshots = new Map<string, Snapshot>();
+
+  const normalizeAll = <T,>(raw: unknown, normalize: (raw: unknown) => T | null, what: string): Collection<T> => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     const out: Collection<T> = {};
     for (const [id, entry] of Object.entries(raw)) {
@@ -79,8 +112,47 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
     return out;
   };
 
+  const read = async <T,>(key: string, normalize: (raw: unknown) => T | null, what: string): Promise<Collection<T>> => {
+    if (!getRaw) return normalizeAll(await io.getJSON<Record<string, unknown>>(key, {}), normalize, what);
+    // A failed read throws (never "no data" inside a write, CR-C2).
+    const stored = await getRaw(key);
+    const snapshot = snapshots.get(key);
+    if (snapshot && snapshot.stored === stored) return JSON.parse(snapshot.normalizedJson) as Collection<T>;
+    let parsed: unknown = {};
+    if (stored !== null) {
+      try {
+        parsed = JSON.parse(stored);
+      } catch (error) {
+        // As getJSON: a corrupt value reads as empty (logged).
+        logger.warn(`[Training] Corrupt stored ${what} collection, reading it as empty`, { error });
+      }
+    }
+    const records = normalizeAll(parsed, normalize, what);
+    snapshots.set(key, { stored, normalizedJson: JSON.stringify(records) });
+    return records;
+  };
+
+  /**
+   * Writes a whole collection. With raw IO the written string becomes the key's
+   * snapshot - only when every record in it came out of normalize (`normalized`);
+   * otherwise the next read normalises again.
+   */
+  const write = async (key: string, all: Collection<unknown>, normalized = true): Promise<void> => {
+    if (!getRaw || !io.setRaw) {
+      await io.setJSON(key, all);
+      return;
+    }
+    const json = JSON.stringify(all);
+    // Forget the snapshot first: if the write fails, the next read starts over.
+    snapshots.delete(key);
+    await io.setRaw(key, json);
+    if (normalized) snapshots.set(key, { stored: json, normalizedJson: json });
+  };
+
   const readDrills = () => read(TRAINING_DRILLS_KEY, normalizeDrill, 'drill');
   const readSessions = () => read(TRAINING_SESSIONS_KEY, normalizeTrainingSession, 'training session');
+
+  const readActiveTime = () => read(ACTIVE_TIME_RECORDS_KEY, normalizeActiveTimeRecord, 'active time record');
 
   const getDrills = async (): Promise<Drill[]> =>
     Object.values(await readDrills()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -98,7 +170,7 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
       // validateDrillForSave guarantees id + name, so normalize cannot refuse it.
       if (!normalized) throw new Error('Drill could not be normalized');
       all[normalized.id] = normalized;
-      await io.setJSON(TRAINING_DRILLS_KEY, all);
+      await write(TRAINING_DRILLS_KEY, all);
       return normalized;
     });
   };
@@ -108,7 +180,7 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
       const all = await readDrills();
       if (!(id in all)) return false;
       delete all[id];
-      await io.setJSON(TRAINING_DRILLS_KEY, all);
+      await write(TRAINING_DRILLS_KEY, all);
       return true;
     });
 
@@ -129,7 +201,7 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
       });
       if (!normalized) throw new Error('Training session could not be normalized');
       all[normalized.id] = normalized;
-      await io.setJSON(TRAINING_SESSIONS_KEY, all);
+      await write(TRAINING_SESSIONS_KEY, all);
       return normalized;
     });
   };
@@ -139,7 +211,38 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
       const all = await readSessions();
       if (!(id in all)) return false;
       delete all[id];
-      await io.setJSON(TRAINING_SESSIONS_KEY, all);
+      await write(TRAINING_SESSIONS_KEY, all);
+      return true;
+    });
+
+  const getActiveTimeRecords = async (): Promise<ActiveTimeRecord[]> =>
+    Object.values(await readActiveTime()).sort(compareActiveTimeRecords);
+
+  const saveActiveTimeRecord = async (record: ActiveTimeRecord): Promise<ActiveTimeRecord> => {
+    if (!record?.id || typeof record.startedAt !== 'number' || typeof record.endedAt !== 'number' || record.endedAt < record.startedAt) {
+      throw new ValidationError('Active time record needs an id and an end after its start', 'activeTimeRecord', record);
+    }
+    return withKeyLock(ACTIVE_TIME_RECORDS_KEY, async () => {
+      const all = await readActiveTime();
+      const now = new Date().toISOString();
+      const normalized = normalizeActiveTimeRecord({
+        ...record,
+        createdAt: all[record.id]?.createdAt ?? record.createdAt ?? now,
+        updatedAt: now,
+      });
+      if (!normalized) throw new ValidationError('Active time record could not be normalized', 'activeTimeRecord', record);
+      all[normalized.id] = normalized;
+      await write(ACTIVE_TIME_RECORDS_KEY, all);
+      return normalized;
+    });
+  };
+
+  const deleteActiveTimeRecord = (id: string): Promise<boolean> =>
+    withKeyLock(ACTIVE_TIME_RECORDS_KEY, async () => {
+      const all = await readActiveTime();
+      if (!(id in all)) return false;
+      delete all[id];
+      await write(ACTIVE_TIME_RECORDS_KEY, all);
       return true;
     });
 
@@ -160,7 +263,7 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
         current[record.id] = record;
         written += 1;
       }
-      if (written > 0) await io.setJSON(key, current);
+      if (written > 0) await write(key, current);
       return written;
     });
 
@@ -180,7 +283,8 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
         all[stamped.id] = stamped;
         changed.push(stamped);
       }
-      if (changed.length > 0) await io.setJSON(TRAINING_SESSIONS_KEY, all);
+      // The cascades change records outside normalize: not a trusted snapshot.
+      if (changed.length > 0) await write(TRAINING_SESSIONS_KEY, all, false);
       return changed;
     });
 
@@ -193,6 +297,10 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
     deleteTrainingSession,
     restoreDrills,
     restoreTrainingSessions,
+    getActiveTimeRecords,
+    saveActiveTimeRecord,
+    deleteActiveTimeRecord,
+    restoreActiveTimeRecords: (incoming) => restore(ACTIVE_TIME_RECORDS_KEY, readActiveTime, normalizeActiveTimeRecord, incoming),
     removePlayerFromSessions: (playerId) => rewriteSessions((s) => sessionWithoutPlayer(s, playerId)),
     removeCoachFromSessions: (personnelId) => rewriteSessions((s) => sessionWithoutCoach(s, personnelId)),
   };

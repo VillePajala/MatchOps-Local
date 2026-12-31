@@ -40,4 +40,10 @@ describe('root layout colour scheme', () => {
     const css = fs.readFileSync(path.join(__dirname, 'globals.css'), 'utf8');
     expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*only dark;/);
   });
+
+  /** @critical the phone's light mode made text without a colour of its own near-black on the navy */
+  it('has one light default text colour, whatever the phone mode is', () => {
+    const css = fs.readFileSync(path.join(__dirname, 'globals.css'), 'utf8');
+    expect(css.match(/--foreground:\s*[^;]+;/g)).toEqual(['--foreground: #ededed;']);
+  });
 });

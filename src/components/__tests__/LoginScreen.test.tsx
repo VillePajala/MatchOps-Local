@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react';
 import LoginScreen from '../LoginScreen';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
@@ -36,7 +36,7 @@ jest.mock('@/contexts/AuthProvider', () => ({
 // Mock i18next
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, fallback: string) => fallback || key,
+    t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
   }),
 }));
 
@@ -294,6 +294,20 @@ describe('LoginScreen', () => {
       expect(screen.queryByPlaceholderText('Confirm Password')).not.toBeInTheDocument();
     });
 
+    /**
+     * Legal review P7: error reports are on by default, so the sign-up form
+     * says so under the acceptance checkbox, with the way to turn them off.
+     * @critical
+     */
+    it('tells the coach about error reports under the acceptance checkbox', () => {
+      render(<LoginScreen />);
+      fireEvent.click(screen.getByText('Sign up'));
+
+      const notice = screen.getByTestId('error-reports-notice');
+      expect(notice).toHaveTextContent('Sentry, EU');
+      expect(notice).toHaveTextContent('Settings → Data');
+    });
+
     it('the eye shows and hides the password', () => {
       render(<LoginScreen />);
       fireEvent.click(screen.getByText('Sign up'));
@@ -375,6 +389,36 @@ describe('LoginScreen', () => {
    * - no screen accepted the code they went to get.
    * @critical
    */
+  /**
+   * r33 T9 (was r28 O1): the terms and the privacy policy open in a sheet over the sign-up form -
+   * no navigation, so back returns to the form exactly as it was (the password too).
+   * @critical
+   */
+  describe('the legal links in the sign-up form', () => {
+    it('open a sheet over the form and back returns to the form as it was', () => {
+      render(<LoginScreen />);
+      fireEvent.click(screen.getByText('Sign up'));
+      fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'coach@example.com' } });
+      fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'Password123!@#' } });
+      fireEvent.click(screen.getByRole('checkbox'));
+      const terms = screen.getByRole('link', { name: 'Terms of Service' });
+      // The address stays for a long press / copy; a tap opens the sheet.
+      expect(terms).toHaveAttribute('href', '/terms');
+      fireEvent.click(terms);
+      // A link inside the consent label does not change the tick.
+      expect(screen.getByRole('checkbox', { hidden: true })).toBeChecked();
+      const sheet = screen.getByTestId('legal-sheet');
+      expect(sheet).toHaveAttribute('data-doc', 'terms');
+      fireEvent.click(within(sheet).getByTestId('terms-privacy-link'));
+      expect(screen.getByTestId('legal-sheet')).toHaveAttribute('data-doc', 'privacy');
+      fireEvent.click(screen.getByTestId('legal-sheet-back'));
+      expect(screen.queryByTestId('legal-sheet')).not.toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Email')).toHaveValue('coach@example.com');
+      expect(screen.getByPlaceholderText('Password')).toHaveValue('Password123!@#');
+      expect(screen.getByRole('checkbox')).toBeChecked();
+    });
+  });
+
   describe('getting back to the sign-up code', () => {
     const signUpToCodeScreen = async () => {
       mockSignUp.mockResolvedValue({ confirmationRequired: true });

@@ -6,11 +6,14 @@
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ClubModalsHost from './ClubModalsHost';
 import ModalProvider, { useModalContext } from '@/contexts/ModalProvider';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
 // The venue book reads settings through react-query; this host is rendered bare here.
+// Only the host-level sheets read the signed-in user; no AuthProvider here.
+jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: 'u' }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [] }));
 
 jest.mock('@/components/TrainingResourcesModal', () => ({
@@ -138,9 +141,20 @@ jest.mock('@/hooks/useTeamQueries', () => ({
 
 jest.mock('@/components/LoadGameModal', () => ({
   __esModule: true,
-  default: ({ onLoad }: { onLoad: (id: string) => void }) => (
+  default: ({ onLoad, onAfterRecord }: { onLoad: (id: string) => void; onAfterRecord?: (id: string) => void }) => (
     <div data-testid="load-game-modal">
       <button onClick={() => onLoad('g1')}>pick-g1</button>
+      {onAfterRecord && <button onClick={() => onAfterRecord('g1')}>record-g1</button>}
+    </div>
+  ),
+}));
+jest.mock('@/components/AfterRecordModal', () => ({
+  __esModule: true,
+  default: ({ gameId, onClose, onSaved, onRecorded }: { gameId: string; onClose: () => void; onSaved?: (id: string) => void; onRecorded?: (id: string) => void }) => (
+    <div data-testid="after-record-modal" data-game-id={gameId}>
+      <button onClick={() => onSaved?.(gameId)}>after-record-save</button>
+      <button onClick={() => { onRecorded?.(gameId); onClose(); }}>after-record-done</button>
+      <button onClick={onClose}>after-record-close</button>
     </div>
   ),
 }));
@@ -471,6 +485,51 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
     expect(mockLoadGameController.handleLoadGame).toHaveBeenCalledWith('g1');
   });
 
+  it('Kaikki ottelut\u2019s "Kirjaa tulos" asks the page to open the after-record screen', async () => {
+    const onOpenAfterRecord = jest.fn();
+    render(
+      <ModalProvider>
+        <Opener />
+        <ClubModalsHost onOpenAfterRecord={onOpenAfterRecord} />
+      </ModalProvider>,
+    );
+    fireEvent.click(screen.getByText('open-load'));
+    await waitFor(() => expect(screen.getByTestId('load-game-modal')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('record-g1'));
+    expect(onOpenAfterRecord).toHaveBeenCalledWith('g1');
+    // Never loads the game into the match session.
+    expect(mockLoadGameController.handleLoadGame).not.toHaveBeenCalled();
+  });
+
+  it('renders the after-record screen at host level and reports a change on close', async () => {
+    const onCloseAfterRecord = jest.fn();
+    const onRecorded = jest.fn();
+    const queryClient = new QueryClient();
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+      <ModalProvider>
+        <ClubModalsHost afterRecordGameId="g7" onCloseAfterRecord={onCloseAfterRecord} onRecorded={onRecorded} />
+      </ModalProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('after-record-modal')).toHaveAttribute('data-game-id', 'g7');
+    fireEvent.click(screen.getByText('after-record-save'));
+    fireEvent.click(screen.getByText('after-record-close'));
+    expect(onCloseAfterRecord).toHaveBeenCalledWith(true);
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+      <ModalProvider>
+        <ClubModalsHost afterRecordGameId="g8" onCloseAfterRecord={onCloseAfterRecord} onRecorded={onRecorded} />
+      </ModalProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText('after-record-done'));
+    expect(onRecorded).toHaveBeenCalledWith('g8');
+    // "Valmis" already reported the change.
+    expect(onCloseAfterRecord).toHaveBeenLastCalledWith(false);
+  });
+
   it('renders NewGameSetup at host level and delegates the confirm to the controller (L.3b)', async () => {
     renderHost();
     fireEvent.click(screen.getByText('open-new-game'));
@@ -490,76 +549,25 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
     expect(mockNewGameSetupController.handleCancelNewGameSetup).toHaveBeenCalled();
   });
 
-  it('swaps NewGameSetup for the add-players confirm when the club roster is empty (L.3b)', async () => {
+  /**
+   * Review C4: an empty club roster opens the setup itself (its player list
+   * offers the inline add), never an add-players confirm or a roster detour.
+   * @critical
+   */
+  it('opens NewGameSetup even when the club roster is empty, without the add-players confirm (C4)', async () => {
     mockNewGameSetupController.masterRoster = [];
     try {
       renderHost();
       fireEvent.click(screen.getByText('open-new-game'));
-      // The setup modal must NOT render - the confirm takes its place.
-      await waitFor(() => expect(screen.getByText('No Players in Roster')).toBeInTheDocument());
-      expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument();
-      // Confirming hands over to the (lifted) roster modal. Step Date.now
-      // past the provider's 200ms anti-flash close guard first.
-      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
-      try {
-        fireEvent.click(screen.getByText('Add Players'));
-        await waitFor(() => expect(screen.getByTestId('roster-modal')).toBeInTheDocument());
-        expect(screen.queryByText('No Players in Roster')).not.toBeInTheDocument();
-      } finally {
-        nowSpy.mockRestore();
-      }
+      await waitFor(() => expect(screen.getByTestId('new-game-setup-modal')).toBeInTheDocument());
+      expect(screen.queryByText('No players')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('roster-modal')).not.toBeInTheDocument();
     } finally {
       mockNewGameSetupController.masterRoster = [{ id: 'p1', name: 'Testaaja', isGoalie: false }];
     }
   });
 
-  it('returns to New Game setup after a player is added via the empty-roster detour (L.3b)', async () => {
-    mockNewGameSetupController.masterRoster = [];
-    try {
-      renderHost();
-      fireEvent.click(screen.getByText('open-new-game'));
-      await waitFor(() => expect(screen.getByText('No Players in Roster')).toBeInTheDocument());
-      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
-      try {
-        fireEvent.click(screen.getByText('Add Players'));
-        await waitFor(() => expect(screen.getByTestId('roster-modal')).toBeInTheDocument());
-        // Coach adds a player → roster is now non-empty.
-        mockNewGameSetupController.masterRoster = [{ id: 'p1', name: 'Testaaja', isGoalie: false }];
-        // Closing the roster brings them BACK into New Game setup, not to Home.
-        fireEvent.click(screen.getByText('close-roster'));
-        await waitFor(() => expect(screen.getByTestId('new-game-setup-modal')).toBeInTheDocument());
-      } finally {
-        nowSpy.mockRestore();
-      }
-    } finally {
-      mockNewGameSetupController.masterRoster = [{ id: 'p1', name: 'Testaaja', isGoalie: false }];
-    }
-  });
-
-  it('does NOT reopen New Game if the roster is closed still empty (no add) (L.3b)', async () => {
-    mockNewGameSetupController.masterRoster = [];
-    try {
-      renderHost();
-      fireEvent.click(screen.getByText('open-new-game'));
-      await waitFor(() => expect(screen.getByText('No Players in Roster')).toBeInTheDocument());
-      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
-      try {
-        fireEvent.click(screen.getByText('Add Players'));
-        await waitFor(() => expect(screen.getByTestId('roster-modal')).toBeInTheDocument());
-        // Coach adds nothing and closes → back to Home, no confirm/setup loop.
-        fireEvent.click(screen.getByText('close-roster'));
-        await waitFor(() => expect(screen.queryByTestId('roster-modal')).not.toBeInTheDocument());
-        expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument();
-        expect(screen.queryByText('No Players in Roster')).not.toBeInTheDocument();
-      } finally {
-        nowSpy.mockRestore();
-      }
-    } finally {
-      mockNewGameSetupController.masterRoster = [{ id: 'p1', name: 'Testaaja', isGoalie: false }];
-    }
-  });
-
-  it('renders NEITHER the setup modal nor the confirm while the roster query is still loading (L.3b)', async () => {
+  it('does not render the setup modal while the roster query is still loading (L.3b)', async () => {
     mockNewGameSetupController.masterRoster = [];
     mockNewGameSetupController.isRosterLoading = true;
     try {
@@ -570,7 +578,7 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
       await waitFor(() =>
         expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument(),
       );
-      expect(screen.queryByText('No Players in Roster')).not.toBeInTheDocument();
+      expect(screen.queryByText('No players')).not.toBeInTheDocument();
     } finally {
       mockNewGameSetupController.isRosterLoading = false;
       mockNewGameSetupController.masterRoster = [{ id: 'p1', name: 'Testaaja', isGoalie: false }];

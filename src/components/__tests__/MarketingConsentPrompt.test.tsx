@@ -1,53 +1,33 @@
 /**
- * Tests for MarketingConsentPrompt component.
+ * The marketing-consent question as an inline card at the bottom of Home
+ * (critical batch "no dialogs"). Covers when it shows (cloud only, qualified
+ * before this visit, never on a match day, one prompt per visit) and the
+ * unchanged answer handling (accept, decline, close, failed save).
  *
- * Covers:
- * - Returns null when showMarketingPrompt is false
- * - Returns null during the 5-second render delay
- * - Renders after the 5-second delay elapses
- * - Accept button calls setMarketingConsent(true) then dismissMarketingPrompt()
- * - Decline button calls setMarketingConsent(false) then dismissMarketingPrompt()
- * - Dismiss (X) button calls dismissMarketingPrompt() only
- * - Buttons are disabled during submission
- *
- * @integration - AuthProvider interaction, timer-based rendering
+ * @integration - AuthProvider interaction, Home-visit store
  */
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import MarketingConsentPrompt from '../MarketingConsentPrompt';
+import MarketingConsentPrompt, { type MarketingConsentPromptProps } from '../MarketingConsentPrompt';
 import { useAuth } from '@/contexts/AuthProvider';
-
-// Mock the auth context
-// Wizard-deferral control (Onboarding v2): the prompt must also wait while the
-// first-sign-in setup wizard is on screen.
-let mockWizardActive = false;
-// Default TRUE so the pre-existing delay/consent tests keep exercising the
-// prompt; the re-gate test below flips it.
-let mockFirstGameExists = true;
-// Default TRUE (Home on screen) for the same reason; the 7.5 test flips it.
-let mockHomeShowing = true;
-// The first Home visit right after onboarding (review R13); default off.
-let mockJustOnboarded = false;
-jest.mock('@/components/setupWizardActive', () => ({
-  useSetupWizardActive: () => mockWizardActive,
-  useFirstGameExists: () => mockFirstGameExists,
-  useHomeShowing: () => mockHomeShowing,
-  useOnboardingJustFinished: () => mockJustOnboarded,
-}));
+import {
+  claimHomePrompt,
+  markOnboardingJustFinished,
+  setHomeShowing,
+  setSetupWizardActive,
+} from '@/components/setupWizardActive';
 
 jest.mock('@/contexts/AuthProvider', () => ({
   useAuth: jest.fn(),
 }));
 
-// Mock react-i18next
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: string) => fallback ?? key,
   }),
 }));
 
-// Mock logger to suppress warning output in tests
 jest.mock('@/utils/logger', () => ({
   __esModule: true,
   default: {
@@ -60,7 +40,13 @@ jest.mock('@/utils/logger', () => ({
 
 const mockUseAuth = useAuth as jest.MockedFunction<typeof useAuth>;
 
-describe('MarketingConsentPrompt', () => {
+/** Leaving Home and coming back: a new visit. */
+const newHomeVisit = () => {
+  act(() => setHomeShowing(false));
+  act(() => setHomeShowing(true));
+};
+
+describe('MarketingConsentPrompt (inline card on Home)', () => {
   const mockSetMarketingConsent = jest.fn().mockResolvedValue({});
   const mockDismissMarketingPrompt = jest.fn();
 
@@ -92,171 +78,95 @@ describe('MarketingConsentPrompt', () => {
     updatePassword: jest.fn(),
   };
 
+  const qualified: MarketingConsentPromptProps = { finishedGames: 1, hasPlan: false, matchDay: false };
+  const renderCard = (props: Partial<MarketingConsentPromptProps> = {}) =>
+    render(<MarketingConsentPrompt {...qualified} {...props} />);
+
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.useFakeTimers();
-    mockWizardActive = false;
-    mockFirstGameExists = true;
-    mockHomeShowing = true;
-    mockJustOnboarded = false;
-    mockUseAuth.mockReturnValue(defaultMockAuth);
+    act(() => {
+      setSetupWizardActive(false);
+      setHomeShowing(true);
+    });
+    mockUseAuth.mockReturnValue({ ...defaultMockAuth, showMarketingPrompt: true });
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    act(() => setHomeShowing(false));
   });
 
-  it('returns null when showMarketingPrompt is false', () => {
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: false,
-    });
-
-    const { container } = render(<MarketingConsentPrompt />);
-    expect(container.firstChild).toBeNull();
-  });
-
-  it('returns null during the 5-second delay even when showMarketingPrompt is true', () => {
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: true,
-    });
-
-    const { container } = render(<MarketingConsentPrompt />);
-
-    // Advance less than 5 seconds
-    act(() => {
-      jest.advanceTimersByTime(4999);
-    });
-
-    expect(container.firstChild).toBeNull();
-  });
-
-  it('waits for the FIRST GAME (Onboarding v2 re-gate): hidden until a game exists', () => {
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: true,
-    });
-    mockFirstGameExists = false;
-    const { rerender } = render(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(10000);
-    });
-    expect(screen.queryByText('Stay in the loop?')).not.toBeInTheDocument();
-
-    // First game saved: the normal delayed appearance resumes.
-    mockFirstGameExists = true;
-    rerender(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
+  it('shows at once as an inline card (no dialog, no delay) for a qualified cloud coach', () => {
+    renderCard();
+    expect(screen.getByTestId('marketing-consent-card')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText('Stay in the loop?')).toBeInTheDocument();
-  });
-
-  /**
-   * Review 7.5: returning to the app mid-match raised the prompt over the live
-   * match. It opens on Home only, and leaving Home before the delay cancels it.
-   */
-  it('opens on Home only - never over a match', () => {
-    mockUseAuth.mockReturnValue({ ...defaultMockAuth, showMarketingPrompt: true });
-    mockHomeShowing = false; // a match is on screen
-    const { rerender } = render(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(10000);
-    });
-    expect(screen.queryByText('Stay in the loop?')).not.toBeInTheDocument();
-
-    // Back on Home, then into a match again before the delay runs out.
-    mockHomeShowing = true;
-    rerender(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(3000);
-    });
-    mockHomeShowing = false;
-    rerender(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-    expect(screen.queryByText('Stay in the loop?')).not.toBeInTheDocument();
-
-    // On Home for the full delay: it appears.
-    mockHomeShowing = true;
-    rerender(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-    expect(screen.getByText('Stay in the loop?')).toBeInTheDocument();
-  });
-
-  it('never opens on the first Home visit right after onboarding (review R13)', () => {
-    mockUseAuth.mockReturnValue({ ...defaultMockAuth, showMarketingPrompt: true });
-    mockJustOnboarded = true;
-    const { rerender } = render(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(10000);
-    });
-    expect(screen.queryByText('Stay in the loop?')).not.toBeInTheDocument();
-
-    // A later visit (the flag clears when Home leaves the screen): it may appear.
-    mockJustOnboarded = false;
-    rerender(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-    expect(screen.getByText('Stay in the loop?')).toBeInTheDocument();
-  });
-
-  it('defers to the ACTIVE setup wizard (Onboarding v2): hidden until the wizard is gone', () => {
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: true,
-    });
-    mockWizardActive = true;
-    const { rerender } = render(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(10000);
-    });
-    expect(screen.queryByText('Stay in the loop?')).not.toBeInTheDocument();
-
-    // Wizard finished/skipped: the normal delayed appearance resumes.
-    mockWizardActive = false;
-    rerender(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-    expect(screen.getByText('Stay in the loop?')).toBeInTheDocument();
-  });
-
-  it('renders the prompt after the 5-second delay', () => {
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: true,
-    });
-
-    render(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-
-    expect(screen.getByText('Stay in the loop?')).toBeInTheDocument();
-    expect(screen.getByText(/Get occasional product updates/)).toBeInTheDocument();
-  });
-
-  it('renders accept and decline buttons after delay', () => {
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: true,
-    });
-
-    render(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-
     expect(screen.getByRole('button', { name: /Yes, keep me updated/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /No thanks/i })).toBeInTheDocument();
+  });
+
+  it('a saved plan qualifies as well as a finished match', () => {
+    renderCard({ finishedGames: 0, hasPlan: true });
+    expect(screen.getByTestId('marketing-consent-card')).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<MarketingConsentPromptProps>]>([
+    ['before any finished match or saved plan', { finishedGames: 0, hasPlan: false }],
+    ['while Home has not read the games yet', { finishedGames: null }],
+    ['on a match day', { matchDay: true }],
+  ])('not %s', (_label, props) => {
+    const { container } = renderCard(props);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('never in local mode', () => {
+    mockUseAuth.mockReturnValue({ ...defaultMockAuth, mode: 'local', showMarketingPrompt: true });
+    const { container } = renderCard();
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('not off Home, not over the setup wizard, not on the first visit after onboarding', () => {
+    act(() => setHomeShowing(false));
+    const { container, unmount } = renderCard();
+    expect(container.firstChild).toBeNull();
+    unmount();
+
+    act(() => {
+      setHomeShowing(true);
+      setSetupWizardActive(true);
+    });
+    const wizard = renderCard();
+    expect(wizard.container.firstChild).toBeNull();
+    wizard.unmount();
+    act(() => setSetupWizardActive(false));
+
+    act(() => markOnboardingJustFinished());
+    const onboarded = renderCard();
+    expect(onboarded.container.firstChild).toBeNull();
+  });
+
+  /** @critical never on the same Home visit as the action that qualified it */
+  it('waits for the next visit when the coach qualifies during this one', () => {
+    const { rerender } = renderCard({ finishedGames: 0, hasPlan: false });
+    expect(screen.queryByTestId('marketing-consent-card')).not.toBeInTheDocument();
+    // A plan is saved from Home: still this visit.
+    rerender(<MarketingConsentPrompt {...qualified} finishedGames={0} hasPlan />);
+    expect(screen.queryByTestId('marketing-consent-card')).not.toBeInTheDocument();
+    newHomeVisit();
+    rerender(<MarketingConsentPrompt {...qualified} finishedGames={0} hasPlan />);
+    expect(screen.getByTestId('marketing-consent-card')).toBeInTheDocument();
+  });
+
+  it('not on a visit the layout notice took; the card takes the visit when it shows', () => {
+    act(() => {
+      claimHomePrompt('layoutNotice');
+    });
+    const { container, unmount } = renderCard();
+    expect(container.firstChild).toBeNull();
+    unmount();
+    newHomeVisit();
+    renderCard();
+    expect(screen.getByTestId('marketing-consent-card')).toBeInTheDocument();
+    expect(claimHomePrompt('layoutNotice')).toBe(false);
   });
 
   it('calls setMarketingConsent(true) then dismissMarketingPrompt when Accept is clicked', async () => {
@@ -268,11 +178,7 @@ describe('MarketingConsentPrompt', () => {
       dismissMarketingPrompt: mockDismissMarketingPrompt,
     });
 
-    render(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
+    renderCard();
 
     const acceptButton = screen.getByRole('button', { name: /Yes, keep me updated/i });
 
@@ -295,11 +201,7 @@ describe('MarketingConsentPrompt', () => {
       dismissMarketingPrompt: mockDismissMarketingPrompt,
     });
 
-    render(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
+    renderCard();
 
     const declineButton = screen.getByRole('button', { name: /No thanks/i });
 
@@ -332,10 +234,7 @@ describe('MarketingConsentPrompt', () => {
       dismissMarketingPrompt: mockDismissMarketingPrompt,
     });
 
-    render(<MarketingConsentPrompt />);
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
+    renderCard();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Yes, keep me updated/i }));
@@ -359,11 +258,7 @@ describe('MarketingConsentPrompt', () => {
       dismissMarketingPrompt: mockDismissMarketingPrompt,
     });
 
-    render(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
+    renderCard();
 
     const closeButton = screen.getByRole('button', { name: /Close/i });
 
@@ -390,11 +285,7 @@ describe('MarketingConsentPrompt', () => {
       dismissMarketingPrompt: mockDismissMarketingPrompt,
     });
 
-    render(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
+    renderCard();
 
     const acceptButton = screen.getByRole('button', { name: /Yes, keep me updated/i });
     const declineButton = screen.getByRole('button', { name: /No thanks/i });
@@ -416,31 +307,11 @@ describe('MarketingConsentPrompt', () => {
     });
   });
 
-  it('hides the prompt again when showMarketingPrompt becomes false', () => {
-    const { rerender } = render(<MarketingConsentPrompt />);
-
-    // Start with prompt enabled
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: true,
-    });
-
-    rerender(<MarketingConsentPrompt />);
-
-    act(() => {
-      jest.advanceTimersByTime(5000);
-    });
-
+  it('hides the card when showMarketingPrompt becomes false (answered)', () => {
+    const { rerender } = renderCard();
     expect(screen.getByText('Stay in the loop?')).toBeInTheDocument();
-
-    // Now disable the prompt
-    mockUseAuth.mockReturnValue({
-      ...defaultMockAuth,
-      showMarketingPrompt: false,
-    });
-
-    rerender(<MarketingConsentPrompt />);
-
+    mockUseAuth.mockReturnValue({ ...defaultMockAuth, showMarketingPrompt: false });
+    rerender(<MarketingConsentPrompt {...qualified} />);
     expect(screen.queryByText('Stay in the loop?')).not.toBeInTheDocument();
   });
 });

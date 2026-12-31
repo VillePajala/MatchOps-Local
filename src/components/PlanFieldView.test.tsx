@@ -53,6 +53,33 @@ const makeGame = (startingSlots: PlanGame['startingSlots'] = []): PlanGame => ({
 afterEach(() => cleanup());
 
 describe('PlanFieldView', () => {
+  /** @edge-case the actions never float over the pitch where the screen has a bottom row for them */
+  it('draws the selection actions in the host it is given, and only sticks without one', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const onActive = jest.fn();
+    const props = { game: makeGame(), players, onAssign: jest.fn(), onSelectionActiveChange: onActive };
+    const { rerender, unmount } = render(<PlanFieldView {...props} actionsHost={host} />);
+    // Nothing selected: Auto-fill stays under the pitch, not in the row.
+    expect(host).toBeEmptyDOMElement();
+    expect(screen.getByTestId('plan-field-actions')).not.toHaveClass('sticky');
+    fireEvent.click(screen.getByLabelText('GK: empty'));
+    expect(onActive).toHaveBeenLastCalledWith(true);
+    expect(host).toContainElement(screen.getByTestId('plan-field-actions'));
+    // Another pitch has the row now: this selection ends.
+    rerender(<PlanFieldView {...props} actionsHost={null} />);
+    expect(onActive).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole('button', { name: 'Sub…' })).not.toBeInTheDocument();
+    expect(host).toBeEmptyDOMElement();
+    expect(screen.getByTestId('plan-field-actions')).not.toHaveClass('sticky');
+    // A screen without a bottom row.
+    rerender(<PlanFieldView {...props} />);
+    expect(screen.getByTestId('plan-field-actions')).toHaveClass('sticky');
+    unmount();
+    expect(onActive).toHaveBeenLastCalledWith(false);
+    host.remove();
+  });
+
   it('assigns a bench player to a tapped empty slot', () => {
     const onAssign = jest.fn();
     render(<PlanFieldView game={makeGame()} players={players} onAssign={onAssign} />);
@@ -467,6 +494,33 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
     expect(onRequestSub).toHaveBeenCalledWith('gk');
   });
 
+  it('a selected change offers "Edit sub"; its starter still offers "Sub…"', () => {
+    const onEditSub = jest.fn();
+    const onRequestSub = jest.fn();
+    const game = {
+      ...makeGame([{ slotId: 'gk', playerId: 'p1' }]),
+      subs: [{ id: 'x1', slotId: 'gk', timeSeconds: 720, inPlayerId: 'p2' }],
+    };
+    render(
+      <PlanFieldView game={game} players={players} onAssign={jest.fn()} onRequestSub={onRequestSub} onEditSub={onEditSub} onClearSlot={jest.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
+    expect(screen.queryByRole('button', { name: 'Sub…' })).not.toBeInTheDocument();
+    // Three actions do not fit a narrow phone: auto-fill waits for the selection to end.
+    expect(screen.queryByRole('button', { name: 'Auto-fill' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit sub' }));
+    expect(screen.getByRole('button', { name: 'Auto-fill' })).toBeInTheDocument();
+    expect(onEditSub).toHaveBeenCalledWith('x1');
+    // Editing let go of the change, so the next tap selects (never swaps) -
+    // and on the starter, adding one more change is still there.
+    expect(screen.getByRole('button', { name: "12' Sam (GK)" })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'GK: Alex' }));
+    expect(screen.queryByRole('button', { name: 'Auto-fill' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
+    expect(onRequestSub).toHaveBeenCalledWith('gk');
+    expect(screen.queryByRole('button', { name: 'Edit sub' })).not.toBeInTheDocument();
+  });
+
   it('Sub… is reachable on a STARTERLESS rotation pill', () => {
     const onRequestSub = jest.fn();
     const game = {
@@ -849,5 +903,27 @@ describe('PlanFieldView: players coming on as a sub are not on the bench', () =>
     fireEvent.click(screen.getByRole('button', { name: /^#7: Eno/ }));
     fireEvent.click(within(screen.getByTestId('plan-coming-on')).getByRole('button', { name: /^Toor/ }));
     expect(onSwapPlayers).toHaveBeenCalledWith('eno', 'toor');
+  });
+});
+
+/** Owner's final review 2026-12-30: the selected part of a divided position was only weakly visible. */
+describe('PlanFieldView: the selected part of a divided position', () => {
+  it('glows whole (the pill does not clip it), starter and change alike', () => {
+    const game: PlanGame = {
+      ...makeGame([{ slotId: 's0', playerId: 'p1' }] as PlanGame['startingSlots']),
+      subs: [{ id: 'sub1', timeSeconds: 360, slotId: 's0', inPlayerId: 'p2' }] as PlanGame['subs'],
+    };
+    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
+    const starter = screen.getAllByRole('button', { name: /: Alex$/ })[0];
+    const change = screen.getByRole('button', { name: /^6' Sam/ });
+    expect(starter.parentElement).not.toHaveClass('overflow-hidden');
+    for (const [on, off] of [[starter, change], [change, starter]]) {
+      fireEvent.click(on);
+      if (on.getAttribute('aria-pressed') !== 'true') fireEvent.click(on);
+      expect(on).toHaveAttribute('aria-pressed', 'true');
+      expect(on.style.boxShadow).toContain('--color-action');
+      expect(off.style.boxShadow).toBe('');
+      fireEvent.click(on); // let go
+    }
   });
 });

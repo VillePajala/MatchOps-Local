@@ -18,10 +18,12 @@ import {
   blockMinutes,
   groupsBlockMinutes,
   warmupSectionsText,
+  courtOf,
   type ActivityBlock,
   type AttendanceEntry,
   type Drill,
   type DrillCopy,
+  type DrillDiagram,
   type GroupModel,
   type GroupsBlock,
   type PartDrill,
@@ -77,7 +79,8 @@ export function drillCopy(drill: Drill): DrillCopy {
     title: drill.name,
     diagram: drill.diagram,
     ...(drill.coachingPoints.length > 0 ? { coachingPoints: [...drill.coachingPoints] } : {}),
-    ...(drill.pointsHeading && drill.pointsHeading !== 'goals' ? { pointsHeading: drill.pointsHeading } : {}),
+    ...(drill.technicalPoints?.length ? { technicalPoints: [...drill.technicalPoints] } : {}),
+    ...(drill.tacticalPoints?.length ? { tacticalPoints: [...drill.tacticalPoints] } : {}),
     ...(drill.description.trim() ? { description: drill.description } : {}),
     ...(drill.easier?.trim() ? { easier: drill.easier } : {}),
     ...(drill.harder?.trim() ? { harder: drill.harder } : {}),
@@ -87,8 +90,8 @@ export function drillCopy(drill: Drill): DrillCopy {
 /** The copy's own fields, so a new copy replaces them all (level variants stay: they are the session's). */
 export function withoutCopy<X extends DrillCopy>(
   x: X,
-): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'pointsHeading' | 'description' | 'easier' | 'harder'> {
-  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, pointsHeading: _h, description: _x, easier: _e, harder: _r, ...rest } = x;
+): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'technicalPoints' | 'tacticalPoints' | 'description' | 'easier' | 'harder'> {
+  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, technicalPoints: _tp, tacticalPoints: _tc, description: _x, easier: _e, harder: _r, ...rest } = x;
   return rest;
 }
 
@@ -141,7 +144,7 @@ export type PracticeItem = DrillCopy & { minutes: number };
 /**
  * "Päivitä kirjastoon" (the library drill gets the edit), "Tallenna uutena
  * versiona" (a new own drill; for a harjoite made only for this practice it
- * is how it joins the library) and "Vain tähän harjoitukseen" (only the copy
+ * is how it joins the library) and "Vain tähän harjoitustapahtumaan" (only the copy
  * in this practice changes).
  */
 export const PRACTICE_SAVE_CHOICES = ['library', 'version', 'only'] as const;
@@ -160,15 +163,19 @@ export function saveChoicesFor(item: Pick<DrillCopy, 'drillId'>, library: readon
  */
 export function drillForEditing(item: PracticeItem, library: readonly Drill[], gameType: GameType = 'soccer'): Drill {
   const base = (item.drillId ? library.find((d) => d.id === item.drillId) : undefined) ?? newDrill(gameType);
-  // The heading goes with the list it names: the copy's when the copy has its own points.
-  const { pointsHeading: _baseHeading, easier: _baseEasier, harder: _baseHarder, ...rest } = base;
-  const pointsHeading = item.coachingPoints ? item.pointsHeading : base.pointsHeading;
+  const { technicalPoints: _baseTech, tacticalPoints: _baseTact, easier: _baseEasier, harder: _baseHarder, ...rest } = base;
+  // Tekninen / Taktinen sisältö (O10) go with the copy's content: a copy that carries its own lists
+  // (any of the three) keeps exactly those; a copy with none of its own shows the library's.
+  const ownLists = item.coachingPoints !== undefined || item.technicalPoints !== undefined || item.tacticalPoints !== undefined;
+  const technicalPoints = ownLists ? item.technicalPoints : base.technicalPoints;
+  const tacticalPoints = ownLists ? item.tacticalPoints : base.tacticalPoints;
   // Helpota / Vaikeuta (#31): the copy's; a copy made before #31 has none of its own, so the library's.
   const easier = item.easier ?? base.easier;
   const harder = item.harder ?? base.harder;
   return {
     ...rest,
-    ...(pointsHeading ? { pointsHeading } : {}),
+    ...(technicalPoints?.length ? { technicalPoints: [...technicalPoints] } : {}),
+    ...(tacticalPoints?.length ? { tacticalPoints: [...tacticalPoints] } : {}),
     ...(easier ? { easier } : {}),
     ...(harder ? { harder } : {}),
     name: item.title ?? base.name,
@@ -176,6 +183,8 @@ export function drillForEditing(item: PracticeItem, library: readonly Drill[], g
     description: item.description ?? base.description,
     coachingPoints: item.coachingPoints ? [...item.coachingPoints] : base.coachingPoints,
     diagram: item.diagram !== undefined ? item.diagram : base.diagram,
+    // The sport of the drawing it opens with (owner r18: a drawing carries its own court).
+    gameType: item.diagram ? courtOf(item.diagram) : base.gameType,
   };
 }
 
@@ -326,6 +335,15 @@ export function moveBlock<T>(blocks: readonly T[], index: number, direction: -1 
   return next;
 }
 
+/** The block at `from` taken out and put at `to` (a drag, phase 1 P); out of range: unchanged. */
+export function moveBlockTo<T>(blocks: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= blocks.length || to < 0 || to >= blocks.length || from === to) return [...blocks];
+  const next = [...blocks];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 /** The blocks' minutes added up (a groups part as its own total). */
 export function blocksTotalMinutes(blocks: readonly TrainingBlock[]): number {
   return blocks.reduce((sum, b) => sum + blockMinutes(b), 0);
@@ -362,17 +380,72 @@ export function splitEvenly(total: number, n: number, current: readonly number[]
   return out;
 }
 
+/** The rows "Jaa aika tasan" splits: harjoitteet and rastit; never a break (Q2) or a groups part. */
+const splitsRow = (b: TrainingBlock): b is ActivityBlock => b.type === 'activity' && b.phase !== 'break';
+
+/** Whether "Jaa aika tasan" can be offered (r35 rule 10): 2+ rows to split and at least 1 minute each. */
+export function canSplitEvenly(blocks: readonly TrainingBlock[], total: number | undefined): boolean {
+  const rows = blocks.filter(splitsRow).length;
+  if (rows < 2 || !total || total <= 0) return false;
+  const fixed = blocks.reduce((sum, b) => sum + (splitsRow(b) ? 0 : blockMinutes(b)), 0);
+  return total - fixed >= rows;
+}
+
 /**
- * "Jaa aika tasan" in a practice: `total` split evenly over its single
- * harjoitteet (an old groups part keeps its own minutes, which come off the
- * total first). Only this practice changes; the library's lengths stay.
+ * "Jaa aika tasan" in a practice (#29b, r35 rule 7): `total` split over its
+ * harjoitteet and rastit. Breaks and an old groups part keep their own
+ * minutes, which come off the total first (Q2). Without rastit this is
+ * splitEvenly (whole 5-minute shares). With rastit, every rasti is one round
+ * and a set is ONE unit of its rounds (verifier, r35): every row and every
+ * round gets the same whole-minute share (rounds of 6-8 min are normal, so no
+ * 5-minute steps), all rastit of a set alike. The few minutes left over go
+ * out one at a time to the ordinary harjoitteet, the longest first (the later
+ * one on a tie); with none, to a set only when each of its rounds can take one,
+ * else they stay unused. Only this practice changes; the library's lengths stay.
  */
 export function splitBlocksEvenly(blocks: readonly TrainingBlock[], total: number): TrainingBlock[] {
-  const singles = blocks.filter((b): b is ActivityBlock => b.type === 'activity');
-  const fixed = blocks.reduce((sum, b) => sum + (b.type === 'activity' ? 0 : blockMinutes(b)), 0);
-  const shares = splitEvenly(Math.max(0, total - fixed), singles.length, singles.map((b) => b.minutes));
-  const of = new Map(singles.map((b, i) => [b.id, shares[i]]));
-  return blocks.map((b) => (b.type === 'activity' ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
+  const rows = blocks.filter(splitsRow);
+  const fixed = blocks.reduce((sum, b) => sum + (splitsRow(b) ? 0 : blockMinutes(b)), 0);
+  const length = Math.max(0, Math.round(total - fixed) || 0);
+  if (!rows.some((b) => b.rasti)) {
+    const shares = splitEvenly(length, rows.length, rows.map((b) => b.minutes));
+    const of = new Map(rows.map((b, i) => [b.id, shares[i]]));
+    return blocks.map((b) => (splitsRow(b) ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
+  }
+  // The units: an ordinary row (1 share) or a set (one share per round).
+  type Unit = { ids: string[]; current: number; at: number; set: boolean };
+  const units: Unit[] = [];
+  const bySet = new Map<string, Unit>();
+  rows.forEach((b, at) => {
+    const section = b.rasti?.section;
+    const unit = section ? bySet.get(section) : undefined;
+    if (unit) {
+      unit.ids.push(b.id);
+      return;
+    }
+    const fresh: Unit = { ids: [b.id], current: b.minutes, at, set: !!section };
+    units.push(fresh);
+    if (section) bySet.set(section, fresh);
+  });
+  const shares = units.reduce((n, u) => n + u.ids.length, 0);
+  const base = Math.floor(length / shares);
+  const minutes = new Map(units.map((u) => [u, base]));
+  let left = length - base * shares;
+  const order = [...units].sort((a, b) => b.current - a.current || b.at - a.at);
+  const ordinary = order.filter((u) => !u.set);
+  for (let k = 0; left > 0 && ordinary.length > 0; k++) {
+    const u = ordinary[k % ordinary.length];
+    minutes.set(u, minutes.get(u)! + 1);
+    left -= 1;
+  }
+  // No ordinary harjoite: a set takes a minute a round while the leftover covers all its rounds.
+  for (const u of order) {
+    if (ordinary.length > 0 || left < u.ids.length) continue;
+    minutes.set(u, minutes.get(u)! + 1);
+    left -= u.ids.length;
+  }
+  const of = new Map(units.flatMap((u) => u.ids.map((id) => [id, minutes.get(u)!] as const)));
+  return blocks.map((b) => (splitsRow(b) ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
 }
 
 // ---------------------------------------------------------------------------
@@ -585,6 +658,8 @@ const startMinute = (time: string): number | null => {
 export function nextTrainingSession(
   sessions: readonly TrainingSession[],
   now: Date = new Date(),
+  /** A practice running now (its own "Treeni käynnissä" row): never shown again as the next one. */
+  runningId?: string | null,
 ): TrainingSession | null {
   const today = localDate(now);
   const nowMinute = now.getHours() * 60 + now.getMinutes();
@@ -592,6 +667,9 @@ export function nextTrainingSession(
   return (
     upcoming.find((s) => {
       if (s.status === 'cancelled') return false;
+      // r38 A1: a practice already held is never "next", even before its planned end.
+      if (s.status === 'done') return false;
+      if (runningId && s.id === runningId) return false;
       if (s.date !== today) return true;
       const start = startMinute(s.startTime);
       if (start === null) return true;
@@ -717,7 +795,7 @@ export function sessionForSlot(sessions: readonly TrainingSession[], occurrence:
   };
 }
 
-/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitus"). */
+/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitustapahtuma"). */
 export function sessionForDate(sessions: readonly TrainingSession[], date: string): TrainingSession {
   return defaultsForDate(sessions, date);
 }
@@ -800,3 +878,7 @@ export function sessionThemeOptions(sessions: readonly TrainingSession[], starte
   for (const theme of starterThemes) addUnique(out, theme);
   return out;
 }
+
+/** Every drawing in the practice (its harjoitteet and the groups parts' ones), for its sport (practiceSport). */
+export const sessionDrawings = (blocks: readonly TrainingBlock[]): (DrillDiagram | null | undefined)[] =>
+  blocks.flatMap((b) => (b.type === 'activity' ? [b.diagram] : b.drills.map((d) => d.diagram)));

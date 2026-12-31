@@ -16,6 +16,7 @@ import type { PersonnelRole } from '@/types/personnel';
 import type { AppSettings } from '@/types/settings';
 import type { Database } from '@/types/supabase';
 import { SupabaseDataStore } from '../SupabaseDataStore';
+import { TransientSupabaseError } from '../supabase/retry';
 import {
   AlreadyExistsError,
   AuthError,
@@ -228,6 +229,38 @@ describe('SupabaseDataStore', () => {
   // ==========================================================================
   // OFFLINE CHECK TESTS
   // ==========================================================================
+
+  /**
+   * r32: a 5xx that survives the retries says "server error" (the screens then say
+   * "the service didn't respond correctly" instead of "check your connection"). It
+   * stays a NetworkError, so retry and sync treat it as before.
+   */
+  describe('Exhausted retries', () => {
+    const exhaust = async (originalError: { message: string; status?: number }) => {
+      jest.useFakeTimers();
+      try {
+        const internal = dataStore as unknown as { withRetry: (op: () => Promise<unknown>) => Promise<unknown> };
+        const run = internal.withRetry(() => Promise.reject(new TransientSupabaseError(originalError)));
+        const settled = run.then(() => null, (e: unknown) => e);
+        await jest.advanceTimersByTimeAsync(60_000);
+        return (await settled) as Error;
+      } finally {
+        jest.useRealTimers();
+      }
+    };
+
+    it('marks a 5xx as a server error', async () => {
+      const error = await exhaust({ status: 500, message: 'internal' });
+      expect(error).toBeInstanceOf(NetworkError);
+      expect(error.message).toMatch(/server error 500/);
+    });
+
+    it('keeps a connection failure a plain network error', async () => {
+      const error = await exhaust({ message: 'TypeError: Failed to fetch' });
+      expect(error).toBeInstanceOf(NetworkError);
+      expect(error.message).not.toMatch(/server error/);
+    });
+  });
 
   describe('Offline Check', () => {
     it('should throw NetworkError when offline', async () => {
@@ -6743,6 +6776,32 @@ describe('SupabaseDataStore', () => {
     it('rejects a malformed reply instead of guessing a verdict', async () => {
       (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: [{ verdict: 'maybe' }], error: null });
       await expect(dataStore.checkSyncWrite('players', 'p1', 0)).rejects.toThrow(ValidationError);
+    });
+  });
+
+  /** Final review S4: the practice results merged into the settings row in one transaction (migration 088). */
+  describe('mergeSettingsRuns', () => {
+    const runs = { s1: { startedAt: 1_765_000_000_000, endedAt: 1_765_003_600_000, done: [0], rating: 'ok' as const } };
+
+    it('calls merge_settings_runs with the runs and returns its status', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: [{ status: 'merged', runs }], error: null });
+      expect(await dataStore.mergeSettingsRuns(runs)).toEqual({ status: 'merged', runs });
+      expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('merge_settings_runs', { p_runs: runs });
+    });
+
+    it('returns null when the database has no such function (088 not applied)', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+      expect(await dataStore.mergeSettingsRuns(runs)).toBeNull();
+    });
+
+    it('rejects a malformed reply', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: [{ status: 'maybe' }], error: null });
+      await expect(dataStore.mergeSettingsRuns(runs)).rejects.toThrow(ValidationError);
+    });
+
+    it('throws on a real database error (not read as "missing")', async () => {
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'Invalid runs' } });
+      await expect(dataStore.mergeSettingsRuns(runs)).rejects.toThrow();
     });
   });
 });

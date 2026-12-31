@@ -22,6 +22,8 @@
  */
 
 import type { GameStats } from '@/utils/playerStats';
+import type { GameType } from '@/types/game';
+import { positionAbbrevKey, positionSportOf } from '@/config/positions';
 
 export interface EvidenceNote {
   gameDate: string;
@@ -38,6 +40,8 @@ export interface EvidenceGame {
   awayScore: number;
   /** Position ids this player was recorded at in that game. */
   positions: string[];
+  /** The game's sport: futsal's positions have their own short codes (T35). */
+  gameType?: GameType;
 }
 
 /** A league or a tournament the player appeared in, with what they did there. */
@@ -108,11 +112,16 @@ export function buildPlayerEvidence(input: EvidenceInput, t: EvidenceTranslate):
   const goals = input.stats.reduce((n, g) => n + g.goals, 0);
   const assists = input.stats.reduce((n, g) => n + g.assists, 0);
 
+  // The counts span games; futsal texts only when every game with positions is futsal.
+  const countSport = positionSportOf(input.games.filter((g) => g.positions.length > 0));
   const positionCounts = new Map<string, number>();
   input.games.forEach((g) => g.positions.forEach((p) => positionCounts.set(p, (positionCounts.get(p) ?? 0) + 1)));
   const positionLine = [...positionCounts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([id, n]) => `${t(`playingPositions.${id}.abbrev`, id.toUpperCase())} ${n}`)
+    .map(([id, n]) => {
+      const text = positionAbbrevKey(id, countSport);
+      return `${t(text.key, text.fallback)} ${n}`;
+    })
     .join(', ');
 
   const scoreOf = (g: EvidenceGame) =>
@@ -127,7 +136,7 @@ export function buildPlayerEvidence(input: EvidenceInput, t: EvidenceTranslate):
       const parts = [
         `${dayMonth(s.date)} ${s.opponentName}${g ? ` ${scoreOf(g)}` : ''}${s.result === 'N/A' ? '' : ` ${s.result}`}`,
       ];
-      if (g && g.positions.length) parts.push(g.positions.map((p) => t(`playingPositions.${p}.abbrev`, p.toUpperCase())).join('/'));
+      if (g && g.positions.length) parts.push(g.positions.map((p) => { const text = positionAbbrevKey(p, g.gameType); return t(text.key, text.fallback); }).join('/'));
       const tally: string[] = [];
       if (s.goals) tally.push(`${s.goals} ${t('evidence.goalsShort', 'g')}`);
       if (s.assists) tally.push(`${s.assists} ${t('evidence.assistsShort', 'a')}`);

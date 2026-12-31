@@ -44,6 +44,30 @@ export function isGamePlayed(game: AppState): boolean {
 }
 
 /**
+ * The same question for the match on screen: has it not kicked off yet? A
+ * started match loads with status `notStarted` (its clock waits for the coach)
+ * and the time it had, so there the clock tells the two apart.
+ */
+export function isLiveGameBeforeKickoff(
+  session: Pick<AppState, 'gameStatus' | 'gameEvents'> & { timeElapsedInSeconds: number },
+): boolean {
+  return session.gameStatus === 'notStarted' && session.timeElapsedInSeconds === 0 && !hasPlayEvents(session.gameEvents);
+}
+
+/**
+ * Whether the match on screen waits for its kick-off, so its clock says "Start": not kicked off, no
+ * score, and its day is not in the past - a match played without the clock (its result recorded
+ * afterwards or still to be recorded, 0-0 included) waits for nothing. `today`: YYYY-MM-DD.
+ */
+export function isWaitingForKickoff(
+  session: Parameters<typeof isLiveGameBeforeKickoff>[0] & Pick<AppState, 'homeScore' | 'awayScore' | 'gameDate'>,
+  today: string,
+): boolean {
+  if (session.gameDate && session.gameDate < today) return false;
+  return isLiveGameBeforeKickoff(session) && session.homeScore + session.awayScore === 0;
+}
+
+/**
  * Kirjuri note events are observations, not play: a coach dictating before
  * kick-off must not turn a `notStarted` game into a "played" one (review #745).
  */

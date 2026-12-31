@@ -209,11 +209,11 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
 
   const planNumberOf = (planGameId: string) => plan.games.findIndex((g) => g.id === planGameId) + 1;
 
-  /** "Peli 3 · HJK"; a default label ("Peli 3") is shown as it is. */
+  /** "Ottelu 3 · HJK"; a default label ("Peli 3") reads "Ottelu 3" - the planner's placeholder names no opponent. */
   const headingOf = (planGameId: string) => {
     const label = labelOf(planGameId).trim();
-    if (isPlaceholderLabel(label)) return label || t('planCreateGames.gameNumber', 'Game {{number}}', { number: planNumberOf(planGameId) });
-    return t('planCreateGames.gameHeading', 'Game {{number}} · {{label}}', { number: planNumberOf(planGameId), label });
+    if (isPlaceholderLabel(label)) return t('planCreateGames.gameNumber', 'Match {{number}}', { number: planNumberOf(planGameId) });
+    return t('planCreateGames.gameHeading', 'Match {{number}} · {{label}}', { number: planNumberOf(planGameId), label });
   };
 
   const formatDate = (iso: string) => {
@@ -409,19 +409,19 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
       >
         <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
         <h4 id="plan-create-games-title" className={`${dialogTitleStyle} text-center`}>
-          {t('planCreateGames.title', 'Create all games')}
+          {t('planCreateGames.title', 'Create matches')}
         </h4>
         <p
           id="plan-create-games-count"
           data-testid="plan-create-games-count"
-          className="mt-1 text-center font-ui text-base font-semibold text-action"
+          className="mt-1 text-center font-ui text-[15px] text-ink-2"
         >
-          {t('planCreateGames.countLine', '{{count}} games will be created', { count: rows.length })}
+          {t('planCreateGames.fromPlan', '{{count}} matches from the plan', { count: rows.length })}
         </p>
         <p className={`${subtextStyle} text-center mt-1`}>
           {t(
             'planCreateGames.intro',
-            'Each game gets its line-up and changes from the plan. Fill in the opponent and date - kick-off and venue can be added later.',
+            'Each match gets its line-up and changes from the plan. Fill in the opponent and date - kick-off and venue can be added later.',
           )}
         </p>
 
@@ -679,7 +679,7 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
           >
             {busy
               ? t('planCreateGames.creating', 'Creating…')
-              : t('planCreateGames.createCount', 'Create {{count}} games', { count: rows.length })}
+              : t('planCreateGames.createCount', 'Create {{count}} matches', { count: rows.length })}
           </button>
           <button type="button" onClick={onClose} disabled={busy} className={`${secondaryButtonStyle} w-full`}>
             {t('common.cancel', 'Cancel')}

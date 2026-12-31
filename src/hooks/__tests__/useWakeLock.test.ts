@@ -75,4 +75,28 @@ describe('useWakeLock', () => {
 
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('TypeError'));
   });
+
+  /**
+   * Final review N5: the surface closed while the lock request was pending - the late lock is let go
+   * at once instead of holding the screen on until the app is hidden.
+   * @edge-case
+   */
+  it('lets a lock go that arrives after it was no longer wanted', async () => {
+    const release = jest.fn().mockResolvedValue(undefined);
+    let grant: (lock: unknown) => void = () => {};
+    const request = jest.fn(() => new Promise((resolve) => { grant = resolve; }));
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+    const { result, unmount } = renderHook(() => useWakeLock());
+
+    let pending: Promise<void> = Promise.resolve();
+    act(() => {
+      pending = result.current.syncWakeLock(true);
+    });
+    unmount();
+    await act(async () => {
+      grant({ release, addEventListener: jest.fn() });
+      await pending;
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
 });
