@@ -26,10 +26,10 @@
  * which reports per planned game what happened.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineChevronDown } from 'react-icons/hi2';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
+import BottomSheet from '@/components/BottomSheet';
 import VenueInput from '@/components/VenueInput';
 import { isEmptyVenue, sameVenue, venueFromCompetition, venueOfGame, type GameVenue } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
@@ -37,9 +37,7 @@ import SuggestionChips from '@/components/SuggestionChips';
 import { competitionOpponents, opponentSuggestions } from '@/utils/opponentNames';
 import type { KnownVenue } from '@/utils/venueBook';
 import {
-  Z_LAYER,
   cardStyle,
-  dialogTitleStyle,
   fieldErrorStyle,
   fieldHintStyle,
   inputBaseStyle,
@@ -110,13 +108,6 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   onClose,
 }) => {
   const { t, i18n } = useTranslation();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, true);
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    return () => opener?.focus();
-  }, []);
 
   const initialTeam = teams.find((tm) => tm.id === plan.teamId);
   // The plan's own competition (else its team's linked one): games made from a
@@ -392,301 +383,297 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   const rowErrors = validation?.rows ?? {};
 
   return (
-    <div
-      className={`fixed inset-0 ${Z_LAYER.modal} flex items-end justify-center bg-black/60`}
-      onClick={busy ? undefined : onClose}
-      data-testid="plan-create-games-backdrop"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="plan-create-games-title"
-        aria-describedby="plan-create-games-count"
-        className="w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-h-[90vh] overflow-y-auto font-ui focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
-        tabIndex={-1}
-        ref={dialogRef}
-      >
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
-        <h4 id="plan-create-games-title" className={`${dialogTitleStyle} text-center`}>
-          {t('planCreateGames.title', 'Create matches')}
-        </h4>
-        <p
-          id="plan-create-games-count"
-          data-testid="plan-create-games-count"
-          className="mt-1 text-center font-ui text-[15px] text-ink-2"
-        >
+    <BottomSheet
+      title={t('planCreateGames.title', 'Create matches')}
+      describedBy="plan-create-games-count"
+      subtitle={
+        <p id="plan-create-games-count" data-testid="plan-create-games-count" className="mt-1 font-ui text-[15px] text-ink-2">
           {t('planCreateGames.fromPlan', '{{count}} matches from the plan', { count: rows.length })}
         </p>
-        <p className={`${subtextStyle} text-center mt-1`}>
-          {t(
-            'planCreateGames.intro',
-            'Each match gets its line-up and changes from the plan. Fill in the opponent and date - kick-off and venue can be added later.',
-          )}
-        </p>
+      }
+      onClose={onClose}
+      layer="modal"
+      // The planner owns back and Escape for everything over a plan.
+      phoneBack="host"
+      closeOnEscape={false}
+      closeOnTapOutside={!busy}
+      busy={busy}
+      noCloseToday
+      initialFocus="sheet"
+      returnFocus
+      trapFocus
+      testId="plan-create-games-backdrop"
+      bodyClassName="block! px-4"
+    >
+      {/* In the body, not under the title: with the keyboard up the fields need the room. */}
+      <p className={subtextStyle}>
+        {t(
+          'planCreateGames.intro',
+          'Each match gets its line-up and changes from the plan. Fill in the opponent and date - kick-off and venue can be added later.',
+        )}
+      </p>
 
-        <div className={`${cardStyle} space-y-4 mt-4`}>
-          <div>
-            <label htmlFor="plan-create-team" className={labelStyle}>
-              {t('planCreateGames.team', 'Team')}
-            </label>
+      <div className={`${cardStyle} space-y-4 mt-4`}>
+        <div>
+          <label htmlFor="plan-create-team" className={labelStyle}>
+            {t('planCreateGames.team', 'Team')}
+          </label>
+          <select
+            id="plan-create-team"
+            value={teamId}
+            onChange={(e) => handleTeamChange(e.target.value)}
+            className={selectStyle}
+          >
+            <option value="">{t('planCreateGames.noTeam', 'No team')}</option>
+            {teams.map((tm) => (
+              <option key={tm.id} value={tm.id}>
+                {tm.name}
+              </option>
+            ))}
+          </select>
+          {!team && (
+            <input
+              type="text"
+              value={typedTeamName}
+              onChange={(e) => setTypedTeamName(e.target.value)}
+              aria-label={t('planCreateGames.teamName', 'Your team name')}
+              placeholder={t('planCreateGames.teamName', 'Your team name')}
+              aria-invalid={!!validation?.teamName}
+              className={`${inputBaseStyle} ${validation?.teamName ? inputErrorStyle : ''} mt-2`}
+            />
+          )}
+          {validation?.teamName && <p className={fieldErrorStyle}>{fieldError(validation.teamName, 'team')}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="plan-create-competition" className={labelStyle}>
+            {t('planCreateGames.competition', 'League or tournament')}
+          </label>
+          <select
+            id="plan-create-competition"
+            value={competitionValue(competition)}
+            onChange={(e) => handleCompetitionChange(e.target.value)}
+            className={selectStyle}
+          >
+            <option value="">{t('planCreateGames.noCompetition', 'None')}</option>
+            {activeSeasons.length > 0 && (
+              <optgroup label={t('planCreateGames.seasons', 'Leagues')}>
+                {activeSeasons.map((se) => (
+                  <option key={se.id} value={`season:${se.id}`}>
+                    {se.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {activeTournaments.length > 0 && (
+              <optgroup label={t('planCreateGames.tournaments', 'Tournaments')}>
+                {activeTournaments.map((tt) => (
+                  <option key={tt.id} value={`tournament:${tt.id}`}>
+                    {tt.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          {competition.kind === 'tournament' && seriesOptions.length > 1 && (
             <select
-              id="plan-create-team"
-              value={teamId}
-              onChange={(e) => handleTeamChange(e.target.value)}
-              className={selectStyle}
+              aria-label={t('planCreateGames.series', 'Level')}
+              value={competition.seriesId ?? ''}
+              onChange={(e) => setCompetition({ ...competition, seriesId: e.target.value || null })}
+              className={`${selectStyle} mt-2`}
             >
-              <option value="">{t('planCreateGames.noTeam', 'No team')}</option>
-              {teams.map((tm) => (
-                <option key={tm.id} value={tm.id}>
-                  {tm.name}
+              {seriesOptions.map((se) => (
+                <option key={se.id} value={se.id}>
+                  {t(`common.level${se.level}` as 'common.levelKilpa', se.level)}
                 </option>
               ))}
             </select>
-            {!team && (
-              <input
-                type="text"
-                value={typedTeamName}
-                onChange={(e) => setTypedTeamName(e.target.value)}
-                aria-label={t('planCreateGames.teamName', 'Your team name')}
-                placeholder={t('planCreateGames.teamName', 'Your team name')}
-                aria-invalid={!!validation?.teamName}
-                className={`${inputBaseStyle} ${validation?.teamName ? inputErrorStyle : ''} mt-2`}
-              />
-            )}
-            {validation?.teamName && <p className={fieldErrorStyle}>{fieldError(validation.teamName, 'team')}</p>}
-          </div>
-
-          <div>
-            <label htmlFor="plan-create-competition" className={labelStyle}>
-              {t('planCreateGames.competition', 'League or tournament')}
-            </label>
-            <select
-              id="plan-create-competition"
-              value={competitionValue(competition)}
-              onChange={(e) => handleCompetitionChange(e.target.value)}
-              className={selectStyle}
-            >
-              <option value="">{t('planCreateGames.noCompetition', 'None')}</option>
-              {activeSeasons.length > 0 && (
-                <optgroup label={t('planCreateGames.seasons', 'Leagues')}>
-                  {activeSeasons.map((se) => (
-                    <option key={se.id} value={`season:${se.id}`}>
-                      {se.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {activeTournaments.length > 0 && (
-                <optgroup label={t('planCreateGames.tournaments', 'Tournaments')}>
-                  {activeTournaments.map((tt) => (
-                    <option key={tt.id} value={`tournament:${tt.id}`}>
-                      {tt.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            {competition.kind === 'tournament' && seriesOptions.length > 1 && (
-              <select
-                aria-label={t('planCreateGames.series', 'Level')}
-                value={competition.seriesId ?? ''}
-                onChange={(e) => setCompetition({ ...competition, seriesId: e.target.value || null })}
-                className={`${selectStyle} mt-2`}
-              >
-                {seriesOptions.map((se) => (
-                  <option key={se.id} value={se.id}>
-                    {t(`common.level${se.level}` as 'common.levelKilpa', se.level)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div>
-            <span className={labelStyle}>{t('planCreateGames.gameType', 'Sport')}</span>
-            <div className={segmentTrackStyle} role="group" aria-label={t('planCreateGames.gameType', 'Sport')}>
-              {(['soccer', 'futsal'] as const).map((gt) => (
-                <button
-                  key={gt}
-                  type="button"
-                  aria-pressed={gameType === gt}
-                  onClick={() => setGameType(gt)}
-                  className={gameType === gt ? segmentSelectedStyle : segmentStyle}
-                >
-                  {gt === 'soccer' ? t('common.gameTypeSoccer', 'Soccer') : t('common.gameTypeFutsal', 'Futsal')}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
 
-        <h5 className={`${sectionLabelStyle} px-1 mt-5`}>
-          {t('planCreateGames.gamesHeadingCount', 'Games ({{count}})', { count: rows.length })}
-        </h5>
-        <p className={`${subtextStyle} px-1 mt-1 mb-2.5`}>
-          {t('planCreateGames.gamesHint', 'Tap a game\'s title to open or close it.')}
-        </p>
-        <ol className="space-y-3" aria-label={t('planCreateGames.gamesHeading', 'Games')}>
-          {rows.map((row, index) => {
-            const errors = rowErrors[row.planGameId] ?? {};
-            const hasErrors = Object.keys(errors).length > 0;
-            const isOpen = openRows.has(row.planGameId);
-            const id = (field: string) => `plan-create-${field}-${row.planGameId}`;
-            return (
-              <li
-                key={row.planGameId}
-                className={`${cardStyle} ${hasErrors ? 'shadow-[inset_0_0_0_1.5px_var(--color-loss)]' : ''}`}
-                data-testid={`plan-create-row-${row.planGameId}`}
+        <div>
+          <span className={labelStyle}>{t('planCreateGames.gameType', 'Sport')}</span>
+          <div className={segmentTrackStyle} role="group" aria-label={t('planCreateGames.gameType', 'Sport')}>
+            {(['soccer', 'futsal'] as const).map((gt) => (
+              <button
+                key={gt}
+                type="button"
+                aria-pressed={gameType === gt}
+                onClick={() => setGameType(gt)}
+                className={gameType === gt ? segmentSelectedStyle : segmentStyle}
               >
-                <button
-                  type="button"
-                  onClick={() => toggleRow(row.planGameId)}
-                  aria-expanded={isOpen}
-                  aria-controls={id('fields')}
-                  data-testid={`plan-create-toggle-${row.planGameId}`}
-                  className="-m-1 flex w-[calc(100%+0.5rem)] min-h-11 items-center gap-3 rounded-xl p-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-semibold text-ink">{headingOf(row.planGameId)}</span>
-                    {!isOpen && (
-                      <span
-                        className={`mt-0.5 block truncate text-sm ${hasErrors ? 'text-loss' : 'text-ink-3'}`}
-                        data-testid={`plan-create-summary-${row.planGameId}`}
-                      >
-                        {summaryOf(row)}
-                      </span>
-                    )}
-                  </span>
-                  <HiOutlineChevronDown
-                    className={`h-5 w-5 flex-none text-ink-3 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-                {isOpen && (
-                  <div id={id('fields')} className="mt-3 space-y-3 border-t border-hairline pt-3">
-                    <div>
-                      <label htmlFor={id('opponent')} className={labelStyle}>
-                        {t('planCreateGames.opponent', 'Opponent')}
-                      </label>
-                      <input
-                        id={id('opponent')}
-                        type="text"
-                        value={row.opponentName}
-                        onChange={(e) => updateRow(index, { opponentName: e.target.value })}
-                        aria-invalid={!!errors.opponentName}
-                        className={`${inputBaseStyle} ${errors.opponentName ? inputErrorStyle : ''}`}
-                      />
-                      {errors.opponentName && <p className={fieldErrorStyle}>{fieldError(errors.opponentName, 'opponent')}</p>}
-                      <SuggestionChips
-                        value={row.opponentName}
-                        options={opponentOptions}
-                        onPick={(name) => updateRow(index, { opponentName: name })}
-                        testId={`plan-create-opponent-options-${row.planGameId}`}
-                      />
-                    </div>
-                    {/* One-line labels over both columns, so the two inputs always line up. */}
-                    <div className="grid grid-cols-2 items-start gap-3">
-                      <div className="min-w-0">
-                        <label htmlFor={id('date')} className={`${labelStyle} truncate`}>
-                          {t('planCreateGames.date', 'Date')}
-                        </label>
-                        <input
-                          id={id('date')}
-                          type="date"
-                          value={row.gameDate}
-                          onChange={(e) => updateRow(index, { gameDate: e.target.value })}
-                          aria-invalid={!!errors.gameDate}
-                          className={`${inputBaseStyle} ${errors.gameDate ? inputErrorStyle : ''} [color-scheme:dark]`}
-                        />
-                        {errors.gameDate && <p className={fieldErrorStyle}>{fieldError(errors.gameDate, 'date')}</p>}
-                      </div>
-                      <div className="min-w-0">
-                        <label htmlFor={id('time')} className={`${labelStyle} truncate`}>
-                          {t('planCreateGames.time', 'Kick-off')}
-                        </label>
-                        <TimeInput
-                          id={id('time')}
-                          value={row.gameTime}
-                          onChange={(value) => updateRow(index, { gameTime: value })}
-                          invalid={!!errors.gameTime}
-                          aria-describedby={id('time-hint')}
-                        />
-                        {errors.gameTime ? (
-                          <p className={fieldErrorStyle}>{fieldError(errors.gameTime, 'time')}</p>
-                        ) : (
-                          <p id={id('time-hint')} className={fieldHintStyle}>
-                            {t('planCreateGames.optional', 'Optional')}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <VenueInput
-                      id={id('venue')}
-                      value={row.gameLocation}
-                      hasCoordinates={row.locationLat !== undefined}
-                      latitude={row.locationLat}
-                      longitude={row.locationLng}
-                      address={row.locationAddress}
-                      knownVenues={knownVenues}
-                      onChange={(venue) => updateVenue(index, venue)}
-                      className={inputBaseStyle}
-                    />
-                    <div className={segmentTrackStyle} role="group" aria-label={t('planCreateGames.homeAway', 'Home or away')}>
-                      {(['home', 'away'] as const).map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          aria-pressed={row.homeOrAway === side}
-                          onClick={() => updateRow(index, { homeOrAway: side })}
-                          className={row.homeOrAway === side ? segmentSelectedStyle : segmentStyle}
-                        >
-                          {side === 'home' ? t('planCreateGames.home', 'Home') : t('planCreateGames.away', 'Away')}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {errors.periodMinutes && (
-                  <p className={fieldErrorStyle}>
-                    {t('planCreateGames.errorLength', 'This game has no length in the plan. Set its minutes first.')}
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-
-        {validation && !validation.ok && (
-          <p className={`${fieldErrorStyle} mt-3`} role="alert">
-            {t('planCreateGames.fixErrors', 'Fill in the marked fields. Nothing has been created yet.')}
-          </p>
-        )}
-        {failedLabels.length > 0 && (
-          <p className={`${fieldErrorStyle} mt-3`} role="alert">
-            {t('planCreateGames.someFailed', 'These games could not be created: {{names}}. Your entries are kept - press again to retry.', {
-              names: failedLabels.join(', '),
-            })}
-          </p>
-        )}
-
-        <div className="mt-5 space-y-2">
-          <button
-            type="button"
-            onClick={() => void handleSubmit()}
-            disabled={busy || rows.length === 0}
-            className={`${primaryButtonStyle} w-full`}
-          >
-            {busy
-              ? t('planCreateGames.creating', 'Creating…')
-              : t('planCreateGames.createCount', 'Create {{count}} matches', { count: rows.length })}
-          </button>
-          <button type="button" onClick={onClose} disabled={busy} className={`${secondaryButtonStyle} w-full`}>
-            {t('common.cancel', 'Cancel')}
-          </button>
+                {gt === 'soccer' ? t('common.gameTypeSoccer', 'Soccer') : t('common.gameTypeFutsal', 'Futsal')}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+
+      <h5 className={`${sectionLabelStyle} px-1 mt-5`}>
+        {t('planCreateGames.gamesHeadingCount', 'Games ({{count}})', { count: rows.length })}
+      </h5>
+      <p className={`${subtextStyle} px-1 mt-1 mb-2.5`}>
+        {t('planCreateGames.gamesHint', 'Tap a game\'s title to open or close it.')}
+      </p>
+      <ol className="space-y-3" aria-label={t('planCreateGames.gamesHeading', 'Games')}>
+        {rows.map((row, index) => {
+          const errors = rowErrors[row.planGameId] ?? {};
+          const hasErrors = Object.keys(errors).length > 0;
+          const isOpen = openRows.has(row.planGameId);
+          const id = (field: string) => `plan-create-${field}-${row.planGameId}`;
+          return (
+            <li
+              key={row.planGameId}
+              className={`${cardStyle} ${hasErrors ? 'shadow-[inset_0_0_0_1.5px_var(--color-loss)]' : ''}`}
+              data-testid={`plan-create-row-${row.planGameId}`}
+            >
+              <button
+                type="button"
+                onClick={() => toggleRow(row.planGameId)}
+                aria-expanded={isOpen}
+                aria-controls={id('fields')}
+                data-testid={`plan-create-toggle-${row.planGameId}`}
+                className="-m-1 flex w-[calc(100%+0.5rem)] min-h-11 items-center gap-3 rounded-xl p-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-semibold text-ink">{headingOf(row.planGameId)}</span>
+                  {!isOpen && (
+                    <span
+                      className={`mt-0.5 block truncate text-sm ${hasErrors ? 'text-loss' : 'text-ink-3'}`}
+                      data-testid={`plan-create-summary-${row.planGameId}`}
+                    >
+                      {summaryOf(row)}
+                    </span>
+                  )}
+                </span>
+                <HiOutlineChevronDown
+                  className={`h-5 w-5 flex-none text-ink-3 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {isOpen && (
+                <div id={id('fields')} className="mt-3 space-y-3 border-t border-hairline pt-3">
+                  <div>
+                    <label htmlFor={id('opponent')} className={labelStyle}>
+                      {t('planCreateGames.opponent', 'Opponent')}
+                    </label>
+                    <input
+                      id={id('opponent')}
+                      type="text"
+                      value={row.opponentName}
+                      onChange={(e) => updateRow(index, { opponentName: e.target.value })}
+                      aria-invalid={!!errors.opponentName}
+                      className={`${inputBaseStyle} ${errors.opponentName ? inputErrorStyle : ''}`}
+                    />
+                    {errors.opponentName && <p className={fieldErrorStyle}>{fieldError(errors.opponentName, 'opponent')}</p>}
+                    <SuggestionChips
+                      value={row.opponentName}
+                      options={opponentOptions}
+                      onPick={(name) => updateRow(index, { opponentName: name })}
+                      testId={`plan-create-opponent-options-${row.planGameId}`}
+                    />
+                  </div>
+                  {/* One-line labels over both columns, so the two inputs always line up. */}
+                  <div className="grid grid-cols-2 items-start gap-3">
+                    <div className="min-w-0">
+                      <label htmlFor={id('date')} className={`${labelStyle} truncate`}>
+                        {t('planCreateGames.date', 'Date')}
+                      </label>
+                      <input
+                        id={id('date')}
+                        type="date"
+                        value={row.gameDate}
+                        onChange={(e) => updateRow(index, { gameDate: e.target.value })}
+                        aria-invalid={!!errors.gameDate}
+                        className={`${inputBaseStyle} ${errors.gameDate ? inputErrorStyle : ''} [color-scheme:dark]`}
+                      />
+                      {errors.gameDate && <p className={fieldErrorStyle}>{fieldError(errors.gameDate, 'date')}</p>}
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor={id('time')} className={`${labelStyle} truncate`}>
+                        {t('planCreateGames.time', 'Kick-off')}
+                      </label>
+                      <TimeInput
+                        id={id('time')}
+                        value={row.gameTime}
+                        onChange={(value) => updateRow(index, { gameTime: value })}
+                        invalid={!!errors.gameTime}
+                        aria-describedby={id('time-hint')}
+                      />
+                      {errors.gameTime ? (
+                        <p className={fieldErrorStyle}>{fieldError(errors.gameTime, 'time')}</p>
+                      ) : (
+                        <p id={id('time-hint')} className={fieldHintStyle}>
+                          {t('planCreateGames.optional', 'Optional')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <VenueInput
+                    id={id('venue')}
+                    value={row.gameLocation}
+                    hasCoordinates={row.locationLat !== undefined}
+                    latitude={row.locationLat}
+                    longitude={row.locationLng}
+                    address={row.locationAddress}
+                    knownVenues={knownVenues}
+                    onChange={(venue) => updateVenue(index, venue)}
+                    className={inputBaseStyle}
+                  />
+                  <div className={segmentTrackStyle} role="group" aria-label={t('planCreateGames.homeAway', 'Home or away')}>
+                    {(['home', 'away'] as const).map((side) => (
+                      <button
+                        key={side}
+                        type="button"
+                        aria-pressed={row.homeOrAway === side}
+                        onClick={() => updateRow(index, { homeOrAway: side })}
+                        className={row.homeOrAway === side ? segmentSelectedStyle : segmentStyle}
+                      >
+                        {side === 'home' ? t('planCreateGames.home', 'Home') : t('planCreateGames.away', 'Away')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {errors.periodMinutes && (
+                <p className={fieldErrorStyle}>
+                  {t('planCreateGames.errorLength', 'This game has no length in the plan. Set its minutes first.')}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {validation && !validation.ok && (
+        <p className={`${fieldErrorStyle} mt-3`} role="alert">
+          {t('planCreateGames.fixErrors', 'Fill in the marked fields. Nothing has been created yet.')}
+        </p>
+      )}
+      {failedLabels.length > 0 && (
+        <p className={`${fieldErrorStyle} mt-3`} role="alert">
+          {t('planCreateGames.someFailed', 'These games could not be created: {{names}}. Your entries are kept - press again to retry.', {
+            names: failedLabels.join(', '),
+          })}
+        </p>
+      )}
+
+      <div className="mt-5 space-y-2">
+        <button
+          type="button"
+          onClick={() => void handleSubmit()}
+          disabled={busy || rows.length === 0}
+          className={`${primaryButtonStyle} w-full`}
+        >
+          {busy
+            ? t('planCreateGames.creating', 'Creating…')
+            : t('planCreateGames.createCount', 'Create {{count}} matches', { count: rows.length })}
+        </button>
+        <button type="button" onClick={onClose} disabled={busy} className={`${secondaryButtonStyle} w-full`}>
+          {t('common.cancel', 'Cancel')}
+        </button>
+      </div>
+    </BottomSheet>
   );
 };
 

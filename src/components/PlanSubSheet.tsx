@@ -23,7 +23,7 @@ import { HiChevronRight, HiMinus, HiPlus } from 'react-icons/hi2';
 import { defaultSubTimeSeconds, findSubAtMinute, makeSub } from '@/utils/playtimePlanner/subs';
 import { editPlannedSub, openingMinute, overlapText, refusalText } from '@/utils/playtimePlanner/editSub';
 import { fairnessText } from '@/utils/playtimePlanner/colors';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
+import BottomSheet from '@/components/BottomSheet';
 import {
   sectionLabelStyle,
   subtextStyle,
@@ -32,8 +32,6 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
   groupedListStyle,
-  dialogTitleStyle,
-  Z_LAYER,
   stepperWellStyle,
   stepperButtonStyle,
 } from '@/styles/modalStyles';
@@ -155,19 +153,6 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
     };
   }, [players, starting, game.subs, game.absentIds, slotId, minute, editing, chosenId]);
   const atHalftime = minute === defaultMinute && game.numberOfPeriods === 2;
-
-  // Focus the dialog ONCE on mount (an inline callback ref re-fired on every
-  // render, yanking focus off the minute stepper after each press) and hand
-  // focus back to the opener on close.
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    return () => opener?.focus();
-  }, []);
-  // House modal behaviour: Tab cycles inside the sheet and the app behind goes
-  // inert - without this, keyboard focus could wander into the backdrop.
-  useFocusTrap(dialogRef, true);
 
   const step = (delta: number) =>
     setMinute((m) => Math.min(maxMinute, Math.max(1, m + delta)));
@@ -342,170 +327,33 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
   const benchChips = editing?.inPlayerId ? [editing.inPlayerId, ...benchIds] : benchIds;
 
   return (
-    <div
-      className={`fixed inset-0 ${Z_LAYER.modal} flex items-end justify-center bg-black/60`}
-      onClick={onClose}
-      data-testid="plan-sub-sheet-backdrop"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={gameLabel ? `${gameLabel}, ${title}` : title}
-        // One height in both modes, so the minute keys stay under the thumb
-        // when a note appears below them. The content scrolls, the save row stays.
-        className="w-full max-w-sm h-[80vh] flex flex-col s1-sheet rounded-t-[26px] overflow-hidden font-ui focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
-        tabIndex={-1}
-        ref={dialogRef}
-      >
-        <div
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 ${
-            editing ? 'pb-4' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
-          }`}
-        >
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
-        {gameLabel && (
-          <p data-testid="plan-sub-game" className="mb-1 text-center text-sm font-semibold text-ink-2 line-clamp-2 break-words">
+    <BottomSheet
+      title={title}
+      dialogLabel={gameLabel ? `${gameLabel}, ${title}` : undefined}
+      eyebrow={
+        gameLabel && (
+          <p data-testid="plan-sub-game" className="mb-1 text-sm font-semibold text-ink-2 line-clamp-2 break-words">
             {gameLabel}
           </p>
-        )}
-        <h4 className={`${dialogTitleStyle} text-center`}>{title}</h4>
-
-        {/* Minute stepper - pre-filled to half-time so the common case is zero edits. */}
-        <p className={`${sectionLabelStyle} px-1 mt-5 mb-2.5`}>{t('playtimePlanner.subs.timeLabel', 'Minute')}</p>
-        <div className="flex justify-center mb-1">
-          <div className={`${stepperWellStyle} min-h-[56px]! px-[6px]`}>
-          <button
-            type="button"
-            onClick={() => step(-5)}
-            aria-label="-5"
-            className={`${stepperButtonStyle} text-sm font-semibold tabular-nums`}
-          >
-            −5
-          </button>
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            aria-label="-1"
-            className={stepperButtonStyle}
-          >
-            <HiMinus className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <span className="s1-numeral min-w-[72px] pr-[3px] text-center font-display text-[40px] font-bold italic leading-none tabular-nums">
-            {minute}&#39;
-          </span>
-          <button
-            type="button"
-            onClick={() => step(1)}
-            aria-label="+1"
-            className={stepperButtonStyle}
-          >
-            <HiPlus className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => step(5)}
-            aria-label="+5"
-            className={`${stepperButtonStyle} text-sm font-semibold tabular-nums`}
-          >
-            +5
-          </button>
-          </div>
-        </div>
-        {/* Reserved line, so the grid below does not jump when the stepper
-            leaves half-time; a note takes its place. */}
-        <div ref={notesRef} role="status" className="mb-4 scroll-mt-20">
-          {notes.length > 0 ? (
-            notes.map((note) => (
-              <p
-                key={note.key}
-                data-testid={`plan-sub-note-${note.key}`}
-                className={`rounded-xl px-3.5 py-2.5 mt-2 text-sm leading-snug text-ink ${
-                  note.alert
-                    ? 'bg-red-500/10 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.5)]'
-                    : 'bg-amber-400/10 shadow-[inset_0_0_0_1px_rgb(255_178_36/0.55)]'
-                }`}
-              >
-                {note.text}
-              </p>
-            ))
-          ) : (
-            <p className={`${subtextStyle} text-center min-h-5`}>
-              {atHalftime ? t('playtimePlanner.subSheet.halftime', 'half-time') : null}
-            </p>
-          )}
-        </div>
-
-        {slotSubs.length > 0 && (editing || onEdit) && (
-          <div className="mb-5">
-            <p className={`${sectionLabelStyle} px-1 mb-2.5`}>
-              {t('playtimePlanner.subSheet.existing', 'Planned for this position')}
-            </p>
-            {editing ? (
-              /* The position's run as saving would leave it, the edited change in amber. */
-              <p data-testid="plan-sub-run" className="px-1 text-[15px] leading-relaxed text-ink-2 tabular-nums">
-                {run.map((step, i) => (
-                  <React.Fragment key={step.id}>
-                    {i > 0 && <span className="text-ink-3"> → </span>}
-                    <span
-                      className={`inline-block max-w-full truncate align-bottom ${step.id === editing.id ? 'font-bold text-action' : ''}`}
-                    >
-                      {step.text}
-                    </span>
-                  </React.Fragment>
-                ))}
-              </p>
-            ) : (
-              <ul className={groupedListStyle}>
-                {slotSubs.map((sub) => (
-                  <li
-                    key={sub.id}
-                    className="relative before:absolute before:top-0 before:left-[18px] before:right-0 before:h-px before:bg-hairline first:before:hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onEdit?.(sub.id)}
-                      aria-label={`${t('playtimePlanner.lineup.editSubAction', 'Edit sub')}: ${changeText(sub)}`}
-                      className="w-full min-h-12 flex items-center justify-between gap-3 pl-[18px] pr-3.5 text-left font-ui focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-                    >
-                      <span className="min-w-0 truncate text-[15px] text-ink tabular-nums">{changeText(sub)}</span>
-                      <HiChevronRight aria-hidden="true" className="w-5 h-5 shrink-0 text-ink-3" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
-        {/* Live player grid. Adding: tap = create the sub. Editing: tap = choose.
-            Tinted minutes make the fair pick obvious. Bench first; players
-            already in this game follow under their own label (picking one plans
-            a rotation / re-entry). */}
-        <p className={`${sectionLabelStyle} px-1 mb-2.5`}>{t('playtimePlanner.subs.inLabel', 'Player on')}</p>
-        {benchChips.length === 0 && inGameIds.length === 0 ? (
-          <p className={`${subtextStyle} px-1`}>
-            {t('playtimePlanner.subs.noBench', 'No bench players available.')}
-          </p>
-        ) : (
-          <>
-            {benchChips.length > 0 && (
-              <div className="flex flex-wrap gap-2">{benchChips.map((id) => playerChip(id, false))}</div>
-            )}
-            {inGameIds.length > 0 && (
-              <div className="mt-5">
-                <p className={`${sectionLabelStyle} px-1 mb-2.5`}>
-                  {t('playtimePlanner.subs.inGameGroup', 'Already in this game')}
-                </p>
-                <div className="flex flex-wrap gap-2">{inGameIds.map((id) => playerChip(id, true))}</div>
-              </div>
-            )}
-          </>
-        )}
-        </div>
-
-        {editing && (
-          <div className="shrink-0 flex gap-2 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-hairline">
+        )
+      }
+      onClose={onClose}
+      layer="modal"
+      // The planner owns back and Escape for everything over a plan.
+      phoneBack="host"
+      closeOnEscape={false}
+      noCloseToday
+      initialFocus="sheet"
+      returnFocus
+      trapFocus
+      // One height in both modes, so the minute keys stay under the thumb
+      // when a note appears below them. The content scrolls, the save row stays.
+      height="fixed"
+      testId="plan-sub-sheet-backdrop"
+      bodyClassName="block! px-4 overscroll-contain"
+      footer={
+        editing && (
+          <div className="flex gap-2">
             <button
               type="button"
               onClick={remove}
@@ -522,9 +370,141 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
               {t('common.save', 'Save')}
             </button>
           </div>
+        )
+      }
+    >
+      {/* Minute stepper - pre-filled to half-time so the common case is zero edits. */}
+      <p className={`${sectionLabelStyle} px-1 mt-2 mb-2.5`}>{t('playtimePlanner.subs.timeLabel', 'Minute')}</p>
+      <div className="flex justify-center mb-1">
+        <div className={`${stepperWellStyle} min-h-[56px]! px-[6px]`}>
+        <button
+          type="button"
+          onClick={() => step(-5)}
+          aria-label="-5"
+          className={`${stepperButtonStyle} text-sm font-semibold tabular-nums`}
+        >
+          −5
+        </button>
+        <button
+          type="button"
+          onClick={() => step(-1)}
+          aria-label="-1"
+          className={stepperButtonStyle}
+        >
+          <HiMinus className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <span className="s1-numeral min-w-[72px] pr-[3px] text-center font-display text-[40px] font-bold italic leading-none tabular-nums">
+          {minute}&#39;
+        </span>
+        <button
+          type="button"
+          onClick={() => step(1)}
+          aria-label="+1"
+          className={stepperButtonStyle}
+        >
+          <HiPlus className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => step(5)}
+          aria-label="+5"
+          className={`${stepperButtonStyle} text-sm font-semibold tabular-nums`}
+        >
+          +5
+        </button>
+        </div>
+      </div>
+      {/* Reserved line, so the grid below does not jump when the stepper
+          leaves half-time; a note takes its place. */}
+      <div ref={notesRef} role="status" className="mb-4 scroll-mt-20">
+        {notes.length > 0 ? (
+          notes.map((note) => (
+            <p
+              key={note.key}
+              data-testid={`plan-sub-note-${note.key}`}
+              className={`rounded-xl px-3.5 py-2.5 mt-2 text-sm leading-snug text-ink ${
+                note.alert
+                  ? 'bg-red-500/10 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.5)]'
+                  : 'bg-amber-400/10 shadow-[inset_0_0_0_1px_rgb(255_178_36/0.55)]'
+              }`}
+            >
+              {note.text}
+            </p>
+          ))
+        ) : (
+          <p className={`${subtextStyle} text-center min-h-5`}>
+            {atHalftime ? t('playtimePlanner.subSheet.halftime', 'half-time') : null}
+          </p>
         )}
       </div>
-    </div>
+
+      {slotSubs.length > 0 && (editing || onEdit) && (
+        <div className="mb-5">
+          <p className={`${sectionLabelStyle} px-1 mb-2.5`}>
+            {t('playtimePlanner.subSheet.existing', 'Planned for this position')}
+          </p>
+          {editing ? (
+            /* The position's run as saving would leave it, the edited change in amber. */
+            <p data-testid="plan-sub-run" className="px-1 text-[15px] leading-relaxed text-ink-2 tabular-nums">
+              {run.map((step, i) => (
+                <React.Fragment key={step.id}>
+                  {i > 0 && <span className="text-ink-3"> → </span>}
+                  <span
+                    className={`inline-block max-w-full truncate align-bottom ${step.id === editing.id ? 'font-bold text-action' : ''}`}
+                  >
+                    {step.text}
+                  </span>
+                </React.Fragment>
+              ))}
+            </p>
+          ) : (
+            <ul className={groupedListStyle}>
+              {slotSubs.map((sub) => (
+                <li
+                  key={sub.id}
+                  className="relative before:absolute before:top-0 before:left-[18px] before:right-0 before:h-px before:bg-hairline first:before:hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onEdit?.(sub.id)}
+                    aria-label={`${t('playtimePlanner.lineup.editSubAction', 'Edit sub')}: ${changeText(sub)}`}
+                    className="w-full min-h-12 flex items-center justify-between gap-3 pl-[18px] pr-3.5 text-left font-ui focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+                  >
+                    <span className="min-w-0 truncate text-[15px] text-ink tabular-nums">{changeText(sub)}</span>
+                    <HiChevronRight aria-hidden="true" className="w-5 h-5 shrink-0 text-ink-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Live player grid. Adding: tap = create the sub. Editing: tap = choose.
+          Tinted minutes make the fair pick obvious. Bench first; players
+          already in this game follow under their own label (picking one plans
+          a rotation / re-entry). */}
+      <p className={`${sectionLabelStyle} px-1 mb-2.5`}>{t('playtimePlanner.subs.inLabel', 'Player on')}</p>
+      {benchChips.length === 0 && inGameIds.length === 0 ? (
+        <p className={`${subtextStyle} px-1`}>
+          {t('playtimePlanner.subs.noBench', 'No bench players available.')}
+        </p>
+      ) : (
+        <>
+          {benchChips.length > 0 && (
+            <div className="flex flex-wrap gap-2">{benchChips.map((id) => playerChip(id, false))}</div>
+          )}
+          {inGameIds.length > 0 && (
+            <div className="mt-5">
+              <p className={`${sectionLabelStyle} px-1 mb-2.5`}>
+                {t('playtimePlanner.subs.inGameGroup', 'Already in this game')}
+              </p>
+              <div className="flex flex-wrap gap-2">{inGameIds.map((id) => playerChip(id, true))}</div>
+            </div>
+          )}
+        </>
+      )}
+    </BottomSheet>
   );
 };
 

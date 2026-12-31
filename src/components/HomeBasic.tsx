@@ -29,8 +29,8 @@
  */
 
 import React, { useCallback, useState } from 'react';
+import BottomSheet from '@/components/BottomSheet';
 import ConfirmationModal from '@/components/ConfirmationModal';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { splitPastedNames, PASTE_MAX_NAMES } from '@/utils/splitPastedNames';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { primaryButtonLargeStyle } from '@/styles/modalStyles';
@@ -42,11 +42,9 @@ import {
   HiOutlineChartBar,
   HiOutlineChevronRight,
   HiOutlineClipboardDocumentList,
-  HiOutlineXMark,
 } from 'react-icons/hi2';
 import type { HomeSummary } from '@/utils/homeSummary';
 import { dismissMissingResult, isMissingResultDismissed } from '@/utils/missingResultDismissals';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useToast } from '@/contexts/ToastProvider';
 import { useNextGamePlan } from '@/hooks/useNextGamePlan';
 import {
@@ -165,8 +163,6 @@ function AllFeaturesSheet({ onClose, onSwitchToFull, t }: {
   onSwitchToFull?: () => void;
   t: TFunction;
 }) {
-  useModalHardwareBack(true, onClose);
-  useEscapeToClose(true, onClose);
   const items = [
     t('allFeatures.itemTabs', 'Home with tabs: games, training, club, competitions and statistics'),
     t('allFeatures.itemPlanner', 'Match planning for several games, such as a tournament day'),
@@ -178,61 +174,42 @@ function AllFeaturesSheet({ onClose, onSwitchToFull, t }: {
   // Portalled to the body: Home's scrolling body is its own stacking context
   // (and masked), so a fixed sheet inside it would sit under the top bar.
   return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70"
-      onClick={onClose}
-      data-testid="all-features-backdrop"
+    <BottomSheet
+      title={t('allFeatures.title', 'All features')}
+      onClose={onClose}
+      layer="modal"
+      phoneBack="modal"
+      testId="all-features-backdrop"
+      dialogTestId="all-features-sheet"
+      closeTestId="all-features-close"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('allFeatures.title', 'All features')}
-        data-testid="all-features-sheet"
-        className="s1-sheet w-full max-w-md max-h-[85vh] overflow-y-auto rounded-t-[28px] px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] font-ui text-ink"
-        onClick={(e) => e.stopPropagation()}
+      <p className="text-[15px] leading-snug text-ink-2">
+        {t('allFeatures.intro', 'The Basic view shows what matters on match day. The Full view adds:')}
+      </p>
+      <ul className="space-y-2" data-testid="all-features-list">
+        {items.map((item) => (
+          <li key={item} className="flex gap-2.5 text-[15px] leading-snug text-ink">
+            <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-action" aria-hidden="true" />
+            {item}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() => {
+          onClose();
+          onSwitchToFull?.();
+        }}
+        disabled={!onSwitchToFull}
+        data-testid="switch-to-full"
+        className={`${primaryButtonLargeStyle} mt-2 w-full`}
       >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-[26px] font-bold leading-tight">{t('allFeatures.title', 'All features')}</h2>
-          {/* A visible way out besides the backdrop and back (R13). */}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', 'Close')}
-            data-testid="all-features-close"
-            className={`-mr-2 -mt-1 grid h-11 w-11 flex-shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink ${HOME_FOCUS}`}
-          >
-            <HiOutlineXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-        <p className="mt-1.5 text-[15px] leading-snug text-ink-2">
-          {t('allFeatures.intro', 'The Basic view shows what matters on match day. The Full view adds:')}
-        </p>
-        <ul className="mt-3 space-y-2" data-testid="all-features-list">
-          {items.map((item) => (
-            <li key={item} className="flex gap-2.5 text-[15px] leading-snug text-ink">
-              <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-action" aria-hidden="true" />
-              {item}
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onSwitchToFull?.();
-          }}
-          disabled={!onSwitchToFull}
-          data-testid="switch-to-full"
-          className={`${primaryButtonLargeStyle} mt-5 w-full`}
-        >
-          {t('allFeatures.switchToFull', 'Switch to the Full view')}
-        </button>
-        <p className="mt-2.5 text-center text-[13px] text-ink-3">
-          {t('allFeatures.switchNote', 'Nothing is removed. You can switch back in Settings.')}
-        </p>
-      </div>
-    </div>,
+        {t('allFeatures.switchToFull', 'Switch to the Full view')}
+      </button>
+      <p className="text-center text-[13px] text-ink-3">
+        {t('allFeatures.switchNote', 'Nothing is removed. You can switch back in Settings.')}
+      </p>
+    </BottomSheet>,
     document.body,
   );
 }

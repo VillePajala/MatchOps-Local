@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useSyncExternalStore } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { iosSafariMajorVersion, shouldOfferIosHomeScreenGuide, shouldSuggestOpenInSafari } from '@/utils/platform';
-import { Z_LAYER } from '@/styles/modalStyles';
+import BottomSheet from '@/components/BottomSheet';
 
 /**
  * "Add to Home Screen" for iPhone Safari (iOS readiness audit D2).
@@ -84,14 +84,6 @@ interface IosInstallGuideSheetProps {
 export function IosInstallGuideSheet({ onClose, signedOut = false, fromPrompt = false }: IosInstallGuideSheetProps) {
   const { t } = useTranslation();
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   // Only the menu this Safari has. An unknown version (no "Version/" token)
   // gets the current menu, iOS 26.
   const version = iosSafariMajorVersion();
@@ -140,58 +132,47 @@ export function IosInstallGuideSheet({ onClose, signedOut = false, fromPrompt = 
   // sheet under the tab bar. Anchored to the bottom and capped in height, so at
   // normal text size the wordmark above stays visible.
   return createPortal(
-    <div
-      className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`}
-      onClick={onClose}
-      data-testid="ios-install-guide-backdrop"
+    <BottomSheet
+      title={title}
+      subtitle={<p className="mt-2 text-[0.9375rem] leading-snug text-ink-2">{intro}</p>}
+      onClose={onClose}
+      layer="modalNested"
+      phoneBack="none"
+      noCloseToday
+      testId="ios-install-guide-backdrop"
+      dialogTestId="ios-install-guide"
+      bodyClassName="gap-4 px-4"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ios-install-guide-title"
-        className="s1-sheet w-full max-w-md max-h-[92svh] overflow-y-auto rounded-t-[28px] px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] font-ui text-ink antialiased"
-        onClick={(e) => e.stopPropagation()}
-        data-testid="ios-install-guide"
+      <ol className="space-y-2.5" data-testid="ios-install-steps">
+        {steps.map((step, i) => (
+          <li key={i} className="flex gap-3 text-base leading-snug text-ink">
+            <span
+              className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm font-bold text-action"
+              aria-hidden="true"
+            >
+              {i + 1}
+            </span>
+            <span className="pt-0.5">{step}</span>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        onClick={onClose}
+        className="min-h-12 w-full rounded-full border border-white/20 px-4 text-base font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        data-testid="ios-install-guide-close"
       >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
-        <h2
-          id="ios-install-guide-title"
-          className="font-display text-[1.625rem] font-bold leading-[1.1] tracking-[0.005em] text-ink"
-        >
-          {title}
-        </h2>
-        <p className="mt-2 text-[0.9375rem] leading-snug text-ink-2">{intro}</p>
-        <ol className="mt-4 space-y-2.5" data-testid="ios-install-steps">
-          {steps.map((step, i) => (
-            <li key={i} className="flex gap-3 text-base leading-snug text-ink">
-              <span
-                className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-white/10 text-sm font-bold text-action"
-                aria-hidden="true"
-              >
-                {i + 1}
-              </span>
-              <span className="pt-0.5">{step}</span>
-            </li>
-          ))}
-        </ol>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-4 min-h-12 w-full rounded-full border border-white/20 px-4 text-base font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          data-testid="ios-install-guide-close"
-        >
-          {fromPrompt ? t('iosInstall.continueInSafari', 'Continue in Safari') : t('iosInstall.close', 'Close')}
-        </button>
-        {fromPrompt && signedOut && (
-          <p className="mt-2 text-center text-[0.8125rem] leading-snug text-ink-3" data-testid="ios-install-safari-note">
-            {t(
-              'iosInstall.safariNote',
-              'If you create your account in Safari, sign in again when you open MatchOps from the Home Screen.',
-            )}
-          </p>
-        )}
-      </div>
-    </div>,
+        {fromPrompt ? t('iosInstall.continueInSafari', 'Continue in Safari') : t('iosInstall.close', 'Close')}
+      </button>
+      {fromPrompt && signedOut && (
+        <p className="text-center text-[0.8125rem] leading-snug text-ink-3" data-testid="ios-install-safari-note">
+          {t(
+            'iosInstall.safariNote',
+            'If you create your account in Safari, sign in again when you open MatchOps from the Home Screen.',
+          )}
+        </p>
+      )}
+    </BottomSheet>,
     document.body,
   );
 }

@@ -8,6 +8,8 @@ import React from 'react';
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, fireEvent, act, cleanup, within } from '@testing-library/react';
 import PlaytimePlannerModal from './PlaytimePlannerModal';
+import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { todayIso } from '@/utils/todayIso';
 import { buildReapplyPatch } from '@/utils/playtimePlanner/reapply';
 import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
@@ -724,5 +726,46 @@ describe('planner: games created from the plan', () => {
       getPlans.mockImplementation(async () => ({ cup: plan }));
       getPlan.mockImplementation(async () => plan);
     }
+  });
+});
+
+/**
+ * Visual step 11: the sheets are the shared BottomSheet now, and the planner still owns the
+ * phone's back and Escape over a plan: each closes the sheet alone, never the plan under it.
+ * @critical
+ */
+describe('planner: back and Escape over a sheet', () => {
+  let h: AndroidBackHistory;
+  beforeEach(async () => {
+    h = new AndroidBackHistory().install();
+    // The tests above close planners against jsdom's own history: let their late popstate land first.
+    await h.settle();
+    __resetModalHardwareBackForTests();
+  });
+  afterEach(() => {
+    cleanup();
+    h.uninstall();
+    __resetModalHardwareBackForTests();
+  });
+
+  const escape = async () => {
+    await act(async () => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+  };
+
+  it.each(['back', 'Escape'] as const)('"Create matches": %s closes the sheet and leaves the plan open', async (way) => {
+    const onClose = jest.fn();
+    await openPlanSettings({ onClose, onCreateGame: jest.fn() });
+    fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+    const opener = await screen.findByTestId('planner-footer-create');
+    opener.focus();
+    await h.tap(opener);
+    expect(screen.getByRole('dialog', { name: 'Create matches' })).toHaveFocus();
+    await (way === 'back' ? h.userBack() : escape());
+    expect(screen.queryByRole('dialog', { name: 'Create matches' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('planner-footer-create')).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(h.exited).toBe(false);
   });
 });

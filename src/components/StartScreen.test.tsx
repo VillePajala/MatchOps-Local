@@ -144,6 +144,18 @@ import { APP_VERSION } from '@/config/constants';
 import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
+// The shared sheet under either choice of the X (SHEET_CLOSE_BUTTON), whichever is live.
+let mockCloseRule: 'always' | 'asToday' | undefined;
+jest.mock('@/components/BottomSheet', () => {
+  const actual = jest.requireActual<typeof import('@/components/BottomSheet')>('@/components/BottomSheet');
+  const R = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...actual,
+    __esModule: true,
+    default: (props: import('@/components/BottomSheet').BottomSheetProps) => R.createElement(actual.default, { ...props, closeButtonRule: mockCloseRule }),
+  };
+});
+
 // The Aktiivinen aika clock as the back stack sees it (the real one is tested in activeClockUi).
 jest.mock('@/training/ActiveClock', () => {
   const R = jest.requireActual<typeof import('react')>('react');
@@ -1106,6 +1118,31 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
     // The sheet closes after routing.
     expect(screen.queryByRole('dialog', { name: 'App & account' })).not.toBeInTheDocument();
+  });
+
+  /** Visual step 11: a tap outside closes it, Escape does not (as before), and an X only if the owner chooses one. */
+  it.each(['asToday', 'always'] as const)('the gear sheet closes from a tap outside, not from Escape; X rule %s', (rule) => {
+    mockCloseRule = rule;
+    try {
+      render(<StartScreen {...shellProps()} />);
+      const open = () => fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      const gear = () => screen.queryByRole('dialog', { name: 'App & account' });
+      open();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(gear()!);
+      expect(gear()).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('gear-sheet-backdrop'));
+      expect(gear()).not.toBeInTheDocument();
+      open();
+      const x = within(gear()!).queryByRole('button', { name: 'Close' });
+      expect(!!x).toBe(rule === 'always');
+      if (x) {
+        fireEvent.click(x);
+        expect(gear()).not.toBeInTheDocument();
+      }
+    } finally {
+      mockCloseRule = undefined;
+    }
   });
 
   /**

@@ -5,7 +5,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
 import type { GameEvent } from '@/types/game';
-import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash, HiOutlineChevronDown, HiOutlineXMark } from 'react-icons/hi2';
+import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash, HiOutlineChevronDown } from 'react-icons/hi2';
 import { formatScore } from '@/utils/gameResult';
 import { updateGameEvent } from '@/utils/savedGames';
 import { computeScoreFromEvents } from '@/datastore/gameEventScore';
@@ -13,10 +13,10 @@ import logger from '@/utils/logger';
 import { isUntimedEvent, orderEventsByTime } from '@/utils/goalTiming';
 import { TFunction } from 'i18next';
 
+import BottomSheet from './BottomSheet';
 import ConfirmationModal from './ConfirmationModal';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import {
-  Z_LAYER,
   inputBaseStyle,
   selectStyle,
   primaryButtonLargeFixedStyle,
@@ -30,9 +30,7 @@ import {
   fieldErrorStyle,
   errorBoxStyle,
   inputErrorStyle,
-  modalCloseButtonStyle,
 } from '@/styles/modalStyles';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 
 // Re-export shared types for backward compatibility with test imports
 export type { GameEvent, GameEventType } from '@/types/game';
@@ -399,288 +397,271 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
     return orderEventsByTime(localGameEvents.filter((e) => e.type !== 'note'));
   }, [localGameEvents]);
 
-
-  useEscapeToClose(isOpen, onClose, !showDeleteEventConfirm && !showRecalcConfirm);
-
-
-
   if (!isOpen) return null;
 
   return (
-    // A tall bottom sheet over the dimmed match: a strip of the game stays in
-    // view above it, so the coach can see they are still in the match.
-    <div className={`fixed inset-0 ${Z_LAYER.modal} bg-[rgb(2_6_23/0.72)]`} role="dialog" aria-modal="true" aria-label={t('goalLog.title', 'Match events')}>
-      <div className="absolute inset-x-0 bottom-0 top-16 flex flex-col overflow-hidden rounded-t-[28px] font-ui text-ink bg-[linear-gradient(180deg,#1c2740,#141d31)] shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_-20px_40px_-12px_rgb(2_6_23/0.8)]">
-        {/* Grab handle (decorative) */}
-        <div className="flex-shrink-0 w-10 h-[5px] rounded-full bg-white/[0.22] mx-auto mt-2.5 mb-3" aria-hidden="true" />
-
-        {/* Header: title with the live match clock under it, close on the
-            right where the thumb is. The clock is pinned (outside the scroll)
-            so it never scrolls away while logging a goal. */}
-        <div className="flex-shrink-0 flex items-start gap-3 pl-5 pr-4">
-          <div className="flex-1 min-w-0">
-            <h2 className="font-display font-bold text-[31px] leading-none tracking-[0.005em] text-ink">
-              {t('goalLogModal.title', 'Log Goal Event')}
-            </h2>
-            <div className="mt-2.5 inline-flex items-center gap-2 h-9 px-3 rounded-full bg-white/[0.08] shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]">
-              <span className="w-2 h-2 rounded-full bg-action shadow-[0_0_0_3px_rgb(255_178_36/0.2)]" aria-hidden="true" />
-              <span className="font-display italic font-extrabold text-[22px] leading-none">{formatTime(currentTime)}</span>
-            </div>
+    <>
+      {/* A tall bottom sheet over the dimmed match: a strip of the game stays in view above it, so
+          the coach can see they are still in the match. Only its X closes it by touch. */}
+      <BottomSheet
+        title={t('goalLogModal.title', 'Log Goal Event')}
+        dialogLabel={t('goalLog.title', 'Match events')}
+        // The live match clock stays with the title, so it never scrolls away while logging a goal.
+        subtitle={
+          <div className="mt-2 inline-flex items-center gap-2 h-9 px-3 rounded-full bg-white/[0.08] shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]">
+            <span className="w-2 h-2 rounded-full bg-action shadow-[0_0_0_3px_rgb(255_178_36/0.2)]" aria-hidden="true" />
+            <span className="font-display italic font-extrabold text-[22px] leading-none">{formatTime(currentTime)}</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.doneButton', 'Done')}
-            title={t('common.doneButton', 'Done')}
-            className={`flex w-12! h-12! ${modalCloseButtonStyle}`}
-          >
-            <HiOutlineXMark className="w-6 h-6" />
-          </button>
-        </div>
-
-        {/* Scrollable Content - Split View Layout */}
-        <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
-          <div className="flex flex-col md:flex-row gap-6">
-            {/* Left: Goal Logging Form (40% on desktop) */}
-            <div className="md:w-2/5">
-              {/* The two pickers as one list: label above value, chevron right */}
-              <div className={groupedListStyle}>
-                <div className="relative">
-                  <label htmlFor="scorerSelect" className={pickerLabelStyle}>
-                    {t('goalLogModal.scorerLabel', 'Scorer')} <span className="text-loss">*</span>
-                  </label>
-                  <select
-                    id="scorerSelect"
-                    value={scorerId}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setScorerId(value);
-                      // Only clear the assister if it would collide with the
-                      // scorer. An Unknown-scorer goal can still keep a known
-                      // assister (e.g. a scramble: you saw the pass, not the finish).
-                      if (value && value !== UNKNOWN_SCORER && value === assisterId) {
-                        setAssisterId('');
-                      }
-                    }}
-                    className={pickerSelectStyle}
-                  >
-                    <option value="" disabled>{stripPlaceholderDashes(t('goalLogModal.selectPlaceholder', 'Select Scorer'))}</option>
-                    {playerOptions}
-                    <option value={UNKNOWN_SCORER}>{t('goalLogModal.unknownScorer', 'Unknown / not sure')}</option>
-                  </select>
-                  <HiOutlineChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 text-ink-3 pointer-events-none" aria-hidden="true" />
-                </div>
-
-                <div className="relative before:absolute before:top-0 before:left-[18px] before:right-0 before:h-px before:bg-hairline">
-                  <label htmlFor="assisterSelect" className={pickerLabelStyle}>
-                    {t('goalLogModal.assisterLabel', 'Assister (Optional)')}
-                  </label>
-                  <select
-                    id="assisterSelect"
-                    value={assisterId}
-                    onChange={(e) => setAssisterId(e.target.value)}
-                    className={pickerSelectStyle}
-                    disabled={!scorerId}
-                  >
-                    <option value="">{stripPlaceholderDashes(t('goalLogModal.noAssisterPlaceholder', 'No Assist'))}</option>
-                    {orderedPlayers.filter(p => p.id !== scorerId).map(player => (
-                      <option key={player.id} value={player.id}>{playerListLabel(player)}</option>
-                    ))}
-                  </select>
-                  <HiOutlineChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 text-ink-3 pointer-events-none" aria-hidden="true" />
-                </div>
+        }
+        onClose={onClose}
+        closeLabel={t('common.doneButton', 'Done')}
+        layer="modal"
+        phoneBack="host"
+        closeOnTapOutside={false}
+        closeOnEscape={!showDeleteEventConfirm && !showRecalcConfirm}
+        height="tall"
+        bodyClassName="px-4"
+      >
+        <div className="flex flex-col gap-6">
+          {/* The goal form */}
+          <div>
+            {/* The two pickers as one list: label above value, chevron right */}
+            <div className={groupedListStyle}>
+              <div className="relative">
+                <label htmlFor="scorerSelect" className={pickerLabelStyle}>
+                  {t('goalLogModal.scorerLabel', 'Scorer')} <span className="text-loss">*</span>
+                </label>
+                <select
+                  id="scorerSelect"
+                  value={scorerId}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setScorerId(value);
+                    // Only clear the assister if it would collide with the
+                    // scorer. An Unknown-scorer goal can still keep a known
+                    // assister (e.g. a scramble: you saw the pass, not the finish).
+                    if (value && value !== UNKNOWN_SCORER && value === assisterId) {
+                      setAssisterId('');
+                    }
+                  }}
+                  className={pickerSelectStyle}
+                >
+                  <option value="" disabled>{stripPlaceholderDashes(t('goalLogModal.selectPlaceholder', 'Select Scorer'))}</option>
+                  {playerOptions}
+                  <option value={UNKNOWN_SCORER}>{t('goalLogModal.unknownScorer', 'Unknown / not sure')}</option>
+                </select>
+                <HiOutlineChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 text-ink-3 pointer-events-none" aria-hidden="true" />
               </div>
 
-              {/* Actions: the amber primary (dimmed until a scorer is chosen)
-                  and the opponent's goal as a red outline. */}
-              <div className="mt-4 grid gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleLogOwnGoalClick}
-                  data-testid="tour-confirm-goal"
+              <div className="relative before:absolute before:top-0 before:left-[18px] before:right-0 before:h-px before:bg-hairline">
+                <label htmlFor="assisterSelect" className={pickerLabelStyle}>
+                  {t('goalLogModal.assisterLabel', 'Assister (Optional)')}
+                </label>
+                <select
+                  id="assisterSelect"
+                  value={assisterId}
+                  onChange={(e) => setAssisterId(e.target.value)}
+                  className={pickerSelectStyle}
                   disabled={!scorerId}
-                  className={`${primaryButtonLargeFixedStyle} w-full`}
                 >
-                  {t('goalLogModal.logGoalButton', 'Log Goal')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogOpponentGoalClick}
-                  className="w-full min-h-14 rounded-full font-ui text-[17px] font-bold text-loss bg-[rgb(255_107_107/0.07)] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.5)] hover:bg-[rgb(255_107_107/0.12)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
-                  title={t('goalLogModal.logOpponentGoalTooltip', 'Record a goal for the opponent at the current time') ?? undefined}
-                >
-                  {t('goalLogModal.logOpponentGoalButtonShort', 'Opponent +1')}
-                </button>
+                  <option value="">{stripPlaceholderDashes(t('goalLogModal.noAssisterPlaceholder', 'No Assist'))}</option>
+                  {orderedPlayers.filter(p => p.id !== scorerId).map(player => (
+                    <option key={player.id} value={player.id}>{playerListLabel(player)}</option>
+                  ))}
+                </select>
+                <HiOutlineChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 text-ink-3 pointer-events-none" aria-hidden="true" />
               </div>
-
-              {/* Score reconciliation: shown only when the stored score
-                  disagrees with the goal log (events are the source of truth). */}
-              {goalLogScore.mismatch && (
-                <div className="mt-4 space-y-2.5">
-                  <p className="text-sm text-ink-2">
-                    {t(
-                      'goalLogModal.scoreMismatch',
-                      'Saved score ({{cur}}) doesn\'t match the goal log ({{log}}).',
-                      {
-                        cur: formatScore(goalLogScore.currentOur, goalLogScore.currentTheir, homeOrAway),
-                        log: formatScore(goalLogScore.our, goalLogScore.opponent, homeOrAway),
-                      },
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowRecalcConfirm(true)}
-                    className={`${secondaryButtonStyle} w-full min-h-12`}
-                  >
-                    {t('goalLogModal.recalculateScoreButton', 'Recalculate score from log')}
-                  </button>
-                </div>
-              )}
             </div>
 
-            {/* Right: Event Log (60% on desktop) */}
-            <div className="md:w-3/5">
-              <h3 className={`${sectionLabelStyle} mx-1 mb-2.5`}>
-                {t('gameSettingsModal.eventLogTitle', 'Event Log')}
-              </h3>
+            {/* Actions: the amber primary (dimmed until a scorer is chosen)
+                and the opponent's goal as a red outline. */}
+            <div className="mt-4 grid gap-2.5">
+              <button
+                type="button"
+                onClick={handleLogOwnGoalClick}
+                data-testid="tour-confirm-goal"
+                disabled={!scorerId}
+                className={`${primaryButtonLargeFixedStyle} w-full`}
+              >
+                {t('goalLogModal.logGoalButton', 'Log Goal')}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogOpponentGoalClick}
+                className="w-full min-h-14 rounded-full font-ui text-[17px] font-bold text-loss bg-[rgb(255_107_107/0.07)] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.5)] hover:bg-[rgb(255_107_107/0.12)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
+                title={t('goalLogModal.logOpponentGoalTooltip', 'Record a goal for the opponent at the current time') ?? undefined}
+              >
+                {t('goalLogModal.logOpponentGoalButtonShort', 'Opponent +1')}
+              </button>
+            </div>
 
-              {/* Error Display */}
-              {error && (
-                <div className={`${errorBoxStyle} mb-3 text-sm text-ink`}>
-                  {error}
+            {/* Score reconciliation: shown only when the stored score
+                disagrees with the goal log (events are the source of truth). */}
+            {goalLogScore.mismatch && (
+              <div className="mt-4 space-y-2.5">
+                <p className="text-sm text-ink-2">
+                  {t(
+                    'goalLogModal.scoreMismatch',
+                    'Saved score ({{cur}}) doesn\'t match the goal log ({{log}}).',
+                    {
+                      cur: formatScore(goalLogScore.currentOur, goalLogScore.currentTheir, homeOrAway),
+                      log: formatScore(goalLogScore.our, goalLogScore.opponent, homeOrAway),
+                    },
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowRecalcConfirm(true)}
+                  className={`${secondaryButtonStyle} w-full min-h-12`}
+                >
+                  {t('goalLogModal.recalculateScoreButton', 'Recalculate score from log')}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* The event log */}
+          <div>
+            <h3 className={`${sectionLabelStyle} mx-1 mb-2.5`}>
+              {t('gameSettingsModal.eventLogTitle', 'Event Log')}
+            </h3>
+
+            {/* Error Display */}
+            {error && (
+              <div className={`${errorBoxStyle} mb-3 text-sm text-ink`}>
+                {error}
+              </div>
+            )}
+
+            {/* Events List. Plain s1-list (not the grouped list's
+                overflow-hidden), so a row's actions popover is not clipped. */}
+            <div className="s1-list">
+              {sortedEvents.map(event => (
+                <div
+                  key={event.id}
+                  className={`${listRowStyle} ${editingGoalId === event.id ? 'block! py-4 pr-[18px]!' : ''}`}
+                >
+                  {editingGoalId === event.id ? (
+                    /* Edit Mode */
+                    <div className="space-y-3">
+                      {!isUntimedEvent(event) && (<>
+                      <input
+                        ref={goalTimeInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        value={editGoalTime}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          const filteredValue = value.replace(/[^0-9:]/g, '');
+                          if (filteredValue.length <= 5) {
+                            setEditGoalTime(filteredValue);
+                            if (goalTimeError) setGoalTimeError(null);
+                          }
+                        }}
+                        placeholder={t('gameSettingsModal.timeFormatPlaceholder', 'MM:SS')}
+                        className={`${inputBaseStyle} ${goalTimeError ? inputErrorStyle : ''}`}
+                        autoComplete="off"
+                        maxLength={5}
+                        onFocus={(e) => e.target.select()}
+                      />
+                      {goalTimeError && <p className={fieldErrorStyle}>{goalTimeError}</p>}
+                      </>)}
+                      {event.type === 'goal' && (
+                        <>
+                          <select
+                            value={editGoalScorerId}
+                            onChange={(e) => setEditGoalScorerId(e.target.value)}
+                            className={selectStyle}
+                          >
+                            <option value="">{t('gameSettingsModal.selectScorer', 'Select Scorer...')}</option>
+                            {orderedPlayers.map(player => (
+                              <option key={player.id} value={player.id}>{playerListLabel(player)}</option>
+                            ))}
+                            <option value={UNKNOWN_SCORER}>{t('goalLogModal.unknownScorer', 'Unknown / not sure')}</option>
+                          </select>
+                          <select
+                            value={editGoalAssisterId ?? ''}
+                            onChange={(e) => setEditGoalAssisterId(e.target.value || undefined)}
+                            className={selectStyle}
+                          >
+                            <option value="">{t('gameSettingsModal.selectAssister', 'Select Assister (Optional)...')}</option>
+                            {orderedPlayers.map(player => (
+                              <option key={player.id} value={player.id}>{playerListLabel(player)}</option>
+                            ))}
+                          </select>
+                        </>
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <button
+                          onClick={handleCancelEditGoal}
+                          className={secondaryButtonStyle}
+                          disabled={isProcessing}
+                        >
+                          {t('common.cancel', 'Cancel')}
+                        </button>
+                        <button
+                          onClick={() => handleSaveGoal(event.id)}
+                          className={primaryButtonStyle}
+                          disabled={isProcessing}
+                        >
+                          {t('common.save', 'Save')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Display Mode */
+                    <>
+                      {/* Never "00:00" for a goal whose minute nobody knows. */}
+                      {!isUntimedEvent(event) && (
+                        <span className="font-display italic font-extrabold text-xl leading-none text-ink-2 shrink-0">{formatTime(event.time)}</span>
+                      )}
+                      <span className="flex-1 min-w-0 text-[15px] font-medium text-ink">
+                        {getEventDescription(event, availablePlayers, t)}
+                      </span>
+                      <div className="relative shrink-0" ref={eventActionsMenuId === event.id ? actionsMenuRef : null}>
+                        <button
+                          onClick={(e) => handleActionsMenuToggle(e, event.id)}
+                          className="w-11 h-11 flex items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                          aria-label={t('gameSettingsModal.eventActions', 'Event actions')}
+                          disabled={isProcessing}
+                        >
+                          <HiOutlineEllipsisVertical className="w-5 h-5" />
+                        </button>
+
+                        {eventActionsMenuId === event.id && (
+                          <div className={`${popoverMenuStyle} ${menuPositions[event.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                            <button
+                              onClick={() => { setEventActionsMenuId(null); handleEditGoal(event); }}
+                              className={popoverItemStyle}
+                              disabled={isProcessing}
+                            >
+                              <HiOutlinePencil className="w-4 h-4" />
+                              {t('common.edit', 'Edit')}
+                            </button>
+                            <button
+                              onClick={() => { setEventActionsMenuId(null); handleDeleteGoal(event.id); }}
+                              className={`${popoverItemStyle} text-red-400!`}
+                              disabled={isProcessing}
+                            >
+                              <HiOutlineTrash className="w-4 h-4" />
+                              {t('common.delete', 'Delete')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+              {sortedEvents.length === 0 && (
+                <div className="px-[18px] py-[26px] text-center text-base text-ink-3">
+                  {t('gameSettingsModal.noGoalsLogged', 'No goals logged yet.')}
                 </div>
               )}
-
-              {/* Events List. Plain s1-list (not the grouped list's
-                  overflow-hidden), so a row's actions popover is not clipped. */}
-              <div className="s1-list">
-                {sortedEvents.map(event => (
-                  <div
-                    key={event.id}
-                    className={`${listRowStyle} ${editingGoalId === event.id ? 'block! py-4 pr-[18px]!' : ''}`}
-                  >
-                    {editingGoalId === event.id ? (
-                      /* Edit Mode */
-                      <div className="space-y-3">
-                        {!isUntimedEvent(event) && (<>
-                        <input
-                          ref={goalTimeInputRef}
-                          type="text"
-                          inputMode="numeric"
-                          value={editGoalTime}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            const filteredValue = value.replace(/[^0-9:]/g, '');
-                            if (filteredValue.length <= 5) {
-                              setEditGoalTime(filteredValue);
-                              if (goalTimeError) setGoalTimeError(null);
-                            }
-                          }}
-                          placeholder={t('gameSettingsModal.timeFormatPlaceholder', 'MM:SS')}
-                          className={`${inputBaseStyle} ${goalTimeError ? inputErrorStyle : ''}`}
-                          autoComplete="off"
-                          maxLength={5}
-                          onFocus={(e) => e.target.select()}
-                        />
-                        {goalTimeError && <p className={fieldErrorStyle}>{goalTimeError}</p>}
-                        </>)}
-                        {event.type === 'goal' && (
-                          <>
-                            <select
-                              value={editGoalScorerId}
-                              onChange={(e) => setEditGoalScorerId(e.target.value)}
-                              className={selectStyle}
-                            >
-                              <option value="">{t('gameSettingsModal.selectScorer', 'Select Scorer...')}</option>
-                              {orderedPlayers.map(player => (
-                                <option key={player.id} value={player.id}>{playerListLabel(player)}</option>
-                              ))}
-                              <option value={UNKNOWN_SCORER}>{t('goalLogModal.unknownScorer', 'Unknown / not sure')}</option>
-                            </select>
-                            <select
-                              value={editGoalAssisterId ?? ''}
-                              onChange={(e) => setEditGoalAssisterId(e.target.value || undefined)}
-                              className={selectStyle}
-                            >
-                              <option value="">{t('gameSettingsModal.selectAssister', 'Select Assister (Optional)...')}</option>
-                              {orderedPlayers.map(player => (
-                                <option key={player.id} value={player.id}>{playerListLabel(player)}</option>
-                              ))}
-                            </select>
-                          </>
-                        )}
-                        <div className="flex justify-end gap-2">
-                          <button
-                            onClick={handleCancelEditGoal}
-                            className={secondaryButtonStyle}
-                            disabled={isProcessing}
-                          >
-                            {t('common.cancel', 'Cancel')}
-                          </button>
-                          <button
-                            onClick={() => handleSaveGoal(event.id)}
-                            className={primaryButtonStyle}
-                            disabled={isProcessing}
-                          >
-                            {t('common.save', 'Save')}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      /* Display Mode */
-                      <>
-                        {/* Never "00:00" for a goal whose minute nobody knows. */}
-                        {!isUntimedEvent(event) && (
-                          <span className="font-display italic font-extrabold text-xl leading-none text-ink-2 shrink-0">{formatTime(event.time)}</span>
-                        )}
-                        <span className="flex-1 min-w-0 text-[15px] font-medium text-ink">
-                          {getEventDescription(event, availablePlayers, t)}
-                        </span>
-                        <div className="relative shrink-0" ref={eventActionsMenuId === event.id ? actionsMenuRef : null}>
-                          <button
-                            onClick={(e) => handleActionsMenuToggle(e, event.id)}
-                            className="w-11 h-11 flex items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                            aria-label={t('gameSettingsModal.eventActions', 'Event actions')}
-                            disabled={isProcessing}
-                          >
-                            <HiOutlineEllipsisVertical className="w-5 h-5" />
-                          </button>
-
-                          {eventActionsMenuId === event.id && (
-                            <div className={`${popoverMenuStyle} ${menuPositions[event.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
-                              <button
-                                onClick={() => { setEventActionsMenuId(null); handleEditGoal(event); }}
-                                className={popoverItemStyle}
-                                disabled={isProcessing}
-                              >
-                                <HiOutlinePencil className="w-4 h-4" />
-                                {t('common.edit', 'Edit')}
-                              </button>
-                              <button
-                                onClick={() => { setEventActionsMenuId(null); handleDeleteGoal(event.id); }}
-                                className={`${popoverItemStyle} text-red-400!`}
-                                disabled={isProcessing}
-                              >
-                                <HiOutlineTrash className="w-4 h-4" />
-                                {t('common.delete', 'Delete')}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
-                {sortedEvents.length === 0 && (
-                  <div className="px-[18px] py-[26px] text-center text-base text-ink-3">
-                    {t('gameSettingsModal.noGoalsLogged', 'No goals logged yet.')}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         </div>
-      </div>
+      </BottomSheet>
 
       {/* Confirmation Modal */}
       <ConfirmationModal
@@ -717,7 +698,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
         onCancel={() => setShowRecalcConfirm(false)}
         confirmLabel={t('goalLogModal.recalculateConfirmButton', 'Recalculate')}
       />
-    </div>
+    </>
   );
 };
 

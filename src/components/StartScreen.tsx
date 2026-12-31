@@ -9,6 +9,7 @@ import { type SetupProgress } from '@/components/RecommendedSetupCard';
 import type { HomeSummary } from '@/utils/homeSummary';
 import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsEmpty, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
 import { primaryButtonLargeStyle, subtextStyle } from '@/styles/modalStyles';
+import BottomSheet from '@/components/BottomSheet';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { useDayReportPrompt } from '@/hooks/useDayReportPrompt';
 import { useHomePlanPrompt } from '@/hooks/useHomePlanPrompt';
@@ -1427,117 +1428,111 @@ const StartScreen: React.FC<StartScreenProps> = ({
       {/* ⚙ sheet (restructure PR 1.4): every device/account-scope item in one
           bucket. Entries open the EXISTING modals/links (strangler). */}
       {showGearSheet && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70"
-          onClick={() => setShowGearSheet(false)}
-          data-testid="gear-sheet-backdrop"
+        <BottomSheet
+          title={t('startScreen.gearTitle', 'App & account')}
+          onClose={closeGearSheet}
+          layer="modal"
+          phoneBack="host"
+          closeOnEscape={false}
+          noCloseToday
+          testId="gear-sheet-backdrop"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('startScreen.gearTitle', 'App & account')}
-            className="s1-sheet w-full max-w-md max-h-[80vh] overflow-y-auto rounded-t-[28px] px-4 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] font-ui text-ink antialiased"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
-            <h4 className="mb-2.5 px-1 text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('startScreen.gearTitle', 'App & account')}</h4>
-            <div className={HOME_CARD + ' flex flex-col'}>
-              <button type="button" onClick={() => { setShowGearSheet(false); onOpenSettings(); }} className={SHEET_ROW}>
-                <HiOutlineCog6Tooth className={ROW_ICON} aria-hidden="true" />
+          <div className={HOME_CARD + ' flex flex-col'}>
+            <button type="button" onClick={() => { setShowGearSheet(false); onOpenSettings(); }} className={SHEET_ROW}>
+              <HiOutlineCog6Tooth className={ROW_ICON} aria-hidden="true" />
+              <span className={SHEET_ROW_RULE}>
+                <span className={ROW_LABEL}>{t('startScreen.appSettings', 'Settings')}</span>
+                {ROW_CHEVRON}
+              </span>
+            </button>
+            {onOpenBackup && (
+              <button type="button" onClick={() => { setShowGearSheet(false); onOpenBackup(); }} className={SHEET_ROW}>
+                <HiOutlineArchiveBoxArrowDown className={ROW_ICON} aria-hidden="true" />
                 <span className={SHEET_ROW_RULE}>
-                  <span className={ROW_LABEL}>{t('startScreen.appSettings', 'Settings')}</span>
+                  <span className={ROW_LABEL}>{t('startScreen.gearBackup', 'Backup & Restore')}</span>
                   {ROW_CHEVRON}
                 </span>
               </button>
-              {onOpenBackup && (
-                <button type="button" onClick={() => { setShowGearSheet(false); onOpenBackup(); }} className={SHEET_ROW}>
-                  <HiOutlineArchiveBoxArrowDown className={ROW_ICON} aria-hidden="true" />
-                  <span className={SHEET_ROW_RULE}>
-                    <span className={ROW_LABEL}>{t('startScreen.gearBackup', 'Backup & Restore')}</span>
-                    {ROW_CHEVRON}
-                  </span>
-                </button>
-              )}
-              {isCloudMode ? (
-                onOpenAccount && (
-                  <button type="button" onClick={() => { setShowGearSheet(false); onOpenAccount(); }} className={SHEET_ROW}>
-                    <HiOutlineCloud className={ROW_ICON} aria-hidden="true" />
-                    <span className={SHEET_ROW_RULE}>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-base font-semibold text-ink">{t('startScreen.gearAccount', 'Cloud account')}</span>
-                        <span className="block truncate text-[13px] text-ink-3">{user.email}</span>
-                      </span>
-                      {ROW_CHEVRON}
-                    </span>
-                  </button>
-                )
-              ) : isCloudAvailable && (onEnableCloudSync || onSignInExistingSubscriber) ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowGearSheet(false);
-                    (isAndroid() ? onEnableCloudSync : onSignInExistingSubscriber ?? onEnableCloudSync)?.();
-                  }}
-                  className={SHEET_ROW}
-                >
-                  <HiOutlineCloudArrowUp className={ROW_ICON} aria-hidden="true" />
-                  <span className={SHEET_ROW_RULE}>
-                    <span className={`${ROW_LABEL} text-action`}>{t('startScreen.enableCloudSync', 'Enable Cloud Sync')}</span>
-                    {ROW_CHEVRON}
-                  </span>
-                </button>
-              ) : null}
-              {/* Rules lives on the Club tab - deliberately NOT duplicated here. */}
-              {/* In-app "How it works" guide (rebuilt for the two-level UI). */}
-              {onOpenGuide && (
-                <button type="button" onClick={() => { setShowGearSheet(false); onOpenGuide(); }} className={SHEET_ROW}>
-                  <HiOutlineQuestionMarkCircle className={ROW_ICON} aria-hidden="true" />
-                  <span className={SHEET_ROW_RULE}>
-                    <span className={ROW_LABEL}>{t('startScreen.gearGuide', 'How it works')}</span>
-                    {ROW_CHEVRON}
-                  </span>
-                </button>
-              )}
-              <a href="https://www.match-ops.com/guide" target="_blank" rel="noopener noreferrer" className={SHEET_ROW}>
-                <HiOutlineDocumentText className={ROW_ICON} aria-hidden="true" />
-                <span className={SHEET_ROW_RULE}>
-                  <span className={ROW_LABEL}>{t('controlBar.userGuide', 'User Guide')}</span>
-                  {ROW_EXTERNAL}
-                </span>
-              </a>
-            </div>
-            {/* Direct sign out (3.1b, owner decision 2026-07-17): account-scope
-                action, so it lives in the gear. Cloud mode only. Its own group:
-                it ends the session rather than opening something. */}
-            {isCloudMode && onSignOut && (
-              <div className={`${HOME_CARD} mt-3 flex flex-col`}>
-                <button
-                  type="button"
-                  onClick={() => { setShowGearSheet(false); onSignOut(); }}
-                  className={SHEET_ROW}
-                >
-                  <HiOutlineArrowRightStartOnRectangle className={`${ROW_ICON} text-loss`} aria-hidden="true" />
-                  <span className={SHEET_ROW_RULE}>
-                    <span className={`${ROW_LABEL} text-loss`}>{t('startScreen.gearSignOut', 'Sign out')}</span>
-                  </span>
-                </button>
-              </div>
             )}
-            {/* Which build this is, and where the app lives. */}
-            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 px-1 text-[13px] text-ink-3" data-testid="gear-footer">
-              <span>MatchOps {APP_VERSION}</span>
-              <span aria-hidden="true">·</span>
-              <a
-                href="https://www.match-ops.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center rounded-lg transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            {isCloudMode ? (
+              onOpenAccount && (
+                <button type="button" onClick={() => { setShowGearSheet(false); onOpenAccount(); }} className={SHEET_ROW}>
+                  <HiOutlineCloud className={ROW_ICON} aria-hidden="true" />
+                  <span className={SHEET_ROW_RULE}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-semibold text-ink">{t('startScreen.gearAccount', 'Cloud account')}</span>
+                      <span className="block truncate text-[13px] text-ink-3">{user.email}</span>
+                    </span>
+                    {ROW_CHEVRON}
+                  </span>
+                </button>
+              )
+            ) : isCloudAvailable && (onEnableCloudSync || onSignInExistingSubscriber) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGearSheet(false);
+                  (isAndroid() ? onEnableCloudSync : onSignInExistingSubscriber ?? onEnableCloudSync)?.();
+                }}
+                className={SHEET_ROW}
               >
-                match-ops.com
-              </a>
-            </div>
+                <HiOutlineCloudArrowUp className={ROW_ICON} aria-hidden="true" />
+                <span className={SHEET_ROW_RULE}>
+                  <span className={`${ROW_LABEL} text-action`}>{t('startScreen.enableCloudSync', 'Enable Cloud Sync')}</span>
+                  {ROW_CHEVRON}
+                </span>
+              </button>
+            ) : null}
+            {/* Rules lives on the Club tab - deliberately NOT duplicated here. */}
+            {/* In-app "How it works" guide (rebuilt for the two-level UI). */}
+            {onOpenGuide && (
+              <button type="button" onClick={() => { setShowGearSheet(false); onOpenGuide(); }} className={SHEET_ROW}>
+                <HiOutlineQuestionMarkCircle className={ROW_ICON} aria-hidden="true" />
+                <span className={SHEET_ROW_RULE}>
+                  <span className={ROW_LABEL}>{t('startScreen.gearGuide', 'How it works')}</span>
+                  {ROW_CHEVRON}
+                </span>
+              </button>
+            )}
+            <a href="https://www.match-ops.com/guide" target="_blank" rel="noopener noreferrer" className={SHEET_ROW}>
+              <HiOutlineDocumentText className={ROW_ICON} aria-hidden="true" />
+              <span className={SHEET_ROW_RULE}>
+                <span className={ROW_LABEL}>{t('controlBar.userGuide', 'User Guide')}</span>
+                {ROW_EXTERNAL}
+              </span>
+            </a>
           </div>
-        </div>
+          {/* Direct sign out (3.1b, owner decision 2026-07-17): account-scope
+              action, so it lives in the gear. Cloud mode only. Its own group:
+              it ends the session rather than opening something. */}
+          {isCloudMode && onSignOut && (
+            <div className={`${HOME_CARD} flex flex-col`}>
+              <button
+                type="button"
+                onClick={() => { setShowGearSheet(false); onSignOut(); }}
+                className={SHEET_ROW}
+              >
+                <HiOutlineArrowRightStartOnRectangle className={`${ROW_ICON} text-loss`} aria-hidden="true" />
+                <span className={SHEET_ROW_RULE}>
+                  <span className={`${ROW_LABEL} text-loss`}>{t('startScreen.gearSignOut', 'Sign out')}</span>
+                </span>
+              </button>
+            </div>
+          )}
+          {/* Which build this is, and where the app lives. */}
+          <div className="-mt-1 flex flex-wrap items-center gap-x-1.5 px-1 text-[13px] text-ink-3" data-testid="gear-footer">
+            <span>MatchOps {APP_VERSION}</span>
+            <span aria-hidden="true">·</span>
+            <a
+              href="https://www.match-ops.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center rounded-lg transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            >
+              match-ops.com
+            </a>
+          </div>
+        </BottomSheet>
       )}
       {dayReportPlanId && (
         <PlanDayReportLauncher

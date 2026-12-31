@@ -51,6 +51,7 @@ import {
   updateGoal,
 } from '@/utils/afterRecord';
 import logger from '@/utils/logger';
+import BottomSheet from './BottomSheet';
 import ConfirmationModal from './ConfirmationModal';
 import PlayerSelectionSection from './PlayerSelectionSection';
 import { GameNotesEditor } from './GameStatsModal/components/GameNotesEditor';
@@ -58,7 +59,6 @@ import {
   CollapsibleModalHeader,
   MODAL_BACKDROP,
   Z_LAYER,
-  dialogTitleStyle,
   iconButtonEditStyle,
   modalContainerStyle,
   popoverItemStyle,
@@ -573,83 +573,67 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
 
         {/* "Lisää maali": who scored, then who assisted. */}
         {goalSheet && (
-          <div className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`} onClick={closeGoalSheet}>
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={goalSheet.step === 'scorer' ? t('afterRecord.whoScored', 'Who scored?') : t('afterRecord.whoAssisted', 'Who assisted?')}
-              data-testid="after-record-goal-sheet"
-              className="w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto font-ui text-ink"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
-              <p className="px-1 text-sm text-ink-3">
+          <BottomSheet
+            title={goalSheet.step === 'scorer' ? t('afterRecord.whoScored', 'Who scored?') : t('afterRecord.whoAssisted', 'Who assisted?')}
+            eyebrow={
+              <p className="mb-1 text-sm text-ink-3">
                 {editingGoalId
                   ? t('afterRecord.editGoalSubtitle', 'Edit goal · {{team}}', { team: teamName })
                   : t('afterRecord.addGoalSubtitle', 'Add a goal · {{team}}', { team: teamName })}
               </p>
-              <h2 className={`${dialogTitleStyle} px-1`}>
-                {goalSheet.step === 'scorer' ? t('afterRecord.whoScored', 'Who scored?') : t('afterRecord.whoAssisted', 'Who assisted?')}
-              </h2>
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {sheetPeople.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    data-testid="after-record-pick"
-                    onClick={() =>
-                      goalSheet.step === 'scorer'
-                        ? setGoalSheet({ step: 'assist', scorerId: p.id })
-                        : saveGoal({ scorerId: goalSheet.scorerId, assisterId: p.id })
-                    }
-                    className={`${secondaryButtonStyle} min-h-12 px-2! truncate`}
-                  >
-                    {playerLabel(p)}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                data-testid={goalSheet.step === 'scorer' ? 'after-record-unknown-scorer' : 'after-record-no-assist'}
-                onClick={() =>
-                  goalSheet.step === 'scorer' ? saveGoal({}) : saveGoal({ scorerId: goalSheet.scorerId })
-                }
-                className={`${secondaryButtonStyle} mt-2 w-full min-h-12`}
-              >
-                {goalSheet.step === 'scorer' ? t('afterRecord.notKnown', 'Not known') : t('afterRecord.noAssist', 'No assist')}
-              </button>
-              {goalSheet.step === 'scorer' && (
-                <p className="mt-3 text-center text-sm text-ink-3">{t('afterRecord.nextAssist', 'Next: who assisted?')}</p>
-              )}
+            }
+            onClose={closeGoalSheet}
+            layer="modalNested"
+            phoneBack="host"
+            closeOnEscape={false}
+            noCloseToday
+            dialogTestId="after-record-goal-sheet"
+          >
+            <div className="grid grid-cols-3 gap-2">
+              {sheetPeople.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid="after-record-pick"
+                  onClick={() =>
+                    goalSheet.step === 'scorer'
+                      ? setGoalSheet({ step: 'assist', scorerId: p.id })
+                      : saveGoal({ scorerId: goalSheet.scorerId, assisterId: p.id })
+                  }
+                  className={`${secondaryButtonStyle} min-h-12 px-2! truncate`}
+                >
+                  {playerLabel(p)}
+                </button>
+              ))}
             </div>
-          </div>
+            <button
+              type="button"
+              data-testid={goalSheet.step === 'scorer' ? 'after-record-unknown-scorer' : 'after-record-no-assist'}
+              onClick={() =>
+                goalSheet.step === 'scorer' ? saveGoal({}) : saveGoal({ scorerId: goalSheet.scorerId })
+              }
+              className={`${secondaryButtonStyle} w-full min-h-12`}
+            >
+              {goalSheet.step === 'scorer' ? t('afterRecord.notKnown', 'Not known') : t('afterRecord.noAssist', 'No assist')}
+            </button>
+            {goalSheet.step === 'scorer' && (
+              <p className="text-center text-sm text-ink-3">{t('afterRecord.nextAssist', 'Next: who assisted?')}</p>
+            )}
+          </BottomSheet>
         )}
 
         {/* "Muuta": the squad picker. A scorer or assister stays in. */}
         {squadSheetOpen && (
-          <div className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`} onClick={() => setSquadSheetOpen(false)}>
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={t('gameSettingsModal.selectPlayers', 'Select Players')}
-              data-testid="after-record-squad-sheet"
-              className="w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto font-ui text-ink"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
-              <PlayerSelectionSection
-                availablePlayers={pool}
-                selectedPlayerIds={squadDraft}
-                onSelectedPlayersChange={(ids) => setSquadDraft(Array.from(new Set([...ids, ...locked])))}
-                title={t('gameSettingsModal.selectPlayers', 'Select Players')}
-                playersSelectedText={t('gameSettingsModal.playersSelected', 'selected')}
-                selectAllText={t('gameSettingsModal.selectAll', 'Select All')}
-                noPlayersText={t('gameSettingsModal.noPlayersInRoster', 'No players in the team yet.')}
-              />
-              {locked.size > 0 && (
-                <p className={`${subtextStyle} mt-2 px-1`}>{t('afterRecord.lockedHint', 'A player who scored or assisted stays in once the goal is recorded.')}</p>
-              )}
-              <div className="mt-5 flex gap-2.5">
+          <BottomSheet
+            title={t('gameSettingsModal.selectPlayers', 'Select Players')}
+            onClose={() => setSquadSheetOpen(false)}
+            layer="modalNested"
+            phoneBack="host"
+            closeOnEscape={false}
+            noCloseToday
+            dialogTestId="after-record-squad-sheet"
+            footer={
+              <div className="flex gap-2.5">
                 <button type="button" onClick={() => setSquadSheetOpen(false)} className={`${secondaryButtonStyle} flex-1 min-h-12`}>
                   {t('common.cancel', 'Cancel')}
                 </button>
@@ -666,8 +650,20 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                   {t('common.save', 'Save')}
                 </button>
               </div>
-            </div>
-          </div>
+            }
+          >
+            <PlayerSelectionSection
+              availablePlayers={pool}
+              selectedPlayerIds={squadDraft}
+              onSelectedPlayersChange={(ids) => setSquadDraft(Array.from(new Set([...ids, ...locked])))}
+              playersSelectedText={t('gameSettingsModal.playersSelected', 'selected')}
+              selectAllText={t('gameSettingsModal.selectAll', 'Select All')}
+              noPlayersText={t('gameSettingsModal.noPlayersInRoster', 'No players in the team yet.')}
+            />
+            {locked.size > 0 && (
+              <p className={`${subtextStyle} px-1`}>{t('afterRecord.lockedHint', 'A player who scored or assisted stays in once the goal is recorded.')}</p>
+            )}
+          </BottomSheet>
         )}
 
         <ConfirmationModal

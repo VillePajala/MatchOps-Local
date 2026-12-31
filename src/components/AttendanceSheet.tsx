@@ -20,9 +20,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import BottomSheet from '@/components/BottomSheet';
 import { FailedCard } from '@/components/StateCards';
 import { useToast } from '@/contexts/ToastProvider';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   attendanceChanged,
   loadAttendance,
@@ -38,8 +38,6 @@ import { getMasterRoster } from '@/utils/masterRosterManager';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import logger from '@/utils/logger';
 import {
-  Z_LAYER,
-  dialogTitleStyle,
   subtextStyle,
   chipStyle,
   chipSelectedStyle,
@@ -85,7 +83,6 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
 }) => {
   const { t } = useTranslation();
   const { showToast } = useToast();
-  useModalHardwareBack(true, onClose);
 
   const deps = useMemo<AttendanceDeps>(
     () =>
@@ -199,89 +196,29 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
   const total = ctx?.players.length ?? 0;
 
   return (
-    // A column on purpose: opened from Home this backdrop is a direct child of #app-root, which
-    // globals.css makes a column, and `items-end justify-center` then left the sheet mid-screen.
-    <div
-      className={`fixed inset-0 ${Z_LAYER.modalNested} flex flex-col items-center justify-end bg-black/60`}
-      onClick={onClose}
-      data-testid="attendance-sheet-backdrop"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        data-testid="attendance-sheet"
-        className="w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] max-h-[85vh] overflow-y-auto font-ui text-ink"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
-        <div className="flex items-baseline justify-between gap-3 px-1">
-          <h2 className={dialogTitleStyle}>{title}</h2>
-          {ctx && (
-            <span className="text-base font-semibold tabular-nums text-ink-2" data-testid="attendance-count">
-              {t('attendance.count', '{{present}} / {{total}}', { present: presentIds.length, total })}
-            </span>
-          )}
-        </div>
-
-        {loadFailed ? (
-          // Inside the sheet: no card of its own, and "Peruuta" below is the way out.
-          <FailedCard plain title={t('attendance.loadError', 'The match could not be opened')} testId="attendance-load-error" />
-        ) : !ctx ? (
-          <p className={`${subtextStyle} px-1 mt-3`} role="status">{t('common.loading', 'Loading...')}</p>
-        ) : ctx.kind === 'started' ? (
-          <p className="px-1 mt-3 text-[15px] leading-snug text-ink-2" data-testid="attendance-started">
-            {t('attendance.alreadyStarted', 'The match has already started, so absences can no longer be marked.')}
-          </p>
-        ) : (
-          <>
-            <p className={`${subtextStyle} px-1 mt-1`}>{t('attendance.tapAbsent', 'Tap the players who are away')}</p>
-            {showRedoWarning && (
-              <p
-                role="alert"
-                data-testid="attendance-redo-warning"
-                className="mt-3 rounded-2xl bg-action/10 px-3.5 py-2.5 text-[14px] leading-snug text-ink ring-1 ring-inset ring-action/30"
-              >
-                {t('attendance.redoWarning', 'The line-up will be made again from the plan. Changes made by hand on the pitch are replaced.')}
-              </p>
-            )}
-            {askOpponent && (
-              <div className="mt-4 px-1">
-                <label htmlFor="attendance-opponent" className={labelStyle}>
-                  {t('attendance.opponentLabel', 'Opponent')}
-                </label>
-                <input
-                  id="attendance-opponent"
-                  type="text"
-                  data-testid="attendance-opponent"
-                  value={opponentDraft}
-                  maxLength={VALIDATION_LIMITS.TEAM_NAME_MAX}
-                  onChange={(e) => setOpponentDraft(e.target.value)}
-                  placeholder={t('nextGameStep.opponentPlaceholder', 'e.g. FC Kasiysi') ?? undefined}
-                  className={inputBaseStyle}
-                />
-              </div>
-            )}
-            <div className="mt-4 flex flex-wrap gap-2" data-testid="attendance-chips">
-              {ctx.players.map((p) => {
-                const here = present.has(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => toggle(p.id)}
-                    aria-pressed={here}
-                    className={`${here ? chipSelectedStyle : `${chipStyle} line-through decoration-ink-3`} min-h-11`}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        <div className="mt-6 flex gap-2.5">
+    <BottomSheet
+      title={title}
+      aside={
+        ctx && (
+          <span className="text-base font-semibold tabular-nums text-ink-2" data-testid="attendance-count">
+            {t('attendance.count', '{{present}} / {{total}}', { present: presentIds.length, total })}
+          </span>
+        )
+      }
+      subtitle={
+        ctx && !loadFailed && ctx.kind !== 'started' ? (
+          <p className={`${subtextStyle} mt-1`}>{t('attendance.tapAbsent', 'Tap the players who are away')}</p>
+        ) : undefined
+      }
+      onClose={onClose}
+      layer="modalNested"
+      phoneBack="modal"
+      closeOnEscape={false}
+      noCloseToday
+      testId="attendance-sheet-backdrop"
+      dialogTestId="attendance-sheet"
+      footer={
+        <div className="flex gap-2.5">
           <button type="button" onClick={onClose} className={`${secondaryButtonStyle} flex-1 min-h-12`}>
             {t('common.cancel', 'Cancel')}
           </button>
@@ -301,8 +238,65 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
             </button>
           )}
         </div>
-      </div>
-    </div>
+      }
+    >
+      {loadFailed ? (
+        // Inside the sheet: no card of its own, and "Peruuta" below is the way out.
+        <FailedCard plain title={t('attendance.loadError', 'The match could not be opened')} testId="attendance-load-error" />
+      ) : !ctx ? (
+        <p className={`${subtextStyle} px-1`} role="status">{t('common.loading', 'Loading...')}</p>
+      ) : ctx.kind === 'started' ? (
+        <p className="px-1 text-[15px] leading-snug text-ink-2" data-testid="attendance-started">
+          {t('attendance.alreadyStarted', 'The match has already started, so absences can no longer be marked.')}
+        </p>
+      ) : (
+        <>
+          {showRedoWarning && (
+            <p
+              role="alert"
+              data-testid="attendance-redo-warning"
+              className="rounded-2xl bg-action/10 px-3.5 py-2.5 text-[14px] leading-snug text-ink ring-1 ring-inset ring-action/30"
+            >
+              {t('attendance.redoWarning', 'The line-up will be made again from the plan. Changes made by hand on the pitch are replaced.')}
+            </p>
+          )}
+          {askOpponent && (
+            <div>
+              <label htmlFor="attendance-opponent" className={labelStyle}>
+                {t('attendance.opponentLabel', 'Opponent')}
+              </label>
+              <input
+                id="attendance-opponent"
+                type="text"
+                data-testid="attendance-opponent"
+                value={opponentDraft}
+                maxLength={VALIDATION_LIMITS.TEAM_NAME_MAX}
+                onChange={(e) => setOpponentDraft(e.target.value)}
+                placeholder={t('nextGameStep.opponentPlaceholder', 'e.g. FC Kasiysi') ?? undefined}
+                className={inputBaseStyle}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 pt-1" data-testid="attendance-chips">
+            {ctx.players.map((p) => {
+              const here = present.has(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => toggle(p.id)}
+                  aria-pressed={here}
+                  className={`${here ? chipSelectedStyle : `${chipStyle} line-through decoration-ink-3`} min-h-11`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+    </BottomSheet>
   );
 };
 

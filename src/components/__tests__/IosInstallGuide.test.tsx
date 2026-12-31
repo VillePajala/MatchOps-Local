@@ -88,7 +88,7 @@ describe('IosInstallGuideSheet', () => {
     render(<IosInstallGuideSheet onClose={jest.fn()} />);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Add MatchOps to the Home Screen');
     expect(screen.getByText(/sign in again with the same email/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.getByTestId('ios-install-guide-close')).toHaveTextContent('Close');
     expect(screen.queryByTestId('ios-install-safari-note')).not.toBeInTheDocument();
   });
 
@@ -125,7 +125,7 @@ describe('IosInstallGuideSheet', () => {
     const onClose = jest.fn();
     render(<IosInstallGuideSheet onClose={onClose} />);
     fireEvent.click(screen.getByTestId('ios-install-guide-backdrop'));
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
   });
 });

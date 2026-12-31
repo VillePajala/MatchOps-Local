@@ -47,6 +47,44 @@ describe('BottomSheet: how it looks', () => {
   });
 });
 
+describe('BottomSheet: what a match or planner sheet adds', () => {
+  it('its own name and description for screen readers, a count on the title row, its own test ids', () => {
+    sheet({ title: 'Sub', dialogLabel: 'Final, Sub', describedBy: 'count', aside: <span>9 / 10</span>, subtitle: <p id="count">3 matches</p>, dialogTestId: 'the-dialog' });
+    const dialog = screen.getByRole('dialog', { name: 'Final, Sub' });
+    expect(dialog).toHaveAccessibleDescription('3 matches');
+    expect(dialog).toBe(screen.getByTestId('the-dialog'));
+    expect(screen.getByRole('heading', { name: 'Sub' }).parentElement!.parentElement).toContainElement(screen.getByText('9 / 10'));
+  });
+
+  it('the X can say something else than "Close"', () => {
+    const { onClose } = sheet({ closeLabel: 'Done' });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('its height: as the content needs, always 80 %, or as tall as it gets', () => {
+    const { rerender } = sheet();
+    expect(screen.getByRole('dialog').className).not.toMatch(/(^| )h-\[/);
+    rerender({ height: 'fixed' });
+    expect(screen.getByRole('dialog')).toHaveClass('h-[80vh]');
+    rerender({ height: 'tall' });
+    expect(screen.getByRole('dialog')).toHaveClass('h-[92dvh]');
+  });
+
+  it('stands on top of the keyboard, and is as before once the keyboard is gone', () => {
+    const { rerender } = sheet({ keyboardInset: 300 });
+    expect(screen.getByTestId('sheet')).toHaveStyle({ paddingBottom: '300px' });
+    rerender({ keyboardInset: 0 });
+    expect(screen.getByTestId('sheet').style).toHaveLength(0);
+    expect(screen.getByRole('dialog').style).toHaveLength(0);
+  });
+
+  it("is a row even straight under #app-root, whose children are columns (globals.css)", () => {
+    sheet();
+    expect(screen.getByTestId('sheet')).toHaveClass('flex-row!');
+  });
+});
+
 describe('BottomSheet: a long title', () => {
   it('a very long word gets places to break, and the name stays plain; a shorter one stays whole', () => {
     sheet({ title: 'Lisää harjoitustapahtumaan' });
@@ -151,8 +189,8 @@ describe("BottomSheet: the phone's back", () => {
     expect(h.exited).toBe(false);
   });
 
-  it("'host' registers nothing itself", async () => {
-    const { onClose } = sheet({ phoneBack: 'host' });
+  it.each(['host', 'none'] as const)('%s registers nothing itself', async (phoneBack) => {
+    const { onClose } = sheet({ phoneBack });
     await h.userBack();
     expect(onClose).not.toHaveBeenCalled();
   });
