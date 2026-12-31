@@ -2,7 +2,7 @@
 
 import { useHoldUnsavedInput } from '@/utils/unsavedInputSignal';
 import React, { useState, useId, useRef } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, modalStickyBarStyle, primaryButtonStyle, secondaryButtonStyle, modalContainerStyle, cardStyle, labelStyle, inputBaseStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, fieldHintStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, modalStickyBarStyle, primaryButtonStyle, secondaryButtonStyle, modalContainerStyle, cardStyle, labelStyle, inputBaseStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, fieldHintStyle, switchInputStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
@@ -296,7 +296,7 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
                     checked={isGoalie}
                     onChange={(e) => setIsGoalie(e.target.checked)}
                     data-testid="player-goalie-toggle"
-                    className="h-6 w-6 flex-shrink-0 accent-action [color-scheme:dark]"
+                    className={switchInputStyle}
                   />
                 </label>
               )}

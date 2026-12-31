@@ -198,8 +198,10 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
   const total = ctx?.players.length ?? 0;
 
   return (
+    // A column on purpose: opened from Home this backdrop is a direct child of #app-root, which
+    // globals.css makes a column, and `items-end justify-center` then left the sheet mid-screen.
     <div
-      className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`}
+      className={`fixed inset-0 ${Z_LAYER.modalNested} flex flex-col items-center justify-end bg-black/60`}
       onClick={onClose}
       data-testid="attendance-sheet-backdrop"
     >

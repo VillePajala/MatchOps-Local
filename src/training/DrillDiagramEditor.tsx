@@ -4309,9 +4309,10 @@ export function AreaPictogram({ area, court = 'soccer', className }: { area: Dri
   }
 }
 
-/** The menus' frame (owner r15): one look for every menu of the editor. */
+/** The menus' frame (owner r15): one look for every menu of the editor. A
+    menu taller than the screen scrolls; its rows never shrink (they ran into each other). */
 const MENU_FRAME =
-  'flex flex-col overflow-y-auto rounded-[18px] bg-[#111a2e] p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06),0_18px_40px_-12px_rgb(2_6_23/0.85)]';
+  'flex flex-col *:shrink-0 overflow-y-auto rounded-[18px] bg-[#111a2e] p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06),0_18px_40px_-12px_rgb(2_6_23/0.85)]';
 /** A menu's caps title (12 px, ink-3), its text 16 px from the menu's edge. */
 const MENU_TITLE = 'px-2 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3';
 /** A menu row: at least 44 px, its icon in a 28 px column, the text 16 px from the menu's edge. */

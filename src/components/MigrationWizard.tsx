@@ -369,16 +369,16 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
     }
 
     return (
-      <div className="grid grid-cols-2 gap-2 text-sm">
+      <div className="grid gap-2 text-sm">
         {items.map(({ key, label, count }) => (
-          <div key={key} className="flex justify-between text-ink-2">
+          <div key={key} className="flex justify-between gap-3 text-ink-2">
             <span>{label}</span>
             <span className="text-ink-3">{count}</span>
           </div>
         ))}
         {/* Aktiivinen aika (r33 T17): one phrase across the row, "Aktiivinen aika: 3 mittausta". */}
         {measurements > 0 && (
-          <div className="col-span-2 text-ink-2" data-testid="migration-summary-active-time">
+          <div className="text-ink-2" data-testid="migration-summary-active-time">
             {t('common.activeTimeCount', { count: measurements, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}
           </div>
         )}

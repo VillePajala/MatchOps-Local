@@ -43,6 +43,18 @@ import {
  *    be offered as-is, and after it was applied the next check found the newer
  *    deploy and asked again - one prompt per deploy. A newer deploy arriving
  *    while the card is up only refreshes its notes.
+ *    The takeover can stall: the browser keeps the OLD worker until every request
+ *    it handles has ended, and one hung request on a weak connection (sw.js keeps
+ *    a slow page load alive on purpose) can hold it for minutes; a newer worker
+ *    can also replace the one that was asked. After CONTROLLER_CHANGE_TIMEOUT_MS
+ *    the page therefore reloads anyway (owner, 2026-12-31): the old worker fetches
+ *    pages from the network first, so the reload opens the new version, and the
+ *    new worker takes over later. Such a page is not asked about the version it
+ *    already runs (RELOADED_FOR_UPDATE_KEY). There is no reload loop: only a tap
+ *    on "Päivitä nyt" starts a reload.
+ *    Without a connection (serverAnswers) that reload would only open the old
+ *    version again from the cache, so the page stays as it is and the card says to
+ *    try again in a moment. The takeover may still come later and then reloads.
  * 4. "Myöhemmin" hides the card for the rest of this session; it asks again
  *    at the next launch or when the app returns after at least LATER_REARM_MS
  *    in the background (a quick app switch keeps it hidden).
@@ -72,6 +84,20 @@ export const PENDING_CHECK_MS = 10_000;
 
 /** How long to wait for the new worker to take over after "Päivitä nyt". */
 export const CONTROLLER_CHANGE_TIMEOUT_MS = 10_000;
+
+/**
+ * How long the server has to answer before the reload that does not wait for the
+ * takeover. As long as sw.js waits for a page before it opens the cached one
+ * (NAVIGATION_NETWORK_TIMEOUT_MS): slower than that, the reload would open the old version.
+ */
+export const SERVER_ANSWER_TIMEOUT_MS = 3_000;
+
+/**
+ * Set for this tab when "Päivitä nyt" reloaded without the new worker in control:
+ * the page is new, its worker still waits and takes over at some later moment.
+ * Neither is news to the coach. Cleared when a newer version is downloaded.
+ */
+export const RELOADED_FOR_UPDATE_KEY = 'matchops.reloadedForUpdate';
 
 /** How long to wait for a newer worker that is still installing. */
 const INSTALL_WAIT_MS = 30_000;
@@ -204,6 +230,40 @@ function writeSeq(key: string, seq: number): void {
 /** Notes up to release `seq` have been on screen. Never moves backwards. */
 function markNotesSeen(seq: number): void {
   if (seq > (readSeq(NOTES_SEEN_KEY) ?? 0)) writeSeq(NOTES_SEEN_KEY, seq);
+}
+
+function wasReloadedForUpdate(): boolean {
+  try {
+    return sessionStorage.getItem(RELOADED_FOR_UPDATE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setReloadedForUpdate(on: boolean): void {
+  try {
+    if (on) sessionStorage.setItem(RELOADED_FOR_UPDATE_KEY, '1');
+    else sessionStorage.removeItem(RELOADED_FOR_UPDATE_KEY);
+  } catch {
+    // Unwritable storage: at worst the card asks once more after the reload.
+  }
+}
+
+/** The server answers now, quickly enough for a reload to open the newest version. */
+async function serverAnswers(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), SERVER_ANSWER_TIMEOUT_MS);
+  });
+  // Not handled by the service worker (network only), so it cannot hold the old one back.
+  const answer = fetch('/changelog.json?t=' + Date.now(), { cache: 'no-store' }).then(
+    (res) => res.ok,
+    () => false,
+  );
+  const answered = await Promise.race([answer, timeout]);
+  clearTimeout(timer);
+  return answered;
 }
 
 /** A Vercel preview build (a test version). Inlined at build time by next.config.ts. */
@@ -360,7 +420,10 @@ export async function checkForUpdateNow(): Promise<UpdateCheckOutcome> {
   }
   if (versionTakenOver) return 'update-ready';
   if (!reg.waiting) return 'up-to-date';
-  return buildOffer(await fetchReleases()) ? 'update-ready' : 'internal-update';
+  const offer = buildOffer(await fetchReleases());
+  // The waiting worker is the version this page already runs.
+  if (wasReloadedForUpdate() && !offer?.notes) return 'up-to-date';
+  return offer ? 'update-ready' : 'internal-update';
 }
 
 export default function ServiceWorkerRegistration() {
@@ -369,7 +432,7 @@ export default function ServiceWorkerRegistration() {
   const [phase, setPhase] = useState<UpdatePromptPhase>('available');
   const [dismissed, setDismissed] = useState(false);
   const [shown, setShown] = useState(false);
-  // "Päivitä nyt" did not get the new version in control: say so on the card.
+  // "Päivitä nyt" could not open the new version (no connection): say so on the card.
   const [notReady, setNotReady] = useState(false);
   const applyRef = useRef<() => void>(() => {});
   // "Päivitetty": notes of the running release the coach has not seen yet.
@@ -461,6 +524,10 @@ export default function ServiceWorkerRegistration() {
       // Missed notes first: the card, once on screen, marks everything up to its newest seen.
       decideUpdatedNote(releases);
       const result = buildOffer(releases);
+      if (wasReloadedForUpdate() && !result?.notes) {
+        logger.log(`[PWA] The waiting version (${reason}) is the one this page already runs - no prompt`);
+        return;
+      }
       if (!result && !takenOver) {
         logger.log(`[PWA] Update waiting (${reason}) is internal-only - no prompt; applies at the next launch`);
         // A newer, visible update may have come and gone (Later, then an internal
@@ -468,6 +535,7 @@ export default function ServiceWorkerRegistration() {
         return;
       }
       logger.log(`[PWA] Update waiting (${reason}) - asking`);
+      if (takenOver) versionTakenOver = true;
       setOffer(result ?? {});
     };
 
@@ -486,7 +554,7 @@ export default function ServiceWorkerRegistration() {
       const giveUp = (message: string, error?: unknown, hint = true) => {
         applying = false;
         if (disposed) return;
-        // Back to "Päivitä nyt", with a short note that it was not ready yet.
+        // Back to "Päivitä nyt", with a short note to try again in a moment.
         setPhase('available');
         if (hint) setNotReady(true);
         logger.warn(message, error);
@@ -521,9 +589,19 @@ export default function ServiceWorkerRegistration() {
             reload();
             return;
           }
-          // Did not take over (the old version may still be finishing a request):
-          // the prompt stays, the coach can try again; the next launch applies it.
-          giveUp('[PWA] New version did not take over in time');
+          // Did not take over (the old worker may still be finishing a request):
+          // open the new version by reloading. Offline that would only open the old
+          // one again: the prompt stays, and the next launch applies the update.
+          void serverAnswers().then((answers) => {
+            if (disposed || reloading) return;
+            if (!answers) {
+              giveUp('[PWA] New version did not take over in time, and the server does not answer');
+              return;
+            }
+            logger.warn('[PWA] New version did not take over in time - reloading anyway');
+            setReloadedForUpdate(true);
+            reload();
+          });
         }, CONTROLLER_CHANGE_TIMEOUT_MS);
       } catch (error) {
         giveUp('[PWA] Applying the update failed', error);
@@ -581,8 +659,10 @@ export default function ServiceWorkerRegistration() {
         return;
       }
       // Another tab activated the new version. Never reload by itself: offer it.
+      // (After a reload that did not wait for the takeover this is that takeover:
+      // refreshOffer then stays silent, and so does the manual check.)
       takenOver = true;
-      versionTakenOver = true;
+      if (!wasReloadedForUpdate()) versionTakenOver = true;
       void refreshOffer('taken-over');
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
@@ -625,6 +705,7 @@ export default function ServiceWorkerRegistration() {
           newWorker.onstatechange = () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
               logger.log('[PWA] New version downloaded');
+              setReloadedForUpdate(false); // Newer than the page: news again.
               void refreshOffer('installed');
             }
           };

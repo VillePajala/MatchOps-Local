@@ -16,7 +16,7 @@ interface UpdateBannerProps {
   onUpdate: () => void;
   /** "Myöhemmin": hide for the rest of this session. With `updated`: "Selvä". */
   onLater: () => void;
-  /** The last "Päivitä nyt" did not get the new version in control: a short note to try again. */
+  /** The last "Päivitä nyt" could not open the new version (no connection): a short note to try again. */
   notReady?: boolean;
   /** A preview build: without notes, say that it is a new test version. */
   testVersion?: boolean;

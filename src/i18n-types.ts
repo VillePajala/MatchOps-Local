@@ -4130,8 +4130,6 @@ export type TranslationKey =
   | 'timerOverlay.assessPlayersButton'
   | 'timerOverlay.confirmEndMatch'
   | 'timerOverlay.confirmEndPeriod'
-  | 'timerOverlay.confirmOpponentGoal'
-  | 'timerOverlay.confirmOpponentGoalTitle'
   | 'timerOverlay.confirmReset'
   | 'timerOverlay.confirmResetTitle'
   | 'timerOverlay.decreaseInterval'

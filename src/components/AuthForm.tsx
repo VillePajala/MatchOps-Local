@@ -19,6 +19,7 @@ import { isNetworkErrorMessage, normalizeEmail, translateAuthError } from '@/uti
 import { AuthError, NetworkError } from '@/interfaces/DataStoreErrors';
 import logger from '@/utils/logger';
 import { useHoldUnsavedInput } from '@/utils/unsavedInputSignal';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   titleStyle,
   inputBaseStyle,
@@ -481,6 +482,11 @@ export default function AuthForm({
     setSuccess(null);
     setMode('signIn');
   }, [showNewPasswordForm, signOut]);
+
+  // The phone's back button on the forgot-password view (and its code and new-password
+  // steps) does what "Back to sign in" does, instead of closing the app or going
+  // past the sign-in form to the welcome step.
+  useModalHardwareBack(mode === 'resetPassword', exitPasswordReset);
 
   const switchMode = useCallback((newMode: AuthMode) => {
     if (newMode === 'signUp' && !allowRegistration) {

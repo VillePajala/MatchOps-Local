@@ -13,6 +13,7 @@ import type { AuthService } from '@/interfaces/AuthService';
 import type { AuthState, Session } from '@/interfaces/AuthTypes';
 import { POLICY_VERSION } from '@/config/constants';
 import { notifyAuthServerUnreachable } from '@/auth/authReachability';
+import { beginTemporarySession, endTemporarySession } from '@/auth/temporarySession';
 import { AuthError } from '@/interfaces/DataStoreErrors';
 import { setLabsEnabled } from '@/utils/labs';
 
@@ -1705,6 +1706,45 @@ describe('AuthProvider', () => {
       expect(screen.getByTestId('has-session')).toHaveTextContent('no');
       // Flag self-cleared so it can't affect a future normal session.
       expect(localStorage.getItem('matchops-password-reset-in-progress')).toBeNull();
+    });
+
+    /**
+     * "Delete all cloud data" from local use signs in only for the deletion. Its auth
+     * event made that account the app's user: the app switched to the account's empty
+     * database and the dialog was gone before anything could be confirmed.
+     * @critical
+     */
+    it("a temporary session (deleting cloud data from local use) does not become the app's user", async () => {
+      require('@/config/backendConfig').getBackendMode.mockReturnValue('local');
+      const { getDataStore } = require('@/datastore/factory');
+      render(<AuthProvider><GracePeriodTestComponent /></AuthProvider>);
+      await act(async () => { jest.advanceTimersByTime(100); });
+      expect(screen.getByTestId('user-id')).toHaveTextContent('none');
+      getDataStore.mockClear();
+
+      beginTemporarySession();
+      await act(async () => { authCallbacks.forEach((cb) => cb('signed_in' as AuthState, mockSession)); });
+      expect(screen.getByTestId('user-id')).toHaveTextContent('none');
+      expect(getDataStore).not.toHaveBeenCalled();
+      await act(async () => { authCallbacks.forEach((cb) => cb('signed_out' as AuthState, null)); });
+      endTemporarySession();
+      expect(screen.getByTestId('user-id')).toHaveTextContent('none');
+
+      // Afterwards events count again.
+      await act(async () => { authCallbacks.forEach((cb) => cb('signed_in' as AuthState, mockSession)); });
+      expect(screen.getByTestId('user-id')).toHaveTextContent('cloud-user-123');
+    });
+
+    it('ends a temporary session left over from a closed app instead of starting signed in', async () => {
+      mockAuthService = createMockCloudAuthService(true);
+      localStorage.setItem('matchops-temporary-session', '1');
+      render(<AuthProvider><GracePeriodTestComponent /></AuthProvider>);
+      await act(async () => { jest.advanceTimersByTime(100); });
+      await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('ready'));
+      expect(mockAuthService.signOut).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('user-id')).toHaveTextContent('none');
+      expect(screen.getByTestId('has-session')).toHaveTextContent('no');
+      expect(localStorage.getItem('matchops-temporary-session')).toBeNull();
     });
 
     it('does not surface the recovery session (and keeps the flag) if signOut fails on reload (#4)', async () => {

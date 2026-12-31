@@ -1007,7 +1007,8 @@ describe('Translation File Validation', () => {
       // Merged with master (iPhone guide and overlays: +13 iosInstall.*, +4 installPrompt.*, +2 settingsModal.iosInstall*). 5646.
       // Treenit intro: +1 (alsoGames). 5647.
       // Planner's side-by-side view removed: -lineup.viewSingle, viewGrid, -overview.editLineup. 5644.
-      expect(enKeys.length).toBe(5644);
+      // Opponent goal logged at once (owner 2026-12-31): -timerOverlay.confirmOpponentGoal / confirmOpponentGoalTitle. 5642.
+      expect(enKeys.length).toBe(5642);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1336,7 +1337,7 @@ describe('Translation File Validation', () => {
       // Merged with master (iPhone guide and overlays +19, see EN above). 5646.
       // Treenit intro: +1 (alsoGames). 5647.
       // Planner's side-by-side view removed: -lineup.viewSingle, viewGrid, -overview.editLineup. 5644.
-      expect(fiKeys.length).toBe(5644);
+      expect(fiKeys.length).toBe(5642);
     });
   });
 });

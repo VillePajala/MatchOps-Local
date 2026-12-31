@@ -962,7 +962,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 onClick={markPicked}
                 aria-disabled={!canMark}
                 aria-describedby={canMark ? undefined : 'session-select-reason'}
-                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap font-bold ${canMark ? '' : 'opacity-45'}`}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap font-bold`}
                 data-testid="selection-rasti"
               >
                 <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
