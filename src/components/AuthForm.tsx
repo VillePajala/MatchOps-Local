@@ -525,8 +525,7 @@ export default function AuthForm({
   // Shared style definitions (the app's shared popup/form styles)
   const primaryButtonStyle = `${sharedPrimaryButtonStyle} w-full min-h-12`;
 
-  const linkButtonStyle =
-    'inline-flex min-h-11 items-center px-2 rounded-full font-ui text-sm font-semibold text-action hover:brightness-110 transition-[filter] focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  const linkButtonStyle = `${linkStyle} inline-flex min-h-11 items-center px-2 font-ui text-sm`;
 
   const inputStyle = inputBaseStyle;
 

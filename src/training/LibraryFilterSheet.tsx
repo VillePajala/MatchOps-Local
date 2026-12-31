@@ -14,6 +14,12 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
   wizardCloseButtonStyle,
+  linkStyle,
+  segmentFixedStyle,
+  segmentFixedSelectedStyle,
+  segmentTrackStyle,
+  stepperWellStyle,
+  stepperButtonStyle,
 } from '@/styles/modalStyles';
 import { focusTagLabel, shelfLabel } from './DrillEditor';
 import { AGE_PRESETS, ageKey } from './drillLibraryLogic';
@@ -66,10 +72,10 @@ function GroupHeading({ id, title, aside }: { id: string; title: string; aside?:
   );
 }
 
-/** A full-width segmented choice (the "..." menu's Kiinnitys style): one amber segment at most. */
+/** A full-width segmented choice (the app's own, the chosen segment lifted). */
 function Segments({ labelledBy, testId, children }: { labelledBy: string; testId: string; children: React.ReactNode }) {
   return (
-    <div role="group" aria-labelledby={labelledBy} className="mx-1 mb-1.5 flex rounded-full bg-white/[0.07] p-[3px]" data-testid={testId}>
+    <div role="group" aria-labelledby={labelledBy} className={`${segmentTrackStyle} mx-1 mb-1.5`} data-testid={testId}>
       {children}
     </div>
   );
@@ -77,15 +83,7 @@ function Segments({ labelledBy, testId, children }: { labelledBy: string; testId
 
 function Segment({ on, onClick, testId, children }: { on: boolean; onClick: () => void; testId: string; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full px-1 text-[14px] font-semibold tabular-nums ${FOCUS} ${
-        on ? 'bg-action text-[#1a1205]' : 'text-ink-2 hover:text-ink'
-      }`}
-      data-testid={testId}
-    >
+    <button type="button" aria-pressed={on} onClick={onClick} className={on ? segmentFixedSelectedStyle : segmentFixedStyle} data-testid={testId}>
       {children}
     </button>
   );
@@ -129,7 +127,6 @@ export default function LibraryFilterSheet({
   const toggle = <K extends keyof LibraryFilters>(key: K, value: LibraryFilters[K], off: LibraryFilters[K]) =>
     set(key, filters[key] === value ? off : value);
   const players = filters.players;
-  const stepButton = `flex h-12 w-12 flex-none items-center justify-center rounded-full bg-white/[0.08] text-ink hover:bg-white/[0.12] ${FOCUS}`;
 
   return (
     <div
@@ -208,19 +205,20 @@ export default function LibraryFilterSheet({
                 <button
                   type="button"
                   onClick={() => set('players', null)}
-                  className={`-my-1 ml-auto flex min-h-11 items-center rounded-full px-2 text-[13px] font-semibold text-action ${FOCUS}`}
+                  className={`${linkStyle} -my-1 ml-auto flex min-h-11 items-center px-2 text-[13px]`}
                   data-testid="filter-players-any"
                 >
                   {t('training.library.playersAll', 'Any')}
                 </button>
               )}
             </div>
-            <div role="group" aria-labelledby={playersId} className="flex items-center justify-center gap-1.5 pt-0.5 pb-2" data-testid="filter-players">
+            <div className="flex justify-center pt-0.5 pb-2">
+            <div role="group" aria-labelledby={playersId} className={`${stepperWellStyle} min-h-[56px]!`} data-testid="filter-players">
               <button
                 type="button"
                 onClick={() => set('players', players === null ? PLAYERS_START : players <= 1 ? null : players - 1)}
                 aria-label={t('training.library.playersLess', 'Fewer players')}
-                className={stepButton}
+                className={stepperButtonStyle}
                 data-testid="filter-players-less"
               >
                 <HiMinus className="h-5 w-5" aria-hidden="true" />
@@ -235,11 +233,12 @@ export default function LibraryFilterSheet({
                 type="button"
                 onClick={() => set('players', players === null ? PLAYERS_START : Math.min(TRAINING_LIMITS.PLAYERS_MAX, players + 1))}
                 aria-label={t('training.library.playersMore', 'More players')}
-                className={stepButton}
+                className={stepperButtonStyle}
                 data-testid="filter-players-more"
               >
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
               </button>
+            </div>
             </div>
           </section>
 

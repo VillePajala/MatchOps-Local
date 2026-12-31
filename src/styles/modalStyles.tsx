@@ -167,11 +167,16 @@ export const switchInputStyle =
   `relative flex-none appearance-none w-[50px] h-[30px] rounded-full cursor-pointer bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)] transition-colors checked:bg-action checked:shadow-none before:content-[''] before:absolute before:top-[3px] before:left-[3px] before:w-[24px] before:h-[24px] before:rounded-full before:bg-ink-2 before:shadow-[0_1px_3px_rgb(0_0_0/0.5)] before:transition-transform checked:before:translate-x-[20px] checked:before:bg-white disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
- * An inline text link: ink, underlined. Not amber - amber is reserved for the
- * primary action and for selection.
+ * A text link: ink, underlined. Not amber - amber is reserved for the primary
+ * action and for selection (the one exception is "Kumoa" in a toast, owner V18).
+ * The caller adds the text size and, outside running text, the 44px target.
  */
 export const linkStyle =
-  "font-semibold text-ink underline decoration-ink-3 underline-offset-[3px] hover:decoration-ink rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action";
+  "font-semibold text-ink underline decoration-ink-3 underline-offset-[3px] hover:decoration-ink rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50 disabled:cursor-not-allowed";
+
+/** The quiet link for "not now" and "skip": grey with a line, a 44px target. The caller gives the width. */
+export const quietLinkStyle =
+  "inline-flex min-h-11 items-center justify-center px-3 font-ui text-sm text-ink-3 hover:text-ink-2 underline decoration-ink-3/60 underline-offset-[3px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50 disabled:cursor-not-allowed";
 
 /**
  * A neutral status badge ("Experimental", "Preview", "Up next", a planner
@@ -270,6 +275,41 @@ export const segmentFitStyle =
 /** The chosen segmentFitStyle. */
 export const segmentFitSelectedStyle =
   `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/**
+ * The fitted segment where the text around it is set in px (Treenit): the same segment, but its label
+ * keeps 14px at 150 % text like its neighbours, so a row of up to five choices stays on one line. A
+ * track that hugs its labels adds its own side padding.
+ */
+export const segmentFixedStyle =
+  `flex-auto min-w-0 min-h-11 px-[6px] whitespace-nowrap tabular-nums rounded-full font-ui text-[14px] font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/** The chosen segmentFixedStyle. */
+export const segmentFixedSelectedStyle =
+  `flex-auto min-w-0 min-h-11 px-[6px] whitespace-nowrap tabular-nums rounded-full font-ui text-[14px] font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+// ============================================================================
+// Plus / minus
+// ============================================================================
+
+/**
+ * A number with − and +: one dark pill holding a `stepperButtonStyle` on each side of the value.
+ * Set in px: the pill keeps its size at 150 % text, so the row it sits in does not outgrow the phone.
+ */
+export const stepperWellStyle =
+  "inline-flex min-h-[44px] flex-none items-center rounded-full bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]";
+
+/** The − / + of `stepperWellStyle`: a 44px target. */
+export const stepperButtonStyle =
+  `flex h-[44px] w-[44px] flex-none items-center justify-center rounded-full text-ink-2 transition-colors hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed ${focusRing}`;
+
+/** The typed number inside `stepperWellStyle`. The caller gives the width. */
+export const stepperInputStyle =
+  "h-[40px] min-w-0 rounded-md bg-transparent text-center font-display text-[18px] font-bold tabular-nums text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none";
+
+/** The large − / + (48px circles, no pill), only for scores and the match clock. */
+export const stepperLargeButtonStyle =
+  `flex h-[48px] w-[48px] flex-none items-center justify-center rounded-full bg-white/[0.06] text-ink transition-colors hover:bg-white/[0.1] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRing}`;
 
 /** The native checkbox drawn as the house 24px amber check (`.s1-check`). */
 export const checkboxStyle =

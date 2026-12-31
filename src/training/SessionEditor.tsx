@@ -186,7 +186,7 @@ const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 fl
 const BREAK_MINUTES = 5;
 /** T28 "D": "⚖ Jaa tasan" and "Valitse" as two small links under the total. */
 const LIST_LINK =
-  'inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full text-[15px] font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  `${linkStyle} inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-[15px]`;
 /** How long a Kumoa toast stays (the default 3 s is too short to reach the button). */
 const UNDO_TOAST_MS = 6000;
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
@@ -1095,7 +1095,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           </div>
           <button
             type="button"
-            className={`-my-1 inline-flex min-h-11 items-center self-start whitespace-nowrap rounded-full px-1 text-[15px] font-semibold ${themesOpen ? 'text-action' : 'text-ink-2 hover:text-ink'}`}
+            className={`${linkStyle} -my-1 inline-flex min-h-11 items-center self-start whitespace-nowrap px-1 text-[15px]`}
             aria-expanded={themesOpen}
             onClick={() => {
               if (!themesOpen) requestAnimationFrame(() => document.getElementById('session-theme')?.focus());
@@ -1152,7 +1152,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 data-testid="session-list-actions"
               >
                 {offerSplit ? (
-                  <button type="button" onClick={splitTime} className={`${LIST_LINK} text-action decoration-action/40`} data-testid="session-split">
+                  <button type="button" onClick={splitTime} className={LIST_LINK} data-testid="session-split">
                     <HiOutlineScale className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                     {t('training.session.splitEvenly', 'Split evenly')}
                   </button>
@@ -1163,7 +1163,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   type="button"
                   onClick={() => selection.start()}
                   aria-label={t('training.select.startLabel', 'Select drills to remove or make stations')}
-                  className={`${LIST_LINK} text-ink decoration-white/30`}
+                  className={LIST_LINK}
                   data-testid="session-select"
                 >
                   <HiOutlineCheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />

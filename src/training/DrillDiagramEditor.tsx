@@ -37,7 +37,17 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
 import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
-import { chipSelectedStyle, chipStyle, inlineFieldStyle, matchCapsuleButtonStyle } from '@/styles/modalStyles';
+import {
+  chipSelectedStyle,
+  chipStyle,
+  inlineFieldStyle,
+  matchCapsuleButtonStyle,
+  segmentFixedStyle,
+  segmentFixedSelectedStyle,
+  segmentTrackStyle,
+  stepperWellStyle,
+  stepperButtonStyle,
+} from '@/styles/modalStyles';
 import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, displayLinesInset, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
@@ -2714,7 +2724,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <span className="flex-1 whitespace-nowrap text-[15px] font-semibold text-ink" id="diagram-snap-label">
               {t('training.diagram.snapLabel', 'Snap')}
             </span>
-            <div role="group" aria-labelledby="diagram-snap-label" className="ml-auto flex h-11 flex-shrink-0 rounded-full bg-black/30">
+            <div role="group" aria-labelledby="diagram-snap-label" className={`${segmentTrackStyle} ml-auto flex-shrink-0`}>
               {SNAP_MODES.map((m) => (
                 <button
                   key={m}
@@ -2725,9 +2735,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                     setSnapMode(m);
                     closeMenu();
                   }}
-                  className={`h-11 rounded-full border-[3px] border-transparent bg-clip-padding px-[9px] text-[13.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                    snapMode === m ? 'bg-action text-on-action' : 'text-ink-3 hover:text-ink'
-                  }`}
+                  className={`${snapMode === m ? segmentFixedSelectedStyle : segmentFixedStyle} px-[9px]!`}
                   data-testid={`diagram-snap-${m}`}
                 >
                   {m === 'guides' ? t('training.diagram.snapGuides', 'Guides') : m === 'grid' ? t('training.diagram.snapGrid', 'Grid') : t('training.diagram.snapOff', 'Off')}
@@ -4556,7 +4564,7 @@ function Segmented<K extends string>({
   testId?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex h-11 min-w-0 flex-1 rounded-full bg-black/30 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" data-testid={testId}>
+    <div role="group" aria-label={label} className={`${segmentTrackStyle} min-w-0 flex-1`} data-testid={testId}>
       {options.map((o) => {
         const on = o.key === value;
         return (
@@ -4565,9 +4573,7 @@ function Segmented<K extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onPick(o.key)}
-            className={`h-11 min-w-0 flex-1 truncate rounded-full border-[3px] border-transparent bg-clip-padding px-2 text-[14px] font-semibold ${BTN_FOCUS} ${
-              on ? 'bg-[linear-gradient(180deg,#2a3854,#1e293b)] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_2px_6px_-2px_rgb(2_6_23/0.75)]' : 'text-ink-3'
-            }`}
+            className={`${on ? segmentFixedSelectedStyle : segmentFixedStyle} flex-1! truncate`}
             data-testid={o.testId}
           >
             {o.label}
@@ -4929,26 +4935,28 @@ function SelectionPanel({
             </button>
           ) : (
             <div role="group" aria-labelledby="diagram-arrow-order" className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => dispatch({ type: 'setArrow', patch: { n: arrow.n! - 1 < 1 ? null : arrow.n! - 1 } })}
-                aria-label={label('orderLess', 'Smaller number')}
-                className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
-              >
-                <HiMinus className="h-5 w-5" aria-hidden="true" />
-              </button>
-              <span className="w-8 text-center text-[17px] font-bold tabular-nums" data-testid="diagram-arrow-number-value">
-                {arrow.n}
-              </span>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: 'setArrow', patch: { n: arrow.n! + 1 } })}
-                disabled={arrow.n >= TRAINING_LIMITS.DIAGRAM_ORDER_MAX}
-                aria-label={label('orderMore', 'Bigger number')}
-                className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
-              >
-                <HiPlus className="h-5 w-5" aria-hidden="true" />
-              </button>
+              <div className={stepperWellStyle}>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: 'setArrow', patch: { n: arrow.n! - 1 < 1 ? null : arrow.n! - 1 } })}
+                  aria-label={label('orderLess', 'Smaller number')}
+                  className={stepperButtonStyle}
+                >
+                  <HiMinus className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <span className="w-8 text-center text-[17px] font-bold tabular-nums" data-testid="diagram-arrow-number-value">
+                  {arrow.n}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: 'setArrow', patch: { n: arrow.n! + 1 } })}
+                  disabled={arrow.n >= TRAINING_LIMITS.DIAGRAM_ORDER_MAX}
+                  aria-label={label('orderMore', 'Bigger number')}
+                  className={stepperButtonStyle}
+                >
+                  <HiPlus className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
               <button type="button" onClick={() => dispatch({ type: 'setArrow', patch: { n: null } })} className={chipClass(false)} data-testid="diagram-arrow-number-off">
                 {label('orderOff', 'No number')}
               </button>
@@ -5041,7 +5049,7 @@ function SelectionPanel({
   }
 
   const sizeStepper = sizable.length > 0 && (
-    <div role="group" aria-labelledby="diagram-item-size-label" className="flex flex-shrink-0 items-center gap-1" data-testid="diagram-item-size">
+    <div role="group" aria-labelledby="diagram-item-size-label" className={stepperWellStyle} data-testid="diagram-item-size">
       <span id="diagram-item-size-label" className="sr-only">
         {label('itemSize', 'Size')}
       </span>
@@ -5050,7 +5058,7 @@ function SelectionPanel({
         onClick={() => dispatch({ type: 'scaleItems', dir: -1 })}
         disabled={sizes.every((v) => v <= sizeMin)}
         aria-label={label('itemSizeLess', 'Smaller')}
-        className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
+        className={stepperButtonStyle}
         data-testid="diagram-item-size-less"
       >
         <HiMinus className="h-5 w-5" aria-hidden="true" />
@@ -5073,7 +5081,7 @@ function SelectionPanel({
         onClick={() => dispatch({ type: 'scaleItems', dir: 1 })}
         disabled={sizes.every((v) => v >= sizeMax)}
         aria-label={label('itemSizeMore', 'Bigger')}
-        className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
+        className={stepperButtonStyle}
         data-testid="diagram-item-size-more"
       >
         <HiPlus className="h-5 w-5" aria-hidden="true" />

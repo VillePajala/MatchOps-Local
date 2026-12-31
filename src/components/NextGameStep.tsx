@@ -23,6 +23,7 @@ import {
   chipStyle,
   chipSelectedStyle,
   primaryButtonStyle,
+  quietLinkStyle,
 } from '@/styles/modalStyles';
 
 export interface NextGameStepProps {
@@ -164,7 +165,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
             data-testid="next-game-skip"
             onClick={onSkip}
             disabled={isSaving}
-            className="inline-flex w-full min-h-11 items-center justify-center px-3 font-ui text-sm text-ink-3 hover:text-ink-2 underline decoration-ink-3/60 underline-offset-[3px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50"
+            className={`${quietLinkStyle} w-full`}
           >
             {t('nextGameStep.skip', 'Not now - go to Home')}
           </button>
@@ -174,7 +175,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
               data-testid="next-game-more-settings"
               onClick={onMoreSettings}
               disabled={isSaving}
-              className="inline-flex w-full min-h-11 items-center justify-center px-3 font-ui text-sm text-ink-3 hover:text-ink-2 underline decoration-ink-3/60 underline-offset-[3px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50"
+              className={`${quietLinkStyle} w-full`}
             >
               {t('nextGameStep.moreSettings', 'More settings')}
             </button>

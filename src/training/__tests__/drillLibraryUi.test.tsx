@@ -3035,7 +3035,7 @@ describe('DrillDiagramEditor: full screen', () => {
     expect(['diagram-lock', 'diagram-done'].map((id) => within(head).getByTestId(id).getAttribute('aria-label'))).toEqual(['Lock', 'Close the selection']);
     within(sheet)
       .getAllByRole('button')
-      .forEach((b) => expect(b.className).toMatch(/\bh-11\b/));
+      .forEach((b) => expect(b.className).toMatch(/\bh-(11\b|\[44px\])/));
     fireEvent.click(within(sheet).getByTestId('diagram-player-side-B'));
     expect(lastDiagram(onChange).players[0].side).toBe('B');
     fireEvent.click(within(sheet).getByTestId('diagram-player-gk'));

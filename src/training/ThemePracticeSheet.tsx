@@ -20,6 +20,9 @@ import {
   linkStyle,
   sectionLabelStyle,
   subtextStyle,
+  segmentFixedStyle,
+  segmentFixedSelectedStyle,
+  segmentTrackStyle,
 } from '@/styles/modalStyles';
 import { Stepper, minutesText } from './SessionBlocks';
 import TrainingModal from './TrainingModal';
@@ -284,7 +287,7 @@ export default function ThemePracticeSheet({
             </p>
             <button
               type="button"
-              className="inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-action hover:bg-white/[0.05] disabled:text-ink-3 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              className={`${linkStyle} inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 px-3 text-[14px]`}
               disabled={tickedList.length === 0}
               onClick={splitTicked}
               data-testid="theme-practice-split"
@@ -387,16 +390,14 @@ export default function ThemePracticeSheet({
             <span id="theme-practice-count-label" className="min-w-0 flex-1 text-[15px] font-semibold text-ink">
               {t('training.suggest.countQuestion', 'How many drills?')}
             </span>
-            <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 overflow-hidden rounded-full border border-white/15">
+            <div role="group" aria-labelledby="theme-practice-count-label" className={`${segmentTrackStyle} flex-shrink-0`}>
               {COUNT_CHIPS.map((n) => {
                 const on = tickedList.length === n;
                 return (
                   <button
                     key={n}
                     type="button"
-                    className={`min-h-11 min-w-12 px-2 font-display text-[19px] font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action disabled:opacity-35 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-white/10 ${
-                      on ? 'bg-action text-carbon' : 'text-ink hover:bg-white/[0.06]'
-                    }`}
+                    className={`${on ? segmentFixedSelectedStyle : segmentFixedStyle} min-w-[44px]!`}
                     aria-pressed={on}
                     disabled={n > free}
                     onClick={() => chooseCount(n)}

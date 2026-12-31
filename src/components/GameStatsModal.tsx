@@ -67,6 +67,7 @@ import {
   segmentTrackStyle,
   segmentFitStyle,
   segmentFitSelectedStyle,
+  linkStyle,
 } from '@/styles/modalStyles';
 import { resolveGameResult } from '@/utils/gameResult';
 import { curatedOpponentNames, groupOpponentVariants } from '@/utils/opponentNames';
@@ -1175,7 +1176,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 type="button"
                 onClick={() => onOpenGameSettings('roster')}
                 data-testid="spine-squad-change"
-                className="ml-auto min-h-11 px-3 rounded-full font-semibold text-ink underline underline-offset-4 decoration-white/30 hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className={`${linkStyle} ml-auto min-h-11 px-3`}
               >
                 {t('gameStatsModal.quickSquadChange', 'Change')}
               </button>
@@ -1235,7 +1236,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 type="button"
                 onClick={onOpenRoster}
                 data-testid="spine-taso-missing-numbers-fix"
-                className="min-h-11 px-2 rounded-full font-semibold text-ink underline underline-offset-4 decoration-white/30 hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className={`${linkStyle} min-h-11 px-2`}
               >
                 {t('taso.missingNumbersFix', 'Add numbers')}
               </button>

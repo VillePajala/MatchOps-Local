@@ -3,7 +3,24 @@
 import { useRememberedListSetting, isBoolean } from '@/hooks/useRememberedListSetting';
 import { matchesSearch } from '@/utils/listSearch';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { secondaryButtonStyle, dangerConfirmButtonStyle, primaryButtonStyle, CollapsibleModalHeader, useCollapsingHeader, modalContainerStyle, searchInputStyle, popoverMenuStyle, popoverItemStyle, iconButtonEditStyle, badgeArchivedStyle, dialogContainerStyle, dialogTitleStyle, dialogBodyStyle, warningBoxStyle } from '@/styles/modalStyles';
+import {
+  secondaryButtonStyle,
+  dangerConfirmButtonStyle,
+  primaryButtonStyle,
+  CollapsibleModalHeader,
+  useCollapsingHeader,
+  modalContainerStyle,
+  searchInputStyle,
+  popoverMenuStyle,
+  popoverItemStyle,
+  iconButtonEditStyle,
+  badgeArchivedStyle,
+  dialogContainerStyle,
+  dialogTitleStyle,
+  dialogBodyStyle,
+  warningBoxStyle,
+  linkStyle,
+} from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -502,7 +519,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
               onClick={() => setShowArchived((v) => !v)}
               aria-pressed={showArchived}
               data-testid="teams-toggle-archived"
-              className="w-full mt-3 min-h-11 font-ui text-sm font-medium text-ink-3 hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
+              className={`${linkStyle} w-full mt-3 min-h-11 font-ui text-sm`}
             >
               {showArchived
                 ? t('common.hideArchived', 'Hide archived')

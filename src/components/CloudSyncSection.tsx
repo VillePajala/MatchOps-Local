@@ -30,6 +30,7 @@ import {
   subtextStyle,
   warningBoxStyle,
   errorBoxStyle,
+  quietLinkStyle,
 } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 import { NetworkError } from '@/interfaces/DataStoreErrors';
@@ -785,7 +786,7 @@ export default function CloudSyncSection({
             <button
               onClick={handleStartOver}
               disabled={isSigningOut || isChangingMode}
-              className="w-full min-h-11 text-center font-ui text-ink-3 hover:text-ink text-sm underline underline-offset-[3px] transition-colors disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
+              className={`${quietLinkStyle} w-full`}
             >
               {t('cloudSync.startOver', 'Sign out and return to setup')}
             </button>

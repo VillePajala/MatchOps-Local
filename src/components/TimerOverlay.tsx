@@ -10,7 +10,15 @@ import SteadyDigits from '@/components/SteadyDigits';
 import logger from '@/utils/logger';
 import ConfirmationModal from './ConfirmationModal';
 import { HiOutlineMicrophone, HiOutlineChevronDown, HiOutlineMinus, HiOutlinePlus } from 'react-icons/hi2';
-import { chipStyle, chipSelectedStyle, inlineFieldStyle, sectionLabelStyle, switchInputStyle } from '@/styles/modalStyles';
+import {
+  chipStyle,
+  chipSelectedStyle,
+  inlineFieldStyle,
+  sectionLabelStyle,
+  switchInputStyle,
+  linkStyle,
+  stepperLargeButtonStyle,
+} from '@/styles/modalStyles';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import { clockContinuation } from '@/utils/clockContinuation';
 import { liveScoreNumeralClass } from '@/utils/gameResult';
@@ -260,7 +268,6 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   const lightActionStyle = `${actionButtonBase} bg-[#e6e9ee] text-carbon shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] hover:bg-white`;
   /** Red outline: a result against us (or a live recording). */
   const dangerActionStyle = `${actionButtonBase} text-loss bg-[rgb(255_107_107/0.07)] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.5)] hover:bg-[rgb(255_107_107/0.12)]`;
-  const stepperButtonStyle = `w-[46px] h-[46px] rounded-full flex items-center justify-center text-ink bg-surface-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.05)] hover:bg-[#26324a] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRingClass}`;
   
   // Kirjuri (PR 2): the first press explains + asks for the mic (the app's
   // first runtime permission) before any recording starts.
@@ -643,7 +650,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                     // 1 minute is the real minimum (the reducer clamps to it, review 4.33):
                     // at 1 the button used to stay enabled and do nothing.
                     disabled={subIntervalMinutes <= 1}
-                    className={stepperButtonStyle} aria-label={t('timerOverlay.decreaseInterval', 'Decrease interval')}>
+                    className={stepperLargeButtonStyle} aria-label={t('timerOverlay.decreaseInterval', 'Decrease interval')}>
                     <HiOutlineMinus className="w-6 h-6" aria-hidden="true" />
                   </button>
                   <span className="min-w-11 px-1 text-center font-display italic font-extrabold text-[30px] leading-none text-ink">
@@ -651,7 +658,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                   </span>
                   <button
                     onClick={() => onSetSubInterval(subIntervalMinutes + 0.5)}
-                    className={stepperButtonStyle} aria-label={t('timerOverlay.increaseInterval', 'Increase interval')}>
+                    className={stepperLargeButtonStyle} aria-label={t('timerOverlay.increaseInterval', 'Increase interval')}>
                     <HiOutlinePlus className="w-6 h-6" aria-hidden="true" />
                   </button>
                 </div>
@@ -685,7 +692,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                   type="button"
                   data-testid="timer-make-plan"
                   onClick={() => { onClose?.(); onOpenPlanner(); }}
-                  className={`min-h-11 -mx-2 px-2 rounded-full text-[15px] font-medium text-ink-2 underline underline-offset-4 decoration-white/30 hover:text-ink ${focusRingClass}`}
+                  className={`${linkStyle} min-h-11 -mx-2 px-2 text-[15px]`}
                 >
                   {t('timerOverlay.makePlanForGame', 'Make a plan for this game')}
                 </button>
@@ -764,7 +771,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             type="button"
             onClick={() => setShowExtraTimePanel(true)}
             data-testid="extra-time-link"
-            className={`mb-3 min-h-11 px-3 rounded-full text-[15px] font-medium text-ink-2 underline underline-offset-4 decoration-white/30 hover:text-ink ${focusRingClass}`}
+            className={`${linkStyle} mb-3 min-h-11 px-3 text-[15px]`}
           >
             {t('timerOverlay.extraTimeLink', 'Extra time or penalties')}
           </button>
@@ -921,7 +928,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             type="button"
             data-testid="timer-plan-ended-remind-subs"
             onClick={() => onShowSubTimerChange(true)}
-            className={`mb-3 min-h-11 px-3 rounded-full text-[15px] font-medium text-ink-2 underline underline-offset-4 decoration-white/30 hover:text-ink ${focusRingClass}`}
+            className={`${linkStyle} mb-3 min-h-11 px-3 text-[15px]`}
           >
             {t('timerOverlay.remindSubs', 'Remind me about subs')}
           </button>

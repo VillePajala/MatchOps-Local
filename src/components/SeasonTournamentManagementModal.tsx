@@ -4,16 +4,17 @@ import { useRememberedListSetting, isBoolean } from '@/hooks/useRememberedListSe
 import { matchesSearch } from '@/utils/listSearch';
 import React, { useState } from 'react';
 import {
-    CollapsibleModalHeader,
-    useCollapsingHeader,
-    modalContainerStyle,
-    primaryButtonStyle,
-    searchInputStyle,
-    groupedListStyle,
-    subtextStyle,
-    popoverMenuStyle,
-    popoverItemStyle,
-    iconButtonEditStyle,
+  CollapsibleModalHeader,
+  useCollapsingHeader,
+  modalContainerStyle,
+  primaryButtonStyle,
+  searchInputStyle,
+  groupedListStyle,
+  subtextStyle,
+  popoverMenuStyle,
+  popoverItemStyle,
+  iconButtonEditStyle,
+  linkStyle,
 } from '@/styles/modalStyles';
 import OpponentNameSweepModal from '@/components/OpponentNameSweepModal';
 import { useOpponentVariantGroups } from '@/hooks/useOpponentVariantGroups';
@@ -596,7 +597,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
                 onClick={() => setShowArchived((v) => !v)}
                 aria-pressed={showArchived}
                 data-testid="competitions-toggle-archived"
-                className="w-full mt-3 min-h-11 font-ui text-sm font-medium text-ink-3 hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
+                className={`${linkStyle} w-full mt-3 min-h-11 font-ui text-sm`}
               >
                 {showArchived
                   ? t('common.hideArchived', 'Hide archived')

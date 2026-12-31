@@ -40,6 +40,7 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
   fieldHintStyle,
+  quietLinkStyle,
 } from '@/styles/modalStyles';
 
 /**
@@ -163,10 +164,6 @@ function clearWizardDraft(userId: string | null | undefined): void {
     // Nothing to clear.
   }
 }
-
-/** The quiet skip link, the same on every step. */
-const quietLinkStyle =
-  'inline-flex min-h-11 items-center justify-center px-3 font-ui text-sm text-ink-3 hover:text-ink-2 underline decoration-ink-3/60 underline-offset-[3px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 /** The format chips: a five-way segmented row (amber ring only on the selection). */
 const formatChipStyle = (selected: boolean) =>
