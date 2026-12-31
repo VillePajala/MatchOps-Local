@@ -2,7 +2,7 @@ import { Player, Season, Tournament, PlayerStatAdjustment } from '@/types';
 import { AppState } from '@/types';
 import { adjustmentInScope } from '@/utils/adjustmentScope';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
-import { resolveGameResult } from '@/utils/gameResult';
+import { gameSide, resolveGameResult, withGameSide } from '@/utils/gameResult';
 import { countsAsPlayed, type PlayedFacts } from '@/utils/matchPlayedDefault';
 
 /**
@@ -99,6 +99,8 @@ export interface GameStats {
   /** The score from the player's TEAM side (ours first), when one is known. */
   ourScore?: number;
   theirScore?: number;
+  /** The team's side, so the score can be written home team first ('neutral' also when an added game names none). */
+  homeOrAway?: 'home' | 'away' | 'neutral';
   receivedFairPlayCard: boolean;
   fairPlayCards?: number;  // Number of fair play cards (for external games that may have multiple)
   isExternal?: boolean;  // True for external games (adjustments)
@@ -203,7 +205,7 @@ export const calculatePlayerStats = (
       // Single source of truth for W/L/D — also breaks a level score via a
       // penalty shootout (shootoutKicks). Identical to the old inline logic for
       // games without a shootout.
-      const result: 'W' | 'L' | 'D' = resolveGameResult(game);
+      const result: 'W' | 'L' | 'D' = resolveGameResult(withGameSide(game));
 
       gameByGameStats.push({
         gameId,
@@ -215,6 +217,7 @@ export const calculatePlayerStats = (
         result,
         ourScore: game.homeOrAway === 'away' ? game.awayScore : game.homeScore,
         theirScore: game.homeOrAway === 'away' ? game.homeScore : game.awayScore,
+        homeOrAway: gameSide(game.homeOrAway),
         receivedFairPlayCard: fairPlayCards > 0,
         gameType: game.gameType,
       });
@@ -306,6 +309,7 @@ export const calculatePlayerStats = (
       points: (adj.goalsDelta || 0) + (adj.assistsDelta || 0),
       result,
       ...(result !== 'N/A' ? { ourScore: adj.scoreFor, theirScore: adj.scoreAgainst } : {}),
+      homeOrAway: adj.homeOrAway ?? 'neutral',
       receivedFairPlayCard: fpCards > 0,
       fairPlayCards: fpCards,
       isExternal: true,

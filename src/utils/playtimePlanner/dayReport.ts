@@ -18,7 +18,7 @@
 
 import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
-import { resolveGameResult, type GameResult } from '@/utils/gameResult';
+import { formatScore, formatTeams, resolveGameResult, withGameSide, type GameResult, type GameSide } from '@/utils/gameResult';
 import { getShootoutTally } from '@/utils/shootout';
 import { orderPositionIds, positionAbbrevKey, POSITION_IDS } from '@/config/positions';
 import { getPositionLabel, isSidelinePosition } from '@/utils/positionLabels';
@@ -53,7 +53,11 @@ export interface DayReportGameInput {
 export interface DayReportGameRow {
   planGameId: string;
   gameId: string;
+  /** Our own team's name in this game ('' when none). */
+  teamName: string;
   opponentName: string;
+  /** Our side: scores are written home team first. */
+  homeOrAway: GameSide;
   /** False for a game not played yet: listed, but left out of every count. */
   played: boolean;
   /** Null when not played. */
@@ -239,7 +243,8 @@ export function buildDayReport(
   roster: Player[],
   t: DayReportTranslate,
 ): DayReport {
-  const games: DayReportGameRow[] = inputs.map(({ planGameId, gameId, game }) => {
+  const games: DayReportGameRow[] = inputs.map(({ planGameId, gameId, game: stored }) => {
+    const game = withGameSide(stored);
     const played = isDayGamePlayed(game);
     const result = played ? resolveGameResult(game) : null;
     const us = ourGoals(game);
@@ -253,6 +258,8 @@ export function buildDayReport(
     return {
       planGameId,
       gameId,
+      teamName: game.teamName?.trim() || '',
+      homeOrAway: game.homeOrAway,
       opponentName: game.opponentName?.trim() || '',
       played,
       result,
@@ -344,11 +351,23 @@ export function formatDayRecord(record: DayReport['record'], t: DayReportTransla
   ].join(' ');
 }
 
-/** "2–1", plus the shootout when it decided a level game: "1–1 (rp. 4–3)". */
+/**
+ * "Kotkat – Kallion Kiri", home team first; the generic own-team name when the
+ * game has none, so the order of the score is never left open.
+ */
+export function formatDayTeams(row: DayReportGameRow, t: DayReportTranslate): string {
+  return formatTeams(
+    row.teamName || t('newGameSetupModal.defaultTeamName', 'My Team'),
+    row.opponentName || t('planDayReport.unknownOpponent', 'Opponent'),
+    row.homeOrAway,
+  );
+}
+
+/** "2–1" home team first, plus the shootout when it decided a level game: "1–1 (rp. 4–3)". */
 export function formatDayScore(row: DayReportGameRow, t: DayReportTranslate): string {
-  const score = `${row.ourScore}–${row.theirScore}`;
+  const score = formatScore(row.ourScore, row.theirScore, row.homeOrAway);
   return row.shootout
-    ? `${score} (${t('planDayReport.penaltiesShort', 'pens')} ${row.shootout.us}–${row.shootout.them})`
+    ? `${score} (${t('planDayReport.penaltiesShort', 'pens')} ${formatScore(row.shootout.us, row.shootout.them, row.homeOrAway)})`
     : score;
 }
 
@@ -360,9 +379,9 @@ const RESULT_EMOJI: Record<GameResult, string> = { W: '✅', D: '➖', L: '❌' 
  *   ⚽ Kotkat P11 · Joulufutis 12.12. (Hakalan halli)
  *   1V 1T 1H
  *
- *   ✅ Kallion Kiri 2–1
- *   ➖ Harjun Haukat 1–1
- *   ❌ Rantakylän FC 0–2
+ *   ✅ Kotkat P11 – Kallion Kiri 2–1
+ *   ➖ Harjun Haukat – Kotkat P11 1–1
+ *   ❌ Rantakylän FC – Kotkat P11 2–0
  *
  *   Pelaajat (pelipaikka 1./2./3. pelissä · maalit+syötöt):
  *   Eeli: GK / GK / LB · 1+0
@@ -382,10 +401,10 @@ export function buildDayReportShareText(report: DayReport, coachText: string, t:
     blocks.push(
       report.games
         .map((g) => {
-          const opponent = g.opponentName || t('planDayReport.unknownOpponent', 'Opponent');
+          const teams = formatDayTeams(g, t);
           return g.played && g.result
-            ? `${RESULT_EMOJI[g.result]} ${opponent} ${formatDayScore(g, t)}`
-            : `⏳ ${opponent} (${t('planDayReport.notPlayedYet', 'not played yet')})`;
+            ? `${RESULT_EMOJI[g.result]} ${teams} ${formatDayScore(g, t)}`
+            : `⏳ ${teams} (${t('planDayReport.notPlayedYet', 'not played yet')})`;
         })
         .join('\n'),
     );

@@ -4,16 +4,8 @@
  *
  * Runs in both phone projects (360×740 and 412×915). See
  * docs/06-testing/e2e-guide.md, "Visual regression and layout checks".
- *
- * TODO (Treenit, when the stack lands on master; add each as a describe block
- * like the ones below, with `expectNoVerticalScroll` on the one-screen views):
- *   - practice RUN view          (one screen: expectNoVerticalScroll on its root)
- *   - BREAK view                 (one screen: expectNoVerticalScroll on its root)
- *   - drill form                 (expectNoTextOverflow on its buttons)
- *   - Harjoitteet (drill library)
- *   - futsal drill editor        (expectNoColor(GRASS_GREEN) on the diagram)
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   test,
   expect,
@@ -22,6 +14,9 @@ import {
   openMenu,
   openSettings,
   openGameSettings,
+  openTreenit,
+  openDrills,
+  scrollToTop,
   labelledControls,
   settle,
 } from './support/app';
@@ -50,12 +45,23 @@ const KNOWN_TEXT_OVERFLOW: ReadonlyArray<{ text: string; project: string; what: 
  */
 const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2 peliä · 1 voitto · 1 tasapeli · 0 tappiota'];
 
-/** The checks every screen gets. `twoLines`: exact texts that may wrap on this screen. */
-async function expectCleanLayout(page: Page, twoLines: readonly string[] = []): Promise<void> {
+/** Match planner: the row of matches cuts a long opponent name with "…" on purpose (the row scrolls sideways). */
+const PLANNER_CUT_TEXTS = ['Kuvitelman Haukat'];
+
+/** Drill filters: a long type name takes two lines in its half-width button on purpose (LibraryFilterSheet). */
+const FILTER_TWO_LINE_TEXTS = ['Lämmittely ja pallorutiinit'];
+/** Home card of a started match (behind the finish page): both team names, two lines when they are long; the card grows. */
+const HOME_CARD_TWO_LINE_TEXTS = ['Esimerkki FC – Testikylän Tarmo'];
+
+/**
+ * The checks every screen gets. `allowed`: exact texts that may wrap or be cut on this
+ * screen. `within`: a sheet, when only its own controls count and not the page behind it.
+ */
+async function expectCleanLayout(page: Page, allowed: readonly string[] = [], within?: Locator): Promise<void> {
   const project = test.info().project.name;
-  const allow = KNOWN_TEXT_OVERFLOW.filter((k) => k.project === project).map((k) => k.text).concat(twoLines);
+  const allow = KNOWN_TEXT_OVERFLOW.filter((k) => k.project === project).map((k) => k.text).concat(allowed);
   await expectNoHorizontalOverflow(page);
-  await expectNoTextOverflow(labelledControls(page), { allow });
+  await expectNoTextOverflow(labelledControls(within ?? page), { allow });
 }
 
 test.describe('first launch', () => {
@@ -146,6 +152,116 @@ test.describe('match view', () => {
       await expectNoColor(page, GRASS_GREEN);
       await expect(page).toHaveScreenshot('match-futsal.png');
     });
+  });
+});
+
+test.describe('match views with shared controls', () => {
+  test('match clock', async ({ page }) => {
+    await openMatch(page);
+    await page.getByTestId('control-timer-pill').click();
+    await expect(page.getByTestId('tour-timer-startpause')).toBeVisible();
+    await page.getByTestId('timer-sub-interval').click();
+    await expect(page.getByTestId('timer-interval-menu')).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('match-clock.png');
+  });
+
+  test.describe('unrecorded match', () => {
+    test.use({ variant: 'unrecorded' });
+    test('record result afterwards', async ({ page }) => {
+      await openHome(page);
+      await page.getByRole('button', { name: 'Tallennetut pelit' }).click();
+      await page.getByTestId('game-item-game_vis_04').getByLabel('Pelitoiminnot').click();
+      await page.getByText('Kirjaa tulos', { exact: true }).click();
+      await expect(page.getByTestId('after-record-opponent')).toBeVisible();
+      await settle(page);
+      await expectCleanLayout(page, HOME_CARD_TWO_LINE_TEXTS);
+      await expect(page).toHaveScreenshot('after-record.png');
+    });
+  });
+
+  test.describe('with a plan', () => {
+    test.use({ variant: 'planning' });
+    test('match planner', async ({ page }) => {
+      await openHome(page);
+      await page.getByTestId('home-planner-row').click();
+      await page.getByRole('button', { name: /^Esimerkkiturnaus/ }).click();
+      await expect(page.locator('#planner-tab-minutes')).toBeVisible();
+      await settle(page);
+      await expectCleanLayout(page, PLANNER_CUT_TEXTS);
+      await expect(page).toHaveScreenshot('planner.png');
+    });
+  });
+});
+
+test.describe('Treenit', () => {
+  test.use({ variant: 'planning' });
+
+  test('Treenit tab', async ({ page }) => {
+    await openTreenit(page);
+    await expectCleanLayout(page);
+    await expectNoVerticalScroll(page);
+    await expect(page).toHaveScreenshot('treenit-home.png');
+  });
+
+  test('practice editor', async ({ page }) => {
+    await openTreenit(page);
+    await page.getByTestId('practice-hero-edit').click();
+    await expect(page.getByTestId('session-list')).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('treenit-practice-editor.png');
+  });
+
+  test('practice clock', async ({ page }) => {
+    await openTreenit(page);
+    await page.getByTestId('practice-hero-primary').click();
+    await page.getByTestId('timer-start').click();
+    await expect(page.getByTestId('practice-run')).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page);
+    // Used on the field: everything on one screen.
+    await expectNoVerticalScroll(page.getByTestId('practice-run'));
+    await expect(page).toHaveScreenshot('treenit-practice-clock.png');
+  });
+
+  test('drill page and the delete question', async ({ page }) => {
+    await openDrills(page);
+    await page.getByTestId('drill-card').filter({ hasText: 'Parisyötöt' }).click();
+    await expect(page.getByTestId('drill-detail-edit')).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('treenit-drill.png');
+
+    await page.getByTestId('drill-detail-delete').click();
+    await expect(page.getByRole('button', { name: 'Peruuta' })).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('treenit-question.png');
+  });
+
+  test('drill form', async ({ page }) => {
+    await openDrills(page);
+    await page.getByTestId('drill-card').filter({ hasText: 'Parisyötöt' }).click();
+    await page.getByTestId('drill-detail-edit').click();
+    // The part with the shared controls: sport, minutes, players.
+    await expect(page.getByTestId('drill-meta')).toBeVisible();
+    await scrollToTop(page.getByTestId('drill-meta'));
+    await settle(page);
+    // The last + of the row once ran off the right edge in the built CSS only (12/2026).
+    await expect(page.getByTestId('drill-players-max-more')).toBeInViewport({ ratio: 1 });
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('treenit-drill-form.png');
+  });
+
+  test('drill filters', async ({ page }) => {
+    await openDrills(page);
+    await page.getByTestId('drill-filter-open').click();
+    await expect(page.getByTestId('filter-players')).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page, FILTER_TWO_LINE_TEXTS, page.getByTestId('library-filter-sheet'));
+    await expect(page).toHaveScreenshot('treenit-filters.png');
   });
 });
 

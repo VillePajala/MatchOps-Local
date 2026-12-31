@@ -50,7 +50,7 @@ The `visual` CI job (`.github/workflows/ci.yml`) shoots the key screens at **360
 | `expectNoTextOverflow(locator)` | a button or tab label wraps to a second line, or its text is cut (`…`) |
 | `expectNoColor(page \| locator, GRASS_GREEN)` | more than 0.5 % of the pixels are pitch grass (used on futsal screens; the soccer match test is the positive control) |
 
-**How it runs.** Production build (`next build` + `next start`) with no Supabase or Sentry env, so the app is in local mode and cannot reach a backend; requests to Supabase/Sentry are also blocked in the browser. The `setup` project restores the fictional fixture `tests/visual/fixtures/visual-backup.json` through the app's own restore path (welcome screen, "Onko sinulla varmuuskopio?") once per variant (FI, EN, futsal) and every test starts from that saved device state. The clock is fixed (`FIXED_NOW` in `tests/visual/support/app.ts`), so dates and "next match" never drift.
+**How it runs.** Production build (`next build` + `next start`) with no Supabase or Sentry env, so the app is in local mode and cannot reach a backend; requests to Supabase/Sentry are also blocked in the browser. The `setup` project restores the fictional fixture `tests/visual/fixtures/visual-backup.json` through the app's own restore path (welcome screen, "Onko sinulla varmuuskopio?") once per variant (`VARIANTS` in `support/app.ts`) and every test starts from that saved device state. The clock is fixed (`FIXED_NOW` in `tests/visual/support/app.ts`), so dates and "next match" never drift.
 
 **Run it.** It needs Docker: the suite runs in the official Playwright image, the same one CI uses, so fonts and anti-aliasing match the reference images. A run without Docker renders differently and the pixel diffs fail.
 
@@ -79,7 +79,9 @@ Look at every changed image before committing it (the PR diff shows them side by
 
 **A Playwright upgrade re-renders everything.** The Docker image tag follows the installed `@playwright/test`, so a Playwright bump (Dependabot included) changes the browser build and can fail every image with no app change. Re-render the images in the same PR as the bump (`npm run test:visual:update`) and check that the differences are rendering noise only.
 
-**Add a screen.** In `tests/visual/screens.visual.ts`: navigate there (helpers in `support/app.ts`), call `expectCleanLayout(page)` plus `expectNoVerticalScroll` for one-screen views (and `expectNoColor(…, GRASS_GREEN)` for futsal), then `await expect(page).toHaveScreenshot('<name>.png')`, and run `npm run test:visual:update` to create its reference images. If the screen needs data the fixture lacks, add it to `tests/visual/fixtures/build-fixture.mjs` and regenerate (`node tests/visual/fixtures/build-fixture.mjs`). Names in the fixture are invented; never use real players. The TODO list at the top of `screens.visual.ts` names the Treenit screens to add when they land on master.
+**Add a screen.** In `tests/visual/screens.visual.ts`: navigate there (helpers in `support/app.ts`), call `expectCleanLayout(page)` plus `expectNoVerticalScroll` for one-screen views (and `expectNoColor(…, GRASS_GREEN)` for futsal), then `await expect(page).toHaveScreenshot('<name>.png')`, and run `npm run test:visual:update` to create its reference images. If the screen needs data the fixture lacks, add it to `tests/visual/fixtures/build-fixture.mjs` and regenerate (`node tests/visual/fixtures/build-fixture.mjs`). Names in the fixture are invented; never use real players. The fixture's practices and match plan are kept only in the `planning` variant: they add their own cards to Home.
+
+**Not covered.** Sign-in: a build without Supabase env has no sign-in screen.
 
 **Known issues.** Real findings the suite made on master are exempted in `KNOWN_TEXT_OVERFLOW` (`screens.visual.ts`) until fixed, each for one exact label on one screen size. Remove the entry in the PR that fixes the layout.
 

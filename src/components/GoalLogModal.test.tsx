@@ -233,6 +233,17 @@ describe('GoalLogModal', () => {
     expect(onRecalculateScore).toHaveBeenCalled();
   });
 
+  it('names both scores home team first in an away game', () => {
+    // Away: stored home 2 - away 0 (ours); the log has one goal of ours -> home 0 - away 1.
+    renderModal({
+      gameEvents: [{ id: 'g1', type: 'goal', time: 10, scorerId: 'p1' }],
+      homeScore: 2,
+      awayScore: 0,
+      homeOrAway: 'away',
+    });
+    expect(screen.getByText(/\(2–0\).*\(0–1\)/)).toBeInTheDocument();
+  });
+
   it('does not offer recalculation when the score already matches the log', () => {
     renderModal({
       gameEvents: [{ id: 'g1', type: 'goal', time: 10, scorerId: 'p1' }],

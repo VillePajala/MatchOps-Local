@@ -1309,10 +1309,10 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
 
 describe('Home dashboard view (opt-in)', () => {
   const summary = {
-    resume: { id: 'g1', opponent: 'FC Inter', ourScore: 2, theirScore: 1, homeOrAway: 'home' as const, isPlayed: false, mapsUrl: null },
+    resume: { id: 'g1', teamName: 'Kotkat', opponent: 'FC Inter', ourScore: 2, theirScore: 1, homeOrAway: 'home' as const, isPlayed: false, mapsUrl: null },
     vuosi: { label: '24/25', gamesPlayed: 8, wins: 5, ties: 2, losses: 1, goalsFor: 18, goalsAgainst: 9, goalDifference: 9 },
     recent: [
-      { id: 'g2', opponent: 'HJK', ourScore: 3, theirScore: 1, result: 'W' as const, date: '2024-07-10', isFriendly: false },
+      { id: 'g2', opponent: 'HJK', ourScore: 3, theirScore: 1, homeOrAway: 'home' as const, result: 'W' as const, date: '2024-07-10', isFriendly: false },
     ],
     upcoming: null,
     lastPlayed: null,
@@ -1341,7 +1341,7 @@ describe('Home dashboard view (opt-in)', () => {
 
   it('renders the resume card and recent strip; the season record is not on the Pelit list header', () => {
     render(<StartScreen {...dashProps()} />);
-    expect(screen.getByText('FC Inter')).toBeInTheDocument();       // resume card
+    expect(screen.getByText('Kotkat – FC Inter')).toBeInTheDocument();       // resume card
     expect(screen.getByText('2–1')).toBeInTheDocument();
     // The season record moved to Kilpailut / Tilastot (owner 2026-11-19).
     expect(screen.queryByText(/24\/25/)).not.toBeInTheDocument();
@@ -1357,7 +1357,7 @@ describe('Home dashboard view (opt-in)', () => {
    */
   it('always shows the dashboard with games, and the gear has no compact-view toggle', () => {
     render(<StartScreen {...dashProps()} />);
-    expect(screen.getByText('FC Inter')).toBeInTheDocument();
+    expect(screen.getByText('Kotkat – FC Inter')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const sheet = screen.getByRole('dialog', { name: 'App & account' });
     expect(within(sheet).queryByRole('button', { name: /Compact home cards/ })).not.toBeInTheDocument();
@@ -1365,7 +1365,7 @@ describe('Home dashboard view (opt-in)', () => {
 
   it('never shows the dashboard for a first-time user, even if toggled on', () => {
     render(<StartScreen {...dashProps({ isFirstTimeUser: true })} />);
-    expect(screen.queryByText('FC Inter')).not.toBeInTheDocument();
+    expect(screen.queryByText('Kotkat – FC Inter')).not.toBeInTheDocument();
   });
 
   it('recent card opens that game; resume resumes', () => {
@@ -1373,7 +1373,7 @@ describe('Home dashboard view (opt-in)', () => {
     render(<StartScreen {...props} />);
     fireEvent.click(screen.getByText('HJK'));
     expect(props.onOpenGameById).toHaveBeenCalledWith('g2');
-    fireEvent.click(screen.getByText('FC Inter'));
+    fireEvent.click(screen.getByText('Kotkat – FC Inter'));
     expect(props.onResumeGame).toHaveBeenCalled();
   });
 

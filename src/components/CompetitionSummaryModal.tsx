@@ -38,7 +38,8 @@ import {
 } from '@/styles/modalStyles';
 import type { Player, Season, Tournament } from '@/types';
 import type { SavedGamesCollection } from '@/types/game';
-import type { GameResult } from '@/utils/gameResult';
+import HomeAwayMark from '@/components/HomeAwayMark';
+import { formatScore, formatTeams, type GameResult } from '@/utils/gameResult';
 import { competitionMetaParts, goalDifferenceDisplay } from '@/components/CompetitionCard';
 import { formatAppDateRange } from '@/utils/localeFormat';
 import { mapsDirectionsUrl, mapsSearchUrl } from '@/config/externalLinks';
@@ -138,8 +139,8 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
   const whenOf = (row: { game: { gameDate?: string; gameTime?: string } }) =>
     [dayMonth(row.game.gameDate), row.game.gameTime?.trim()].filter(Boolean).join(' ');
   const scoreOf = (row: SummaryPlayedRow) =>
-    `${row.ourScore}–${row.theirScore}${
-      row.shootout ? ` (${t('planDayReport.penaltiesShort', 'pens')} ${row.shootout.us}–${row.shootout.them})` : ''
+    `${formatScore(row.ourScore, row.theirScore, row.game.homeOrAway)}${
+      row.shootout ? ` (${t('planDayReport.penaltiesShort', 'pens')} ${formatScore(row.shootout.us, row.shootout.them, row.game.homeOrAway)})` : ''
     }`;
   const groupLabel = (group: SummaryGameGroup) =>
     group.level
@@ -191,7 +192,8 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
               data-testid={`summary-played-${row.gameId}`}
               aria-label={t('competitionSummary.openPlayedAria', 'Open game: {{when}} {{opponent}} {{score}}, {{result}}', {
                 when: when || t('competitionSummary.noDate', 'no date'),
-                opponent: opponentOf(row),
+                // Both names, home team first, so the spoken score has its order.
+                opponent: formatTeams(row.game.teamName?.trim() || t('newGameSetupModal.defaultTeamName', 'My Team'), opponentOf(row), row.game.homeOrAway),
                 score,
                 result: resultWord(row.result),
               })}
@@ -206,8 +208,11 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
                 <span className="block truncate text-[15px] font-medium text-ink">{opponentOf(row)}</span>
                 {when && <span className="block text-[12px] tabular-nums text-ink-3">{when}</span>}
               </span>
-              <span className={`shrink-0 font-display text-[19px] font-extrabold italic tabular-nums ${RESULT_TONE[row.result]}`}>
-                {score}
+              <span className="shrink-0 text-right">
+                <span className={`block font-display text-[19px] font-extrabold italic leading-5 tabular-nums ${RESULT_TONE[row.result]}`}>
+                  {score}
+                </span>
+                <HomeAwayMark homeOrAway={row.game.homeOrAway} />
               </span>
               <HiOutlineChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
             </button>

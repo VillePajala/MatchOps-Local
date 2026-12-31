@@ -5,11 +5,23 @@
  * Local mode only. The build the suite runs against has no Supabase env, so
  * the app cannot reach any backend (see playwright.visual.config.ts).
  */
-import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 
 /** Every test (and the seeding) runs at this moment: dates and "next match" are stable. */
 export const FIXED_NOW = new Date('2026-12-14T10:00:00+02:00');
+
+/** What a variant changes in the fixture: app settings, fields of single games, this device's localStorage. */
+export interface VariantSpec {
+  settings?: Record<string, unknown>;
+  games?: Record<string, Record<string, unknown>>;
+  /**
+   * Keep the fixture's practices, practice times and match plan. Off elsewhere:
+   * they add their own cards to Home, and those pictures are of the matches.
+   */
+  planning?: boolean;
+  localStorage?: Record<string, string>;
+}
 
 /**
  * Seeded variants: the fixture restored with small changes. Each one is restored
@@ -22,7 +34,11 @@ export const VARIANTS = {
   en: { settings: { language: 'en' }, localStorage: { matchops_language: 'en' } },
   /** FI, the running FUTSAL match is the current game. */
   futsal: { settings: { currentGameId: 'game_vis_05' } },
-} satisfies Record<string, { settings?: Record<string, unknown>; localStorage?: Record<string, string> }>;
+  /** FI, yesterday's match was never run with the clock: its result can be recorded afterwards. */
+  unrecorded: { games: { game_vis_04: { gameDate: '2026-12-13' } } },
+  /** FI, with practices (one today) and a match plan; the one-time drag hint is already seen. */
+  planning: { planning: true, localStorage: { 'matchops.training.dragHintSeen': '1' } },
+} satisfies Record<string, VariantSpec>;
 export type Variant = keyof typeof VARIANTS;
 
 export const FIXTURE_PATH = path.join(__dirname, '..', 'fixtures', 'visual-backup.json');
@@ -119,5 +135,30 @@ export async function openGameSettings(page: Page): Promise<void> {
   await settle(page);
 }
 
+/** Home -> Treenit tab. */
+export async function openTreenit(page: Page): Promise<void> {
+  await openHome(page);
+  await page.getByTestId('home-tab-training').click();
+  await expect(page.getByTestId('home-training-panel')).toBeVisible();
+  await settle(page);
+}
+
+/** Scrolls only the view's own scroll box; scrollIntoView also moves the page around it. */
+export async function scrollToTop(target: Locator): Promise<void> {
+  await target.evaluate((el) => {
+    let box = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+  });
+}
+
+/** Treenit -> Harjoitteet (the drill library). */
+export async function openDrills(page: Page): Promise<void> {
+  await openTreenit(page);
+  await page.getByTestId('training-segment-drills').click();
+  await expect(page.getByTestId('drill-card').first()).toBeVisible();
+  await settle(page);
+}
+
 /** The buttons and tabs whose labels must never wrap or be cut. */
-export const labelledControls = (page: Page) => page.locator('button, [role="tab"], a[role="button"]');
+export const labelledControls = (scope: Page | Locator) => scope.locator('button, [role="tab"], a[role="button"]');

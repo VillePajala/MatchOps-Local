@@ -326,6 +326,16 @@ describe('calculatePlayerStats', () => {
       expect(row?.gameType).toBe('futsal');
     });
 
+    it('carries the side of an added game, neutral when it names none', () => {
+      const adj = (id: string, homeOrAway?: PlayerStatAdjustment['homeOrAway']): PlayerStatAdjustment => ({
+        id, playerId: 'p1', gamesPlayedDelta: 1, goalsDelta: 0, assistsDelta: 0, appliedAt: '2024-03-01', scoreFor: 3, scoreAgainst: 2, homeOrAway,
+      });
+      const { gameByGameStats } = calculatePlayerStats(player, {}, seasons, tournaments, [adj('a', 'away'), adj('n')]);
+      const row = (id: string) => gameByGameStats.find((r) => r.gameId === `external-${id}`);
+      expect(row('a')).toMatchObject({ homeOrAway: 'away', ourScore: 3, theirScore: 2, result: 'W' });
+      expect(row('n')).toMatchObject({ homeOrAway: 'neutral', result: 'W' });
+    });
+
     it('leaves positions undefined on a row recorded before 053', () => {
       const adjustments: PlayerStatAdjustment[] = [
         { id: 'adj_old', playerId: 'p1', gamesPlayedDelta: 1, goalsDelta: 0, assistsDelta: 0, appliedAt: '2024-03-01' } as PlayerStatAdjustment,

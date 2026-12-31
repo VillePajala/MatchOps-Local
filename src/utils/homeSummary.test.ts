@@ -185,6 +185,15 @@ describe('buildHomeSummary — recent strip', () => {
     expect(recent.map(r => r.id)).toEqual(['recent', 'mid', 'old']);
   });
 
+  /** @critical a game without a side is a home game: score, result and home record agree. */
+  it('reads an old game without homeOrAway as a home game', () => {
+    const games: SavedGamesCollection = { a: g({ homeOrAway: undefined, homeScore: 3, awayScore: 1 }) };
+    const { recent, resume, homeAway } = buildHomeSummary(games, { ...opts, currentGameId: 'a' });
+    expect(recent[0]).toMatchObject({ homeOrAway: 'home', ourScore: 3, theirScore: 1, result: 'W' });
+    expect(resume).toMatchObject({ homeOrAway: 'home', ourScore: 3, theirScore: 1 });
+    expect(homeAway?.home.wins).toBe(1);
+  });
+
   it('includes friendlies in recent (history is fine to show in full)', () => {
     const games: SavedGamesCollection = {
       friendly: g({ gameDate: '2024-06-01', isFriendly: true }),

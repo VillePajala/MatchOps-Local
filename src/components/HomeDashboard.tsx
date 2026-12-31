@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import type { TFunction } from 'i18next';
 import type { HomeSummary, HomeResumeGame, HomeRecentGame, HomeUpcomingGame, HomeCounts } from '@/utils/homeSummary';
-import { RESULT_CLASSES, type GameResult } from '@/utils/gameResult';
+import HomeAwayMark from '@/components/HomeAwayMark';
+import { formatScore, formatTeams, RESULT_CLASSES, type GameResult, type GameSide } from '@/utils/gameResult';
 import type { TeamRecord } from '@/utils/teamRecord';
 import { formatDriveTime } from '@/utils/travelPlan';
 import { formatTime } from '@/utils/time';
@@ -412,7 +413,8 @@ function NoMatchCard({ onNewGame, t }: { onNewGame?: () => void; t: TFunction })
  * do. The number is the kick-off on a match not yet started, the score on
  * anything under way or played - coloured by the result once it is played,
  * the same green / grey / red as the results list. NOTHING TRUNCATES: a long
- * name wraps and the card grows. Home and away are not shown (owner's call).
+ * name wraps and the card grows. With a score both teams are named, home team
+ * first (owner, D5 2026-12-27); before kick-off only the opponent.
  */
 export function ResumeCard({ resume, onResume, locale, t }: {
   resume: HomeResumeGame;
@@ -436,7 +438,6 @@ export function ResumeCard({ resume, onResume, locale, t }: {
   // A match that is over is OPENED, not continued (owner, 2026-11-19): "Jatka"
   // promised a match still running.
   const finished = resume.isPlayed && !resume.inProgress && resume.started !== false;
-  const longName = who.length > 12;
   const hasVenue = !!(name || resume.venueTown || resume.fieldNumber);
 
   return (
@@ -476,16 +477,14 @@ export function ResumeCard({ resume, onResume, locale, t }: {
           <AddressRow venue={name} sub={resume.venueAddress ?? resume.venueTown} href={resume.venueMapUrl} t={t} />
         </>
       ) : (
-        /* The opponent gets the full width (a long club name must not wrap
-           into the score); the score sits opposite the venue lines below. */
+        /* Both teams, home team first like the score, get the full width (a
+           long club name must not wrap into the score); the score sits
+           opposite the venue lines below. */
         <button type="button" onClick={onResume} className={`${HERO_BODY} mt-3`}>
-          {/* A short name sits beside the score (no dead space when the venue is
-              missing); only a long one takes its own row above it. */}
-          {longName && <Opponent who={who} t={t} className="text-[28px]" />}
+          <BasicTitle game={resume} t={t} />
           {/* A grid, so the venue can move: beside the score from 360px, UNDER
               it below that - at 320px the score crowded the venue text. */}
           <span className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3">
-            {!longName && <Opponent who={who} t={t} className="col-start-1 row-start-1 pb-1 text-[28px]" />}
             {hasVenue && (
               <span className="col-start-1 row-start-2 mt-1 block break-words pb-1 text-[13px] leading-[1.35] text-ink-2 max-[359px]:col-span-2 max-[359px]:row-start-3">
                 {name && <span className="block">{name}</span>}
@@ -502,7 +501,7 @@ export function ResumeCard({ resume, onResume, locale, t }: {
               className={`${result ? RESULT_CLASSES[result].numeral : 's1-numeral'} col-start-2 row-start-1 row-span-2 -mr-1.5 shrink-0 self-end whitespace-nowrap pl-1 pr-2.5 font-display text-[clamp(64px,22vw,96px)] font-extrabold italic leading-[0.8] tracking-[-0.01em] tabular-nums max-[359px]:row-span-1`}
               data-testid="hero-score"
             >
-              {`${resume.ourScore}–${resume.theirScore}`}
+              {formatScore(resume.ourScore, resume.theirScore, resume.homeOrAway)}
             </span>
           </span>
         </button>
@@ -779,11 +778,14 @@ function RecentRow({ game, onOpen, accented, first, t }: {
           {game.venueTown && <span>{game.venueTown}</span>}
         </span>
       </span>
-      <span
-        className={`min-w-[46px] pr-[3px] text-right font-display text-[28px] font-bold italic leading-none tabular-nums ${game.live ? 'text-ink-2' : RESULT_CLASSES[game.result].numeral}`}
-        data-testid="home-recent-score"
-      >
-        {game.ourScore}–{game.theirScore}
+      <span className="flex-none">
+        <span
+          className={`block min-w-[46px] pr-[3px] text-right font-display text-[28px] font-bold italic leading-none tabular-nums ${game.live ? 'text-ink-2' : RESULT_CLASSES[game.result].numeral}`}
+          data-testid="home-recent-score"
+        >
+          {formatScore(game.ourScore, game.theirScore, game.homeOrAway)}
+        </span>
+        <HomeAwayMark homeOrAway={game.homeOrAway} />
       </span>
     </button>
   );
@@ -1600,11 +1602,11 @@ export function BasicNextGameCard({
 const BASIC_GHOST_FULL = `s1-ghost flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[15px] leading-tight font-semibold text-ink transition-colors ${HOME_FOCUS}`;
 
 /** "<our team> – <opponent>": both sides, as the match sheet names them. */
-function BasicTitle({ game, t }: { game: { teamName?: string; opponent: string }; t: TFunction }) {
+function BasicTitle({ game, t }: { game: { teamName?: string; opponent: string; homeOrAway?: GameSide }; t: TFunction }) {
   const opponent = game.opponent || t('startScreen.dashResumeGame', 'Game');
   return (
     <span className="block min-w-0 break-words font-display text-[28px] font-bold leading-[1.1] tracking-[0.005em] text-ink">
-      {game.teamName ? `${game.teamName} – ${opponent}` : opponent}
+      {formatTeams(game.teamName || t('newGameSetupModal.defaultTeamName', 'My Team'), opponent, game.homeOrAway)}
     </span>
   );
 }
@@ -1662,7 +1664,7 @@ export function BasicEndedCard({ game, onOpen, onPlanNext, onShareReport, locale
           className={`${RESULT_CLASSES[result].numeral} shrink-0 font-display text-[44px] font-extrabold italic leading-none tabular-nums`}
           data-testid="basic-score"
         >
-          {`${game.ourScore}–${game.theirScore}`}
+          {formatScore(game.ourScore, game.theirScore, game.homeOrAway)}
         </span>
       </button>
       <p className="mt-2 text-[15px] text-ink-2">{t('basicHome.noNextGame', 'No next match')}</p>
@@ -1705,7 +1707,7 @@ export function BasicStaleCard({ game, daysAgo, onOpen, onEndMatch, onPlanNext, 
       <button type="button" onClick={onOpen} className={`${HERO_BODY} mt-3 flex items-end justify-between gap-3`}>
         <BasicTitle game={game} t={t} />
         <span className="shrink-0 font-display text-[44px] font-extrabold italic leading-none tabular-nums text-ink-3" data-testid="basic-score">
-          {`${game.ourScore}–${game.theirScore}`}
+          {formatScore(game.ourScore, game.theirScore, game.homeOrAway)}
         </span>
       </button>
       <p className="mt-2 text-[15px] text-ink-2" data-testid="basic-stale-line">

@@ -1,5 +1,8 @@
+import { noNewControlVariantRule } from "./visual-variant-rule.mjs";
+
 /**
- * ESLint plugin that enforces memoization of functions passed to custom hooks.
+ * The project's own ESLint rules: memoization of functions passed to custom
+ * hooks (below), and no new hand-written control variants (visual-variant-rule.mjs).
  */
 const requireMemoizedFunctionPropsRule = {
   meta: {
@@ -222,6 +225,7 @@ const requireMemoizedFunctionPropsRule = {
 const customHooksPlugin = {
   rules: {
     "require-memoized-function-props": requireMemoizedFunctionPropsRule,
+    "no-new-control-variant": noNewControlVariantRule,
   },
 };
 

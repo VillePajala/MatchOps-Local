@@ -10,7 +10,7 @@ import type { GameType, Gender } from '@/types/game';
 import { StatsTab, TournamentSeasonStats, OverallTournamentSeasonStats } from '../types';
 import { SavedGamesCollection } from '@/types';
 import { filterGameIds } from '../utils/gameFilters';
-import { resolveGameResult } from '@/utils/gameResult';
+import { resolveGameResult, withGameSide } from '@/utils/gameResult';
 import { DEFAULT_CLUB_SEASON_START_DATE, DEFAULT_CLUB_SEASON_END_DATE } from '@/config/clubSeasonDefaults';
 
 interface UseTournamentSeasonStatsParams {
@@ -59,7 +59,7 @@ export function useTournamentSeasonStats(
           const seasonStatsMap = new Map<string, TournamentSeasonStats>();
 
           gameIds.forEach(gameId => {
-            const game = savedGames?.[gameId];
+            const game = withGameSide(savedGames?.[gameId]);
             if (!game?.seasonId || game.tournamentId) return;
 
             const season = seasons.find(s => s.id === game.seasonId);
@@ -152,7 +152,7 @@ export function useTournamentSeasonStats(
           };
 
           gameIds.forEach(gameId => {
-            const game = savedGames?.[gameId];
+            const game = withGameSide(savedGames?.[gameId]);
             // Exclude games with tournamentId for consistency with "All Seasons" aggregate
             if (!game || game.seasonId !== selectedSeasonIdFilter || game.tournamentId) return;
 
@@ -185,7 +185,7 @@ export function useTournamentSeasonStats(
           const tournamentStatsMap = new Map<string, TournamentSeasonStats>();
 
           gameIds.forEach(gameId => {
-            const game = savedGames?.[gameId];
+            const game = withGameSide(savedGames?.[gameId]);
             if (!game?.tournamentId || game.seasonId) return;
 
             const tournament = tournaments.find(t => t.id === game.tournamentId);
@@ -276,7 +276,7 @@ export function useTournamentSeasonStats(
           };
 
           gameIds.forEach(gameId => {
-            const game = savedGames?.[gameId];
+            const game = withGameSide(savedGames?.[gameId]);
             // Exclude games with seasonId for consistency with "All Tournaments" aggregate
             if (!game || game.tournamentId !== selectedTournamentIdFilter || game.seasonId) return;
 

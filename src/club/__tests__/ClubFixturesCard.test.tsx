@@ -67,7 +67,7 @@ const group = (over: Partial<CoachFixtureGroup> = {}): CoachFixtureGroup => ({
   team: { id: 't1', clubId: 'c1', tasoTeamId: '880015', name: 'P2015', categoryName: null, kitColor: null, crestPath: null, enabled: true, lastSyncedAt: '2026-12-04T10:00:00Z' },
   club: { id: 'c1', name: 'Esimerkkiseura FC', tasoClubId: '990001', status: 'active', theme: null },
   paused: false,
-  fixtures: [fx('m1'), fx('m2', { status: 'canceled', date: iso(5) }), tour('k1', '12:00'), tour('k2', '14:00'), fx('p1', { date: iso(-3), status: 'played', officialScore: { ours: 3, theirs: 1 } })],
+  fixtures: [fx('m1'), fx('m2', { status: 'canceled', date: iso(5) }), tour('k1', '12:00'), tour('k2', '14:00'), fx('p1', { date: iso(-3), status: 'played', isHome: true, officialScore: { ours: 3, theirs: 1 } }), fx('p2', { date: iso(-4), status: 'played', isHome: false, officialScore: { ours: 2, theirs: 0 } })],
   tasoState: 'ok',
   tasoConnected: true,
   ...over,
@@ -115,7 +115,9 @@ describe('ClubFixturesCard', () => {
     expect(screen.queryByText('Opponent p1')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('club-fixtures-played-toggle'));
     expect(screen.getByText('Opponent p1')).toBeInTheDocument();
-    expect(screen.getByLabelText('Official result 3-1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Official result 3–1')).toBeInTheDocument();
+    // An away win reads home team first.
+    expect(screen.getByLabelText('Official result 0–2')).toBeInTheDocument();
   });
 
   /** @critical opening a fixture creates (or finds) the game and opens it. */

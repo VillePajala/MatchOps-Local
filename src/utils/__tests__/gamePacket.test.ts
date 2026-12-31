@@ -69,6 +69,8 @@ describe('buildGamePacket - trust tiers', () => {
 
     expect(packet.schemaVersion).toBe(GAME_PACKET_SCHEMA_VERSION);
     expect(packet.recorded.score).toEqual({ us: 2, them: 1 });
+    // Stored home 2, away 1: in an away game that is our 1-2 loss.
+    expect(buildGamePacket({ game: baseGame({ homeOrAway: 'away' }), players: roster }).packet.recorded.score).toEqual({ us: 1, them: 2 });
     expect(Object.keys(packet.trust)).toEqual(['recorded', 'attested', 'planned']);
     expect(packet.trust.attested).toMatch(/the coach/i);
     expect(packet.trust.attested).toMatch(/no invented detail/i);

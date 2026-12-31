@@ -1,4 +1,4 @@
-import { resolveGameResult, RESULT_CLASSES, liveScoreNumeralClass } from './gameResult';
+import { formatScore, formatTeams, resolveGameResult, RESULT_CLASSES, liveScoreNumeralClass, withGameSide } from './gameResult';
 import { getShootoutTally, getShootoutWinner, hasDecidedShootout } from './shootout';
 import type { ShootoutKick } from '@/types/game';
 
@@ -140,5 +140,40 @@ describe('RESULT_CLASSES / liveScoreNumeralClass', () => {
     expect(liveScoreNumeralClass(0, 1, 'away')).toBe('s1-numeral-win');
     expect(liveScoreNumeralClass(2, 1, 'away')).toBe('s1-numeral-loss');
     expect(liveScoreNumeralClass(3, 3, 'away')).toBe('s1-numeral');
+  });
+});
+
+/** @critical reading a score the wrong way round turns a win into a loss */
+describe('formatScore / formatTeams', () => {
+  it.each([
+    ['home win', 3, 1, 'home', '3–1', 'Kotkat – Haukat'],
+    ['home loss', 0, 2, 'home', '0–2', 'Kotkat – Haukat'],
+    ['away win', 3, 1, 'away', '1–3', 'Haukat – Kotkat'],
+    ['away loss', 0, 4, 'away', '4–0', 'Haukat – Kotkat'],
+    ['away draw', 2, 2, 'away', '2–2', 'Haukat – Kotkat'],
+    ['0-0', 0, 0, 'away', '0–0', 'Haukat – Kotkat'],
+    ['no side stored', 3, 1, undefined, '3–1', 'Kotkat – Haukat'],
+    ['neutral ground', 3, 1, 'neutral', '3–1', 'Kotkat – Haukat'],
+  ])('%s', (_name, ours, theirs, side, score, teams) => {
+    expect(formatScore(ours, theirs, side)).toBe(score);
+    expect(formatTeams('Kotkat', 'Haukat', side)).toBe(teams);
+  });
+
+  it('always gives back the stored home-away order, and the result stays ours', () => {
+    for (const homeOrAway of ['home', 'away'] as const) {
+      const game = { homeScore: 1, awayScore: 3, homeOrAway };
+      const [ours, theirs] = homeOrAway === 'home' ? [1, 3] : [3, 1];
+      expect(formatScore(ours, theirs, homeOrAway)).toBe('1–3');
+      expect(resolveGameResult(game)).toBe(homeOrAway === 'home' ? 'L' : 'W');
+    }
+  });
+
+  it('fills a missing side as home without touching the stored object', () => {
+    const stored: { homeOrAway?: 'home' | 'away'; homeScore: number; awayScore: number } = { homeScore: 2, awayScore: 1 };
+    expect(withGameSide(stored).homeOrAway).toBe('home');
+    expect(stored).not.toHaveProperty('homeOrAway');
+    const away = { homeOrAway: 'away' as const };
+    expect(withGameSide(away)).toBe(away);
+    expect(withGameSide(undefined)).toBeUndefined();
   });
 });

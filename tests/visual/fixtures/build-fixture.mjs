@@ -126,6 +126,91 @@ const games = {
     ] }),
 };
 
+// Treenit: three own drills, a held practice, today's practice (FIXED_NOW is
+// 14.12.2026) and the next one. The pictures are drawn here, not copied.
+const diagram = ({ players: people = [], objects = [], arrows = [] }) => ({
+  v: 2, area: 'grid', sizes: 2, zones: [], texts: [],
+  players: people.map(([x, y, side], i) => ({ id: `p${i + 1}`, x, y, side })),
+  objects: objects.map(([type, x, y], i) => ({ id: `o${i + 1}`, type, x, y })),
+  arrows: arrows.map(([kind, from, to]) => ({ kind, from, to })),
+});
+const CORNERS = [['cone', 12, 20], ['cone', 56, 20], ['cone', 12, 80], ['cone', 56, 80]];
+
+const drill = (id, over) => ({
+  id, durationMinutes: 12, gameType: 'soccer', isFavorite: false, source: 'own', ageMin: 10, ageMax: 12,
+  playersMin: 6, playersMax: 12, technicalPoints: [], tacticalPoints: [], createdAt: T, updatedAt: T, ...over,
+});
+const drills = [
+  drill('drill_vis_pairs', {
+    name: 'Parisyötöt neliössä', category: 'technical', isFavorite: true, focusTags: ['passing', 'warmup'],
+    description: 'Parit syöttävät toisilleen neliön sisällä.\n\nPari vaihtuu kolmen minuutin välein.',
+    coachingPoints: ['Katse ylös ennen syöttöä', 'Ensimmäinen kosketus tilaan'],
+    technicalPoints: ['Sisäsyrjä, luja syöttö'], tacticalPoints: ['Tarjoa kulma pallolliselle'],
+    easier: 'Isompi alue', harder: 'Kaksi kosketusta',
+    equipment: [{ type: 'Kartio', quantity: 4, kind: 'cone' }, { type: 'Pallo', quantity: 6, kind: 'ball' }],
+    diagram: diagram({
+      players: [[22, 34, 'A'], [46, 34, 'A'], [22, 66, 'B'], [46, 66, 'B']],
+      objects: [...CORNERS, ['ball', 26, 34], ['ball', 26, 66]],
+      arrows: [['pass', [27, 34], [42, 34]], ['pass', [27, 66], [42, 66]], ['run', [46, 38], [46, 52]]],
+    }),
+  }),
+  drill('drill_vis_dribble', {
+    name: 'Kuljetus porttien läpi', category: 'technical', focusTags: ['dribbling'],
+    description: 'Jokaisella on pallo. Kuljeta mahdollisimman monesta portista.',
+    coachingPoints: ['Pallo lähellä jalkaa'], equipment: [{ type: 'Pallo', quantity: 12, kind: 'ball' }],
+    diagram: diagram({
+      players: [[20, 78, 'A'], [48, 78, 'A']],
+      objects: [['cone', 16, 50], ['cone', 26, 50], ['cone', 42, 34], ['cone', 52, 34], ['ball', 22, 74], ['ball', 50, 74]],
+      arrows: [['drib', [21, 72], [21, 44]], ['drib', [48, 72], [47, 28]]],
+    }),
+  }),
+  drill('drill_vis_game', {
+    name: 'Pienpeli 4v4', category: 'small_sided_game', focusTags: ['small_sided'], durationMinutes: 20,
+    description: 'Neljä vastaan neljä kahteen pikkumaaliin.',
+    coachingPoints: ['Leveys hyökätessä', 'Heti prässi menetyksestä'], equipment: [{ type: 'Pikkumaali', quantity: 2, kind: 'goal_small' }],
+    diagram: diagram({
+      players: [[20, 40, 'A'], [48, 40, 'A'], [34, 28, 'A'], [34, 48, 'A'], [20, 62, 'B'], [48, 62, 'B'], [34, 72, 'B'], [34, 56, 'B']],
+      objects: [...CORNERS, ['goal_small', 34, 14], ['goal_small', 34, 86], ['ball', 37, 48]],
+      arrows: [['pass', [38, 47], [46, 42]]],
+    }),
+  }),
+];
+
+const block = (id, drillIndex, minutes, phase) => {
+  const { id: drillId, name: title, diagram: picture, coachingPoints } = drills[drillIndex];
+  return { id, type: 'activity', drillId, title, minutes, phase, diagram: picture, coachingPoints };
+};
+const practice = (id, date, over) => ({
+  id, date, startTime: '17:30', durationMinutes: 60, location: VENUE, theme: 'Syöttäminen', coachIds: [], status: 'planned', attendance: [],
+  blocks: [
+    block(`${id}_1`, 0, 12, 'warmup'),
+    block(`${id}_2`, 1, 15, 'main'),
+    { id: `${id}_3`, type: 'activity', drillId: null, title: 'Juomatauko', minutes: 3, phase: 'break' },
+    block(`${id}_4`, 2, 30, 'main'),
+  ],
+  createdAt: T, updatedAt: T, ...over,
+});
+const sessions = [
+  practice('session_vis_held', '2026-12-09', { status: 'done', theme: 'Kuljettaminen' }),
+  practice('session_vis_today', '2026-12-14'),
+  practice('session_vis_next', '2026-12-16', { theme: 'Pienpelit' }),
+];
+
+// The match planner: one plan of two games, everybody in, one sub each way.
+const lineup = (order) => ['gk', 's0', 's1', 's2', 's3', 's4', 's5', 's6'].map((slotId, i) => ({ slotId, playerId: players[order[i]].id }));
+const planGame = (id, label, order, subs) => ({
+  id, label, formationId: '8v8-2-1-2-1-1', numberOfPeriods: 2, periodMinutes: 25, included: true, startingSlots: lineup(order),
+  subs: subs.map(([slotId, minute, player]) => ({ id: `${id}_${slotId}_${minute}`, slotId, timeSeconds: minute * 60, inPlayerId: players[player].id })),
+});
+const plan = {
+  id: 'plan_vis', name: 'Esimerkkiturnaus', version: 1, teamId: team.id, createdAt: T, updatedAt: T,
+  players: players.map(({ id, name }) => ({ id, name })),
+  games: [
+    planGame('plan_vis_g1', OPPONENTS[3], [0, 1, 2, 3, 4, 5, 6, 7], [['s0', 25, 8], ['s2', 15, 9], ['s4', 25, 10], ['s6', 35, 11]]),
+    planGame('plan_vis_g2', OPPONENTS[4], [0, 8, 9, 10, 11, 5, 6, 7], [['s0', 25, 1], ['s1', 25, 2], ['s2', 15, 3], ['s3', 35, 4]]),
+  ],
+};
+
 const settings = {
   language: 'fi',
   currentGameId: 'game_vis_03',
@@ -140,10 +225,16 @@ const settings = {
   onboardingMilestones: { wizardDone: T, firstPlanSeen: T, firstGameFinished: T, secondGameFinished: T },
   arrivalBufferMinutes: 30,
   assessmentsEnabled: false,
+  training: {
+    slots: [{ id: 'slot_vis_mon', weekday: 1, start: '17:30', end: '18:30', location: VENUE }, { id: 'slot_vis_wed', weekday: 3, start: '17:30', end: '18:30', location: VENUE }],
+    slotPeriod: { from: '2026-08-10', to: '2027-01-31' },
+    daysOff: [],
+    runs: { session_vis_held: { startedAt: Date.parse('2026-12-09T17:30:00+02:00'), endedAt: Date.parse('2026-12-09T18:30:00+02:00'), done: [0, 1, 3], rating: 'good' } },
+  },
 };
 
 const backup = {
-  meta: { schema: 1, exportedAt: T },
+  meta: { schema: 2, exportedAt: T },
   localStorage: {
     savedSoccerGames: games,
     soccerAppSettings: settings,
@@ -152,9 +243,11 @@ const backup = {
     soccerMasterRoster: players,
     soccerTeamsIndex: { [team.id]: team, [futsalTeam.id]: futsalTeam },
     soccerTeamRosters: { [team.id]: players.map(rosterEntry), [futsalTeam.id]: players.slice(0, 9).map(rosterEntry) },
-    soccerPlaytimePlans: {},
+    soccerPlaytimePlans: { [plan.id]: plan },
     soccerPlaytimeGameSubs: {},
     soccerPlaytimePlanLinks: {},
+    trainingDrills: drills,
+    trainingSessions: sessions,
   },
 };
 

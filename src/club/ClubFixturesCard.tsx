@@ -16,6 +16,7 @@ import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useCoachFixtures, useFixtureGames, type CoachFixtureGroup } from '@/club/useClubTaso';
 import { isOpenable } from '@/club/fixtureGame';
+import { formatScore } from '@/utils/gameResult';
 import type { ClubFixture } from '@/types/club';
 
 /**
@@ -44,6 +45,8 @@ function dayLabel(date: string, locale: string): string {
 }
 
 function statusPill(f: ClubFixture, t: TFunction) {
+  // Home team first; the K/V mark beside the opponent says which side is ours.
+  const side = f.isHome ? 'home' : 'away';
   switch (f.status) {
     case 'canceled':
     case 'abandoned':
@@ -53,8 +56,8 @@ function statusPill(f: ClubFixture, t: TFunction) {
       return <span className={`${PILL} bg-action/15 text-action`}>{t('clubFixtures.moving', 'Being moved')}</span>;
     case 'played':
       return f.officialScore ? (
-        <span className="font-display text-[20px] font-bold italic leading-none tabular-nums text-ink" aria-label={t('clubFixtures.officialScore', 'Official result {{ours}}-{{theirs}}', f.officialScore)}>
-          {f.officialScore.ours}–{f.officialScore.theirs}
+        <span className="font-display text-[20px] font-bold italic leading-none tabular-nums text-ink" aria-label={t('clubFixtures.officialScore', 'Official result {{score}}', { score: formatScore(f.officialScore.ours, f.officialScore.theirs, side) })}>
+          {formatScore(f.officialScore.ours, f.officialScore.theirs, side)}
         </span>
       ) : (
         <span className={`${PILL} bg-white/[0.06] text-ink-2`}>{t('clubFixtures.played', 'Played')}</span>

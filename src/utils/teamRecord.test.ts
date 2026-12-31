@@ -23,6 +23,11 @@ describe('computeTeamRecord', () => {
     expect(rec.goalDifference).toBe(0);
   });
 
+  it('counts an old game without a side as a home game', () => {
+    const rec = computeTeamRecord([g({ homeOrAway: undefined, homeScore: 3, awayScore: 1 })]);
+    expect(rec).toMatchObject({ wins: 1, losses: 0, goalsFor: 3, goalsAgainst: 1 });
+  });
+
   it('is empty for no games', () => {
     expect(computeTeamRecord([])).toEqual({
       gamesPlayed: 0, wins: 0, losses: 0, ties: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0,

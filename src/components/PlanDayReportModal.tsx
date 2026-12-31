@@ -48,6 +48,7 @@ import { DraftingError, draftDaySummary, estimateDaySummaryUsd } from '@/utils/a
 import { resolveRefsInText } from '@/utils/applyReportDraft';
 import { dayReportSectionHeadings, dayReportSectionLabel } from '@/utils/reportSections';
 import { useHardwareBackReserve, useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import HomeAwayMark from '@/components/HomeAwayMark';
 import { RESULT_CLASSES } from '@/utils/gameResult';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import {
@@ -56,6 +57,7 @@ import {
   buildDayReportShareText,
   formatDayRecord,
   formatDayScore,
+  formatDayTeams,
   type DayReportGameInput,
   type DayReportSubject,
   type DayReportTranslate,
@@ -367,8 +369,11 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                         {g.dayMonth && <span className="text-ink-3 mr-1.5 tabular-nums">{g.dayMonth}</span>}
                         {g.opponentName || t('planDayReport.unknownOpponent', 'Opponent')}
                       </span>
-                      <span className={`font-display font-bold text-lg tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}>
-                        {formatDayScore(g, tr)}
+                      <span className="shrink-0 text-right">
+                        <span className={`block font-display font-bold text-lg leading-5 tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}>
+                          {formatDayScore(g, tr)}
+                        </span>
+                        <HomeAwayMark homeOrAway={g.homeOrAway} />
                       </span>
                     </li>
                   ))}
@@ -445,10 +450,13 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                     {g.opponentName || t('planDayReport.unknownOpponent', 'Opponent')}
                   </span>
                   {g.played ? (
-                    <span
-                      className={`font-display font-bold text-xl tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}
-                    >
-                      {formatDayScore(g, tr)}
+                    <span className="shrink-0 text-right">
+                      <span
+                        className={`block font-display font-bold text-xl leading-5 tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}
+                      >
+                        {formatDayScore(g, tr)}
+                      </span>
+                      <HomeAwayMark homeOrAway={g.homeOrAway} />
                     </span>
                   ) : (
                     <span className="text-sm text-ink-3">{t('planDayReport.notPlayedYet', 'not played yet')}</span>
@@ -607,7 +615,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                       .map(({ g, n }) => (
                         <details key={g.gameId} className="py-2" data-testid={`day-report-game-report-${n}`}>
                           <summary className="cursor-pointer min-h-11 flex items-center text-[15px] font-semibold text-ink">
-                            {n}. {g.opponentName || t('planDayReport.unknownOpponent', 'Opponent')} {formatDayScore(g, tr)}
+                            {n}. {formatDayTeams(g, tr)} {formatDayScore(g, tr)}
                           </summary>
                           <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink-2 pb-1">
                             {g.gameNotes || (

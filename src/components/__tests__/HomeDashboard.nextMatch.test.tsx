@@ -34,7 +34,7 @@ const base = (over: Partial<HomeSummary> = {}): HomeSummary => ({
 });
 
 const resume = { id: 'open', opponent: 'HJK', ourScore: 1, theirScore: 0, homeOrAway: 'away' as const, isPlayed: true, mapsUrl: null };
-const recent = (id: string, opponent: string) => ({ id, opponent, ourScore: 1, theirScore: 0, result: 'W' as const, date: '2026-09-14', isFriendly: false });
+const recent = (id: string, opponent: string) => ({ id, opponent, ourScore: 1, theirScore: 0, homeOrAway: 'home' as const, result: 'W' as const, date: '2026-09-14', isFriendly: false });
 const fixture = (over = {}) => ({ id: 'next', opponent: 'Purppura', date: '2026-09-20', time: '14:00', venue: 'Kimpisen kenttä', fieldNumber: 'TN 2', mapsUrl: null, daysAway: 3, travel: null, ...over });
 
 describe('the top slot is never empty', () => {
@@ -50,7 +50,7 @@ describe('the top slot is never empty', () => {
     render(<HomeDashboard summary={base({ resume })} t={t} />);
 
     expect(screen.queryByText(/Next match/)).toBeNull();
-    expect(screen.getByText('HJK')).toBeInTheDocument();
+    expect(screen.getByText(/HJK/)).toBeInTheDocument();
   });
 
   it('shows the fixture in preference to the open match', () => {
@@ -373,7 +373,7 @@ describe('how the drive reads', () => {
  */
 describe('the top slot is never empty', () => {
   const lastPlayed = {
-    id: 'last', opponent: 'FC Espoo', ourScore: 3, theirScore: 1,
+    id: 'last', teamName: 'Kotkat', opponent: 'FC Espoo', ourScore: 3, theirScore: 1,
     homeOrAway: 'home' as const, isPlayed: true, mapsUrl: null,
   };
 
@@ -386,7 +386,7 @@ describe('the top slot is never empty', () => {
     const onOpenGame = jest.fn();
     render(<HomeDashboard summary={base({ lastPlayed })} onOpenGame={onOpenGame} t={t} />);
 
-    expect(screen.getByText('FC Espoo')).toBeInTheDocument();
+    expect(screen.getByText('Kotkat – FC Espoo')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open →' })).toBeInTheDocument();
     expect(screen.queryByText(/Continue/)).toBeNull();
   });
@@ -395,7 +395,7 @@ describe('the top slot is never empty', () => {
     const onOpenGame = jest.fn();
     render(<HomeDashboard summary={base({ lastPlayed })} onOpenGame={onOpenGame} t={t} />);
 
-    await userEvent.click(screen.getByText('FC Espoo'));
+    await userEvent.click(screen.getByText('Kotkat – FC Espoo'));
 
     expect(onOpenGame).toHaveBeenCalledWith('last');
   });
@@ -407,7 +407,7 @@ describe('the top slot is never empty', () => {
   ])('stays out of the way when there is %s', (_case, over) => {
     render(<HomeDashboard summary={base(over)} t={t} />);
 
-    expect(screen.queryByText('FC Espoo')).toBeNull();
+    expect(screen.queryByText(/FC Espoo/)).toBeNull();
   });
 
   describe('and when there is genuinely nothing', () => {
@@ -648,16 +648,15 @@ describe('the top card composition', () => {
     expect(screen.queryByText('Draw')).not.toBeInTheDocument();
   });
 
-  /** One "vs" pattern in every hero state (owner, 2026-11-19): inline before the name. */
-  it('puts "vs" inline before the opponent on the played card and on the fixture', () => {
-    const { rerender } = render(<HomeDashboard summary={base({ resume: played })} t={t} />);
-    const playedVs = screen.getByText('vs');
-    expect(playedVs.className).not.toMatch(/\bblock\b/);
-    expect(playedVs.parentElement).toHaveTextContent('vsPePo / Musta');
+  /** With a score both teams are named, home team first (D5); a fixture keeps "vs" inline. */
+  it('names both teams on the played card and puts "vs" inline on the fixture', () => {
+    const { rerender } = render(<HomeDashboard summary={base({ resume: { ...played, teamName: 'Kotkat' } })} t={t} />);
+    expect(screen.getByText('PePo / Musta – Kotkat')).toBeInTheDocument();
+    expect(screen.getByTestId('hero-score')).toHaveTextContent('3–5');
+    expect(screen.queryByText('vs')).not.toBeInTheDocument();
 
     rerender(<HomeDashboard summary={base({ upcoming: fixture() })} t={t} />);
-    const fixtureVs = screen.getByText('vs');
-    expect(fixtureVs.className).toBe(playedVs.className);
+    expect(screen.getByText('vs').className).not.toMatch(/\bblock\b/);
   });
 
   /** Amber is the card's one primary button: the "Last opened" label and its dot are neutral. */
@@ -758,7 +757,7 @@ describe('the travel row', () => {
   });
 });
 
-/** The number is our score first; the colour says how it went, as the strip already does. */
+/** The number is home team first (these are away games); the colour says how it went, as the strip already does. */
 describe('the result colour on the top card', () => {
   const played = (ours: number, theirs: number, isPlayed = true) => ({
     id: 'g', opponent: 'PePo / Musta', ourScore: ours, theirScore: theirs, homeOrAway: 'away' as const,
@@ -772,7 +771,7 @@ describe('the result colour on the top card', () => {
   ])('colours %s', (_what, ours, theirs, cls) => {
     render(<HomeDashboard summary={base({ resume: played(ours, theirs) })} t={t} />);
 
-    expect(screen.getByText(`${ours}–${theirs}`).className).toContain(cls);
+    expect(screen.getByText(`${theirs}–${ours}`).className).toContain(cls);
   });
 
   /** No result yet, no colour. */
@@ -835,5 +834,18 @@ describe('recent results colour', () => {
     const score = screen.getByTestId('home-recent-score');
     expect(score).toHaveTextContent(`${ourScore}–${theirScore}`);
     expect(score).toHaveClass(expected);
+    expect(screen.getByTestId('home-away-mark')).toHaveTextContent('Home');
+  });
+
+  /** @critical the order follows the side, the result does not. */
+  it.each([
+    ['W', 3, 1, '1–3', 's1-numeral-win'],
+    ['L', 0, 2, '2–0', 's1-numeral-loss'],
+  ] as const)('writes an away %s home team first and keeps its colour', (result, ourScore, theirScore, text, cls) => {
+    render(<HomeDashboard summary={base({ recent: [{ ...recent('r', 'HJK'), homeOrAway: 'away', result, ourScore, theirScore }] })} t={t} />);
+    const score = screen.getByTestId('home-recent-score');
+    expect(score).toHaveTextContent(text);
+    expect(score).toHaveClass(cls);
+    expect(screen.getByTestId('home-away-mark')).toHaveTextContent('Away');
   });
 });

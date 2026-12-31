@@ -14,7 +14,7 @@ import { mapsDirectionsUrl, mapsSearchUrl } from '@/config/externalLinks';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { filterGameIds } from '@/components/GameStatsModal/utils/gameFilters';
 import { getClubSeasonForDate } from './clubSeason';
-import { resolveGameResult, type GameResult } from './gameResult';
+import { resolveGameResult, withGameSide, type GameResult, type GameSide } from './gameResult';
 import { computeTeamRecord, type TeamRecord } from './teamRecord';
 import { countsAsPlayed, hasBeenPlayed, hasTimerProgress, isNeverStarted, isUnderWay } from './matchPlayedDefault';
 import { daysBetween } from './todayIso';
@@ -174,6 +174,8 @@ export interface HomeRecentGame {
   opponent: string;
   ourScore: number;
   theirScore: number;
+  /** Our side: the score is written home team first. */
+  homeOrAway: GameSide;
   result: GameResult;
   date: string;
   isFriendly: boolean;
@@ -204,6 +206,8 @@ export interface HomeRecentGame {
 export interface HomeUpcomingGame {
   id: string;
   opponent: string;
+  /** Our side: the home team is named first. */
+  homeOrAway?: GameSide;
   /** ISO date, so the caller can format it in the coach's language. */
   date: string;
   time?: string;
@@ -501,7 +505,7 @@ export function buildHomeSummary(
   // never count toward the Vuosi record or appear in the recent strip.
   const all: SavedGamesCollection = {};
   for (const [id, g] of Object.entries(games ?? {})) {
-    if (id !== DEFAULT_GAME_ID) all[id] = g;
+    if (id !== DEFAULT_GAME_ID) all[id] = withGameSide(g);
   }
 
   // --- Resume card (the current game) ---
@@ -633,6 +637,7 @@ export function buildHomeSummary(
         opponent: g.opponentName || '',
         ourScore,
         theirScore,
+        homeOrAway: g.homeOrAway,
         result: resolveGameResult(g),
         date: g.gameDate || '',
         venueTown: townFromAddress(g.locationAddress, g.gameLocation),
@@ -684,6 +689,7 @@ export function buildHomeSummary(
   const toFixture = ([id, g]: [string, AppState]): HomeUpcomingGame => ({
     id,
     opponent: g.opponentName || '',
+    homeOrAway: g.homeOrAway,
     date: g.gameDate || '',
     time: g.gameTime || undefined,
     venue: g.gameLocation || undefined,
