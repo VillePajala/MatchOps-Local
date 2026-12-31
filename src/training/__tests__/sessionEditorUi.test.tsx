@@ -2941,7 +2941,8 @@ describe('Treenit: the device back, one step at a time', () => {
     const group = within(row).getByRole('group');
     expect(group).toHaveClass('w-full');
     const wells = [screen.getByTestId('drill-players-min'), screen.getByTestId('drill-players-max')].map((input) => input.parentElement!);
-    wells.forEach((well) => expect(well).toHaveClass('flex-1', 'min-w-0'));
+    // flex-1!, not flex-1: the pill's own flex-none wins over a plain flex-1 in the built CSS.
+    wells.forEach((well) => expect(well).toHaveClass('flex-1!', 'min-w-0'));
   });
 
   /** @critical owner 2026-12-11: Treenien asetukset asks before dropping unsaved changes; clean just closes. */

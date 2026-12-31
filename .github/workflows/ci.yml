@@ -118,6 +118,9 @@ jobs:
       
       - name: Type check
         run: npx tsc --noEmit
+        env:
+          # A check from scratch needs ~2.1 GB, just over Node 20's default (12/2026).
+          NODE_OPTIONS: '--max-old-space-size=4096'
 
   # SHARDED (owner, 2026-09-21). ~4,500 tests on one 2-core runner took
   # 5.5-6.5 min and was the long pole of every PR round; the other jobs
