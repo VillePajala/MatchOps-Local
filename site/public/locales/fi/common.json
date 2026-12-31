@@ -918,7 +918,7 @@
     "hero": {
       "eyebrow": "Jalkapallon ja futsalin juniorivalmentajille",
       "title": "Treenit ja ottelut yhdessä sovelluksessa",
-      "subtitle": "Suunnittele treenit valmiista tai itse suunnittelemistasi harjoitteista ja vie ottelut läpi kokoonpanosta pöytäkirjaan.",
+      "subtitle": "Suunnittele treenit valmiista tai itse tehdyistä harjoitteista ja vie ottelut läpi kokoonpanosta pöytäkirjaan.",
       "trust": {
         "free": "Ilmainen",
         "noAds": "Ei mainoksia",
@@ -1153,7 +1153,7 @@
         },
         {
           "q": "Voiko MatchOpsilla suunnitella treenejä?",
-          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan. Harjoitteet voi suunnitella myös rasteiksi, joita ryhmät kiertävät."
+          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse tehdyistä harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan. Harjoitteet voi suunnitella myös rasteiksi, joita ryhmät kiertävät."
         },
         {
           "q": "Tarvitaanko tili?",
