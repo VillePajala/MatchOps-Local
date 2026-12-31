@@ -327,13 +327,18 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   // takes that back: the plan is not re-pointed by its own execution. Consumed
   // by the edit's own history save, which is the next one.
   const skipPlanFollowRef = useRef(false);
+  // Above the field hook on purpose: its save effect must find the sub time already committed here.
+  const liveSessionRef = useRef(gameSessionState);
+  useEffect(() => { liveSessionRef.current = gameSessionState; }, [gameSessionState]);
   const saveFieldEditToHistory = useCallback((newState: Partial<AppState>) => {
     const skipFollow = skipPlanFollowRef.current;
     skipPlanFollowRef.current = false;
     if (newState.playersOnField && !skipFollow) {
       followPlanRef.current?.(lastFieldRef.current, newState.playersOnField, newState.formationSnapPoints);
     }
-    saveStateToHistory(newState);
+    // "Make the sub" and its undo also move the time since the last sub: one step with the discs.
+    const { lastSubConfirmationTimeSeconds, completedIntervalDurations } = liveSessionRef.current;
+    saveStateToHistory(skipFollow ? { ...newState, lastSubConfirmationTimeSeconds, completedIntervalDurations } : newState);
   }, [saveStateToHistory]);
 
   // A substitution made on the field (C9 bench swap, C10 placement onto a
@@ -395,6 +400,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
    * "Make the sub" on the planned-sub card (C5): the planned pairs carried
    * out on the field (one history step) and the "Sub made: ... on the field"
    * toast with its undo; players who only change position are named in it too.
+   * When somebody comes on, the time since the last sub starts again, and the undo puts it back.
    * `onUndone` runs when that undo is taken (the change is open again). False when every pair was skipped.
    */
   const applyPlannedSubs = useCallback((pairs: readonly PlannedPair[], onUndone?: () => void): boolean => {
@@ -405,6 +411,10 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       return false;
     }
     const { inIds, outIds, after } = applied.change;
+    const live = liveSessionRef.current;
+    const restartsSubTime = inIds.length > 0 && (live.gameStatus !== 'notStarted' || live.timeElapsedInSeconds > 0);
+    const at = live.timeElapsedInSeconds;
+    if (restartsSubTime) dispatchGameSession({ type: 'CONFIRM_SUBSTITUTION', payload: { at, withFieldEdit: true } });
     // On the pitch before and after: they only changed position.
     const moved = after.map((a) => a.id).filter((id) => !outIds.includes(id) && !inIds.includes(id));
     offerFieldUndo({
@@ -412,12 +422,16 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       playersAfter: applied.playersAfter,
       undo: () => {
         skipPlanFollowRef.current = true;
-        if (handleRevertSubstitution(applied.change)) onUndone?.();
-        else skipPlanFollowRef.current = false;
+        if (!handleRevertSubstitution(applied.change)) {
+          skipPlanFollowRef.current = false;
+          return;
+        }
+        if (restartsSubTime) dispatchGameSession({ type: 'UNDO_SUBSTITUTION', payload: { at, withFieldEdit: true } });
+        onUndone?.();
       },
     });
     return true;
-  }, [handleApplyPlannedSubs, handleRevertSubstitution, offerFieldUndo, subName, t]);
+  }, [handleApplyPlannedSubs, handleRevertSubstitution, offerFieldUndo, subName, dispatchGameSession, t]);
 
   // Extract stable setters for use in effects
   // React useState setters are guaranteed stable (same identity across renders)
@@ -485,20 +499,24 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     }
   }, [undoHistory, applyFieldHistoryState, applyHistoryState]);
 
-  // Surface a brief toast after a goal / opponent goal / substitution with an
+  const goalToastRef = useRef<string | undefined>(undefined);
+  // Surface a brief toast after a goal / opponent goal with an
   // Undo action, so a sideline mis-tap can be reverted in one tap via undo.
-  const notifyUndoableAction = useCallback((kind: 'goal' | 'opponentGoal' | 'substitution') => {
+  const notifyUndoableAction = useCallback((kind: 'goal' | 'opponentGoal') => {
     const message =
       kind === 'goal'
         ? t('undoToast.goal', 'Goal logged')
-        : kind === 'opponentGoal'
-          ? t('undoToast.opponentGoal', 'Opponent goal logged')
-          : t('undoToast.substitution', 'Substitution logged');
-    showToast(message, 'info', {
+        : t('undoToast.opponentGoal', 'Opponent goal logged');
+    goalToastRef.current = showToast(message, 'info', {
       action: { label: t('controlBar.undo', 'Undo'), onClick: handleUndo },
       durationMs: 5000,
     });
   }, [t, showToast, handleUndo]);
+  // Its undo takes back the newest step, so it goes once a sub (or a sub's own undo) is newer than the goal.
+  useEffect(() => {
+    if (goalToastRef.current) dismissToast?.(goalToastRef.current);
+    goalToastRef.current = undefined;
+  }, [gameSessionState.completedIntervalDurations, dismissToast]);
 
   /**
    * Orchestrate redo across both field and session state

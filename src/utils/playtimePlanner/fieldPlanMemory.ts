@@ -7,7 +7,7 @@
  * by the autosave and replaced by a cloud pull, and this is only about what
  * the phone at the touchline shows. It has to outlive the match screen, which
  * is unmounted by a visit to Home and by a reload: without it a change that was
- * made or confirmed could come back as missed.
+ * made or skipped could come back as missed.
  *
  * One entry for all games, capped: the most recently touched games are kept.
  */

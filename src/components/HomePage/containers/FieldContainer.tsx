@@ -10,9 +10,9 @@ import ShootoutModal from '@/components/ShootoutModal';
 import SoccerField, { SoccerFieldHandle } from '@/components/SoccerField';
 import { exportFieldAsImage, isExportSupported } from '@/utils/export';
 import { useExportMetadata } from '@/hooks/useExportMetadata';
+import { FIELD_UNDO_TOAST_MS } from '@/components/HomePage/hooks/useFieldUndoOffer';
 import { useToast } from '@/contexts/ToastProvider';
 import { useAssessmentsEnabled } from '@/hooks/useAssessmentsEnabled';
-import { useAppLayout } from '@/hooks/useAppLayout';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
 import { isSubTimerShown, readSubTimerChoice, writeSubTimerChoice } from '@/utils/subTimerVisibility';
 import { isSidelinePosition } from '@/utils/positionLabels';
@@ -153,7 +153,8 @@ export interface TimerInteractions {
   onOpenPlayerAssessmentModal: () => void;
   onFinishGame?: () => void;
   logOpponentGoal: (timeInSeconds: number) => void;
-  substitutionMade: () => void;
+  /** A sub was made: the time since the last one starts again. Returns the undo of just that. */
+  substitutionMade: () => () => void;
   setSubInterval: (minutes: number) => void;
   startPauseTimer: () => void;
   resetTimer: () => void;
@@ -246,9 +247,8 @@ export function FieldContainer({
   timerInteractions,
 }: FieldContainerProps) {
   const { t, i18n } = useTranslation();
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
   const assessmentsEnabled = useAssessmentsEnabled();
-  const appLayout = useAppLayout();
   const [isShootoutModalOpen, setIsShootoutModalOpen] = useState(false);
   const fieldRef = useRef<SoccerFieldHandle>(null);
 
@@ -326,9 +326,9 @@ export function FieldContainer({
   // The plan covers regulation time only (review 11.1): its reminders stop at full time.
   const inExtraTime = isExtraTimePeriod(gameSessionState, gameSessionState.currentPeriod);
 
-  // ONE sub mechanism by default: a game with planned subs shows the plan's
-  // block, a game without shows the interval sub timer. The coach's per-game
-  // "Show sub timer" choice overrides that (device-local, see
+  // ONE sub reminder by default: a game with planned subs is reminded by the
+  // plan's block, a game without by the sub interval. The coach's per-game
+  // "Muistuta vaihdoista" choice overrides that (device-local, see
   // utils/subTimerVisibility). Tagged with the game, read again on a switch.
   const liveGameId = currentGameId === DEFAULT_GAME_ID ? null : currentGameId;
   const [subTimerChoice, setSubTimerChoiceState] = useState(() => ({
@@ -357,7 +357,8 @@ export function FieldContainer({
     prompt: planPrompt,
     waitingPositions,
     benchTurns,
-    confirmTime,
+    skipTime,
+    unskipTime,
     markMade,
     unmarkMade,
   } = usePlanOnField({
@@ -391,8 +392,34 @@ export function FieldContainer({
     if (liveGameId) writeSubTimerChoice(liveGameId, show);
     setSubTimerChoiceState({ gameId: liveGameId, choice: show });
   }, [liveGameId]);
-  // "Done ✓": the coach made this moment's changes without the app. "Make the
-  // sub" (C5): the app carries them out on the field, with the toast's Kumoa.
+  // "Ohita" and "Merkitse vaihto": each notice carries the undo of its own press
+  // only, so a goal or a move in between leaves it be. Gone with the match.
+  const undoToastsRef = useRef(new Set<string>());
+  const offerUndo = useCallback((message: string, undo: () => void) => {
+    const id = showToast(message, 'info', {
+      action: { label: t('controlBar.undo', 'Undo'), onClick: undo },
+      durationMs: FIELD_UNDO_TOAST_MS,
+    });
+    if (id) undoToastsRef.current.add(id);
+  }, [showToast, t]);
+  useEffect(() => {
+    const ids = undoToastsRef.current;
+    return () => {
+      ids.forEach((id) => dismissToast?.(id));
+      ids.clear();
+    };
+  }, [liveGameId, dismissToast]);
+  // The row under the clock: a sub was made, whatever it was. Only the time starts again.
+  const lastSubTapRef = useRef(0);
+  const markSubMade = useCallback(() => {
+    const now = Date.now();
+    const sinceTap = now - lastSubTapRef.current;
+    lastSubTapRef.current = now;
+    if (sinceTap < PLAN_TAP_GUARD_MS) return;
+    offerUndo(t('timerOverlay.subMarkedToast', 'Sub marked'), substitutionMade());
+  }, [offerUndo, substitutionMade, t]);
+  // "Ohita": this moment's changes are not made. "Make the sub" (C5): the app
+  // carries them out on the field, with the toast's Kumoa.
   // Both only tell the plan's own state (usePlanOnField), which the card, the
   // clock and the field all read: the card moves on by itself. The timer stays
   // open - it is where the coach runs the match from (owner, r4).
@@ -416,17 +443,21 @@ export function FieldContainer({
     lastPlanTapRef.current = now;
     return sinceTap < PLAN_TAP_GUARD_MS || now - shownPlanGroupRef.current.since < PLAN_READ_MS;
   }, []);
-  const markPlannedSubDone = useCallback(() => {
+  const skipMoment = useCallback((timeSeconds: number) => {
+    skipTime(timeSeconds);
+    offerUndo(t('timerOverlay.subSkippedToast', 'Sub skipped'), () => unskipTime(timeSeconds));
+  }, [skipTime, unskipTime, offerUndo, t]);
+  const skipPlannedSub = useCallback(() => {
     if (!plannedSubGroup || isStrayTap()) return;
-    confirmTime(plannedSubGroup.timeSeconds);
-  }, [plannedSubGroup, isStrayTap, confirmTime]);
+    skipMoment(plannedSubGroup.timeSeconds);
+  }, [plannedSubGroup, isStrayTap, skipMoment]);
   const makePlannedSub = useCallback(() => {
     if (!plannedSubGroup || isStrayTap()) return;
     const { pairs, subIds } = planPrompt;
-    // Nothing to move (the discs stand so already): the moment is simply done.
+    // Nobody to move (after a formation change, say): it cannot be made, so it is openly skipped.
     if (applyPlannedSubs?.(pairs, () => unmarkMade(subIds))) markMade(subIds);
-    else confirmTime(plannedSubGroup.timeSeconds);
-  }, [plannedSubGroup, planPrompt, isStrayTap, applyPlannedSubs, markMade, unmarkMade, confirmTime]);
+    else skipMoment(plannedSubGroup.timeSeconds);
+  }, [plannedSubGroup, planPrompt, isStrayTap, applyPlannedSubs, markMade, unmarkMade, skipMoment]);
 
   // The manual-sub hint (C9): the first time ever a bench player is tapped.
   const [subHintVisible, setSubHintVisible] = useState(false);
@@ -465,7 +496,7 @@ export function FieldContainer({
         <TimerOverlay
           timeElapsedInSeconds={tmTime}
           subAlertLevel={showSubTimer ? tmSubAlert : 'none'}
-          onSubstitutionMade={substitutionMade}
+          onSubstitutionMade={markSubMade}
           completedIntervalDurations={gameSessionState.completedIntervalDurations || []}
           subIntervalMinutes={gameSessionState.subIntervalMinutes}
           onSetSubInterval={setSubInterval}
@@ -480,12 +511,9 @@ export function FieldContainer({
           plannedSubGroup={plannedSubGroup}
           plannedSubsEarlier={planPrompt.earlier}
           plannedAlertLevel={planPrompt.alertLevel}
-          onPlannedSubDone={plannedSubGroup ? markPlannedSubDone : undefined}
+          onPlannedSubSkip={plannedSubGroup ? skipPlannedSub : undefined}
           onPlannedSubMake={plannedSubGroup && applyPlannedSubs ? makePlannedSub : undefined}
           onToggleGoalLogModal={quickGoal}
-          // Basic layout: no "Nollaa vaihtoajastin" (D13) - the plan's
-          // reminders are the basic coach's sub timing.
-          showSubTimerReset={appLayout !== 'basic'}
           showSubTimer={showSubTimer}
           hasPlan={hasPlan === true}
           onShowSubTimerChange={liveGameId ? setShowSubTimer : undefined}

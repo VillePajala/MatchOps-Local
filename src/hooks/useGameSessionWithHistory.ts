@@ -79,6 +79,7 @@ const HISTORY_SAVING_ACTION_TYPES = [
   'DELETE_GAME_EVENT_WITH_SCORE',
   // Game flow (user-initiated)
   'CONFIRM_SUBSTITUTION',
+  'UNDO_SUBSTITUTION',
 ] as const satisfies readonly ActionType[];
 export const HISTORY_SAVING_ACTIONS: ReadonlySet<string> = new Set<ActionType>(HISTORY_SAVING_ACTION_TYPES);
 
@@ -211,6 +212,12 @@ export function useGameSessionWithHistory(
       if (!pendingHistoryRef.current && gameSessionReducer(base, action) !== base) {
         pendingPatchRef.current = true;
       }
+    } else if (
+      (action.type === 'CONFIRM_SUBSTITUTION' || action.type === 'UNDO_SUBSTITUTION')
+      && action.payload?.withFieldEdit
+    ) {
+      // Part of a field edit whose own entry carries the sub time (saveFieldEditToHistory
+      // in useGameOrchestration): one undo reverts the discs and the time together.
     } else if (HISTORY_SAVING_ACTIONS.has(action.type)) {
       const base = committedStateRef.current;
       if (gameSessionReducer(base, action) !== base) pendingHistoryRef.current = true;

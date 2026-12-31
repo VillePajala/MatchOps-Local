@@ -166,7 +166,17 @@ export type GameSessionAction =
   | { type: 'SET_TIMER_ELAPSED'; payload: number }
   | { type: 'SET_TIMER_RUNNING'; payload: boolean }
   | { type: 'SET_SUB_INTERVAL'; payload: number } // subIntervalMinutes
-  | { type: 'CONFIRM_SUBSTITUTION' }
+  /**
+   * A sub was made: logs the interval and restarts the time since the last sub.
+   * `withFieldEdit`: part of a field edit ("Tee vaihto"), whose own history entry
+   * carries it - no undo step of its own (see useGameSessionWithHistory).
+   */
+  | { type: 'CONFIRM_SUBSTITUTION'; payload?: { at?: number; withFieldEdit?: boolean } }
+  /**
+   * Takes back the CONFIRM_SUBSTITUTION made `at` that clock time, whatever has been
+   * marked since. Nothing happens once a new half or a reset has come.
+   */
+  | { type: 'UNDO_SUBSTITUTION'; payload: { at: number; withFieldEdit?: boolean } }
   | { type: 'RESET_TIMER_AND_GAME_PROGRESS'; payload?: { subIntervalMinutes?: number } } // Optional payload preserves subIntervalMinutes across reset
   | { type: 'RESET_TIMER_ONLY' }
   | { type: 'LOAD_GAME_SESSION_STATE'; payload: Partial<GameSessionState> }
@@ -253,6 +263,20 @@ function reconcilePeriodBreak(state: GameSessionState): GameSessionState {
   return { ...state, currentPeriod: next.period - 1 };
 }
 
+/** The sub reminder follows from the last sub, the interval and the clock. */
+const subReminder = (
+  lastSub: number,
+  intervalMinutes: number,
+  elapsed: number,
+): Pick<GameSessionState, 'nextSubDueTimeSeconds' | 'subAlertLevel'> => {
+  const nextSubDueTimeSeconds = lastSub + intervalMinutes * 60;
+  const warningTime = nextSubDueTimeSeconds - 60;
+  const subAlertLevel: SubAlertLevel = elapsed >= nextSubDueTimeSeconds
+    ? 'due'
+    : warningTime >= 0 && elapsed >= warningTime ? 'warning' : 'none';
+  return { nextSubDueTimeSeconds, subAlertLevel };
+};
+
 export const gameSessionReducer = (state: GameSessionState, action: GameSessionAction): GameSessionState => {
   logger.debug('[gameSessionReducer] action type:', action.type);
   switch (action.type) {
@@ -285,13 +309,10 @@ export const gameSessionReducer = (state: GameSessionState, action: GameSessionA
         && merged.subIntervalMinutes === state.subIntervalMinutes) {
         return merged;
       }
-      const nextSubDueTimeSeconds = merged.lastSubConfirmationTimeSeconds + merged.subIntervalMinutes * 60;
-      const warningTime = nextSubDueTimeSeconds - 60;
-      const elapsed = merged.timeElapsedInSeconds;
-      const subAlertLevel: SubAlertLevel = elapsed >= nextSubDueTimeSeconds
-        ? 'due'
-        : warningTime >= 0 && elapsed >= warningTime ? 'warning' : 'none';
-      return { ...merged, nextSubDueTimeSeconds, subAlertLevel };
+      return {
+        ...merged,
+        ...subReminder(merged.lastSubConfirmationTimeSeconds, merged.subIntervalMinutes, merged.timeElapsedInSeconds),
+      };
     }
     case 'LOAD_GAME_SESSION_STATE':
       return { ...state, ...action.payload };
@@ -626,14 +647,15 @@ export const gameSessionReducer = (state: GameSessionState, action: GameSessionA
         };
     }
     case 'CONFIRM_SUBSTITUTION': {
-        const duration = state.timeElapsedInSeconds - state.lastSubConfirmationTimeSeconds;
+        const at = action.payload?.at ?? state.timeElapsedInSeconds;
+        const duration = at - state.lastSubConfirmationTimeSeconds;
         const newIntervalLog: IntervalLog = {
             period: state.currentPeriod,
             duration: duration,
-            timestamp: state.timeElapsedInSeconds,
+            timestamp: at,
         };
         // Add interval to CURRENT time, not the old target time
-        const newNextSubDueTime = state.timeElapsedInSeconds + (state.subIntervalMinutes * 60);
+        const newNextSubDueTime = at + (state.subIntervalMinutes * 60);
         let alertLevelAfterSub: GameSessionState['subAlertLevel'] = 'none';
         const warningTimeForNext = newNextSubDueTime - 60;
         if (state.timeElapsedInSeconds >= newNextSubDueTime) alertLevelAfterSub = 'due';
@@ -642,9 +664,26 @@ export const gameSessionReducer = (state: GameSessionState, action: GameSessionA
         return {
             ...state,
             completedIntervalDurations: [newIntervalLog, ...(state.completedIntervalDurations || [])],
-            lastSubConfirmationTimeSeconds: state.timeElapsedInSeconds,
+            lastSubConfirmationTimeSeconds: at,
             nextSubDueTimeSeconds: newNextSubDueTime,
             subAlertLevel: alertLevelAfterSub,
+        };
+    }
+    case 'UNDO_SUBSTITUTION': {
+        const logs = state.completedIntervalDurations ?? [];
+        const index = logs.findIndex((log) => log.period === state.currentPeriod && log.timestamp === action.payload.at);
+        if (index < 0 || logs[0].timestamp !== state.lastSubConfirmationTimeSeconds) return state;
+        const undone = logs[index];
+        // A later sub stays: the time before it now starts from the one before the undone sub.
+        const completedIntervalDurations = logs
+            .map((log, i) => (i === index - 1 ? { ...log, duration: log.duration + undone.duration } : log))
+            .filter((_, i) => i !== index);
+        const lastSub = index === 0 ? undone.timestamp - undone.duration : state.lastSubConfirmationTimeSeconds;
+        return {
+            ...state,
+            completedIntervalDurations,
+            lastSubConfirmationTimeSeconds: lastSub,
+            ...subReminder(lastSub, state.subIntervalMinutes, state.timeElapsedInSeconds),
         };
     }
     case 'RESET_TIMER_ONLY': {

@@ -1231,6 +1231,56 @@ describe('gameSessionReducer', () => {
     });
   });
 
+  /** "Kumoa" of one sub: takes back that sub and no other. @critical */
+  describe('UNDO_SUBSTITUTION', () => {
+    const before = () => createBaseState({
+      timeElapsedInSeconds: 350,
+      lastSubConfirmationTimeSeconds: 100,
+      subIntervalMinutes: 5,
+      nextSubDueTimeSeconds: 400,
+      subAlertLevel: 'warning',
+      completedIntervalDurations: [{ period: 1, duration: 100, timestamp: 100 }],
+      currentPeriod: 1,
+    });
+    const undo = { type: 'UNDO_SUBSTITUTION', payload: { at: 350 } } as const;
+
+    it('puts the time, the log and the reminder back as they were', () => {
+      const marked = gameSessionReducer(before(), { type: 'CONFIRM_SUBSTITUTION' });
+      expect(gameSessionReducer(marked, undo)).toEqual(before());
+    });
+
+    it('works the reminder out for the clock as it is now', () => {
+      const marked = gameSessionReducer(before(), { type: 'CONFIRM_SUBSTITUTION' });
+      const later = { ...marked, timeElapsedInSeconds: 402 };
+      expect(gameSessionReducer(later, undo)).toMatchObject({
+        timeElapsedInSeconds: 402, lastSubConfirmationTimeSeconds: 100, nextSubDueTimeSeconds: 400, subAlertLevel: 'due',
+      });
+    });
+
+    it('leaves a later sub alone, and the two undo in either order', () => {
+      const first = gameSessionReducer(before(), { type: 'CONFIRM_SUBSTITUTION', payload: { at: 350 } });
+      const both = gameSessionReducer({ ...first, timeElapsedInSeconds: 353 }, { type: 'CONFIRM_SUBSTITUTION', payload: { at: 353 } });
+      const firstUndone = gameSessionReducer(both, undo);
+      expect(firstUndone.lastSubConfirmationTimeSeconds).toBe(353);
+      expect(firstUndone.completedIntervalDurations).toEqual([
+        { period: 1, duration: 253, timestamp: 353 }, { period: 1, duration: 100, timestamp: 100 },
+      ]);
+      const undoLater = { type: 'UNDO_SUBSTITUTION', payload: { at: 353 } } as const;
+      const back = { ...before(), timeElapsedInSeconds: 353 };
+      expect(gameSessionReducer(firstUndone, undoLater)).toEqual(back);
+      expect(gameSessionReducer(gameSessionReducer(both, undoLater), undo)).toEqual(back);
+    });
+
+    it('does nothing once a new half or a reset has come', () => {
+      const marked = gameSessionReducer(before(), { type: 'CONFIRM_SUBSTITUTION' });
+      const newHalf = gameSessionReducer(marked, {
+        type: 'START_PERIOD', payload: { nextPeriod: 2, periodDurationMinutes: 10, subIntervalMinutes: 5 },
+      });
+      const reset = gameSessionReducer(marked, { type: 'RESET_TIMER_ONLY' });
+      for (const state of [newHalf, reset]) expect(gameSessionReducer(state, undo)).toBe(state);
+    });
+  });
+
   // ============================================
   // Game Events (ADD, UPDATE, DELETE)
   // ============================================

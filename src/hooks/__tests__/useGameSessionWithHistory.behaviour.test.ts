@@ -202,3 +202,37 @@ describe('useGameSessionWithHistory - quick goal names join the goal undo step',
     expect(saveToHistory).toHaveBeenCalledTimes(2);
   });
 });
+
+/**
+ * The time since the last sub in the undo history: a press of its own is a step
+ * of its own; made with a field edit ("Tee vaihto"), the edit's entry carries it.
+ * @critical
+ */
+describe('substitution time in the undo history', () => {
+  const setup = () => {
+    const saveToHistory = jest.fn();
+    const { result } = renderHook(() =>
+      useGameSessionWithHistory({ ...initialGameSessionStatePlaceholder, timeElapsedInSeconds: 300 }, {
+        buildHistorySlice: (s: GameSessionState) => ({ lastSubConfirmationTimeSeconds: s.lastSubConfirmationTimeSeconds }),
+        saveToHistory,
+      }),
+    );
+    return { result, saveToHistory };
+  };
+
+  it('its own press and its undo are saved', () => {
+    const { result, saveToHistory } = setup();
+    act(() => { result.current[1]({ type: 'CONFIRM_SUBSTITUTION' }); });
+    act(() => { result.current[1]({ type: 'UNDO_SUBSTITUTION', payload: { at: 300 } }); });
+    expect(saveToHistory.mock.calls.map(([slice]) => slice.lastSubConfirmationTimeSeconds)).toEqual([300, 0]);
+  });
+
+  it('with a field edit neither saves an entry of its own', () => {
+    const { result, saveToHistory } = setup();
+    act(() => { result.current[1]({ type: 'CONFIRM_SUBSTITUTION', payload: { withFieldEdit: true } }); });
+    expect(result.current[0].lastSubConfirmationTimeSeconds).toBe(300);
+    act(() => { result.current[1]({ type: 'UNDO_SUBSTITUTION', payload: { at: 300, withFieldEdit: true } }); });
+    expect(result.current[0].lastSubConfirmationTimeSeconds).toBe(0);
+    expect(saveToHistory).not.toHaveBeenCalled();
+  });
+});

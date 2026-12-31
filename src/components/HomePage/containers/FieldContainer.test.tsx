@@ -1,9 +1,6 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 // The assessment setting is on here: these tests assert the handlers are wired.
 jest.mock('@/hooks/useAssessmentsEnabled', () => ({ useAssessmentsEnabled: () => true }));
-// The account's layout (Onboarding v3); 'full' unless a test says otherwise.
-let mockAppLayout: 'basic' | 'full' | undefined = 'full';
-jest.mock('@/hooks/useAppLayout', () => ({ useAppLayout: () => mockAppLayout }));
 // The ONE has-a-plan lookup (useGamePlan); no plan unless a test sets one.
 const NO_PLAN = {
   state: 'none' as const,
@@ -28,15 +25,15 @@ import { TestFixtures } from '../../../../tests/fixtures';
 
 jest.mock('@/components/TimerOverlay', () => {
   const TimerOverlay = ({
-    showSubTimerReset, showSubTimer, hasPlan, subAlertLevel, onShowSubTimerChange, onOpenPlanner,
-    plannedAlertLevel, plannedSubGroup, plannedSubsEarlier, onPlannedSubDone, onPlannedSubMake,
+    onSubstitutionMade, showSubTimer, hasPlan, subAlertLevel, onShowSubTimerChange, onOpenPlanner,
+    plannedAlertLevel, plannedSubGroup, plannedSubsEarlier, onPlannedSubSkip, onPlannedSubMake,
   }: {
     plannedAlertLevel?: string;
     plannedSubGroup?: { timeSeconds: number; status: string } | null;
     plannedSubsEarlier?: number;
-    onPlannedSubDone?: () => void;
+    onPlannedSubSkip?: () => void;
     onPlannedSubMake?: () => void;
-    showSubTimerReset?: boolean;
+    onSubstitutionMade?: () => void;
     showSubTimer?: boolean;
     hasPlan?: boolean;
     subAlertLevel?: string;
@@ -45,7 +42,6 @@ jest.mock('@/components/TimerOverlay', () => {
   }) => (
     <div
       data-testid="timer-overlay"
-      data-sub-timer-reset={String(showSubTimerReset)}
       data-show-sub-timer={String(showSubTimer)}
       data-has-plan={String(hasPlan)}
       data-sub-alert={subAlertLevel}
@@ -53,7 +49,8 @@ jest.mock('@/components/TimerOverlay', () => {
       data-planned={plannedSubGroup ? `${plannedSubGroup.timeSeconds} ${plannedSubGroup.status}` : 'none'}
       data-planned-earlier={plannedSubsEarlier}
     >
-      {onPlannedSubDone && <button type="button" onClick={onPlannedSubDone}>planned done</button>}
+      {onPlannedSubSkip && <button type="button" onClick={onPlannedSubSkip}>planned skip</button>}
+      <button type="button" onClick={onSubstitutionMade}>mark sub</button>
       {onPlannedSubMake && <button type="button" onClick={onPlannedSubMake}>planned make</button>}
       {onShowSubTimerChange && (
         <>
@@ -102,9 +99,11 @@ jest.mock('react-i18next', () => ({
 }));
 
 const mockShowToast = jest.fn();
+const mockDismissToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({
   useToast: () => ({
     showToast: mockShowToast,
+    dismissToast: mockDismissToast,
   }),
 }));
 
@@ -262,7 +261,7 @@ const baseProps = () => ({
     quickGoal: jest.fn(),
     onOpenPlayerAssessmentModal: jest.fn(),
     logOpponentGoal: jest.fn(),
-    substitutionMade: jest.fn(),
+    substitutionMade: jest.fn((): (() => void) => () => {}),
     setSubInterval: jest.fn(),
     startPauseTimer: jest.fn(),
     resetTimer: jest.fn(),
@@ -271,7 +270,6 @@ const baseProps = () => ({
 
 describe('FieldContainer', () => {
   afterEach(() => {
-    mockAppLayout = 'full';
     mockGamePlan = NO_PLAN;
     localStorage.clear();
   });
@@ -286,21 +284,16 @@ describe('FieldContainer', () => {
     const ANY_CHANGE = { id: 'a', timeSeconds: 600, slotId: 's', positionLabel: 'LM', inPlayerId: 'noel', outPlayerId: 'leo' };
 
     /**
-     * The visibility matrix: plan / no plan x the per-game switch. The basic
-     * layout only changes the reset button (D13), never which mechanism shows.
+     * The visibility matrix: plan / no plan x the per-game switch, the same in
+     * both layouts.
      * @critical
      */
     it.each([
-      { layout: 'full' as const, plan: true, choice: undefined, shown: false },
-      { layout: 'full' as const, plan: true, choice: true, shown: true },
-      { layout: 'full' as const, plan: false, choice: undefined, shown: true },
-      { layout: 'full' as const, plan: false, choice: false, shown: false },
-      { layout: 'basic' as const, plan: true, choice: undefined, shown: false },
-      { layout: 'basic' as const, plan: true, choice: true, shown: true },
-      { layout: 'basic' as const, plan: false, choice: undefined, shown: true },
-      { layout: 'basic' as const, plan: false, choice: false, shown: false },
-    ])('$layout layout, plan $plan, switch $choice -> sub timer shown $shown', ({ layout, plan, choice, shown }) => {
-      mockAppLayout = layout;
+      { plan: true, choice: undefined, shown: false },
+      { plan: true, choice: true, shown: true },
+      { plan: false, choice: undefined, shown: true },
+      { plan: false, choice: false, shown: false },
+    ])('plan $plan, switch $choice -> sub reminder on $shown', ({ plan, choice, shown }) => {
       mockGamePlan = plan ? mockPlanned([ANY_CHANGE]) : NO_PLAN;
       if (choice !== undefined) {
         localStorage.setItem('matchops_sub_timer_visibility', JSON.stringify({ game_1: choice }));
@@ -308,7 +301,6 @@ describe('FieldContainer', () => {
       render(<FieldContainer {...liveGame()} />);
       expect(overlay()).toHaveAttribute('data-show-sub-timer', String(shown));
       expect(overlay()).toHaveAttribute('data-has-plan', String(plan));
-      expect(overlay()).toHaveAttribute('data-sub-timer-reset', String(layout === 'full'));
       // A hidden sub timer raises no sub alerts on the clock.
       expect(overlay()).toHaveAttribute('data-sub-alert', shown ? 'due' : 'none');
     });
@@ -351,17 +343,6 @@ describe('FieldContainer', () => {
       render(<FieldContainer {...liveGame(DEFAULT_GAME_ID)} />);
       expect(screen.queryByRole('button', { name: 'switch on' })).not.toBeInTheDocument();
     });
-  });
-
-  /** Onboarding v3 (D13): the basic layout has no "Nollaa vaihtoajastin". */
-  it('hides the sub-timer reset on the timer in the basic layout only', () => {
-    const withOverlay = () => ({ ...baseProps(), timerVM: { ...baseProps().timerVM, showLargeTimerOverlay: true } });
-    const { unmount } = render(<FieldContainer {...withOverlay()} />);
-    expect(screen.getByTestId('timer-overlay')).toHaveAttribute('data-sub-timer-reset', 'true');
-    unmount();
-    mockAppLayout = 'basic';
-    render(<FieldContainer {...withOverlay()} />);
-    expect(screen.getByTestId('timer-overlay')).toHaveAttribute('data-sub-timer-reset', 'false');
   });
 
   it('suggests roster creation when no players exist', () => {
@@ -488,6 +469,8 @@ describe('FieldContainer', () => {
 
     beforeEach(() => {
       now = 1_000_000;
+      mockShowToast.mockReset();
+      mockDismissToast.mockReset();
       jest.spyOn(Date, 'now').mockImplementation(() => now);
       mockGamePlan = mockPlanned([LM_10, RM_12]);
     });
@@ -564,18 +547,72 @@ describe('FieldContainer', () => {
       expect(apply).toHaveBeenCalledTimes(1);
     });
 
-    it('goes on when there was nothing to move, and after "Done", also after a reload', () => {
-      const first = render(<FieldContainer {...live(600, { applyPlannedSubs: jest.fn(() => false) })} />);
-      press('planned make');
+    /** The newest notice with these words: its undo, as the coach would press it. */
+    const undoOf = (message: string) => {
+      const call = mockShowToast.mock.calls.filter(([text]) => text === message).at(-1);
+      return () => act(() => (call?.[2] as { action: { onClick: () => void } }).action.onClick());
+    };
+
+    it('"Skip" goes on to the next change, also after a reload, and its undo brings it back', () => {
+      const first = render(<FieldContainer {...live(600)} />);
+      press('planned skip');
       expect(card()).toBe('720 planned');
+      expect(mockShowToast).toHaveBeenLastCalledWith('Sub skipped', 'info', expect.objectContaining({ durationMs: 5000 }));
+      undoOf('Sub skipped')();
+      expect([card(), alert()]).toEqual(['600 late', 'due']);
+      now += 1300;
+      press('planned skip');
       first.unmount();
-      localStorage.clear();
-      const second = render(<FieldContainer {...live(600)} />);
-      press('planned done');
-      expect(card()).toBe('720 planned');
-      second.unmount();
       render(<FieldContainer {...live(605)} />);
       expect(card()).toBe('720 planned');
+      expect(timerInteractions.substitutionMade).not.toHaveBeenCalled();
+    });
+
+    it('"Make the sub" with nobody to move is openly a skip', () => {
+      render(<FieldContainer {...live(600, { applyPlannedSubs: jest.fn(() => false) })} />);
+      press('planned make');
+      expect(card()).toBe('720 planned');
+      undoOf('Sub skipped')();
+      expect(card()).toBe('600 late');
+    });
+
+    /** The row under the clock: only the time restarts, and each notice undoes its own press. */
+    it('"Mark a sub" restarts the time, leaves the plan alone, and has its own undo', () => {
+      const undoSub = jest.fn();
+      const props = live(600);
+      props.timerInteractions.substitutionMade.mockReturnValue(undoSub);
+      render(<FieldContainer {...props} />);
+      press('mark sub');
+      expect(props.timerInteractions.substitutionMade).toHaveBeenCalledTimes(1);
+      expect(card()).toBe('600 late');
+      press('planned skip');
+      undoOf('Sub marked')();
+      expect(undoSub).toHaveBeenCalledTimes(1);
+      expect(card()).toBe('720 planned');
+    });
+
+    it('a double tap on "Mark a sub" marks one', () => {
+      const props = live(600);
+      render(<FieldContainer {...props} />);
+      press('mark sub');
+      now += 300;
+      press('mark sub');
+      expect(props.timerInteractions.substitutionMade).toHaveBeenCalledTimes(1);
+      now += 700;
+      press('mark sub');
+      expect(props.timerInteractions.substitutionMade).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes its notices down when the match closes or changes', () => {
+      mockShowToast.mockReturnValueOnce('t1').mockReturnValueOnce('t2');
+      const { rerender, unmount } = render(<FieldContainer {...live(600)} />);
+      press('mark sub');
+      rerender(<FieldContainer {...live(600, { gameId: 'game_2' })} />);
+      expect(mockDismissToast).toHaveBeenCalledWith('t1');
+      now += 1000;
+      press('mark sub');
+      unmount();
+      expect(mockDismissToast).toHaveBeenCalledWith('t2');
     });
 
     it('a change made by hand on the field is made in the timer too', () => {
@@ -879,7 +916,7 @@ describe('FieldContainer', () => {
       const props = { ...live, timerVM: { ...live.timerVM, showLargeTimerOverlay: true } };
       const { unmount } = render(<FieldContainer {...props} />);
       expect(theSwitch()).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'planned done' }));
+      fireEvent.click(screen.getByRole('button', { name: 'planned skip' }));
       expect(theSwitch()).not.toBeInTheDocument();
       unmount();
       render(<FieldContainer {...withPlan({ gameStatus: 'inProgress' }, 700)} />);

@@ -22,6 +22,7 @@ import NumericInput from '@/components/NumericInput';
 interface TimerOverlayProps {
   timeElapsedInSeconds: number;
   subAlertLevel: SubAlertLevel;
+  /** "Merkitse vaihto" under the clock: a sub was made, so the time since the last one starts again. */
   onSubstitutionMade: () => void;
   completedIntervalDurations: IntervalLog[];
   subIntervalMinutes: number;
@@ -80,8 +81,8 @@ interface TimerOverlayProps {
    * with both, the more urgent colour wins.
    */
   plannedAlertLevel?: SubAlertLevel;
-  /** "Done ✓" on the block: the coach made the change without the app. Absent: no button. */
-  onPlannedSubDone?: () => void;
+  /** "Ohita" on the block: the change is not made and the plan goes on. Absent: no buttons. */
+  onPlannedSubSkip?: () => void;
   /**
    * "Make the sub" (C5): the host carries out the change on the field and shows
    * the undo. Both buttons show from a minute before the change.
@@ -90,22 +91,16 @@ interface TimerOverlayProps {
   /** Kirjuri voice notes (PR 2): press-hold recorder controls; absent = feature not wired. */
   dictation?: DictationControls;
   /**
-   * Shows "Reset sub timer" (D13, was "Sub done") while the sub timer shows.
-   * The basic layout passes false to hide it; the full layout keeps it.
-   * Defaults to shown.
-   */
-  showSubTimerReset?: boolean;
-  /**
-   * Whether the interval sub timer shows: the interval in the info line, the
-   * clock's sub alerts, "Since sub", "Reset sub timer" and the interval
-   * history. ONE sub mechanism by default - the host passes false for a game
-   * with planned subs (the plan's block is the sub timing then) unless the
-   * coach turned the timer on for the game. Defaults to shown.
+   * Whether the sub interval reminds ("Muistuta vaihdoista"): the interval in the
+   * info line, the clock's own alerts and the interval history. The row with the
+   * time since the last sub is always there. ONE reminder by default - the host
+   * passes false for a game with planned subs (the plan's block reminds then)
+   * unless the coach turned this on for the game. Defaults to on.
    */
   showSubTimer?: boolean;
   /** The game has planned subs (a plan), whether or not any are still ahead. */
   hasPlan?: boolean;
-  /** "Show sub timer" in the interval menu (per game). Absent: no switch. */
+  /** "Muistuta vaihdoista" in the interval menu (per game). Absent: no switch. */
   onShowSubTimerChange?: (show: boolean) => void;
   /** "Make a plan for this game" in the interval menu of a game without a plan. */
   onOpenPlanner?: () => void;
@@ -119,13 +114,11 @@ const OVERLAY_GAP = 'clamp(8px, calc(8px + (100dvh - 640px) * 0.1), 20px)';
 /**
  * What a match with a plan needs beside the clock for the change card to clear
  * the control capsule, buttons included, with four players changing: the score,
- * the info line, the two button rows, the card, the capsule and the gaps. The
- * clock gets the rest. Fixed, not measured: a card with more or fewer names must
- * not resize the clock during play.
+ * the info line, the since-sub row, the two button rows, the card, the capsule and
+ * the gaps. The clock gets the rest. Fixed, not measured: a card with more or fewer
+ * names must not resize the clock during play.
  */
-const PLAN_REST = '227px + 15.5rem + 6 * var(--gap) + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)';
-/** The "since sub" row, when it is there as well. */
-const SINCE_SUB_ROW = '28px';
+const PLAN_REST = '239px + 15.5rem + 6 * var(--gap) + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)';
 
 /**
  * The big clock's width in em: SteadyDigits' boxes (0.56em per digit, 0.24em
@@ -179,9 +172,8 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   plannedSubGroup = null,
   plannedSubsEarlier = 0,
   plannedAlertLevel = 'none',
-  onPlannedSubDone,
+  onPlannedSubSkip,
   onPlannedSubMake,
-  showSubTimerReset = true,
   showSubTimer = true,
   hasPlan = false,
   onShowSubTimerChange,
@@ -294,10 +286,6 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     dictation?.stop();
   };
 
-  const handleConfirmSubClick = () => {
-    onSubstitutionMade();
-  };
-
   const handleConfirmReset = () => {
     setShowResetConfirm(true);
   };
@@ -307,11 +295,14 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     setShowResetConfirm(false);
   };
 
-  // Calculate time since last substitution
-  const timeSinceLastSub = lastSubTime === null ? timeElapsedInSeconds : timeElapsedInSeconds - lastSubTime;
-  // "Since sub" only means something once a substitution has been made; until
-  // then it would just repeat the period clock.
-  const hasMadeSub = completedIntervalDurations.length > 0;
+  // The clock has run, now or before a reload: a match reopened mid-half is
+  // "not started" with time on the clock until it is resumed.
+  const clockHasRun = gameStatus !== 'notStarted' || timeElapsedInSeconds > 0;
+  const canMarkSub = gameStatus === 'inProgress' || (gameStatus === 'notStarted' && timeElapsedInSeconds > 0);
+  // "Since sub" only means something once this half has had a substitution;
+  // until then it would just repeat the period clock.
+  const timeSinceLastSub = timeElapsedInSeconds - (lastSubTime ?? 0);
+  const hasMadeSub = completedIntervalDurations[0]?.period === currentPeriod;
   // The sub-interval adjuster opens from the interval in the info line, so
   // nothing appears or disappears when the clock starts.
   const [showIntervalAdjuster, setShowIntervalAdjuster] = useState(false);
@@ -443,7 +434,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   const shownSubGroup = gameStatus === 'gameEnd' ? null : plannedSubGroup;
   const shownSubLate = shownSubGroup?.status === 'late';
   // The buttons from a minute before the change: the coach may make it a little early.
-  const showSubActions = shownSubGroup !== null && shownSubGroup.status !== 'planned' && Boolean(onPlannedSubDone);
+  const showSubActions = shownSubGroup !== null && shownSubGroup.status !== 'planned' && Boolean(onPlannedSubSkip);
   // When the buttons turn up and the screen is too low for them, bring them into
   // view, never behind the control capsule (the row's scroll margin below).
   // 'end', not 'nearest': Chrome leaves a row that is on the screen but under the
@@ -453,10 +444,8 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   useEffect(() => {
     if (showSubActions) planActionsRef.current?.scrollIntoView?.({ block: 'end' });
   }, [showSubActions, shownSubTime]);
-  // The since-sub row belongs to the interval sub timer; without it the row is
-  // gone, not empty. With it, it keeps its height from the start of the match.
   const clockFits = `100cqw / ${clockWidthEm(clockText)}`;
-  const clockRoom = `100dvh - (${PLAN_REST}${showSubTimer ? ` + ${SINCE_SUB_ROW}` : ''})`;
+  const clockRoom = `100dvh - (${PLAN_REST})`;
   // A change planned for the end of a regulation period happens at the break.
   const shownSubAtBreak = shownSubGroup !== null
     && Array.from({ length: Math.max(0, numberOfPeriods - 1) }, (_, i) => periodEndSeconds(structure, i + 1))
@@ -560,14 +549,14 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             is a button that opens the - / + adjuster below, so the row is the
             same before kick-off and while the clock runs - nothing shifts the
             buttons under the coach's thumb. */}
-        <div className={`text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 ${showSubTimer ? '' : 'mb-[min(1rem,var(--gap))]'}`}>
+        <div className={`text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 ${gameStatus === 'gameEnd' ? 'mb-[min(1rem,var(--gap))]' : ''}`}>
           {periodPillLabel && (
             <span className="inline-flex items-center px-3 py-[5px] rounded-full text-sm font-bold bg-white/[0.12] shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] text-ink">
               {periodPillLabel}
             </span>
           )}
           {/* With the sub timer hidden the interval part goes, and the game
-              length itself opens the menu - the "Show sub timer" switch
+              length itself opens the menu - the "Muistuta vaihdoista" switch
               lives there. */}
           {showSubTimer && (
             <>
@@ -589,18 +578,33 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             <HiOutlineChevronDown aria-hidden className={`w-4 h-4 text-ink-3 transition-transform ${showIntervalAdjuster ? 'rotate-180' : ''}`} />
           </button>
         </div>
-        {/* Time since the last substitution - only once there has been one.
-            The row keeps its height either way, so the first sub does not
-            push the buttons down. */}
-        {showSubTimer && (
-        <div className="mb-[min(1rem,var(--gap))] mt-1 h-6 flex items-center justify-center text-sm font-medium text-ink-3" data-testid="timer-since-sub">
-          {hasMadeSub && gameStatus !== 'notStarted' && (
-            <span>
-              {t('timerOverlay.sinceSub', 'Since sub')}{' '}
-              <SteadyDigits className="text-ink-2 font-semibold">{formatTime(timeSinceLastSub)}</SteadyDigits>
-            </span>
-          )}
-        </div>
+        {/* Time since the last sub, and the button for a sub made without the
+            plan's card. The same in every match, with and without a plan, until
+            full time. The row keeps its height from before kick-off, so nothing
+            moves the buttons below. The button is grey at the breaks. */}
+        {gameStatus !== 'gameEnd' && (
+          <div
+            className="mt-1 mb-[min(0.5rem,var(--gap))] h-11 flex items-center justify-center gap-2.5 text-sm font-medium text-ink-3"
+            data-testid="timer-since-sub"
+          >
+            {hasMadeSub && (
+              <span className="whitespace-nowrap">
+                {t('timerOverlay.sinceSub', 'Since sub')}{' '}
+                <SteadyDigits className="text-[15px] text-ink-2 font-semibold">{formatTime(timeSinceLastSub)}</SteadyDigits>
+              </span>
+            )}
+            {clockHasRun && (
+              <button
+                type="button"
+                data-testid="timer-mark-sub"
+                onClick={onSubstitutionMade}
+                disabled={!canMarkSub}
+                className={`min-h-11 px-4 rounded-full text-sm font-bold whitespace-nowrap text-ink s1-ghost pointer-events-auto disabled:text-ink-3 disabled:bg-transparent disabled:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)] disabled:cursor-not-allowed ${focusRingClass}`}
+              >
+                {t('timerOverlay.markSub', 'Mark a sub')}
+              </button>
+            )}
+          </div>
         )}
 
         {/* Full time (D3b): one clear hand-off into "Finish this game", right
@@ -619,9 +623,9 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         )}
 
         {/* The interval menu, opened from the info line: the interval
-            stepper (while the sub timer shows), the per-game "Show sub
-            timer" switch, and - for a game without a plan - the way to
-            make one. */}
+            stepper (while the reminder is on), the per-game "Muistuta
+            vaihdoista" switch, and - for a game without a plan - the way
+            to make one. */}
         {showIntervalAdjuster && (
           <div className="w-full mb-4 s1-list" data-testid="timer-interval-menu">
             {showSubTimer && (
@@ -650,13 +654,20 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             )}
             {onShowSubTimerChange && (
               <label
-                className={`min-h-[60px] flex items-center justify-between gap-3 pl-[18px] pr-4 cursor-pointer ${showSubTimer ? 'border-t border-white/[0.06]' : ''}`}
+                className={`min-h-[60px] py-3 flex items-center justify-between gap-3 pl-[18px] pr-4 cursor-pointer ${showSubTimer ? 'border-t border-white/[0.06]' : ''}`}
               >
-                <span className="text-base font-medium text-ink">{t('timerOverlay.showSubTimer', 'Show sub timer')}</span>
+                <span className="min-w-0">
+                  <span id="timer-remind-subs-label" className="block text-base font-medium text-ink">{t('timerOverlay.remindSubs', 'Remind me about subs')}</span>
+                  <span id="timer-remind-subs-help" className="block mt-0.5 text-[13px] leading-snug text-ink-3">
+                    {t('timerOverlay.remindSubsHelp', 'The clock turns orange and then red when it is time to change players.')}
+                  </span>
+                </span>
                 <input
                   type="checkbox"
                   role="switch"
-                  data-testid="timer-show-sub-timer"
+                  data-testid="timer-remind-subs"
+                  aria-labelledby="timer-remind-subs-label"
+                  aria-describedby="timer-remind-subs-help"
                   checked={showSubTimer}
                   onChange={(e) => onShowSubTimerChange(e.target.checked)}
                   className={switchInputStyle}
@@ -871,54 +882,49 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                 <span className="sr-only">{swapLine(shownSubGroup.swapNames)}</span>
               </p>
             )}
-            {/* C5: "Make the sub" carries the change out on the field; "Done ✓"
-                stays the acknowledgement for a change made by hand. */}
+            {/* C5: "Make the sub" carries the change out on the field; "Ohita"
+                leaves it out. A change made by hand on the field needs neither. */}
             {showSubActions && (
-              <>
-                <div ref={planActionsRef} className="mt-3 flex items-center gap-2 scroll-mb-[calc(81px+12px+env(safe-area-inset-bottom,0px))]">
-                  {onPlannedSubMake && (
-                  <button
-                    type="button"
-                    data-testid="planned-sub-make"
-                    onClick={onPlannedSubMake}
-                    className={`flex-1 min-w-0 min-h-11 px-4 rounded-full text-[15px] font-bold s1-primary pointer-events-auto ${focusRingClass}`}
-                  >
-                    {t('timerOverlay.plannedSubMake', 'Make the sub')}
-                  </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="planned-sub-done"
-                    onClick={onPlannedSubDone}
-                    className={`shrink-0 min-h-11 px-4 rounded-full text-[15px] font-bold text-ink s1-ghost pointer-events-auto ${focusRingClass}`}
-                  >
-                    {t('timerOverlay.plannedSubDone', 'Done ✓')}
-                  </button>
-                </div>
-                <p data-testid="planned-sub-make-help" className="mt-2 text-[13px] leading-snug text-ink-3">
-                  {t('timerOverlay.plannedSubMakeHelp', 'Make the sub puts the players on the field. If you already swapped them yourself, press Done.')}
-                </p>
-              </>
+              <div ref={planActionsRef} className="mt-3 flex items-center gap-2 scroll-mb-[calc(81px+12px+env(safe-area-inset-bottom,0px))]">
+                {onPlannedSubMake && (
+                <button
+                  type="button"
+                  data-testid="planned-sub-make"
+                  onClick={onPlannedSubMake}
+                  className={`flex-1 min-w-0 min-h-11 px-4 rounded-full text-[15px] font-bold s1-primary pointer-events-auto ${focusRingClass}`}
+                >
+                  {t('timerOverlay.plannedSubMake', 'Make the sub')}
+                </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="planned-sub-skip"
+                  onClick={onPlannedSubSkip}
+                  className={`shrink-0 min-h-11 px-4 rounded-full text-[15px] font-bold text-ink s1-ghost pointer-events-auto ${focusRingClass}`}
+                >
+                  {t('timerOverlay.plannedSubSkip', 'Skip')}
+                </button>
+              </div>
             )}
           </div>
         )}
 
         {/* A plan with nothing left ahead (a partial plan, or extra time):
-            the block's place offers the sub timer for the rest of the game. */}
+            the block's place offers the reminder for the rest of the game. */}
         {!shownSubGroup && hasPlan && !showSubTimer && gameStatus !== 'gameEnd' && onShowSubTimerChange && (
           <button
             type="button"
-            data-testid="timer-plan-ended-show-sub-timer"
+            data-testid="timer-plan-ended-remind-subs"
             onClick={() => onShowSubTimerChange(true)}
             className={`mb-3 min-h-11 px-3 rounded-full text-[15px] font-medium text-ink-2 underline underline-offset-4 decoration-white/30 hover:text-ink ${focusRingClass}`}
           >
-            {t('timerOverlay.showSubTimer', 'Show sub timer')}
+            {t('timerOverlay.remindSubs', 'Remind me about subs')}
           </button>
         )}
 
         {/* Secondary actions, below the plan (owner, 2026-11-19): the
-            legacy assess hand-off, "Reset sub timer", dictation, and the
-            overtime / penalties expander. */}
+            legacy assess hand-off, dictation, and the overtime /
+            penalties expander. */}
         <div className="w-full mb-3 space-y-3">
           <div className="flex flex-col gap-2.5">
             {/* Legacy fallback for hosts that do not wire onFinishGame. */}
@@ -931,25 +937,6 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                 {t('timerOverlay.assessPlayersButton', 'Assess players')}
               </button>
             )}
-            {/* Reset sub timer (D13; was "Sub done", before that
-                "Substitution made"): logs the interval and restarts the
-                countdown; records nothing about who came on. A quiet pill,
-                dimmed while the clock is stopped. Only with the sub timer on
-                screen, and hidden where the host says so (the basic layout). */}
-            {showSubTimer && showSubTimerReset && (
-            <div className="flex justify-center">
-              <button 
-                onClick={handleConfirmSubClick}
-                disabled={!(gameStatus === 'inProgress' && isTimerRunning)}
-                aria-disabled={!(gameStatus === 'inProgress' && isTimerRunning)}
-                title={!(gameStatus === 'inProgress' && isTimerRunning) ? t('timerOverlay.disabledWhenPaused', 'Disabled while paused') ?? undefined : undefined}
-                className={`${secondaryActionStyle} w-full`}
-              >
-                {t('timerOverlay.resetSubTimerButton', 'Reset sub timer')}
-              </button>
-            </div>
-            )}
-            
             {/* Kirjuri voice note (PR 2): one full-width press-hold row.
                 Release = stop. Space/Enter toggle for keyboards. */}
             {dictation && (
@@ -1058,7 +1045,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             <ul className="list-none text-sm space-y-0.5 text-center">
               {completedIntervalDurations.slice(0, 5).map((log, displayIndex) => {
                 const minutes = Math.floor(log.duration / 60);
-                const seconds = log.duration % 60;
+                const seconds = Math.floor(log.duration % 60); // fractional when marked on a paused clock
                 const isLatest = displayIndex === 0;
 
                 // Simple color - latest bright, others dimmed

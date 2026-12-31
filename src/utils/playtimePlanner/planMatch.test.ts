@@ -11,7 +11,7 @@
 import {
   advancePlanProgress,
   buildPlanLayer,
-  confirmPlannedTime,
+  skipPlannedTime,
   forgetMade,
   NO_PROGRESS,
   noteMade,
@@ -185,9 +185,9 @@ class Match {
     this.check();
     return this;
   }
-  /** "Tehty". */
-  done(): this {
-    this.progress = confirmPlannedTime(this.progress, this.timer.current!.timeSeconds, this.t);
+  /** "Ohita". */
+  skip(): this {
+    this.progress = skipPlannedTime(this.progress, this.subs, this.timer.current!.timeSeconds, this.t);
     this.note();
     this.check();
     return this;
@@ -297,14 +297,25 @@ describe.each([['1-min steps', 60], ['5-min steps', 300]])('%s', (_name, gap) =>
       expect(m.lineup).toEqual(m.planned(end));
     });
 
-    it('confirmed with "Tehty", discs never moved: every moment is asked for once', () => {
+    it('skipped with "Ohita": a skipped moment never comes back, and the rest name who is really on', () => {
       const m = new Match(plan);
+      const kickOff = m.lineup;
+      const on = new Set(Object.values(kickOff));
       for (const time of times) {
         m.to(time + 7);
-        expect(m.timer.current!.timeSeconds).toBe(time);
-        m.done().reload();
-        expect(m.openTimes()).toEqual(times.filter((x) => x > time));
+        // A moment can be over by itself: nobody was called off, so nobody returns.
+        if (m.timer.current?.timeSeconds !== time) {
+          for (const s of plan.filter((x) => x.timeSeconds === time)) expect(on.has(s.inPlayerId)).toBe(true);
+        } else {
+          for (const c of m.layer.groups.find((g) => g.timeSeconds === time)!.changes) {
+            expect(on.has(c.outPlayerId!)).toBe(true);
+            expect(c.outPlayerId).toBe(m.at(plan.find((s) => s.id === c.id)!.positionLabel!));
+          }
+          m.skip().reload();
+        }
+        expect(m.openTimes().filter((x) => x <= time)).toEqual([]);
       }
+      expect(m.lineup).toEqual(kickOff);
     });
 
     it('nothing made: each change is late until the next one of its position is due', () => {
@@ -390,9 +401,9 @@ describe('a change that takes a player from a position they should have left alr
   const plan = planOf(BEHIND, minutes(5));
 
   /** @critical The team was left with a hole at LB and one player short. */
-  it.each([['late', false], ['only marked "Tehty"', true]])('the earlier change %s: both are made, and undone, together', (_how, tehty) => {
+  it.each([['late', false], ['only marked "Ohita"', true]])('the earlier change %s: both are made, and undone, together', (_how, tehty) => {
     const m = new Match(plan).to(minutes(5) + 5);
-    if (tehty) m.done();
+    if (tehty) m.skip();
     m.to(minutes(10) + 5);
     const { lineup } = m;
     const open = m.openTimes();
@@ -511,8 +522,8 @@ describe('the clock', () => {
     expect(m.timer.alertLevel).toBe('due');
   });
 
-  it('a reset forgets "Tehty" for good, also when the clock runs past that second again', () => {
-    const m = new Match(plan).to(75).done();
+  it('a reset forgets "Ohita" for good, also when the clock runs past that second again', () => {
+    const m = new Match(plan).to(75).skip();
     m.t = 0;
     m.to(80);
     expect(m.timer.current!.timeSeconds).toBe(60);
@@ -525,7 +536,7 @@ describe('the clock', () => {
  * @edge-case
  */
 describe('a restless coach', () => {
-  /** Changes skipped or only marked "Tehty", then one made: the plan is behind on the discs. */
+  /** Changes skipped or only marked "Ohita", then one made: the plan is behind on the discs. */
   it.each(Array.from({ length: 60 }, (_, i) => i + 1))('plan behind on the discs, run %i', (seed) => {
     const next = random(seed * 104729);
     // A random plan with players who come on, move between positions and return.
@@ -550,7 +561,7 @@ describe('a restless coach', () => {
       m.to(m.t + 5 + next(40));
       if (!m.timer.current || m.timer.current.status === 'planned') continue;
       const what = next(5);
-      if (what < 2) m.done();
+      if (what < 2) m.skip();
       else if (what === 2 && m.timer.pairs.length > 0) {
         const { lineup, openTimes } = { lineup: m.lineup, openTimes: m.openTimes() };
         m.make();
@@ -580,7 +591,7 @@ describe('a restless coach', () => {
         continue;
       }
       if (what === 1 && undoable) m.undoMade();
-      if (what === 2 && m.timer.current) m.done();
+      if (what === 2 && m.timer.current) m.skip();
       if (what === 3) m.reload();
       if (what >= 4) {
         const [a, b] = [everyone[next(12)], everyone[next(12)]];

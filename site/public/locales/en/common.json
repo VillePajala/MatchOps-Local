@@ -488,7 +488,7 @@
   "privacyPolicy": {
     "title": "Privacy Policy for MatchOps",
     "version": "Policy Version: 2026-12",
-    "lastUpdated": "Last Updated: 17 December 2026",
+    "lastUpdated": "Last Updated: 31 December 2026",
     "dataController": {
       "title": "Data Controller",
       "content": "MatchOps is provided by {{provider}}. We are the controller of your account data (your email, settings, consent records) and of the error reports and usage statistics described below. For the personal data entered about other people (players, staff), the controller is the coach who uses the app - or the club, if the coach uses the app as part of the club's activity - and we act as processor (see Data Processing in the Terms of Service)."
@@ -696,7 +696,7 @@
   "termsOfService": {
     "title": "Terms of Service for MatchOps",
     "version": "Terms Version: 2026-12",
-    "lastUpdated": "Last Updated: 17 December 2026",
+    "lastUpdated": "Last Updated: 31 December 2026",
     "agreement": {
       "title": "Agreement to Terms",
       "content": "By downloading, installing, or using MatchOps (\"the app\"), you agree to these Terms of Service. If you do not agree, do not use the app.",

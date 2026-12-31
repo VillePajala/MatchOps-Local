@@ -488,7 +488,7 @@
   "privacyPolicy": {
     "title": "MatchOpsin tietosuojakäytäntö",
     "version": "Käytännön versio: 2026-12",
-    "lastUpdated": "Päivitetty: 17.12.2026",
+    "lastUpdated": "Päivitetty: 31.12.2026",
     "dataController": {
       "title": "Rekisterinpitäjä",
       "content": "MatchOpsin tarjoaa {{provider}}. Olemme rekisterinpitäjä tilisi tiedoille (sähköpostiosoite, asetukset, suostumustiedot) sekä alla kuvatuille virheraporteille ja käyttötilastoille. Muista henkilöistä (pelaajat, henkilöstö) syötettyjen henkilötietojen rekisterinpitäjä on sovellusta käyttävä valmentaja – tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa – ja me olemme henkilötietojen käsittelijä (ks. käyttöehtojen kohta Henkilötietojen käsittely)."
@@ -696,7 +696,7 @@
   "termsOfService": {
     "title": "MatchOpsin käyttöehdot",
     "version": "Ehtojen versio: 2026-12",
-    "lastUpdated": "Päivitetty: 17.12.2026",
+    "lastUpdated": "Päivitetty: 31.12.2026",
     "agreement": {
       "title": "Ehtojen hyväksyminen",
       "content": "Lataamalla, asentamalla tai käyttämällä MatchOpsia (\"sovellus\") hyväksyt nämä käyttöehdot. Jos et hyväksy ehtoja, älä käytä sovellusta.",

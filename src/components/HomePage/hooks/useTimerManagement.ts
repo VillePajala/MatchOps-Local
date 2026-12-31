@@ -50,8 +50,8 @@ export interface UseTimerManagementProps {
   setIsGameStatsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   /** Setter for the player assessment modal (opened from the game-end overlay) */
   setIsPlayerAssessmentModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  /** Fired after a goal / opponent goal / substitution is logged (drives the undo toast) */
-  onActionLogged?: (kind: 'goal' | 'opponentGoal' | 'substitution') => void;
+  /** Fired after a goal / opponent goal is logged (drives the undo toast) */
+  onActionLogged?: (kind: 'goal' | 'opponentGoal') => void;
   /**
    * Fired when the coach starts the match clock for the FIRST time (not started,
    * clock at 0) - a game marked "Not played yet" becomes played (Onboarding v3).
@@ -77,7 +77,8 @@ export interface UseTimerManagementReturn {
   // Timer controls
   handleStartPauseTimer: () => void;
   handleResetTimer: () => void;
-  handleSubstitutionMade: () => void;
+  /** The time since the last sub starts again; returns the undo of just that. */
+  handleSubstitutionMade: () => () => void;
   handleSetSubInterval: (minutes: number) => void;
 
   // Timer UI controls
@@ -142,19 +143,13 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
     reset: handleResetTimer,
     endPeriodNow: handleEndPeriodNow,
     startExtraTime: handleStartExtraTime,
-    ackSubstitution: ackSubstitutionRaw,
+    ackSubstitution: handleSubstitutionMade,
     setSubInterval: handleSetSubInterval,
   } = useGameTimer({
     state: gameSessionState,
     dispatch: dispatchGameSession,
     currentGameId: currentGameId || '',
   });
-
-  // Wrap the raw substitution ack so a sub also surfaces an undo toast.
-  const handleSubstitutionMade = useCallback(() => {
-    ackSubstitutionRaw();
-    onActionLogged?.('substitution');
-  }, [ackSubstitutionRaw, onActionLogged]);
 
   // --- Timer UI State ---
   const [showLargeTimerOverlay, setShowLargeTimerOverlay] = useState<boolean>(false);

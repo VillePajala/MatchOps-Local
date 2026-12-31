@@ -1,6 +1,6 @@
 # Terms of Service for MatchOps
 
-**Last Updated**: 17 December 2026 (placeholder: set on the release day of version 2026-12)
+**Last Updated**: 31 December 2026
 **Terms Version**: 2026-12
 
 > **Hosted URL**: https://match-ops.com/terms (use this URL for Play Store submission) - redirects to `https://www.match-ops.com/terms`, verified live 2026-11-20.
