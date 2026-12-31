@@ -1,11 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowRight, HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
+import { HiArrowRight } from 'react-icons/hi2';
+import BottomSheet from '@/components/BottomSheet';
 import { isSafeToApplyUpdate, isUpdatePromptActive } from '@/components/ServiceWorkerRegistration';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
@@ -60,12 +58,6 @@ const NUM =
  */
 export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => void; onLater: () => void }) {
   const { t } = useTranslation();
-  const titleId = useId();
-  useEscapeToClose(true, onLater);
-  useModalHardwareBack(true, () => {
-    onLater();
-    return false;
-  });
   const points = [
     { title: t('treenitIntro.point1Title', 'Starter drills'), body: t('treenitIntro.point1Body', 'Pick from {{count}} drills, copy and edit.', { count: STARTER_DRILL_COUNT }) },
     { title: t('treenitIntro.point2Title', 'Your own drills'), body: t('treenitIntro.point2Body', 'Draw players, equipment and passes step by step.') },
@@ -73,98 +65,85 @@ export default function TreenitIntroSheet({ onOpen, onLater }: { onOpen: () => v
   ];
   return (
     <BodyLayer>
-      <div
-        className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onLater();
-        }}
-        data-testid="treenit-intro"
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          className="s1-sheet relative flex max-h-[100dvh] w-full max-w-[480px] flex-col overflow-y-auto rounded-t-[28px] px-5 pt-2.5 sm:rounded-[28px]"
-          style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom))' }}
-        >
-          <span aria-hidden="true" className="mx-auto mb-3.5 block h-1 w-10 flex-none rounded-full bg-white/[0.18]" />
-          <button
-            type="button"
-            onClick={onLater}
-            aria-label={t('common.close', 'Close')}
-            className="absolute right-3 top-3.5 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="treenit-intro-close"
-          >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
+      <BottomSheet
+        title={t('treenitIntro.title', 'Training')}
+        // The launch's own big title (owner option A, r25); the sheet around it is the shared one.
+        titleClassName="mt-1.5 font-display text-[40px] font-extrabold leading-[40px] tracking-[0.005em] text-ink"
+        eyebrow={
           <p className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.22em] text-action">
             <span aria-hidden="true" className="h-[7px] w-[7px] rounded-full bg-action shadow-[0_0_0_4px_rgb(255_178_36/0.18)]" />
             {t('treenitIntro.eyebrow', 'New')}
           </p>
-          <h2 id={titleId} className="mt-1.5 font-display text-[40px] font-extrabold leading-[40px] tracking-[0.005em] text-ink">
-            {t('treenitIntro.title', 'Training')}
-          </h2>
-          <p className="mt-1 text-[14.5px] text-ink-2">{t('treenitIntro.subline', 'Practices and games in the same app.')}</p>
-
-          <div className="mb-[18px] mt-4 grid grid-cols-3 gap-2" aria-hidden="true" data-testid="treenit-intro-shots">
-            {SHOTS.map((shot, i) => (
-              <div
-                key={shot}
-                className="relative h-[158px] overflow-hidden rounded-none bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_14px_24px_-14px_rgb(2_6_23/0.9)]"
+        }
+        subtitle={<p className="mt-1 text-[14.5px] text-ink-2">{t('treenitIntro.subline', 'Practices and games in the same app.')}</p>}
+        onClose={onLater}
+        layer="modal"
+        phoneBack="modal"
+        testId="treenit-intro"
+        closeTestId="treenit-intro-close"
+        bodyClassName="px-4"
+        footer={
+          <>
+            <div className="grid grid-cols-[1fr_1.5fr] gap-2.5">
+              <button
+                type="button"
+                onClick={onLater}
+                className="s1-ghost flex h-[52px] items-center justify-center rounded-full px-3 text-[16px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="treenit-intro-later"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- a small static webp; next/image adds nothing here */}
-                <img src={`/images/treenit-intro/${shot}.webp`} alt="" width={118} height={158} loading="lazy" decoding="async" className="block h-full w-full object-cover" />
-                <span className={`${NUM} absolute left-1.5 top-1.5 h-5 w-5 text-[13px] shadow-[0_2px_6px_rgb(2_6_23/0.6)]`}>{i + 1}</span>
-              </div>
-            ))}
-          </div>
-
-          <ol className="flex flex-col gap-3" data-testid="treenit-intro-points">
-            {points.map((p, i) => (
-              <li key={i} className="flex items-start gap-3">
-                <span aria-hidden="true" className={`${NUM} mt-px h-[26px] w-[26px] text-[17px]`}>
-                  {i + 1}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[15px] font-semibold leading-5 text-ink">{p.title}</span>
-                  <span className="block text-[13.5px] leading-[19px] text-ink-2">{p.body}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-          {/* Not numbered: the numbers belong to the pictures. */}
-          <p className="mt-4 text-[13.5px] leading-[19px] text-ink-2" data-testid="treenit-intro-games">
-            {t('treenitIntro.alsoGames', 'Also new for games: planned substitutions show on the pitch during the match.')}
-          </p>
-
-          <div className="mt-5 grid grid-cols-[1fr_1.5fr] gap-2.5">
-            <button
-              type="button"
-              onClick={onLater}
-              className="s1-ghost flex h-[52px] items-center justify-center rounded-full px-3 text-[16px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="treenit-intro-later"
+                {t('treenitIntro.later', 'Later')}
+              </button>
+              <button
+                type="button"
+                onClick={onOpen}
+                className="s1-primary flex h-[52px] items-center justify-center gap-2 rounded-full px-3 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                data-testid="treenit-intro-open"
+              >
+                {t('treenitIntro.open', 'Open Training')}
+                <HiArrowRight className="h-[18px] w-[18px]" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-3.5 flex justify-center">
+              <FeatureVideoLink
+                id="treenit"
+                text={(length) => t('treenitIntro.video', 'Watch the video ({{length}})', { length })}
+                testId="treenit-intro-video"
+              />
+            </div>
+          </>
+        }
+      >
+        <div className="mb-[18px] mt-1 grid grid-cols-3 gap-2" aria-hidden="true" data-testid="treenit-intro-shots">
+          {SHOTS.map((shot, i) => (
+            <div
+              key={shot}
+              className="relative h-[158px] overflow-hidden rounded-none bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_14px_24px_-14px_rgb(2_6_23/0.9)]"
             >
-              {t('treenitIntro.later', 'Later')}
-            </button>
-            <button
-              type="button"
-              onClick={onOpen}
-              className="s1-primary flex h-[52px] items-center justify-center gap-2 rounded-full px-3 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              data-testid="treenit-intro-open"
-            >
-              {t('treenitIntro.open', 'Open Training')}
-              <HiArrowRight className="h-[18px] w-[18px]" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="mt-3.5 flex justify-center">
-            <FeatureVideoLink
-              id="treenit"
-              text={(length) => t('treenitIntro.video', 'Watch the video ({{length}})', { length })}
-              testId="treenit-intro-video"
-            />
-          </div>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small static webp; next/image adds nothing here */}
+              <img src={`/images/treenit-intro/${shot}.webp`} alt="" width={118} height={158} loading="lazy" decoding="async" className="block h-full w-full object-cover" />
+              <span className={`${NUM} absolute left-1.5 top-1.5 h-5 w-5 text-[13px] shadow-[0_2px_6px_rgb(2_6_23/0.6)]`}>{i + 1}</span>
+            </div>
+          ))}
         </div>
-      </div>
+
+        <ol className="flex flex-col gap-3" data-testid="treenit-intro-points">
+          {points.map((p, i) => (
+            <li key={i} className="flex items-start gap-3">
+              <span aria-hidden="true" className={`${NUM} mt-px h-[26px] w-[26px] text-[17px]`}>
+                {i + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold leading-5 text-ink">{p.title}</span>
+                <span className="block text-[13.5px] leading-[19px] text-ink-2">{p.body}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        {/* Not numbered: the numbers belong to the pictures. */}
+        <p className="mt-4 text-[13.5px] leading-[19px] text-ink-2" data-testid="treenit-intro-games">
+          {t('treenitIntro.alsoGames', 'Also new for games: planned substitutions show on the pitch during the match.')}
+        </p>
+      </BottomSheet>
     </BodyLayer>
   );
 }

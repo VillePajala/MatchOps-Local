@@ -4,6 +4,7 @@ import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor, { placeSetMenu } from '../SessionEditor';
 import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
+import { SHEET_CLOSE_BUTTON, sheetShowsClose } from '@/components/BottomSheet';
 import { FEATURE_VIDEOS, featureVideoEmbedUrl } from '@/config/featureVideos';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
@@ -1168,6 +1169,8 @@ describe('SessionEditor: designing and editing harjoitteet in the practice', () 
     await editTo('Rondo 5v2');
     const dialog = screen.getByTestId('save-choice');
     expect(within(dialog).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+      // The X: this sheet had none before the shared one, so the owner's choice decides (BottomSheet).
+      ...(sheetShowsClose(SHEET_CLOSE_BUTTON, true) ? ['save-choice-close'] : []),
       'save-choice-library',
       'save-choice-version',
       'save-choice-only',

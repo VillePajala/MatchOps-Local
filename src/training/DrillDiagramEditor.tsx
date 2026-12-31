@@ -33,6 +33,7 @@ import {
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
+import BottomSheet from '@/components/BottomSheet';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
@@ -140,6 +141,7 @@ import {
   type BoardFit,
   type ZoomView,
 } from './DiagramFullscreen';
+import BodyLayer from './BodyLayer';
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import VideoPlayerSheet from '@/components/VideoPlayerSheet';
@@ -1111,48 +1113,16 @@ const GLASS_CHIP =
   'bg-[rgb(12_19_36/0.72)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),0_12px_28px_-12px_rgb(0_0_0/0.6)] backdrop-blur-md';
 
 /**
- * A bottom sheet over the editor (the palette, the layouts). Back / Escape
- * closes it. Rendered into <body>: inside the drill editor's own stacking
- * context its fixed Save / Cancel bar would cover the bottom of the sheet.
+ * A bottom sheet over the editor (the team colours, the layouts). Rendered into <body>: inside the
+ * drill editor's own stacking context its fixed Save / Cancel bar would cover the bottom of the sheet.
  */
-function Sheet({ title, aside, onClose, children, testId }: { title: string; /** A short note beside the title. */ aside?: string; onClose: () => void; children: React.ReactNode; testId: string }) {
-  const { t } = useTranslation();
-  useEscapeToClose(true, onClose);
-  useModalHardwareBack(true, () => {
-    onClose();
-    return false;
-  });
-  const titleId = `${testId}-title`;
-  if (typeof document === 'undefined') return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[80] flex flex-col justify-end font-ui text-ink" data-testid={testId}>
-      <button type="button" aria-label={t('common.close', 'Close')} tabIndex={-1} className="absolute inset-0 bg-black/55" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="s1-canvas relative mx-auto max-h-[82vh] w-full max-w-[640px] overflow-y-auto rounded-t-[22px] border-t border-white/10 px-4 pt-3"
-        style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="mb-2 flex items-center gap-2">
-          <h3 id={titleId} className="min-w-0 flex-1 font-display text-[22px] font-extrabold">
-            {title}
-          </h3>
-          {aside && <span className="min-w-0 truncate text-[12px] font-medium text-ink-3">{aside}</span>}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', 'Close')}
-            className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 ${BTN_FOCUS}`}
-            data-testid={`${testId}-close`}
-          >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+function Sheet({ title, onClose, children, testId }: { title: string; onClose: () => void; children: React.ReactNode; testId: string }) {
+  return (
+    <BodyLayer>
+      <BottomSheet title={title} onClose={onClose} layer="takeover" phoneBack="modal" wide testId={testId} closeTestId={`${testId}-close`} bodyClassName="px-4">
         {children}
-      </div>
-    </div>,
-    document.body,
+      </BottomSheet>
+    </BodyLayer>
   );
 }
 

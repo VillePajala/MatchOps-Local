@@ -244,6 +244,38 @@ describe('Treenit back guard: an unsaved drill never exits the app', () => {
   });
 });
 
+/** The shared bottom sheet (visual step 11): on the page, and as the third layer of the drill editor. */
+describe('Treenit back guard: the bottom sheets', () => {
+  it('back closes the filters only, and leaves no history behind', async () => {
+    render(<DrillLibrary />);
+    await h.tap(screen.getByTestId('drill-filter-open'));
+    expect(screen.getByTestId('library-filter-sheet')).toBeInTheDocument();
+    await back();
+    expect(screen.queryByTestId('library-filter-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-new')).toBeInTheDocument();
+    expect(h.depth).toBe(0);
+  });
+
+  it('back closes the team colours, then the full screen, then the editor', async () => {
+    render(<DrillLibrary />);
+    await h.tap(screen.getByTestId('drill-new'));
+    await h.tap(screen.getByTestId('diagram-fullscreen-open'));
+    if (screen.queryByTestId('diagram-start-blank')) await h.tap(screen.getByTestId('diagram-start-blank'));
+    await h.tap(screen.getByTestId('diagram-actions-open'));
+    await h.tap(screen.getByTestId('diagram-colors'));
+    expect(screen.getByTestId('diagram-team-colors')).toBeInTheDocument();
+    await back();
+    expect(screen.queryByTestId('diagram-team-colors')).not.toBeInTheDocument();
+    expect(fullscreen()).toBeInTheDocument();
+    await back();
+    expect(fullscreen()).not.toBeInTheDocument();
+    expect(editor()).toBeInTheDocument();
+    await back();
+    expect(editor()).not.toBeInTheDocument();
+    expect(h.depth).toBe(0);
+  });
+});
+
 /**
  * Final review S2: the drill search is a layer of its own - back closes it (and lets its words go)
  * instead of leaving the app.

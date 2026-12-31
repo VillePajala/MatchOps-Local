@@ -2,18 +2,8 @@
 
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import {
-  MODAL_BACKDROP_BLOCKING,
-  Z_LAYER,
-  dialogTitleStyle,
-  primaryButtonStyle,
-  sectionLabelStyle,
-  wizardCloseButtonStyle,
-} from '@/styles/modalStyles';
+import BottomSheet from '@/components/BottomSheet';
+import { primaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import { PhasedDiagram } from './DrillDiagramBoard';
 import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel } from './DrillEditor';
 import { pointListLabel } from './pointLists';
@@ -93,14 +83,6 @@ export default function DrillPreviewSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const ref = useRef<HTMLDivElement>(null);
-  useEscapeToClose(true, onClose);
-  useModalHardwareBack(true, onClose);
-  useFocusTrap(ref, true);
-  // Focus moves into the sheet (the close button), so a screen reader starts here.
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[data-testid="drill-preview-close"]')?.focus();
-  }, []);
   const range = playerRangeText(drill);
   const meta = [
     categoryLabel(t, drill.category),
@@ -110,73 +92,60 @@ export default function DrillPreviewSheet({
   ].filter(Boolean);
 
   return (
-    <div
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.takeover} items-end! font-ui text-ink sm:items-center!`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="drill-preview"
+    <BottomSheet
+      title={drill.name}
+      subtitle={
+        <p className="mt-1 text-[14px] font-medium text-ink-2" data-testid="drill-preview-meta">
+          {meta.join(' · ')}
+        </p>
+      }
+      onClose={onClose}
+      layer="takeover"
+      phoneBack="modal"
+      // Focus moves into the sheet (the close button), so a screen reader starts here.
+      initialFocus="close"
+      trapFocus
+      wide
+      testId="drill-preview"
+      closeTestId="drill-preview-close"
+      bodyTestId="drill-preview-body"
+      bodyClassName="gap-4 px-4"
+      // Polish #3: one way out (the X at the top, the backdrop, back); the footer is the one action.
+      footer={
+        <button
+          type="button"
+          onClick={onAdd}
+          disabled={!!addDisabledText}
+          className={`${primaryButtonStyle} min-h-12 w-full`}
+          data-testid="drill-preview-add"
+        >
+          {addDisabledText ?? t('training.suggest.apply', 'Add to the practice session')}
+        </button>
+      }
     >
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="drill-preview-title"
-        className="s1-sheet flex max-h-[92dvh] w-full max-w-[560px] flex-col rounded-t-[24px] sm:rounded-[24px]"
-      >
-        <div className="flex items-start gap-3 px-4 pt-4 pb-2">
-          <div className="min-w-0 flex-1">
-            <h2 id="drill-preview-title" className={`${dialogTitleStyle} break-words`}>
-              {drill.name}
-            </h2>
-            <p className="mt-1 text-[14px] font-medium text-ink-2" data-testid="drill-preview-meta">
-              {meta.join(' · ')}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle} data-testid="drill-preview-close">
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4" data-testid="drill-preview-body">
-          {drill.diagram && <PhasedDiagram diagram={drill.diagram} fallbackWidth={320} ariaLabel={drill.name} />}
-          <TextParagraphs text={drill.description} className="text-[16px] leading-relaxed text-ink" testId="drill-preview-description" />
-          {pointListsOf(drill).map(({ kind, points }) => (
-            <section
-              key={kind}
-              aria-labelledby={`drill-preview-points-${kind}`}
-              className="flex flex-col gap-2"
-              data-testid={kind === 'goals' ? 'drill-preview-points' : `drill-preview-points-${kind}`}
-            >
-              <h3 id={`drill-preview-points-${kind}`} className={sectionLabelStyle}>
-                {pointListLabel(t, kind)}
-              </h3>
-              <ul className="flex flex-col gap-1.5">
-                {points.map((point, i) => (
-                  <li key={i} className="flex gap-2 text-[16px] leading-snug text-ink">
-                    <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-ink-3" aria-hidden="true" />
-                    {point}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <DrillAdaptations t={t} easier={drill.easier} harder={drill.harder} testId="drill-preview-adaptations" />
-        </div>
-
-        {/* Polish #3: one way out (the X at the top, the backdrop, back); the footer is the one action. */}
-        <div className="border-t border-hairline px-4 pt-3" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-          <button
-            type="button"
-            onClick={onAdd}
-            disabled={!!addDisabledText}
-            className={`${primaryButtonStyle} min-h-12 w-full`}
-            data-testid="drill-preview-add"
-          >
-            {addDisabledText ?? t('training.suggest.apply', 'Add to the practice session')}
-          </button>
-        </div>
-      </div>
-    </div>
+      {drill.diagram && <PhasedDiagram diagram={drill.diagram} fallbackWidth={320} ariaLabel={drill.name} />}
+      <TextParagraphs text={drill.description} className="text-[16px] leading-relaxed text-ink" testId="drill-preview-description" />
+      {pointListsOf(drill).map(({ kind, points }) => (
+        <section
+          key={kind}
+          aria-labelledby={`drill-preview-points-${kind}`}
+          className="flex flex-col gap-2"
+          data-testid={kind === 'goals' ? 'drill-preview-points' : `drill-preview-points-${kind}`}
+        >
+          <h3 id={`drill-preview-points-${kind}`} className={sectionLabelStyle}>
+            {pointListLabel(t, kind)}
+          </h3>
+          <ul className="flex flex-col gap-1.5">
+            {points.map((point, i) => (
+              <li key={i} className="flex gap-2 text-[16px] leading-snug text-ink">
+                <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-ink-3" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <DrillAdaptations t={t} easier={drill.easier} harder={drill.harder} testId="drill-preview-adaptations" />
+    </BottomSheet>
   );
 }

@@ -22,7 +22,7 @@ How MatchOps looks, and which shared style to use for what. **Last updated**: 20
 | Number with minus and plus | `stepperWellStyle` + `stepperButtonStyle`, typed number `stepperInputStyle` | Scores and the match clock: `stepperLargeButtonStyle`, no pill |
 | On/off | `ModalSwitch` or `switchInputStyle` | Amber when on |
 | Several of many | `checkboxStyle` | Square tick |
-| Icon button | `iconButton*Style`; header X: `modalCloseButtonStyle`; sheet X: `wizardCloseButtonStyle` | 44 px target |
+| Icon button | `iconButton*Style`; header X: `modalCloseButtonStyle`; sheet X: `BottomSheet` draws it (`wizardCloseButtonStyle`) | 44 px target |
 | Text field, select, search | `inputBaseStyle`, `selectStyle`, `searchInputStyle`; in a settings row `inlineFieldStyle` / `inlineSelectStyle` | Label `labelStyle`, hint `fieldHintStyle`, error `fieldErrorStyle` + `inputErrorStyle` |
 
 Rules:
@@ -45,7 +45,8 @@ Rules:
 | Empty or failed view | `EmptyCard`, `FailedCard` (`components/StateCards.tsx`), see below |
 | Notice on Home (update, backup...) | `NoticeCard` through `HomeNotices` (`noticeStore.ts`): in the page flow, one card at a time. No new floating notices |
 | Match score | `formatScore`, `formatTeams` (`utils/gameResult.ts`), `HomeAwayMark`: home team first, always |
-| Full page with one message (crash, not found, reloading) | `MessagePage` + `messageButtonClass`, `MessageSpinner` (`components/MessagePage.tsx`): wordmark, title, text, full-width buttons. `global-error.tsx` and `public/offline.*` draw the same layout themselves: they must work without the app's files |
+| Full page with one message (crash, reloading) | `MessagePage` + `messageButtonClass`, `MessageSpinner` (`components/MessagePage.tsx`): wordmark, title, text, full-width buttons. `global-error.tsx` and `public/offline.*` draw the same layout themselves: they must work without the app's files |
+| Bottom sheet | `BottomSheet` (`src/components/BottomSheet.tsx`); its `phoneBack` prop says what answers the phone's back. X on every sheet or only where there was one: `SHEET_CLOSE_BUTTON` |
 | Backdrop and stacking | `MODAL_BACKDROP`, `MODAL_BACKDROP_BLOCKING` (on top of another view), `Z_LAYER` |
 
 - **Empty, loading and failed are three states.** Loading: one "Ladataan..." line. `EmptyCard` only when the data was read and there is none: what will be here, plus the one next action if the app has it (then not in the header too). `quiet` for "nothing matches", with a button that clears the search or filters. `FailedCard` when it could not be read: what failed and what to do, never the technical error. `plain` inside a card or sheet.
@@ -59,7 +60,7 @@ Rules:
 
 | Step | What | Until then |
 |---|---|---|
-| 11 | One shared bottom sheet | Copy `LibraryFilterSheet`: `s1-sheet`, 24 px top corners, title left, X right |
+| 11 | One shared bottom sheet: the match, planner and Home sheets (the Treenit sheets are done) | `BottomSheet` |
 | 13 | Two heading levels, one amber, one error red, four corner sizes, one icon per action, 12 px as the smallest text to read | Follow section 2 in new code |
 
 ## 4. Different on purpose

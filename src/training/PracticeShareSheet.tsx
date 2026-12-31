@@ -2,19 +2,15 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowDownTray, HiCheckCircle, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { HiArrowDownTray, HiCheckCircle, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare } from 'react-icons/hi2';
+import BottomSheet from '@/components/BottomSheet';
+import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import logger from '@/utils/logger';
 import {
-  MODAL_BACKDROP_BLOCKING,
-  Z_LAYER,
-  dialogTitleStyle,
   errorBoxStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
   subtextStyle,
-  wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import { buildShareModel } from './shareModel';
 import { getStarterDrills } from './starterDrills';
@@ -64,10 +60,8 @@ export default function PracticeShareSheet({
   }, [drills, i18n?.language]);
   const [state, setState] = useState<State>({ step: 'choose' });
   const busy = state.step === 'making';
-  useEscapeToClose(!busy, onClose);
-  // Device back: the sheet's own entry closes it. While the files are being made
+  // Device back: the sheet's own entry closes it (phoneBack). While the files are being made
   // a pre-pushed step takes the first back and keeps the sheet open.
-  useModalHardwareBack(true, onClose);
   useHardwareBackSubLevel(busy, () => {});
 
   const make = async (kind: ShareKind) => {
@@ -142,97 +136,83 @@ export default function PracticeShareSheet({
   };
 
   return (
-    <div className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.takeover} items-end! font-ui text-ink sm:items-center!`} data-testid="practice-share">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="practice-share-title"
-        aria-busy={busy}
-        className="s1-sheet flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center gap-3">
-          <h2 id="practice-share-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {t('training.share.title', 'Share the practice session')}
-          </h2>
+    <BottomSheet
+      title={t('training.share.title', 'Share the practice session')}
+      onClose={onClose}
+      layer="takeover"
+      phoneBack="modal"
+      closeOnEscape={!busy}
+      // Only the X, Escape and the phone's back close it (as before the shared sheet).
+      closeOnTapOutside={false}
+      busy={busy}
+      testId="practice-share"
+      closeTestId="practice-share-close"
+    >
+      {state.step === 'ready' ? (
+        <>
+          <p className="flex items-start gap-2 text-[15px] text-ink-2" role="status" data-testid="share-ready">
+            <HiCheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
+            <span className="min-w-0">
+              {state.result.kind === 'pdf'
+                ? t('training.share.savedPdf', 'PDF saved on this device: {{count}} pages, {{size}}', {
+                    count: state.result.pages,
+                    size: sizeText(state.result.bytes),
+                  })
+                : t('training.share.savedImages', 'Images saved on this device: {{count}}, {{size}}', {
+                    count: state.result.pages,
+                    size: sizeText(state.result.bytes),
+                  })}
+            </span>
+          </p>
+          {state.canShare && (
+            <button
+              type="button"
+              onClick={() => void shareNow(state.result)}
+              className={`${primaryButtonStyle} min-h-12`}
+              data-testid="share-send"
+            >
+              <HiOutlineShare className="h-5 w-5" aria-hidden="true" />
+              {t('training.share.send', 'Share')}
+            </button>
+          )}
           <button
             type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label={t('common.close', 'Close')}
-            className={wizardCloseButtonStyle}
-            data-testid="practice-share-close"
+            onClick={() => void save(state.result)}
+            className={`${secondaryButtonStyle} min-h-12`}
+            data-testid="share-save"
           >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
+            <HiArrowDownTray className="h-5 w-5" aria-hidden="true" />
+            {t('training.share.saveAgain', 'Save again')}
           </button>
-        </div>
-
-        {state.step === 'ready' ? (
-          <>
-            <p className="flex items-start gap-2 text-[15px] text-ink-2" role="status" data-testid="share-ready">
-              <HiCheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
-              <span className="min-w-0">
-                {state.result.kind === 'pdf'
-                  ? t('training.share.savedPdf', 'PDF saved on this device: {{count}} pages, {{size}}', {
-                      count: state.result.pages,
-                      size: sizeText(state.result.bytes),
-                    })
-                  : t('training.share.savedImages', 'Images saved on this device: {{count}}, {{size}}', {
-                      count: state.result.pages,
-                      size: sizeText(state.result.bytes),
-                    })}
-              </span>
+          {/* T17: several images download one by one, and the browser may stop at the first to ask. */}
+          {state.result.kind === 'images' && state.result.pages > 1 && (
+            <p className={`${subtextStyle} text-[13px]!`} data-testid="share-save-several">
+              {t('training.share.saveSeveral', 'Several images: the browser may ask you to allow saving them all. The PDF is one file.')}
             </p>
-            {state.canShare && (
-              <button
-                type="button"
-                onClick={() => void shareNow(state.result)}
-                className={`${primaryButtonStyle} min-h-12`}
-                data-testid="share-send"
-              >
-                <HiOutlineShare className="h-5 w-5" aria-hidden="true" />
-                {t('training.share.send', 'Share')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void save(state.result)}
-              className={`${secondaryButtonStyle} min-h-12`}
-              data-testid="share-save"
-            >
-              <HiArrowDownTray className="h-5 w-5" aria-hidden="true" />
-              {t('training.share.saveAgain', 'Save again')}
-            </button>
-            {/* T17: several images download one by one, and the browser may stop at the first to ask. */}
-            {state.result.kind === 'images' && state.result.pages > 1 && (
-              <p className={`${subtextStyle} text-[13px]!`} data-testid="share-save-several">
-                {t('training.share.saveSeveral', 'Several images: the browser may ask you to allow saving them all. The PDF is one file.')}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => setState({ step: 'choose' })}
-              className={`${secondaryButtonStyle} border-0 shadow-none! text-ink-2`}
-              data-testid="share-back"
-            >
-              {t('training.share.back', 'Back')}
-            </button>
-          </>
-        ) : (
-          <>
-            <p className={`${subtextStyle} text-[14px]!`} data-testid="share-hint">
-              {t('training.share.oneTap', 'Choose a format. The files are made and saved on your device.')}
+          )}
+          <button
+            type="button"
+            onClick={() => setState({ step: 'choose' })}
+            className={`${secondaryButtonStyle} border-0 shadow-none! text-ink-2`}
+            data-testid="share-back"
+          >
+            {t('training.share.back', 'Back')}
+          </button>
+        </>
+      ) : (
+        <>
+          <p className={`${subtextStyle} text-[14px]!`} data-testid="share-hint">
+            {t('training.share.oneTap', 'Choose a format. The files are made and saved on your device.')}
+          </p>
+          {option('pdf')}
+          {option('images')}
+          {state.step === 'error' && (
+            <p role="alert" className={`${errorBoxStyle} font-ui text-[15px] text-ink`} data-testid="share-error">
+              {t('training.share.failed', 'Could not make the files. Try again.')}
             </p>
-            {option('pdf')}
-            {option('images')}
-            {state.step === 'error' && (
-              <p role="alert" className={`${errorBoxStyle} font-ui text-[15px] text-ink`} data-testid="share-error">
-                {t('training.share.failed', 'Could not make the files. Try again.')}
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+          )}
+        </>
+      )}
+    </BottomSheet>
   );
 }

@@ -79,6 +79,8 @@ export const titleStyle =
  * 2026-07-17: a title is never cut).
  */
 const LONG_WORD_CHARS = 18;
+/** Whether a title has a word that may not fit a phone's title row whole. */
+export const hasLongWord = (title: string): boolean => title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS);
 const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
 
 /**
@@ -87,7 +89,7 @@ const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
  * title from data or translations.
  */
 export function titleStyleFor(title: React.ReactNode): string {
-  const longWord = typeof title === 'string' && title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS);
+  const longWord = typeof title === 'string' && hasLongWord(title);
   return longWord ? `${titleBase} ${titleLongWordSize}` : titleStyle;
 }
 

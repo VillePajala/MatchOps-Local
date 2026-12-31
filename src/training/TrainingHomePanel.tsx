@@ -549,7 +549,6 @@ export default function TrainingHomePanel({
         {clockOpen && <ActiveClock t={t} locale={locale} onClose={() => setClockOpen(false)} />}
         {choosingNew && (
           <ChoiceSheet
-            t={t}
             title={t('training.sessions.new', 'New practice session')}
             testId="training-new-sheet"
             onClose={() => setChoosingNew(false)}
