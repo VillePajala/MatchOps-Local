@@ -10,7 +10,7 @@
 
 import type { GameEvent, GameType, ShootoutKick } from '@/types/game';
 import type { Player } from '@/types';
-import { resolveGameResult } from '@/utils/gameResult';
+import { formatScore, formatTeams, resolveGameResult, withGameSide } from '@/utils/gameResult';
 import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
 import { extraTimeGoals } from './matchStructure';
 import { getPositionLabel, isSidelinePosition } from './positionLabels';
@@ -147,7 +147,10 @@ const buildStartingLineupLines = (game: RecapGame, players: Player[], t: RecapTr
  * Build the recap text for one game. Sections with no data (no goals, no
  * assists, empty notes, missing venue/age) are omitted.
  */
-export function buildGameRecap(game: RecapGame, players: Player[], t: RecapTranslate): string {
+export function buildGameRecap(storedGame: RecapGame, players: Player[], t: RecapTranslate): string {
+  const game = withGameSide(storedGame);
+  // Home team first, in the names and in every score on the line.
+  const score = (us: number, them: number) => formatScore(us, them, game.homeOrAway, '-');
   const teamGoals = game.homeOrAway === 'home' ? game.homeScore : game.awayScore;
   const oppGoals = game.homeOrAway === 'home' ? game.awayScore : game.homeScore;
 
@@ -162,7 +165,7 @@ export function buildGameRecap(game: RecapGame, players: Player[], t: RecapTrans
     ? extraTimeGoals({ ...game, numberOfPeriods: game.numberOfPeriods, periodDurationMinutes: game.periodDurationMinutes }, game.gameEvents, { us: teamGoals, them: oppGoals })
     : null;
   const suffixParts = [
-    extra ? `${t('recap.extraTime', 'extra time')} ${extra.us}-${extra.them}` : '',
+    extra ? `${t('recap.extraTime', 'extra time')} ${score(extra.us, extra.them)}` : '',
     onPenalties ? `${resultLabel}, ${t('recap.onPenalties', 'on penalties')}` : '',
   ].filter(Boolean);
   const resultSuffix = suffixParts.length ? ` (${suffixParts.join(', ')})` : '';
@@ -174,10 +177,10 @@ export function buildGameRecap(game: RecapGame, players: Player[], t: RecapTrans
   // Each block is one visual group; present blocks are separated by a blank line.
   const blocks: string[] = [];
 
-  // Header block: team + score on one line, then date and location each on
+  // Header block: teams + score on one line, then date and location each on
   // their own line (location omitted when empty).
   const headerLines = [
-    `${game.teamName} ${teamGoals}-${oppGoals} ${game.opponentName}${resultSuffix}`,
+    `${formatTeams(game.teamName, game.opponentName, game.homeOrAway, ` ${score(teamGoals, oppGoals)} `)}${resultSuffix}`,
     formatRecapDate(game.gameDate),
     game.gameLocation?.trim(),
   ].filter(Boolean);

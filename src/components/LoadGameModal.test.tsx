@@ -239,6 +239,8 @@ describe('LoadGameModal', () => {
     ['home', 1, 1, 's1-numeral-draw'],
     ['away', 0, 2, 's1-numeral-win'],
     ['away', 3, 1, 's1-numeral-loss'],
+    // An old game without a side is a home game.
+    [undefined, 2, 0, 's1-numeral-win'],
   ] as const)('colours a played %s game %i-%i with %s', async (homeOrAway, homeScore, awayScore, expected) => {
     const games = createSampleGames();
     Object.assign(games['game_1659123456_abc'], { homeOrAway, homeScore, awayScore });

@@ -180,7 +180,10 @@ describe('PlayerStatsView game type filtering', () => {
 
     expect(score('win')).toHaveTextContent('3–1');
     expect(score('win')).toHaveClass('s1-numeral-win');
-    expect(score('awayWin')).toHaveTextContent('4–0');
+    // Home team first, still coloured as our win and marked as an away game.
+    expect(score('awayWin')).toHaveTextContent('0–4');
+    expect(within(screen.getByTestId('player-game-row-awayWin')).getByTestId('home-away-mark')).toHaveTextContent('Away');
+    expect(within(screen.getByTestId('player-game-row-win')).getByTestId('home-away-mark')).toHaveTextContent('Home');
     expect(score('awayWin')).toHaveClass('s1-numeral-win');
     expect(score('loss')).toHaveClass('s1-numeral-loss');
     expect(score('draw')).toHaveClass('s1-numeral-draw');
@@ -384,6 +387,19 @@ describe('External game cards styling', () => {
     expect(tournamentBadge).toHaveClass('bg-white/[0.06]');
     const amberDot = tournamentBadge?.querySelector('.bg-orange-300');
     expect(amberDot).toBeInTheDocument();
+  });
+
+  /** An added away game: opponent (home) first, like its score. */
+  it('names both teams of an added away game home team first', async () => {
+    const { getAdjustmentsForPlayer } = require('@/utils/playerAdjustments');
+    getAdjustmentsForPlayer.mockResolvedValue([{ ...mockAdjustment, playerId: player.id, homeOrAway: 'away' }]);
+    render(<PlayerStatsView {...baseProps} savedGames={{}} />);
+
+    const row = await screen.findByTestId('player-game-row-external-adj-1');
+    expect(row).toHaveTextContent(/External Opponent vs My Team/);
+    const score = within(row).getByTestId('player-game-score');
+    expect(score).toHaveTextContent('1–3');
+    expect(score).toHaveClass('s1-numeral-win');
   });
 
   it('should not display home/away/neutral text in external game cards', async () => {

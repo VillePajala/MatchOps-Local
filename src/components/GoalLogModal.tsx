@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
 import type { GameEvent } from '@/types/game';
 import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash, HiOutlineChevronDown, HiOutlineXMark } from 'react-icons/hi2';
+import { formatScore } from '@/utils/gameResult';
 import { updateGameEvent } from '@/utils/savedGames';
 import { computeScoreFromEvents } from '@/datastore/gameEventScore';
 import logger from '@/utils/logger';
@@ -521,8 +522,8 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                       'goalLogModal.scoreMismatch',
                       'Saved score ({{cur}}) doesn\'t match the goal log ({{log}}).',
                       {
-                        cur: `${goalLogScore.currentOur}–${goalLogScore.currentTheir}`,
-                        log: `${goalLogScore.our}–${goalLogScore.opponent}`,
+                        cur: formatScore(goalLogScore.currentOur, goalLogScore.currentTheir, homeOrAway),
+                        log: formatScore(goalLogScore.our, goalLogScore.opponent, homeOrAway),
                       },
                     )}
                   </p>
@@ -705,8 +706,8 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
           'goalLogModal.recalculateScoreConfirm',
           'Set the score to match the goal log? Current: {{cur}} → From log: {{log}}.',
           {
-            cur: `${goalLogScore.currentOur}–${goalLogScore.currentTheir}`,
-            log: `${goalLogScore.our}–${goalLogScore.opponent}`,
+            cur: formatScore(goalLogScore.currentOur, goalLogScore.currentTheir, homeOrAway),
+            log: formatScore(goalLogScore.our, goalLogScore.opponent, homeOrAway),
           },
         )}
         onConfirm={() => {

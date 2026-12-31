@@ -24,8 +24,8 @@ const input: EvidenceInput = {
   gamesPlayed: 3,
   captaincies: 0,
   games: [
-    { gameId: 'g1', gameDate: '2026-09-14', opponentName: 'PaU', homeOrAway: 'home', homeScore: 1, awayScore: 6, positions: ['cm'] },
-    { gameId: 'g2', gameDate: '2026-09-21', opponentName: 'MP', homeOrAway: 'away', homeScore: 2, awayScore: 1, positions: ['cm', 'rb'] },
+    { gameId: 'g1', gameDate: '2026-09-14', teamName: 'Kotkat', opponentName: 'PaU', homeOrAway: 'home', homeScore: 1, awayScore: 6, positions: ['cm'] },
+    { gameId: 'g2', gameDate: '2026-09-21', teamName: 'Kotkat', opponentName: 'MP', homeOrAway: 'away', homeScore: 2, awayScore: 1, positions: ['cm', 'rb'] },
   ],
   stats: [
     { gameId: 'g2', date: '2026-09-21', opponentName: 'MP', goals: 0, assists: 1, points: 1, result: 'L', receivedFairPlayCard: false },
@@ -62,8 +62,8 @@ describe('buildPlayerEvidence', () => {
       '21.9. MP: Organised the back line himself.',
       '',
       'Games:',
-      '14.9. PaU 1-6 L | CM | 2 g',
-      '21.9. MP 1-2 L | CM/RB | 1 a',
+      '14.9. Kotkat – PaU 1-6 L | CM | 2 g',
+      '21.9. MP – Kotkat 2-1 L | CM/RB | 1 a',
       '28.9. Kultsu W | 1 g',
     ]);
   });
@@ -81,7 +81,7 @@ describe('buildPlayerEvidence', () => {
   it('writes only the blocks the coach asked for', () => {
     const short = buildPlayerEvidence({ ...input, sections: DEFAULT_EVIDENCE_SECTIONS }, t);
     // The game list is the long one, and it is off to begin with.
-    expect(short).not.toContain('14.9. PaU 1-6 L');
+    expect(short).not.toContain('PaU 1-6 L');
     expect(short).toContain('Leagues and tournaments:');
     expect(short).toContain('Coach notes from the games:');
 

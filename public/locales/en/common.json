@@ -6186,7 +6186,7 @@
     "title": "Club matches",
     "canceled": "Cancelled",
     "moving": "Being moved",
-    "officialScore": "Official result {{ours}}-{{theirs}}",
+    "officialScore": "Official result {{score}}",
     "played": "Played",
     "live": "Live",
     "rowAria": "{{day}} {{time}} {{opponent}}, {{homeAway}}",

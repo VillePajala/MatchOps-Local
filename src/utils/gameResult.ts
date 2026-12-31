@@ -47,6 +47,44 @@ export const resolveGameResult = (game: ResolvableGame): GameResult => {
   return 'D';
 };
 
+/** Which side our team played on. A game without a side is a home game. */
+export type GameSide = 'home' | 'away';
+
+/** 'neutral' and a missing side read as 'home': our own team is named first. */
+export const gameSide = (homeOrAway: string | null | undefined): GameSide =>
+  homeOrAway === 'away' ? 'away' : 'home';
+
+/**
+ * The game with its side filled in. An old local game can lack `homeOrAway`;
+ * it is a home game (as the cloud read and the session reducer have it), so
+ * every tally that reads "ours" must see 'home'. In memory only: nothing is
+ * stored.
+ */
+export const withGameSide = <T extends { homeOrAway?: GameSide } | null | undefined>(game: T): T =>
+  game && !game.homeOrAway ? { ...game, homeOrAway: 'home' } : game;
+
+/**
+ * THE score formatter: home team's goals first, whichever side is ours.
+ *
+ * Takes the goals from OUR side, because that is what results, colours and
+ * statistics are counted from; only the reading order depends on the side.
+ * An away win (ours 3, theirs 1) reads "1–3" and is still a win.
+ */
+export const formatScore = (
+  ours: number,
+  theirs: number,
+  homeOrAway: string | null | undefined,
+  separator = '–',
+): string => (gameSide(homeOrAway) === 'away' ? [theirs, ours] : [ours, theirs]).join(separator);
+
+/** Both team names in the score's order: home team first. */
+export const formatTeams = (
+  ownName: string,
+  opponentName: string,
+  homeOrAway: string | null | undefined,
+  separator = ' – ',
+): string => (gameSide(homeOrAway) === 'away' ? [opponentName, ownName] : [ownName, opponentName]).join(separator);
+
 /**
  * A game's result as the lists show it: W/L/D, or 'N/A' for a game with no
  * result to show (not played yet, or an external game logged without a score).

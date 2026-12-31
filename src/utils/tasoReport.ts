@@ -28,6 +28,7 @@
 
 import type { GameEvent, GameType, ShootoutKick } from '@/types/game';
 import type { Player } from '@/types';
+import { formatScore, formatTeams } from './gameResult';
 import { extraTimeGoals } from './matchStructure';
 import { getShootoutTally } from './shootout';
 import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
@@ -188,8 +189,8 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
 
   // Taso writes the home team first.
   const home = game.homeOrAway === 'home';
-  const score = (us: number, them: number) => (home ? `${us}-${them}` : `${them}-${us}`);
-  const teams = home ? `${game.teamName} - ${game.opponentName}` : `${game.opponentName} - ${game.teamName}`;
+  const score = (us: number, them: number) => formatScore(us, them, game.homeOrAway, '-');
+  const teams = formatTeams(game.teamName, game.opponentName, game.homeOrAway, ' - ');
   const usGoals = home ? game.homeScore : game.awayScore;
   const themGoals = home ? game.awayScore : game.homeScore;
   // Extra-time score beside the final one (review 11.1, owner 2026-11-17), from the

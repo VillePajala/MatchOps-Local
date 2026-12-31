@@ -50,10 +50,14 @@ describe('buildGameRecap', () => {
     expect(text).toContain('Great pressing in the second half.');
   });
 
-  it('puts our goals first when away, and resolves a loss', () => {
+  it('puts the home team and its goals first when away', () => {
     // Away: we are awayScore=1, opponent homeScore=4.
     const text = buildGameRecap({ ...base, homeOrAway: 'away', homeScore: 4, awayScore: 1 }, players, t);
-    expect(text).toContain('Tigers 1-4 Lions');
+    expect(text).toContain('Lions 4-1 Tigers');
+    // An away win is still written home team first.
+    expect(buildGameRecap({ ...base, homeOrAway: 'away', homeScore: 1, awayScore: 3 }, players, t)).toContain('Lions 1-3 Tigers');
+    // An old game without a side is a home game.
+    expect(buildGameRecap({ ...base, homeOrAway: undefined as unknown as 'home', homeScore: 3, awayScore: 1 }, players, t)).toContain('Tigers 3-1 Lions');
   });
 
   it('marks a level score decided by a shootout as a penalty win', () => {

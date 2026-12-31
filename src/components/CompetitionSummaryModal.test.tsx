@@ -77,6 +77,14 @@ describe('CompetitionSummaryModal', () => {
     expect(screen.queryByTestId('summary-upcoming')).not.toBeInTheDocument();
   });
 
+  /** @critical an away win reads home team first and is still a win */
+  it('writes an away game home team first, marked Away, with its own result', () => {
+    renderSummary({ onOpenGame: jest.fn(), savedGames: { a: game({ gameDate: '2026-12-12', opponentName: 'Haukat', homeOrAway: 'away', homeScore: 1, awayScore: 3 }) } });
+    const row = screen.getByTestId('summary-played-a');
+    expect(row).toHaveTextContent('1–3Away');
+    expect(row).toHaveAccessibleName(/Haukat – Kotkat P11 1–3, win/);
+  });
+
   it('shows the dates, and the venue with a map link and directions when pinned', () => {
     renderSummary();
     expect(screen.getByTestId('summary-dates')).toHaveTextContent('2026');

@@ -4,7 +4,7 @@
  * drift. Pure: takes already-filtered game objects, returns the totals.
  */
 import type { AppState } from '@/types';
-import { resolveGameResult } from './gameResult';
+import { resolveGameResult, withGameSide } from './gameResult';
 import { countsAsPlayed } from './matchPlayedDefault';
 
 export interface TeamRecord {
@@ -25,7 +25,8 @@ export interface TeamRecord {
 export function computeTeamRecord(games: AppState[]): TeamRecord {
   let gamesPlayed = 0, wins = 0, losses = 0, ties = 0, goalsFor = 0, goalsAgainst = 0;
 
-  for (const game of games) {
+  for (const stored of games) {
+    const game = withGameSide(stored);
     gamesPlayed++;
     const ourScore = game.homeOrAway === 'home' ? game.homeScore : game.awayScore;
     const theirScore = game.homeOrAway === 'home' ? game.awayScore : game.homeScore;

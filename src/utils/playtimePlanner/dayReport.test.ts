@@ -306,9 +306,10 @@ describe('buildDayReportShareText', () => {
         '⚽ Kotkat P11 · Joulufutis 12.12. (Hakalan halli)',
         '1V 1T 1H',
         '',
-        '✅ Kallion Kiri 2–1',
-        '➖ Harjun Haukat 1–1',
-        '❌ Rantakylän FC 0–2',
+        '✅ Kotkat P11 – Kallion Kiri 2–1',
+        '➖ Kotkat P11 – Harjun Haukat 1–1',
+        // Away: the home team first, still a loss.
+        '❌ Rantakylän FC – Kotkat P11 2–0',
         '',
         'Pelaajat (pelipaikka 1./2./3. pelissä · maalit+syötöt):',
         'Eeli: GK / GK / LB · 1+0',
@@ -318,6 +319,26 @@ describe('buildDayReportShareText', () => {
         'Yleiskuva:\nHyvä päivä.',
       ].join('\n'),
     );
+  });
+
+  /** @critical an away win, a shootout won away and a game without a side keep their result */
+  it('writes away scores and shootouts home team first without changing the result', () => {
+    const [first] = exampleDay();
+    const make = (over: Partial<AppState>) => ({ ...first, game: { ...first.game, ...over } });
+    const inputs = [
+      make({ homeOrAway: 'away', homeScore: 1, awayScore: 3 }),
+      make({
+        homeOrAway: 'away', homeScore: 1, awayScore: 1,
+        shootoutKicks: [{ id: 'k', team: 'away', scored: true, order: 1 }] as AppState['shootoutKicks'],
+      }),
+      make({ homeOrAway: undefined as unknown as AppState['homeOrAway'], homeScore: 2, awayScore: 1 }),
+    ];
+    const report = buildDayReport(plan, inputs, roster, t);
+    expect(report.record).toEqual({ wins: 3, draws: 0, losses: 0 });
+    const text = buildDayReportShareText(report, '', t);
+    expect(text).toContain('✅ Kallion Kiri – Kotkat P11 1–3');
+    expect(text).toContain('✅ Kallion Kiri – Kotkat P11 1–1 (rp. 0–1)');
+    expect(text).toContain('✅ Kotkat P11 – Kallion Kiri 2–1');
   });
 
   it('marks an unplayed game, numbers only played games, and shows a shootout', () => {
@@ -336,8 +357,8 @@ describe('buildDayReportShareText', () => {
       },
     };
     const text = buildDayReportShareText(buildDayReport(plan, day, roster, t), '', t);
-    expect(text).toContain('✅ Kallion Kiri 1–1 (rp. 1–0)');
-    expect(text).toContain('⏳ Harjun Haukat (ei vielä pelattu)');
+    expect(text).toContain('✅ Kotkat P11 – Kallion Kiri 1–1 (rp. 1–0)');
+    expect(text).toMatch(/⏳ .+ – Harjun Haukat \(ei vielä pelattu\)/);
     expect(text).toContain('Pelaajat (pelipaikka 1./3. pelissä · maalit+syötöt):');
     expect(text).toContain('Aapo: RB / – · 0+1');
     // No coach text: the text ends with the players block.

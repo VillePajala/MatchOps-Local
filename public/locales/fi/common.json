@@ -6186,7 +6186,7 @@
     "title": "Seuran ottelut",
     "canceled": "Peruttu",
     "moving": "Siirtymässä",
-    "officialScore": "Virallinen tulos {{ours}}-{{theirs}}",
+    "officialScore": "Virallinen tulos {{score}}",
     "played": "Pelattu",
     "live": "Käynnissä",
     "rowAria": "{{day}} {{time}} {{opponent}}, {{homeAway}}",

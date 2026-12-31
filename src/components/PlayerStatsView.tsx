@@ -13,7 +13,8 @@ import { Player, Season, Tournament, Team } from '@/types';
 import { AppState } from '@/types';
 import type { GameType, Gender } from '@/types/game';
 import { calculatePlayerStats, PlayerStats as PlayerStatsData, isGameInPlayerScope } from '@/utils/playerStats';
-import { RESULT_CLASSES } from '@/utils/gameResult';
+import HomeAwayMark from '@/components/HomeAwayMark';
+import { formatScore, gameSide, RESULT_CLASSES } from '@/utils/gameResult';
 import { adjustmentInScope } from '@/utils/adjustmentScope';
 import { knownOpponentPool } from '@/utils/opponentNames';
 import type { PlayerStatAdjustment } from '@/types';
@@ -418,6 +419,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
         return {
           gameId: s.gameId,
           gameDate: g.gameDate ?? '',
+          teamName: g.teamName,
           opponentName: g.opponentName ?? '',
           homeOrAway: g.homeOrAway ?? 'home',
           homeScore: g.homeScore ?? 0,
@@ -960,10 +962,17 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                     <ResultDisc result={game.result} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold leading-5 text-ink">
-                        {game.isExternal && game.externalTeamName && (
-                          <span className="text-ink-3">{game.externalTeamName} </span>
+                        {/* Both teams of an added game, home team first like the score. */}
+                        {game.isExternal && game.externalTeamName && gameSide(game.homeOrAway) === 'away' ? (
+                          <>{game.opponentName} {t('playerStats.vs', 'vs')} <span className="text-ink-3">{game.externalTeamName}</span></>
+                        ) : (
+                          <>
+                            {game.isExternal && game.externalTeamName && (
+                              <span className="text-ink-3">{game.externalTeamName} </span>
+                            )}
+                            {t('playerStats.vs', 'vs')} {game.opponentName}
+                          </>
                         )}
-                        {t('playerStats.vs', 'vs')} {game.opponentName}
                       </span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] leading-5 text-ink-3">
                         <span>{formatDisplayDate(game.date)}</span>
@@ -985,11 +994,14 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                         (shared RESULT_CLASSES); none for an external game
                         logged without one. */}
                     {typeof game.ourScore === 'number' && typeof game.theirScore === 'number' && (
-                      <span
-                        className={`flex-none whitespace-nowrap pr-[3px] font-display text-[26px] font-extrabold italic leading-none tabular-nums ${RESULT_CLASSES[game.result].numeral}`}
-                        data-testid="player-game-score"
-                      >
-                        {game.ourScore}–{game.theirScore}
+                      <span className="flex-none">
+                        <span
+                          className={`block whitespace-nowrap pr-[3px] text-right font-display text-[26px] font-extrabold italic leading-none tabular-nums ${RESULT_CLASSES[game.result].numeral}`}
+                          data-testid="player-game-score"
+                        >
+                          {formatScore(game.ourScore, game.theirScore, game.homeOrAway)}
+                        </span>
+                        <HomeAwayMark homeOrAway={game.homeOrAway} />
                       </span>
                     )}
                     {/* The player's own goals + assists: white, 0+0 dimmed. */}

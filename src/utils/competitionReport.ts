@@ -24,6 +24,7 @@ import {
   buildDayReport,
   formatDayRecord,
   formatDayScore,
+  formatDayTeams,
   positionsForGame,
   type DayReport,
   type DayReportGameInput,
@@ -205,9 +206,8 @@ export function buildSeriesReportShareText(report: SeriesReport, coachText: stri
     blocks.push(
       report.games
         .map((g) => {
-          const opponent = g.opponentName || t('planDayReport.unknownOpponent', 'Opponent');
           const date = g.dayMonth ? `${g.dayMonth} ` : '';
-          return `${RESULT_EMOJI[g.result ?? 'D']} ${date}${opponent} ${formatDayScore(g, t)}`;
+          return `${RESULT_EMOJI[g.result ?? 'D']} ${date}${formatDayTeams(g, t)} ${formatDayScore(g, t)}`;
         })
         .join('\n'),
     );

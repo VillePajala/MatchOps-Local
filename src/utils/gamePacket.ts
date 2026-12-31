@@ -477,7 +477,10 @@ export function buildGamePacket({
       date: game.gameDate,
       periods: game.numberOfPeriods ?? 2,
       periodMinutes: game.periodDurationMinutes,
-      score: { us: game.homeScore, them: game.awayScore },
+      // homeScore/awayScore are positional: "us" is the away score in an away game.
+      score: game.homeOrAway === 'away'
+        ? { us: game.awayScore, them: game.homeScore }
+        : { us: game.homeScore, them: game.awayScore },
       goals,
     },
     attested: {

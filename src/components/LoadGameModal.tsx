@@ -10,7 +10,7 @@ import type { TranslationKey } from '@/i18n-types';
 import { createEntityMaps, getDisplayNames } from '@/utils/entityLookup';
 import { listOpponents, normalizeOpponentName } from '@/utils/opponentNames';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
-import { resolveGameResult, RESULT_CLASSES } from '@/utils/gameResult';
+import { gameSide, resolveGameResult, RESULT_CLASSES, withGameSide } from '@/utils/gameResult';
 import { computeGameCompleteness } from '@/utils/gameCompleteness';
 import { countsAsPlayed, isUnderWay } from '@/utils/matchPlayedDefault';
 import { isFixtureDayOver } from '@/utils/homeSummary';
@@ -270,7 +270,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
         idTimestamp: extractTimestampFromId(id) || 0,
         opponentKey: normalizeOpponentName(gameData?.opponentName),
         // Win, draw, loss, then games not played yet.
-        resultRank: !gameData || !countsAsPlayed(gameData) ? 3 : RESULT_RANK[resolveGameResult(gameData)],
+        resultRank: !gameData || !countsAsPlayed(gameData) ? 3 : RESULT_RANK[resolveGameResult(withGameSide(gameData))],
       };
     });
 
@@ -429,8 +429,8 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
             const { teamName: liveTeamName } = getDisplayNames(game, entityMaps);
 
             // Determine display names based on the specific game's homeOrAway setting
-            const displayHomeTeamName = game.homeOrAway === 'home' ? (liveTeamName || 'Team') : (game.opponentName || 'Opponent');
-            const displayAwayTeamName = game.homeOrAway === 'home' ? (game.opponentName || 'Opponent') : (liveTeamName || 'Team');
+            const displayHomeTeamName = gameSide(game.homeOrAway) === 'home' ? (liveTeamName || 'Team') : (game.opponentName || 'Opponent');
+            const displayAwayTeamName = gameSide(game.homeOrAway) === 'home' ? (game.opponentName || 'Opponent') : (liveTeamName || 'Team');
 
             const isProcessingThisGame = processingGameId === gameId;
             const isLoadActionActive = isGameLoading && isProcessingThisGame;
@@ -473,7 +473,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
             const displayResult = resolveGameResult({
               homeScore: displayHomeScore,
               awayScore: displayAwayScore,
-              homeOrAway: game.homeOrAway,
+              homeOrAway: gameSide(game.homeOrAway),
               shootoutKicks: game.shootoutKicks,
             });
             const resultClasses = RESULT_CLASSES[displayResult];
