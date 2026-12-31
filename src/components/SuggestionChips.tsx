@@ -79,7 +79,7 @@ const SuggestionChips: React.FC<SuggestionChipsProps> = ({ value, options, onPic
               disabled={disabled}
               className={chosen ? chipSelectedStyle : chipStyle}
             >
-              {chosen && <HiCheck aria-hidden="true" className="w-3.5 h-3.5 text-action" />}
+              {chosen && <HiCheck aria-hidden="true" className="w-3.5 h-3.5" />}
               {name}
             </button>
           );

@@ -13,7 +13,7 @@ import { getTeamDisplayName } from '@/utils/teams';
 import { preferredSpellings, settleSpelling, NO_ADOPTION, type SpellingAdoption } from '@/utils/opponentNames';
 import SuggestionChips from './SuggestionChips';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
-import { ModalSwitch, labelStyle, inputBaseStyle, selectStyle, secondaryButtonStyle, primaryButtonStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, cardStyle, subtextStyle, fieldHintStyle, popoverMenuStyle, popoverItemStyle, iconButtonEditStyle } from '@/styles/modalStyles';
+import { ModalSwitch, labelStyle, inputBaseStyle, selectStyle, secondaryButtonStyle, primaryButtonStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, cardStyle, subtextStyle, fieldHintStyle, fieldErrorStyle, inputErrorStyle, popoverMenuStyle, popoverItemStyle, iconButtonEditStyle } from '@/styles/modalStyles';
 import { format } from 'date-fns';
 import { fi, enUS } from 'date-fns/locale';
 import { positionAbbrevKey, positionsForSport } from '@/config/positions';
@@ -236,12 +236,18 @@ const ExternalGameScopeFields: React.FC<{
   );
 };
 
+/** Brings the first empty required field into view, as the browser's own check did. */
+const focusFirstMissing = (form: HTMLFormElement) =>
+  Array.from(form.querySelectorAll<HTMLInputElement>('input[required]')).find((field) => !field.value.trim())?.focus();
+
 const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, seasons, tournaments, teams = [], selectedGameTypeFilter, countedIds, onAdjustmentsChange, defaultOpen = false, startWithAdd = false, opponentPool = NO_POOL, clubSeasonStartDate: clubSeasonStartProp }) => {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { userId } = useDataStore();
   const [adjustments, setAdjustments] = useState<PlayerStatAdjustment[]>([]);
   const [showAdjForm, setShowAdjForm] = useState(startWithAdd);
+  /** The last save was tried without a team or an opponent: each empty one gets its red line (add and edit form). */
+  const [showMissing, setShowMissing] = useState(false);
   const [adjSeasonId, setAdjSeasonId] = useState('');
   const [adjTournamentId, setAdjTournamentId] = useState('');
   const [adjExternalTeam, setAdjExternalTeam] = useState('');
@@ -328,6 +334,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
     ref.current = next.state;
     if (next.value !== value) set(next.value);
   };
+  const missing = (name: string) => showMissing && !name.trim();
   const isCounted = (id: string) => (countedIds ? countedIds.has(id) : true);
 
   const formatDisplayDate = (dateStr: string) => {
@@ -353,6 +360,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
     return () => {
       setShowAdjForm(startWithAdd);
       setEditingAdjId(null);
+      setShowMissing(false);
       setShowExternalGames(defaultOpen);
       setShowDeleteConfirm(null);
       setShowActionsMenu(null);
@@ -507,7 +515,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                 type="button"
                 className={`${primaryButtonStyle} w-full`}
                 data-testid="add-external-game"
-                onClick={() => { if (!showAdjForm) { adjScope.reset(); resetAdjAdoption(); } setShowAdjForm(!showAdjForm); setEditingAdjId(null); }}
+                onClick={() => { if (!showAdjForm) { adjScope.reset(); resetAdjAdoption(); } setShowAdjForm(!showAdjForm); setEditingAdjId(null); setShowMissing(false); }}
               >
                 {t('playerStats.addExternalStats', 'Add game')}
               </button>
@@ -518,18 +526,16 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
               )}
           {showAdjForm && (
             <form
+              noValidate
               className={`${cardStyle} mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4`}
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!player) return;
                 
                 // Comprehensive Validation
-                if (!adjExternalTeam.trim()) {
-                  showToast(t('playerStats.teamRequired', 'Team name is required.'), 'error');
-                  return;
-                }
-                if (!adjOpponentName.trim()) {
-                  showToast(t('playerStats.opponentRequired', 'Opponent name is required.'), 'error');
+                if (!adjExternalTeam.trim() || !adjOpponentName.trim()) {
+                  setShowMissing(true);
+                  focusFirstMissing(e.currentTarget);
                   return;
                 }
                 if (adjGames < 0 || adjGoals < 0 || adjAssists < 0) {
@@ -680,12 +686,14 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
               </div>
               <div>
                 <label className={labelStyle}>{t('playerStats.team', 'Team')} <span className="text-loss">*</span></label>
-                <input type="text" data-testid="adj-external-team" value={adjExternalTeam} onChange={e => setAdjExternalTeam(e.target.value)} onBlur={() => settle(adjTeamAdoption, adjExternalTeam, teamPool, setAdjExternalTeam)} className={inputBaseStyle} placeholder={t('playerStats.externalTeam', 'Team name') as string} required />
+                <input type="text" data-testid="adj-external-team" value={adjExternalTeam} onChange={e => setAdjExternalTeam(e.target.value)} onBlur={() => settle(adjTeamAdoption, adjExternalTeam, teamPool, setAdjExternalTeam)} className={`${inputBaseStyle} ${missing(adjExternalTeam) ? inputErrorStyle : ''}`} aria-invalid={missing(adjExternalTeam)} aria-describedby={missing(adjExternalTeam) ? 'adj-external-team-error' : undefined} placeholder={t('playerStats.externalTeam', 'Team name') as string} required />
+                {missing(adjExternalTeam) && <p id="adj-external-team-error" role="alert" className={fieldErrorStyle} data-testid="adj-external-team-error">{t('playerStats.teamRequired', 'Team name is required.')}</p>}
                 <SuggestionChips value={adjExternalTeam} options={teamPool} onPick={setAdjExternalTeam} testId="adj-team-options" />
               </div>
               <div>
                 <label className={labelStyle}>{t('playerStats.opponent', 'Opponent')} <span className="text-loss">*</span></label>
-                <input type="text" data-testid="adj-opponent-input" value={adjOpponentName} onChange={e => setAdjOpponentName(e.target.value)} onBlur={() => settle(adjOpponentAdoption, adjOpponentName, opponentPool, setAdjOpponentName)} className={inputBaseStyle} placeholder={t('playerStats.opponentName', 'Opponent name') as string} required />
+                <input type="text" data-testid="adj-opponent-input" value={adjOpponentName} onChange={e => setAdjOpponentName(e.target.value)} onBlur={() => settle(adjOpponentAdoption, adjOpponentName, opponentPool, setAdjOpponentName)} className={`${inputBaseStyle} ${missing(adjOpponentName) ? inputErrorStyle : ''}`} aria-invalid={missing(adjOpponentName)} aria-describedby={missing(adjOpponentName) ? 'adj-opponent-input-error' : undefined} placeholder={t('playerStats.opponentName', 'Opponent name') as string} required />
+                {missing(adjOpponentName) && <p id="adj-opponent-input-error" role="alert" className={fieldErrorStyle} data-testid="adj-opponent-input-error">{t('playerStats.opponentRequired', 'Opponent name is required.')}</p>}
                 <SuggestionChips value={adjOpponentName} options={opponentPool} onPick={setAdjOpponentName} testId="adj-opponent-options" />
               </div>
               <div>
@@ -826,6 +834,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                     return (
                       <form
                         key={a.id}
+                        noValidate
                         className={`${cardStyle} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 ring-1 ring-action/60`}
                         onSubmit={async (e) => {
                           e.preventDefault();
@@ -833,7 +842,8 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
 
                           // Comprehensive Validation
                           if (!editExternalTeam.trim() || !editOpponentName.trim()) {
-                            showToast(t('playerStats.requiredFields', 'Team and opponent names are required.'), 'error');
+                            setShowMissing(true);
+                            focusFirstMissing(e.currentTarget);
                             return;
                           }
                           if (editGames < 0 || editGoals < 0 || editAssists < 0) {
@@ -932,7 +942,8 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                         </div>
                         <div>
                           <label className={labelStyle}>{t('playerStats.team', 'Team')} <span className="text-loss">*</span></label>
-                          <input type="text" data-testid="edit-external-team" value={editExternalTeam} onChange={e => setEditExternalTeam(e.target.value)} onBlur={() => settle(editTeamAdoption, editExternalTeam, teamPool, setEditExternalTeam)} className={inputBaseStyle} required />
+                          <input type="text" data-testid="edit-external-team" value={editExternalTeam} onChange={e => setEditExternalTeam(e.target.value)} onBlur={() => settle(editTeamAdoption, editExternalTeam, teamPool, setEditExternalTeam)} className={`${inputBaseStyle} ${missing(editExternalTeam) ? inputErrorStyle : ''}`} aria-invalid={missing(editExternalTeam)} aria-describedby={missing(editExternalTeam) ? 'edit-external-team-error' : undefined} required />
+                          {missing(editExternalTeam) && <p id="edit-external-team-error" role="alert" className={fieldErrorStyle} data-testid="edit-external-team-error">{t('playerStats.teamRequired', 'Team name is required.')}</p>}
                           <SuggestionChips value={editExternalTeam} options={teamPool} onPick={setEditExternalTeam} testId="edit-team-options" />
                           {/* Editable too: existing entries predate this question
                               and all read as "another team" until corrected. */}
@@ -964,7 +975,8 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                         </div>
                         <div>
                           <label className={labelStyle}>{t('playerStats.opponent', 'Opponent')} <span className="text-loss">*</span></label>
-                          <input type="text" data-testid="edit-opponent-input" value={editOpponentName} onChange={e => setEditOpponentName(e.target.value)} onBlur={() => settle(editOpponentAdoption, editOpponentName, opponentPool, setEditOpponentName)} className={inputBaseStyle} required />
+                          <input type="text" data-testid="edit-opponent-input" value={editOpponentName} onChange={e => setEditOpponentName(e.target.value)} onBlur={() => settle(editOpponentAdoption, editOpponentName, opponentPool, setEditOpponentName)} className={`${inputBaseStyle} ${missing(editOpponentName) ? inputErrorStyle : ''}`} aria-invalid={missing(editOpponentName)} aria-describedby={missing(editOpponentName) ? 'edit-opponent-input-error' : undefined} required />
+                          {missing(editOpponentName) && <p id="edit-opponent-input-error" role="alert" className={fieldErrorStyle} data-testid="edit-opponent-input-error">{t('playerStats.opponentRequired', 'Opponent name is required.')}</p>}
                           <SuggestionChips value={editOpponentName} options={opponentPool} onPick={setEditOpponentName} testId="edit-opponent-options" />
                         </div>
                         <div className="lg:col-span-2">
@@ -1075,15 +1087,18 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                     <div
                       key={a.id}
                       data-testid={counted ? 'external-game-counted' : 'external-game-uncounted'}
-                      className={`relative s1-list p-4 font-ui overflow-hidden ${counted ? '' : 'opacity-50'}`}
+                      className={`relative s1-list p-4 font-ui ${showActionsMenu === a.id ? 'z-10' : ''} ${counted ? '' : 'opacity-50'}`}
                     >
                       {!counted && (
                         <p className="pl-2 mb-1 text-[13px] font-medium text-ink-3">
                           {t('playerStats.adjustmentNotCounted', 'Not counted under the current filters')}
                         </p>
                       )}
-                      {/* Result colour strip (shared RESULT_CLASSES tokens) */}
-                      <span className={`absolute inset-y-0 left-0 w-1 ${RESULT_CLASSES[adjResult].strip}`}></span>
+                      {/* Result colour strip (shared RESULT_CLASSES tokens). Its own layer is clipped to the
+                          card's corners, not the card: that cut the actions menu. */}
+                      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
+                        <span className={`absolute inset-y-0 left-0 w-1 ${RESULT_CLASSES[adjResult].strip}`}></span>
+                      </span>
 
                       {/* Card layout with two rows */}
                       <div className="flex flex-col gap-2">
@@ -1139,6 +1154,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                                     onClick={() => {
                                       setShowAdjForm(false); // Close add form when editing
                                       setEditingAdjId(a.id);
+                                      setShowMissing(false);
                                       setEditGames(a.gamesPlayedDelta);
                                       setEditGoals(a.goalsDelta);
                                       setEditAssists(a.assistsDelta);

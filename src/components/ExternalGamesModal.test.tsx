@@ -2,6 +2,7 @@ import React from 'react';
 import { render as rtlRender, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ExternalGamesModal from './ExternalGamesModal';
+import { addPlayerAdjustment } from '@/utils/playerAdjustments';
 import type { Player } from '@/types';
 
 jest.mock('react-i18next', () => ({
@@ -71,6 +72,38 @@ describe('ExternalGamesModal', () => {
       fireEvent.change(screen.getByTestId('external-games-player'), { target: { value: 'p2' } });
     });
     await waitFor(() => expect(screen.getByTestId('adj-sport-futsal')).toHaveAttribute('aria-pressed', 'false'));
+  });
+
+  /**
+   * A missing name gets the app's own red line under its field, not the browser's bubble.
+   * @edge-case
+   */
+  it('names each missing field under it, goes to the first one and saves nothing', async () => {
+    render(<ExternalGamesModal {...baseProps} />);
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('external-games-player'), { target: { value: 'p1' } });
+    });
+    const team = await screen.findByTestId('adj-external-team');
+    const opponent = screen.getByTestId('adj-opponent-input');
+    expect((team as HTMLInputElement).form).toHaveAttribute('novalidate');
+    expect(screen.queryByTestId('adj-external-team-error')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('save-external-game'));
+    });
+    expect(screen.getByTestId('adj-external-team-error')).toHaveTextContent('Team name is required.');
+    expect(screen.getByTestId('adj-opponent-input-error')).toHaveTextContent('Opponent name is required.');
+    expect(team).toHaveAttribute('aria-invalid', 'true');
+    expect(team).toHaveFocus();
+
+    // A filled field loses its line at once; the next save goes to the one still empty.
+    fireEvent.change(team, { target: { value: 'Demo' } });
+    expect(screen.queryByTestId('adj-external-team-error')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('save-external-game'));
+    });
+    expect(opponent).toHaveFocus();
+    expect(addPlayerAdjustment).not.toHaveBeenCalled();
   });
 
   it('shows the nickname in the picker and closes on Done', () => {
