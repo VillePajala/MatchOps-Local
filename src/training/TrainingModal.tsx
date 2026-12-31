@@ -78,8 +78,8 @@ export interface TrainingModalProps {
   onScroll?: React.UIEventHandler<HTMLDivElement>;
   /** The body column's width (default 640 px). */
   maxWidthClass?: string;
-  /** The surface puts its own X in `actions` (a lightbox: top right); no X on the left. */
-  hideClose?: boolean;
+  /** The X shows on phones with their own back too. */
+  closeAlways?: boolean;
   /** A tap on the body's empty space (beside or under the content) - a lightbox closes on it. */
   onBackdropClick?: () => void;
   /** A page-like surface: a "<" back arrow on the left (always shown) and a left-aligned title. */
@@ -104,7 +104,7 @@ export default function TrainingModal({
   onScroll,
   maxWidthClass = 'max-w-[640px]',
   onBackdropClick,
-  hideClose,
+  closeAlways,
   back,
   children,
 }: TrainingModalProps) {
@@ -139,7 +139,7 @@ export default function TrainingModal({
           closeTestId={closeTestId}
           actions={actions}
           collapse={collapse}
-          hideClose={hideClose}
+          closeAlways={closeAlways}
           back={back}
         >
           {header}

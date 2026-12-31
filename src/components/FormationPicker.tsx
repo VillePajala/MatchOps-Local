@@ -97,7 +97,7 @@ const MenuContent: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className={`absolute top-3 right-3 flex ${modalCloseButtonStyle}`}
+            className={`absolute top-3 left-3 flex ${modalCloseButtonStyle}`}
             aria-label={t('common.close', 'Close')}
             title={t('common.close', 'Close')}
           >

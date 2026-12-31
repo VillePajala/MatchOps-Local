@@ -19,8 +19,7 @@ export function VoiceNotesInfoClient() {
   return (
     <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
       <div className="max-w-3xl mx-auto">
-        <InAppPageBar />
-        <h1 className="text-3xl font-bold mb-2">{t('voiceNotesInfo.title')}</h1>
+        <InAppPageBar title={t('voiceNotesInfo.title')} />
         <p className="text-slate-400 mb-8">{t('voiceNotesInfo.subtitle')}</p>
 
         <section className="mb-8">

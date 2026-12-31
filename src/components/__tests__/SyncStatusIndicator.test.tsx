@@ -60,6 +60,12 @@ jest.mock('@/contexts/ModalProvider', () => ({
   }),
 }));
 
+/** Settings: the round house button (44px target); the icon's colour tells the state. */
+const expectRoundButton = (button: HTMLElement, iconTone: string) => {
+  expect(button).toHaveClass('rounded-full', 'min-h-11', 'min-w-11', 's1-ghost');
+  expect(button.querySelector('svg')).toHaveClass(iconTone);
+};
+
 describe('SyncStatusIndicator', () => {
   const defaultSyncStatus = {
     mode: 'local' as const,
@@ -130,8 +136,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-slate-600/30');
-      expect(button).toHaveClass('border-slate-500/40');
+      expectRoundButton(button, 'text-ink-2');
     });
   });
 
@@ -173,8 +178,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-amber-500/20');
-      expect(button).toHaveClass('border-amber-500/40');
+      expectRoundButton(button, 'text-action');
     });
   });
 
@@ -206,8 +210,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-green-500/20');
-      expect(button).toHaveClass('border-green-500/40');
+      expectRoundButton(button, 'text-win');
     });
   });
 
@@ -229,7 +232,7 @@ describe('SyncStatusIndicator', () => {
       );
     });
 
-    it('should have sky styling for syncing state', () => {
+    it('should have quiet, turning styling for syncing state', () => {
       mockUseSyncStatus.mockReturnValue({
         ...defaultSyncStatus,
         mode: 'cloud',
@@ -240,8 +243,8 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-sky-500/20');
-      expect(button).toHaveClass('border-sky-500/40');
+      expectRoundButton(button, 'text-ink-2');
+      expect(button.querySelector('svg')).toHaveClass('animate-spin');
     });
   });
 
@@ -273,8 +276,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-amber-500/20');
-      expect(button).toHaveClass('border-amber-500/40');
+      expectRoundButton(button, 'text-action');
     });
 
     it('should have correct title for pending state', () => {
@@ -309,7 +311,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-amber-500/20');
+      expectRoundButton(button, 'text-action');
       expect(button).toHaveAttribute(
         'title',
         'Server temporarily unavailable — will retry automatically'
@@ -330,7 +332,7 @@ describe('SyncStatusIndicator', () => {
 
       const button = screen.getByRole('button');
       // Auth failure takes priority (requires user action)
-      expect(button).toHaveClass('bg-red-500/20');
+      expectRoundButton(button, 'text-loss');
       expect(button).toHaveAttribute(
         'title',
         'Session expired - tap to sign in again'
@@ -381,8 +383,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-red-500/20');
-      expect(button).toHaveClass('border-red-500/40');
+      expectRoundButton(button, 'text-loss');
     });
   });
 
@@ -404,7 +405,7 @@ describe('SyncStatusIndicator', () => {
       );
     });
 
-    it('should have slate styling for offline state', () => {
+    it('should have quiet styling for offline state', () => {
       mockUseSyncStatus.mockReturnValue({
         ...defaultSyncStatus,
         mode: 'cloud',
@@ -416,8 +417,7 @@ describe('SyncStatusIndicator', () => {
       render(<SyncStatusIndicator />);
 
       const button = screen.getByRole('button');
-      expect(button).toHaveClass('bg-slate-600/30');
-      expect(button).toHaveClass('border-slate-500/40');
+      expectRoundButton(button, 'text-ink-2');
     });
   });
 

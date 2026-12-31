@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import GlobalError from './global-error';
@@ -46,6 +48,27 @@ describe('GlobalError', () => {
 
     // React 19 renders <html> as the document's singleton, not inside the test container.
     expect(document.documentElement.style.colorScheme).toBe('only dark');
+  });
+
+  it('keeps both languages, without showing the error itself', () => {
+    render(<GlobalError error={mockError} reset={mockReset} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Jokin meni pieleen!' })).toHaveAttribute('lang', 'fi');
+    expect(screen.getByRole('heading', { level: 2, name: 'Something went wrong!' })).toHaveAttribute('lang', 'en');
+    expect(screen.getByRole('button', { name: 'Yritä uudelleen / Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Etusivulle / Go home' })).toBeInTheDocument();
+    expect(screen.queryByText(/Test error message/)).not.toBeInTheDocument();
+  });
+
+  /** @critical - after a crash the app's stylesheets may be gone */
+  it('carries its own look: no stylesheet import, only files served from our own origin', () => {
+    render(<GlobalError error={mockError} reset={mockReset} />);
+
+    const css = document.querySelector('style')?.textContent ?? '';
+    expect(css).toContain('.ge-page');
+    for (const [, url] of css.matchAll(/url\(([^)]+)\)/g)) expect(url).toMatch(/^\/fonts\/share\//);
+    const source = readFileSync(join(process.cwd(), 'src', 'app', 'global-error.tsx'), 'utf8');
+    expect(source).not.toMatch(/import .*(\.css|@\/)/);
   });
 
   it('should capture exception to Sentry on mount', () => {

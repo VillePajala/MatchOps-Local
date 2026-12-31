@@ -16,7 +16,7 @@ import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { formatShortGameDay, toLocalIsoDate, upcomingWeekendDates } from '@/utils/nextGameDates';
 import type { NextGameStepDraft } from '@/utils/nextGameStepDraft';
 import {
-  titleStyle,
+  CollapsibleModalHeader,
   subtextStyle,
   labelStyle,
   inputBaseStyle,
@@ -83,14 +83,16 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
       className="s1-canvas relative flex flex-col h-screen h-[100dvh] font-ui text-ink overflow-y-auto"
     >
       <form
-        className="relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        className="relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(e) => {
           e.preventDefault();
           if (!gameDate || isSaving) return;
           void onSubmit(gameDate, opponent.trim());
         }}
       >
-        <h1 className={titleStyle}>{t('nextGameStep.title', 'When is the next game?')}</h1>
+        <div className="-mx-5">
+          <CollapsibleModalHeader title={t('nextGameStep.title', 'When is the next game?')} headingLevel={1} />
+        </div>
         <p className={`${subtextStyle} mt-1 mb-6`}>
           {t('nextGameStep.body', "We'll make a ready plan for the game. You can change everything later.")}
         </p>

@@ -12,7 +12,6 @@ export function TermsOfServiceContent({ onOpenPrivacy }: { /** In the app's shee
 
   return (
     <>
-      <h1 className="text-3xl font-bold mb-2">{t('termsOfService.title')}</h1>
       <p className="text-slate-400 mb-1">{t('termsOfService.lastUpdated')}</p>
       <p className="text-slate-500 text-sm mb-8">{t('termsOfService.version')}</p>
 

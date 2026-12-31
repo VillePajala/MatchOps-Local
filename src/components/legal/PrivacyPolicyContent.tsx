@@ -11,7 +11,6 @@ export function PrivacyPolicyContent() {
 
   return (
     <>
-      <h1 className="text-3xl font-bold mb-2">{t('privacyPolicy.title')}</h1>
       <p className="text-slate-400 mb-1">{t('privacyPolicy.lastUpdated')}</p>
       <p className="text-slate-500 text-sm mb-8">{t('privacyPolicy.version')}</p>
 

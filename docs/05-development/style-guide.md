@@ -36,6 +36,7 @@ Rules:
 | Need | Use |
 |---|---|
 | Full page | `ModalContainer`, `CollapsibleModalHeader`, `ScrollableContent`, `modalStickyBarStyle` |
+| Page top | `CollapsibleModalHeader`: back or close on the left, title, up to two round buttons on the right. `closeAlways` shows the X on every phone. The only other top is a picture's: dark glass buttons on the picture (`DrillDetailView`) |
 | Card | `cardStyle`; list `groupedListStyle` + `listRowStyle`; rows in a card `itemRowStyle`. A card never holds cards |
 | Question or small dialog | `dialogContainerStyle`, `dialogTitleStyle`, `dialogBodyStyle`; yes/no questions: `ConfirmationModal`. Its red box is for a real loss; `warningTone="note"` for anything that can be undone |
 | Buttons of a dialog | `dialogActionsStyle` on the row, cancel first in the code. Equal halves; when a label is long they stack, the action on top, cancel at the bottom |
@@ -44,11 +45,12 @@ Rules:
 | Empty or failed view | `EmptyCard`, `FailedCard` (`components/StateCards.tsx`), see below |
 | Notice on Home (update, backup...) | `NoticeCard` through `HomeNotices` (`noticeStore.ts`): in the page flow, one card at a time. No new floating notices |
 | Match score | `formatScore`, `formatTeams` (`utils/gameResult.ts`), `HomeAwayMark`: home team first, always |
+| Full page with one message (crash, not found, reloading) | `MessagePage` + `messageButtonClass`, `MessageSpinner` (`components/MessagePage.tsx`): wordmark, title, text, full-width buttons. `global-error.tsx` and `public/offline.*` draw the same layout themselves: they must work without the app's files |
 | Backdrop and stacking | `MODAL_BACKDROP`, `MODAL_BACKDROP_BLOCKING` (on top of another view), `Z_LAYER` |
 
 - **Empty, loading and failed are three states.** Loading: one "Ladataan..." line. `EmptyCard` only when the data was read and there is none: what will be here, plus the one next action if the app has it (then not in the header too). `quiet` for "nothing matches", with a button that clears the search or filters. `FailedCard` when it could not be read: what failed and what to do, never the technical error. `plain` inside a card or sheet.
 - **Fonts:** Barlow Condensed (`font-display`) for page titles, names of things and big digits. Inter (`font-ui`) for everything else, buttons included.
-- **Text:** page title `titleStyle` / `titleStyleFor`; label over a group `sectionLabelStyle`; help text `subtextStyle`.
+- **Text:** page title `titleStyle` / `titleStyleFor` (one size; one step down only for a word of 18+ letters); label over a group `sectionLabelStyle`; help text `subtextStyle`.
 - **Colours:** use the tokens, never stock Tailwind colours (`slate-`, `indigo-`, `amber-`). `ink` / `ink-2` / `ink-3` text, `carbon` / `surface` / `surface-2` backgrounds, `action` amber. `win` green and `loss` red mean results; red also removal and errors. Sky blue means breaks and water.
 - **Corners:** card 22, sheet 24, inner box and menu 16, field 14, buttons and chips fully round.
 - **Large text:** everything must work at 360 px width and at 150 % text size. Touch targets are at least 44 px.
@@ -57,9 +59,7 @@ Rules:
 
 | Step | What | Until then |
 |---|---|---|
-| 10 | One page-title size; two page tops (page, picture) | Use `CollapsibleModalHeader` |
 | 11 | One shared bottom sheet | Copy `LibraryFilterSheet`: `s1-sheet`, 24 px top corners, title left, X right |
-| 12 | Offline, crash, not-found and reload pages in one layout | - |
 | 13 | Two heading levels, one amber, one error red, four corner sizes, one icon per action, 12 px as the smallest text to read | Follow section 2 in new code |
 
 ## 4. Different on purpose

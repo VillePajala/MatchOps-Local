@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowLeft } from 'react-icons/hi2';
+import { CollapsibleModalHeader } from '@/styles/modalStyles';
 import ModalPortal from '@/components/ModalPortal';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { PrivacyPolicyContent } from './PrivacyPolicyContent';
@@ -14,7 +14,7 @@ export type LegalDoc = 'privacy' | 'terms';
  * Tietosuojakäytäntö / Käyttöehdot inside the app (owner r33 T9): a full-screen
  * sheet over whatever is open (Settings, the sign-up form, a consent dialog).
  * Nothing navigates, so the app never reloads and the text shows offline (it
- * comes from the app's own translations). "← Takaisin", the phone's back and
+ * comes from the app's own translations). "<" (Takaisin), the phone's back and
  * Escape close it, back to the same spot. The terms' link to the privacy
  * policy switches the sheet. The /privacy-policy and /terms pages stay for
  * links from outside the app.
@@ -56,19 +56,18 @@ export default function LegalSheet({ doc: initialDoc, onClose }: { doc: LegalDoc
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <div className="flex-shrink-0 bg-slate-900/95 px-2 pt-[env(safe-area-inset-top)]">
-          <button
-            ref={backRef}
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-12 items-center gap-2 rounded-full px-3 font-ui text-[15px] font-semibold text-action hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="legal-sheet-back"
-          >
-            <HiArrowLeft className="h-5 w-5" aria-hidden="true" />
-            {t('common.backButton', 'Back')}
-          </button>
+        <div className="flex-shrink-0 pt-[env(safe-area-inset-top)]">
+          <CollapsibleModalHeader
+            title={doc === 'privacy' ? t('privacyPolicy.title') : t('termsOfService.title')}
+            headingLevel={1}
+            onClose={onClose}
+            closeLabel={t('common.backButton', 'Back')}
+            closeRef={backRef}
+            closeTestId="legal-sheet-back"
+            back
+          />
         </div>
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(3rem,env(safe-area-inset-bottom))]">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(3rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto max-w-3xl">
             {doc === 'privacy' ? (
               <PrivacyPolicyContent />

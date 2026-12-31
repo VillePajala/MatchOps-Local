@@ -1,9 +1,9 @@
 import React, { Component, ReactNode } from 'react';
-import { HiExclamationTriangle } from 'react-icons/hi2';
 import * as Sentry from '@sentry/nextjs';
 import logger from '@/utils/logger';
 import i18n from '@/i18n';
 import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import MessagePage, { messageButtonClass } from './MessagePage';
 
 interface Props {
   children: ReactNode;
@@ -151,39 +151,32 @@ class ErrorBoundary extends Component<Props, State> {
 
       // Default fallback UI
       return (
-        <div className="s1-list flex flex-col items-center justify-center min-h-[200px] p-6 font-ui">
-          <div className="flex items-center mb-4">
-            <HiExclamationTriangle
-              className="w-8 h-8 text-action mr-3"
-              aria-hidden="true"
-            />
-            <h3 className="font-display text-2xl font-bold text-ink">
-              {i18n.t('errors.somethingWentWrong', 'Something went wrong')}
-            </h3>
-          </div>
-
-          <p className="text-ink-2 text-center mb-4 max-w-md">
+        <MessagePage
+          title={i18n.t('errors.somethingWentWrong', 'Something went wrong')}
+          actions={
+            <>
+              <button
+                onClick={this.handleRetry}
+                className={`${primaryButtonStyle} ${messageButtonClass}`}
+              >
+                {i18n.t('errors.tryAgain', 'Try Again')}
+              </button>
+              <button
+                onClick={this.handleRefresh}
+                className={`${secondaryButtonStyle} ${messageButtonClass}`}
+              >
+                {i18n.t('errors.refreshPage', 'Refresh Page')}
+              </button>
+            </>
+          }
+        >
+          <p>
             {i18n.t('errors.unexpectedError', 'An unexpected error occurred. This has been logged and will be investigated.')}
           </p>
 
-          <div className="flex gap-3">
-            <button
-              onClick={this.handleRetry}
-              className={primaryButtonStyle}
-            >
-              {i18n.t('errors.tryAgain', 'Try Again')}
-            </button>
-            <button
-              onClick={this.handleRefresh}
-              className={secondaryButtonStyle}
-            >
-              {i18n.t('errors.refreshPage', 'Refresh Page')}
-            </button>
-          </div>
-
           {/* Error Details (Development only) */}
           {(this.props.showErrorDetails || process.env.NODE_ENV === 'development') && this.state.error && (
-            <details className="mt-6 w-full">
+            <details className="mt-6 w-full text-left">
               <summary className="cursor-pointer text-sm text-ink-3 hover:text-ink-2">
                 {i18n.t('errors.showErrorDetails', 'Show error details (dev only)')}
               </summary>
@@ -206,7 +199,7 @@ class ErrorBoundary extends Component<Props, State> {
               </div>
             </details>
           )}
-        </div>
+        </MessagePage>
       );
     }
 

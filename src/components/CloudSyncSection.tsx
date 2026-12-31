@@ -538,7 +538,7 @@ export default function CloudSyncSection({
   };
 
   const labelStyle = 'font-ui text-sm font-medium text-ink-2 mb-1';
-  const smallButton = `${secondaryButtonStyle} min-h-10! px-4! text-sm!`;
+  const smallButton = `${secondaryButtonStyle} px-4! text-sm!`;
 
   return (
     <section className="space-y-2 font-ui">
@@ -610,7 +610,7 @@ export default function CloudSyncSection({
           )}
 
           {/* Sync Control Buttons */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {/* Sync Now Button */}
             <button
               onClick={syncStatus.syncNow}

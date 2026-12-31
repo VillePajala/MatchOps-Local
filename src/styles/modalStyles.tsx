@@ -63,42 +63,32 @@ export const ModalBackgroundEffects: React.FC = () => null;
 // ============================================================================
 
 /**
- * Popup title: white, Barlow Condensed, 30px - easing down to 22px on a narrow
- * phone, so a long one-word Finnish title ("Ottelusuunnittelu") still fits
- * beside the close button on a 320-360px phone instead of breaking mid-word.
+ * Page title: white, bold Barlow Condensed. One size for every page (visual
+ * step 10): 23px on a 360px phone, never under 22px or over 26px (at normal
+ * text size), so a two- or three-word Finnish title fits one line.
  */
 const titleBase = "font-display font-bold tracking-[0.01em] text-ink";
 export const titleStyle =
-  `${titleBase} text-[clamp(1.375rem,8vw,1.875rem)]`;
+  `${titleBase} text-[clamp(1.375rem,6.4vw,1.625rem)]`;
 
 /**
- * The step-down size for a long popup title (see CollapsibleModalHeader): a
- * long title shrinks one step instead of wrapping onto a second line.
- */
-const titleLongSize = "text-[clamp(1.375rem,6.4vw,1.625rem)]";
-
-/** Titles longer than this many characters take `titleLongSize`. */
-const LONG_TITLE_CHARS = 16;
-
-/**
- * One more step down for a title with a single word this long: a Finnish
- * compound such as "Harjoitustapahtuma" (18) is ~200px at the long size, wider
+ * The one step down, for a title with a single word this long: a Finnish
+ * compound such as "Harjoitustapahtuma" (18) is ~200px at the normal size, wider
  * than the room beside a back arrow and two actions on a 360px phone (~180px), and
- * a word cannot wrap at a space. At 5.6vw it fits there whole (r23).
+ * a word cannot wrap at a space. At 5.6vw it fits there whole (r23; owner
+ * 2026-07-17: a title is never cut).
  */
 const LONG_WORD_CHARS = 18;
 const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
 
 /**
  * The title classes for a given title text: `titleStyle`, or one size step
- * down for a long title so it fits one line instead of wrapping (two steps for
- * a very long single word). Use it for a header that renders its own title
- * (e.g. an editable name field).
+ * down for a very long single word. Use it for a header that renders its own
+ * title from data or translations.
  */
 export function titleStyleFor(title: React.ReactNode): string {
-  if (typeof title !== 'string') return titleStyle;
-  if (title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS)) return `${titleBase} ${titleLongWordSize}`;
-  return title.length > LONG_TITLE_CHARS ? `${titleBase} ${titleLongSize}` : titleStyle;
+  const longWord = typeof title === 'string' && title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS);
+  return longWord ? `${titleBase} ${titleLongWordSize}` : titleStyle;
 }
 
 /** A field's label (13px Inter, secondary ink). */
@@ -688,13 +678,16 @@ export const ModalSwitch: React.FC<{
 };
 
 /**
- * Slimmed modal header: always-visible X + centered title + optional pinned
- * action cluster (primary + utilities), with an optional collapsing region
- * below (`children`). Replaces the per-modal header div + the footer.
+ * The page top: every full page and full-screen popup uses this one (visual
+ * step 10). Back or close in the left slot, the title centred (left beside a
+ * back arrow), up to two round actions on the right, and an optional collapsing
+ * region below (`children`). The only other page top is a picture's: dark glass
+ * buttons on the picture itself, back on the left (DrillDetailView).
  */
 export const CollapsibleModalHeader: React.FC<{
   title: React.ReactNode;
-  onClose: () => void;
+  /** Left out: a step with no way back or out in its top (the quick plan). */
+  onClose?: () => void;
   closeLabel?: string;
   /** Lock the close control (e.g. while an in-flight op must not be
       interrupted by closing the modal). Mirrors the old footer Done's
@@ -720,17 +713,22 @@ export const CollapsibleModalHeader: React.FC<{
   titleId?: string;
   /** Optional stable test anchor for the close X. */
   closeTestId?: string;
-  /** The surface draws its own close button (in `actions`): no X on the left. */
-  hideClose?: boolean;
+  /** Focus target for a surface that puts focus on its back or close button. */
+  closeRef?: React.Ref<HTMLButtonElement>;
+  /** Show the X on phones with their own back too (default: only where there is none, useModalCloseVisible). */
+  closeAlways?: boolean;
+  /** The title's heading level: 1 where the page is the whole screen, not a popup. */
+  headingLevel?: 1 | 2;
   /**
    * A page-like surface (the Treenit session editor): a "<" back arrow on the
    * left on every screen size, and the title beside it, left-aligned - as in
    * the approved r5 design. Same `onClose`, same label.
    */
   back?: boolean;
-}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose, back = false }) => {
+}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, closeRef, closeAlways = false, headingLevel = 2, back = false }) => {
   const closeVisible = useModalCloseVisible();
-  const showClose = (closeVisible || back) && !hideClose;
+  const showClose = !!onClose && (closeVisible || closeAlways || back);
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
   // actions, those 40px slots just steal width and wrap otherwise-one-line
@@ -739,14 +737,15 @@ export const CollapsibleModalHeader: React.FC<{
   // invisible spacer matching the X, so the title sits on the true centre line.
   const reserveSides = showClose || !!actions;
   const sideSlot = reserveSides ? 'min-w-11' : 'w-0';
-  // A long title shrinks one step instead of wrapping (titleStyleFor;
-  // break-words stays as the last resort for a word that still cannot fit).
+  // Beside a back arrow the title is not centred, so an empty right slot has nothing to balance.
+  const rightSlot = back && !actions ? 'w-0' : sideSlot;
 
   return (
   <div className="flex-shrink-0">
     <div className="flex items-center gap-2 pt-8 pb-3 px-4">
       <div className={`flex items-center justify-start ${back ? 'shrink-0' : `${sideSlot} shrink-0`}`}>
-        <button
+        {onClose && <button
+          ref={closeRef}
           type="button"
           onClick={onClose}
           disabled={closeDisabled}
@@ -756,17 +755,17 @@ export const CollapsibleModalHeader: React.FC<{
           className={`${showClose ? 'flex' : 'hidden'} ${back ? `items-center justify-center w-11 h-11 -ml-2 rounded-full text-ink hover:bg-white/[0.06] flex-shrink-0 ${focusRing}` : modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {back ? <HiChevronLeft className="w-6 h-6" aria-hidden="true" /> : <HiOutlineXMark className="w-5 h-5" />}
-        </button>
+        </button>}
       </div>
       {/* No truncation: the full title must always show (owner feedback
-          2026-07-17). Centered (left beside a back arrow); a long title takes one
-          size step down rather than wrapping. A single word that still cannot fit
+          2026-07-17). Centered (left beside a back arrow); a very long word takes
+          one size step down (titleStyleFor). A single word that still cannot fit
           breaks with a hyphen at a syllable (HyphenatedText + `hyphens-auto`, r23);
           `break-words` only as the very last resort, never overflow/clipping. */}
-      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance hyphens-auto break-words leading-tight min-w-0`}>
+      <Heading id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance hyphens-auto break-words leading-tight min-w-0`}>
         {typeof title === 'string' ? <HyphenatedText text={title} /> : title}
-      </h2>
-      <div className={`flex items-center justify-end gap-1.5 ${sideSlot} shrink-0`}>{actions}</div>
+      </Heading>
+      <div className={`flex items-center justify-end gap-1.5 ${rightSlot} shrink-0`}>{actions}</div>
     </div>
     {children && (
       <div ref={collapse?.outerRef} className="overflow-hidden border-b border-hairline">

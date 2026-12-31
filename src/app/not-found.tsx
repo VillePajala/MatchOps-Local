@@ -1,26 +1,32 @@
-import Link from 'next/link';
+'use client'; // modalStyles.tsx (the button style) can only be imported by client components
 
+import Link from 'next/link';
+import MessagePage, { MessageSecondLanguage, messageButtonClass } from '@/components/MessagePage';
+import { primaryButtonStyle } from '@/styles/modalStyles';
+
+/** Both languages: this page does not know which one the coach uses. */
 export default function NotFound() {
   return (
-    <div className="s1-canvas flex items-center justify-center min-h-screen font-ui text-ink">
-      <div className="text-center">
-        <h1 className="font-display text-7xl font-bold italic text-action mb-4">404</h1>
-        <h2 className="font-display text-3xl font-bold text-ink mb-2">
-          <span lang="fi">Sivua ei löytynyt</span>{' / '}
-          <span lang="en">Page Not Found</span>
-        </h2>
-        <p className="text-ink-3 mb-8 px-4">
-          <span lang="fi">Etsimääsi sivua ei ole olemassa.</span>{' / '}
-          <span lang="en">The page you&apos;re looking for doesn&apos;t exist.</span>
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center justify-center min-h-12 px-6 rounded-full s1-primary font-semibold transition-[filter] focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
-        >
-          <span lang="fi">Etusivulle</span>{' / '}
-          <span lang="en">Go Home</span>
+    <MessagePage
+      title={
+        <>
+          <span className="mb-1 block font-ui text-sm font-semibold tracking-[0.14em] text-ink-3">404</span>
+          <span lang="fi">Sivua ei löytynyt</span>
+        </>
+      }
+      actions={
+        <Link href="/" className={`${primaryButtonStyle} ${messageButtonClass}`}>
+          <span>
+            <span lang="fi">Etusivulle</span>{' / '}
+            <span lang="en">Go Home</span>
+          </span>
         </Link>
-      </div>
-    </div>
+      }
+    >
+      <p lang="fi">Etsimääsi sivua ei ole olemassa.</p>
+      <MessageSecondLanguage title="Page Not Found">
+        The page you&apos;re looking for doesn&apos;t exist.
+      </MessageSecondLanguage>
+    </MessagePage>
   );
 }
