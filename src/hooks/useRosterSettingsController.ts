@@ -29,6 +29,9 @@ const NO_SELECTION: string[] = [];
 export interface UseRosterSettingsControllerReturn {
   availablePlayers: Player[];
   isRosterUpdating: boolean;
+  /** The first read is under way / failed: an empty list is unknown then, not empty. */
+  isRosterLoading: boolean;
+  rosterLoadFailed: boolean;
   rosterError: string | null;
   handleUpdatePlayerForModal: (playerId: string, updates: Partial<Omit<Player, 'id'>>) => Promise<void>;
   handleRenamePlayerForModal: (playerId: string, playerData: { name: string; nickname?: string }) => void;
@@ -181,6 +184,8 @@ export function useRosterSettingsController(): UseRosterSettingsControllerReturn
   return {
     availablePlayers,
     isRosterUpdating,
+    isRosterLoading: masterRosterQuery.isLoading,
+    rosterLoadFailed: masterRosterQuery.isLoadingError,
     rosterError,
     handleUpdatePlayerForModal,
     handleRenamePlayerForModal,

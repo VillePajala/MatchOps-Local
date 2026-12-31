@@ -184,6 +184,24 @@ describe('LoadGameModal', () => {
     fireEvent.click(screen.getByRole('switch', { name: /loadGameModal.showUnplayedOnly|unplayed/i }));
     expect(await screen.findByText('loadGameModal.noGamesMatchFilter')).toBeInTheDocument();
     expect(screen.queryByText('loadGameModal.noGamesSaved')).not.toBeInTheDocument();
+    // One tap brings every game back.
+    fireEvent.click(screen.getByRole('button', { name: 'common.showAll' }));
+    expect(await screen.findByText('Lions')).toBeInTheDocument();
+  });
+
+  /** @edge-case empty, loading and failed are three different things */
+  it('keeps "none saved", loading and a failed read apart, without technical text', async () => {
+    const empty = await renderModal({ savedGames: {} });
+    expect(screen.getByTestId('saved-games-empty')).toHaveTextContent('loadGameModal.noGamesSaved');
+    expect(screen.queryByPlaceholderText('loadGameModal.filterPlaceholder')).not.toBeInTheDocument();
+    empty.unmount();
+    const loading = await renderModal({ savedGames: {}, isLoadingGamesList: true });
+    expect(screen.queryByTestId('saved-games-empty')).not.toBeInTheDocument();
+    loading.unmount();
+    await renderModal({ savedGames: {}, loadGamesListError: 'IndexedDB transaction failed' });
+    expect(screen.getByRole('alert')).toHaveTextContent('common.gamesLoadFailed');
+    expect(screen.queryByText(/IndexedDB/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('saved-games-empty')).not.toBeInTheDocument();
   });
 
   /** Review 7.L6: one search - accents ignored, every word must match, in any order. */

@@ -351,6 +351,8 @@ describe('<RosterSettingsModal />', () => {
     );
     fireEvent.change(screen.getByPlaceholderText('Search players...'), { target: { value: 'zzz' } });
     expect(screen.getByTestId('roster-empty')).toHaveTextContent('No player matches'); // this mock does not interpolate
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('Player One')).toBeInTheDocument();
     unmount();
     render(
       <TestWrapper>
@@ -358,6 +360,26 @@ describe('<RosterSettingsModal />', () => {
       </TestWrapper>
     );
     expect(screen.getByTestId('roster-empty')).toHaveTextContent('No players yet');
+    expect(screen.getAllByTestId('tour-add-player')).toHaveLength(1);
+  });
+
+  /** @edge-case an unread roster is never called empty */
+  test('says loading or failed, not "no players yet", while the roster is unknown', () => {
+    const { unmount } = render(
+      <TestWrapper>
+        <RosterSettingsModal {...defaultProps} availablePlayers={[]} isRosterLoading />
+      </TestWrapper>
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Loading...');
+    expect(screen.queryByTestId('roster-empty')).not.toBeInTheDocument();
+    unmount();
+    render(
+      <TestWrapper>
+        <RosterSettingsModal {...defaultProps} availablePlayers={[]} rosterLoadFailed />
+      </TestWrapper>
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the players');
+    expect(screen.queryByTestId('roster-empty')).not.toBeInTheDocument();
   });
 
   /** Review 7.L6: players are also found by shirt number. */

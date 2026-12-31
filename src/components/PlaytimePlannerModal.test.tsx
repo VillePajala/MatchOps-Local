@@ -212,6 +212,14 @@ describe('PlaytimePlannerModal', () => {
     hwBackSpy.mockRestore();
   });
 
+  /** @edge-case a failed read is not "add players first" */
+  it('says the plans could not be loaded instead of asking for players', async () => {
+    mockGetPlans.mockRejectedValue(new Error('storage down'));
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    expect(await screen.findByTestId('planner-load-error')).toHaveTextContent('Could not load your plans');
+    expect(screen.queryByTestId('planner-no-players')).not.toBeInTheDocument();
+  });
+
   it('renders nothing when closed', () => {
     const { container } = render(<PlaytimePlannerModal isOpen={false} onClose={jest.fn()} />);
     expect(container).toBeEmptyDOMElement();

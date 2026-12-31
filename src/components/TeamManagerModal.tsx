@@ -21,13 +21,14 @@ import {
   dialogActionsStyle,
   warningBoxStyle,
   linkStyle,
+  subtextStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   HiOutlinePencil,
   HiOutlineTrash,
-  HiOutlineUsers, // Used in empty state
+  HiOutlineUsers,
   HiOutlineEllipsisVertical,
   HiOutlineArchiveBox,
   HiOutlineMagnifyingGlass,
@@ -54,6 +55,7 @@ import UnifiedTeamModal from './UnifiedTeamModal';
 import DeleteBlockedDialog from './DeleteBlockedDialog';
 import { useResourceLimit } from '@/hooks/usePremium';
 import { useToast } from '@/contexts/ToastProvider';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 
@@ -62,6 +64,9 @@ interface TeamManagerModalProps {
   onClose: () => void;
   teams: Team[];
   masterRoster: Player[];
+  /** The teams are still being read / could not be read: then the list is unknown, not empty. */
+  isLoadingTeams?: boolean;
+  teamsLoadFailed?: boolean;
   onManageOrphanedGames?: () => void;
 }
 
@@ -70,6 +75,8 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
   onClose,
   teams,
   masterRoster,
+  isLoadingTeams = false,
+  teamsLoadFailed = false,
   onManageOrphanedGames,
 }) => {
   const { t } = useTranslation();
@@ -314,6 +321,9 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
 
   if (!isOpen) return null;
 
+  // No team yet: the add button is in the empty card, and there is nothing to search.
+  const noTeamsYet = teams.length === 0 && !isLoadingTeams && !teamsLoadFailed;
+
   return (
     <div 
       className={`${MODAL_BACKDROP} ${Z_LAYER.modal}`}
@@ -330,7 +340,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
           closeLabel={t('common.doneButton', 'Done')}
           collapse={headerCollapse}
         >
-          <div className="px-4 pt-2 pb-4">
+          {!noTeamsYet && <div className="px-4 pt-2 pb-4">
             <button
               onClick={handleCreateTeam}
               data-testid="tour-add-team"
@@ -340,13 +350,13 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
               <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />
               {t('teamManager.addTeam', 'Add Team')}
             </button>
-          </div>
+          </div>}
         </CollapsibleModalHeader>
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-3 pb-6" onScroll={headerCollapse.onScroll}>
           {/* Search Field and Show Archived Toggle */}
-          <div className="mb-3 relative">
+          {teams.length > 0 && <div className="mb-3 relative">
             <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-3" aria-hidden="true" />
             <input
               type="text"
@@ -357,7 +367,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
               aria-label={t('teamManager.searchAriaLabel', 'Search teams by name')}
               className={searchInputStyle}
             />
-          </div>
+          </div>}
 
           {/* Teams List */}
           {(() => {
@@ -376,30 +386,44 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
               ]));
 
             if (teams.length === 0) {
+              if (teamsLoadFailed) {
+                return (
+                  <FailedCard
+                    title={t('teamManager.loadFailed', 'Could not load the teams')}
+                    body={t('common.tryAgainLater', 'Try again in a moment.')}
+                    testId="teams-load-error"
+                  />
+                );
+              }
+              if (isLoadingTeams) {
+                return <p className={`${subtextStyle} px-1 py-2`} role="status">{t('common.loading', 'Loading...')}</p>;
+              }
               return (
-                <div className="text-center py-8">
-                  <HiOutlineUsers className="w-12 h-12 mx-auto text-ink-3 mb-3" />
-                  <p className="font-ui text-ink-2 mb-2">
-                    {t('teamManager.noTeams', 'No teams yet. Create your first team to get started.')}
-                  </p>
-                  <p className="font-ui text-ink-3 text-sm max-w-md mx-auto">
-                    {t('teamManager.noTeamsNudge', 'Make a team and its players and competition come into each match ready. Stats add up by team and by competition.')}
-                  </p>
-                </div>
+                <EmptyCard
+                  icon={HiOutlineUsers}
+                  title={t('teamManager.noTeams', 'No teams yet')}
+                  body={t('teamManager.noTeamsNudge', 'Make a team and its players and competition come into each match ready. Stats add up by team and by competition.')}
+                  action={{
+                    label: t('teamManager.addTeam', 'Add Team'),
+                    onClick: handleCreateTeam,
+                    icon: HiOutlinePlus,
+                    testId: 'tour-add-team',
+                  }}
+                  testId="teams-empty"
+                />
               );
             }
 
             if (filteredTeams.length === 0) {
               return (
-                <div className="text-center py-8">
-                  <HiOutlineUsers className="w-12 h-12 mx-auto text-ink-3 mb-3" />
-                  <p className="font-ui text-ink-2 mb-4">
-                    {searchText
-                      ? t('teamManager.noSearchResults', 'No teams match your search for "{{search}}".', { search: searchText })
-                      : t('common.allArchived', 'Everything here is archived.')
-                    }
-                  </p>
-                </div>
+                <EmptyCard
+                  quiet
+                  title={searchText
+                    ? t('teamManager.noSearchResults', 'No teams match your search for "{{search}}".', { search: searchText })
+                    : t('common.allArchived', 'Everything here is archived.')}
+                  action={searchText ? { label: t('common.clearSearch', 'Clear search'), onClick: () => setSearchText('') } : undefined}
+                  testId="teams-no-results"
+                />
               );
             }
 

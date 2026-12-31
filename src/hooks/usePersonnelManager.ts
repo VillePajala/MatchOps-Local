@@ -40,6 +40,10 @@ export interface PersonnelManagerReturn {
   /** Loading state - true if any operation is in progress */
   isLoading: boolean;
 
+  /** The first read is under way / failed: an empty list is unknown then, not empty. */
+  isLoadingList: boolean;
+  listLoadFailed: boolean;
+
   /** Error from any failed operation */
   error: string | null;
 
@@ -63,7 +67,7 @@ export interface PersonnelManagerReturn {
  */
 export const usePersonnelManager = (): PersonnelManagerReturn => {
   // Query for fetching personnel
-  const { data: personnel = [], isLoading: isFetching } = usePersonnel();
+  const { data: personnel = [], isLoading: isFetching, isLoadingError } = usePersonnel();
 
   // Mutations for CRUD operations
   const addMutation = useAddPersonnel();
@@ -139,6 +143,8 @@ export const usePersonnelManager = (): PersonnelManagerReturn => {
   return {
     personnel,
     isLoading,
+    isLoadingList: isFetching,
+    listLoadFailed: isLoadingError,
     error,
     addPersonnel,
     updatePersonnel,

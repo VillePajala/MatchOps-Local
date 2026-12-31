@@ -68,6 +68,7 @@ interface SeasonTournamentManagementModalProps {
     /** The saved-games query's data, for the summary page (undefined while loading). */
     savedGames?: SavedGamesCollection | null;
     gamesLoading?: boolean;
+    gamesLoadFailed?: boolean;
     /** A summary game row: open that game (the app's load path). */
     onOpenGame?: (gameId: string) => void;
     /** The summary's "Näytä kaikki tilastot": Tilastot filtered to this competition. */
@@ -83,6 +84,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     openCreate = false,
     savedGames,
     gamesLoading = false,
+    gamesLoadFailed = false,
     onOpenGame,
     onOpenStats,
 }) => {
@@ -616,6 +618,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
           item={summaryItem}
           savedGames={savedGames}
           gamesLoading={gamesLoading}
+          gamesLoadFailed={gamesLoadFailed}
           roster={masterRoster}
           onClose={() => closeSheet(() => setSummaryId(null))}
           onEdit={() => handleEditClick(summaryItem, kind)}

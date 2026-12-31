@@ -27,6 +27,7 @@ import {
   HiOutlineUsers,
   HiOutlineXMark,
 } from 'react-icons/hi2';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { useTranslation } from 'react-i18next';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useAuth } from '@/contexts/AuthProvider';
@@ -650,11 +651,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   useEffect(() => {
     resetSetupFormRef.current = resetSetupForm;
   }, [resetSetupForm]);
-  const loadErrorToastRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    loadErrorToastRef.current = () =>
-      showToast(t('playtimePlanner.loadError', 'Could not load your plans. Close the planner and try again.'), 'error');
-  }, [showToast, t]);
+  /** The players and plans could not be read: the setup view says so instead of "add players first". */
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Mirror of activePlan for effects that must READ it without re-running on
   // every edit (the load effect below).
@@ -714,6 +712,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     let cancelled = false;
     (async () => {
       setView('loading');
+      setLoadFailed(false);
       try {
         const [players, plans] = await Promise.all([getMasterRoster(user?.id), getPlans()]);
         if (cancelled) return;
@@ -793,7 +792,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           setView('setup');
           // Without this a user WITH saved plans dead-ends on an empty setup
           // screen with no explanation (mobile IndexedDB reads can fail once).
-          loadErrorToastRef.current();
+          setLoadFailed(true);
         }
       }
       // Team/season/tournament data is best-effort: it only feeds the optional
@@ -2603,16 +2602,19 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               setupTouchedRef.current = true;
             }}
           >
-            {pickableRoster.length === 0 ? (
-              <div className="text-center py-8">
-                <HiOutlineUsers className="w-12 h-12 mx-auto mb-3 text-ink-3" aria-hidden="true" />
-                <p className="text-lg font-semibold text-ink mb-1">
-                  {t('playtimePlanner.setup.rosterEmpty', 'Add players first.')}
-                </p>
-                <p className={subtextStyle}>
-                  {t('playtimePlanner.setup.rosterEmptyHint', 'Open All Players from the main menu to add your squad.')}
-                </p>
-              </div>
+            {loadFailed ? (
+              <FailedCard
+                title={t('playtimePlanner.loadError', 'Could not load your plans')}
+                body={t('playtimePlanner.loadErrorHint', 'Close the planner and try again.')}
+                testId="planner-load-error"
+              />
+            ) : pickableRoster.length === 0 ? (
+              <EmptyCard
+                icon={HiOutlineUsers}
+                title={t('playtimePlanner.setup.rosterEmpty', 'Add players first')}
+                body={t('playtimePlanner.setup.rosterEmptyHint', 'Players are added on the Club tab.')}
+                testId="planner-no-players"
+              />
             ) : (
               <>
                 <section>

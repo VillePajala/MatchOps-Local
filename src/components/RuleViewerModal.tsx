@@ -6,9 +6,9 @@ import {
   CollapsibleModalHeader,
   modalContainerStyle,
   ModalBackgroundEffects,
-  primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
+import { FailedCard } from '@/components/StateCards';
 import logger from '@/utils/logger';
 import { withPage } from '@/config/rulesIndex';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -258,17 +258,13 @@ const RuleViewerModal: React.FC<RuleViewerModalProps> = ({ isOpen, onClose, url,
 
           <div ref={wrapRef} className="flex-1 min-h-0 overflow-auto px-1 py-2 flex justify-center">
             {status === 'error' ? (
-              <div className="p-6 text-center space-y-3">
-                <p className="text-sm text-ink-2">
-                  {t('ruleViewer.error', 'Could not open the rulebook. Check your connection.')}
-                </p>
-                <button
-                  type="button"
-                  onClick={openInBrowser}
-                  className={primaryButtonStyle}
-                >
-                  {t('ruleViewer.openInBrowser', 'Open in browser')}
-                </button>
+              <div className="w-full max-w-md px-3 pt-2">
+                <FailedCard
+                  title={t('ruleViewer.error', 'Could not open the rulebook')}
+                  body={t('ruleViewer.errorHint', 'Check your connection.')}
+                  action={{ label: t('ruleViewer.openInBrowser', 'Open in browser'), onClick: openInBrowser }}
+                  testId="rule-viewer-error"
+                />
               </div>
             ) : (
               <>

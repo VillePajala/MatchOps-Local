@@ -22,6 +22,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FailedCard } from '@/components/StateCards';
 import { HiChevronDown, HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash, HiMinus, HiPlus } from 'react-icons/hi2';
 import type { AppState, GameEvent, Player } from '@/types';
 import { useToast } from '@/contexts/ToastProvider';
@@ -334,9 +335,11 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
         <div className="flex-1 overflow-y-auto min-h-0" onScroll={headerCollapse.onScroll}>
           <div className="px-4 sm:px-6 pt-3 pb-6 space-y-6">
             {loadFailed ? (
-              <p className={subtextStyle} data-testid="after-record-load-error">
-                {t('afterRecord.loadError', 'The match could not be opened.')}
-              </p>
+              <FailedCard
+                title={t('afterRecord.loadError', 'The match could not be opened')}
+                action={{ label: t('common.back', 'Back'), onClick: handleClose, testId: 'after-record-load-error-back' }}
+                testId="after-record-load-error"
+              />
             ) : !loaded ? (
               <p className={subtextStyle} role="status">{t('common.loading', 'Loading...')}</p>
             ) : (

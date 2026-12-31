@@ -20,7 +20,8 @@ import { getSafeTelHref, getSafeMailtoHref } from '@/utils/contactValidation';
 import ConfirmationModal from './ConfirmationModal';
 import PersonnelDetailsModal from './PersonnelDetailsModal';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
-import { HiOutlineMagnifyingGlass, HiOutlinePlus } from 'react-icons/hi2';
+import { HiOutlineIdentification, HiOutlineMagnifyingGlass, HiOutlinePlus } from 'react-icons/hi2';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import {
   CollapsibleModalHeader,
@@ -43,6 +44,9 @@ interface PersonnelManagerModalProps {
   onUpdatePersonnel: (personnelId: string, updates: Partial<Omit<Personnel, 'id' | 'createdAt'>>) => Promise<Personnel | null>;
   onRemovePersonnel: (personnelId: string) => Promise<void>;
   isUpdating?: boolean;
+  /** The staff list is still being read / could not be read: then the list is unknown, not empty. */
+  isLoadingList?: boolean;
+  listLoadFailed?: boolean;
 }
 
 const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
@@ -53,6 +57,8 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
   onUpdatePersonnel,
   onRemovePersonnel,
   isUpdating,
+  isLoadingList = false,
+  listLoadFailed = false,
 }) => {
   const { t } = useTranslation();
   const headerCollapse = useCollapsingHeader();
@@ -220,6 +226,10 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
 
   if (!isOpen) return null;
 
+  const listUnknown = personnel.length === 0 && (isLoadingList || listLoadFailed);
+  // Nobody added yet: the add button is in the empty card, and there is nothing to search.
+  const nobodyYet = personnel.length === 0 && !listUnknown;
+
   return (
     <div className={`${MODAL_BACKDROP} ${Z_LAYER.modal}`} role="dialog" aria-modal="true" aria-label={t('personnelManager.title', 'Personnel Manager')}>
       <div className={`${modalContainerStyle} relative h-full w-full flex flex-col`}>
@@ -233,7 +243,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
             closeLabel={t('common.doneButton', 'Done')}
             collapse={headerCollapse}
           >
-            <div className="px-4 pt-2 pb-4">
+            {!nobodyYet && <div className="px-4 pt-2 pb-4">
               <button
                 onClick={() => setCreatePersonnelModalOpen(true)}
                 className={`${primaryButtonStyle} w-full min-h-[52px]`}
@@ -242,13 +252,13 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                 <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />
                 {t('personnelManager.addPersonnel', 'Add Personnel')}
               </button>
-            </div>
+            </div>}
           </CollapsibleModalHeader>
 
           {/* Scrollable Content Area */}
           <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-3 pb-6" onScroll={headerCollapse.onScroll}>
             {/* Search Input */}
-            <div className="relative">
+            {personnel.length > 0 && <div className="relative mb-3">
               <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-3" aria-hidden="true" />
               <input
                 type="text"
@@ -259,20 +269,43 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                 autoComplete="off"
                 className={searchInputStyle}
               />
-            </div>
+            </div>}
 
             {/* Personnel List */}
-            <div className={`${groupedListStyle} mt-3`}>
+            {listUnknown ? (
+              listLoadFailed ? (
+                <FailedCard
+                  title={t('personnelManager.loadFailed', 'Could not load the staff')}
+                  body={t('common.tryAgainLater', 'Try again in a moment.')}
+                  testId="personnel-load-error"
+                />
+              ) : (
+                <p className={`${subtextStyle} px-1 py-2`} role="status">{t('common.loading', 'Loading...')}</p>
+              )
+            ) : nobodyYet ? (
+              <EmptyCard
+                icon={HiOutlineIdentification}
+                title={t('personnelManager.empty', 'No staff yet')}
+                body={t('personnelManager.emptyHint', 'Once the staff are added, you can pick them for games.')}
+                action={{
+                  label: t('personnelManager.addPersonnel', 'Add Personnel'),
+                  onClick: () => setCreatePersonnelModalOpen(true),
+                  icon: HiOutlinePlus,
+                  disabled: isUpdating,
+                }}
+                testId="personnel-empty"
+              />
+            ) : filteredPersonnel.length === 0 ? (
+              <EmptyCard
+                quiet
+                title={t('personnelManager.noResults', 'No personnel found')}
+                action={{ label: t('common.clearSearch', 'Clear search'), onClick: () => setSearchText('') }}
+                testId="personnel-no-results"
+              />
+            ) : (
+            <div className={groupedListStyle}>
               <div className="divide-y divide-hairline">
-                {filteredPersonnel.length === 0 ? (
-                  <div className={`text-center py-8 ${subtextStyle}`}>
-                    {searchText
-                      ? t('personnelManager.noResults', 'No personnel found')
-                      : t('personnelManager.empty', 'No personnel yet. Add your first person above.')
-                    }
-                  </div>
-                ) : (
-                  filteredPersonnel.map((person) => (
+                {filteredPersonnel.map((person) => (
                     <div
                       key={person.id}
                       className="py-3.5 pl-[18px] pr-2 font-ui transition-colors hover:bg-white/[0.03]"
@@ -351,10 +384,10 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                         </div>
                       </div>
                     </div>
-                  ))
-                )}
+                  ))}
               </div>
             </div>
+            )}
           </div>
 
         </div>

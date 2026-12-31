@@ -14,12 +14,15 @@
 import React, { useCallback, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  HiOutlineCalendarDays,
   HiOutlineMapPin,
   HiOutlinePencil,
   HiOutlineDocumentText,
   HiOutlineChartBar,
   HiOutlineChevronRight,
+  HiOutlineTrophy,
 } from 'react-icons/hi2';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { HiOutlineShare } from 'react-icons/hi';
 import {
   CollapsibleModalHeader,
@@ -61,6 +64,8 @@ export interface CompetitionSummaryModalProps {
   /** The saved-games query's data (undefined while it loads). */
   savedGames: SavedGamesCollection | null | undefined;
   gamesLoading?: boolean;
+  /** The saved games could not be read: say so, never "no games yet". */
+  gamesLoadFailed?: boolean;
   roster: Player[];
   onClose: () => void;
   /** "Muokkaa": the competition's edit form (unchanged). */
@@ -86,6 +91,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
   item,
   savedGames,
   gamesLoading = false,
+  gamesLoadFailed = false,
   roster,
   onClose,
   onEdit,
@@ -378,11 +384,24 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
 
           {gamesLoading && !hasGames ? (
             <p className={`${subtextStyle} mt-6 px-1`} role="status">{t('common.loading', 'Loading...')}</p>
+          ) : gamesLoadFailed && !hasGames ? (
+            <div className="mt-6">
+              <FailedCard
+                title={t('common.gamesLoadFailed', 'Could not load the games')}
+                body={t('common.tryAgainLater', 'Try again in a moment.')}
+                testId="summary-load-error"
+              />
+            </div>
           ) : !hasGames ? (
-            <div className={`${groupedListStyle} mt-6 px-4 py-6 text-center ${subtextStyle}`} data-testid="summary-empty">
-              {kind === 'tournament'
-                ? t('competitionSummary.emptyTournament', 'No games in this tournament yet. When you create a game, pick this tournament for it and it shows up here.')
-                : t('competitionSummary.emptySeason', 'No games in this league yet. When you create a game, pick this league for it and it shows up here.')}
+            <div className="mt-6">
+              <EmptyCard
+                icon={kind === 'tournament' ? HiOutlineTrophy : HiOutlineCalendarDays}
+                title={t('competitionSummary.emptyTitle', 'No games yet')}
+                body={kind === 'tournament'
+                  ? t('competitionSummary.emptyTournament', 'When you create a game and pick this tournament for it, it shows up here.')
+                  : t('competitionSummary.emptySeason', 'When you create a game and pick this league for it, it shows up here.')}
+                testId="summary-empty"
+              />
             </div>
           ) : (
             <>

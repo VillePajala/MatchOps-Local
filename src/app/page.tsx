@@ -185,6 +185,8 @@ export default function Home() {
   // this only covers the flag-write-failed case within a session.
   const [setupWizardDismissedFor, setSetupWizardDismissedFor] = useState<string | null>(null);
   const [hasSavedGames, setHasSavedGames] = useState(false);
+  /** Home's read of this device failed: "no games" is then unknown, not a fact. */
+  const [homeReadFailed, setHomeReadFailed] = useState(false);
   // Recommended-setup signals for the Start Screen card (full-route discovery)
   const [hasCompetition, setHasCompetition] = useState(false);
   const [hasTeam, setHasTeam] = useState(false);
@@ -582,6 +584,7 @@ export default function Home() {
       // game - counting it enabled stats rows and flipped first-time mode
       // on a phantom.
       setHasSavedGames(Object.keys(games).filter(id => id !== 'unsaved_game').length > 0);
+      setHomeReadFailed(false);
       // Milestones (D17): first and second game at full time. A no-op for
       // accounts that predate milestone tracking (see recordGameFinished).
       void recordGameFinished(
@@ -715,6 +718,7 @@ export default function Home() {
       if (inBackground) return;
       setCanResume(false);
       setHasSavedGames(false);
+      setHomeReadFailed(true);
       setHasPlayers(false);
       setHasCompetition(false);
       setHasTeam(false);
@@ -768,6 +772,7 @@ export default function Home() {
       // Also refreshed here so a cloud pull that brought or removed games updates
       // first-time mode and the stats rows (the scratch workspace is not a game).
       setHasSavedGames(Object.keys(games).filter((id) => id !== 'unsaved_game').length > 0);
+      setHomeReadFailed(false);
       // The venue book learns here, and only here: every match that exists
       // adds or refreshes an entry, and a deleted match takes nothing away.
       // Written only when something moved, then the settings query is
@@ -2431,6 +2436,9 @@ export default function Home() {
               canResume={canResume}
               hasSavedGames={hasSavedGames}
               isFirstTimeUser={isFirstTimeUser}
+              homeDataStatus={
+                homeReadFailed ? 'failed' : isHydratingFromCloud ? 'loading' : cloudCheckPending !== null ? 'unknown' : 'ready'
+              }
               // While the account's data is not known yet, no setup checklist and
               // no "create your team" hero (review 7.3): on an empty device it would
               // lead a returning coach into duplicating their team.

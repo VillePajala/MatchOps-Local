@@ -8,7 +8,8 @@ import { DEFAULT_GAME_ID } from '@/config/constants';
 import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Combobox } from '@headlessui/react';
-import { HiChevronDown, HiOutlineMagnifyingGlass, HiOutlineClipboardDocument } from 'react-icons/hi2';
+import { HiChevronDown, HiOutlineChartBar, HiOutlineMagnifyingGlass, HiOutlineClipboardDocument } from 'react-icons/hi2';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { HiOutlineShare } from 'react-icons/hi';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -161,6 +162,9 @@ interface GameStatsModalProps {
   onApplyReportDraft?: (payload: { gameNotes: string; aiMeta?: AiMeta; noteEvents: GameEvent[] }) => boolean;
   selectedPlayerIds: string[];
   savedGames: SavedGamesCollection;
+  /** The saved games are still being read / could not be read: "no games yet" would be a guess then. */
+  gamesLoading?: boolean;
+  gamesLoadFailed?: boolean;
   currentGameId: string | null;
   gamePersonnel?: string[];
   personnelDirectory?: Personnel[];
@@ -248,6 +252,8 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   dictation,
   selectedPlayerIds,
   savedGames,
+  gamesLoading = false,
+  gamesLoadFailed = false,
   currentGameId,
   gamePersonnel = [],
   personnelDirectory = [],
@@ -1113,19 +1119,18 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
       <h3 className={`${sectionLabelStyle} px-1 mb-2.5`}>{t('gameStatsModal.playerStatsTitle', 'Player Stats')}</h3>
       <div className="s1-list overflow-hidden">
       {noGamesInContext ? (
-        <div className="text-center text-ink-3 px-4 py-8">
-          <div className="text-base font-semibold text-ink-2 mb-2">
-            {t('gameStatsModal.noTeamGamesTitle', 'No games for the selected team in this context')}
-          </div>
-          <div className="text-sm">
-            {t('gameStatsModal.noTeamGamesSubtitle', 'Choose another team or adjust filters to view player statistics.')}
-          </div>
+        <EmptyCard
+          plain
+          icon={HiOutlineChartBar}
+          title={t('gameStatsModal.noTeamGamesTitle', 'No games for the selected team in this context')}
+          body={t('gameStatsModal.noTeamGamesSubtitle', 'Choose another team or adjust filters to view player statistics.')}
+        >
           {hasActiveFilters && (
-            <div className="mt-2 text-[13px] text-ink-3">
+            <p className="text-[13px] text-ink-3">
               {t('gameStatsModal.activeFiltersHint', 'Active filters')}: {getFilterHint()}
-            </div>
+            </p>
           )}
-        </div>
+        </EmptyCard>
       ) : (
         <>
           {/* Search Input */}
@@ -1732,20 +1737,34 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                   </section>
                 </div>
               ) : scopeIsEmpty ? (
-                <div className="s1-list px-5 py-8 text-center font-ui" data-testid="stats-empty-scope">
-                  <p className="text-base font-semibold text-ink">
-                    {activeTab === 'tournament'
+                gamesLoading ? (
+                  <p className={`${subtextStyle} px-1`} role="status">{t('common.loading', 'Loading...')}</p>
+                ) : gamesLoadFailed ? (
+                  <FailedCard
+                    title={t('common.gamesLoadFailed', 'Could not load the games')}
+                    body={t('common.tryAgainLater', 'Try again in a moment.')}
+                    testId="stats-load-error"
+                  />
+                ) : hasActiveFilters ? (
+                  // The filters hide them: not "no games yet".
+                  <EmptyCard
+                    quiet
+                    title={t('gameStatsModal.emptyFiltered', 'No games match the selected filters')}
+                    action={{ label: t('common.clearFilters', 'Clear filters'), onClick: resetAllFilters }}
+                    testId="stats-empty-scope"
+                  />
+                ) : (
+                  <EmptyCard
+                    icon={HiOutlineChartBar}
+                    title={activeTab === 'tournament'
                       ? t('gameStatsModal.emptyTournament', 'No tournament games yet')
                       : activeTab === 'season'
                         ? t('gameStatsModal.emptySeason', 'No league games yet')
                         : t('gameStatsModal.emptyOverall', 'No games yet')}
-                  </p>
-                  <p className="mt-1.5 text-sm text-ink-3">
-                    {hasActiveFilters
-                      ? t('gameStatsModal.emptyHintFilters', 'Try changing the filters.')
-                      : t('gameStatsModal.emptyHint', 'Statistics appear here once games have been played.')}
-                  </p>
-                </div>
+                    body={t('gameStatsModal.emptyHint', 'Statistics appear here once games have been played.')}
+                    testId="stats-empty-scope"
+                  />
+                )
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="space-y-6">

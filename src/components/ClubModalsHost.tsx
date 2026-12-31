@@ -290,7 +290,7 @@ export default function ClubModalsHost({
   const personnelManager = usePersonnelManager();
   const rosterSettings = useRosterSettingsController();
   const { data: teams = [], isLoading: isTeamsLoading } = useTeamsQuery();
-  const { data: allTeams = [] } = useAllTeamsQuery(isTeamManagerOpen);
+  const { data: allTeams = [], isLoading: isLoadingAllTeams, isLoadingError: allTeamsLoadFailed } = useAllTeamsQuery(isTeamManagerOpen);
   // The match registers this while mounted (L.3c hooks) - the crossings
   // reuse it to land pending edits before switching games.
   const flushLiveMatch = plannerLiveGameHooks
@@ -548,6 +548,7 @@ export default function ClubModalsHost({
              manager closes on SUCCESS via onEnterMatch above). */
           savedGames={loadGame.savedGames}
           gamesLoading={loadGame.isLoadingGamesList}
+          gamesLoadFailed={!!loadGame.loadGamesListError}
           onOpenGame={(gameId) => { void loadGame.handleLoadGame(gameId); }}
           /* "Näytä kaikki tilastot": sideways into club stats, filtered to
              this competition (as the roster's player-stats shortcut). */
@@ -692,6 +693,8 @@ export default function ClubModalsHost({
           gameEvents={[]}
           selectedPlayerIds={[]}
           savedGames={clubStats.savedGames}
+          gamesLoading={clubStats.gamesLoading}
+          gamesLoadFailed={clubStats.gamesLoadFailed}
           currentGameId={null}
           masterRoster={clubStats.masterRoster}
           personnelDirectory={personnelManager.personnel}
@@ -724,6 +727,8 @@ export default function ClubModalsHost({
           onAddPlayer={rosterSettings.handleAddPlayerForModal}
           isRosterUpdating={rosterSettings.isRosterUpdating}
           rosterError={rosterSettings.rosterError}
+          isRosterLoading={rosterSettings.isRosterLoading}
+          rosterLoadFailed={rosterSettings.rosterLoadFailed}
           onOpenPlayerStats={handleOpenPlayerStats}
           onOpenExternalGames={handleOpenExternalGames}
         />
@@ -747,6 +752,8 @@ export default function ClubModalsHost({
           onClose={() => setIsTeamManagerOpen(false)}
           // Archived teams too: "Show Archived" restores them (review 7.20).
           teams={allTeams}
+          isLoadingTeams={isLoadingAllTeams}
+          teamsLoadFailed={allTeamsLoadFailed}
           masterRoster={rosterSettings.availablePlayers}
         />
       )}
@@ -759,6 +766,8 @@ export default function ClubModalsHost({
           onUpdatePersonnel={personnelManager.updatePersonnel}
           onRemovePersonnel={personnelManager.removePersonnel}
           isUpdating={personnelManager.isLoading}
+          isLoadingList={personnelManager.isLoadingList}
+          listLoadFailed={personnelManager.listLoadFailed}
         />
       )}
       {isSettingsModalOpen && (

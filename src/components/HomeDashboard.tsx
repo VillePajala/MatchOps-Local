@@ -10,7 +10,8 @@ import { formatDriveTime } from '@/utils/travelPlan';
 import { formatTime } from '@/utils/time';
 import DepartureSheet from '@/components/DepartureSheet';
 import { primaryButtonLargeStyle } from '@/styles/modalStyles';
-import { HiOutlineIdentification, HiOutlineShare, HiOutlineUser, HiOutlineUserGroup } from 'react-icons/hi2';
+import { EmptyCard } from '@/components/StateCards';
+import { HiOutlineChartBar, HiOutlineIdentification, HiOutlineShare, HiOutlineUser, HiOutlineUserGroup } from 'react-icons/hi2';
 
 /**
  * HOME SCREEN, S1 "SYKE REFINED" (owner-approved redesign, phase 1 of 3).
@@ -1245,6 +1246,18 @@ function StatTile({ figure, label, onClick, testId }: {
   );
 }
 
+/** Tilastot tab with nothing played yet: what will be here. */
+export function HomeStatsEmpty({ t }: { t: TFunction }) {
+  return (
+    <EmptyCard
+      icon={HiOutlineChartBar}
+      title={t('startScreen.dashStatsEmpty', 'No games played yet')}
+      body={t('startScreen.dashStatsEmptyHint', "The season record and each team's results appear here after the first game.")}
+      testId="home-stats-empty"
+    />
+  );
+}
+
 /**
  * Tilastot tab's hero: the club season's two figures, each labelled and each
  * opening overall stats. The "Joukkueet" card below splits them per team.
@@ -1256,14 +1269,7 @@ export function HomeStatsHero({ vuosi, onOpenOverall, t }: {
 }) {
   if (!vuosi) return null;
   // Nothing played yet: one clear message instead of a row of zero tiles.
-  if (vuosi.gamesPlayed === 0) {
-    return (
-      <div className="s1-hero s1-hero-quiet px-5 py-5 text-center text-ink" data-testid="home-stats-empty">
-        <p className="text-base font-semibold text-ink">{t('startScreen.dashStatsEmpty', 'No games played yet')}</p>
-        <p className="mt-1 text-[13px] text-ink-3">{t('startScreen.dashStatsEmptyHint', "The season record and each team's results appear here after the first game.")}</p>
-      </div>
-    );
-  }
+  if (vuosi.gamesPlayed === 0) return <HomeStatsEmpty t={t} />;
   const label = seasonLabelOf(vuosi);
   return (
     <div className="s1-hero s1-hero-quiet px-4 py-5 text-ink" data-testid="stats-hero">

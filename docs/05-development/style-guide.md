@@ -41,8 +41,12 @@ Rules:
 | Buttons of a dialog | `dialogActionsStyle` on the row, cancel first in the code. Equal halves; when a label is long they stack, the action on top, cancel at the bottom |
 | Row menu | `popoverMenuStyle` + `popoverItemStyle` |
 | Boxes | `warningBoxStyle`, `errorBoxStyle`, `successBoxStyle`, `infoBoxStyle` |
+| Empty or failed view | `EmptyCard`, `FailedCard` (`components/StateCards.tsx`), see below |
+| Notice on Home (update, backup...) | `NoticeCard` through `HomeNotices` (`noticeStore.ts`): in the page flow, one card at a time. No new floating notices |
+| Match score | `formatScore`, `formatTeams` (`utils/gameResult.ts`), `HomeAwayMark`: home team first, always |
 | Backdrop and stacking | `MODAL_BACKDROP`, `MODAL_BACKDROP_BLOCKING` (on top of another view), `Z_LAYER` |
 
+- **Empty, loading and failed are three states.** Loading: one "Ladataan..." line. `EmptyCard` only when the data was read and there is none: what will be here, plus the one next action if the app has it (then not in the header too). `quiet` for "nothing matches", with a button that clears the search or filters. `FailedCard` when it could not be read: what failed and what to do, never the technical error. `plain` inside a card or sheet.
 - **Fonts:** Barlow Condensed (`font-display`) for page titles, names of things and big digits. Inter (`font-ui`) for everything else, buttons included.
 - **Text:** page title `titleStyle` / `titleStyleFor`; label over a group `sectionLabelStyle`; help text `subtextStyle`.
 - **Colours:** use the tokens, never stock Tailwind colours (`slate-`, `indigo-`, `amber-`). `ink` / `ink-2` / `ink-3` text, `carbon` / `surface` / `surface-2` backgrounds, `action` amber. `win` green and `loss` red mean results; red also removal and errors. Sky blue means breaks and water.
@@ -53,9 +57,6 @@ Rules:
 
 | Step | What | Until then |
 |---|---|---|
-| 6 | One empty card and one failed card ("Yritä uudelleen") | No shared style yet |
-| 7 | Notices (offline, update, backup...) as one navy card in the page flow | Do not add a new floating notice |
-| 8 | Home team first in every score, one shared formatter | Do not add a new score format |
 | 10 | One page-title size; two page tops (page, picture) | Use `CollapsibleModalHeader` |
 | 11 | One shared bottom sheet | Copy `LibraryFilterSheet`: `s1-sheet`, 24 px top corners, title left, X right |
 | 12 | Offline, crash, not-found and reload pages in one layout | - |

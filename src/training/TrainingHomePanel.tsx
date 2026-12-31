@@ -14,6 +14,7 @@ import {
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -349,12 +350,11 @@ export default function TrainingHomePanel({
       {showIntro && <IntroSteps t={t} onTheme={startFromTheme} onStarters={browseStarters} onDismiss={dismissIntro} />}
 
       {isError ? (
-        <section className={`${HOME_CARD} flex flex-col items-center gap-2 p-4 text-center`} role="alert" data-testid="sessions-load-error">
-          <p className="text-[14px] text-ink-2">{t('training.sessions.loadFailed', 'Could not load your practice sessions. Try again later.')}</p>
-          <button type="button" onClick={refetch} className={secondaryButtonStyle} data-testid="sessions-retry">
-            {t('training.sessions.retry', 'Try again')}
-          </button>
-        </section>
+        <FailedCard
+          title={t('training.sessions.loadFailed', 'Could not load your practice sessions')}
+          action={{ label: t('training.sessions.retry', 'Try again'), onClick: refetch, testId: 'sessions-retry' }}
+          testId="sessions-load-error"
+        />
       ) : hero ? (
         <PracticeHero
           t={t}
@@ -365,18 +365,15 @@ export default function TrainingHomePanel({
           onPlan={hero.kind === 'slot' ? () => setPlanning(hero.occurrence) : undefined}
         />
       ) : showEmpty ? (
-        <section className={`${HOME_CARD} flex flex-col items-center gap-3 px-5 py-6 text-center`} data-testid="sessions-empty">
-          <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
-          <p className="font-display text-[22px] font-bold leading-tight text-ink">{t('training.hub.emptyTitle', 'No practice sessions coming up')}</p>
-          <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
-            {TRAINING_GROUPS_ENABLED
-              ? t('training.sessions.emptyBody', 'Build a practice session: pick drills from your library or make new ones.')
-              : t('training.sessions.emptyBodyPlain', 'Build a practice session: pick drills from your library or make new ones.')}
-          </p>
-          <button type="button" onClick={() => setChoosingNew(true)} className={`${primaryButtonStyle} w-full`} data-testid="sessions-empty-plan">
-            <HiPlus className="h-5 w-5" aria-hidden="true" />
-            {t('training.week.planTraining', 'Plan a practice session')}
-          </button>
+        <EmptyCard
+          icon={HiOutlineClipboardDocumentList}
+          title={t('training.hub.emptyTitle', 'No practice sessions coming up')}
+          body={TRAINING_GROUPS_ENABLED
+            ? t('training.sessions.emptyBody', 'Build a practice session: pick drills from your library or make new ones.')
+            : t('training.sessions.emptyBodyPlain', 'Build a practice session: pick drills from your library or make new ones.')}
+          action={{ label: t('training.week.planTraining', 'Plan a practice session'), onClick: () => setChoosingNew(true), icon: HiPlus, testId: 'sessions-empty-plan' }}
+          testId="sessions-empty"
+        >
           {/* r28 O2 (owner option A): the Treenit video, quiet, under the button. */}
           <FeatureVideoLink
             id="treenit"
@@ -384,7 +381,7 @@ export default function TrainingHomePanel({
             testId="sessions-empty-video"
             className="-mb-2"
           />
-        </section>
+        </EmptyCard>
       ) : null}
 
       {!isError && (

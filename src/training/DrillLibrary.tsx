@@ -22,9 +22,7 @@ import {
   chipSelectedStyle,
   chipStyle,
   iconButtonCancelStyle,
-  primaryButtonStyle,
   searchInputStyle,
-  secondaryButtonStyle,
   subtextStyle,
 } from '@/styles/modalStyles';
 import BodyLayer from './BodyLayer';
@@ -32,6 +30,7 @@ import ChoiceSheet from './ChoiceSheet';
 import DrillDetailView from './DrillDetailView';
 import DrillPicture from './DrillPicture';
 import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
 import { useAiProviderState } from '@/utils/aiProvider';
@@ -601,22 +600,21 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         )}
 
         {isError && (
-          <p role="alert" className="rounded-2xl bg-surface px-4 py-3 text-[14px] text-ink-2" data-testid="drill-load-error">
-            {t('training.drills.loadFailed', 'Could not load your drills. Try again later.')}
-          </p>
+          <FailedCard
+            title={t('training.drills.loadFailed', 'Could not load your own drills')}
+            body={t('common.tryAgainLater', 'Try again in a moment.')}
+            testId="drill-load-error"
+          />
         )}
 
         {/* T26: no own drills yet = a compact card (no big icon) and the way to make one. */}
         {showOwnEmpty && (
-          <div className="s1-list flex flex-col items-center gap-2 px-5 py-4 text-center" data-testid="drill-empty">
-            <h3 className="text-[17px] font-semibold leading-snug text-ink">{t('training.drills.emptyTitle', 'No drills of your own yet')}</h3>
-            <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
-              {t('training.drills.emptyBody', 'Make your own or start from a ready drill below.')}
-            </p>
-            <button type="button" onClick={startNew} className={`${primaryButtonStyle} mt-1 min-h-12`} data-testid="drill-new-first">
-              {t('training.drills.createFirst', 'Add your own drill')}
-            </button>
-          </div>
+          <EmptyCard
+            title={t('training.drills.emptyTitle', 'No drills of your own yet')}
+            body={t('training.drills.emptyBody', 'Make your own or start from a ready drill below.')}
+            action={{ label: t('training.drills.createFirst', 'Add your own drill'), onClick: startNew, testId: 'drill-new-first' }}
+            testId="drill-empty"
+          />
         )}
         {showOwn && shown.own.length > 0 && (
           <section className="flex flex-col gap-2" data-testid="drill-own-section">
@@ -650,22 +648,21 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         )}
 
         {resultCount === 0 && !isLoading && !showOwnEmpty && (
-          <div className="flex flex-col items-center gap-4 py-10 text-center" data-testid="drill-no-results">
-            <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
-            {(filterCount > 0 || filters.views.length > 0 || !!query.trim()) && (
-              <button
-                type="button"
-                className={secondaryButtonStyle}
-                onClick={() => {
-                  setQuery('');
-                  setSearchOpen(false);
-                  changeFilters(NO_FILTERS);
-                }}
-              >
-                {t('training.drills.showAll', 'Show all')}
-              </button>
-            )}
-          </div>
+          <EmptyCard
+            quiet
+            title={t('training.drills.noResults', 'No drills match.')}
+            action={filterCount > 0 || filters.views.length > 0 || query.trim()
+              ? {
+                  label: t('training.drills.showAll', 'Show all'),
+                  onClick: () => {
+                    setQuery('');
+                    setSearchOpen(false);
+                    changeFilters(NO_FILTERS);
+                  },
+                }
+              : undefined}
+            testId="drill-no-results"
+          />
         )}
       </div>
 

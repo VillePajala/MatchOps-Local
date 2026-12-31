@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiXMark } from 'react-icons/hi2';
+import { FailedCard } from '@/components/StateCards';
 import ModalPortal from '@/components/ModalPortal';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { featureVideo, featureVideoEmbedUrl, type FeatureVideoId } from '@/config/featureVideos';
@@ -91,9 +92,15 @@ export default function VideoPlayerSheet({ id, onClose }: { id: FeatureVideoId; 
               data-testid="video-player-frame"
             />
           ) : (
-            <p className="absolute inset-0 flex items-center justify-center px-8 text-center font-ui text-[17px] font-semibold text-white/85" role="status" data-testid="video-player-offline">
-              {t('videoPlayer.offline', 'The video needs an internet connection.')}
-            </p>
+            <div className="absolute inset-0 flex items-center justify-center px-4">
+              <div className="w-full max-w-sm">
+                <FailedCard
+                  title={t('videoPlayer.offline', 'The video needs an internet connection')}
+                  body={t('videoPlayer.offlineHint', 'The video starts when you are back online.')}
+                  testId="video-player-offline"
+                />
+              </div>
+            </div>
           )}
         </div>
       </div>

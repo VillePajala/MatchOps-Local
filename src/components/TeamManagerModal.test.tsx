@@ -157,7 +157,19 @@ describe('TeamManagerModal', () => {
 
     it('renders empty state when no teams', async () => {
       await renderWithQueryClient(<TeamManagerModal {...defaultProps} teams={[]} />);
-      expect(screen.getByText('No teams yet. Create your first team to get started.')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'No teams yet' })).toBeInTheDocument();
+      expect(screen.getAllByTestId('tour-add-team')).toHaveLength(1);
+    });
+
+    /** @edge-case an unread list is never called empty */
+    it('says loading or failed, not "no teams yet", while the list is unknown', async () => {
+      const { unmount } = await renderWithQueryClient(<TeamManagerModal {...defaultProps} teams={[]} isLoadingTeams />);
+      expect(screen.getByRole('status')).toHaveTextContent('Loading...');
+      expect(screen.queryByTestId('teams-empty')).not.toBeInTheDocument();
+      unmount();
+      await renderWithQueryClient(<TeamManagerModal {...defaultProps} teams={[]} teamsLoadFailed />);
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load the teams');
+      expect(screen.queryByTestId('teams-empty')).not.toBeInTheDocument();
     });
 
     it('renders Add Team button', async () => {
