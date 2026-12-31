@@ -19,6 +19,7 @@ import {
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
+import { EmptyCard } from '@/components/StateCards';
 import { lazyModal } from '@/components/lazyModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -1197,11 +1198,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           <h3 id="session-blocks-title" className="sr-only">
             {t('training.session.blocks', 'Drills')}
           </h3>
-          {/* The empty state is one line (#19). */}
+          {/* The empty state is one line (#19); its actions are right below. */}
           {draft.blocks.length === 0 && (
-            <p className="px-1 text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
-              {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
-            </p>
+            <EmptyCard quiet title={t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')} testId="session-no-blocks" />
           )}
           {funnel.band}
           {/* r29 O13: the harjoite list is a drill card (5 px), not the shared 22 px list. */}

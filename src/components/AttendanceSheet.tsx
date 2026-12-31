@@ -20,6 +20,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FailedCard } from '@/components/StateCards';
 import { useToast } from '@/contexts/ToastProvider';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
@@ -224,7 +225,8 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
         </div>
 
         {loadFailed ? (
-          <p className={`${subtextStyle} px-1 mt-3`}>{t('attendance.loadError', 'The game could not be opened.')}</p>
+          // Inside the sheet: no card of its own, and "Peruuta" below is the way out.
+          <FailedCard plain title={t('attendance.loadError', 'The match could not be opened')} testId="attendance-load-error" />
         ) : !ctx ? (
           <p className={`${subtextStyle} px-1 mt-3`} role="status">{t('common.loading', 'Loading...')}</p>
         ) : ctx.kind === 'started' ? (

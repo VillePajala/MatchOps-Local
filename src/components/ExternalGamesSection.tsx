@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMinus, HiPlus } from 'react-icons/hi2';
+import { HiMinus, HiOutlineClipboardDocumentList, HiPlus } from 'react-icons/hi2';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
 import type { TranslationKey } from '@/i18n-types';
@@ -267,6 +268,8 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
   const { showToast } = useToast();
   const { userId } = useDataStore();
   const [adjustments, setAdjustments] = useState<PlayerStatAdjustment[]>([]);
+  /** Until the read is done, and when it failed, the list is unknown, not empty. */
+  const [listStatus, setListStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [showAdjForm, setShowAdjForm] = useState(startWithAdd);
   /** The last save was tried without a team or an opponent: each empty one gets its red line (add and edit form). */
   const [showMissing, setShowMissing] = useState(false);
@@ -374,12 +377,26 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
   const playerId = player?.id;
   useEffect(() => {
     if (!playerId) return;
-    getAdjustmentsForPlayer(playerId, userId).then(setAdjustments).catch(() => setAdjustments([]));
+    let cancelled = false;
+    getAdjustmentsForPlayer(playerId, userId)
+      .then((list) => {
+        if (cancelled) return;
+        setAdjustments(list);
+        setListStatus('ready');
+      })
+      .catch((error) => {
+        logger.warn('[ExternalGamesSection] Failed to load the added games', { error });
+        if (cancelled) return;
+        setAdjustments([]);
+        setListStatus('failed');
+      });
     // Reset form/UI state when switching away from this player (cleanup runs before next effect).
     // Back to the INITIAL state, not to closed: keyed on the id (a re-fetched roster hands a new
     // player object for the same player), and a re-run of the effect (React's dev double run)
     // must not collapse the always-open modal section, whose toggle is hidden (defaultOpen).
     return () => {
+      cancelled = true;
+      setListStatus('loading');
       setShowAdjForm(startWithAdd);
       setEditingAdjId(null);
       setShowMissing(false);
@@ -513,6 +530,15 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
   const getRightScore = () => (adjHomeAway === 'away' ? adjScoreFor : adjScoreAgainst);
   const setRightScore = (val: number | '') => (adjHomeAway === 'away' ? setAdjScoreFor(val) : setAdjScoreAgainst(val));
 
+  const toggleAddForm = () => {
+    if (!showAdjForm) { adjScope.reset(); resetAdjAdoption(); }
+    setShowAdjForm(!showAdjForm);
+    setEditingAdjId(null);
+    setShowMissing(false);
+  };
+  // Nothing added yet: the add button is in the empty card.
+  const showEmpty = listStatus === 'ready' && !hasAdjustments && !showAdjForm;
+
   if (!player) return null;
   return (
     <>
@@ -533,18 +559,37 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
           )}
           {showExternalGames && (
             <div className={defaultOpen ? '' : 'mt-3'}>
-              <button
-                type="button"
-                className={`${primaryButtonStyle} w-full`}
-                data-testid="add-external-game"
-                onClick={() => { if (!showAdjForm) { adjScope.reset(); resetAdjAdoption(); } setShowAdjForm(!showAdjForm); setEditingAdjId(null); setShowMissing(false); }}
-              >
-                {t('playerStats.addExternalStats', 'Add game')}
-              </button>
-              {!hasAdjustments && !showAdjForm && (
-                <p className={`mt-3 text-center ${subtextStyle}`} data-testid="external-games-empty">
-                  {t('playerStats.noExternalGames', 'No added games yet.')}
-                </p>
+              {showEmpty ? (
+                <EmptyCard
+                  // In the player's statistics this section already sits inside a card.
+                  plain={!defaultOpen}
+                  icon={HiOutlineClipboardDocumentList}
+                  title={t('playerStats.noExternalGames', 'No added games yet')}
+                  action={{ label: t('playerStats.addExternalStats', 'Add game'), onClick: toggleAddForm, testId: 'add-external-game' }}
+                  testId="external-games-empty"
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={`${primaryButtonStyle} w-full`}
+                  data-testid="add-external-game"
+                  onClick={toggleAddForm}
+                >
+                  {t('playerStats.addExternalStats', 'Add game')}
+                </button>
+              )}
+              {listStatus === 'loading' && !hasAdjustments && !showAdjForm && (
+                <p className={`mt-3 text-center ${subtextStyle}`} role="status">{t('common.loading', 'Loading...')}</p>
+              )}
+              {listStatus === 'failed' && !hasAdjustments && !showAdjForm && (
+                <div className="mt-3">
+                  <FailedCard
+                    plain={!defaultOpen}
+                    title={t('playerStats.externalLoadFailed', 'Could not load the added games')}
+                    body={t('common.tryAgainLater', 'Try again in a moment.')}
+                    testId="external-games-load-error"
+                  />
+                </div>
               )}
           {showAdjForm && (
             <form

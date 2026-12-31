@@ -152,9 +152,20 @@ describe('NextGameFlow from basic Home', () => {
     const { getMasterRoster } = jest.requireMock('@/utils/masterRosterManager') as { getMasterRoster: jest.Mock };
     getMasterRoster.mockResolvedValueOnce([]);
     const { onClose } = renderFlow();
-    expect(await screen.findByTestId('next-game-flow-failed')).toBeInTheDocument();
+    expect(await screen.findByTestId('next-game-flow-no-squad')).toBeInTheDocument();
+    expect(screen.queryByTestId('next-game-flow-failed')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Back to Home'));
     expect(onClose).toHaveBeenCalledWith('skipped');
     await waitFor(() => expect(readNextGameStepDraft('u1')).toBeNull());
+  });
+
+  /** @edge-case a failed read is not "add players first" */
+  it('a failed read says so instead of asking for players', async () => {
+    const { getMasterRoster } = jest.requireMock('@/utils/masterRosterManager') as { getMasterRoster: jest.Mock };
+    getMasterRoster.mockRejectedValueOnce(new Error('storage down'));
+    renderFlow();
+    expect(await screen.findByTestId('next-game-flow-failed')).toHaveTextContent("Could not load the team's details");
+    expect(screen.queryByTestId('next-game-flow-no-squad')).not.toBeInTheDocument();
+    expect(screen.queryByText(/storage down/)).not.toBeInTheDocument();
   });
 });

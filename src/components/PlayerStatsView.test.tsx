@@ -55,6 +55,12 @@ jest.mock('@/utils/playerAdjustments', () => ({
   deletePlayerAdjustment: jest.fn(),
 }));
 
+// Read while an added game is edited. Unmocked it retried real storage, and failed the test on a slow machine.
+jest.mock('@/hooks/useArchiveInclusiveLists', () => ({
+  ...jest.requireActual('@/hooks/useArchiveInclusiveLists'),
+  useArchiveInclusiveLists: () => ({ allSeasons: [], allTournaments: [], allTeams: [] }),
+}));
+
 jest.mock('@/utils/assessmentStats', () => ({
   calculatePlayerAssessmentAverages: jest.fn().mockReturnValue(null),
   calculatePlayerDevelopment: jest.fn().mockReturnValue(null),

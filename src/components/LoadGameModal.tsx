@@ -19,6 +19,7 @@ import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import { getLeagueName, CUSTOM_LEAGUE_ID } from '@/config/leagues';
 import { LEVELS } from '@/config/gameOptions';
 import {
+  HiOutlineClipboardDocumentList,
   HiOutlineTrash,
   HiOutlineMagnifyingGlass,
   HiOutlineDocumentText,
@@ -42,6 +43,7 @@ import {
   errorBoxStyle,
 } from '@/styles/modalStyles';
 import { extractTimestampFromId } from '@/utils/idGenerator';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { formatAppDate } from '@/utils/localeFormat';
 import { afterRecordEntry } from '@/utils/afterRecord';
@@ -325,6 +327,11 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Nothing saved at all (known, not loading or failed): no filter can be the reason, whatever
+  // this device remembers, and there is nothing to search, sort or filter.
+  const nothingSaved =
+    !isLoadingGamesList && !loadGamesListError && !Object.keys(savedGames).some((id) => id !== DEFAULT_GAME_ID);
+
   // Scrollable Content Area
   // Main content: List of saved games or loading/error message
   let mainContent;
@@ -340,43 +347,36 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
     );
   } else if (loadGamesListError) {
     mainContent = (
-      <div className={`${errorBoxStyle} font-ui text-sm text-ink my-4`} role="alert">
-        <p className="font-semibold mb-1">{t('common.error', 'Error')}:</p>
-        <p>{loadGamesListError}</p>
-      </div>
+      <FailedCard
+        title={t('common.gamesLoadFailed', 'Could not load the games')}
+        body={t('common.tryAgainLater', 'Try again in a moment.')}
+        testId="saved-games-load-error"
+      />
     );
   } else if (filteredGameIds.length === 0) {
     // "Unplayed only" is a filter too (review 7.L1): with it on and nothing
     // matching, the coach was told "No games saved yet".
-    const hasFilters = searchText || opponentFilter !== 'all' || showUnplayedOnly;
-    mainContent = (
-      <div className="flex flex-col items-center justify-center py-16 px-4 font-ui">
-        {/* Soccer ball illustration */}
-        <div className="w-20 h-20 mb-6 text-ink-3 opacity-60">
-          <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full" aria-hidden="true">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 13v1c0 1.1.9 2 2 2v4.93zM17 12c0-.55-.45-1-1-1h-2v-1c0-.55-.45-1-1-1H9V7h4c.55 0 1-.45 1-1V4.59c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39-.26-.81-1-1.39-1.9-1.39h-1v-3z"/>
-          </svg>
-        </div>
-        {hasFilters ? (
-          <>
-            <h3 className="text-lg font-semibold text-ink-2 mb-2">
-              {t('loadGameModal.noGamesMatchFilter', 'No games match your filter')}
-            </h3>
-            <p className="text-ink-3 text-sm">
-              {t('loadGameModal.tryDifferentFilter', 'Try a different search term or clear the filter')}
-            </p>
-          </>
-        ) : (
-          <>
-            <h3 className="text-lg font-semibold text-ink-2 mb-2">
-              {t('loadGameModal.noGamesSaved', 'No games saved yet')}
-            </h3>
-            <p className="text-ink-3 text-sm text-center max-w-xs">
-              {t('loadGameModal.startFirstGame', 'Start your first game from the home screen to begin tracking matches')}
-            </p>
-          </>
-        )}
-      </div>
+    mainContent = nothingSaved ? (
+      <EmptyCard
+        icon={HiOutlineClipboardDocumentList}
+        title={t('loadGameModal.noGamesSaved', 'No games saved yet')}
+        body={t('loadGameModal.startFirstGame', 'Start your first game from Home.')}
+        testId="saved-games-empty"
+      />
+    ) : (
+      <EmptyCard
+        quiet
+        title={t('loadGameModal.noGamesMatchFilter', 'No games match your filter')}
+        action={{
+          label: t('common.showAll', 'Show all'),
+          onClick: () => {
+            setSearchText('');
+            setOpponentFilter('all');
+            setShowUnplayedOnly(false);
+          },
+        }}
+        testId="saved-games-no-results"
+      />
     );
   } else {
     mainContent = (
@@ -690,6 +690,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
         {/* Scrollable Content Area */}
         <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-2 pb-6">
           {/* Search and filters */}
+          {!nothingSaved && !loadGamesListError && (<>
           <div className="relative">
             <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-3" aria-hidden="true" />
             <input type="text" placeholder={t('loadGameModal.filterPlaceholder', 'Search games')} aria-label={t('loadGameModal.filterPlaceholder', 'Search games')} value={searchText} onChange={handleSearchChange} autoComplete="off" className={searchInputStyle} />
@@ -749,6 +750,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
               className={switchInputStyle}
             />
           </label>
+          </>)}
 
           {mainContent}
         </div>

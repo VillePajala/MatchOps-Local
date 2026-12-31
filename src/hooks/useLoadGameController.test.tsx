@@ -105,6 +105,27 @@ describe('useLoadGameController (L.3a level crossing)', () => {
     mockedGetCurrentId.mockResolvedValue('g1');
   });
 
+  it('a failed list read gives a sentence for the coach, never the technical error', async () => {
+    mockedGetSavedGames.mockRejectedValue(new Error('IndexedDB transaction failed'));
+    const { result } = renderHook(() => useLoadGameController({ onEnterMatch, onActiveGameDeleted }), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.loadGamesListError).toBeTruthy());
+    expect(result.current.loadGamesListError).not.toMatch(/IndexedDB/);
+  });
+
+  /** @edge-case */
+  it('a failed refresh keeps the games already read and reports no error', async () => {
+    const { result, rerender } = await renderController();
+    mockedGetSavedGames.mockRejectedValue(new Error('IndexedDB transaction failed'));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: queryKeys.savedGames });
+    });
+    const [query] = queryClient.getQueryCache().findAll({ queryKey: queryKeys.savedGames });
+    expect(query.state.status).toBe('error');
+    rerender(); // read the query's new state now
+    expect(Object.keys(result.current.savedGames)).toHaveLength(2);
+    expect(result.current.loadGamesListError).toBeNull();
+  });
+
   it('picking a game: clears stale timer state, persists the id, enters the match', async () => {
     const { result } = await renderController();
     await act(async () => {

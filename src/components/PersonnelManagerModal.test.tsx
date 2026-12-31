@@ -129,7 +129,29 @@ describe('PersonnelManagerModal', () => {
     it('should show empty state when no personnel', () => {
       renderModal({ personnel: [] });
 
-      expect(screen.getByText('No personnel yet. Add your first person above.')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'No staff yet' })).toBeInTheDocument();
+      // One add button, in the card; nothing to search.
+      expect(screen.getAllByRole('button', { name: /Add Personnel/i })).toHaveLength(1);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    /** @edge-case an unread list is never called empty */
+    it('says loading or failed, not "no staff yet", while the list is unknown', () => {
+      const { unmount } = renderModal({ personnel: [], isLoadingList: true });
+      expect(screen.getByRole('status')).toHaveTextContent('Loading...');
+      expect(screen.queryByTestId('personnel-empty')).not.toBeInTheDocument();
+      unmount();
+      renderModal({ personnel: [], listLoadFailed: true });
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load the staff');
+      expect(screen.queryByTestId('personnel-empty')).not.toBeInTheDocument();
+    });
+
+    it('a search with no hits can be cleared', () => {
+      renderModal();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'zzz' } });
+      expect(screen.getByTestId('personnel-no-results')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+      expect(screen.getByText('John Coach')).toBeInTheDocument();
     });
   });
 

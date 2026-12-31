@@ -3,7 +3,7 @@
  * (appearances only, no minutes) and the empty state.
  */
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '@/i18n';
 import CompetitionSummaryModal, { type CompetitionSummaryModalProps } from './CompetitionSummaryModal';
@@ -124,6 +124,16 @@ describe('CompetitionSummaryModal', () => {
     renderSummary({ savedGames: {} });
     expect(screen.getByTestId('summary-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('summary-record')).not.toBeInTheDocument();
+  });
+
+  /** @edge-case unread games are never called "no games yet" */
+  it('says when the games are loading or could not be read', () => {
+    renderSummary({ savedGames: {}, gamesLoadFailed: true });
+    expect(screen.getByTestId('summary-load-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('summary-empty')).not.toBeInTheDocument();
+    cleanup();
+    renderSummary({ savedGames: {}, gamesLoading: true });
+    expect(screen.queryByTestId('summary-empty')).not.toBeInTheDocument();
   });
 
   it('Muokkaa calls onEdit', () => {

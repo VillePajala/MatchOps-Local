@@ -59,6 +59,10 @@ jest.mock('@/utils/seasons');
 jest.mock('@/utils/tournaments');
 jest.mock('@/utils/appSettings');
 jest.mock('@/utils/teams');
+jest.mock('@/utils/playerAdjustments', () => ({
+  ...jest.requireActual('@/utils/playerAdjustments'),
+  getAdjustmentsForPlayer: jest.fn().mockResolvedValue([]),
+}));
 
 // Mock useDataStore — component calls getStore().getAllPlayerAdjustments() in loadData effect.
 // CRITICAL: getStore must be a STABLE reference (not jest.fn() inline) because the component's
@@ -1546,6 +1550,18 @@ describe('GameStatsModal', () => {
       fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.season') }));
       expect(await screen.findByTestId('stats-empty-scope')).toHaveTextContent(/No league games yet/);
       expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
+
+    /** @edge-case unread games are never called "no games yet" */
+    it.each([
+      ['loading', { gamesLoading: true }, 0],
+      ['failed', { gamesLoadFailed: true }, 1],
+    ])('games %s: no "no games yet"', async (_name, flags, alerts) => {
+      renderComponent({ ...getDefaultProps(), savedGames: {}, ...flags });
+      await tabReady();
+      fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.season') }));
+      await waitFor(() => expect(screen.queryAllByTestId('stats-load-error')).toHaveLength(alerts));
+      expect(screen.queryByTestId('stats-empty-scope')).not.toBeInTheDocument();
     });
   });
 

@@ -9,11 +9,14 @@ import {
   HiOutlineBellAlert,
   HiOutlineBellSlash,
   HiOutlineCheck,
+  HiOutlineClipboardDocumentList,
   HiOutlinePencilSquare,
   HiOutlineShare,
   HiOutlineUserGroup,
   HiPlay,
+  HiPlus,
 } from 'react-icons/hi2';
+import { EmptyCard } from '@/components/StateCards';
 import {
   ModalStickyPrimary,
   Z_LAYER,
@@ -933,9 +936,12 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
 
         {/* Blocks */}
         {timeline.length === 0 ? (
-          <p className={`${subtextStyle} py-5 text-center`} data-testid="card-no-blocks">
-            {t('training.card.noBlocks', 'This practice session has no drills yet. Add them with Edit.')}
-          </p>
+          <EmptyCard
+            icon={HiOutlineClipboardDocumentList}
+            title={t('training.card.noBlocks', 'No drills yet')}
+            action={onEdit ? { label: t('training.card.addDrills', 'Add drills'), onClick: onEdit, icon: HiPlus, testId: 'card-add-drills' } : undefined}
+            testId="card-no-blocks"
+          />
         ) : (
           <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
             {timeline.map((entry, i) => {

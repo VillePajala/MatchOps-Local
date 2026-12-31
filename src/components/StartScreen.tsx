@@ -7,8 +7,9 @@ import { useAppLanguage } from '@/hooks/useAppLanguage';
 // and calling updateAppSettings could cause DataStore conflicts when switching modes.
 import { type SetupProgress } from '@/components/RecommendedSetupCard';
 import type { HomeSummary } from '@/utils/homeSummary';
-import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
-import { primaryButtonLargeStyle } from '@/styles/modalStyles';
+import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsEmpty, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
+import { primaryButtonLargeStyle, subtextStyle } from '@/styles/modalStyles';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { useDayReportPrompt } from '@/hooks/useDayReportPrompt';
 import { useHomePlanPrompt } from '@/hooks/useHomePlanPrompt';
 import { HomePlanCard, HomePlanRow } from '@/components/HomePlanPrompt';
@@ -24,6 +25,7 @@ import type { AppLayout } from '@/types/settings';
 import { isAndroid } from '@/utils/platform';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
+  HiPlus,
   HiOutlineArrowTopRightOnSquare,
   HiOutlineChevronRight,
   HiOutlineUsers,
@@ -293,6 +295,13 @@ interface StartScreenProps {
   onShowWelcome?: () => void;
   canResume?: boolean;
   hasSavedGames?: boolean;
+  /**
+   * Whether an empty Home is a fact. 'loading': the account's data is still
+   * arriving. 'unknown': the cloud could not be asked yet (Home's own notice
+   * says so). 'failed': this device's data could not be read. Only 'ready' may
+   * say "nothing yet".
+   */
+  homeDataStatus?: 'ready' | 'loading' | 'unknown' | 'failed';
   isFirstTimeUser?: boolean;
   isCloudAvailable?: boolean;
   /** Completion signals for the recommended full-setup workflow card. */
@@ -372,6 +381,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
   onShowWelcome,
   canResume = false,
   hasSavedGames = false,
+  homeDataStatus = 'ready',
   isFirstTimeUser = false,
   isCloudAvailable = false,
   setupProgress,
@@ -442,6 +452,19 @@ const StartScreen: React.FC<StartScreenProps> = ({
       testId="home-add-external-game"
     />
   ) : null;
+  /** Loading or failed, in place of an empty card; null when Home's data is known (or its notice speaks). */
+  const homeDataState =
+    homeDataStatus === 'loading' ? (
+      <p className={`${subtextStyle} px-1 text-center`} role="status">{t('common.loading', 'Loading...')}</p>
+    ) : homeDataStatus === 'failed' ? (
+      <FailedCard
+        title={t('startScreen.loadFailed', 'Could not load your data')}
+        body={t('startScreen.loadFailedHint', 'Close the app and open it again.')}
+        testId="home-load-error"
+      />
+    ) : null;
+  const noCompetitionsYet =
+    homeDataStatus === 'ready' && !!homeSummary?.countsReady && homeSummary.counts.seasons === 0 && homeSummary.counts.tournaments === 0;
   // With nothing to resume, "New Game" is the day-one hero: it's the single
   // action a new coach needs (players are added inside the new-game flow). When
   // there's a game to resume, Continue is the hero and New Game steps back to a row.
@@ -917,9 +940,29 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   t={t}
                 />
               )}
-              {homeSummary?.countsReady && homeSummary.counts.seasons === 0 && homeSummary.counts.tournaments === 0 && (
-                <p className="px-1 text-center text-sm text-ink-3">{t('startScreen.emptyCompetitions', 'Create a league or tournament to group your games.')}</p>
-              )}
+              {!counts?.seasons && !counts?.tournaments && homeDataState}
+              {noCompetitionsYet ? (
+                <EmptyCard
+                  icon={HiOutlineTrophy}
+                  title={t('startScreen.emptyCompetitionsTitle', 'No leagues or tournaments yet')}
+                  body={t('startScreen.emptyCompetitions', 'Stats add up by league and by tournament.')}
+                  action={{
+                    label: t('seasonTournamentModal.addSeason', 'Add League'),
+                    onClick: () => (onAddCompetition ? onAddCompetition('season') : onManageSeasons?.()),
+                    disabled: !onAddCompetition && !onManageSeasons,
+                    icon: HiPlus,
+                    testId: 'home-seasons-row',
+                  }}
+                  secondAction={{
+                    label: t('seasonTournamentModal.addTournament', 'Add Tournament'),
+                    onClick: () => (onAddCompetition ? onAddCompetition('tournament') : onManageTournaments?.()),
+                    disabled: !onAddCompetition && !onManageTournaments,
+                    icon: HiPlus,
+                    testId: 'home-tournaments-row',
+                  }}
+                  testId="home-competitions-empty"
+                />
+              ) : (
               <HomeGroup>
                 {/* With none yet, a row offers adding one instead of a dead 0. */}
                 {counts?.seasons === 0 ? (
@@ -965,10 +1008,11 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   />
                 )}
               </HomeGroup>
+              )}
             </>
           ) : activeTab === 'stats' ? (
-            /* Stats panel (W8): one row per aggregate stats tab. Disabled until
-               there is a game to aggregate - never silently dead-clickable. */
+            /* Stats panel (W8): one row per aggregate stats tab. With no game to
+               aggregate, one card says what will be here instead of dead rows. */
             <>
               {dashboardOn && statsSummary && (
                 <>
@@ -993,14 +1037,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   />
                 </>
               )}
-              {!hasSavedGames && (
-                <p className="px-1 text-center text-sm text-ink-3">{t('startScreen.emptyStats', "Statistics appear once you've played games.")}</p>
-              )}
+              {!hasSavedGames && (homeDataStatus === 'ready' ? <HomeStatsEmpty t={t} /> : homeDataState)}
               {/* The four stats views as ONE grouped list (owner, 2026-11-19),
                   topping up a player's record as its last row - a stats task
                   that works before the first recorded match too. */}
-              <HomeGroup>
-                {([
+              {(hasSavedGames || externalGameRow) && <HomeGroup>
+                {hasSavedGames && ([
                   ['season', t('startScreen.statsSeason', 'League stats'), HiOutlineCalendarDays],
                   ['tournament', t('startScreen.statsTournament', 'Tournament stats'), HiOutlineTrophy],
                   ['overall', t('startScreen.statsOverall', 'Overall stats'), HiOutlineChartBar],
@@ -1011,12 +1053,11 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     icon={Icon}
                     label={label}
                     onClick={onViewStatsTab ? () => onViewStatsTab(tab) : onViewStats}
-                    disabled={!hasSavedGames}
                     testId={`home-stats-${tab}`}
                   />
                 ))}
                 {externalGameRow}
-              </HomeGroup>
+              </HomeGroup>}
             </>
           ) : (
             /* The Pelit front page (two-level restructure PR 1.3). */

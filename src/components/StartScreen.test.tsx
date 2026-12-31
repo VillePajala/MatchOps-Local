@@ -1094,10 +1094,11 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
   it('disables the Stats tab without saved games; the gear opens the app sheet', () => {
     const props = { ...shellProps(), hasSavedGames: false, onOpenBackup: jest.fn(), onOpenRules: jest.fn() };
     render(<StartScreen {...props} />);
-    // 3.1b: the tab always switches; the PANEL ROWS are what disable
-    // without saved games (never silently dead-clickable).
+    // 3.1b: the tab always switches; without saved games one card says what
+    // will be here, instead of rows that lead nowhere.
     fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-    expect(screen.getByRole('button', { name: 'League stats' })).toBeDisabled();
+    expect(screen.getByTestId('home-stats-empty')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'League stats' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     // The sheet holds the whole device/account bucket.
     const sheet = screen.getByRole('dialog', { name: 'App & account' });
@@ -1880,13 +1881,29 @@ describe('Home guide + empty-state guidance', () => {
   it('Competitions tab shows the create-competition hint when none exist', () => {
     render(<StartScreen {...props({ homeSummary: emptySummary() })} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Competitions' }));
-    expect(screen.getByText('Create a league or tournament to group your games.')).toBeInTheDocument();
+    const card = screen.getByTestId('home-competitions-empty');
+    expect(within(card).getByText('No leagues or tournaments yet')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Add League' })).toBeEnabled();
+    expect(within(card).getByRole('button', { name: 'Add Tournament' })).toBeEnabled();
   });
 
   it('Stats tab explains stats are empty when there are no games', () => {
     render(<StartScreen {...props({ hasSavedGames: false })} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-    expect(screen.getByText("Statistics appear once you've played games.")).toBeInTheDocument();
+    expect(screen.getByTestId('home-stats-empty')).toHaveTextContent('No games played yet');
+    expect(screen.queryByTestId('home-stats-season')).not.toBeInTheDocument();
+  });
+
+  /** @edge-case Home never says "nothing yet" about data it has not been able to read. */
+  it.each(['loading', 'unknown', 'failed'] as const)('data %s: no empty card on Stats or Competitions', (homeDataStatus) => {
+    render(<StartScreen {...props({ hasSavedGames: false, homeSummary: emptySummary(), homeDataStatus })} />);
+    for (const tab of ['Stats', 'Competitions']) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(screen.queryByTestId('home-stats-empty')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('home-competitions-empty')).not.toBeInTheDocument();
+      expect(screen.queryAllByTestId('home-load-error')).toHaveLength(homeDataStatus === 'failed' ? 1 : 0);
+      expect(screen.queryAllByText('Loading...')).toHaveLength(homeDataStatus === 'loading' ? 1 : 0);
+    }
   });
 
   /**

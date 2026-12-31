@@ -66,6 +66,14 @@ describe('useRosterSettingsController (L.2)', () => {
     expect(mockedGetMasterRoster).toHaveBeenCalledWith('user-1');
   });
 
+  it('tells a failed first read apart from an empty roster', async () => {
+    mockedGetMasterRoster.mockRejectedValue(new Error('storage down'));
+    const { result } = renderHook(() => useRosterSettingsController(), { wrapper: createWrapper() });
+    expect(result.current.isRosterLoading).toBe(true);
+    await waitFor(() => expect(result.current.rosterLoadFailed).toBe(true));
+    expect(result.current.isRosterLoading).toBe(false);
+  });
+
   it('update wrapper delegates to the roster mutation', async () => {
     mockedUpdatePlayer.mockResolvedValue(player({ notes: 'left foot' }));
     const { result } = renderHook(() => useRosterSettingsController(), { wrapper: createWrapper() });

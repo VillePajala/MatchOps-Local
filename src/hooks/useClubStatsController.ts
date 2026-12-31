@@ -80,6 +80,8 @@ export function useClubStatsController() {
 
   return {
     savedGames,
+    gamesLoading: savedGamesQuery.isLoading,
+    gamesLoadFailed: savedGamesQuery.isLoadingError,
     masterRoster,
     handleExportAggregateExcel,
     handleExportPlayerExcel,

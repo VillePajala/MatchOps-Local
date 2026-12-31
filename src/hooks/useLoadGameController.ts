@@ -226,8 +226,10 @@ export function useLoadGameController({ onEnterMatch, onActiveGameDeleted, flush
   return {
     savedGames,
     currentGameId: currentGameIdQuery.data ?? undefined,
+    // A sentence for the coach, never the error's own technical text.
     isLoadingGamesList: savedGamesQuery.isLoading,
-    loadGamesListError: savedGamesQuery.error ? savedGamesQuery.error.message : null,
+    // Only when nothing could be read: a failed refresh keeps the games already on screen.
+    loadGamesListError: savedGamesQuery.isLoadingError ? t('loadGameModal.errors.listLoadFailed', 'Failed to load saved games list.') : null,
     isGameLoading,
     gameLoadError,
     isGameDeleting,

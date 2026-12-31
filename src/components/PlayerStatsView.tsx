@@ -5,6 +5,8 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { statsPlayerName } from '@/utils/playerDisplayName';
 import type { StatsNameStyle } from '@/types/settings';
 import { useTranslation } from 'react-i18next';
+import { EmptyCard } from '@/components/StateCards';
+import { HiOutlineUserCircle } from 'react-icons/hi2';
 import { selectStyle, secondaryButtonStyle, neutralBadgeStyle } from '@/styles/modalStyles';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -470,9 +472,12 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
 
   if (!player || !playerStats) {
     return (
-        <div className="flex items-center justify-center px-4 py-12 text-center">
-            <p className="text-[15px] text-ink-3">{t('playerStats.selectPlayer', 'Search for a player to see their stats')}</p>
-        </div>
+      <EmptyCard
+        icon={HiOutlineUserCircle}
+        title={t('playerStats.selectPlayerLabel', 'Select Player')}
+        body={t('playerStats.selectPlayer', "The player's games, goals and assists appear here.")}
+        testId="player-stats-choose"
+      />
     );
   }
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { render as rtlRender, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ExternalGamesModal from './ExternalGamesModal';
-import { addPlayerAdjustment } from '@/utils/playerAdjustments';
+import { addPlayerAdjustment, getAdjustmentsForPlayer } from '@/utils/playerAdjustments';
 import type { Player } from '@/types';
 
 jest.mock('react-i18next', () => ({
@@ -14,6 +14,10 @@ jest.mock('react-i18next', () => ({
     i18n: { language: 'en', changeLanguage: jest.fn() },
   }),
 }));
+jest.mock('@/utils/logger', () => {
+  const log = { debug: jest.fn(), log: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  return { __esModule: true, default: log, createLogger: () => log };
+});
 jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: 'u1' }) }));
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 jest.mock('@/utils/playerAdjustments', () => ({
@@ -50,6 +54,23 @@ describe('ExternalGamesModal', () => {
       fireEvent.change(screen.getByTestId('external-games-player'), { target: { value: 'p1' } });
     });
     await waitFor(() => expect(screen.getByTestId('adj-team-select')).toBeInTheDocument());
+  });
+
+  /** @edge-case an unread list is never called empty */
+  it('keeps loading, "none added" and a failed read apart', async () => {
+    const read = getAdjustmentsForPlayer as jest.Mock;
+    let fail: (e: Error) => void = () => undefined;
+    read.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+    const { unmount } = render(<ExternalGamesModal {...baseProps} initialPlayerId="p2" />);
+    expect(await screen.findByText('Loading...')).toBeInTheDocument();
+    expect(screen.queryByTestId('external-games-empty')).not.toBeInTheDocument();
+    await act(async () => { fail(new Error('storage down')); });
+    expect(await screen.findByTestId('external-games-load-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('external-games-empty')).not.toBeInTheDocument();
+    unmount();
+    render(<ExternalGamesModal {...baseProps} initialPlayerId="p2" />);
+    expect(await screen.findByTestId('external-games-empty')).toBeInTheDocument();
+    expect(screen.getAllByTestId('add-external-game')).toHaveLength(1);
   });
 
   /** From the roster menu the player is known, so the list shows and the form waits for Add. */

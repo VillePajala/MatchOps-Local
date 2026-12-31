@@ -187,8 +187,10 @@
     "today": "Today",
     "moreSettings": "More settings",
     "ownTeam": "My team",
-    "noSquad": "Add players first, then plan the game.",
-    "backHome": "Back to Home"
+    "noSquad": "Add players first",
+    "backHome": "Back to Home",
+    "noSquadHint": "Players are added on the Club tab.",
+    "loadFailed": "Could not load the team's details"
   },
   "firstPlan": {
     "title": "Plan",
@@ -538,7 +540,12 @@
     "yes": "Yes",
     "resetting": "Resetting...",
     "activeTimeCount_one": "Active time: {{count}} measurement",
-    "activeTimeCount_other": "Active time: {{count}} measurements"
+    "activeTimeCount_other": "Active time: {{count}} measurements",
+    "clearSearch": "Clear search",
+    "clearFilters": "Clear filters",
+    "showAll": "Show all",
+    "tryAgainLater": "Try again in a moment.",
+    "gamesLoadFailed": "Could not load the games"
   },
   "backupRestore": {
     "resultsTitle": "Backup Restore Complete",
@@ -582,7 +589,6 @@
     "emptySeason": "No league games yet",
     "emptyOverall": "No games yet",
     "emptyHint": "Statistics appear here once games have been played.",
-    "emptyHintFilters": "Try changing the filters.",
     "headToHead": "By opponent",
     "headToHeadHint": "Your record against each team in this view.",
     "headToHeadTeam": "Team",
@@ -710,7 +716,8 @@
     "filtersApply": "Apply",
     "filtersClear": "Clear",
     "openInMaps": "Open in Maps",
-    "savedToast": "Match saved"
+    "savedToast": "Match saved",
+    "emptyFiltered": "No games match the selected filters"
   },
   "importResults": {
     "title": "Import Results",
@@ -921,10 +928,11 @@
     "canvasLabel": "{{title}}, page {{n}}",
     "subtitle": "Official rulebook. Page {{n}}{{total}}.",
     "loading": "Loading the page...",
-    "error": "Could not open the rulebook. Check your connection.",
+    "error": "Could not open the rulebook",
     "openInBrowser": "Open in browser",
     "prev": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "errorHint": "Check your connection."
   },
   "rulesDirectory": {
     "title": "Rules",
@@ -1005,7 +1013,9 @@
     "sortByNewest": "Newest",
     "sortByOldest": "Oldest",
     "noSearchResults": "No player matches \"{{search}}\".",
-    "noPlayersYet": "No players yet. Add your first player above."
+    "noPlayersYet": "No players yet",
+    "noPlayersHint": "Once the players are added, you can pick them for games.",
+    "loadFailed": "Could not load the players"
   },
   "status": {
     "loadingGameData": "Loading Game Data..."
@@ -1066,8 +1076,7 @@
     "loadingGames": "Loading games...",
     "noGamesMatchFilter": "No games match your filter",
     "noGamesSaved": "No games saved yet",
-    "tryDifferentFilter": "Try a different search term or clear the filter",
-    "startFirstGame": "Start your first game from the home screen to begin tracking matches",
+    "startFirstGame": "Start your first game from Home.",
     "gameSaved": "Game saved!",
     "newGameSaved": "New game saved!",
     "errors": {
@@ -1432,8 +1441,7 @@
     "statsOverall": "Overall stats",
     "statsPlayer": "Player stats",
     "emptyTeam": "Start by adding your players.",
-    "emptyCompetitions": "Create a league or tournament to group your games.",
-    "emptyStats": "Statistics appear once you've played games.",
+    "emptyCompetitions": "Stats add up by league and by tournament.",
     "gearGuide": "How it works",
     "heroAddPlayers": "Add players",
     "heroCreateTeam": "Create your team",
@@ -1474,7 +1482,10 @@
     "stepPlanSub": "Line-ups and planned playing time",
     "stepCompetitionDone": "League or tournament",
     "stepPlanDone": "Match plan",
-    "newBadge": "New"
+    "newBadge": "New",
+    "emptyCompetitionsTitle": "No leagues or tournaments yet",
+    "loadFailed": "Could not load your data",
+    "loadFailedHint": "Close the app and open it again."
   },
   "workspace": {
     "unsavedIndicator": "Temporary Workspace - Changes won't be saved until you create a new game",
@@ -1760,7 +1771,7 @@
     "teamName": "Team Name",
     "namePlaceholder": "Enter team name",
     "teamColor": "Team Color",
-    "noTeams": "No teams yet. Create your first team to get started.",
+    "noTeams": "No teams yet",
     "noSearchResults": "No teams match your search for \"{{search}}\".",
     "searchPlaceholder": "Search teams...",
     "searchAriaLabel": "Search teams by name",
@@ -1800,7 +1811,8 @@
     "deleting": "Deleting...",
     "manageRoster": "Manage Roster",
     "selectColor": "Select color",
-    "teamNamePlaceholder": "Team name"
+    "teamNamePlaceholder": "Team name",
+    "loadFailed": "Could not load the teams"
   },
   "unifiedTeamModal": {
     "addPlayers": "Add players",
@@ -1929,7 +1941,9 @@
     "delete": "Delete",
     "searchPlaceholder": "Search personnel...",
     "noResults": "No personnel found",
-    "empty": "No personnel yet. Add your first person above."
+    "empty": "No staff yet",
+    "emptyHint": "Once the staff are added, you can pick them for games.",
+    "loadFailed": "Could not load the staff"
   },
   "teamRosterModal": {
     "title": "Team players",
@@ -2234,7 +2248,7 @@
   },
   "playerStats": {
     "notesTitle": "Notes",
-    "selectPlayer": "Search for a player to see their stats",
+    "selectPlayer": "The player's games, goals and assists appear here.",
     "selectPlayerLabel": "Select Player",
     "searchPlaceholder": "Search players...",
     "title": "Player Stats",
@@ -2294,7 +2308,7 @@
     "externalGames": "Added stats",
     "externalGame": "Added game",
     "external": "ADDED",
-    "noExternalGames": "No added games yet.",
+    "noExternalGames": "No added games yet",
     "addExternalStats": "Add game",
     "seasonRequired": "Please create a league first.",
     "teamRequired": "Team name is required.",
@@ -2366,7 +2380,8 @@
     "updateError": "Failed to update the external game entry.",
     "fairPlayLabel": "Fair play",
     "olderCompetitions": "Older",
-    "showOldCompetitions": "Show older"
+    "showOldCompetitions": "Show older",
+    "externalLoadFailed": "Could not load the added games"
   },
   "months": {
     "january": "January",
@@ -3799,7 +3814,7 @@
       "nameLabel": "Plan name",
       "namePlaceholder": "e.g. Sunday tournament",
       "rosterLabel": "Players",
-      "rosterEmpty": "Add players first.",
+      "rosterEmpty": "Add players first",
       "gamesLabel": "Number of games",
       "formationLabel": "Formation",
       "periodsLabel": "Periods",
@@ -3810,7 +3825,7 @@
       "teamLoadError": "Could not load the team's players.",
       "detailsHeading": "Plan details",
       "formatHeading": "Games & format",
-      "rosterEmptyHint": "Open All Players from the main menu to add your squad.",
+      "rosterEmptyHint": "Players are added on the Club tab.",
       "defaultNameDated": "Plan {{date}}",
       "competitionLabel": "League or tournament",
       "competitionNone": "None",
@@ -4015,13 +4030,14 @@
       "minutes": "Balance",
       "plan": "Settings"
     },
-    "loadError": "Could not load your plans. Close the planner and try again.",
+    "loadError": "Could not load your plans",
     "swap": {
       "done": "Swapped {{a}} and {{b}}"
     },
     "conflicts": {
       "row": "{{player}} is in {{a}} and {{b}} at the same time ({{from}}'-{{to}}')"
-    }
+    },
+    "loadErrorHint": "Close the planner and try again."
   },
   "appGuide": {
     "homeTitle": "Home — your club hub",
@@ -4368,7 +4384,7 @@
     "redoWarning": "The line-up will be made again from the plan. Changes made by hand on the pitch are replaced.",
     "alreadyStarted": "The match has already started, so absences can no longer be marked.",
     "saveError": "Could not save who is here. Please try again.",
-    "loadError": "The game could not be opened.",
+    "loadError": "The match could not be opened",
     "start": "Start",
     "save": "Save",
     "openGame": "Open the match",
@@ -4710,8 +4726,9 @@
     "gamesCount_other": "{{count}} games",
     "allStats": "Show all stats",
     "share": "Share",
-    "emptyTournament": "No games in this tournament yet. When you create a game, pick this tournament for it and it shows up here.",
-    "emptySeason": "No games in this league yet. When you create a game, pick this league for it and it shows up here."
+    "emptyTournament": "When you create a game and pick this tournament for it, it shows up here.",
+    "emptySeason": "When you create a game and pick this league for it, it shows up here.",
+    "emptyTitle": "No games yet"
   },
   "cloudInvite": {
     "title": "Move your data to the cloud",
@@ -4750,7 +4767,7 @@
       "favorites": "Favourites",
       "noResults": "No drills match.",
       "showAll": "Show all",
-      "loadFailed": "Could not load your drills. Try again later.",
+      "loadFailed": "Could not load your own drills",
       "open": "Edit: {{name}}",
       "favoriteOf": "Favourite: {{name}}",
       "duplicateOf": "Duplicate: {{name}}",
@@ -5091,7 +5108,7 @@
       "moveToGroup": "Move {{name}} to {{group}}",
       "moveUp": "Move up: {{name}}",
       "noBlocks": "Start from the theme or add drills one at a time.",
-      "noDrills": "No drills in the library yet. Add them under Training > Drills.",
+      "noDrills": "No drills in the library yet",
       "pickDrill": "From library",
       "pickStationTitle": "Drill for the group part",
       "pickTitle": "Add a drill",
@@ -5157,11 +5174,12 @@
       "removedDrill": "Drill removed",
       "removedBreak": "Break removed",
       "sameTime": "Another practice at the same time",
-      "movedRow": "Moved: {{name}}"
+      "movedRow": "Moved: {{name}}",
+      "noDrillsHint": "Add them under Training > Drills."
     },
     "sessions": {
       "emptyBody": "Build a practice session: pick drills from your library or make new ones.",
-      "loadFailed": "Could not load your practice sessions. Try again later.",
+      "loadFailed": "Could not load your practice sessions",
       "new": "New practice session",
       "noPast": "No past practice sessions.",
       "noUpcoming": "No upcoming practice sessions.",
@@ -5186,7 +5204,7 @@
       "hereOfTotal": "{{here}}/{{total}}",
       "hereCount": "{{here}}/{{total}} here",
       "saveFailed": "Could not save the change. Try again.",
-      "noBlocks": "This practice session has no drills yet. Add them with Edit.",
+      "noBlocks": "No drills yet",
       "nextRotation": "Next change {{time}}",
       "stop": "End the practice",
       "next": "Next drill",
@@ -5230,7 +5248,8 @@
       "notMarkedShort": "Not marked",
       "notMarkedTitle": "Not marked yet",
       "scheduleNow": "On schedule now: {{name}}",
-      "startFromBeginning": "Start from the beginning"
+      "startFromBeginning": "Start from the beginning",
+      "addDrills": "Add drills"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your practice sessions",
@@ -6351,7 +6370,8 @@
   },
   "videoPlayer": {
     "title": "Video",
-    "offline": "The video needs an internet connection."
+    "offline": "The video needs an internet connection",
+    "offlineHint": "The video starts when you are back online."
   },
   "storageErrors": {
     "reopenApp": "Storage could not be opened. Close the app and open it again.",
@@ -6391,7 +6411,7 @@
     "didNotPlay": "not in the squad",
     "finishHint": "The match is marked as played when you press Done.",
     "lockedHint": "A player who scored or assisted stays in once the goal is recorded.",
-    "loadError": "The match could not be opened.",
+    "loadError": "The match could not be opened",
     "saveError": "Could not save. Please try again."
   },
   "iosInstall": {

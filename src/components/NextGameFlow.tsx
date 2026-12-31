@@ -41,7 +41,9 @@ import NextGameStep from './NextGameStep';
 import PlanQuickView from './PlanQuickView';
 import { recordMilestone } from '@/utils/onboardingMilestones';
 import logger from '@/utils/logger';
-import { primaryButtonStyle, subtextStyle } from '@/styles/modalStyles';
+import { HiOutlineUsers } from 'react-icons/hi2';
+import { subtextStyle } from '@/styles/modalStyles';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 
 export interface NextGameFlowProps {
   userId: string | undefined;
@@ -59,7 +61,8 @@ export interface NextGameFlowProps {
   onMoreSettings?: () => void;
 }
 
-type LoadState = { status: 'loading' } | { status: 'ready'; context: NextGameContext } | { status: 'failed' };
+/** 'noSquad': read fine, but there is nobody to plan with. 'failed': could not be read. */
+type LoadState = { status: 'loading' } | { status: 'ready'; context: NextGameContext } | { status: 'noSquad' } | { status: 'failed' };
 
 const NextGameFlow: React.FC<NextGameFlowProps> = ({
   userId,
@@ -124,7 +127,7 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
           storedAgeGroup: getStoredSetupAgeGroup(userId ?? null),
           fallbackTeamName: t('nextGameStep.ownTeam', 'My team'),
         });
-        setLoad(resolved ? { status: 'ready', context: resolved } : { status: 'failed' });
+        setLoad(resolved ? { status: 'ready', context: resolved } : { status: 'noSquad' });
       } catch (error) {
         logger.error('[NextGameFlow] context load failed:', error);
         if (!cancelled) setLoad({ status: 'failed' });
@@ -233,14 +236,24 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
             {t('common.loading', 'Loading...')}
           </p>
         ) : (
-          <>
-            <p className="text-[15px] text-ink-2" data-testid="next-game-flow-failed">
-              {t('nextGameStep.noSquad', 'Add players first, then plan the game.')}
-            </p>
-            <button type="button" onClick={() => leave('skipped')} className={`${primaryButtonStyle} min-h-12 w-full max-w-sm`}>
-              {t('nextGameStep.backHome', 'Back to Home')}
-            </button>
-          </>
+          <div className="w-full max-w-sm">
+            {load.status === 'noSquad' ? (
+              <EmptyCard
+                icon={HiOutlineUsers}
+                title={t('nextGameStep.noSquad', 'Add players first')}
+                body={t('nextGameStep.noSquadHint', 'Players are added on the Club tab.')}
+                action={{ label: t('nextGameStep.backHome', 'Back to Home'), onClick: () => leave('skipped') }}
+                testId="next-game-flow-no-squad"
+              />
+            ) : (
+              <FailedCard
+                title={t('nextGameStep.loadFailed', "Could not load the team's details")}
+                body={t('common.tryAgainLater', 'Try again in a moment.')}
+                action={{ label: t('nextGameStep.backHome', 'Back to Home'), onClick: () => leave('skipped') }}
+                testId="next-game-flow-failed"
+              />
+            )}
+          </div>
         )}
       </div>
     );

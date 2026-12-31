@@ -18,6 +18,7 @@ import {
   badgeArchivedStyle,
   modalContainerStyle,
   linkStyle,
+  subtextStyle,
 } from '@/styles/modalStyles';
 import type { Player } from '@/types'; // Import Player type from the central types file
 import {
@@ -27,6 +28,7 @@ import {
     HiOutlineGlobeAlt,
     HiOutlineMagnifyingGlass,
     HiOutlinePlus,
+    HiOutlineUsers,
   HiOutlineArchiveBox,
   HiOutlineArrowUturnLeft,
 } from 'react-icons/hi2';
@@ -36,6 +38,7 @@ import PlayerDetailsModal from './PlayerDetailsModal';
 import { useResourceLimit } from '@/hooks/usePremium';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import { extractTimestampFromId } from '@/utils/idGenerator';
+import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 
@@ -67,6 +70,9 @@ interface RosterSettingsModalProps {
   onAddPlayer: (playerData: { name: string; jerseyNumber: string; notes: string; nickname: string }) => void | boolean | Promise<void | boolean>;
   isRosterUpdating?: boolean;
   rosterError?: string | null;
+  /** The players are still being read / could not be read: then the list is unknown, not empty. */
+  isRosterLoading?: boolean;
+  rosterLoadFailed?: boolean;
   onOpenPlayerStats: (playerId: string) => void;
   /** Ulkoiset pelit for this player (phase 3 entry point). */
   onOpenExternalGames?: (playerId: string) => void;
@@ -84,6 +90,8 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
   onAddPlayer,
   isRosterUpdating,
   rosterError,
+  isRosterLoading = false,
+  rosterLoadFailed = false,
   onOpenPlayerStats,
   onOpenExternalGames,
 }) => {
@@ -232,6 +240,10 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
 
   if (!isOpen) return null;
 
+  const listUnknown = availablePlayers.length === 0 && (isRosterLoading || rosterLoadFailed);
+  // Nobody added yet: the add button is in the empty card, and there is nothing to search or sort.
+  const nobodyYet = availablePlayers.length === 0 && !listUnknown;
+
   return (
     <div className={`${MODAL_BACKDROP} ${Z_LAYER.modal}`} role="dialog" aria-modal="true" aria-label={t('rosterSettings.title', 'Roster Settings')}>
       <div className={`${modalContainerStyle} relative overflow-hidden h-full w-full flex flex-col`}>
@@ -245,7 +257,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
             closeLabel={t('common.doneButton', 'Done')}
             collapse={headerCollapse}
           >
-            <div className="px-4 pt-2 pb-4">
+            {!nobodyYet && <div className="px-4 pt-2 pb-4">
               <button
                 onClick={handleAddPlayer}
                 data-testid="tour-add-player"
@@ -255,12 +267,12 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                 <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />
                 {t('rosterSettingsModal.addPlayerButton', 'Add Player')}
               </button>
-            </div>
+            </div>}
           </CollapsibleModalHeader>
 
           {/* Scrollable Content Area */}
           <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-3 pb-6" onScroll={headerCollapse.onScroll}>
-            <div className="mb-3 flex items-center gap-2.5">
+            {availablePlayers.length > 0 && <div className="mb-3 flex items-center gap-2.5">
               <div className="relative flex-1 min-w-0">
                 <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-3" aria-hidden="true" />
                 <input
@@ -283,18 +295,46 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                 <option value="creationNewest">{t('rosterSettingsModal.sortByNewest', 'Newest')}</option>
                 <option value="creationOldest">{t('rosterSettingsModal.sortByOldest', 'Oldest')}</option>
               </select>
-            </div>
+            </div>}
 
             {/* Player List: one grouped surface, rows split by inset dividers */}
-            {filteredPlayers.length === 0 && (
-              // Say why the list is empty (review 7.L7) - it was a blank card.
-              <p className="font-ui text-sm text-ink-3 px-1 py-2" data-testid="roster-empty">
-                {searchText.trim()
-                  ? t('rosterSettingsModal.noSearchResults', 'No player matches "{{search}}".', { search: searchText.trim() })
-                  : archivedCount > 0 && !showArchived
-                    ? t('common.allArchived', 'Everything here is archived.')
-                    : t('rosterSettingsModal.noPlayersYet', 'No players yet. Add your first player above.')}
-              </p>
+            {/* Say why the list is empty (review 7.L7) - it was a blank card. */}
+            {listUnknown ? (
+              rosterLoadFailed ? (
+                <FailedCard
+                  title={t('rosterSettingsModal.loadFailed', 'Could not load the players')}
+                  body={t('common.tryAgainLater', 'Try again in a moment.')}
+                  testId="roster-load-error"
+                />
+              ) : (
+                <p className={`${subtextStyle} px-1 py-2`} role="status">{t('common.loading', 'Loading...')}</p>
+              )
+            ) : nobodyYet ? (
+              <EmptyCard
+                icon={HiOutlineUsers}
+                title={t('rosterSettingsModal.noPlayersYet', 'No players yet')}
+                body={t('rosterSettingsModal.noPlayersHint', 'Once the players are added, you can pick them for games.')}
+                action={{
+                  label: t('rosterSettingsModal.addPlayerButton', 'Add Player'),
+                  onClick: handleAddPlayer,
+                  icon: HiOutlinePlus,
+                  disabled: isRosterUpdating,
+                  testId: 'tour-add-player',
+                }}
+                testId="roster-empty"
+              />
+            ) : filteredPlayers.length === 0 && (
+              searchText.trim() ? (
+                <EmptyCard
+                  quiet
+                  title={t('rosterSettingsModal.noSearchResults', 'No player matches "{{search}}".', { search: searchText.trim() })}
+                  action={{ label: t('common.clearSearch', 'Clear search'), onClick: () => setSearchText('') }}
+                  testId="roster-empty"
+                />
+              ) : (
+                // Not "none yet": they are archived, and "Näytä arkistoidut" is right below.
+                <EmptyCard quiet title={t('common.allArchived', 'Everything here is archived.')} testId="roster-empty" />
+              )
             )}
             {filteredPlayers.length > 0 && (
               <div className={groupedListStyle}>

@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiCheck, HiMagnifyingGlass, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
+import { EmptyCard } from '@/components/StateCards';
+import { HiCheck, HiMagnifyingGlass, HiOutlineClipboardDocumentList, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
@@ -470,28 +471,30 @@ export default function DrillPicker({
       }
     >
       {nothing ? (
-        <p className={`${subtextStyle} px-1 py-6 text-center`} data-testid="drill-picker-empty">
-          {t('training.session.noDrills', 'No drills in the library yet. Add them under Training > Drills.')}
-        </p>
+        <EmptyCard
+          icon={HiOutlineClipboardDocumentList}
+          title={t('training.session.noDrills', 'No drills in the library yet')}
+          body={t('training.session.noDrillsHint', 'Add them under Training > Drills.')}
+          testId="drill-picker-empty"
+        />
       ) : sections.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="drill-picker-no-results">
-          <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
-          {filtered && (
-            <button
-              type="button"
-              className={secondaryButtonStyle}
-              onClick={() => {
-                setQuery('');
-                setShelf(null);
-                setTag(null);
-                setPlayers(null);
-                setAgeValue('');
-              }}
-            >
-              {t('training.drills.showAll', 'Show all')}
-            </button>
-          )}
-        </div>
+        <EmptyCard
+          quiet
+          title={t('training.drills.noResults', 'No drills match.')}
+          action={filtered
+            ? {
+                label: t('training.drills.showAll', 'Show all'),
+                onClick: () => {
+                  setQuery('');
+                  setShelf(null);
+                  setTag(null);
+                  setPlayers(null);
+                  setAgeValue('');
+                },
+              }
+            : undefined}
+          testId="drill-picker-no-results"
+        />
       ) : (
         <>
           {ageFellBack && (

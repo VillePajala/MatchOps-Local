@@ -187,8 +187,10 @@
     "today": "Tänään",
     "moreSettings": "Lisää asetuksia",
     "ownTeam": "Oma joukkue",
-    "noSquad": "Lisää ensin pelaajat, sitten suunnitellaan peli.",
-    "backHome": "Takaisin kotinäkymään"
+    "noSquad": "Lisää ensin pelaajat",
+    "backHome": "Takaisin kotinäkymään",
+    "noSquadHint": "Pelaajat lisätään Seura-välilehdellä.",
+    "loadFailed": "Joukkueen tietoja ei saatu ladattua"
   },
   "firstPlan": {
     "title": "Suunnitelma",
@@ -538,7 +540,12 @@
     "yes": "Kyllä",
     "resetting": "Palautetaan...",
     "activeTimeCount_one": "Aktiivinen aika: {{count}} mittaus",
-    "activeTimeCount_other": "Aktiivinen aika: {{count}} mittausta"
+    "activeTimeCount_other": "Aktiivinen aika: {{count}} mittausta",
+    "clearSearch": "Tyhjennä haku",
+    "clearFilters": "Tyhjennä suodattimet",
+    "showAll": "Näytä kaikki",
+    "tryAgainLater": "Yritä hetken päästä uudelleen.",
+    "gamesLoadFailed": "Pelejä ei saatu ladattua"
   },
   "backupRestore": {
     "resultsTitle": "Varmuuskopion palautus valmis",
@@ -781,10 +788,11 @@
     "canvasLabel": "{{title}}, sivu {{n}}",
     "subtitle": "Virallinen sääntökirja. Sivu {{n}}{{total}}.",
     "loading": "Ladataan sivua...",
-    "error": "Sääntökirjaa ei saatu auki. Tarkista verkkoyhteys.",
+    "error": "Sääntökirjaa ei saatu auki",
     "openInBrowser": "Avaa selaimessa",
     "prev": "Edellinen",
-    "next": "Seuraava"
+    "next": "Seuraava",
+    "errorHint": "Tarkista verkkoyhteys."
   },
   "rulesDirectory": {
     "title": "Säännöt",
@@ -865,7 +873,9 @@
     "sortByNewest": "Uusimmat",
     "sortByOldest": "Vanhimmat",
     "noSearchResults": "Haulla \"{{search}}\" ei löytynyt pelaajaa.",
-    "noPlayersYet": "Ei vielä pelaajia. Lisää ensimmäinen pelaaja yllä."
+    "noPlayersYet": "Ei vielä pelaajia",
+    "noPlayersHint": "Kun pelaajat on lisätty, voit valita heidät otteluihin.",
+    "loadFailed": "Pelaajia ei saatu ladattua"
   },
   "gameStatsModal": {
     "headToHeadRecord": "V–T–H",
@@ -877,7 +887,6 @@
     "emptySeason": "Ei sarjaotteluita vielä",
     "emptyOverall": "Ei otteluita vielä",
     "emptyHint": "Tilastot näkyvät tässä, kun otteluita on pelattu.",
-    "emptyHintFilters": "Kokeile muuttaa suodattimia.",
     "headToHead": "Vastustajittain",
     "headToHeadHint": "Tuloksesi kutakin joukkuetta vastaan tässä näkymässä.",
     "headToHeadTeam": "Joukkue",
@@ -1005,7 +1014,8 @@
     "filtersApply": "Käytä",
     "filtersClear": "Tyhjennä",
     "openInMaps": "Avaa kartalla",
-    "savedToast": "Ottelu tallennettu"
+    "savedToast": "Ottelu tallennettu",
+    "emptyFiltered": "Valituilla suodattimilla ei löydy otteluita"
   },
   "status": {
     "loadingGameData": "Ladataan pelitietoja..."
@@ -1066,8 +1076,7 @@
     "loadingGames": "Ladataan pelejä...",
     "noGamesMatchFilter": "Yhtään peliä ei vastaa hakua",
     "noGamesSaved": "Ei tallennettuja pelejä",
-    "tryDifferentFilter": "Kokeile eri hakusanaa tai tyhjennä suodatin",
-    "startFirstGame": "Aloita ensimmäinen pelisi aloitusnäytöltä",
+    "startFirstGame": "Aloita ensimmäinen peli kotinäkymästä.",
     "gameSaved": "Peli tallennettu!",
     "newGameSaved": "Uusi peli tallennettu!",
     "errors": {
@@ -1285,8 +1294,7 @@
     "statsOverall": "Kokonaistilastot",
     "statsPlayer": "Pelaajatilastot",
     "emptyTeam": "Aloita lisäämällä pelaajat.",
-    "emptyCompetitions": "Luo sarja tai turnaus otteluiden ryhmittelyyn.",
-    "emptyStats": "Tilastot ilmestyvät, kun olet pelannut otteluita.",
+    "emptyCompetitions": "Tilastot kertyvät sarjoittain ja turnauksittain.",
     "gearGuide": "Näin se toimii",
     "heroAddPlayers": "Lisää pelaajat",
     "heroCreateTeam": "Luo joukkue",
@@ -1327,7 +1335,10 @@
     "stepPlanSub": "Kokoonpanot ja suunnitellut peliajat",
     "stepCompetitionDone": "Sarja tai turnaus",
     "stepPlanDone": "Ottelusuunnitelma",
-    "newBadge": "Uusi"
+    "newBadge": "Uusi",
+    "emptyCompetitionsTitle": "Ei vielä sarjoja tai turnauksia",
+    "loadFailed": "Tietoja ei saatu ladattua",
+    "loadFailedHint": "Sulje sovellus ja avaa se uudelleen."
   },
   "workspace": {
     "unsavedIndicator": "Väliaikainen työtila – muutoksia ei tallenneta, ennen kuin luot uuden pelin",
@@ -1613,7 +1624,7 @@
     "teamName": "Joukkueen nimi",
     "namePlaceholder": "Syötä joukkueen nimi",
     "teamColor": "Joukkueen väri",
-    "noTeams": "Ei vielä joukkueita. Aloita luomalla ensimmäinen joukkue.",
+    "noTeams": "Ei vielä joukkueita",
     "noSearchResults": "Haku \"{{search}}\" ei löytänyt joukkueita.",
     "searchPlaceholder": "Etsi joukkueita...",
     "searchAriaLabel": "Etsi joukkueita nimen perusteella",
@@ -1653,7 +1664,8 @@
     "deleting": "Poistetaan...",
     "manageRoster": "Hallitse pelaajia",
     "selectColor": "Valitse väri",
-    "teamNamePlaceholder": "Joukkueen nimi"
+    "teamNamePlaceholder": "Joukkueen nimi",
+    "loadFailed": "Joukkueita ei saatu ladattua"
   },
   "unifiedTeamModal": {
     "addPlayers": "Lisää pelaajia",
@@ -1782,7 +1794,9 @@
     "delete": "Poista",
     "searchPlaceholder": "Hae taustahenkilöitä...",
     "noResults": "Taustahenkilöitä ei löytynyt",
-    "empty": "Ei taustahenkilöitä vielä. Lisää ensimmäinen henkilö yllä."
+    "empty": "Ei vielä taustahenkilöitä",
+    "emptyHint": "Kun taustahenkilöt on lisätty, voit valita heidät otteluihin.",
+    "loadFailed": "Taustahenkilöitä ei saatu ladattua"
   },
   "teamRosterModal": {
     "title": "Joukkueen pelaajat",
@@ -2234,7 +2248,7 @@
   },
   "playerStats": {
     "notesTitle": "Muistiinpanot",
-    "selectPlayer": "Hae pelaaja nähdäksesi hänen tilastonsa",
+    "selectPlayer": "Pelaajan ottelut, maalit ja syötöt näkyvät tässä.",
     "selectPlayerLabel": "Valitse pelaaja",
     "searchPlaceholder": "Etsi pelaajaa...",
     "title": "Pelaajatilastot",
@@ -2300,7 +2314,7 @@
     "externalGames": "Lisätyt tilastot",
     "externalGame": "Lisätty peli",
     "external": "LISÄTTY",
-    "noExternalGames": "Ei vielä lisättyjä pelejä.",
+    "noExternalGames": "Ei vielä lisättyjä pelejä",
     "addExternalStats": "Lisää peli",
     "seasonRequired": "Luo ensin sarja.",
     "teamRequired": "Joukkueen nimi on pakollinen.",
@@ -2366,7 +2380,8 @@
     "updateError": "Ulkoisen ottelun päivitys epäonnistui.",
     "fairPlayLabel": "Fair play",
     "olderCompetitions": "Vanhat",
-    "showOldCompetitions": "Näytä vanhat"
+    "showOldCompetitions": "Näytä vanhat",
+    "externalLoadFailed": "Lisättyjä pelejä ei saatu ladattua"
   },
   "months": {
     "january": "Tammikuu",
@@ -3799,7 +3814,7 @@
       "nameLabel": "Suunnitelman nimi",
       "namePlaceholder": "esim. Sunnuntain turnaus",
       "rosterLabel": "Pelaajat",
-      "rosterEmpty": "Lisää ensin pelaajat.",
+      "rosterEmpty": "Lisää ensin pelaajat",
       "gamesLabel": "Pelien määrä",
       "formationLabel": "Muodostelma",
       "periodsLabel": "Jaksot",
@@ -3810,7 +3825,7 @@
       "teamLoadError": "Joukkueen pelaajia ei voitu ladata.",
       "detailsHeading": "Suunnitelman tiedot",
       "formatHeading": "Pelit ja muoto",
-      "rosterEmptyHint": "Avaa Kaikki pelaajat päävalikosta ja lisää pelaajat.",
+      "rosterEmptyHint": "Pelaajat lisätään Seura-välilehdellä.",
       "defaultNameDated": "Suunnitelma {{date}}",
       "competitionLabel": "Sarja tai turnaus",
       "competitionNone": "Ei mitään",
@@ -4015,13 +4030,14 @@
       "minutes": "Tasapaino",
       "plan": "Asetukset"
     },
-    "loadError": "Suunnitelmien lataus epäonnistui. Sulje suunnittelu ja yritä uudelleen.",
+    "loadError": "Suunnitelmia ei saatu ladattua",
     "swap": {
       "done": "Vaihdettu {{a}} ja {{b}}"
     },
     "conflicts": {
       "row": "{{player}} on paikoissa {{a}} ja {{b}} samaan aikaan ({{from}}'-{{to}}')"
-    }
+    },
+    "loadErrorHint": "Sulje suunnittelu ja yritä uudelleen."
   },
   "appGuide": {
     "homeTitle": "Etusivu — seurasi keskus",
@@ -4368,7 +4384,7 @@
     "redoWarning": "Kokoonpano tehdään uudelleen suunnitelman mukaan. Käsin tehdyt muutokset kentällä korvataan.",
     "alreadyStarted": "Ottelu on jo alkanut, joten poissaoloja ei voi enää merkitä.",
     "saveError": "Paikallaolijoita ei voitu tallentaa. Yritä uudelleen.",
-    "loadError": "Peliä ei voitu avata.",
+    "loadError": "Ottelua ei voitu avata",
     "start": "Aloita",
     "save": "Tallenna",
     "openGame": "Avaa ottelu",
@@ -4710,8 +4726,9 @@
     "gamesCount_other": "{{count}} peliä",
     "allStats": "Näytä kaikki tilastot",
     "share": "Jaa",
-    "emptyTournament": "Turnauksessa ei ole vielä pelejä. Kun luot pelin ja valitset sille tämän turnauksen, se näkyy täällä.",
-    "emptySeason": "Sarjassa ei ole vielä pelejä. Kun luot pelin ja valitset sille tämän sarjan, se näkyy täällä."
+    "emptyTournament": "Kun luot pelin ja valitset sille tämän turnauksen, se näkyy täällä.",
+    "emptySeason": "Kun luot pelin ja valitset sille tämän sarjan, se näkyy täällä.",
+    "emptyTitle": "Ei vielä pelejä"
   },
   "cloudInvite": {
     "title": "Siirrä tiedot pilveen",
@@ -4750,7 +4767,7 @@
       "favorites": "Suosikit",
       "noResults": "Ei osuvia harjoitteita.",
       "showAll": "Näytä kaikki",
-      "loadFailed": "Harjoitteita ei saatu ladattua. Yritä myöhemmin uudelleen.",
+      "loadFailed": "Omia harjoitteita ei saatu ladattua",
       "open": "Muokkaa: {{name}}",
       "favoriteOf": "Suosikki: {{name}}",
       "duplicateOf": "Monista: {{name}}",
@@ -5091,7 +5108,7 @@
       "moveToGroup": "Siirrä {{name}} ryhmään {{group}}",
       "moveUp": "Siirrä ylös: {{name}}",
       "noBlocks": "Aloita teemasta tai lisää harjoitteet yksi kerrallaan.",
-      "noDrills": "Kirjastossa ei ole vielä harjoitteita. Lisää niitä kohdassa Treenit > Harjoitteet.",
+      "noDrills": "Kirjastossa ei ole vielä harjoitteita",
       "pickDrill": "Kirjastosta",
       "pickStationTitle": "Harjoite ryhmäosaan",
       "pickTitle": "Lisää harjoite",
@@ -5157,11 +5174,12 @@
       "removedDrill": "Harjoite poistettu",
       "removedBreak": "Tauko poistettu",
       "sameTime": "Samaan aikaan on jo treeni",
-      "movedRow": "Siirretty: {{name}}"
+      "movedRow": "Siirretty: {{name}}",
+      "noDrillsHint": "Lisää niitä kohdassa Treenit > Harjoitteet."
     },
     "sessions": {
       "emptyBody": "Kokoa harjoitustapahtuma: valitse harjoitteet kirjastosta tai tee uusia.",
-      "loadFailed": "Harjoitustapahtumia ei saatu ladattua. Yritä myöhemmin uudelleen.",
+      "loadFailed": "Harjoitustapahtumia ei saatu ladattua",
       "new": "Uusi harjoitustapahtuma",
       "noPast": "Ei menneitä harjoitustapahtumia.",
       "noUpcoming": "Ei tulevia harjoitustapahtumia.",
@@ -5186,7 +5204,7 @@
       "hereOfTotal": "{{here}}/{{total}}",
       "hereCount": "{{here}}/{{total}} paikalla",
       "saveFailed": "Muutosta ei saatu tallennettua. Yritä uudelleen.",
-      "noBlocks": "Harjoitustapahtumassa ei ole vielä harjoitteita. Lisää ne kohdasta Muokkaa.",
+      "noBlocks": "Ei vielä harjoitteita",
       "nextRotation": "Vaihtoon {{time}}",
       "stop": "Lopeta treeni",
       "next": "Seuraava harjoite",
@@ -5230,7 +5248,8 @@
       "notMarkedShort": "Ei merkitty",
       "notMarkedTitle": "Ei vielä merkitty",
       "scheduleNow": "Aikataulun mukaan nyt: {{name}}",
-      "startFromBeginning": "Aloita alusta"
+      "startFromBeginning": "Aloita alusta",
+      "addDrills": "Lisää harjoitteita"
     },
     "warmupRow": "Lämmittely",
     "warmupRowSub": "Ennen otteluita ja harjoitteena harjoitustapahtumissa",
@@ -6351,7 +6370,8 @@
   },
   "videoPlayer": {
     "title": "Video",
-    "offline": "Video vaatii verkkoyhteyden."
+    "offline": "Video vaatii verkkoyhteyden",
+    "offlineHint": "Video käynnistyy, kun yhteys palaa."
   },
   "storageErrors": {
     "reopenApp": "Tallennustilaa ei saatu auki. Sulje sovellus ja avaa se uudelleen.",
@@ -6391,7 +6411,7 @@
     "didNotPlay": "ei mukana",
     "finishHint": "Ottelu merkitään pelatuksi, kun painat Valmis.",
     "lockedHint": "Maalin tehnyt tai syöttänyt pelaaja pysyy mukana, kun maali on kirjattu.",
-    "loadError": "Ottelua ei voitu avata.",
+    "loadError": "Ottelua ei voitu avata",
     "saveError": "Tallennus ei onnistunut. Yritä uudelleen."
   },
   "iosInstall": {
