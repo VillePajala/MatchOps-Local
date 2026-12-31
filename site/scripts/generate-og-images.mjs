@@ -34,7 +34,7 @@ const html = (lang) => {
   const c = copy[lang];
   const logo = dataUri('logos/matchops-badge.svg', 'image/svg+xml');
   const front = dataUri(`screenshots/MatchOps_v3_trainingDraw_${lang}.jpg`, 'image/jpeg');
-  const back = dataUri(`screenshots/MatchOps_v3_timer_${lang}.jpg`, 'image/jpeg');
+  const back = dataUri(`screenshots/MatchOps_v3d_timer_${lang}.jpg`, 'image/jpeg');
   return `<!doctype html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;600&display=block" rel="stylesheet">
 <style>

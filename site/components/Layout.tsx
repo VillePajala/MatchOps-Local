@@ -153,6 +153,17 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
             {/* Navigation Links (desktop) */}
             <div className="hidden md:flex items-center space-x-8">
               <Link
+                href="/treenit"
+                aria-current={router.pathname === '/treenit' ? 'page' : undefined}
+                className={`nav-link transition-colors ${
+                  router.pathname === '/treenit'
+                    ? 'text-primary font-semibold nav-link--active'
+                    : 'text-slate-300 hover:text-primary'
+                }`}
+              >
+                {t('nav.training')}
+              </Link>
+              <Link
                 href="/guide"
                 aria-current={router.pathname.startsWith('/guide') ? 'page' : undefined}
                 className={`nav-link transition-colors ${
@@ -249,6 +260,7 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
         <div className="container-custom w-full flex flex-1 flex-col overflow-y-auto pt-4 pb-8">
           <ul className="divide-y divide-slate-700/60 border-b border-slate-700/60">
             {[
+              { href: '/treenit', label: t('nav.training'), current: router.pathname === '/treenit' },
               { href: '/guide', label: t('nav.guide'), current: router.pathname.startsWith('/guide') },
               { href: '/#faq', label: t('nav.faq'), current: false },
             ].map((item) => (
@@ -333,6 +345,9 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
             aria-label={t('footer.navigation')}
             className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm text-slate-300"
           >
+            <Link href="/treenit" className="hover:text-primary transition-colors">
+              {t('nav.training')}
+            </Link>
             <Link href="/guide" className="hover:text-primary transition-colors">
               {t('nav.guide')}
             </Link>

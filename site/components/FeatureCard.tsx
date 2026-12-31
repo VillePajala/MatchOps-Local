@@ -11,7 +11,7 @@ interface FeatureCardProps {
 export default function FeatureCard({ icon, title, description, highlights, variant = 'default' }: FeatureCardProps) {
   if (variant === 'wide' && highlights && highlights.length > 0) {
     return (
-      <div className="bg-slate-900/70 rounded-xl border border-slate-700/40 shadow-card hover:shadow-card-hover transition-shadow p-4">
+      <div className="bg-slate-900/70 rounded-card border border-slate-700/40 shadow-card hover:shadow-card-hover transition-shadow p-4">
         <div className="h-full rounded-lg p-6 bg-gradient-to-br from-slate-600/40 to-slate-800/30 hover:from-slate-600/50 hover:to-slate-800/40 transition-all border border-slate-700/40">
           <div className="flex flex-col md:flex-row md:gap-8">
             <div className="md:w-1/2">
@@ -39,7 +39,7 @@ export default function FeatureCard({ icon, title, description, highlights, vari
   }
 
   return (
-    <div className="bg-slate-900/70 rounded-xl border border-slate-700/40 shadow-card hover:shadow-card-hover transition-shadow p-2 md:p-4 overflow-hidden">
+    <div className="bg-slate-900/70 rounded-card border border-slate-700/40 shadow-card hover:shadow-card-hover transition-shadow p-2 md:p-4 overflow-hidden">
       <div className="h-full rounded-lg p-4 md:p-6 bg-gradient-to-br from-slate-600/40 to-slate-800/30 hover:from-slate-600/50 hover:to-slate-800/40 transition-all border border-slate-700/40">
         <div className="text-primary text-2xl md:text-4xl mb-3 md:mb-4">
           {icon}

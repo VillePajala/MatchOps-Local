@@ -81,11 +81,11 @@ function FloatingNav({ locale, onLocaleChange }: { locale: string; onLocaleChang
   );
 }
 
-// Language-aware screenshot paths (matches index.tsx): MatchOps_v3_<name>_<fi|en>.jpg,
-// captured 2026-11 from the redesigned app with the fictional demo club.
+// Language-aware screenshot paths (matches index.tsx): MatchOps_v3d_<name>_<fi|en>.jpg,
+// captured 2026-12-31 from the released app with the fictional demo club.
 const getScreenshots = (locale: string | undefined) => {
   const lang = locale === 'en' ? 'en' : 'fi';
-  const shot = (name: string) => `/screenshots/MatchOps_v3_${name}_${lang}.jpg`;
+  const shot = (name: string) => `/screenshots/MatchOps_v3d_${name}_${lang}.jpg`;
   return {
     // Main hero screenshots
     soccerfield: shot('matchview'),

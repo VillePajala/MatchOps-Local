@@ -1,4 +1,4 @@
-// Writes public/sitemap.xml before every build: the home page, the guide and
+// Writes public/sitemap.xml before every build: the home page, /treenit, the guide and
 // each guide article, and the legal pages, in Finnish (default, unprefixed)
 // and English (/en), each with its hreflang alternates. The marketing-assets
 // page is internal (noindex) and left out.
@@ -20,6 +20,7 @@ const guideSlugs = slugs('en').filter((s) => fiSlugs.has(s)).sort();
 
 const pages = [
   '/',
+  '/treenit',
   '/guide',
   ...guideSlugs.map((s) => `/guide/${s}`),
   '/privacy',

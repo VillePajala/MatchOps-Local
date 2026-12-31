@@ -29,22 +29,53 @@ export function playBadge(locale: string | undefined): string {
 
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@MatchOps-soccer';
 
-// The videos are YouTube Shorts (vertical 9:16).
-export const YOUTUBE_VIDEOS = {
-  /** "MatchOps: suunnitelmasta otteluraporttiin" / "MatchOps: from game plan to match report" */
-  hero: { fi: 'LdlFPWpYdTQ', en: 'mPytHzX4Sqg' },
-  /** "Ottelupäivä MatchOpsilla..." / "Match day with MatchOps..." */
-  matchDay: { fi: 'iIC5COidnwI', en: '6Itxy4bZ-y0' },
-  /** "Treenit" (vertical): the Treenit tab from planning to the pitch. Home page hero. */
-  training: { fi: 'K02E4n9qhdU', en: 'lx3NWjKW8g4' },
-  /** "Piirrä harjoite" / "Draw a drill" (vertical): the drill editor. Linked under the drawing spotlight. */
-  drawing: { fi: '5P5DokPMBV8', en: 'gTiKtH0BNyU' },
-} as const;
+// The videos on YouTube. Shorts are vertical (9:16); `trainingFull` is a normal video.
+// `null` = a placeholder: the video is not on YouTube yet, so the site shows no link to it.
+type VideoIds = { fi: string | null; en: string | null };
+export const YOUTUBE_VIDEOS: Record<'hero' | 'matchDay' | 'training' | 'trainingFull' | 'trainingPortrait' | 'drawing', VideoIds> = {
+  /**
+   * "Ottelupäivä" / "Match day" (uploaded 2026-12-21), the PORTRAIT cut (FI 1:59, EN 2:00): it is a
+   * Short, so youtubeUrl links it as /shorts/. Linked under the Ottelupäivä chapter video.
+   * (Wide: cePH6Id851U / MW-8NXjdHmI; 30 s clip: C-1AbK6hrn0 / w1D65RJrvNg.)
+   */
+  hero: { fi: '2goA18LvMos', en: 'AnbLR-mnMbY' },
+  /** The same Ottelupäivä portrait cut (no page renders this key at present). */
+  matchDay: { fi: '2goA18LvMos', en: 'AnbLR-mnMbY' },
+  /** "Treenit" short clip (vertical, 0:37), recorded on the r38 app (rastit, active time). Uploaded 2026-12-21. */
+  training: { fi: 'vcon8Z6SY8U', en: '0EMsU9micDg' },
+  /**
+   * "MatchOps Treenit" full video, WIDE 16:9 (FI 2:57, EN 3:00): planning, rastit, sharing, the run and
+   * active time. Uploaded 2026-12-21; opens as a watch page. Linked under the Treenit chapter video.
+   * (Portrait cut, used in the app: InOWiYa52iw / 41OXRZMVqdw.)
+   */
+  trainingFull: { fi: 'uStu_bc8qZo', en: 'NNEYztJKfSE' },
+  /** The same full Treenit video, PORTRAIT cut (FI 2:57, EN 3:00): the /treenit video card links it. */
+  trainingPortrait: { fi: 'InOWiYa52iw', en: '41OXRZMVqdw' },
+  /**
+   * "Piirrä harjoite" / "Draw a drill" v4, PORTRAIT main (FI 2:54, EN 2:55): the drill editor. Uploaded
+   * 2026-12-22; the /treenit drawing card links it. (Wide cut: mL3NNF-BHEo / zNi_Fz4wIhI;
+   * Short: pUA426IEhYI / IKHlYKbym4A.)
+   */
+  drawing: { fi: 'xD9BKzCA-As', en: 'HD-IyPGdwbw' },
+};
 
 export type YouTubeVideo = keyof typeof YOUTUBE_VIDEOS;
 
-export function youtubeId(video: keyof typeof YOUTUBE_VIDEOS, locale: string | undefined): string {
+export function youtubeId(video: YouTubeVideo, locale: string | undefined): string | null {
   return YOUTUBE_VIDEOS[video][locale === 'en' ? 'en' : 'fi'];
+}
+
+/** The video's YouTube link, or null while it is a placeholder. Shorts open in the Shorts player. */
+export function youtubeUrl(video: YouTubeVideo, locale: string | undefined): string | null {
+  const id = youtubeId(video, locale);
+  if (!id) return null;
+  return video === 'trainingFull' ? `https://www.youtube.com/watch?v=${id}` : `https://www.youtube.com/shorts/${id}`;
+}
+
+/** The video's normal YouTube watch page (any format), or null while it is a placeholder. */
+export function youtubeWatchUrl(video: YouTubeVideo, locale: string | undefined): string | null {
+  const id = youtubeId(video, locale);
+  return id ? `https://www.youtube.com/watch?v=${id}` : null;
 }
 
 /** Absolute URL of a page path ('/' or '/guide/faq') in a locale (fi is the default, unprefixed). */
@@ -57,5 +88,5 @@ export function absoluteUrl(path: string, locale: string | undefined): string {
 
 export function ogImage(locale: string | undefined): string {
   // ?v= changes when the image changes, so link previews fetch the new one.
-  return `${SITE_URL}/og/og-${locale === 'en' ? 'en' : 'fi'}.png?v=2`;
+  return `${SITE_URL}/og/og-${locale === 'en' ? 'en' : 'fi'}.png?v=3`;
 }

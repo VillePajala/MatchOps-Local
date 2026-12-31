@@ -617,3 +617,15 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Content cards (feature cards, video boxes): one corner radius site-wide. Owner 2026-12-21: the
+   12-16 px corners looked sloppy; halved, a little tighter on phones. Not for buttons, pills,
+   the phone mock-up or the store badge. */
+.rounded-card {
+  border-radius: 6px;
+}
+@media (min-width: 768px) {
+  .rounded-card {
+    border-radius: 8px;
+  }
+}

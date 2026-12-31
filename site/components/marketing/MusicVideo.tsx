@@ -11,8 +11,10 @@ interface MusicVideoProps {
   poster: string;
   /** Video title: the start button's accessible name. */
   title: string;
-  /** The same video on YouTube, linked under the player. */
-  youtubeUrl: string;
+  /** Short text on the poster in place of the title, e.g. "Lyhyesti · 0:37". */
+  label?: string;
+  /** The same video on YouTube, linked under the player; null = not on YouTube yet (no link). */
+  youtubeUrl: string | null;
   /**
    * Try to start playing when the player mounts. Only for a player that appears because the
    * visitor pressed a button; if the browser blocks it, the poster's play button stays.
@@ -66,6 +68,7 @@ export default function MusicVideo({
   music,
   poster,
   title,
+  label,
   youtubeUrl,
   autoStart = false,
   className = '',
@@ -252,7 +255,7 @@ export default function MusicVideo({
         className={
           isFs
             ? `relative h-full w-full bg-black ${controlsShown ? '' : 'cursor-none'}`
-            : 'relative aspect-[9/16] w-full overflow-hidden rounded-xl border border-slate-700/60 bg-black shadow-2xl shadow-black/50'
+            : 'relative aspect-[9/16] w-full overflow-hidden rounded-card border border-slate-700/60 bg-black shadow-2xl shadow-black/50'
         }
       >
         <video
@@ -260,7 +263,7 @@ export default function MusicVideo({
           src={src}
           poster={posterUrl}
           playsInline
-          preload="metadata"
+          preload="none"
           className={`absolute inset-0 h-full w-full ${isFs ? 'object-contain' : 'object-cover object-top'}`}
           onClick={onVideoClick}
           onDoubleClick={onVideoDoubleClick}
@@ -310,7 +313,7 @@ export default function MusicVideo({
                 {t('home.video.play')}
               </span>
             </span>
-            <span className="absolute inset-x-0 bottom-0 p-4 text-left text-sm font-semibold text-white">{title}</span>
+            <span className="absolute inset-x-0 bottom-0 p-4 text-left text-sm font-semibold text-white">{label ?? title}</span>
           </button>
         ) : (
           <div
@@ -424,11 +427,13 @@ export default function MusicVideo({
           CC BY 4.0
         </a>
       </p>
-      <p className="mt-1 text-center text-xs">
-        <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-slate-400 underline hover:text-primary">
-          {t('home.player.youtube')}
-        </a>
-      </p>
+      {youtubeUrl && (
+        <p className="mt-1 text-center text-xs">
+          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-slate-400 underline hover:text-primary">
+            {t('home.player.youtube')}
+          </a>
+        </p>
+      )}
     </div>
   );
 }

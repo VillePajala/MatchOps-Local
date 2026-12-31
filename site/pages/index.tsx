@@ -1,5 +1,6 @@
 import Layout from '@/components/Layout';
-import { PhoneMockup, GlowBg, MusicVideo } from '@/components/marketing';
+import { PhoneMockup, GlowBg, MusicVideo, PlayBadge } from '@/components/marketing';
+import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screenshots';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -7,7 +8,7 @@ import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import type { GetStaticProps } from 'next';
-import { FaArrowUp, FaCheck, FaChevronDown, FaGlobeEurope, FaYoutube } from 'react-icons/fa';
+import { FaArrowUp, FaCheck, FaChevronDown, FaGlobeEurope } from 'react-icons/fa';
 import { TbArrowRight, TbFileTypePdf, TbPlayerPlayFilled } from 'react-icons/tb';
 import {
   SITE_URL,
@@ -15,55 +16,18 @@ import {
   ogImage,
   playBadge,
   playStoreUrl,
-  youtubeId,
+  youtubeUrl,
 } from '@/lib/site';
 
-// Language-aware screenshot paths (matches marketing-assets.tsx).
-// All captured 2026-11 from the redesigned app with the fictional demo club
-// (MatchOps_v3_<name>_<fi|en>.jpg, 1080x2340).
-const getScreenshots = (locale: string | undefined) => {
-  const lang = locale === 'en' ? 'en' : 'fi';
-  const shot = (name: string) => `/screenshots/MatchOps_v3_${name}_${lang}.jpg`;
-  return {
-    timer: shot('timer'), // big match clock, Maali meille / Vastustaja +1, next sub
-    planner: shot('planner'), // Ottelusuunnittelu: minutes per player, colour-coded
-    matchview: shot('matchview'), // match view with players in position
-    quickgoal: shot('quickgoal'), // Kuka teki? sheet after Maali meille, Seuraavaksi: kuka syötti?
-    finish: shot('finish'), // Viimeistele ottelu
-    attendance: `/screenshots/MatchOps_v3b_attendance_${lang}.jpg`, // Ketkä ovat paikalla?
-    // Reshot 2026-12 on the Treenit beta (five Home tabs), new names so the old files stay.
-    nextMatch: `/screenshots/MatchOps_v3b_nextmatch_${lang}.jpg`,
-    tacticalBoard: shot('tacticalboard'),
-    matchReport: shot('matchreport'),
-    positionBalance: shot('positionbalance'),
-    officialRules: shot('rules'),
-    futsal: shot('futsal'),
-    playerStats: shot('playerstats'),
-    // Treenit (2026-12, the Treenit beta, demo club)
-    trainingLibrary: shot('trainingLibrary'), // Harjoitteet > Valmiit
-    trainingSession: shot('trainingSession'), // the practice's timeline, 45 / 45 min
-    trainingDraw: shot('trainingDraw'), // drawing a drill on a quarter, a pass in metres
-    trainingRun: shot('trainingRun'), // the practice running: drill 1/3, time left, next
-    trainingCalendar: shot('trainingCalendar'), // the month calendar with slots and the match
-    trainingAttendance: shot('trainingAttendance'), // Läsnäolo
-    trainingOwnDrills: shot('trainingOwnDrills'), // a drill of the coach's own, on the pitch
-  };
-};
-
-// The real share output of the Treenit beta (local mode, fictional demo team): a chat with the
-// practice sent as images, a PDF page behind it, and the PDF itself.
-const SHARE_EXAMPLE = {
-  fi: { picture: '/samples/share-example-fi.webp', pdf: '/samples/matchops-esimerkkitreeni.pdf', pages: 4 },
-  en: { picture: '/samples/share-example-en.webp', pdf: '/samples/matchops-sample-practice.pdf', pages: 4 },
-} as const;
-const SHARE_PICTURE_SIZE = { width: 1200, height: 1280 };
-
 // The collapsed "all features" cards: one screenshot per item (same naming as above).
-const allFeatureShot = (locale: string | undefined, item: string) =>
-  `/screenshots/MatchOps_v3_${ALL_FEATURE_SHOTS[item]}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
+const allFeatureShot = (locale: string | undefined, item: string) => {
+  const name = ALL_FEATURE_SHOTS[item];
+  const [base, version = 'v3d'] = name.split(':').reverse();
+  return `/screenshots/MatchOps_${version}_${base}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
+};
 const ALL_FEATURE_SHOTS: Record<string, string> = {
   ownDrills: 'trainingOwnDrills', // Harjoitteet > Omat: the coach's own drills
-  nextNote: 'trainingNextNote', // the practice summary: Mitä seuraavaksi? with a note
+  nextNote: 'v3c:trainingNextNote', // the summary (r38): Mitä seuraavalla kerralla? with a note
   futsalTraining: 'trainingFutsal', // starter drills filtered to futsal, on the futsal court
   goalTimeline: 'goallog', // Ottelutapahtumat on Viimeistele ottelu
   overtime: 'overtime', // full time level: the Jatkoaika panel with Rangaistuspotkut
@@ -126,38 +90,14 @@ type Chapter = {
   accent: Accent;
   title: string;
   promise: string;
-  video: { src: string; music: string; poster: string; title: string; yt: string };
+  /** `yt` is null while the video is a placeholder (not on YouTube yet): no link is shown. */
+  video: { src: string; music: string; poster: string; title: string; yt: string | null };
   /** The first slide is the large row on wider screens. */
   slides: Slide[];
 };
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function PlayBadge({
-  placement,
-  locale,
-  alt,
-  className,
-  priority = false,
-}: {
-  placement: string;
-  locale: string;
-  alt: string;
-  className: string;
-  priority?: boolean;
-}) {
-  return (
-    <a
-      href={playStoreUrl(placement, locale)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-block hover:scale-105 transition-transform drop-shadow-lg"
-    >
-      <Image src={playBadge(locale)} alt={alt} width={646} height={250} className={className} priority={priority} />
-    </a>
-  );
-}
 
 /** The A2 numeral: a solid rounded square in the chapter colour with a navy number. */
 function NumBadge({ n, accent, size, active = true }: { n: number; accent: Accent; size: 'fork' | 'eyebrow' | 'bar'; active?: boolean }) {
@@ -184,7 +124,7 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
   const fullId = useId();
   return (
     <article
-      className={`h-full rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex flex-col items-center text-center ${
+      className={`h-full rounded-card border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex flex-col items-center text-center ${
         lead ? 'md:flex-row md:items-center md:gap-10 md:p-8 md:text-left lg:gap-14 lg:px-14' : ''
       }`}
     >
@@ -248,6 +188,10 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
   const trackRef = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(0);
   const slideCount = ch.slides.length;
+  // Large screens: the lead row, then the video beside two rows of three, then rows of four.
+  // A last row of two is centred (starts in the second column).
+  const afterVideo = slideCount - 1 - 6;
+  const lastRowStart = afterVideo > 0 && afterVideo % 4 === 2 ? slideCount - 2 : -1;
 
   const onScroll = useCallback(() => {
     const track = trackRef.current;
@@ -294,7 +238,7 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
               id={sl.anchor}
               className={`snap-center shrink-0 w-[78%] max-w-[320px] md:w-auto md:max-w-none scroll-mt-20 ${
                 i === 0 ? 'md:col-span-2 lg:col-span-4' : ''
-              }`}
+              } ${i === lastRowStart ? 'lg:col-start-2' : ''}`}
               {...(isPhone
                 ? {
                     role: 'group',
@@ -307,7 +251,7 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
             </li>
             {i === 0 && (
               // Wider screens: the chapter video heads the grid (phones get it behind a button).
-              <li className="hidden md:flex md:row-span-2 flex-col items-center justify-center rounded-xl border border-slate-700/50 bg-slate-900/60 p-4">
+              <li className="hidden md:flex md:row-span-2 flex-col items-center justify-center rounded-card border border-slate-700/50 bg-slate-900/60 p-4">
                 <div className="w-full max-w-[240px]">
                   <MusicVideo
                     src={ch.video.src}
@@ -505,9 +449,10 @@ export default function HomePage() {
       video: {
         src: `/videos/treenit-${locale}.mp4`,
         music: `/videos/treenit-${locale}-music.mp3`,
-        poster: s.trainingDraw,
+        poster: `/thumbs/treenit-short-${locale}.jpg`, // the short's YouTube thumbnail
         title: t('home.hero.videoTitle'),
-        yt: `https://www.youtube.com/shorts/${youtubeId('training', locale)}`,
+        // The site plays its own short copy; the link opens the full r38 video on YouTube (lib/site.ts).
+        yt: youtubeUrl('trainingFull', locale) ?? youtubeUrl('training', locale),
       },
       slides: [
         { key: 'library', shot: s.trainingLibrary, alt: t('home.alt.trainingLibrary'), title: tr('library'), line: sl('training', 'library'), full: t('home.training.spotlights.library.desc') },
@@ -520,18 +465,19 @@ export default function HomePage() {
           line: sl('training', 'draw'),
           full: t('home.training.spotlights.draw.desc'),
           extra: (
-            <a
-              href={`https://www.youtube.com/shorts/${youtubeId('drawing', locale)}`}
-              target="_blank"
-              rel="noopener noreferrer"
+            // Plays on the Treenit page (owner 2026-12-21: videos open on the site, not on YouTube).
+            <Link
+              href="/treenit#video-drawing"
               className="mt-2 inline-flex items-center gap-2 text-primary hover:text-primary-light underline underline-offset-4"
             >
-              <FaYoutube className="h-4 w-4 text-red-500" aria-hidden="true" />
+              <TbPlayerPlayFilled className="h-4 w-4" aria-hidden="true" />
               {t('home.training.spotlights.draw.video')}
-            </a>
+            </Link>
           ),
         },
         { key: 'run', shot: s.trainingRun, alt: t('home.alt.trainingRun'), title: tr('run'), line: sl('training', 'run'), full: t('home.training.spotlights.run.desc') },
+        { key: 'stations', shot: s.trainingStations, alt: t('home.alt.trainingStations'), title: tr('stations'), line: sl('training', 'stations'), full: t('home.training.spotlights.stations.desc') },
+        { key: 'activeTime', shot: s.trainingActiveTime, alt: t('home.alt.trainingActiveTime'), title: tr('activeTime'), line: sl('training', 'activeTime'), full: t('home.training.spotlights.activeTime.desc') },
         {
           key: 'share',
           title: t('home.training.cards.share.title'),
@@ -578,9 +524,9 @@ export default function HomePage() {
       video: {
         src: `/videos/match-${locale}.mp4`,
         music: `/videos/match-${locale}-music.mp3`,
-        poster: s.nextMatch,
+        poster: `/thumbs/match-${locale}.jpg`, // the Ottelupäivä YouTube thumbnail
         title: t('home.video.heroTitle'),
-        yt: `https://www.youtube.com/shorts/${youtubeId('hero', locale)}`,
+        yt: youtubeUrl('hero', locale),
       },
       slides: [
         { key: 'planner', shot: s.planner, alt: t('home.alt.planner'), title: t('home.spotlights.planner.title'), line: sl('matchDay', 'planner'), full: t('home.spotlights.planner.desc') },
@@ -715,7 +661,7 @@ export default function HomePage() {
                 <li key={ch.id}>
                   <a
                     href={`#${ch.id}`}
-                    className="group h-full relative overflow-hidden flex items-center gap-4 md:gap-6 rounded-2xl border border-slate-700/60 bg-slate-900/70 p-4 md:p-6 hover:border-slate-500/70 hover:bg-slate-900 transition-colors"
+                    className="group h-full relative overflow-hidden flex items-center gap-4 md:gap-6 rounded-card border border-slate-700/60 bg-slate-900/70 p-4 md:p-6 hover:border-slate-500/70 hover:bg-slate-900 transition-colors"
                   >
                     <div className="w-[92px] md:w-[150px] flex-shrink-0">
                       <PhoneMockup screenshot={shot} alt={alt} size="lg" className="!w-full" sizes="150px" />
@@ -771,6 +717,21 @@ export default function HomePage() {
                 </h2>
                 <p className="mt-3 text-slate-300 text-base md:text-lg text-pretty">{ch.promise}</p>
                 <ChapterVideoToggle ch={ch} />
+                {/* c30: the Treenit chapter leads on to its own page. */}
+                {ch.id === 'treenit' && (
+                  <p className="mt-3 md:mt-5">
+                    <Link
+                      href="/treenit"
+                      className="group inline-flex min-h-[44px] items-center gap-1 text-sm md:text-base font-semibold text-white hover:underline underline-offset-4"
+                    >
+                      {t('home.training.more')}
+                      <TbArrowRight
+                        className={`h-4 w-4 ${ACCENT[ch.accent].text} transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none`}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </p>
+                )}
               </div>
               <ChapterSlides ch={ch} isPhone={isPhone} />
             </div>
@@ -793,7 +754,7 @@ export default function HomePage() {
               ].map((c) => (
                 <div
                   key={c.key}
-                  className="col-span-2 lg:col-span-1 rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex lg:flex-col items-center gap-4 text-left lg:text-center"
+                  className="col-span-2 lg:col-span-1 rounded-card border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex lg:flex-col items-center gap-4 text-left lg:text-center"
                 >
                   <div className="w-[80px] lg:w-[150px] flex-shrink-0">
                     <PhoneMockup screenshot={c.shot} alt={c.alt} size="lg" className="!w-full" sizes="150px" />
@@ -804,12 +765,12 @@ export default function HomePage() {
                   </div>
                 </div>
               ))}
-              <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
+              <div className="rounded-card border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
                 <FaGlobeEurope className="mx-auto h-8 w-8 text-primary mb-2" aria-hidden="true" />
                 <h3 className="text-white text-base md:text-lg font-bold mb-1">{t('home.shared.eu.title')}</h3>
                 <p className="text-slate-400 text-sm text-pretty">{t('home.shared.eu.desc')}</p>
               </div>
-              <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
+              <div className="rounded-card border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
                 <div className="text-3xl font-black text-primary mb-2" aria-hidden="true">
                   0 €
                 </div>
