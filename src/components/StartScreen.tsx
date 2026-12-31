@@ -334,6 +334,8 @@ interface StartScreenProps {
   onShareReport?: (gameId: string) => void;
   /** The one inline card at the bottom of Home (the marketing-consent card), both layouts. */
   homeInlineCard?: React.ReactNode;
+  /** Home's notices (HomeNotices), between the header and the content. */
+  notices?: React.ReactNode;
   /** Basic Home: "Lisää pelaajat" with no players yet (R12). */
   onAddPlayers?: (names: string[]) => Promise<number>;
 }
@@ -388,6 +390,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
   onEndMatch,
   onShareReport,
   homeInlineCard,
+  notices,
   onAddPlayers,
 }) => {
   const { t } = useTranslation();
@@ -695,6 +698,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
           </button>
         </div>
       </header>
+
+      {notices}
 
       {/* === MAIN CONTENT === Scrolls when content exceeds the viewport, so
           the lower rows are never clipped; the tab bar below stays put.

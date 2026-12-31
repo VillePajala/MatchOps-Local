@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import UpdateBanner, { type UpdatePromptPhase } from './UpdateBanner';
 import { noteLaunchForTreenitIntro } from '@/training/treenitIntro';
 import logger from '@/utils/logger';
@@ -8,6 +9,7 @@ import i18n from '@/i18n';
 import { runBeforeReload } from '@/utils/beforeReload';
 import { navigateToAppRoot } from '@/utils/reloadApp';
 import { isHomeShowing, useHomeShowing } from './setupWizardActive';
+import { useNoticeTurn, useUpdateSlot } from './noticeStore';
 import { isMatchLive } from '@/utils/matchTimerSignal';
 import { isRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import { liftedSurfaceCount } from '@/hooks/useModalHardwareBack';
@@ -170,7 +172,10 @@ function isVisible(el: Element): boolean {
  * forever.
  */
 export function dialogOpen(): boolean {
-  if (liftedSurfaceCount() > 0) return true;
+  return liftedSurfaceCount() > 0 || visibleDialogOpen();
+}
+
+function visibleDialogOpen(): boolean {
   return Array.from(document.querySelectorAll(DIALOG_SELECTOR)).some(isVisible);
 }
 
@@ -424,6 +429,28 @@ export async function checkForUpdateNow(): Promise<UpdateCheckOutcome> {
   // The waiting worker is the version this page already runs.
   if (wasReloadedForUpdate() && !offer?.notes) return 'up-to-date';
   return offer ? 'update-ready' : 'internal-update';
+}
+
+/** While `active`: a window lies over Home (most say so nowhere but in the page itself). */
+function useWindowOverHome(active: boolean): boolean {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const read = () => setOver(visibleDialogOpen());
+    const observer = new MutationObserver(read);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'inert', 'aria-hidden'],
+    });
+    const first = setTimeout(read, 0);
+    return () => {
+      clearTimeout(first);
+      observer.disconnect();
+    };
+  }, [active]);
+  return active && over;
 }
 
 export default function ServiceWorkerRegistration() {
@@ -795,6 +822,15 @@ export default function ServiceWorkerRegistration() {
     };
   }, [cardOnScreen]);
 
+  // The card's place: in Home's notices under the header, before every other
+  // card there. With a window open over Home, or Home gone while "Päivitetään…",
+  // it lies on top instead, so it is never hidden.
+  useNoticeTurn('update', cardOnScreen);
+  const slot = useUpdateSlot();
+  const windowOver = useWindowOverHome(cardOnScreen && slot !== null);
+  const docked = slot !== null && homeShowing && !windowOver;
+  const place = (card: ReactElement) => (docked ? createPortal(card, slot) : card);
+
   const later = useCallback(() => {
     logger.log('[PWA] Update postponed for this session');
     setDismissed(true);
@@ -807,12 +843,14 @@ export default function ServiceWorkerRegistration() {
   }, []);
 
   if (updatedNote && phase !== 'updating') {
-    return onScreen ? <UpdateBanner phase="updated" notes={updatedNote} onUpdate={updateNow} onLater={acknowledge} /> : null;
+    return onScreen
+      ? place(<UpdateBanner phase="updated" notes={updatedNote} onUpdate={updateNow} onLater={acknowledge} docked={docked} />)
+      : null;
   }
   if (!offer || dismissed) return null;
   // While updating the card stays (the reload follows); otherwise only on Home.
   if (phase !== 'updating' && !(shown && homeShowing)) return null;
-  return (
+  return place(
     <UpdateBanner
       phase={phase}
       notes={offer.notes}
@@ -820,6 +858,7 @@ export default function ServiceWorkerRegistration() {
       notReady={notReady && phase === 'available'}
       onUpdate={updateNow}
       onLater={later}
-    />
+      docked={docked}
+    />,
   );
 }

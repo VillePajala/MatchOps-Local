@@ -11,9 +11,8 @@ import MigrationWizard from '@/components/MigrationWizard';
 import WelcomeScreen from '@/components/WelcomeScreen';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import OfflineGraceBanner from '@/components/OfflineGraceBanner';
-import BackupReminderBanner from '@/components/BackupReminderBanner';
-import CloudInvitationBanner from '@/components/CloudInvitationBanner';
-import SamsungDarkNotice from '@/components/SamsungDarkNotice';
+import HomeNotices from '@/components/HomeNotices';
+import { setMatchOffline } from '@/components/noticeStore';
 import ClubModalsHost from '@/components/ClubModalsHost';
 import { MigrationStatus } from '@/components/MigrationStatus';
 import UpgradePromptModal from '@/components/UpgradePromptModal';
@@ -2258,6 +2257,17 @@ export default function Home() {
     setHomeShowing(homeOnScreen);
   }, [homeOnScreen]);
 
+  // Offline on a cached session: Home and the match have their own place for the
+  // line (HomeNotices, FieldContainer); every other screen shows the top bar.
+  const appScreenShowing = !isBlockedByOtherTab && !showLoadingScreen && !showWelcome &&
+    !(initTimedOut && mode === 'cloud') && !needsAuth && !showMigrationWizard && !showSetupWizard;
+  const showOfflineBar = isAuthGracePeriod && !appScreenShowing;
+  const matchOffline = isAuthGracePeriod && appScreenShowing && screen !== 'start';
+  useEffect(() => {
+    setMatchOffline(matchOffline);
+    return () => setMatchOffline(false);
+  }, [matchOffline]);
+
   // Publish the SETTLED user id for the per-user wizard hints: undefined while
   // auth is resolving (no 'local'-key misfiling).
   useEffect(() => {
@@ -2306,7 +2316,7 @@ export default function Home() {
             Valid for single-line banner text. If banner wraps on very narrow screens (<320px),
             content may be partially obscured — acceptable since the banner is dismissable on reconnect.
             Excludes isBlockedByOtherTab — that screen is full-viewport centered and needs no compensation. */}
-        <div className={isAuthGracePeriod && !isBlockedByOtherTab ? 'pt-10' : undefined}>
+        <div className={showOfflineBar && !isBlockedByOtherTab ? 'pt-10' : undefined}>
         {isBlockedByOtherTab ? (
           // Multi-tab block: another tab is already running the app
           <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
@@ -2412,31 +2422,6 @@ export default function Home() {
           </ErrorBoundary>
         ) : screen === 'start' ? (
           <ErrorBoundary>
-            {cloudCheckPending !== null && (
-              // Review 7.3: an empty Home is "still coming", not "new coach".
-              <div
-                role="status"
-                data-testid="cloud-data-pending"
-                className="fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-[25] flex justify-center px-4 pointer-events-none"
-              >
-                <span className="pointer-events-auto rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)] pl-4 pr-2 py-2 min-h-12 text-[15px] text-ink flex items-center gap-3">
-                  {/* After a few failed tries, say so and offer a manual retry. */}
-                  {pendingCloudPull.failures >= 3
-                    ? t('page.couldNotCheckCloudData', 'Could not check cloud data. Your data will load automatically.')
-                    : t('page.loadingYourData', 'Loading your data...')}
-                  {pendingCloudPull.failures >= 3 && (
-                    <button
-                      type="button"
-                      data-testid="cloud-data-retry"
-                      onClick={pendingCloudPull.retryNow}
-                      className={`${primaryButtonStyle} shrink-0`}
-                    >
-                      {t('errors.tryAgain', 'Try Again')}
-                    </button>
-                  )}
-                </span>
-              </div>
-            )}
             {/* L.2: lifted-modal entries open IN PLACE via the bridge (no
                 screen switch, no game mount); only match-bound actions still
                 route through handleAction. */}
@@ -2474,23 +2459,25 @@ export default function Home() {
               onAdjustTravel={handleAdjustTravel}
               onSetupModalsClosed={refreshSetupSignals}
               layoutNoticeFacts={layoutNoticeFactsState}
+              notices={
+                <HomeNotices
+                  offline={isAuthGracePeriod}
+                  cloudCheck={
+                    cloudCheckPending !== null
+                      ? { failed: pendingCloudPull.failures >= 3, onRetry: pendingCloudPull.retryNow }
+                      : null
+                  }
+                  // An existing local-mode coach where cloud is required; gone
+                  // once they are in cloud mode.
+                  onMoveToCloud={shouldInviteToCloud(mode) ? handleEnableCloudSync : undefined}
+                  hasSavedGames={hasSavedGames}
+                />
+              }
             />
-            {/* Existing local-mode user where cloud is required: a dismissible
-                invitation to move to the cloud. Home only - never in the match
-                view - and gone once they are in cloud mode. */}
-            {shouldInviteToCloud(mode) && (
-              <CloudInvitationBanner onMoveToCloud={handleEnableCloudSync} />
-            )}
-            {/* Samsung Internet only: its force dark repaints our colours and
-                no page-side switch stops it. Home only, like the card above.
-                Waits while the cloud-data status card holds the same top spot,
-                so it never covers that card's retry button. */}
-            {cloudCheckPending === null && <SamsungDarkNotice />}
             {signOutWarning}
           </ErrorBoundary>
         ) : (
           <>
-            <BackupReminderBanner hasSavedGames={hasSavedGames} />
             <ErrorBoundary>
               <HomePage
                 key={matchInstance}
@@ -2515,8 +2502,9 @@ export default function Home() {
           />
         )}
 
-        {/* Auth grace period banner — offline with cached session (see component for z-index and height notes). */}
-        {isAuthGracePeriod && <OfflineGraceBanner />}
+        {/* Auth grace period banner — offline with cached session, on screens other than
+            Home and the match (see component for z-index and height notes). */}
+        {showOfflineBar && <OfflineGraceBanner />}
 
         {/* Migration status overlay */}
         <MigrationStatus />

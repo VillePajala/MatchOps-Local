@@ -108,4 +108,13 @@ describe('UpdateBanner', () => {
     expect(root.style.maxHeight).toContain('100dvh');
     expect(screen.getByRole('list')).toHaveClass('overflow-y-auto');
   });
+
+  /** On Home the card is in the page flow and still leaves room for the main action. */
+  it('docked on Home: in the page flow, capped, the list scrolls inside', () => {
+    renderBanner({ notes: ['One', 'Two', 'Three'], docked: true });
+    const root = screen.getByRole('status');
+    expect(root.style.position).toBe('');
+    expect(root.style.maxHeight).toBe('55dvh');
+    expect(screen.getByRole('list')).toHaveClass('overflow-y-auto');
+  });
 });
