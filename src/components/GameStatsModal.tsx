@@ -8,7 +8,7 @@ import { DEFAULT_GAME_ID } from '@/config/constants';
 import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Combobox } from '@headlessui/react';
-import { HiChevronDown, HiOutlineChartBar, HiOutlineMagnifyingGlass, HiOutlineClipboardDocument } from 'react-icons/hi2';
+import { HiChevronDown, HiOutlineChartBar, HiOutlineMagnifyingGlass, HiOutlineDocumentDuplicate } from 'react-icons/hi2';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { HiOutlineShare } from 'react-icons/hi';
 import { useTranslation } from 'react-i18next';
@@ -1221,7 +1221,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
           data-testid="spine-taso-helper"
           className={`${primaryButtonStyle} w-full`}
         >
-          <HiOutlineClipboardDocument className="w-5 h-5" aria-hidden="true" />
+          <HiOutlineDocumentDuplicate className="w-5 h-5" aria-hidden="true" />
           {t('taso.button', 'Match sheet')}
         </button>
         {missingNumberCount > 0 && (

@@ -33,7 +33,7 @@ const WorkingIndicator: React.FC<WorkingIndicatorProps> = ({
   'data-testid': testId = 'working-indicator',
 }) => (
   <p
-    className={`flex items-center gap-2 text-xs text-slate-400 ${className}`}
+    className={`flex items-center gap-2 text-xs text-ink-3 ${className}`}
     role="status"
     aria-live="polite"
     data-testid={testId}

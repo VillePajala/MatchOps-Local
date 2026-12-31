@@ -63,6 +63,7 @@ import {
   segmentTrackStyle,
   segmentFixedStyle,
   segmentFixedSelectedStyle,
+  sectionLabelStyle,
 } from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
 import { STARTER_DRILL_COUNT } from './treenitIntro';
@@ -389,7 +390,7 @@ export default function TrainingHomePanel({
           {/* A small Kuukausi / Viikko toggle at most (r5): the month stays compact and visible. */}
           {/* Wraps with large text so the toggle stays inside the card. */}
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-1">
-            <span className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.hub.calendar', 'Calendar')}</span>
+            <span className={sectionLabelStyle}>{t('training.hub.calendar', 'Calendar')}</span>
             <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className={`${segmentTrackStyle} ml-auto`}>
               {(['month', 'week'] as const).map((v) => (
                 <button
@@ -427,7 +428,7 @@ export default function TrainingHomePanel({
         <section className="flex flex-col gap-2" aria-labelledby="training-agenda-title" data-testid="training-agenda">
           {agenda.length > 0 && (
             <>
-              <h3 id="training-agenda-title" className="px-1 pt-1 text-xs font-bold uppercase tracking-[0.16em] text-ink-3">
+              <h3 id="training-agenda-title" className={`${sectionLabelStyle} px-1 pt-1`}>
                 {t('training.hub.upcoming', 'Coming up')}
               </h3>
               <ul className={groupedListStyle} aria-labelledby="training-agenda-title">
@@ -791,7 +792,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
         <HiXMark className="h-5 w-5" aria-hidden="true" />
       </button>
       <div className="pr-10">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
+        <p className={sectionLabelStyle}>{t('training.intro.eyebrow', 'How to start')}</p>
         <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
           {t('training.intro.title', 'A practice session ready in minutes')}
         </h2>

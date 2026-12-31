@@ -9,6 +9,7 @@ import {
   sectionLabelStyle,
   wizardCloseButtonStyle,
   useModalCloseVisible,
+  cardHeadingStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import {
@@ -164,7 +165,7 @@ const BackupRestoreResultsModal: React.FC<BackupRestoreResultsModalProps> = ({
               <div className="flex items-start space-x-2">
                 <HiOutlineExclamationTriangle className="w-5 h-5 text-action mt-0.5 flex-shrink-0" />
                 <div>
-                  <h4 className="text-ink-2 font-medium mb-2">{t('backupRestore.warnings', 'Warnings')}</h4>
+                  <h4 className={`${cardHeadingStyle} mb-2`}>{t('backupRestore.warnings', 'Warnings')}</h4>
                   <ul className="space-y-1">
                     {warnings.map((warning, index) => (
                       <li key={index} className="text-ink-2 text-sm">

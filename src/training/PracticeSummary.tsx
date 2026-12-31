@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiCheck, HiXMark } from 'react-icons/hi2';
-import { errorBoxStyle, primaryButtonLargeFixedStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { errorBoxStyle, primaryButtonLargeFixedStyle, secondaryButtonStyle, cardHeadingStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useAiProviderState } from '@/utils/aiProvider';
 import DrillPicture from './DrillPicture';
@@ -239,7 +239,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
         {activeRecord && <ActiveTimeCard t={t} record={activeRecord} onEdit={onEditActive} />}
 
         <section className="flex flex-col gap-1 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="summary-next-title" data-testid="summary-next">
-          <h3 id="summary-next-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
+          <h3 id="summary-next-title" className={cardHeadingStyle}>
             {t('training.summary.nextTitle', 'What next time?')}
           </h3>
           <p className="text-[15px] text-ink-2">{t('training.summary.nextHint', 'The comment shows next time you plan a practice.')}</p>
@@ -272,8 +272,8 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
 
         <section className="flex flex-col gap-2.5" aria-labelledby="summary-rating-title" data-testid="summary-rating">
           <h3 id="summary-rating-title" className="flex items-baseline gap-2.5">
-            <span className="font-display text-[22px] font-extrabold text-ink">{t('training.summary.ratingTitle', 'How did the practice go?')}</span>
-            <span className="text-[15px] font-medium text-ink-3">({t('training.summary.optional', 'optional')})</span>
+            <span className={cardHeadingStyle}>{t('training.summary.ratingTitle', 'How did the practice go?')}</span>
+            <span className="text-sm font-medium text-ink-3">({t('training.summary.optional', 'optional')})</span>
           </h3>
           {/* Equal widths while the three fit; with large text a chip that no longer fits moves to the next row rather than clipping. */}
           <div className="flex flex-wrap gap-2">

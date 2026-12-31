@@ -16,13 +16,13 @@ import {
   dialogBodyStyle,
   dialogActionsStyle,
   linkStyle,
+  sectionLabelStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import { useWarmupPlan } from '@/hooks/useWarmupPlan';
 import { parseWarmupContent, parseWarmupTitle, warmupTotalMinutes } from '@/utils/warmupPlan';
 import type { WarmupPlan, WarmupPlanSection } from '@/types/warmupPlan';
-import { FaPlus, FaPen, FaUndo } from 'react-icons/fa';
-import { HiOutlineChevronUp, HiOutlineChevronDown, HiOutlineTrash } from 'react-icons/hi2';
+import { HiArrowUturnLeft, HiOutlineChevronUp, HiOutlineChevronDown, HiOutlinePencil, HiOutlineTrash, HiPlus } from 'react-icons/hi2';
 import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 
@@ -80,15 +80,15 @@ const WarmupSectionView: React.FC<{ title: string; content: string }> = ({ title
         {blocks.map((block, i) => {
           if (block.kind === 'goal') {
             return (
-              <p key={i} className="rounded-[12px] bg-white/[0.05] px-3 py-2 text-ink" data-testid="warmup-section-goal">
-                <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-action">{block.label}</span>
+              <p key={i} className="rounded-2xl bg-white/[0.05] px-3 py-2 text-ink" data-testid="warmup-section-goal">
+                <span className="mb-0.5 block text-[12px] font-bold uppercase tracking-[0.14em] text-action">{block.label}</span>
                 {block.text}
               </p>
             );
           }
           if (block.kind === 'heading') {
             return (
-              <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-[0.12em] text-ink-3">
+              <h4 key={i} className={`${sectionLabelStyle} pt-1`}>
                 {block.text}
               </h4>
             );
@@ -259,7 +259,7 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
               </button>
               <button
                 onClick={() => removeSection(section.id)}
-                className={`${sectionToolStyle} text-red-300! hover:text-red-200!`}
+                className={`${sectionToolStyle} text-loss! hover:text-loss!`}
                 title={t('warmupPlanModal.deleteSection', 'Delete Section')}
                 aria-label={t('warmupPlanModal.deleteSection', 'Delete Section')}
               >
@@ -306,7 +306,7 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
                     disabled={isResetting}
                     className={`${secondaryButtonStyle} flex-1 flex items-center justify-center gap-2 disabled:opacity-50`}
                   >
-                    <FaUndo className="w-3 h-3" />
+                    <HiArrowUturnLeft className="w-5 h-5" />
                     {t('warmupPlanModal.resetToDefaultButton', 'Reset to Default')}
                   </button>
                   <button
@@ -324,7 +324,7 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
                   onClick={startEditing}
                   className={`${secondaryButtonStyle} flex-1 flex items-center justify-center gap-2`}
                 >
-                  <FaPen className="w-3 h-3" />
+                  <HiOutlinePencil className="w-5 h-5" />
                   {t('warmupPlanModal.editButton', 'Edit')}
                 </button>
               )}
@@ -354,7 +354,7 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
                     onClick={addSection}
                     className={`${secondaryButtonStyle} mt-4 w-full`}
                   >
-                    <FaPlus className="w-3 h-3" />
+                    <HiPlus className="w-5 h-5" />
                     {t('warmupPlanModal.addSection', 'Add Section')}
                   </button>
                 )}

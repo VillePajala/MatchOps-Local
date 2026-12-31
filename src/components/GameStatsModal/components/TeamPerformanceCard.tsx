@@ -10,7 +10,7 @@ import RatingBar from '../../RatingBar';
 import { ASSESSMENT_MAX, RATING_STYLE_MAX, ratingBandLevel, ratingDisplayNumber } from '@/config/assessmentMetrics';
 import type { AssessmentRatingStyle } from '@/types/settings';
 import { formatAppDecimal, formatAppPercent } from '@/utils/localeFormat';
-import { sectionLabelStyle, cardStyle } from '@/styles/modalStyles';
+import { sectionLabelStyle, cardStyle, cardHeadingStyle } from '@/styles/modalStyles';
 
 /** A summary figure: a list-surface tile with a big italic numeral over a tracked label. */
 const tile = 's1-list flex flex-col items-center justify-start min-w-0 overflow-hidden pt-4 pb-3 text-center';
@@ -142,7 +142,7 @@ export function TeamPerformanceCard({
       </div>
       {teamAssessmentAverages && (
         <div className={`${cardStyle} mt-2.5`}>
-          <h4 className="text-[15px] font-semibold text-ink mb-3">
+          <h4 className={`${cardHeadingStyle} mb-3`}>
             {t('playerStats.performanceRatings', 'Performance Ratings')}
           </h4>
           <div className="space-y-2.5 text-sm">

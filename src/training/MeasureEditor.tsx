@@ -250,7 +250,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
         key: `l${p.key}`,
         y: Math.max(y(p.from) + (y(p.to) - y(p.from)) / 2 - 8, y(p.from)),
         node: (
-          <span className={`truncate ${selPauseKey === p.key ? 'font-bold text-amber-300' : 'text-sky-300'}`}>
+          <span className={`truncate ${selPauseKey === p.key ? 'font-bold text-action' : 'text-sky-300'}`}>
             {pauseNames(t, record, p).short} · {durationText(p.to - p.from)}
           </span>
         ),
@@ -371,7 +371,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     return (
       <React.Fragment key={id}>
         <span
-          className={`pointer-events-none absolute h-[2px] ${selected ? 'bg-amber-400' : 'bg-white/70'}`}
+          className={`pointer-events-none absolute h-[2px] ${selected ? 'bg-action' : 'bg-white/70'}`}
           style={selected ? { top: y(ms) - 1, left: BAR_L - 10, right: 8 } : { top: y(ms) - 1, left: BAR_L - 6, width: BAR_W + 12 }}
         />
         <button
@@ -397,12 +397,12 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
           {/* Final review S13: the handle's ring in px like the bar and the clock labels beside it; in rem it
               grew with large text over the labels ("18.1(", "18.50"). The 44 px touch target is unchanged. */}
           <span
-            className={`block rounded-full border-2 ${selected ? 'h-[24px] w-[24px] border-amber-300 bg-amber-400 shadow-[0_0_0_6px_rgb(251_191_36/0.25)]' : 'h-[16px] w-[16px] border-white bg-carbon'}`}
+            className={`block rounded-full border-2 ${selected ? 'h-[24px] w-[24px] border-action bg-action shadow-[0_0_0_6px_rgb(255_178_36/0.25)]' : 'h-[16px] w-[16px] border-white bg-carbon'}`}
           />
         </button>
         {selected && (
           <span
-            className="pointer-events-none absolute -translate-y-1/2 rounded-[8px] bg-amber-400 px-2 py-0.5 font-display text-[16px] font-extrabold text-carbon shadow-lg"
+            className="pointer-events-none absolute -translate-y-1/2 rounded-[8px] bg-action px-2 py-0.5 font-display text-[16px] font-extrabold text-carbon shadow-lg"
             style={{ top: y(ms), right: 8 }}
             data-testid="seam-bubble"
           >
@@ -472,7 +472,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
       maxLength={8}
       placeholder={mode === 'length' ? 'm:ss' : t('training.measureEdit.clockPlaceholder', 'hh.mm.ss')}
       aria-label={label}
-      className={`rounded-[10px] border-2 border-amber-400 bg-carbon px-1 text-center font-display font-bold tabular-nums text-ink ${big ? 'h-11 w-[104px] text-[22px]' : 'h-9 w-[100px] text-[16px]'}`}
+      className={`rounded-[14px] border-2 border-action bg-carbon px-1 text-center font-display font-bold tabular-nums text-ink ${big ? 'h-11 w-[104px] text-[22px]' : 'h-9 w-[100px] text-[16px]'}`}
       data-testid={mode === 'length' ? 'seam-length-input' : 'seam-input'}
     />
   );
@@ -563,7 +563,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
                       setTyping('length');
                       setHint(null);
                     }}
-                    className="rounded-[8px] px-1 tabular-nums text-amber-300 underline decoration-dotted underline-offset-4"
+                    className="rounded-[8px] px-1 tabular-nums text-action underline decoration-dotted underline-offset-4"
                     aria-label={lengthLabel}
                     data-testid="seam-length"
                   >
@@ -573,7 +573,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
               </span>
             </span>
             {lengthChanged && (
-              <span className="text-[14px] font-semibold tabular-nums text-amber-300" data-testid="seam-change">
+              <span className="text-[14px] font-semibold tabular-nums text-action" data-testid="seam-change">
                 {t('training.measureEdit.change', 'Change: {{change}}', { change: changeText(len.now - len.base) })}
               </span>
             )}
@@ -628,7 +628,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
           )}
         </span>
         {(hint || endStuck) && (
-          <p className="text-[13px] font-semibold leading-snug text-amber-300" role="status" data-testid="seam-hint">
+          <p className="text-[13px] font-semibold leading-snug text-action" role="status" data-testid="seam-hint">
             {hint ?? t('training.measureEdit.endInPause', 'The clock was stopped during a break. Shorten the last break first.')}
           </p>
         )}
@@ -677,7 +677,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
               {pct} %
             </span>
             {pct !== startPct && (
-              <span className="text-[14px] font-semibold text-amber-300" data-testid="editor-was">
+              <span className="text-[14px] font-semibold text-action" data-testid="editor-was">
                 {t('training.measureEdit.wasPct', 'was {{pct}} %', { pct: startPct })}
               </span>
             )}
@@ -772,7 +772,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
                   type="button"
                   disabled={locked}
                   aria-label={`${names.title}, ${clockText(p.from)}–${clockText(p.to)}${locked ? `. ${t('training.measureEdit.locked', 'A planned break, not editable')}` : ''}`}
-                  className={`absolute ${locked ? 'bg-sky-400/40' : selected ? 'bg-sky-300' : 'bg-sky-400'} ${p.kind === 'added' ? 'outline outline-2 -outline-offset-2 outline-amber-400' : ''}`}
+                  className={`absolute ${locked ? 'bg-sky-400/40' : selected ? 'bg-sky-300' : 'bg-sky-400'} ${p.kind === 'added' ? 'outline outline-2 -outline-offset-2 outline-action' : ''}`}
                   style={{ top: y(p.from), left: BAR_L, width: BAR_W, height: Math.max(4, y(Math.min(p.to, draft.endedAt)) - y(p.from)) }}
                   onClick={() => select({ kind: 'seam', seam: { key: p.key, edge: 'to' } })}
                   data-testid="seam-pause"

@@ -898,11 +898,11 @@ export function IdeaDictation({ language, disabled, onText, onBusyChange, fallba
 
   if (recorder.isRecording) {
     return (
-      <div className="mt-2 flex flex-col gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-2.5" role="status" data-testid="sketch-dictate-recording">
+      <div className="mt-2 flex flex-col gap-2 rounded-2xl border border-loss/40 bg-loss/10 p-2.5" role="status" data-testid="sketch-dictate-recording">
         <div className="flex items-center gap-2.5">
           <span className="relative flex h-3 w-3 flex-none" aria-hidden="true">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-loss opacity-60" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-loss" />
           </span>
           <p className="flex-1 text-[15px] tabular-nums text-ink" data-testid="sketch-dictate-elapsed">
             {t('training.ai.dictateRecording', 'Recording {{seconds}} s / {{max}} s', { seconds, max: maxSeconds })}
@@ -910,7 +910,7 @@ export function IdeaDictation({ language, disabled, onText, onBusyChange, fallba
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
           <div
-            className="h-full rounded-full bg-red-500 transition-[width] duration-100"
+            className="h-full rounded-full bg-loss transition-[width] duration-100"
             style={{ width: `${Math.max(6, Math.round(recorder.level * 100))}%` }}
             data-testid="sketch-dictate-level"
           />

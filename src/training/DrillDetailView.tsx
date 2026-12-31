@@ -9,7 +9,7 @@ import {
   HiOutlineArrowTrendingUp,
   HiOutlineClock,
   HiOutlineDocumentDuplicate,
-  HiOutlinePencilSquare,
+  HiOutlinePencil,
   HiOutlineShare,
   HiOutlineStar,
   HiOutlineTag,
@@ -24,7 +24,7 @@ import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { Z_LAYER, primaryButtonLargeFixedStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
+import { Z_LAYER, primaryButtonLargeFixedStyle, secondaryButtonStyle, sectionLabelStyle, cardHeadingStyle } from '@/styles/modalStyles';
 import { DiagramFullscreenViewer } from './DiagramFullscreen';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel } from './DrillEditor';
@@ -393,7 +393,7 @@ export default function DrillDetailView({
               <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2" data-testid="drill-detail-adaptations">
                 {adaptations.map(({ key, icon: Icon, label, text }) => (
                   <section key={key} className="s1-list flex flex-col gap-1 p-3" data-testid={`adapt-${key}`}>
-                    <h3 className="flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.1em] text-ink-2">
+                    <h3 className={`${cardHeadingStyle} flex items-center gap-1.5`}>
                       <Icon className="h-4 w-4 text-action" aria-hidden="true" />
                       {label}
                     </h3>
@@ -433,7 +433,7 @@ export default function DrillDetailView({
                 <button
                   type="button"
                   onClick={onDelete}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-red-300 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-loss hover:bg-loss/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                   data-testid="drill-detail-delete"
                 >
                   <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
@@ -465,13 +465,13 @@ export default function DrillDetailView({
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
               {onDuplicate && (
-                <button type="button" onClick={onDuplicate} className={`${secondaryButtonStyle} min-h-12`} data-testid="drill-detail-duplicate">
+                <button type="button" onClick={onDuplicate} className={`${secondaryButtonStyle} min-h-12 px-[12px]!`} data-testid="drill-detail-duplicate">
                   <HiOutlineDocumentDuplicate className="h-5 w-5" aria-hidden="true" />
                   {t('training.detail.duplicate', 'Duplicate')}
                 </button>
               )}
-              <button type="button" onClick={onEdit} className={`${secondaryButtonStyle} min-h-12 ${onDuplicate ? '' : 'col-span-2'}`} data-testid="drill-detail-edit">
-                <HiOutlinePencilSquare className="h-5 w-5" aria-hidden="true" />
+              <button type="button" onClick={onEdit} className={`${secondaryButtonStyle} min-h-12 px-[12px]! ${onDuplicate ? '' : 'col-span-2'}`} data-testid="drill-detail-edit">
+                <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
                 {t('training.detail.edit', 'Edit')}
               </button>
             </div>

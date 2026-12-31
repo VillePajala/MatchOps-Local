@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyCard } from '@/components/StateCards';
-import { HiCheck, HiMagnifyingGlass, HiOutlineClipboardDocumentList, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiCheck, HiMagnifyingGlass, HiOutlineClipboardDocumentList, HiOutlineInformationCircle, HiOutlinePencil, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
@@ -353,7 +353,7 @@ export default function DrillPicker({
           {/* Not amber: this screen is for picking; a new drill is the side road (P3). */}
           {onNew && (
             <button type="button" onClick={onNew} className={`${secondaryButtonStyle} w-full`} data-testid="drill-picker-new">
-              <HiOutlinePencilSquare className="h-5 w-5" aria-hidden="true" />
+              <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
               {t('training.session.newDrill', 'New drill')}
             </button>
           )}

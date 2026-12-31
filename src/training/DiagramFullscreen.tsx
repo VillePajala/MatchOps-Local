@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { CollapsibleModalHeader } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, sectionLabelStyle } from '@/styles/modalStyles';
 import { DisplayBoard, PhaseControls, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
@@ -397,7 +397,7 @@ function ViewerLists({ lists }: { lists: PointList[] }) {
     <div className="flex w-full min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-4 pb-2" data-testid="diagram-fullscreen-points">
       {lists.map(({ kind, points }) => (
         <section key={kind} aria-label={pointListLabel(t, kind)} data-testid={`diagram-fullscreen-list-${kind}`}>
-          <p className="mb-2.5 text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">{pointListLabel(t, kind)}</p>
+          <p className={`${sectionLabelStyle} mb-2.5`}>{pointListLabel(t, kind)}</p>
           <ol className="flex flex-col gap-3">
             {points.map((point, i) => (
               <li key={i} className="flex items-start gap-3 text-[18px] font-medium leading-snug text-ink">
@@ -492,7 +492,7 @@ export function StationRow({
       )}
       <span className={`flex min-w-0 flex-1 flex-col justify-center gap-1 py-1.5 ${small ? 'pl-2 pr-1.5' : 'pl-3 pr-2'}`}>
         <span className="flex min-h-[24px] items-center justify-between gap-2">
-          <span className="min-w-0 truncate whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.14em] text-action">{kicker}</span>
+          <span className="min-w-0 truncate whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.14em] text-action">{kicker}</span>
           {control}
         </span>
         {onOpen ? (

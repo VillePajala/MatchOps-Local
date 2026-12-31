@@ -29,6 +29,7 @@ import {
   errorBoxStyle,
   progressBarContainerStyle,
   progressBarFillStyle,
+  cardHeadingStyle,
 } from '@/styles/modalStyles';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
@@ -659,7 +660,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
         return (
           <>
             <div className="text-center mb-6">
-              <h3 className="text-lg font-semibold text-ink">
+              <h3 className={cardHeadingStyle}>
                 {migrationMode === 'delete-cloud'
                   ? t('reverseMigration.progress.downloadingAndDeleting', 'Downloading & Deleting...')
                   : t('reverseMigration.progress.downloading', 'Downloading Your Data...')}
@@ -699,7 +700,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
             {/* Warnings */}
             {migrationResult && migrationResult.warnings.length > 0 && (
               <div className={`${warningBoxStyle} mt-4`}>
-                <h4 className="text-ink-2 font-medium mb-2 flex items-center gap-2">
+                <h4 className={`${cardHeadingStyle} mb-2 flex items-center gap-2`}>
                   <HiOutlineExclamationTriangle className="h-5 w-5" />
                   {t('migration.warnings.title', 'Warnings')}
                 </h4>

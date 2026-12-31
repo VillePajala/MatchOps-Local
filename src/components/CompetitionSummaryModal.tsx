@@ -38,6 +38,7 @@ import {
   modalStickyBarStyle,
   MODAL_BACKDROP,
   Z_LAYER,
+  cardHeadingStyle,
 } from '@/styles/modalStyles';
 import type { Player, Season, Tournament } from '@/types';
 import type { SavedGamesCollection } from '@/types/game';
@@ -263,7 +264,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
 
   const renderLeaders = (title: string, rows: SummaryPlayerRow[], value: (p: SummaryPlayerRow) => number, testId: string) => (
     <div data-testid={testId}>
-      <h4 className="mb-1 font-ui text-[13px] font-semibold text-ink-2">{title}</h4>
+      <h4 className={`${cardHeadingStyle} mb-1`}>{title}</h4>
       {rows.length === 0 ? (
         <p className={subtextStyle}>–</p>
       ) : (
@@ -419,7 +420,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
                       {renderLeaders(t('competitionSummary.topAssisters', 'Assists'), summary.topAssisters, (p) => p.assists, 'summary-top-assisters')}
                     </div>
                     <div className="mt-4 border-t border-hairline pt-3" data-testid="summary-appearances">
-                      <h4 className="mb-1 font-ui text-[13px] font-semibold text-ink-2">
+                      <h4 className={`${cardHeadingStyle} mb-1`}>
                         {t('competitionSummary.appearances', 'Games played')}
                       </h4>
                       <ul className="grid grid-cols-1 gap-x-4 gap-y-0.5 min-[360px]:grid-cols-2">
@@ -460,7 +461,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenReport(false)}
-              className={`${secondaryButtonStyle} min-w-0`}
+              className={`${secondaryButtonStyle} min-w-0 px-[12px]!`}
               data-testid="summary-report"
             >
               <HiOutlineDocumentText className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -469,7 +470,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenReport(true)}
-              className={`${primaryButtonStyle} min-w-0`}
+              className={`${primaryButtonStyle} min-w-0 px-[12px]!`}
               data-testid="summary-share"
             >
               <HiOutlineShare className="h-5 w-5 shrink-0" aria-hidden="true" />

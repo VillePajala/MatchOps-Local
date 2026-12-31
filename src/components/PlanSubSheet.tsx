@@ -357,7 +357,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
             <button
               type="button"
               onClick={remove}
-              className={`${secondaryButtonStyle} flex-1 text-red-400! shadow-[inset_0_0_0_1.5px_rgb(248_113_113/0.6)]! hover:bg-red-500/10!`}
+              className={`${secondaryButtonStyle} flex-1 text-loss! shadow-[inset_0_0_0_1.5px_rgb(255_107_107/0.6)]! hover:bg-loss/10!`}
             >
               {t('playtimePlanner.lineup.removeSubAction', 'Remove sub')}
             </button>
@@ -422,10 +422,10 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
             <p
               key={note.key}
               data-testid={`plan-sub-note-${note.key}`}
-              className={`rounded-xl px-3.5 py-2.5 mt-2 text-sm leading-snug text-ink ${
+              className={`rounded-2xl px-3.5 py-2.5 mt-2 text-sm leading-snug text-ink ${
                 note.alert
-                  ? 'bg-red-500/10 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.5)]'
-                  : 'bg-amber-400/10 shadow-[inset_0_0_0_1px_rgb(255_178_36/0.55)]'
+                  ? 'bg-loss/10 shadow-[inset_0_0_0_1px_rgb(255_107_107/0.5)]'
+                  : 'bg-action/10 shadow-[inset_0_0_0_1px_rgb(255_178_36/0.55)]'
               }`}
             >
               {note.text}

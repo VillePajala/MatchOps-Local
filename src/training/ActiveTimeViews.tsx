@@ -2,9 +2,9 @@
 
 import React from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlinePencilSquare, HiPause, HiPlay } from 'react-icons/hi2';
+import { HiOutlinePencil, HiPause, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext } from 'react-icons/md';
-import { primaryButtonLargeFixedStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { primaryButtonLargeFixedStyle, secondaryButtonStyle, cardHeadingStyle } from '@/styles/modalStyles';
 import { formatSeconds } from './practiceCardLogic';
 import {
   ACTIVE_TARGET_PCT,
@@ -274,7 +274,7 @@ export function MeasureButton({
 /** One figure tile: the value over a dot and its label. */
 export function StatTile({ value, label, dot, big }: { value: string; label: string; dot: string; big?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-[12px] bg-carbon/60 px-3 py-2">
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-[14px] bg-carbon/60 px-3 py-2">
       <span className={`font-display ${big ? 'text-[24px]' : 'text-[20px]'} font-extrabold tabular-nums text-ink`}>{value}</span>
       <span className="flex items-center gap-1.5 text-[13px] leading-tight text-ink-2">
         <span className={`h-2 w-2 flex-shrink-0 rounded-full ${dot}`} aria-hidden="true" />
@@ -287,8 +287,8 @@ export function StatTile({ value, label, dot, big }: { value: string; label: str
 /** "muokattu": the measurement was edited afterwards (owner 2026-12-18, always shown: honesty). */
 export function EditedMark({ t }: { t: T }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[12px] font-bold text-amber-300" data-testid="active-edited">
-      <HiOutlinePencilSquare className="h-3.5 w-3.5" aria-hidden="true" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-action/15 px-2 py-0.5 text-[12px] font-bold text-action" data-testid="active-edited">
+      <HiOutlinePencil className="h-3.5 w-3.5" aria-hidden="true" />
       {t('training.measureEdit.edited', 'edited')}
     </span>
   );
@@ -309,7 +309,7 @@ export function OriginalLine({ t, record }: { t: T; record: ActiveTimeRecord }) 
 export function EditMeasureButton({ t, onClick }: { t: T; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={`${secondaryButtonStyle} min-h-11 w-full`} data-testid="active-edit">
-      <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+      <HiOutlinePencil className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
       {t('training.measureEdit.edit', 'Edit the measurement')}
     </button>
   );
@@ -342,7 +342,7 @@ export function ActiveTimeCard({
   return (
     <section className="flex flex-col gap-3 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="active-card-title" data-testid="active-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <h3 id="active-card-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
+        <h3 id="active-card-title" className={cardHeadingStyle}>
           {t('training.activeTime.title', 'Active time')}
         </h3>
         <span className="flex flex-wrap items-center gap-2">
@@ -425,7 +425,7 @@ function ActiveTrend({ t, records, currentId, target, locale }: { t: T; records:
         {target && <span className="absolute inset-x-0 border-t border-dashed border-ink/60" style={{ bottom: `${h(ACTIVE_TARGET_PCT)}px` }} aria-hidden="true" />}
         {items.map((v) => (
           <span key={v.id} className="flex flex-1 flex-col items-center justify-end gap-1">
-            <span className={`text-[11px] font-bold tabular-nums ${v.edited ? 'text-amber-300' : 'text-ink-2'}`} data-testid={v.edited ? 'active-trend-edited' : undefined}>
+            <span className={`text-[12px] font-bold tabular-nums ${v.edited ? 'text-action' : 'text-ink-2'}`} data-testid={v.edited ? 'active-trend-edited' : undefined}>
               {v.pct}
               {v.edited ? '*' : ''}
             </span>
@@ -444,7 +444,7 @@ function ActiveTrend({ t, records, currentId, target, locale }: { t: T; records:
         ))}
       </div>
       {items.some((v) => v.edited) && (
-        <span className="text-[12px] text-amber-300" data-testid="active-trend-legend">
+        <span className="text-[12px] text-action" data-testid="active-trend-legend">
           {t('training.measureEdit.trendLegend', '* edited measurement')}
         </span>
       )}

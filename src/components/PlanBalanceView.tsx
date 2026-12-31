@@ -33,6 +33,7 @@ import {
   segmentSelectedStyle,
   errorBoxStyle,
   infoBoxStyle,
+  cardHeadingStyle,
 } from '@/styles/modalStyles';
 
 /** A tappable warning row: the shared tinted box, padded as a 44px+ target. */
@@ -81,7 +82,7 @@ interface Warning {
 // is red; the rotation notes are neutral - amber is reserved for the primary
 // action and for selection.
 const warningTone: Record<Warning['kind'], string> = {
-  zero: `${errorBoxStyle} text-red-200`,
+  zero: `${errorBoxStyle} text-ink`,
   sitout: `${infoBoxStyle} text-ink`,
   spread: `${infoBoxStyle} text-ink`,
   // A suggestion, not a problem: the quiet info box.
@@ -337,7 +338,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
   return (
     <div className="space-y-4 font-ui">
       <div className="px-1">
-        <h3 className="text-lg font-semibold text-ink">{t('playtimePlanner.balance.title', 'Playing-time balance')}</h3>
+        <h3 className={cardHeadingStyle}>{t('playtimePlanner.balance.title', 'Playing-time balance')}</h3>
         <p className={subtextStyle}>
           {fairMin === null
             ? plan.players.length === 0
@@ -408,7 +409,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
               aria-label={`${name} ${toMin(p.totalSeconds)}'`}
               title={name}
               className={[
-                'relative overflow-hidden flex items-center justify-between gap-2 pl-4 pr-3 py-2.5 min-h-12 rounded-xl',
+                'relative overflow-hidden flex items-center justify-between gap-2 pl-4 pr-3 py-2.5 min-h-12 rounded-[14px]',
                 'text-left font-semibold text-[15px] text-ink bg-surface-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-action',
                 highlighted ? 'shadow-[inset_0_0_0_1.5px_var(--color-action)]!' : '',
@@ -495,7 +496,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
                         ? 'bg-amber-400/15 border-amber-400/45 [&_.fg-mins]:text-amber-200'
                         : 'bg-red-500/10 border-red-500/40 [&_.fg-mins]:text-red-300';
                   const tileClasses = [
-                    'flex flex-col items-center gap-0.5 px-1 py-1.5 min-h-[3.9rem] rounded-xl border text-center',
+                    'flex flex-col items-center gap-0.5 px-1 py-1.5 min-h-[3.9rem] rounded-[14px] border text-center',
                     tone,
                     !g.included ? 'opacity-40 line-through' : '',
                   ].join(' ');
@@ -585,7 +586,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
                           aria-pressed={highlighted}
                           className={[
                             positionRowBase,
-                            highlighted ? 'ring-2 ring-amber-300' : '',
+                            highlighted ? 'ring-2 ring-action' : '',
                             anyHighlight && !highlighted ? 'opacity-40' : '',
                           ].join(' ')}
                         >
@@ -632,7 +633,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
                         aria-pressed={highlighted}
                         className={[
                           positionRowBase,
-                          highlighted ? 'ring-2 ring-amber-300' : '',
+                          highlighted ? 'ring-2 ring-action' : '',
                           anyHighlight && !highlighted ? 'opacity-40' : '',
                         ].join(' ')}
                       >

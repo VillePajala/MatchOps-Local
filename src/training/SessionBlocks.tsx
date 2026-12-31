@@ -9,7 +9,7 @@ import {
   HiMinus,
   HiOutlineBookOpen,
   HiOutlineMagnifyingGlass,
-  HiOutlinePencilSquare,
+  HiOutlinePencil,
   HiOutlineTrash,
   HiOutlineUserGroup,
   HiPlus,
@@ -344,7 +344,7 @@ function DragHintBubble({ onDismiss }: { onDismiss: () => void }) {
       <button
         type="button"
         onClick={onDismiss}
-        className="relative rounded-[12px] bg-action px-3 py-2 text-[14px] font-semibold leading-snug text-on-action shadow-[0_6px_16px_-6px_rgb(2_6_23/0.8)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="relative rounded-[14px] bg-action px-3 py-2 text-[14px] font-semibold leading-snug text-on-action shadow-[0_6px_16px_-6px_rgb(2_6_23/0.8)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         data-testid="block-drag-hint"
       >
         {/* The pointer up to the handle. */}
@@ -361,7 +361,7 @@ function RemoveButton({ block, onRemove }: { block: TrainingBlock; onRemove: () 
   return (
     <button
       type="button"
-      className={`${iconButtonDangerStyle} text-red-300!`}
+      className={`${iconButtonDangerStyle} text-loss!`}
       onClick={onRemove}
       aria-label={t('training.session.removeBlock', 'Remove: {{name}}', { name: blockName(t, block) })}
       data-testid="block-remove"
@@ -426,7 +426,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const hasStepper = !props.rastiNumber;
   const labelledBy = [caption ? captionId : null, nameId].filter(Boolean).join(' ');
   const overlayClass =
-    'absolute inset-0 rounded-[12px] [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+    'absolute inset-0 rounded-[14px] [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
   const pickable = select && select !== 'none' ? select : null;
   const overlay = pickable ? (
     <button
@@ -686,7 +686,7 @@ function GroupsBody({
               // B / C have one piste per group, at most STATIONS_MAX: never cut harjoitteet or groups by switching.
               disabled={m !== 'same' && m !== block.model && Math.max(block.drills.length, block.groups.length) > TRAINING_LIMITS.STATIONS_MAX}
               onClick={() => onChange(setGroupModel(block, m))}
-              className={`${block.model === m ? chipSelectedStyle : chipStyle} min-h-11! justify-start rounded-[12px]! py-2 text-left`}
+              className={`${block.model === m ? chipSelectedStyle : chipStyle} min-h-11! justify-start rounded-[14px]! py-2 text-left`}
               data-testid={`group-model-${m}`}
             >
               {modelName(t, m)}
@@ -806,7 +806,7 @@ function GroupsBody({
                 )}
                 {onEdit && (
                   <button type="button" className={SMALL_BTN} onClick={() => onEdit({ kind: 'part', blockId: block.id, itemId: item.id })} data-testid="station-edit">
-                    <HiOutlinePencilSquare className="h-4 w-4" aria-hidden="true" />
+                    <HiOutlinePencil className="h-4 w-4" aria-hidden="true" />
                     {t('training.session.editDrill', 'Edit')}
                   </button>
                 )}
@@ -893,7 +893,7 @@ function GroupsBody({
           )}
           {onNewPartDrill && (
             <button type="button" className={SMALL_BTN} onClick={() => onNewPartDrill(block.id)} data-testid="part-add-new">
-              <HiOutlinePencilSquare className="h-4 w-4" aria-hidden="true" />
+              <HiOutlinePencil className="h-4 w-4" aria-hidden="true" />
               {t('training.session.newDrill', 'New drill')}
             </button>
           )}

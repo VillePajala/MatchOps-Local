@@ -1253,7 +1253,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                                   <button
                                     type="button"
                                     role="menuitem"
-                                    className={`${popoverItemStyle} text-red-400! hover:bg-red-500/10!`}
+                                    className={`${popoverItemStyle} text-loss! hover:bg-loss/10!`}
                                     onClick={() => {
                                       setShowDeleteConfirm(a.id);
                                       setShowActionsMenu(null);

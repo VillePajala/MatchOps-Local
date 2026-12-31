@@ -48,6 +48,7 @@ import {
   segmentTrackStyle,
   stepperWellStyle,
   stepperButtonStyle,
+  sectionLabelStyle,
 } from '@/styles/modalStyles';
 import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, displayLinesInset, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
 import {
@@ -953,7 +954,7 @@ function MagnetButton({
       title={showLabel ? title : (title ?? label)}
       onClick={onClick}
       {...pressProps}
-      className={`flex w-full min-w-0 flex-col items-center gap-[5px] rounded-[16px] text-[11.5px] font-semibold leading-[1.15] tracking-[-0.01em] [-webkit-touch-callout:none] ${
+      className={`flex w-full min-w-0 flex-col items-center gap-[5px] rounded-[16px] text-[12px] font-semibold leading-[1.15] tracking-[-0.01em] [-webkit-touch-callout:none] ${
         filled ? 'text-action' : on ? 'text-ink' : 'text-ink-2'
       } ${BTN_FOCUS}`}
       data-testid={testId}
@@ -992,7 +993,7 @@ function TileButton({ label, on, onClick, testId, children }: { label: string; o
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`flex h-[56px] w-full min-w-0 flex-col items-center justify-center gap-[3px] rounded-[16px] px-0.5 text-[11.5px] font-semibold leading-tight ${BTN_FOCUS} ${
+      className={`flex h-[56px] w-full min-w-0 flex-col items-center justify-center gap-[3px] rounded-[16px] px-0.5 text-[12px] font-semibold leading-tight ${BTN_FOCUS} ${
         on ? `${ACTION_RING} text-ink` : 'bg-white/[0.07] text-[#e2e8f0]'
       }`}
       data-testid={testId}
@@ -1177,11 +1178,11 @@ function ColorSwatches({
             aria-pressed={on}
             aria-label={colorLabel(t, c)}
             onClick={() => onPick(c)}
-            className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}`}
+            className={`flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}`}
             data-testid={`${testId}-${c}`}
           >
             <span
-              className="block h-8 w-8 rounded-full"
+              className="block h-[32px] w-[32px] flex-shrink-0 rounded-full"
               style={{
                 background: COLOR_HEX[c],
                 boxShadow: on ? '0 0 0 2px #1e293b, 0 0 0 4px #fff' : 'inset 0 0 0 2px rgb(255 255 255 / 0.22)',
@@ -1379,7 +1380,7 @@ export function AreaPartPicker({
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1">
-        <span id={titleId} className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+        <span id={titleId} className={sectionLabelStyle}>
           {t('training.diagram.pieceTitle', 'Where on the pitch')}
         </span>
         <span className="text-[15px] font-semibold leading-[1.25] text-ink" data-testid={`${testId}-name`}>
@@ -1499,7 +1500,7 @@ function SizeControl({
               {note?.(p) ? (
                 <span className="flex flex-col items-center leading-[1.15]">
                   <span>{order(p).join('\u202F×\u202F')}</span>
-                  <span className="text-[10.5px] font-medium text-ink-3">{note(p)}</span>
+                  <span className="text-[12px] font-medium text-ink-3">{note(p)}</span>
                 </span>
               ) : (
                 order(p).join('\u202F×\u202F')
@@ -2593,7 +2594,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                   role="menuitemradio"
                   aria-checked={on}
                   onClick={() => dispatch({ type: 'itemScale', value })}
-                  className={`flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[5px] rounded-[12px] text-[11.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                  className={`flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[5px] rounded-[12px] text-[12px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
                     on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'text-ink-2 hover:bg-white/[0.05]'
                   }`}
                   data-testid={`diagram-size-${value}`}
@@ -2662,7 +2663,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                     dispatch({ type: 'area', area: a });
                     closeMenu();
                   }}
-                  className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[12px] pb-[7px] pt-2 text-[11px] font-semibold tracking-[-0.01em] focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[12px] pb-[7px] pt-2 text-[12px] font-semibold tracking-[-0.01em] focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
                     on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'text-ink-2 hover:bg-white/[0.06]'
                   }`}
                   data-testid={`diagram-area-${a}`}
@@ -2861,7 +2862,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           <div className="flex flex-col gap-3">
             {(['A', 'B'] as const).map((side) => (
               <div key={side} className="flex flex-col gap-1">
-                <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}</span>
+                <span className={sectionLabelStyle}>{toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}</span>
                 <ColorSwatches
                   t={t}
                   value={diagram.teams?.[side] ?? (side === 'A' ? 'white' : 'blue')}
@@ -2885,7 +2886,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           <div className="flex flex-col gap-4">
             {FORMATION_SECTIONS.map((section) => (
               <section key={section.id} aria-labelledby={`formations-${section.id}`} className="flex flex-col gap-2">
-                <h4 id={`formations-${section.id}`} className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+                <h4 id={`formations-${section.id}`} className={sectionLabelStyle}>
                   {t(`training.diagram.section.${section.id}`, SECTION_FALLBACK[section.id])}
                 </h4>
                 <div className="grid grid-cols-3 gap-2">
@@ -3422,7 +3423,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 // A quarter or an eighth asks which piece of the pitch next (owner r19), on this card.
                 if (areaPartCount(a) === 0) closeStartCard();
               }}
-              className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[11px] font-semibold ${BTN_FOCUS} ${
+              className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[12px] font-semibold ${BTN_FOCUS} ${
                 diagram.area === a
                   ? 'bg-action/[0.13] text-ink shadow-[inset_0_0_0_2px_var(--color-action)]'
                   : 'bg-black/20 text-ink-2 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),0_1px_0_rgb(255_255_255/0.05)]'
@@ -3448,7 +3449,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           </div>
         )}
         <div className="mb-2 flex items-center justify-between px-0.5">
-          <h4 className="text-[12.5px] font-semibold text-ink-3">{t('training.diagram.templatesTitle', 'Or start from a ready-made layout')}</h4>
+          <h4 className="text-[13px] font-semibold text-ink-3">{t('training.diagram.templatesTitle', 'Or start from a ready-made layout')}</h4>
           <button type="button" onClick={openFormations} aria-haspopup="dialog" className={`flex min-h-11 items-center px-2 text-[13px] font-semibold text-ink-2 ${BTN_FOCUS}`} data-testid="diagram-templates-all">
             {t('training.diagram.templatesAll', 'All')}
           </button>
@@ -4292,7 +4293,7 @@ export function AreaPictogram({ area, court = 'soccer', className }: { area: Dri
 const MENU_FRAME =
   'flex flex-col *:shrink-0 overflow-y-auto rounded-[18px] bg-[#111a2e] p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06),0_18px_40px_-12px_rgb(2_6_23/0.85)]';
 /** A menu's caps title (12 px, ink-3), its text 16 px from the menu's edge. */
-const MENU_TITLE = 'px-2 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3';
+const MENU_TITLE = 'px-2 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3';
 /** A menu row: at least 44 px, its icon in a 28 px column, the text 16 px from the menu's edge. */
 const MENU_ROW =
   'flex min-h-11 w-full items-center gap-3 rounded-[12px] px-2 py-1.5 text-left text-[15px] font-semibold text-ink hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none disabled:opacity-35';
@@ -4818,7 +4819,7 @@ function SelectionPanel({
             </button>
           </div>
           <label className="ml-auto flex h-11 w-[72px] flex-shrink-0 items-center gap-1.5 rounded-[12px] bg-black/30 px-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] focus-within:ring-2 focus-within:ring-action">
-            <span className="text-[11px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
+            <span className="text-[12px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
             <input
               type="text"
               value={player.label ?? ''}
@@ -4870,7 +4871,7 @@ function SelectionPanel({
                 data-testid={`diagram-goal-size-${size}`}
               >
                 <span className={`max-w-full text-center text-[13.5px] font-semibold leading-tight ${LABEL_NO_BREAK}`}>{softHyphenate(name)}</span>
-                <span className={`max-w-full truncate text-[11.5px] font-medium tabular-nums leading-tight ${on ? 'text-action/80' : 'text-ink-3'}`}>{dims}</span>
+                <span className={`max-w-full truncate text-[12px] font-medium tabular-nums leading-tight ${on ? 'text-action/80' : 'text-ink-3'}`}>{dims}</span>
               </button>
             );
           })}

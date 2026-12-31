@@ -42,7 +42,7 @@ import {
 } from '@/utils/transcription';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { useToast } from '@/contexts/ToastProvider';
-import { dangerButtonStyle, inputBaseStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { dangerButtonStyle, inputBaseStyle, primaryButtonStyle, secondaryButtonStyle, cardHeadingStyle } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 import WorkingIndicator from '@/components/WorkingIndicator';
 
@@ -304,7 +304,7 @@ const SpokenReportPanel: React.FC<SpokenReportPanelProps> = ({
 
   return (
     <div className={CARD} data-testid="spoken-report-panel">
-      <h4 className="text-sm font-semibold text-ink mb-1">
+      <h4 className={`${cardHeadingStyle} mb-1`}>
         {t('spokenReport.title', 'Say the report out loud')}
       </h4>
       <p className="text-sm text-ink-3 mb-3">

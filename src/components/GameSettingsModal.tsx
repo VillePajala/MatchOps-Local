@@ -2104,7 +2104,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsShootoutModalOpen(true)}
-                  className={`${secondaryButtonStyle} w-full mt-2`}
+                  className={`${secondaryButtonStyle} w-full mt-2 px-[12px]!`}
                 >
                   {(() => {
                     const kicks = shootoutKicks ?? [];

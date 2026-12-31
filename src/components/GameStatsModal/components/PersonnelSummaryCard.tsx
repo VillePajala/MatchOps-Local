@@ -28,7 +28,7 @@ export const PersonnelSummaryCard: React.FC<PersonnelSummaryCardProps> = ({ pers
           {list.map(person => (
             <div
               key={person.id}
-              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-white/[0.03] border border-hairline rounded-lg px-3 py-2"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-white/[0.03] border border-hairline rounded-2xl px-3 py-2"
             >
               <div className="text-ink font-medium">{person.name}</div>
               <div className="text-sm text-ink-3">

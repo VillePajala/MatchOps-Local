@@ -387,7 +387,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                   <div className="overflow-x-auto -mx-1">
                     <table className="w-full text-sm tabular-nums" data-testid="series-report-players">
                       <thead>
-                        <tr className="text-ink-3 text-[11px] uppercase tracking-[0.06em]">
+                        <tr className="text-ink-3 text-[12px] uppercase tracking-[0.06em]">
                           <th scope="col" className="text-left font-semibold px-1 py-1">
                             {t('planDayReport.playerColumn', 'Player')}
                           </th>
@@ -475,7 +475,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
               <div className="overflow-x-auto -mx-1">
                 <table className="w-full text-sm tabular-nums" data-testid="day-report-players">
                   <thead>
-                    <tr className="text-ink-3 text-[11px] uppercase tracking-[0.06em]">
+                    <tr className="text-ink-3 text-[12px] uppercase tracking-[0.06em]">
                       <th scope="col" className="text-left font-semibold px-1 py-1">
                         {t('planDayReport.playerColumn', 'Player')}
                       </th>
@@ -502,7 +502,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                                 : 'bg-white/[0.08] text-ink';
                           return (
                             <td key={i} className="px-1 py-1.5 text-center">
-                              <span className={`inline-block min-w-[2rem] px-1.5 rounded-md text-[11px] font-semibold ${tone}`}>
+                              <span className={`inline-block min-w-[2rem] px-1.5 rounded-full text-[12px] font-semibold ${tone}`}>
                                 {pos}
                               </span>
                             </td>

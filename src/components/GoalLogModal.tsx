@@ -640,7 +640,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                             </button>
                             <button
                               onClick={() => { setEventActionsMenuId(null); handleDeleteGoal(event.id); }}
-                              className={`${popoverItemStyle} text-red-400!`}
+                              className={`${popoverItemStyle} text-loss!`}
                               disabled={isProcessing}
                             >
                               <HiOutlineTrash className="w-4 h-4" />

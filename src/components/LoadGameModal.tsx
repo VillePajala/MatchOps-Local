@@ -25,7 +25,7 @@ import {
   HiOutlineDocumentText,
   HiOutlineTableCells,
   HiOutlineEllipsisVertical,
-  HiOutlinePencilSquare
+  HiOutlinePencil
 } from 'react-icons/hi2';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import ConfirmationModal from './ConfirmationModal';
@@ -602,7 +602,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                           className={`${popoverItemStyle} text-action!`}
                           disabled={disableActions}
                         >
-                          <HiOutlinePencilSquare className="w-4 h-4" />
+                          <HiOutlinePencil className="w-4 h-4" />
                           {recordEntry === 'edit'
                             ? t('afterRecord.editEntry', 'Edit the result')
                             : t('afterRecord.recordEntry', 'Record result')}
@@ -641,7 +641,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                           e.stopPropagation();
                           handleDeleteClick(gameId, `${displayHomeTeamName} vs ${displayAwayTeamName}`);
                         }}
-                        className={`${popoverItemStyle} text-red-400! hover:bg-red-500/10!`}
+                        className={`${popoverItemStyle} text-loss! hover:bg-loss/10!`}
                         disabled={disableActions}
                       >
                         <HiOutlineTrash className="w-4 h-4" />

@@ -5,6 +5,7 @@ import logger from '@/utils/logger';
 import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiArrowsRightLeft } from 'react-icons/hi2';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { FailedCard } from '@/components/StateCards';
 import OfflineGraceBanner from '@/components/OfflineGraceBanner';
 import { useMatchOffline } from '@/components/noticeStore';
 import TimerOverlay from '@/components/TimerOverlay';
@@ -567,11 +568,11 @@ export function FieldContainer({
       <div className="absolute inset-0">
         <ErrorBoundary
           fallback={
-            <div className="flex items-center justify-center h-full s1-canvas font-ui text-ink-2">
-              <div className="text-center">
-                <h3 className="text-lg font-semibold mb-2">{t('errors.soccerFieldCrashed', 'Soccer Field Crashed')}</h3>
-                <p className="text-sm">{t('errors.pleaseRefreshPage', 'Please refresh the page to continue.')}</p>
-              </div>
+            <div className="flex items-center justify-center h-full s1-canvas px-4">
+              <FailedCard
+                title={t('errors.soccerFieldCrashed', 'Soccer Field Crashed')}
+                body={t('errors.pleaseRefreshPage', 'Please refresh the page to continue.')}
+              />
             </div>
           }
         >

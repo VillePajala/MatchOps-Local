@@ -56,7 +56,7 @@ const CoverageNudgeCard: React.FC<CoverageNudgeCardProps> = ({ games, players, l
       </p>
 
       {coverage.unwritten.length === 0 ? (
-        <p className="text-sm text-emerald-300" data-testid="coverage-nudge-complete">
+        <p className="text-sm text-win" data-testid="coverage-nudge-complete">
           {t('coverageNudge.everyone', 'Everyone in this stretch has at least one note.')}
         </p>
       ) : (

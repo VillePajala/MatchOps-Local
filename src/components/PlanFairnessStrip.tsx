@@ -89,9 +89,9 @@ const PlanFairnessStrip: React.FC<PlanFairnessStripProps> = ({
                 aria-pressed={highlighted}
                 title={row.name}
                 className={[
-                  'w-full min-h-11 px-1.5 py-1 rounded-xl text-center leading-tight shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]',
+                  'w-full min-h-11 px-1.5 py-1 rounded-[14px] text-center leading-tight shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
-                  highlighted ? 'ring-2 ring-amber-300' : '',
+                  highlighted ? 'ring-2 ring-action' : '',
                   anyHighlight && !highlighted ? 'opacity-40' : '',
                 ].join(' ')}
                 style={{ backgroundColor: fairnessCell(row.ratio) }}

@@ -40,7 +40,7 @@ import WorkingIndicator from '@/components/WorkingIndicator';
 import { recordAiUsage } from '@/utils/aiUsage';
 import { useToast } from '@/contexts/ToastProvider';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
-import { checkboxStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { checkboxStyle, primaryButtonStyle, secondaryButtonStyle, cardHeadingStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 
 export interface ReportDraftPanelProps {
@@ -324,7 +324,7 @@ const ReportDraftPanel: React.FC<ReportDraftPanelProps> = ({
   if (!ai.connected) {
     return (
       <div className={CARD} data-testid="report-draft-unavailable">
-        <h4 className="text-sm font-semibold text-ink mb-1">
+        <h4 className={`${cardHeadingStyle} mb-1`}>
           {t('reportDraft.title', 'Draft with AI')}
         </h4>
         <p className="text-sm text-ink-3">
@@ -351,7 +351,7 @@ const ReportDraftPanel: React.FC<ReportDraftPanelProps> = ({
 
   return (
     <div id="report-draft-panel" className={CARD} data-testid="report-draft-panel">
-      <h4 className="text-sm font-semibold text-ink mb-1">{t('reportDraft.title', 'Draft with AI')}</h4>
+      <h4 className={`${cardHeadingStyle} mb-1`}>{t('reportDraft.title', 'Draft with AI')}</h4>
 
       {!draft && (
         <>
@@ -402,7 +402,7 @@ const ReportDraftPanel: React.FC<ReportDraftPanelProps> = ({
           )}
 
           <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold uppercase tracking-wider text-ink-3 mb-1">
+            <legend className={`${sectionLabelStyle} mb-1`}>
               {t('reportDraft.sectionsTitle', 'Report')}
             </legend>
             {draft.sections.map(({ section, text }) => (
@@ -431,7 +431,7 @@ const ReportDraftPanel: React.FC<ReportDraftPanelProps> = ({
 
           {draft.playerNotes.length > 0 && (
             <fieldset className="space-y-2">
-              <legend className="text-xs font-semibold uppercase tracking-wider text-ink-3 mb-1">
+              <legend className={`${sectionLabelStyle} mb-1`}>
                 {t('reportDraft.notesTitle', 'Player notes')}
               </legend>
               {draft.playerNotes.map((note, index) => (
@@ -460,7 +460,7 @@ const ReportDraftPanel: React.FC<ReportDraftPanelProps> = ({
           )}
 
           <fieldset className="space-y-1">
-            <legend className="text-xs font-semibold uppercase tracking-wider text-ink-3 mb-1">
+            <legend className={`${sectionLabelStyle} mb-1`}>
               {t('reportDraft.modeTitle', 'Existing report text')}
             </legend>
             <label className="flex items-center gap-2 cursor-pointer text-sm text-ink">

@@ -156,7 +156,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           {warningMessage && warningTone === 'loss' && (
             <div className="p-3 rounded-[14px] bg-loss/[0.08] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.3)]">
               {typeof warningMessage === 'string' ? (
-                <p className="text-red-300 text-sm">{warningMessage}</p>
+                <p className="text-ink text-sm">{warningMessage}</p>
               ) : (
                 warningMessage
               )}

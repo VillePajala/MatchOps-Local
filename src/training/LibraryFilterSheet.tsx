@@ -15,6 +15,7 @@ import {
   segmentTrackStyle,
   stepperWellStyle,
   stepperButtonStyle,
+  cardHeadingStyle,
 } from '@/styles/modalStyles';
 import { focusTagLabel, shelfLabel } from './DrillEditor';
 import { AGE_PRESETS, ageKey } from './drillLibraryLogic';
@@ -59,7 +60,7 @@ function Group({ title, aside, children, testId }: { title: string; aside?: Reac
 function GroupHeading({ id, title, aside }: { id: string; title: string; aside?: React.ReactNode }) {
   return (
     <div className="flex min-h-9 items-center gap-2 px-2.5 py-1.5">
-      <h3 id={id} className="text-[15px] font-semibold text-ink">
+      <h3 id={id} className={cardHeadingStyle}>
         {title}
       </h3>
       {aside && <span className="ml-auto text-[13px] font-medium text-ink-3">{aside}</span>}
@@ -132,12 +133,12 @@ export default function LibraryFilterSheet({
             type="button"
             onClick={() => onChange(clearedFilters(filters))}
             disabled={activeFilterCount(filters) === 0}
-            className={`${secondaryButtonStyle} min-h-12 px-5!`}
+            className={`${secondaryButtonStyle} min-h-12`}
             data-testid="filter-clear"
           >
             {t('training.library.clear', 'Clear')}
           </button>
-          <button type="button" onClick={onClose} className={`${primaryButtonStyle} min-h-12`} data-testid="filter-done">
+          <button type="button" onClick={onClose} className={`${primaryButtonStyle} min-h-12 px-[12px]!`} data-testid="filter-done">
             <HiCheck className="h-5 w-5" aria-hidden="true" />
             {t('training.library.showN', 'Show {{count}}', { count: resultCount })}
           </button>
@@ -190,7 +191,7 @@ export default function LibraryFilterSheet({
 
       <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" aria-labelledby={playersId}>
         <div className="flex min-h-9 items-center gap-2 px-2.5 py-1">
-          <h3 id={playersId} className="text-[15px] font-semibold text-ink">
+          <h3 id={playersId} className={cardHeadingStyle}>
             {t('training.drills.playersFilter', 'Players')}
           </h3>
           {players !== null && (
@@ -246,7 +247,7 @@ export default function LibraryFilterSheet({
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle('shelf', s, null)}
-                  className={`flex min-h-12 min-w-0 items-center rounded-[12px] px-3 py-1.5 text-left text-[14px] font-semibold leading-tight ${FOCUS} ${
+                  className={`flex min-h-12 min-w-0 items-center rounded-[14px] px-3 py-1.5 text-left text-[14px] font-semibold leading-tight ${FOCUS} ${
                     on ? 'bg-white/[0.08] text-action shadow-[inset_0_0_0_2px_var(--color-action)]' : 'bg-white/[0.07] text-ink hover:bg-white/[0.1]'
                   }`}
                   data-testid={`filter-shelf-${s}`}

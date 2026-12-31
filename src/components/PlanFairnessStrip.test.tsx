@@ -38,7 +38,7 @@ describe('PlanFairnessStrip', () => {
     render(<PlanFairnessStrip rows={rows} highlightPlayerIds={["b"]} onToggleHighlight={jest.fn()} />);
     const highlighted = screen.getByRole('button', { name: /Eino/ });
     expect(highlighted).toHaveAttribute('aria-pressed', 'true');
-    expect(highlighted.className).toContain('ring-amber-300');
+    expect(highlighted.className).toContain('ring-action');
     expect(screen.getByRole('button', { name: /Onni/ }).className).toContain('opacity-40');
   });
 
