@@ -33,6 +33,8 @@ export class AndroidBackHistory {
   private inPopTask = false;
   private noTapSinceBack = false;
   private spies: jest.SpyInstance[] = [];
+  /** Traversals asked for but not landed yet. */
+  private pending = new Set<ReturnType<typeof setTimeout>>();
 
   install(): this {
     const h = window.history;
@@ -45,7 +47,10 @@ export class AndroidBackHistory {
     return this;
   }
 
+  /** Also drops a traversal still on its way: it would close a surface of the NEXT test (seen on a slow CI machine). */
   uninstall(): void {
+    this.pending.forEach((timer) => clearTimeout(timer));
+    this.pending.clear();
     this.spies.forEach((s) => s.mockRestore());
     this.spies = [];
   }
@@ -67,12 +72,14 @@ export class AndroidBackHistory {
   }
 
   private traverse(n: number): void {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      this.pending.delete(timer);
       const target = Math.max(0, Math.min(this.entries.length - 1, this.index + n));
       if (target === this.index) return;
       this.index = target;
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, 0);
+    this.pending.add(timer);
   }
 
   /** Lets the app's own macrotasks (deferred retires, top-ups, re-arms) run. */
