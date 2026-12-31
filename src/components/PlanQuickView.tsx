@@ -61,7 +61,7 @@ import { isGamePlayed } from '@/utils/playtimePlanner/reapply';
 import { lazyModal } from '@/components/lazyModal';
 import logger from '@/utils/logger';
 import {
-  titleStyle,
+  CollapsibleModalHeader,
   subtextStyle,
   sectionLabelStyle,
   primaryButtonStyle,
@@ -449,9 +449,11 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
       data-testid="plan-quick-view"
       className="s1-canvas relative h-screen h-[100dvh] overflow-y-auto font-ui text-ink"
     >
-      <div className="w-full max-w-md mx-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] space-y-4">
+      <div className="w-full max-w-md mx-auto px-4 pt-[env(safe-area-inset-top)] pb-[max(2rem,env(safe-area-inset-bottom))] space-y-4">
         <header className="space-y-2">
-          <h1 className={titleStyle}>{t('firstPlan.title', 'Plan')}</h1>
+          <div className="-mx-4">
+            <CollapsibleModalHeader title={t('firstPlan.title', 'Plan')} headingLevel={1} />
+          </div>
           <p className="text-[15px] text-ink-2 flex flex-wrap items-center gap-x-1.5">
             <span data-testid="plan-quick-date">{formatShortGameDay(game.gameDate, language)}</span>
             <button

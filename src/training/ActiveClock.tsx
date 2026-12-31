@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiCheck, HiOutlineArrowLeft, HiOutlineChevronRight, HiOutlineClock, HiOutlineLink, HiPlay, HiXMark } from 'react-icons/hi2';
+import { HiCheck, HiOutlineChevronRight, HiOutlineLink, HiPlay, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -14,6 +14,7 @@ import {
   Z_LAYER,
   dialogTitleStyle,
   primaryButtonLargeFixedStyle,
+  CollapsibleModalHeader,
   wizardCloseButtonStyle,
   linkStyle,
   segmentFixedStyle,
@@ -81,32 +82,16 @@ import { useTick } from './ActiveClockRow';
 
 const ROUND = 'flex aspect-square w-12 min-w-[44px] shrink-0 items-center justify-center rounded-full';
 
-const HEADER_BTN =
-  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
-
 /**
- * The clock's header. r35 T22 (rule 29): the setup and the running clock close
+ * The clock's page top. r35 T22 (rule 29): the setup and the running clock close
  * to Treenit (X); the history and a measurement go back to where they were
- * opened from (←, the same step as the device back).
+ * opened from ("<", the same step as the device back).
  */
 function Header({ t, title, onClose, onBack }: { t: T; title: string; onClose?: () => void; onBack?: () => void }) {
-  return (
-    <div className="flex flex-shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">
-      {onBack && (
-        <button type="button" onClick={onBack} aria-label={t('common.back', 'Back')} className={HEADER_BTN} data-testid="active-clock-back">
-          <HiOutlineArrowLeft className="h-6 w-6" aria-hidden="true" />
-        </button>
-      )}
-      <h2 className="flex min-w-0 flex-1 items-center gap-2 font-display text-[24px] font-extrabold leading-tight text-ink">
-        <HiOutlineClock className="h-6 w-6 flex-shrink-0 text-action" aria-hidden="true" />
-        <span className="min-w-0 break-words">{title}</span>
-      </h2>
-      {onClose && (
-        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={HEADER_BTN} data-testid="active-clock-close">
-          <HiXMark className="h-6 w-6" aria-hidden="true" />
-        </button>
-      )}
-    </div>
+  return onBack ? (
+    <CollapsibleModalHeader title={title} onClose={onBack} closeLabel={t('common.back', 'Back')} closeTestId="active-clock-back" back />
+  ) : (
+    <CollapsibleModalHeader title={title} onClose={onClose} closeLabel={t('common.close', 'Close')} closeTestId="active-clock-close" closeAlways />
   );
 }
 

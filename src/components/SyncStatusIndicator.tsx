@@ -3,12 +3,10 @@
 /**
  * Sync Status Indicator Component
  *
- * Shows the current sync status in the PlayerBar with fixed width.
+ * Shows the current sync status on the field and in Settings (Account).
  * - Local mode: Phone icon only (no text)
- * - Cloud mode: Cloud icon with small status text below
+ * - Cloud mode: Cloud icon, in Settings with a tick or a count beside it
  * - Cloud mode without subscription: Paused icon (sync disabled)
- *
- * Fixed width prevents layout shift when status changes.
  *
  * @see docs/03-active-plans/local-first-sync-plan.md
  */
@@ -27,29 +25,28 @@ import { useSyncStatus } from '@/hooks/useSyncStatus';
 import { useSubscriptionOptional } from '@/contexts/SubscriptionContext';
 import { useTranslation } from 'react-i18next';
 import { useModalContext } from '@/contexts/ModalProvider';
+import { iconButtonBaseStyle } from '@/styles/modalStyles';
 
 interface SyncStatusIndicatorProps {
   /** Optional click handler for opening sync details */
   onClick?: () => void;
-  /** Size variant: 'normal' (40px) or 'small' (24px) */
-  size?: 'normal' | 'small';
-  /** Style variant: 'standalone' (colored bg) or 'field' (matches field action buttons) */
+  /** 'standalone' (round house button, in Settings) or 'field' (matches the field's tools) */
   variant?: 'standalone' | 'field';
 }
 
 /**
- * Compact fixed-width sync status indicator for the PlayerBar or field overlay
+ * Compact sync status indicator for the field overlay or Settings
  */
-export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClick, size = 'normal', variant = 'standalone' }) => {
-  const isSmall = size === 'small';
+export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClick, variant = 'standalone' }) => {
   const isField = variant === 'field';
   // Field variant: a 40px round button (44px touch target via the ::before
   // pad in fieldBaseClass) matching the other field tools - in px like them, so
   // the row keeps its size with large text
-  const containerClass = isField ? 'w-[40px] h-[40px]' : (isSmall ? 'w-6 h-6' : 'w-10 h-10');
-  const iconClass = isField ? 'w-[20px] h-[20px]' : (isSmall ? 'w-4 h-4' : 'w-6 h-6');
-  const smallIconClass = isField ? 'w-[20px] h-[20px]' : (isSmall ? 'w-3 h-3' : 'w-5 h-5');
-  const badgeIconClass = isSmall ? 'w-2 h-2' : 'w-3 h-3';
+  const containerClass = 'w-[40px] h-[40px]';
+  const iconClass = isField ? 'w-[20px] h-[20px]' : 'w-5 h-5';
+  // Colour says how the sync is doing; the standalone button uses the house tones.
+  const warnTone = isField ? 'text-amber-400' : 'text-action';
+  const failTone = isField ? 'text-red-400' : 'text-loss';
   const { t } = useTranslation();
   const { mode, state, pendingCount, failedCount, isPaused, hasAuthFailure, hasServerFailure, isLoading: syncLoading } = useSyncStatus();
   const subscription = useSubscriptionOptional();
@@ -69,13 +66,16 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   // quiet grey mark on a fainter disc. Colour (amber/red) is kept for the
   // states that DO need attention - pending, paused, failed.
   const fieldQuietClass = "relative rounded-full bg-[rgb(15_23_42/0.42)] hover:bg-[rgb(15_23_42/0.6)] backdrop-blur-[8px] before:absolute before:-inset-0.5 before:rounded-full before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-action";
+  // The house round button; it widens into a pill when a tick or a count sits
+  // beside the icon.
+  const standaloneClass = `${iconButtonBaseStyle} s1-ghost gap-1.5 px-3 cursor-pointer`;
   const quietIconClass = 'w-[18px] h-[18px] text-ink-3';
 
   // Local mode: just phone icon
   if (mode === 'local') {
     const localContainerClass = isField
       ? `flex items-center justify-center ${containerClass} ${fieldQuietClass} transition-colors cursor-pointer`
-      : `flex items-center justify-center ${containerClass} rounded-md border transition-colors bg-slate-600/30 border-slate-500/40 hover:opacity-80 cursor-pointer`;
+      : standaloneClass;
 
     return (
       <button
@@ -85,7 +85,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
         title={t('syncStatus.localTitle', 'Data stored locally on device')}
         aria-label={t('syncStatus.localTitle', 'Data stored locally on device')}
       >
-        <HiOutlineDevicePhoneMobile className={isField ? quietIconClass : `${iconClass} text-slate-400`} />
+        <HiOutlineDevicePhoneMobile className={isField ? quietIconClass : `${iconClass} text-ink-2`} />
       </button>
     );
   }
@@ -95,7 +95,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   if (syncLoading) {
     const loadingContainerClass = isField
       ? `flex items-center justify-center ${containerClass} ${fieldQuietClass} transition-colors cursor-pointer`
-      : `flex items-center justify-center ${containerClass} rounded-md border transition-colors bg-sky-500/20 border-sky-500/40 hover:opacity-80 cursor-pointer`;
+      : standaloneClass;
 
     return (
       <button
@@ -105,7 +105,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
         title={t('syncStatus.loadingTitle', 'Checking sync status...')}
         aria-label={t('syncStatus.loadingTitle', 'Checking sync status...')}
       >
-        <HiOutlineArrowPath className={isField ? `${quietIconClass} animate-spin` : `${iconClass} text-sky-400 animate-spin`} />
+        <HiOutlineArrowPath className={isField ? `${quietIconClass} animate-spin` : `${iconClass} text-ink-2 animate-spin`} />
       </button>
     );
   }
@@ -115,7 +115,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   if (!subscriptionLoading && !hasSubscription) {
     const pausedContainerClass = isField
       ? `flex items-center justify-center ${containerClass} ${fieldBaseClass} transition-colors cursor-pointer`
-      : `flex items-center justify-center ${containerClass} rounded-md border transition-colors bg-amber-500/20 border-amber-500/40 hover:opacity-80 cursor-pointer`;
+      : standaloneClass;
 
     return (
       <button
@@ -125,7 +125,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
         title={t('syncStatus.pausedTitle', 'Sync paused - subscription required')}
         aria-label={t('syncStatus.pausedTitle', 'Sync paused - subscription required')}
       >
-        <HiOutlinePause className={`${iconClass} text-amber-400`} />
+        <HiOutlinePause className={`${iconClass} ${warnTone}`} />
       </button>
     );
   }
@@ -134,7 +134,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   if (isPaused) {
     const pausedContainerClass = isField
       ? `flex items-center justify-center ${containerClass} ${fieldBaseClass} transition-colors cursor-pointer`
-      : `flex items-center justify-center ${containerClass} rounded-md border transition-colors bg-amber-500/20 border-amber-500/40 hover:opacity-80 cursor-pointer`;
+      : standaloneClass;
 
     const pauseTitle = pendingCount > 0
       ? t('syncStatus.pausedWithPending', 'Sync paused - {{count}} changes waiting', { count: pendingCount })
@@ -148,10 +148,10 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
         title={pauseTitle}
         aria-label={pauseTitle}
       >
-        <HiOutlinePause className={`${iconClass} text-amber-400`} />
+        <HiOutlinePause className={`${iconClass} ${warnTone}`} />
         {/* Show pending count badge if there are pending operations */}
         {!isField && pendingCount > 0 && (
-          <span className="text-[10px] font-bold leading-none text-amber-400">
+          <span className={`text-sm font-semibold leading-none ${warnTone}`}>
             {pendingCount}
           </span>
         )}
@@ -164,7 +164,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   if (hasAuthFailure) {
     const authFailContainerClass = isField
       ? `flex items-center justify-center ${containerClass} ${fieldBaseClass} transition-colors cursor-pointer`
-      : `flex items-center justify-center ${containerClass} rounded-md border transition-colors bg-red-500/20 border-red-500/40 hover:opacity-80 cursor-pointer`;
+      : standaloneClass;
 
     return (
       <button
@@ -174,7 +174,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
         title={t('syncStatus.authExpiredTitle', 'Session expired - tap to sign in again')}
         aria-label={t('syncStatus.authExpiredTitle', 'Session expired - tap to sign in again')}
       >
-        <HiOutlineExclamationCircle className={`${iconClass} text-red-400`} />
+        <HiOutlineExclamationCircle className={`${iconClass} ${failTone}`} />
       </button>
     );
   }
@@ -183,7 +183,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   if (hasServerFailure) {
     const serverFailContainerClass = isField
       ? `flex items-center justify-center ${containerClass} ${fieldBaseClass} transition-colors cursor-pointer`
-      : `flex items-center justify-center ${containerClass} rounded-md border transition-colors bg-amber-500/20 border-amber-500/40 hover:opacity-80 cursor-pointer`;
+      : standaloneClass;
 
     return (
       <button
@@ -193,7 +193,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
         title={t('syncStatus.serverUnavailableTitle', 'Server temporarily unavailable — will retry automatically')}
         aria-label={t('syncStatus.serverUnavailableTitle', 'Server temporarily unavailable — will retry automatically')}
       >
-        <HiOutlineExclamationCircle className={`${iconClass} text-amber-400`} />
+        <HiOutlineExclamationCircle className={`${iconClass} ${warnTone}`} />
       </button>
     );
   }
@@ -206,11 +206,9 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
           quiet: true,
           icon: isField
             ? <HiOutlineCloud className={quietIconClass} />
-            : <HiOutlineCloud className={`${smallIconClass} text-green-400`} />,
-          badge: <HiCheck className={badgeIconClass} />,
-          badgeClass: 'text-green-400',
-          statusText: null,
-          bgClass: 'bg-green-500/20 border-green-500/40',
+            : <HiOutlineCloud className={`${iconClass} text-win`} />,
+          badge: <HiCheck className="w-4 h-4" />,
+          badgeClass: 'text-win',
           title: t('syncStatus.syncedTitle', 'All data synced to cloud'),
         };
 
@@ -219,55 +217,45 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
           quiet: true,
           icon: isField
             ? <HiOutlineArrowPath className={`${quietIconClass} animate-spin`} />
-            : <HiOutlineArrowPath className={`${smallIconClass} text-sky-400 animate-spin`} />,
+            : <HiOutlineArrowPath className={`${iconClass} text-ink-2 animate-spin`} />,
           badge: null,
           badgeClass: '',
-          statusText: null,
-          bgClass: 'bg-sky-500/20 border-sky-500/40',
           title: t('syncStatus.syncingTitle', 'Syncing data to cloud...'),
         };
 
       case 'pending':
         return {
           quiet: false,
-          icon: <HiOutlineCloud className={`${smallIconClass} text-amber-400`} />,
+          icon: <HiOutlineCloud className={`${iconClass} ${warnTone}`} />,
           badge: pendingCount > 0 ? pendingCount : null,
-          badgeClass: 'text-amber-400',
-          statusText: null,
-          bgClass: 'bg-amber-500/20 border-amber-500/40',
+          badgeClass: warnTone,
           title: t('syncStatus.pendingTitle', '{{count}} changes waiting to sync', { count: pendingCount }),
         };
 
       case 'error':
         return {
           quiet: false,
-          icon: <HiOutlineExclamationCircle className={`${smallIconClass} text-red-400`} />,
+          icon: <HiOutlineExclamationCircle className={`${iconClass} ${failTone}`} />,
           badge: failedCount > 0 ? failedCount : '!',
-          badgeClass: 'text-red-400',
-          statusText: null,
-          bgClass: 'bg-red-500/20 border-red-500/40',
+          badgeClass: failTone,
           title: t('syncStatus.errorTitle', '{{count}} operations failed - tap to retry', { count: failedCount }),
         };
 
       case 'offline':
         return {
           quiet: true,
-          icon: <HiOutlineSignalSlash className={isField ? quietIconClass : `${smallIconClass} text-slate-400`} />,
+          icon: <HiOutlineSignalSlash className={isField ? quietIconClass : `${iconClass} text-ink-2`} />,
           badge: null,
           badgeClass: '',
-          statusText: null,
-          bgClass: 'bg-slate-600/30 border-slate-500/40',
           title: t('syncStatus.offlineTitle', 'No internet connection - changes will sync when online'),
         };
 
       default:
         return {
           quiet: true,
-          icon: <HiOutlineCloud className={isField ? quietIconClass : `${smallIconClass} text-sky-400`} />,
+          icon: <HiOutlineCloud className={isField ? quietIconClass : `${iconClass} text-ink-2`} />,
           badge: null,
           badgeClass: '',
-          statusText: null,
-          bgClass: 'bg-sky-500/20 border-sky-500/40',
           title: t('syncStatus.cloudTitle', 'Data syncs to cloud'),
         };
     }
@@ -275,12 +263,10 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
 
   const config = getCloudConfig();
 
-  const badgeTextClass = isSmall ? 'text-[8px]' : 'text-[10px]';
-
   // Field variant: unified background, colored icons only
   const cloudContainerClass = isField
     ? `flex items-center justify-center ${containerClass} ${config.quiet ? fieldQuietClass : fieldBaseClass} transition-colors cursor-pointer`
-    : `relative flex flex-col items-center justify-center ${containerClass} rounded-md border transition-colors ${config.bgClass} hover:opacity-80 cursor-pointer`;
+    : standaloneClass;
 
   return (
     <button
@@ -291,9 +277,9 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
       aria-label={config.title}
     >
       {config.icon}
-      {/* Badge below icon: checkmark, count, or nothing (standalone variant only) */}
+      {/* Badge beside the icon: checkmark, count, or nothing (standalone variant only) */}
       {!isField && config.badge !== null && (
-        <span className={`${badgeTextClass} font-bold leading-none ${config.badgeClass}`}>
+        <span className={`text-sm font-semibold leading-none ${config.badgeClass}`}>
           {config.badge}
         </span>
       )}

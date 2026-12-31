@@ -77,8 +77,8 @@ describe('Accessibility: Offline Page Structure', () => {
     // Language attribute (flexible quote matching)
     expect(offlineContent).toMatch(/lang=["']en["']/);
 
-    // Image with alt text
-    expect(offlineContent).toMatch(/alt=["']MatchOps["']/);
+    // The wordmark (a drawn shape) has a name
+    expect(offlineContent).toMatch(/role=["']img["'][^>]*aria-label=["']MatchOps["']/);
 
     // Interactive button element
     expect(offlineContent).toMatch(/<button[^>]*>/);

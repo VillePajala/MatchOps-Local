@@ -178,17 +178,40 @@ describe('Offline Page Branding', () => {
     });
 
     it('should display MatchOps brand name', () => {
-      expect(offlineHtmlContent).toContain('<h1>MatchOps</h1>');
+      // The wordmark is drawn in the page itself: nothing to fetch, no app font needed.
+      expect(offlineHtmlContent).toMatch(/<svg[^>]*role="img"[^>]*aria-label="MatchOps"[^>]*><path d="M[^"]+"\/><\/svg>/);
     });
 
-    it('should include app logo', () => {
-      expect(offlineHtmlContent).toContain('/icons/icon-192x192.png');
-      expect(offlineHtmlContent).toContain('alt="MatchOps"');
+    it('draws the same wordmark as the app-crashed page', () => {
+      const globalError = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'global-error.tsx'), 'utf8');
+      const drawn = /<path d="([^"]+)"/.exec(offlineHtmlContent)![1];
+      expect(globalError).toContain(drawn);
     });
 
     it('should have favicon', () => {
       expect(offlineHtmlContent).toContain('rel="icon"');
       expect(offlineHtmlContent).toContain('favicon');
+    });
+  });
+
+  /** @critical - without a network only precached files exist */
+  describe('Works on its own', () => {
+    const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), 'public', file), 'utf8');
+
+    it('loads nothing but files the service worker precaches', () => {
+      const precached = /const STATIC_RESOURCES = \[([\s\S]*?)\];/.exec(read('sw.js'))![1];
+      const page = offlineHtmlContent.replace(/<link rel="icon"[^>]*>/, ''); // the tab icon: decoration only
+      const loaded = [
+        ...[...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]),
+        ...[...read('offline.css').matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((m) => m[1]),
+      ];
+      expect(loaded).toEqual(expect.arrayContaining(['/offline.css', '/offline.js', '/fonts/share/inter.woff2']));
+      for (const file of loaded) expect(precached).toContain(`'${file}'`);
+    });
+
+    it('has no inline script, style or event handler', () => {
+      expect(offlineHtmlContent).not.toMatch(/<style|\sstyle=|\son\w+=/);
+      expect(offlineHtmlContent).not.toMatch(/<script(?![^>]*\ssrc=)/);
     });
   });
 
@@ -214,13 +237,18 @@ describe('Offline Page Branding', () => {
   });
 
   describe('Accessibility', () => {
-    it('should have alt text on logo image', () => {
-      expect(offlineHtmlContent).toMatch(/img[^>]*alt="[^"]+"/);
+    it('should name the wordmark for screen readers', () => {
+      expect(offlineHtmlContent).toMatch(/svg[^>]*role="img"[^>]*aria-label="[^"]+"/);
     });
 
-    it('should have explicit width and height on images', () => {
-      expect(offlineHtmlContent).toMatch(/img[^>]*width="\d+"/);
-      expect(offlineHtmlContent).toMatch(/img[^>]*height="\d+"/);
+    it('should have explicit width and height on the wordmark', () => {
+      expect(offlineHtmlContent).toMatch(/svg[^>]*\swidth="\d+"/);
+      expect(offlineHtmlContent).toMatch(/svg[^>]*\sheight="\d+"/);
+    });
+
+    it('has both languages, each marked', () => {
+      expect(offlineHtmlContent).toMatch(/<h1 lang="fi">/);
+      expect(offlineHtmlContent).toMatch(/<div[^>]*lang="en"[^>]*>\s*<h2>/);
     });
   });
 });

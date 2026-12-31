@@ -41,6 +41,20 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText(/an unexpected error occurred/i)).toBeInTheDocument();
   });
 
+  it('is a full message page with both ways out, and no technical details', () => {
+    render(
+      <ErrorBoundary>
+        <ThrowError shouldThrow={true} />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/something went wrong/i);
+    expect(screen.getByText('MatchOps')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /refresh page/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Test error/)).not.toBeInTheDocument();
+  });
+
   it('should display custom fallback UI when provided', () => {
     const customFallback = <div>Custom error message</div>;
     

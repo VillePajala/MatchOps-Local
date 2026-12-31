@@ -3,9 +3,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { CollapsibleModalHeader } from '@/styles/modalStyles';
 import { DisplayBoard, PhaseControls, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
@@ -329,7 +329,7 @@ export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: bo
 /**
  * A drill picture large and read-only (the Practice Card: tap the picture).
  * The board takes the largest size the screen allows, shown as everywhere
- * else (fitBoard). The X is top right; Escape, back and a tap beside the
+ * else (fitBoard). The X is in the page top; Escape, back and a tap beside the
  * picture close it too. Given its lists (Painopisteet, Tekninen / Taktinen
  * sisältö, O10), the picture sits at the top and they fill the room under it,
  * all of them, scrolling there when long (polish #4: no ~40 % empty screen).
@@ -380,23 +380,12 @@ export function DiagramFullscreenViewer({
   );
 }
 
-/** The viewer's title row: the drill's name and the X. */
+/** The viewer's page top: the drill's name and the X (over the shell's own 6px sides). */
 function ViewerHeader({ title, onClose }: { title: string; onClose: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-shrink-0 items-center gap-2 px-1 pb-1.5">
-      <h2 className="min-w-0 flex-1 truncate font-display text-[19px] font-extrabold leading-tight text-white" data-testid="diagram-fullscreen-title">
-        {title}
-      </h2>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t('common.close', 'Close')}
-        className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        data-testid="diagram-fullscreen-close"
-      >
-        <HiXMark className="h-6 w-6" aria-hidden="true" />
-      </button>
+    <div className="-mx-[6px] flex-shrink-0">
+      <CollapsibleModalHeader title={title} onClose={onClose} closeLabel={t('common.close', 'Close')} closeTestId="diagram-fullscreen-close" closeAlways />
     </div>
   );
 }

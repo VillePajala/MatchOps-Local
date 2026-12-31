@@ -15,7 +15,7 @@ import { sortPlayersByLastName, playerListLabel } from '@/utils/gamePlayerList';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useTranslation } from 'react-i18next';
-import { HiOutlinePlay, HiOutlineStop } from 'react-icons/hi2';
+import { HiChevronDown, HiOutlinePlay, HiOutlineStop } from 'react-icons/hi2';
 import type { Player } from '@/types';
 import type { GameNoteInput } from '@/types/game';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -35,7 +35,7 @@ import { useAiProviderState } from '@/utils/aiProvider';
 import { TranscriptionError, dictationVocabularyFor, estimateTranscriptionUsd, getTranscriptionEngine } from '@/utils/transcription';
 import { recordAiUsage } from '@/utils/aiUsage';
 import WorkingIndicator from '@/components/WorkingIndicator';
-import { chipStyle, inputBaseStyle, secondaryButtonStyle, selectStyle } from '@/styles/modalStyles';
+import { cardStyle, pillQuietStyle, secondaryButtonStyle, selectStyle, textareaStyle } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 
 interface DictationInboxProps {
@@ -341,7 +341,7 @@ const DictationInbox: React.FC<DictationInboxProps> = ({
     <div
       id="dictation-inbox"
       data-testid="dictation-inbox"
-      className="s1-list p-4 font-ui"
+      className={`${cardStyle} font-ui`}
     >
       <h3 className="text-base font-semibold text-ink mb-1">
         {t('dictation.inboxTitle', 'Voice notes to review')}{' '}
@@ -378,9 +378,12 @@ const DictationInbox: React.FC<DictationInboxProps> = ({
           {t('dictation.transcribeHint', 'The recordings are kept here so you can write them out when you have a moment.')}
         </p>
       )}
-      <details className="mb-3 rounded-md bg-white/[0.03] border border-hairline px-3 py-2">
-        <summary className="text-xs font-medium text-ink-2 cursor-pointer">{t('aiConsent.rulesTitle', 'Dictation rules')}</summary>
-        <div className="mt-2">
+      <details className="group mb-2">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded text-sm font-medium text-ink-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-action [&::-webkit-details-marker]:hidden">
+          {t('aiConsent.rulesTitle', 'Dictation rules')}
+          <HiChevronDown className="h-5 w-5 shrink-0 text-ink-3 transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="mb-2">
           <DictationRules />
         </div>
       </details>
@@ -390,16 +393,16 @@ const DictationInbox: React.FC<DictationInboxProps> = ({
       <p className="text-sm text-ink-3 mb-3">
         {t('privacyHints.noHealthData', 'Do not record health information.')}
       </p>
-      <ul className="space-y-3">
+      <ul>
         {clips.map((clip) => {
           const draft = draftFor(clip.id);
           const guessedId = draft.playerId === 'auto' ? resolvePlayerId(draft) : draft.playerId;
           const busy = busyIds.has(clip.id) || !!transcribing;
           const canSave = draft.text.trim().length > 0 && !busy;
           return (
-            <li key={clip.id} data-testid="dictation-clip" className="rounded-md bg-white/[0.03] border border-hairline p-3 space-y-2">
+            <li key={clip.id} data-testid="dictation-clip" className="space-y-3 border-t border-hairline py-4 last:pb-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-ink-2 rounded-full bg-white/[0.08] px-2 py-0.5">
+                <span className={pillQuietStyle}>
                   {t('dictation.periodClock', 'P{{period}} {{clock}}', { period: clip.period, clock: formatClock(clip.time) })}
                 </span>
                 <span className="text-xs text-ink-3">{Math.round(clip.durationMs / 1000)} s</span>
@@ -407,7 +410,7 @@ const DictationInbox: React.FC<DictationInboxProps> = ({
                   type="button"
                   onClick={() => void play(clip.id)}
                   aria-label={playingId === clip.id ? t('dictation.stop', 'Stop') : t('dictation.play', 'Play')}
-                  className={`${chipStyle} ml-auto`}
+                  className={`${secondaryButtonStyle} ml-auto`}
                 >
                   {playingId === clip.id ? <HiOutlineStop className="h-4 w-4" /> : <HiOutlinePlay className="h-4 w-4" />}
                   {playingId === clip.id ? t('dictation.stop', 'Stop') : t('dictation.play', 'Play')}
@@ -421,10 +424,10 @@ const DictationInbox: React.FC<DictationInboxProps> = ({
                 maxLength={MAX_NOTE_CHARS}
                 aria-label={t('dictation.textPlaceholder', 'What did you say?')}
                 data-testid="dictation-text"
-                className={inputBaseStyle}
+                className={textareaStyle}
               />
               <div className="flex items-center gap-2">
-                <label htmlFor={`dictation-player-${clip.id}`} className="text-xs text-ink-3 shrink-0">{t('dictation.playerLabel', 'About')}</label>
+                <label htmlFor={`dictation-player-${clip.id}`} className="text-sm font-medium text-ink-2 shrink-0">{t('dictation.playerLabel', 'About')}</label>
                 <select
                   id={`dictation-player-${clip.id}`}
                   value={guessedId}
@@ -445,7 +448,7 @@ const DictationInbox: React.FC<DictationInboxProps> = ({
                   {draft.text.length}/{MAX_NOTE_CHARS}
                 </p>
               )}
-              <div className="flex gap-2 pt-1">
+              <div className="flex gap-2">
                 {onAccept && (
                 <button
                   type="button"

@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineArrowsPointingOut, HiXMark } from 'react-icons/hi2';
-import { Z_LAYER, sectionLabelStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
+import { HiOutlineArrowsPointingOut } from 'react-icons/hi2';
+import { Z_LAYER, sectionLabelStyle } from '@/styles/modalStyles';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import TrainingModal from './TrainingModal';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
@@ -106,15 +106,10 @@ export function DrillView({
       closeTestId="card-drill-close"
       zClass={Z_LAYER.modalNested}
       testId="card-drill-view"
-      // Owner round 2: a clear X top right (where it is looked for); back and a tap on the empty
-      // space close it too.
-      actions={
-        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle} data-testid="card-drill-x">
-          <HiXMark className="h-6 w-6" aria-hidden="true" />
-        </button>
-      }
+      // A clear X on every phone (owner round 2), in the page top's left slot (visual step 10);
+      // back and a tap on the empty space close it too.
+      closeAlways
       onBackdropClick={onClose}
-      hideClose
     >
       {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} width={width} onBig={() => onBig(true)} />}
       {diagram && big && (

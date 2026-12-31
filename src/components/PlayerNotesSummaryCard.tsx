@@ -28,6 +28,7 @@ import { DraftingError, groupPlayerNotes, MAX_GROUPED_NOTES, MAX_GROUPING_CHARS 
 import { playerRef, redactPlayerNames, playerRedactionHandles } from '@/utils/gamePacket';
 import { resolveRefsInText } from '@/utils/applyReportDraft';
 import WorkingIndicator from '@/components/WorkingIndicator';
+import { cardStyle, infoBoxStyle, primaryButtonStyle, secondaryButtonStyle, subtextStyle } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 import type { Player } from '@/types';
 
@@ -47,12 +48,6 @@ interface PlayerNotesSummaryCardProps {
   roster: Player[];
   language: string;
 }
-
-const CARD = 'bg-slate-900/70 p-4 rounded-lg border border-slate-700 shadow-inner';
-const PRIMARY =
-  'w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold text-carbon bg-action hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-action transition-colors';
-const SECONDARY =
-  'w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold text-slate-200 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800 focus:ring-slate-500 transition-colors';
 
 const PlayerNotesSummaryCard: React.FC<PlayerNotesSummaryCardProps> = ({
   player,
@@ -175,12 +170,12 @@ const PlayerNotesSummaryCard: React.FC<PlayerNotesSummaryCardProps> = ({
   if (!ai.connected || scope.notes.length < 2 || !canRedact) return null;
 
   return (
-    <div className={CARD} data-testid="player-notes-summary">
-      <h3 className="text-lg font-semibold text-slate-200 mb-1">
+    <div className={`${cardStyle} font-ui`} data-testid="player-notes-summary">
+      <h3 className="text-base font-semibold text-ink mb-1">
         {t('playerNotesSummary.title', 'Read these notes as one account')}
       </h3>
       {/* The coach sees the scope before deciding, not afterwards. */}
-      <p className="text-sm text-slate-400 mb-3" data-testid="player-notes-summary-scope">
+      <p className={`${subtextStyle} mb-3`} data-testid="player-notes-summary-scope">
         {t(
           'playerNotesSummary.scope',
           'Sends {{notes}} of your notes about this player, from {{matches}} matches, to your AI provider. Nothing is saved or changed.',
@@ -188,7 +183,7 @@ const PlayerNotesSummaryCard: React.FC<PlayerNotesSummaryCardProps> = ({
         )}
       </p>
       {scope.omitted > 0 && (
-        <p className="text-sm text-amber-300 mb-3" data-testid="player-notes-summary-omitted">
+        <p className="text-sm text-ink-2 mb-3" data-testid="player-notes-summary-omitted">
           {t('playerNotesSummary.omitted', 'The {{count}} oldest notes are left out of this request.', {
             count: scope.omitted,
           })}
@@ -199,7 +194,7 @@ const PlayerNotesSummaryCard: React.FC<PlayerNotesSummaryCardProps> = ({
         type="button"
         onClick={() => void run()}
         disabled={working}
-        className={PRIMARY}
+        className={`${primaryButtonStyle} w-full`}
         data-testid="player-notes-summary-start"
       >
         {t('playerNotesSummary.action', 'Group these notes')}
@@ -215,18 +210,18 @@ const PlayerNotesSummaryCard: React.FC<PlayerNotesSummaryCardProps> = ({
       {summary !== null && (
         <div className="mt-3">
           <p
-            className="whitespace-pre-wrap rounded-md bg-slate-800/70 border border-slate-700 p-3 text-sm text-slate-200"
+            className={`${infoBoxStyle} whitespace-pre-wrap text-sm text-ink`}
             data-testid="player-notes-summary-output"
           >
             {summary}
           </p>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className={`${subtextStyle} mt-2`}>
             {t('playerNotesSummary.footer', 'Your own notes, organised. Nothing here was added to the record.')}
           </p>
           <button
             type="button"
             onClick={() => void copy()}
-            className={`${SECONDARY} mt-2`}
+            className={`${secondaryButtonStyle} mt-3 w-full`}
             data-testid="player-notes-summary-copy"
           >
             {t('translateReport.copy', 'Copy')}

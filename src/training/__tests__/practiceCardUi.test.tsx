@@ -1651,7 +1651,7 @@ describe('PracticeCard: the picture on the full screen', () => {
     expect(big.querySelector('svg')).not.toBeNull();
     // Read-only: no editing tools.
     expect(within(big).queryByTestId('drill-diagram-surface')).not.toBeInTheDocument();
-    expect(within(big).getByTestId('diagram-fullscreen-title')).toHaveTextContent('Rondo 4v1');
+    expect(within(big).getByRole('heading', { level: 2 })).toHaveTextContent('Rondo 4v1');
 
     // Round 2: portrait only - turning the phone changes nothing.
     setOrientation(true);
@@ -1674,8 +1674,8 @@ describe('PracticeCard: the picture on the full screen', () => {
   });
 
   /**
-   * Owner round 2: the lightbox has a clear X top right, and back and a tap on the empty
-   * space close it too; the expand mark is bottom right, never where the X is looked for.
+   * Owner round 2: the lightbox has a clear X (visual step 10: in the page top's left slot), and back
+   * and a tap on the empty space close it too; the expand mark is bottom right, away from the X.
    * @critical
    */
   it('the drill view closes by its X, the phone back and a tap on the empty space; ⤢ sits bottom right', async () => {
@@ -1685,11 +1685,13 @@ describe('PracticeCard: the picture on the full screen', () => {
     const open = () => fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     open();
     const view = screen.getByTestId('card-drill-view');
-    expect(within(view).getByTestId('card-drill-x')).toHaveAccessibleName('Close');
-    // One X only: the header's own (left) one gives way.
-    expect(within(view).getByTestId('card-drill-close')).toHaveClass('hidden');
+    // One X only, before the title.
+    const x = within(view).getByRole('button', { name: 'Close' });
+    expect(x).toBe(within(view).getByTestId('card-drill-close'));
+    expect(x).not.toHaveClass('hidden');
+    expect(x.compareDocumentPosition(within(view).getAllByRole('heading')[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(within(view).getByTestId('card-drill-diagram-expand').className).toMatch(/\bbottom-2\b.*\bright-2\b/);
-    fireEvent.click(within(view).getByTestId('card-drill-x'));
+    fireEvent.click(x);
     expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('practice-card')).toBeInTheDocument();
 

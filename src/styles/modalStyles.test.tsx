@@ -69,27 +69,60 @@ describe('modal safe-area padding', () => {
   });
 });
 
-describe('modal title size steps (r23)', () => {
-  it('a short title keeps the default size', () => {
+describe('page title size (r23, visual step 10)', () => {
+  it('a short title has the one page-title size', () => {
+    expect(titleStyle).toContain('text-[clamp(1.375rem,6.4vw,1.625rem)]');
     expect(titleStyleFor('Practice session')).toBe(titleStyle);
   });
 
-  it('a long title of short words takes one step down', () => {
-    expect(titleStyleFor('Pelaajien arviointi ottelussa')).toContain('text-[clamp(1.375rem,6.4vw,1.625rem)]');
+  it('a long title of short words has the same size', () => {
+    expect(titleStyleFor('Pelaajien arviointi ottelussa')).toBe(titleStyle);
   });
 
   /** @edge-case "Harjoitustapahtuma" broke "Harjoitustapahtum / a" at 360 px. */
-  it('a title with an 18+ letter word takes two steps down', () => {
+  it('a title with an 18+ letter word takes one step down', () => {
     expect(titleStyleFor('Harjoitustapahtuma')).toContain('text-[clamp(1.25rem,5.6vw,1.625rem)]');
     expect(titleStyleFor('Uusi harjoitustapahtuma')).toContain('text-[clamp(1.25rem,5.6vw,1.625rem)]');
   });
 
   it('a hyphenated compound can wrap at its hyphen, so it is not one long word', () => {
-    expect(titleStyleFor('Harjoitus-tapahtuma')).toContain('text-[clamp(1.375rem,6.4vw,1.625rem)]');
+    expect(titleStyleFor('Harjoitus-tapahtuma')).toBe(titleStyle);
   });
 
   it('a non-string title keeps the default size', () => {
     expect(titleStyleFor(<span>x</span>)).toBe(titleStyle);
+  });
+});
+
+describe('the page top (visual step 10)', () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    // An Android phone: touch only, with a back of its own.
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  /** Owner 2026-07-17: no X on a full page where the phone has its own back. @critical */
+  it('hides the X on a phone with its own back, unless the page always shows it', () => {
+    const { rerender } = render(<CollapsibleModalHeader title="Teams" onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('hidden');
+    rerender(<CollapsibleModalHeader title="Teams" onClose={() => {}} closeAlways />);
+    expect(screen.getByRole('button', { name: 'Close' })).not.toHaveClass('hidden');
+    rerender(<CollapsibleModalHeader title="Teams" onClose={() => {}} closeLabel="Back" back />);
+    expect(screen.getByRole('button', { name: 'Back' })).not.toHaveClass('hidden');
+  });
+
+  it('has no button at all without a way to close', () => {
+    render(<CollapsibleModalHeader title="Plan" headingLevel={1} />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument();
   });
 });
 

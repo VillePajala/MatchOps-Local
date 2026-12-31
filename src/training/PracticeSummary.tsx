@@ -221,7 +221,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
           onClick={() => void finish(true)}
           disabled={busy || dictating}
           aria-label={t('common.close', 'Close')}
-          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="absolute left-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
           data-testid="summary-close"
         >
           <HiXMark className="h-6 w-6" aria-hidden="true" />

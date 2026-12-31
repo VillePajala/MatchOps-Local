@@ -12,7 +12,6 @@ export const VISUAL_CEILINGS = {
   // Old ones to move over when the file is next worked on. Meant to stay: the 64 px match start
   // (TimerOverlay, owner) and the round amber "+" and picked-chip fills, which have no shared style yet.
   mainButton: {
-    "src/app/not-found.tsx": 1,
     "src/club/ClubAdminView.tsx": 1,
     "src/club/ClubInvitationsCard.tsx": 1,
     "src/club/ClubJoinView.tsx": 1,
@@ -21,7 +20,6 @@ export const VISUAL_CEILINGS = {
     "src/club/ClubTasoSection.tsx": 2,
     "src/components/CloudSyncSection.tsx": 1,
     "src/components/ControlBar.tsx": 1,
-    "src/components/PlayerNotesSummaryCard.tsx": 1,
     "src/components/PlayerSelectionSection.tsx": 1,
     "src/components/TimerOverlay.tsx": 2,
     "src/playbook/GameThemesControl.tsx": 1,

@@ -1,67 +1,114 @@
-/* Offline page styles - separate file for CSP compliance */
+/* Offline page styles - separate file for CSP compliance.
+   The layout is the app's message page (src/components/MessagePage.tsx) written
+   out by hand: this page has no app code or stylesheet. Everything it loads must
+   be in STATIC_RESOURCES in sw.js; the two fonts are, and fall back to the
+   phone's own. */
+@font-face {
+  font-family: 'MatchOps Offline Inter';
+  src: url('/fonts/share/inter.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MatchOps Offline Barlow';
+  src: url('/fonts/share/barlowc-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 body {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #0f172a;
-  color: #ffffff;
+  font-family: 'MatchOps Offline Inter', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  background: radial-gradient(110% 38% at 50% -8%, rgb(30 41 59 / 0.7) 0%, transparent 72%), #0f172a;
+  color: #cbd5e1;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(2rem, env(safe-area-inset-bottom));
   text-align: center;
 }
-.container {
-  max-width: 400px;
+.wordmark {
+  display: block;
+  width: 15.5rem;
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 1rem;
+  fill: #ffb224;
 }
-.logo {
-  margin-bottom: 16px;
-  border-radius: 16px;
+.container {
+  width: 100%;
+  max-width: 24rem;
+}
+h1,
+h2 {
+  font-family: 'MatchOps Offline Barlow', 'Arial Narrow', system-ui, sans-serif;
+  font-weight: 700;
 }
 h1 {
-  font-size: 28px;
-  font-weight: 700;
-  margin-bottom: 8px;
-  color: #ffb224;
+  font-size: 1.875rem;
+  line-height: 1.2;
+  margin-bottom: 0.5rem;
+  color: #ffffff;
 }
-.subtitle {
-  font-size: 18px;
+h2 {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  margin-bottom: 0.25rem;
   color: #cbd5e1;
-  margin-bottom: 20px;
-}
-.message {
-  font-size: 15px;
-  color: #94a3b8;
-  margin-bottom: 12px;
-  line-height: 1.5;
 }
 .data-notice {
-  font-size: 14px;
-  color: #3fe08c;
-  margin-bottom: 24px;
+  margin-top: 0.5rem;
   font-weight: 500;
+  color: #ffffff;
+}
+.second {
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.43;
+  color: #94a3b8;
+}
+.second .data-notice {
+  margin-top: 0.25rem;
+  color: #cbd5e1;
 }
 button {
-  background: linear-gradient(180deg, #ffc34d, #ffb224);
-  color: #1c0f00;
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 1.5rem;
+  padding: 0.625rem 1.25rem;
   border: none;
-  min-height: 48px;
-  padding: 12px 28px;
-  font-size: 16px;
-  font-weight: 700;
   border-radius: 9999px;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #1c0f00;
+  background: linear-gradient(180deg, #ffc64f 0%, #ffab26 50%, #ff8f1a 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -1px 0 rgb(120 50 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 22px -10px rgb(255 130 20 / 0.75);
   cursor: pointer;
-  transition: filter 0.2s;
+}
+/* A long label breaks between the languages, not inside one. */
+button span {
+  white-space: nowrap;
 }
 button:hover {
   filter: brightness(1.06);
 }
 button:focus-visible {
   outline: 2px solid #ffb224;
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+.noscript {
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  color: #ff6b6b;
 }
