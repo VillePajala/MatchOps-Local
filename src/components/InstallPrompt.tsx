@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import Image from "next/image";
 import { useTranslation } from "react-i18next";
-import styles from "./InstallPrompt.module.css";
+import { primaryButtonStyle, secondaryButtonStyle, Z_LAYER } from "@/styles/modalStyles";
 import logger from "@/utils/logger";
 import { getInstallPromptDismissedTime, setInstallPromptDismissed } from "@/utils/appSettings";
 import { useOptionalAuth } from "@/contexts/AuthProvider";
@@ -24,7 +23,7 @@ interface IosNavigator extends Navigator {
 /**
  * The install prompt.
  *
- * - Android / desktop Chrome: an overlay shown when the browser fires
+ * - Android / desktop Chrome: a bottom sheet shown when the browser fires
  *   beforeinstallprompt; "Install" opens the browser's own install dialog,
  *   "Not now" hides it for 24 h.
  * - iPhone / iPad Safari in a browser tab (shouldOfferIosHomeScreenGuide): iOS
@@ -36,7 +35,7 @@ interface IosNavigator extends Navigator {
  *   the tab session; the next session shows it again.
  * - iPhone / iPad in another browser or an in-app browser (Chrome, Firefox,
  *   Instagram, Facebook...; shouldSuggestOpenInSafari): Add to Home Screen is
- *   possible only in Safari, so the overlay says "open this in Safari" and its
+ *   possible only in Safari, so the sheet says "open this in Safari" and its
  *   button copies the address to paste there. "Not now" works the same.
  * - Never once installed (standalone: home-screen app, installed PWA, the Play
  *   app TWA) or in a native shell.
@@ -108,6 +107,29 @@ async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * The bottom sheet of the Android install and "open in Safari" prompts, in the
+ * look of the iPhone guide (IosInstallGuideSheet). Only its buttons answer it: a
+ * tap on the backdrop does nothing, so a stray tap never counts as "Not now".
+ */
+function PromptSheet({ label, title, testId, children }: { label: string; title: string; testId?: string; children: React.ReactNode }) {
+  return (
+    <div className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={label}
+        className="s1-sheet w-full max-w-md max-h-[92svh] overflow-y-auto rounded-t-[28px] px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] font-ui text-ink antialiased"
+        data-testid={testId}
+      >
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
+        <h2 className="font-display text-[1.625rem] font-bold leading-[1.1] tracking-[0.005em] text-ink">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 const InstallPrompt: React.FC = () => {
@@ -293,35 +315,25 @@ const InstallPrompt: React.FC = () => {
       "You can add MatchOps to the Home Screen only in Safari. Copy the link and paste it into Safari's address bar.",
     );
     return (
-      <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={safariText} data-testid="open-in-safari">
-        <div className={styles.logoContainer}>
-          <Image
-            src="/logos/app-logo-yellow.png"
-            alt="MatchOps"
-            width={200}
-            height={200}
-            priority={true}
-            className={styles.logo}
-          />
-        </div>
-        <p className={styles.installPromptText}>{safariText}</p>
+      <PromptSheet label={safariText} title={t("iosInstall.title", "Add MatchOps to the Home Screen")} testId="open-in-safari">
+        <p className="mt-2 text-[0.9375rem] leading-snug text-ink-2">{safariText}</p>
         {copyState === "failed" && (
-          <p className={styles.installPromptHint} data-testid="open-in-safari-url">
+          <p className="mt-3 text-[0.9375rem] leading-snug text-ink-2" data-testid="open-in-safari-url">
             {t("installPrompt.copyFailed", "Copying the link did not work. Copy it from here:")}{" "}
-            <span className={styles.selectableUrl}>{`${window.location.origin}/`}</span>
+            <span className="mt-1 block select-all break-all font-semibold text-ink">{`${window.location.origin}/`}</span>
           </p>
         )}
-        <div className={styles.installPromptButtons}>
-          <button className={styles.installButton} onClick={handleCopyLink} aria-live="polite">
+        <div className="mt-6 flex gap-2.5">
+          <button type="button" className={`${secondaryButtonStyle} min-h-12 flex-1`} onClick={handleDismiss}>
+            {t("installPrompt.dismissButton")}
+          </button>
+          <button type="button" className={`${primaryButtonStyle} min-h-12 flex-1`} onClick={handleCopyLink} aria-live="polite">
             {copyState === "copied"
               ? t("installPrompt.copied", "Copied")
               : t("installPrompt.copyLink", "Copy link")}
           </button>
-          <button className={styles.dismissButton} onClick={handleDismiss}>
-            {t("installPrompt.dismissButton")}
-          </button>
         </div>
-      </div>
+      </PromptSheet>
     );
   }
 
@@ -330,30 +342,18 @@ const InstallPrompt: React.FC = () => {
   }
 
   const messageText = t("installPrompt.message");
-  const actionText = t("installPrompt.installButton");
 
   return (
-    <div className={styles.installPrompt} role="alertdialog" aria-modal="true" aria-label={messageText}>
-      <div className={styles.logoContainer}>
-        <Image
-          src="/logos/app-logo-yellow.png"
-          alt="MatchOps"
-          width={200}
-          height={200}
-          priority={true}
-          className={styles.logo}
-        />
-      </div>
-      <p className={styles.installPromptText}>{messageText}</p>
-      <div className={styles.installPromptButtons}>
-        <button className={styles.installButton} onClick={handleInstall}>
-          {actionText}
-        </button>
-        <button className={styles.dismissButton} onClick={handleDismiss}>
+    <PromptSheet label={messageText} title={messageText}>
+      <div className="mt-6 flex gap-2.5">
+        <button type="button" className={`${secondaryButtonStyle} min-h-12 flex-1`} onClick={handleDismiss}>
           {t("installPrompt.dismissButton")}
         </button>
+        <button type="button" className={`${primaryButtonStyle} min-h-12 flex-1`} onClick={handleInstall}>
+          {t("installPrompt.installButton")}
+        </button>
       </div>
-    </div>
+    </PromptSheet>
   );
 };
 

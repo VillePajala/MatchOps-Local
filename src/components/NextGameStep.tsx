@@ -155,7 +155,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
             type="submit"
             data-testid="next-game-submit"
             disabled={!gameDate || isSaving}
-            className={`${primaryButtonStyle} w-full min-h-12 text-base`}
+            className={`${primaryButtonStyle} w-full min-h-12`}
           >
             {isSaving ? t('setupWizard.saving', 'Saving…') : t('nextGameStep.submit', 'Make the plan')}
           </button>

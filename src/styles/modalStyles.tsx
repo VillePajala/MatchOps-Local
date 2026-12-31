@@ -297,7 +297,15 @@ const buttonBaseStyle =
   `inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-full font-ui text-[15px] font-semibold transition-[filter,background-color,color] disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
- * The ONE primary action on a surface: the amber-to-orange pill.
+ * The ONE primary action on a surface: the amber-to-orange pill, always in
+ * Inter. Three sizes, picked by where the button sits - never by adding a
+ * text size or weight after the style (Tailwind orders its CSS itself, so such
+ * an override may silently do nothing):
+ *
+ * - small (this one): 15px semibold, 44px high - inside cards and dialogs;
+ * - `primaryButtonStandardStyle`: 16px bold, 48px - the one save/done of a view;
+ * - `primaryButtonLargeStyle`: 17px bold, 56px - Home and Treenit cards, and
+ *   the views used on the field.
  *
  * Its fill is a gradient (background-image), so a caller cannot recolour it
  * with a `bg-*` colour utility - use `dangerButtonStyle` for a destructive
@@ -305,6 +313,29 @@ const buttonBaseStyle =
  */
 export const primaryButtonStyle =
   `${buttonBaseStyle} s1-primary`;
+
+const primaryButtonBoldBase =
+  `s1-primary flex items-center justify-center rounded-full text-center font-ui font-bold transition-[filter] disabled:cursor-not-allowed ${focusRing}`;
+
+/** The primary action, standard size (see `primaryButtonStyle`). The caller gives the width. */
+export const primaryButtonStandardStyle =
+  `${primaryButtonBoldBase} min-h-12 gap-2 px-5 py-2 text-base`;
+
+/**
+ * The primary action, large size (see `primaryButtonStyle`). The caller gives
+ * the width. `min-h`, not `h`: at 150 % text a label that needs two lines
+ * grows the pill instead of spilling out of it.
+ */
+export const primaryButtonLargeStyle =
+  `${primaryButtonBoldBase} min-h-14 gap-2 px-5 py-2 text-[1.0625rem] leading-tight`;
+
+/**
+ * The large size where the text around it is set in px (Treenit, the goal
+ * log): the same button at normal text size, but its label keeps 17px at 150 %
+ * text like its neighbours, so a long label stays on its line.
+ */
+export const primaryButtonLargeFixedStyle =
+  `${primaryButtonBoldBase} min-h-14 gap-[8px] px-[20px] py-[8px] text-[17px] leading-tight`;
 
 /** Everything that is not the primary action: an outline on near-nothing. */
 export const secondaryButtonStyle =
@@ -543,7 +574,7 @@ export const ModalStickyPrimary: React.FC<{
       onClick={onClick}
       disabled={disabled}
       data-testid={dataTestId}
-      className={`flex w-full items-center justify-center gap-2 min-h-12 px-5 rounded-full font-ui text-base font-bold s1-primary transition-[filter] disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`}
+      className={`${primaryButtonStandardStyle} w-full`}
     >
       {children}
     </button>

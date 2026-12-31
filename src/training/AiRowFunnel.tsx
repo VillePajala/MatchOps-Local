@@ -294,7 +294,7 @@ export function useAiRowFunnel({
           type="button"
           onClick={() => setAsking(noDrillIds)}
           disabled={!resolved.settled}
-          className={`${primaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
+          className={`${primaryButtonStyle} flex-shrink-0 px-4! text-sm!`}
           data-testid="ai-funnel-all"
         >
           <HiOutlineSparkles className="h-4 w-4" aria-hidden="true" />
@@ -409,7 +409,7 @@ export function RowFunnelControls({
               type="button"
               onClick={funnel.onGenerate}
               // r5 (owner 2026-12-11): the row's own action is orange; "Kirjastosta" beside it is secondary.
-              className={`${primaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
+              className={`${primaryButtonStyle} flex-shrink-0 px-4! text-sm!`}
               data-testid="row-funnel-generate"
             >
               <HiOutlineSparkles className="h-4 w-4" aria-hidden="true" />

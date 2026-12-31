@@ -18,6 +18,7 @@ import {
   Z_LAYER,
   inputBaseStyle,
   selectStyle,
+  primaryButtonLargeFixedStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
   sectionLabelStyle,
@@ -497,7 +498,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                   onClick={handleLogOwnGoalClick}
                   data-testid="tour-confirm-goal"
                   disabled={!scorerId}
-                  className={`${primaryButtonStyle} w-full min-h-16 text-[19px] font-bold`}
+                  className={`${primaryButtonLargeFixedStyle} w-full`}
                 >
                   {t('goalLogModal.logGoalButton', 'Log Goal')}
                 </button>

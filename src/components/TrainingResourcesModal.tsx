@@ -310,7 +310,7 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
                   <button
                     onClick={handleSave}
                     disabled={isSaving}
-                    className={`${primaryButtonStyle} flex-1 disabled:opacity-50`}
+                    className={`${primaryButtonStyle} flex-1`}
                   >
                     {isSaving
                       ? t('common.saving', 'Saving...')

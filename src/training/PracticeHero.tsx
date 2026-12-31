@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'r
 import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
+import { primaryButtonLargeFixedStyle } from '@/styles/modalStyles';
 import DrillPicture from './DrillPicture';
 import { daysAway, drillCount, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
@@ -24,7 +25,7 @@ import type { TrainingSession } from './types';
  * slot) and an optional pencil.
  */
 
-const PRIMARY_BTN = `s1-primary flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-5 font-display text-[21px] font-bold tracking-[0.02em] transition-[filter] ${HOME_FOCUS}`;
+const PRIMARY_BTN = `${primaryButtonLargeFixedStyle} min-w-0 flex-1`;
 
 /** A blue water drop: a break (juomatauko) wherever the practice's harjoitteet are listed. */
 export function BreakDrop({ className = 'h-5 w-5' }: { className?: string }) {

@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiPause, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
-import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyles';
+import { MODAL_BACKDROP, modalContainerStyle, primaryButtonLargeFixedStyle, Z_LAYER } from '@/styles/modalStyles';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useTrainingSentryArea } from './TrainingModal';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
@@ -648,8 +648,7 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
               type="button"
               onClick={onNext}
               aria-label={last ? undefined : t('training.card.next', 'Next drill')}
-              className="s1-primary flex h-[56px] min-w-0 flex-1 items-center justify-center gap-[8px] rounded-full px-[12px] font-display font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              style={{ fontSize: 'clamp(18px, 6vw, 22px)' }}
+              className={`${primaryButtonLargeFixedStyle} h-[56px] min-h-0! min-w-0 flex-1 px-[12px]!`}
               data-testid="timer-next"
             >
               <span className="whitespace-nowrap text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>

@@ -206,7 +206,7 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
                 type="button"
                 data-testid="login-intro-create"
                 onClick={() => openForm('signUp')}
-                className={`${primaryButtonStyle} w-full min-h-12 text-base`}
+                className={`${primaryButtonStyle} w-full min-h-12`}
               >
                 {t('auth.createAccount', 'Create a free account')}
               </button>

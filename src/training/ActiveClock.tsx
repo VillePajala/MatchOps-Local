@@ -9,7 +9,7 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { useToast } from '@/contexts/ToastProvider';
-import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, primaryButtonStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
+import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, primaryButtonLargeFixedStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
 import { RunShell } from './PracticeRun';
 import { formatSeconds, clockToMinutes, minutesToClock } from './practiceCardLogic';
 import { clockOf, coverRunRoot } from './practiceRun';
@@ -266,7 +266,7 @@ function AttachSheet({
           type="button"
           disabled={!chosen}
           onClick={confirm}
-          className={`${primaryButtonStyle} min-h-14 w-full text-[20px]`}
+          className={`${primaryButtonLargeFixedStyle} w-full`}
           data-testid="active-attach-confirm"
         >
           {t('training.activeTime.attachConfirm', 'Attach')}
@@ -401,7 +401,7 @@ function ClockSummary({
         >
           {t('training.activeTime.done', 'Done')}
         </button>
-        <button type="button" onClick={onAttach} className={`${primaryButtonStyle} min-h-14 flex-[1.6] text-[18px]`} data-testid="active-clock-attach">
+        <button type="button" onClick={onAttach} className={`${primaryButtonLargeFixedStyle} flex-[1.6]`} data-testid="active-clock-attach">
           <HiOutlineLink className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
           {attached ? t('training.activeTime.changeSession', 'Change the practice session') : t('training.activeTime.attach', 'Attach to a practice')}
         </button>
@@ -766,7 +766,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
           )}
         </div>
         <div className="flex-shrink-0 px-4 pt-2 pb-4">
-          <button type="button" onClick={startClock} className={`${primaryButtonStyle} min-h-14 w-full text-[22px]`} data-testid="active-clock-start">
+          <button type="button" onClick={startClock} className={`${primaryButtonLargeFixedStyle} w-full`} data-testid="active-clock-start">
             <HiPlay className="h-7 w-7" aria-hidden="true" />
             {t('training.activeTime.start', 'Start the practice')}
           </button>

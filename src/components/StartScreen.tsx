@@ -8,6 +8,7 @@ import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { type SetupProgress } from '@/components/RecommendedSetupCard';
 import type { HomeSummary } from '@/utils/homeSummary';
 import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
+import { primaryButtonLargeStyle } from '@/styles/modalStyles';
 import { useDayReportPrompt } from '@/hooks/useDayReportPrompt';
 import { useHomePlanPrompt } from '@/hooks/useHomePlanPrompt';
 import { HomePlanCard, HomePlanRow } from '@/components/HomePlanPrompt';
@@ -175,7 +176,7 @@ const HomeLinkRow: React.FC<{ icon: RowIcon; label: string; subtitle?: string; h
 );
 
 /** The amber primary pill (the one "press this" on a screen). */
-const PRIMARY_BTN = `s1-primary w-full flex h-14 items-center justify-center gap-2.5 rounded-full px-5 text-base font-bold transition-[filter] disabled:opacity-50 disabled:cursor-not-allowed ${HOME_FOCUS}`;
+const PRIMARY_BTN = `${primaryButtonLargeStyle} w-full`;
 /** The outline secondary pill. */
 const GHOST_BTN = `s1-ghost flex h-12 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink transition-colors ${HOME_FOCUS}`;
 

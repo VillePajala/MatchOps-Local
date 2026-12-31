@@ -623,7 +623,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           <button
             type="button"
             onClick={beginRun}
-            className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
+            className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1`}
             data-testid="timer-start"
           >
             <HiPlay className="h-6 w-6" aria-hidden="true" />

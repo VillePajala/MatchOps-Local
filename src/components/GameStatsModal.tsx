@@ -60,6 +60,7 @@ import {
   inputBaseStyle,
   selectStyle,
   secondaryButtonStyle,
+  primaryButtonStandardStyle,
   primaryButtonStyle,
   chipStyle,
   infoBoxStyle,
@@ -1910,7 +1911,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               type="button"
               onClick={onFinishDone}
               data-testid="finish-done"
-              className={`${primaryButtonStyle} w-full min-h-12`}
+              className={`${primaryButtonStandardStyle} w-full`}
             >
               {t('common.doneButton', 'Done')}
             </button>

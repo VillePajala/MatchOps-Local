@@ -509,7 +509,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
           <div className="px-4 pt-2 pb-4">
             <button
               onClick={kind === 'season' ? handleAddSeason : handleAddTournament}
-              className={`${primaryButtonStyle} w-full min-h-[52px] text-base`}
+              className={`${primaryButtonStyle} w-full min-h-[52px]`}
             >
               <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />
               {kind === 'season'

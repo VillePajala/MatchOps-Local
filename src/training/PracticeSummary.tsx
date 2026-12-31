@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiCheck, HiXMark } from 'react-icons/hi2';
-import { errorBoxStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { errorBoxStyle, primaryButtonLargeFixedStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useAiProviderState } from '@/utils/aiProvider';
 import DrillPicture from './DrillPicture';
@@ -197,7 +197,7 @@ export default function PracticeSummary({ session, run, here, onSave, covered, a
             type="button"
             onClick={() => void finish(true)}
             disabled={busy || dictating}
-            className="s1-primary flex h-14 w-full items-center justify-center rounded-full font-display text-[22px] font-extrabold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className={`${primaryButtonLargeFixedStyle} w-full`}
             data-testid="summary-save"
           >
             {t('training.summary.save', 'Save')}

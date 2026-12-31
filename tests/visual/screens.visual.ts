@@ -44,10 +44,16 @@ const KNOWN_TEXT_OVERFLOW: ReadonlyArray<{ text: string; project: string; what: 
   { text: 'Competitions', project: 'phone-360', what: 'Home tab bar (EN): cut to "Competit..."' },
 ];
 
-/** The checks every screen gets. */
-async function expectCleanLayout(page: Page): Promise<void> {
+/**
+ * Seura tab: texts that wrap to two lines by design (owner-approved 12/2026). The
+ * tile's label breaks at its soft hyphen; the season record is a sentence, not a label.
+ */
+const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2 peliä · 1 voitto · 1 tasapeli · 0 tappiota'];
+
+/** The checks every screen gets. `twoLines`: exact texts that may wrap on this screen. */
+async function expectCleanLayout(page: Page, twoLines: readonly string[] = []): Promise<void> {
   const project = test.info().project.name;
-  const allow = KNOWN_TEXT_OVERFLOW.filter((k) => k.project === project).map((k) => k.text);
+  const allow = KNOWN_TEXT_OVERFLOW.filter((k) => k.project === project).map((k) => k.text).concat(twoLines);
   await expectNoHorizontalOverflow(page);
   await expectNoTextOverflow(labelledControls(page), { allow });
 }
@@ -78,7 +84,7 @@ test.describe('Home', () => {
       await page.getByRole('tab', { name: tab.label }).click();
       await expect(page.getByRole('tab', { name: tab.label })).toHaveAttribute('aria-selected', 'true');
       await settle(page);
-      await expectCleanLayout(page);
+      await expectCleanLayout(page, tab.name === 'club' ? CLUB_TWO_LINE_TEXTS : []);
       // Home is one screen: the tab content scrolls inside, the page never does.
       await expectNoVerticalScroll(page);
       await expect(page).toHaveScreenshot(`home-${tab.name}.png`);

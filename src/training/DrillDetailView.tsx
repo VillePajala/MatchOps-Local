@@ -24,7 +24,7 @@ import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { Z_LAYER, primaryButtonStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
+import { Z_LAYER, primaryButtonLargeFixedStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import { DiagramFullscreenViewer } from './DiagramFullscreen';
 import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel } from './DrillEditor';
@@ -450,10 +450,8 @@ export default function DrillDetailView({
           <button
             type="button"
             onClick={onAdd}
-            // Final review S9: "Lisää harjoitustapahtumaan" was cut at 360 px: the font eases down on a narrow
-            // phone (20 px from 435 px up) and a label still too long wraps to two lines instead of ending in "…".
-            className={`${primaryButtonStyle} min-h-[56px] w-full font-display font-extrabold tracking-[0.01em]`}
-            style={{ fontSize: 'clamp(16px, 4.6vw, 20px)' }}
+            // Final review S9: a label too long for a narrow phone wraps to two lines instead of ending in "…".
+            className={`${primaryButtonLargeFixedStyle} w-full`}
             data-testid="drill-detail-add"
           >
             <HiPlus className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
