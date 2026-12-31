@@ -10,6 +10,7 @@ import {
   DialogBackdrop,
   secondaryButtonStyle,
   dialogTitleStyle,
+  dialogActionsStyle,
   linkStyle,
   checkboxStyle,
   fieldErrorStyle,
@@ -75,7 +76,7 @@ export function ReConsentModal() {
 
   return (
     <DialogBackdrop className="z-[100]">
-      <div ref={modalRef} className="s1-list font-ui mx-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="reconsent-title">
+      <div ref={modalRef} className="s1-list font-ui flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="reconsent-title">
         {/* Header */}
         <div className="flex-shrink-0 px-6 py-4 border-b border-hairline">
           <h2 id="reconsent-title" className={dialogTitleStyle}>
@@ -97,7 +98,7 @@ export function ReConsentModal() {
           </p>
 
           {/* Links to policies */}
-          <div className="flex gap-2 text-sm">
+          <div className="flex flex-wrap gap-x-2 text-sm">
             {/* Same view, with a way back (r28 O1); this dialog shows again on return until answered. */}
             <InAppPageLink
               href="/terms"
@@ -147,18 +148,18 @@ export function ReConsentModal() {
         </div>
 
         {/* Footer */}
-        <div className="flex-shrink-0 px-6 py-4 border-t border-hairline flex gap-3">
+        <div className={`flex-shrink-0 px-6 py-4 border-t border-hairline ${dialogActionsStyle}`}>
           <button
             onClick={handleDecline}
             disabled={isSubmitting}
-            className={`flex-1 ${secondaryButtonStyle}`}
+            className={secondaryButtonStyle}
           >
             {t('reConsent.decline', 'Decline & Sign Out')}
           </button>
           <button
             onClick={handleAccept}
             disabled={!hasAccepted || isSubmitting}
-            className={`flex-1 ${primaryButtonStyle}`}
+            className={primaryButtonStyle}
           >
             {isSubmitting
               ? t('reConsent.accepting', 'Accepting...')

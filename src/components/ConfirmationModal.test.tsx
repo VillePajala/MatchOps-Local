@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ConfirmationModal from './ConfirmationModal';
+import { dialogActionsStyle } from '@/styles/modalStyles';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -203,6 +204,43 @@ describe('ConfirmationModal', () => {
       const confirmButton = screen.getByRole('button', { name: /Confirm/i });
 
       expect(confirmButton.className).toContain('s1-primary');
+    });
+  });
+
+  /**
+   * The row stacks by CSS alone, so what must hold is the DOM order (cancel first)
+   * on the shared row: stacked, that is the action on top and cancel at the bottom.
+   * @critical
+   */
+  describe('Button order and first focus', () => {
+    it.each(['danger', 'primary'] as const)('%s: cancel, then the action, on the shared row', (variant) => {
+      render(<ConfirmationModal {...defaultProps} variant={variant} />);
+      const cancel = screen.getByRole('button', { name: /Cancel/i });
+      const confirm = screen.getByRole('button', { name: /Confirm/i });
+
+      expect(screen.getAllByRole('button')).toEqual([cancel, confirm]);
+      expect(cancel.parentElement).toHaveClass(...dialogActionsStyle.split(' '));
+    });
+
+    it('a destructive question starts on cancel, any other on the action', () => {
+      const { unmount } = render(<ConfirmationModal {...defaultProps} variant="danger" />);
+      expect(screen.getByRole('button', { name: /Cancel/i })).toHaveFocus();
+      unmount();
+
+      render(<ConfirmationModal {...defaultProps} variant="primary" />);
+      expect(screen.getByRole('button', { name: /Confirm/i })).toHaveFocus();
+    });
+  });
+
+  describe('Warning tone', () => {
+    it('boxes a real loss in red, and keeps the text of a note without the box', () => {
+      const { rerender } = render(<ConfirmationModal {...defaultProps} warningMessage="Gone for good" />);
+      expect(screen.getByText('Gone for good').parentElement?.className).toContain('bg-loss');
+
+      rerender(<ConfirmationModal {...defaultProps} warningMessage="Undo shows" warningTone="note" />);
+      const note = screen.getByText('Undo shows');
+      expect(note.className).not.toContain('text-red');
+      expect(note.closest('[class*="bg-loss"]')).toBeNull();
     });
   });
 

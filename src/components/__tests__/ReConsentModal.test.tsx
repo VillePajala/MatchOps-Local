@@ -7,6 +7,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ReConsentModal } from '../ReConsentModal';
+import { dialogActionsStyle } from '@/styles/modalStyles';
 import { useAuth } from '@/contexts/AuthProvider';
 
 // Mock the auth context
@@ -105,6 +106,16 @@ describe('ReConsentModal', () => {
     // r28 O1: the same view (a new window had no way back in the installed app).
     expect(screen.getByRole('link', { name: /Terms of Service/i })).not.toHaveAttribute('target');
     expect(screen.getByRole('link', { name: /Privacy Policy/i })).not.toHaveAttribute('target');
+  });
+
+  it('puts decline before accept, on the shared dialog row', () => {
+    mockUseAuth.mockReturnValue({ ...defaultMockAuth, needsReConsent: true });
+    render(<ReConsentModal />);
+
+    const [decline, accept] = screen.getAllByRole('button').slice(-2);
+    expect(decline).toHaveTextContent(/Decline/);
+    expect(accept).toHaveTextContent(/Accept/);
+    expect(decline.parentElement).toHaveClass(...dialogActionsStyle.split(' '));
   });
 
   it('should have disabled Accept button until checkbox is checked', () => {

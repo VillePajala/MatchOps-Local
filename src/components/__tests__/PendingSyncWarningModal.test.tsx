@@ -233,6 +233,25 @@ describe('PendingSyncWarningModal', () => {
     });
   });
 
+  describe('order and box', () => {
+    it.each(['switchToLocal', 'signOut'] as const)('%s: sync on top, cancel at the bottom', (purpose) => {
+      render(<PendingSyncWarningModal {...defaultProps} purpose={purpose} />);
+      const labels = screen.getAllByRole('button').slice(-3).map((b) => b.textContent);
+      expect(labels[0]).toBe('Sync First');
+      expect(labels[2]).toBe('Cancel');
+    });
+
+    it('boxes the warning only when continuing loses the changes', () => {
+      const { rerender } = render(<PendingSyncWarningModal {...defaultProps} />);
+      const description = () => document.getElementById('pending-sync-warning-description');
+      expect(description()?.className).toContain('bg-action');
+
+      rerender(<PendingSyncWarningModal {...defaultProps} purpose="signOut" />);
+      expect(description()?.className).not.toContain('bg-action');
+      expect(description()).toHaveTextContent('they stay on this device');
+    });
+  });
+
   describe('keyboard interaction', () => {
     it('should call onAction with cancel when Escape is pressed', () => {
       const onAction = jest.fn();

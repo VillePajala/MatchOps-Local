@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { dialogActionsStyle } from '@/styles/modalStyles';
 import TeamManagerModal from './TeamManagerModal';
 import type { Team } from '@/types';
 import * as teamsUtils from '@/utils/teams';
@@ -190,6 +191,18 @@ describe('TeamManagerModal', () => {
         expect(screen.getByText('Are you sure you want to delete this item?')).toBeInTheDocument();
         expect(screen.getByText(/Delete team "Team Alpha"/i)).toBeInTheDocument();
       });
+    });
+
+    it('asks with cancel before delete, on the shared dialog row', async () => {
+      await renderWithQueryClient(<TeamManagerModal {...defaultProps} />);
+      fireEvent.click(screen.getAllByLabelText('Team actions')[0]);
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('Delete'));
+      });
+
+      const row = (await screen.findByRole('button', { name: 'Cancel' })).parentElement as HTMLElement;
+      expect(row.className).toBe(dialogActionsStyle);
+      expect(Array.from(row.children).map((b) => b.textContent)).toEqual(['Cancel', 'Delete']);
     });
 
     it('shows game count warning when team has games', async () => {

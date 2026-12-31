@@ -3,7 +3,7 @@
 import React, { useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EntityReferences } from '@/interfaces/DataStore';
-import { DialogBackdrop, dialogContainerStyle, dialogTitleStyle, dialogBodyStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { DialogBackdrop, dialogContainerStyle, dialogTitleStyle, dialogBodyStyle, dialogActionsStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface DeleteBlockedDialogProps {
@@ -90,7 +90,7 @@ const DeleteBlockedDialog: React.FC<DeleteBlockedDialogProps> = ({
         }
       }}
     >
-      <div ref={modalRef} className={dialogContainerStyle} role="dialog" aria-modal="true" aria-labelledby="delete-blocked-title">
+      <div ref={modalRef} className={`${dialogContainerStyle} w-full!`} role="dialog" aria-modal="true" aria-labelledby="delete-blocked-title">
         <h3 id="delete-blocked-title" className={`${dialogTitleStyle} mb-3`}>
           {t('deleteBlocked.title', 'Cannot Delete "{{name}}"', { name: entityName })}
         </h3>
@@ -100,7 +100,7 @@ const DeleteBlockedDialog: React.FC<DeleteBlockedDialogProps> = ({
 
           <p>{t('deleteBlocked.archiveOption', 'You can archive it instead, which will:')}</p>
 
-          <ul className="list-disc list-inside text-sm text-ink-3 space-y-1 ml-2">
+          <ul className="list-disc pl-5 text-sm text-ink-3 space-y-1">
             <li>{t('deleteBlocked.hideFromLists', 'Hide it from lists and dropdowns')}</li>
             <li>{t('deleteBlocked.keepData', 'Keep all linked data intact')}</li>
             <li>{t('deleteBlocked.canRestore', 'Allow you to restore it later')}</li>
@@ -111,16 +111,16 @@ const DeleteBlockedDialog: React.FC<DeleteBlockedDialogProps> = ({
           </p>
         </div>
 
-        <div className="flex gap-3">
+        <div className={dialogActionsStyle}>
           <button
             onClick={onClose}
-            className={`${secondaryButtonStyle} flex-1`}
+            className={secondaryButtonStyle}
           >
             {t('common.cancel', 'Cancel')}
           </button>
           <button
             onClick={handleArchive}
-            className={`${primaryButtonStyle} flex-1`}
+            className={primaryButtonStyle}
           >
             {t('deleteBlocked.archiveInstead', 'Archive Instead')}
           </button>

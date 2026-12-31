@@ -9,6 +9,7 @@ import {
   dialogContainerStyle,
   dialogTitleStyle,
   dialogBodyStyle,
+  dialogActionsStyle,
 } from '@/styles/modalStyles';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
@@ -19,6 +20,11 @@ export interface ConfirmationModalProps {
   title: string;
   message: string | React.ReactNode;
   warningMessage?: string | React.ReactNode;
+  /**
+   * 'loss' (default): the red box, for something the coach really loses.
+   * 'note': plain text, for a warning that can be undone or only names the item.
+   */
+  warningTone?: 'loss' | 'note';
   confirmLabel?: string;
   cancelLabel?: string;
   onConfirm: () => void;
@@ -53,6 +59,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   title,
   message,
   warningMessage,
+  warningTone = 'loss',
   confirmLabel,
   cancelLabel,
   onConfirm,
@@ -143,7 +150,10 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           )}
 
           {/* Warning Message */}
-          {warningMessage && (
+          {warningMessage && warningTone === 'note' && (
+            <div>{warningMessage}</div>
+          )}
+          {warningMessage && warningTone === 'loss' && (
             <div className="p-3 rounded-[14px] bg-loss/[0.08] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.3)]">
               {typeof warningMessage === 'string' ? (
                 <p className="text-red-300 text-sm">{warningMessage}</p>
@@ -154,13 +164,12 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           )}
         </div>
 
-        {/* Action Buttons: equal-width pills, the confirm on the thumb side. */}
-        <div className="flex gap-3">
+        <div className={dialogActionsStyle}>
           <button
             ref={cancelButtonRef}
             onClick={onCancel}
             disabled={isConfirming}
-            className={`${secondaryButtonStyle} flex-1`}
+            className={secondaryButtonStyle}
           >
             {finalCancelLabel}
           </button>
@@ -168,7 +177,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             ref={confirmButtonRef}
             onClick={onConfirm}
             disabled={isConfirming || confirmDisabled}
-            className={`${variant === 'danger' ? dangerConfirmButtonStyle : primaryButtonStyle} flex-1`}
+            className={variant === 'danger' ? dangerConfirmButtonStyle : primaryButtonStyle}
           >
             {isConfirming
               ? t('common.processing', 'Processing...')

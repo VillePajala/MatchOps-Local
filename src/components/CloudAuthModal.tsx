@@ -17,6 +17,7 @@ import {
   dangerConfirmButtonStyle,
   DialogBackdrop,
   dialogTitleStyle,
+  dialogActionsStyle,
   inputBaseStyle,
   labelStyle,
   linkStyle,
@@ -497,7 +498,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
             )}
 
             {/* Actions */}
-            <div className="flex gap-3">
+            <div className={dialogActionsStyle}>
               <button
                 onClick={handleCancel}
                 className={secondaryButtonStyle}
@@ -539,10 +540,10 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
               <p className="text-ink-2 mb-2">
                 {t('cloudAuth.confirm.warning', 'This will permanently delete ALL your data from our servers:')}
               </p>
-              <ul className="text-sm text-ink-2 space-y-1 ml-4">
-                <li>&bull; {t('cloudAuth.confirm.allGames', 'All games and game data')}</li>
-                <li>&bull; {t('cloudAuth.confirm.allPlayers', 'All players and rosters')}</li>
-                <li>&bull; {t('cloudAuth.confirm.allOther', 'All leagues, tournaments, and settings')}</li>
+              <ul className="list-disc pl-5 text-sm text-ink-2 space-y-1">
+                <li>{t('cloudAuth.confirm.allGames', 'All games and game data')}</li>
+                <li>{t('cloudAuth.confirm.allPlayers', 'All players and rosters')}</li>
+                <li>{t('cloudAuth.confirm.allOther', 'All leagues, tournaments, and settings')}</li>
               </ul>
               <p className="text-ink-2 mt-3 font-medium">
                 {t('cloudAuth.confirm.cannotUndo', 'This action cannot be undone.')}
@@ -567,7 +568,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
             </div>
 
             {/* Actions */}
-            <div className="flex gap-3">
+            <div className={dialogActionsStyle}>
               <button
                 onClick={() => {
                   setConfirmText('');
@@ -644,7 +645,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
             )}
 
             {/* Actions */}
-            <div className="flex gap-3 justify-center">
+            <div className={dialogActionsStyle}>
               <button
                 onClick={handleCancel}
                 className={secondaryButtonStyle}
@@ -696,10 +697,10 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cloud-auth-modal-title"
-        className="s1-list relative w-full max-w-md mx-4 font-ui"
+        className="s1-list relative flex max-h-full w-full max-w-md flex-col font-ui"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-hairline">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-6 py-4 border-b border-hairline">
           <h2 id="cloud-auth-modal-title" className={dialogTitleStyle}>
             {getStepTitle()}
           </h2>
@@ -714,8 +715,8 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
           )}
         </div>
 
-        {/* Content */}
-        <div className="px-6 py-5">
+        {/* Content: scrolls when large text makes it taller than the screen */}
+        <div className="min-h-0 overflow-y-auto px-6 py-5">
           {renderContent()}
         </div>
       </div>

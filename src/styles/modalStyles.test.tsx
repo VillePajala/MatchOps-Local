@@ -12,6 +12,8 @@ import i18n from '@/i18n';
 import '@testing-library/jest-dom';
 import {
   modalContainerStyle,
+  dialogActionsStyle,
+  dialogContainerStyle,
   SAFE_AREA_PAD_Y,
   ModalContainer,
   DialogBackdrop,
@@ -20,6 +22,18 @@ import {
   titleStyle,
   CollapsibleModalHeader,
 } from './modalStyles';
+
+describe('dialog card and its buttons', () => {
+  it('a row whose label does not fit wraps UPWARDS: the action on top, cancel at the bottom', () => {
+    const classes = dialogActionsStyle.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['flex', 'flex-wrap-reverse', '*:min-w-fit', '*:grow']));
+  });
+
+  it('the card keeps its side margins in any backdrop and scrolls when taller than the screen', () => {
+    const classes = dialogContainerStyle.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['w-[calc(100%-2rem)]', 'max-h-[calc(100dvh-2rem)]', 'overflow-y-auto']));
+  });
+});
 
 describe('modal safe-area padding', () => {
   it('the full-screen modal surface pads top and bottom by the safe-area insets', () => {

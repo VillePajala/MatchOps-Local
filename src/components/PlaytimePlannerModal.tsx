@@ -3614,6 +3614,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           'playtimePlanner.overview.suggestConfirmWarning',
           'Current lineups and substitutions of included games will be replaced. An Undo button then shows for 10 seconds.',
         )}
+        warningTone="note"
         onConfirm={() => {
           setShowSuggestConfirm(false);
           if (!activePlan?.games.some((g) => g.included)) {
@@ -3641,6 +3642,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           'playtimePlanner.lineup.clearAllGamesConfirmWarning',
           'After clearing, an Undo button shows for 10 seconds.',
         )}
+        warningTone="note"
         onConfirm={() => {
           setShowClearAllGamesConfirm(false);
           handleClearAllGames();

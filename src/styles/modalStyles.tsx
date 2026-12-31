@@ -789,10 +789,25 @@ export const dialogBackdropStyle =
 
 /**
  * Standard dialog container style for smaller modals (confirmation, etc.):
- * a solid navy card with the list surface's 22px radius.
+ * a solid navy card with the list surface's 22px radius, 16px from the screen's
+ * sides. The margin is part of the width: with `w-full mx-4` the card touched both
+ * edges when its backdrop was a column (`#app-root > div` in globals.css).
+ * `DialogBackdrop` has its own 16px: inside it, add `w-full!`. Taller than the
+ * screen (large text), the card scrolls, so its buttons stay reachable.
  */
 export const dialogContainerStyle =
-  "s1-list p-6 max-w-md w-full mx-4";
+  "s1-list p-6 max-w-md w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto";
+
+/**
+ * The answer buttons of a dialog, in the DOM order [cancel, action]. Side by side
+ * they are equally wide, the action on the right. When either label does not fit
+ * its half on one line, they stack at full width with the action ON TOP and cancel
+ * at the bottom, nearest the thumb: a hurried tap low on the screen then cancels.
+ * It is CSS only (each half is at least as wide as its label, so the row wraps,
+ * upwards), so focus and Tab order are the same in both layouts.
+ */
+export const dialogActionsStyle =
+  "flex flex-wrap-reverse gap-3 *:min-w-fit *:grow *:basis-[calc(50%-0.4rem)]";
 
 /** Title of a centered dialog or wizard: white Barlow Condensed. */
 export const dialogTitleStyle =

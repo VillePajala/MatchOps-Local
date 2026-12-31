@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CloudAuthModal from '../CloudAuthModal';
+import { dialogActionsStyle } from '@/styles/modalStyles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { endTemporarySession, isTemporarySessionActive } from '@/auth/temporarySession';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -290,6 +291,15 @@ describe('CloudAuthModal', () => {
       const confirmInput = screen.getByPlaceholderText('DELETE');
       await user.type(confirmInput, 'WRONG');
       expect(deleteButton).toBeDisabled();
+    });
+
+    it('puts back before delete on the shared dialog row', async () => {
+      await goToConfirmStep();
+
+      const [back, remove] = screen.getAllByRole('button').slice(-2);
+      expect(back).toHaveTextContent('Back');
+      expect(remove).toHaveTextContent('Delete All Cloud Data');
+      expect(back.parentElement?.className).toBe(dialogActionsStyle);
     });
 
     it('should enable delete button when DELETE is typed (case insensitive)', async () => {
