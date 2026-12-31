@@ -428,6 +428,27 @@ describe('PlaytimePlannerModal', () => {
   });
 
   describe('Escape ladder', () => {
+    /** Visual step 11: the sub sheet is the shared BottomSheet; the planner still owns both ways out of it. @critical */
+    it.each(['back', 'Escape'] as const)('over the sub sheet, %s closes the sheet and leaves the plan open', async (way) => {
+      const onClose = jest.fn();
+      mockGetPlans.mockResolvedValue({ existing: existingPlan });
+      render(<PlaytimePlannerModal isOpen onClose={onClose} />);
+      await enterPlan();
+      await screen.findByLabelText('Game name');
+      fireEvent.click(screen.getByLabelText('GK: empty'));
+      fireEvent.click(screen.getAllByRole('button', { name: /^Alex/ }).find((b) => b.className.includes('rounded-full'))!);
+      fireEvent.click(screen.getByLabelText('GK: Alex'));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
+      });
+      expect(screen.getByRole('dialog', { name: /Substitution · GK/ })).toHaveFocus();
+      if (way === 'back') await hardwareBack();
+      else await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
+      expect(screen.queryByRole('dialog', { name: /Substitution · GK/ })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Game name')).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('steps back one level: games tab -> manager -> close', async () => {
       const onClose = jest.fn();
       mockGetPlans.mockResolvedValue({ existing: existingPlan });

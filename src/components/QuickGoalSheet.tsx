@@ -1,14 +1,13 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Player } from '@/types';
 import type { GameEvent } from '@/types/game';
 import { sortPlayersByLastName } from '@/utils/gamePlayerList';
 import { formatTime } from '@/utils/time';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { Z_LAYER, dialogTitleStyle, subtextStyle } from '@/styles/modalStyles';
+import BottomSheet from '@/components/BottomSheet';
+import { subtextStyle } from '@/styles/modalStyles';
 
 interface QuickGoalSheetProps {
   /** The goal just logged by "Goal for us"; the sheet names its scorer and assister. */
@@ -48,9 +47,6 @@ const QuickGoalSheet: React.FC<QuickGoalSheetProps> = ({
 }) => {
   const { t } = useTranslation();
   const [step, setStep] = useState<'scorer' | 'assister'>('scorer');
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, true);
-  useEscapeToClose(true, onClose);
 
   const event = gameEvents.find((e) => e.id === eventId && e.type === 'goal');
   const ordered = useMemo(() => sortPlayersByLastName(players), [players]);
@@ -83,58 +79,51 @@ const QuickGoalSheet: React.FC<QuickGoalSheetProps> = ({
     : t('goalQuick.assistWho', 'Who assisted?');
 
   return (
-    <div
-      className={`fixed inset-0 ${Z_LAYER.modal} flex items-end justify-center bg-black/60`}
-      onClick={onClose}
-      data-testid="quick-goal-backdrop"
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        data-testid="quick-goal-sheet"
-        data-step={step}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg s1-sheet rounded-t-[26px] px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-h-[85vh] overflow-y-auto font-ui focus:outline-none"
-      >
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3" aria-hidden="true" />
-        <p className={`${subtextStyle} text-ink-2`}>
+    <BottomSheet
+      title={title}
+      eyebrow={
+        <p className={`${subtextStyle} mb-1 text-ink-2!`}>
           {t('goalQuick.logged', 'Goal logged · {{time}} · {{score}}', {
             time: formatTime(event.time),
             score: `${homeScore}–${awayScore}`,
           })}
         </p>
-        <h2 className={`${dialogTitleStyle} mt-1 mb-4`}>{title}</h2>
-        <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2" data-testid="quick-goal-names">
-          {choices.map((player) => (
-            <button
-              key={player.id}
-              type="button"
-              onClick={() => pick(player.id)}
-              aria-label={player.name}
-              className={nameButtonStyle}
-            >
-              <span className="line-clamp-2 break-words min-w-0">{buttonLabel(player)}</span>
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          data-testid="quick-goal-skip"
-          className={`${nameButtonStyle} w-full mt-3 text-ink-2`}
-        >
-          {t('goalQuick.skip', 'Skip')}
-        </button>
-        {step === 'scorer' && (
-          <p className={`${subtextStyle} mt-3 text-center`}>
-            {t('goalQuick.nextAssist', 'Next: who assisted?')}
-          </p>
-        )}
+      }
+      onClose={onClose}
+      layer="modal"
+      phoneBack="host"
+      noCloseToday
+      trapFocus
+      testId="quick-goal-backdrop"
+      dialogTestId="quick-goal-sheet"
+    >
+              <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2" data-testid="quick-goal-names">
+        {choices.map((player) => (
+          <button
+            key={player.id}
+            type="button"
+            onClick={() => pick(player.id)}
+            aria-label={player.name}
+            className={nameButtonStyle}
+          >
+            <span className="line-clamp-2 break-words min-w-0">{buttonLabel(player)}</span>
+          </button>
+        ))}
       </div>
-    </div>
+      <button
+        type="button"
+        onClick={onClose}
+        data-testid="quick-goal-skip"
+        className={`${nameButtonStyle} w-full text-ink-2`}
+      >
+        {t('goalQuick.skip', 'Skip')}
+      </button>
+      {step === 'scorer' && (
+        <p className={`${subtextStyle} text-center`}>
+          {t('goalQuick.nextAssist', 'Next: who assisted?')}
+        </p>
+      )}
+    </BottomSheet>
   );
 };
 

@@ -273,4 +273,31 @@ describe('ModalManager', () => {
     });
     expect(goHome).toHaveBeenCalledTimes(1);
   });
+
+  /**
+   * Visual step 11: the goal sheets are the shared BottomSheet with `phoneBack="host"`: this host
+   * registers their back. It must close the sheet, never the match under it.
+   * @critical
+   */
+  it.each(['goal log', 'quick goal'] as const)('hardware back closes the %s sheet INSTEAD of exiting the match', async (which) => {
+    const goHome = jest.fn();
+    renderHook(() => useModalHardwareBack(true, goHome));
+    const props = createProps();
+    const close = jest.fn();
+    if (which === 'goal log') {
+      props.state.isGoalLogModalOpen = true;
+      props.handlers.toggleGoalLogModal = close;
+    } else {
+      props.state.quickGoalEventId = 'g1';
+      props.data.gameSessionState = { ...initialGameSessionStatePlaceholder, gameEvents: [{ id: 'g1', type: 'goal' as const, time: 60 }] };
+      props.data.playersForCurrentGame = [{ id: 'p1', name: 'Onni' }];
+      props.handlers.closeQuickGoal = close;
+    }
+    renderWithProvider(<ModalManager {...props} />);
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(goHome).not.toHaveBeenCalled();
+  });
 });

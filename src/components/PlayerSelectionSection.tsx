@@ -23,7 +23,8 @@ export interface PlayerSelectionSectionProps {
   availablePlayers: Player[];
   selectedPlayerIds: string[];
   onSelectedPlayersChange: (ids: string[]) => void;
-  title: string;
+  /** Label over the list; left out where the sheet's own title says it. */
+  title?: string;
   playersSelectedText: string; // like 'selected'
   selectAllText: string;
   noPlayersText: string;
@@ -162,7 +163,7 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
       {/* Section label with the count in the same row; the list is its own
           surface below it (no card-in-a-card). */}
       <div className="flex items-baseline justify-between gap-3 px-1 mb-2.5 flex-shrink-0">
-        <h3 className={sectionLabelStyle}>{title}</h3>
+        {title && <h3 className={sectionLabelStyle}>{title}</h3>}
         <div className="text-[13px] text-ink-3 whitespace-nowrap">
           <span className="font-bold text-ink">{selectedPlayerIds.length}</span>{' / '}
           <span>{availablePlayers.length}</span>{' '}

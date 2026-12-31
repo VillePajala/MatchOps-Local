@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { primaryButtonStyle, secondaryButtonStyle, Z_LAYER } from "@/styles/modalStyles";
+import { dialogTitleStyle, primaryButtonStyle, secondaryButtonStyle, Z_LAYER } from "@/styles/modalStyles";
 import logger from "@/utils/logger";
 import { getInstallPromptDismissedTime, setInstallPromptDismissed } from "@/utils/appSettings";
 import { useOptionalAuth } from "@/contexts/AuthProvider";
@@ -116,16 +116,15 @@ async function copyText(text: string): Promise<boolean> {
  */
 function PromptSheet({ label, title, testId, children }: { label: string; title: string; testId?: string; children: React.ReactNode }) {
   return (
-    <div className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60`}>
+    <div className={`fixed inset-0 ${Z_LAYER.modalNested} flex items-end justify-center bg-black/60 sm:items-center`}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-label={label}
-        className="s1-sheet w-full max-w-md max-h-[92svh] overflow-y-auto rounded-t-[28px] px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] font-ui text-ink antialiased"
+        className="s1-sheet w-full max-w-[480px] max-h-[92dvh] overflow-y-auto rounded-t-[24px] px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] font-ui text-ink sm:rounded-[24px]"
         data-testid={testId}
       >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
-        <h2 className="font-display text-[1.625rem] font-bold leading-[1.1] tracking-[0.005em] text-ink">{title}</h2>
+        <h2 className={dialogTitleStyle}>{title}</h2>
         {children}
       </div>
     </div>

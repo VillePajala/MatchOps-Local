@@ -18,7 +18,7 @@
  * THE SHEET RIDES ABOVE THE KEYBOARD. Android Chrome and the TWA shrink only
  * the VISUAL viewport when the keyboard opens, so a `bottom: 0` sheet would sit
  * behind it with the drive-time field out of sight. The gap between the layout
- * and visual viewports is the keyboard; it is added under the sheet.
+ * and visual viewports is the keyboard; BottomSheet adds it under the sheet.
  *
  * SAVE SEMANTICS ARE THE OLD PANEL'S. A buffer chip saves on tap. The drive
  * time saves when the field is left or the sheet is closed, only if the coach
@@ -27,17 +27,13 @@
  * zero-minute drive would stand for every later match at that venue.
  */
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import type { TravelPlan } from '@/utils/travelPlan';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import BottomSheet from '@/components/BottomSheet';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
-  Z_LAYER,
-  dialogTitleStyle,
   subtextStyle,
   labelStyle,
   chipStyle,
@@ -60,7 +56,6 @@ export interface DepartureSheetProps {
 }
 
 const DepartureSheet: React.FC<DepartureSheetProps> = ({ travel, onAdjust, onClose, t }) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // Edited since the last save; see the module comment on save semantics.
   const driveDirtyRef = useRef(false);
@@ -84,114 +79,88 @@ const DepartureSheet: React.FC<DepartureSheetProps> = ({ travel, onAdjust, onClo
     onClose();
   }, [commitDrive, onClose]);
 
-  useFocusTrap(dialogRef, true);
-  useEscapeToClose(true, close);
-  useModalHardwareBack(true, close);
-
-  // Focus goes into the sheet, and back to the departure line afterwards.
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
-    return () => opener?.focus?.();
-  }, []);
-
   const title = t('startScreen.departureSheetTitle', 'Departure');
   const driveLabel = t('startScreen.actualDrive', 'Drive time');
 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
-      className={`fixed inset-0 ${Z_LAYER.modal} flex items-end justify-center bg-black/60`}
-      style={{ paddingBottom: keyboardInset }}
-      onClick={close}
-      data-testid="departure-sheet-backdrop"
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        data-testid="departure-sheet"
-        onClick={(e) => e.stopPropagation()}
-        // With the keyboard up, 85% of what is still visible, not of the screen.
-        style={keyboardInset > 0 ? { maxHeight: `calc((100vh - ${keyboardInset}px) * 0.85)` } : undefined}
-        className={`w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 ${
-          // With the keyboard up the safe area is under the keyboard, not the sheet.
-          keyboardInset > 0 ? 'pb-4' : 'pb-[max(24px,env(safe-area-inset-bottom))]'
-        } max-h-[85vh] overflow-y-auto font-ui text-ink focus:outline-none`}
-      >
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4" aria-hidden="true" />
-        <h2 className={`${dialogTitleStyle} px-1`}>{title}</h2>
-
-        <div className="mt-5 px-1">
-          <div className={labelStyle} id="departure-sheet-buffer">
-            {t('startScreen.arriveBefore', 'At the ground before kick-off')}
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="departure-sheet-buffer">
-            {ARRIVAL_BUFFER_CHOICES.map((minutes) => {
-              const chosen = travel.arrivalBufferMinutes === minutes;
-              return (
-                <button
-                  key={minutes}
-                  type="button"
-                  onClick={() => onAdjust?.({ arrivalBufferMinutes: minutes })}
-                  aria-pressed={chosen}
-                  className={`${chosen ? chipSelectedStyle : chipStyle} min-h-11 px-4 text-[15px]`}
-                >
-                  {minutes} min
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mt-5 px-1">
-          <label htmlFor="departure-sheet-drive" className={labelStyle}>
-            {driveLabel}
-          </label>
-          <div className="flex items-center gap-2">
-            {/* Sized by its wrapper: the shared input style is full width. */}
-            <div className="w-28">
-              <input
-                ref={inputRef}
-                id="departure-sheet-drive"
-                type="number"
-                min={0}
-                max={MAX_DRIVE_MINUTES}
-                inputMode="numeric"
-                defaultValue={travel.travelMinutes}
-                onChange={() => {
-                  driveDirtyRef.current = true;
-                }}
-                onBlur={commitDrive}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') close();
-                }}
-                data-testid="departure-sheet-drive"
-                className={inputBaseStyle}
-              />
-            </div>
-            <span className="text-[15px] text-ink-3">min</span>
-          </div>
-          {travel.isEstimate && (
-            <p className={`${subtextStyle} mt-2`} data-testid="departure-sheet-estimate-hint">
-              {t('startScreen.driveEstimateHint', 'An estimate. Check the route and correct it if needed.')}
-            </p>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={close}
-          data-testid="departure-sheet-done"
-          className={`${primaryButtonStyle} mt-6 w-full min-h-12`}
-        >
+    <BottomSheet
+      title={title}
+      onClose={close}
+      layer="modal"
+      phoneBack="modal"
+      noCloseToday
+      initialFocus="sheet"
+      returnFocus
+      trapFocus
+      keyboardInset={keyboardInset}
+      testId="departure-sheet-backdrop"
+      dialogTestId="departure-sheet"
+      bodyClassName="gap-5 px-4"
+      footer={
+        <button type="button" onClick={close} data-testid="departure-sheet-done" className={`${primaryButtonStyle} w-full min-h-12`}>
           {t('common.done', 'Done')}
         </button>
+      }
+    >
+      <div>
+        <div className={labelStyle} id="departure-sheet-buffer">
+          {t('startScreen.arriveBefore', 'At the ground before kick-off')}
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="departure-sheet-buffer">
+          {ARRIVAL_BUFFER_CHOICES.map((minutes) => {
+            const chosen = travel.arrivalBufferMinutes === minutes;
+            return (
+              <button
+                key={minutes}
+                type="button"
+                onClick={() => onAdjust?.({ arrivalBufferMinutes: minutes })}
+                aria-pressed={chosen}
+                className={`${chosen ? chipSelectedStyle : chipStyle} min-h-11 px-4 text-[15px]`}
+              >
+                {minutes} min
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>,
+
+      <div>
+        <label htmlFor="departure-sheet-drive" className={labelStyle}>
+          {driveLabel}
+        </label>
+        <div className="flex items-center gap-2">
+          {/* Sized by its wrapper: the shared input style is full width. */}
+          <div className="w-28">
+            <input
+              ref={inputRef}
+              id="departure-sheet-drive"
+              type="number"
+              min={0}
+              max={MAX_DRIVE_MINUTES}
+              inputMode="numeric"
+              defaultValue={travel.travelMinutes}
+              onChange={() => {
+                driveDirtyRef.current = true;
+              }}
+              onBlur={commitDrive}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') close();
+              }}
+              data-testid="departure-sheet-drive"
+              className={inputBaseStyle}
+            />
+          </div>
+          <span className="text-[15px] text-ink-3">min</span>
+        </div>
+        {travel.isEstimate && (
+          <p className={`${subtextStyle} mt-2`} data-testid="departure-sheet-estimate-hint">
+            {t('startScreen.driveEstimateHint', 'An estimate. Check the route and correct it if needed.')}
+          </p>
+        )}
+      </div>
+    </BottomSheet>,
     document.body,
   );
 };
