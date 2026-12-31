@@ -118,8 +118,8 @@ const PendingSyncWarningModal: React.FC<PendingSyncWarningModalProps> = ({
             <HiOutlineExclamationTriangle className="h-12 w-12 text-action mx-auto" />
           </div>
 
-          {/* Warning Message */}
-          <div id="pending-sync-warning-description" className={`${warningBoxStyle} mb-6`}>
+          {/* Warning Message: boxed only when continuing loses the changes */}
+          <div id="pending-sync-warning-description" className={isSignOut ? 'mb-6' : `${warningBoxStyle} mb-6`}>
             <p className="text-ink-2 mb-3">
               {t(
                 'cloudSync.pendingSync.warning',

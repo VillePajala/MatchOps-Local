@@ -8,6 +8,7 @@ import { act, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '@/i18n';
 import DeleteBlockedDialog from '../DeleteBlockedDialog';
+import { dialogActionsStyle } from '@/styles/modalStyles';
 import type { EntityReferences } from '@/interfaces/DataStore';
 
 const refs: EntityReferences = {
@@ -51,5 +52,14 @@ describe('DeleteBlockedDialog language', () => {
   it('falls back to the store summary when no known reference is counted', () => {
     renderDialog('season', { ...refs, counts: {}, summary: 'Used by 2 widgets' });
     expect(screen.getByText('Used by 2 widgets')).toBeInTheDocument();
+  });
+});
+
+describe('DeleteBlockedDialog buttons', () => {
+  it('cancel comes before the action, on the shared row', () => {
+    renderDialog('team');
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Archive Instead']);
+    expect(buttons[0].parentElement?.className).toBe(dialogActionsStyle);
   });
 });

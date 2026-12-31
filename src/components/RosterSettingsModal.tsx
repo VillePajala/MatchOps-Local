@@ -420,6 +420,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
         message={t('rosterSettingsModal.confirmDeletePlayer', 'Remove this player from the club roster and every team? Past games keep the player in their statistics.')}
         // The name only: the (translated) message above says what happens.
         warningMessage={<strong>{playerToDelete?.name || ''}</strong>}
+        warningTone="note"
         onConfirm={handleDeleteConfirmed}
         onCancel={() => {
           setShowDeleteConfirm(false);

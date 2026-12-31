@@ -4,7 +4,7 @@ How MatchOps looks, and which shared style to use for what. **Last updated**: 20
 
 - **Pick from this page; add nothing new.** If nothing here fits, ask the owner before drawing a new look.
 - **The code wins.** Shared styles: `src/styles/modalStyles.tsx`. Colours and `s1-*` surfaces: `src/app/globals.css`. When this page and the code differ, fix this page.
-- **"Coming in step N"** = agreed, but not built yet (visual clean-up plan, steps 6-13). Until then follow the code around you, and do not build your own version of it.
+- **"Coming in step N"** = agreed, but not built yet (visual clean-up plan, the steps in section 3). Until then follow the code around you, and do not build your own version of it.
 
 ## 1. Controls
 
@@ -37,7 +37,8 @@ Rules:
 |---|---|
 | Full page | `ModalContainer`, `CollapsibleModalHeader`, `ScrollableContent`, `modalStickyBarStyle` |
 | Card | `cardStyle`; list `groupedListStyle` + `listRowStyle`; rows in a card `itemRowStyle`. A card never holds cards |
-| Question or small dialog | `dialogContainerStyle`, `dialogTitleStyle`, `dialogBodyStyle`; yes/no questions: `ConfirmationModal` |
+| Question or small dialog | `dialogContainerStyle`, `dialogTitleStyle`, `dialogBodyStyle`; yes/no questions: `ConfirmationModal`. Its red box is for a real loss; `warningTone="note"` for anything that can be undone |
+| Buttons of a dialog | `dialogActionsStyle` on the row, cancel first in the code. Equal halves; when a label is long they stack, the action on top, cancel at the bottom |
 | Row menu | `popoverMenuStyle` + `popoverItemStyle` |
 | Boxes | `warningBoxStyle`, `errorBoxStyle`, `successBoxStyle`, `infoBoxStyle` |
 | Backdrop and stacking | `MODAL_BACKDROP`, `MODAL_BACKDROP_BLOCKING` (on top of another view), `Z_LAYER` |
@@ -55,7 +56,6 @@ Rules:
 | 6 | One empty card and one failed card ("Yritä uudelleen") | No shared style yet |
 | 7 | Notices (offline, update, backup...) as one navy card in the page flow | Do not add a new floating notice |
 | 8 | Home team first in every score, one shared formatter | Do not add a new score format |
-| 9 | Questions: two equal buttons, stacked when a label is long | Use `ConfirmationModal` |
 | 10 | One page-title size; two page tops (page, picture) | Use `CollapsibleModalHeader` |
 | 11 | One shared bottom sheet | Copy `LibraryFilterSheet`: `s1-sheet`, 24 px top corners, title left, X right |
 | 12 | Offline, crash, not-found and reload pages in one layout | - |

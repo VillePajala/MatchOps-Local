@@ -18,6 +18,7 @@ import {
   dialogContainerStyle,
   dialogTitleStyle,
   dialogBodyStyle,
+  dialogActionsStyle,
   warningBoxStyle,
   linkStyle,
 } from '@/styles/modalStyles';
@@ -572,7 +573,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                   </p>
                 )}
               </div>
-              <div className="flex gap-3 justify-end">
+              <div className={dialogActionsStyle}>
                 <button
                   onClick={() => setDeleteConfirmTeamId(null)}
                   className={secondaryButtonStyle}

@@ -680,6 +680,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         title={t('common.confirmDeleteTitle', 'Delete Item')}
         message={t('common.confirmDelete', 'Are you sure you want to delete this item?')}
         warningMessage={itemToDelete ? `${t(`seasonTournamentModal.${itemToDelete.type}Singular`, itemToDelete.type)}: ${itemToDelete.name}` : ''}
+        warningTone="note"
         onConfirm={handleDeleteConfirmed}
         onCancel={() => {
           setShowDeleteConfirm(false);

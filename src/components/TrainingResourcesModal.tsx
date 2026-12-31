@@ -14,6 +14,7 @@ import {
   dialogContainerStyle,
   dialogTitleStyle,
   dialogBodyStyle,
+  dialogActionsStyle,
   linkStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +23,7 @@ import { parseWarmupContent, parseWarmupTitle, warmupTotalMinutes } from '@/util
 import type { WarmupPlan, WarmupPlanSection } from '@/types/warmupPlan';
 import { FaPlus, FaPen, FaUndo } from 'react-icons/fa';
 import { HiOutlineChevronUp, HiOutlineChevronDown, HiOutlineTrash } from 'react-icons/hi2';
-import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
+import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 
 interface TrainingResourcesModalProps {
@@ -365,15 +366,15 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
 
         {/* Reset Confirmation Dialog */}
         {showResetConfirm && (
-          <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-20">
-            <div className={`${dialogContainerStyle} !bg-surface-2`}>
+          <div className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modalNested}`}>
+            <div className={dialogContainerStyle}>
               <h3 className={`${dialogTitleStyle} mb-2`}>
                 {t('warmupPlanModal.resetConfirmTitle', 'Reset Warmup Plan?')}
               </h3>
               <p className={`${dialogBodyStyle} mb-4`}>
                 {t('warmupPlanModal.resetConfirmMessage', 'This will replace your custom warmup plan with the default template. This cannot be undone.')}
               </p>
-              <div className="flex justify-end gap-3">
+              <div className={dialogActionsStyle}>
                 <button
                   onClick={() => setShowResetConfirm(false)}
                   className={secondaryButtonStyle}
