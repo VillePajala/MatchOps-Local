@@ -3,6 +3,7 @@
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
 import customHooksPlugin from "./eslint/custom-hooks-plugin.mjs";
+import { VISUAL_CEILINGS } from "./eslint/visual-ceilings.mjs";
 
 const eslintConfig = [
   // Global ignores
@@ -13,6 +14,7 @@ const eslintConfig = [
       "out/**",
       "coverage/**",
       "test-results/**",
+      "playwright-report*/**",
       "docs/**",
       "scripts/promo-video/**",
       "__mocks__/**",
@@ -111,6 +113,15 @@ const eslintConfig = [
       "no-restricted-globals": "off",
       "custom-hooks/require-memoized-function-props": "off"
     }
+  },
+  {
+    // One shared look per control (docs/05-development/style-guide.md): hand-written
+    // variants outside the shared styles may only become fewer.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/styles/modalStyles.tsx", "**/*.test.{ts,tsx}", "**/__tests__/**"],
+    rules: {
+      "custom-hooks/no-new-control-variant": ["error", { ceilings: VISUAL_CEILINGS }],
+    },
   },
   {
     // Test files: relax rules that are impractical in test code

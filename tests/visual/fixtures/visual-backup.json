@@ -1,6 +1,6 @@
 {
   "meta": {
-    "schema": 1,
+    "schema": 2,
     "exportedAt": "2026-12-01T12:00:00.000Z"
   },
   "localStorage": {
@@ -1356,7 +1356,42 @@
         "secondGameFinished": "2026-12-01T12:00:00.000Z"
       },
       "arrivalBufferMinutes": 30,
-      "assessmentsEnabled": false
+      "assessmentsEnabled": false,
+      "training": {
+        "slots": [
+          {
+            "id": "slot_vis_mon",
+            "weekday": 1,
+            "start": "17:30",
+            "end": "18:30",
+            "location": "Esimerkkikenttä"
+          },
+          {
+            "id": "slot_vis_wed",
+            "weekday": 3,
+            "start": "17:30",
+            "end": "18:30",
+            "location": "Esimerkkikenttä"
+          }
+        ],
+        "slotPeriod": {
+          "from": "2026-08-10",
+          "to": "2027-01-31"
+        },
+        "daysOff": [],
+        "runs": {
+          "session_vis_held": {
+            "startedAt": 1796830200000,
+            "endedAt": 1796833800000,
+            "done": [
+              0,
+              1,
+              3
+            ],
+            "rating": "good"
+          }
+        }
+      }
     },
     "soccerSeasons": [
       {
@@ -1665,8 +1700,1702 @@
         }
       ]
     },
-    "soccerPlaytimePlans": {},
+    "soccerPlaytimePlans": {
+      "plan_vis": {
+        "id": "plan_vis",
+        "name": "Esimerkkiturnaus",
+        "version": 1,
+        "teamId": "team_vis_soccer",
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z",
+        "players": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki"
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen"
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä"
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma"
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty"
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen"
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen"
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen"
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen"
+          },
+          {
+            "id": "player_vis_10",
+            "name": "Jooa Demola"
+          },
+          {
+            "id": "player_vis_11",
+            "name": "Kerttu Harjoitus"
+          },
+          {
+            "id": "player_vis_12",
+            "name": "Maximilian Hämäläinen-Kuvitelma"
+          }
+        ],
+        "games": [
+          {
+            "id": "plan_vis_g1",
+            "label": "Demolan Veikot",
+            "formationId": "8v8-2-1-2-1-1",
+            "numberOfPeriods": 2,
+            "periodMinutes": 25,
+            "included": true,
+            "startingSlots": [
+              {
+                "slotId": "gk",
+                "playerId": "player_vis_01"
+              },
+              {
+                "slotId": "s0",
+                "playerId": "player_vis_02"
+              },
+              {
+                "slotId": "s1",
+                "playerId": "player_vis_03"
+              },
+              {
+                "slotId": "s2",
+                "playerId": "player_vis_04"
+              },
+              {
+                "slotId": "s3",
+                "playerId": "player_vis_05"
+              },
+              {
+                "slotId": "s4",
+                "playerId": "player_vis_06"
+              },
+              {
+                "slotId": "s5",
+                "playerId": "player_vis_07"
+              },
+              {
+                "slotId": "s6",
+                "playerId": "player_vis_08"
+              }
+            ],
+            "subs": [
+              {
+                "id": "plan_vis_g1_s0_25",
+                "slotId": "s0",
+                "timeSeconds": 1500,
+                "inPlayerId": "player_vis_09"
+              },
+              {
+                "id": "plan_vis_g1_s2_15",
+                "slotId": "s2",
+                "timeSeconds": 900,
+                "inPlayerId": "player_vis_10"
+              },
+              {
+                "id": "plan_vis_g1_s4_25",
+                "slotId": "s4",
+                "timeSeconds": 1500,
+                "inPlayerId": "player_vis_11"
+              },
+              {
+                "id": "plan_vis_g1_s6_35",
+                "slotId": "s6",
+                "timeSeconds": 2100,
+                "inPlayerId": "player_vis_12"
+              }
+            ]
+          },
+          {
+            "id": "plan_vis_g2",
+            "label": "Kuvitelman Haukat",
+            "formationId": "8v8-2-1-2-1-1",
+            "numberOfPeriods": 2,
+            "periodMinutes": 25,
+            "included": true,
+            "startingSlots": [
+              {
+                "slotId": "gk",
+                "playerId": "player_vis_01"
+              },
+              {
+                "slotId": "s0",
+                "playerId": "player_vis_09"
+              },
+              {
+                "slotId": "s1",
+                "playerId": "player_vis_10"
+              },
+              {
+                "slotId": "s2",
+                "playerId": "player_vis_11"
+              },
+              {
+                "slotId": "s3",
+                "playerId": "player_vis_12"
+              },
+              {
+                "slotId": "s4",
+                "playerId": "player_vis_06"
+              },
+              {
+                "slotId": "s5",
+                "playerId": "player_vis_07"
+              },
+              {
+                "slotId": "s6",
+                "playerId": "player_vis_08"
+              }
+            ],
+            "subs": [
+              {
+                "id": "plan_vis_g2_s0_25",
+                "slotId": "s0",
+                "timeSeconds": 1500,
+                "inPlayerId": "player_vis_02"
+              },
+              {
+                "id": "plan_vis_g2_s1_25",
+                "slotId": "s1",
+                "timeSeconds": 1500,
+                "inPlayerId": "player_vis_03"
+              },
+              {
+                "id": "plan_vis_g2_s2_15",
+                "slotId": "s2",
+                "timeSeconds": 900,
+                "inPlayerId": "player_vis_04"
+              },
+              {
+                "id": "plan_vis_g2_s3_35",
+                "slotId": "s3",
+                "timeSeconds": 2100,
+                "inPlayerId": "player_vis_05"
+              }
+            ]
+          }
+        ]
+      }
+    },
     "soccerPlaytimeGameSubs": {},
-    "soccerPlaytimePlanLinks": {}
+    "soccerPlaytimePlanLinks": {},
+    "trainingDrills": [
+      {
+        "id": "drill_vis_pairs",
+        "durationMinutes": 12,
+        "gameType": "soccer",
+        "isFavorite": true,
+        "source": "own",
+        "ageMin": 10,
+        "ageMax": 12,
+        "playersMin": 6,
+        "playersMax": 12,
+        "technicalPoints": [
+          "Sisäsyrjä, luja syöttö"
+        ],
+        "tacticalPoints": [
+          "Tarjoa kulma pallolliselle"
+        ],
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z",
+        "name": "Parisyötöt neliössä",
+        "category": "technical",
+        "focusTags": [
+          "passing",
+          "warmup"
+        ],
+        "description": "Parit syöttävät toisilleen neliön sisällä.\n\nPari vaihtuu kolmen minuutin välein.",
+        "coachingPoints": [
+          "Katse ylös ennen syöttöä",
+          "Ensimmäinen kosketus tilaan"
+        ],
+        "easier": "Isompi alue",
+        "harder": "Kaksi kosketusta",
+        "equipment": [
+          {
+            "type": "Kartio",
+            "quantity": 4,
+            "kind": "cone"
+          },
+          {
+            "type": "Pallo",
+            "quantity": 6,
+            "kind": "ball"
+          }
+        ],
+        "diagram": {
+          "v": 2,
+          "area": "grid",
+          "sizes": 2,
+          "zones": [],
+          "texts": [],
+          "players": [
+            {
+              "id": "p1",
+              "x": 22,
+              "y": 34,
+              "side": "A"
+            },
+            {
+              "id": "p2",
+              "x": 46,
+              "y": 34,
+              "side": "A"
+            },
+            {
+              "id": "p3",
+              "x": 22,
+              "y": 66,
+              "side": "B"
+            },
+            {
+              "id": "p4",
+              "x": 46,
+              "y": 66,
+              "side": "B"
+            }
+          ],
+          "objects": [
+            {
+              "id": "o1",
+              "type": "cone",
+              "x": 12,
+              "y": 20
+            },
+            {
+              "id": "o2",
+              "type": "cone",
+              "x": 56,
+              "y": 20
+            },
+            {
+              "id": "o3",
+              "type": "cone",
+              "x": 12,
+              "y": 80
+            },
+            {
+              "id": "o4",
+              "type": "cone",
+              "x": 56,
+              "y": 80
+            },
+            {
+              "id": "o5",
+              "type": "ball",
+              "x": 26,
+              "y": 34
+            },
+            {
+              "id": "o6",
+              "type": "ball",
+              "x": 26,
+              "y": 66
+            }
+          ],
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": [
+                27,
+                34
+              ],
+              "to": [
+                42,
+                34
+              ]
+            },
+            {
+              "kind": "pass",
+              "from": [
+                27,
+                66
+              ],
+              "to": [
+                42,
+                66
+              ]
+            },
+            {
+              "kind": "run",
+              "from": [
+                46,
+                38
+              ],
+              "to": [
+                46,
+                52
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "drill_vis_dribble",
+        "durationMinutes": 12,
+        "gameType": "soccer",
+        "isFavorite": false,
+        "source": "own",
+        "ageMin": 10,
+        "ageMax": 12,
+        "playersMin": 6,
+        "playersMax": 12,
+        "technicalPoints": [],
+        "tacticalPoints": [],
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z",
+        "name": "Kuljetus porttien läpi",
+        "category": "technical",
+        "focusTags": [
+          "dribbling"
+        ],
+        "description": "Jokaisella on pallo. Kuljeta mahdollisimman monesta portista.",
+        "coachingPoints": [
+          "Pallo lähellä jalkaa"
+        ],
+        "equipment": [
+          {
+            "type": "Pallo",
+            "quantity": 12,
+            "kind": "ball"
+          }
+        ],
+        "diagram": {
+          "v": 2,
+          "area": "grid",
+          "sizes": 2,
+          "zones": [],
+          "texts": [],
+          "players": [
+            {
+              "id": "p1",
+              "x": 20,
+              "y": 78,
+              "side": "A"
+            },
+            {
+              "id": "p2",
+              "x": 48,
+              "y": 78,
+              "side": "A"
+            }
+          ],
+          "objects": [
+            {
+              "id": "o1",
+              "type": "cone",
+              "x": 16,
+              "y": 50
+            },
+            {
+              "id": "o2",
+              "type": "cone",
+              "x": 26,
+              "y": 50
+            },
+            {
+              "id": "o3",
+              "type": "cone",
+              "x": 42,
+              "y": 34
+            },
+            {
+              "id": "o4",
+              "type": "cone",
+              "x": 52,
+              "y": 34
+            },
+            {
+              "id": "o5",
+              "type": "ball",
+              "x": 22,
+              "y": 74
+            },
+            {
+              "id": "o6",
+              "type": "ball",
+              "x": 50,
+              "y": 74
+            }
+          ],
+          "arrows": [
+            {
+              "kind": "drib",
+              "from": [
+                21,
+                72
+              ],
+              "to": [
+                21,
+                44
+              ]
+            },
+            {
+              "kind": "drib",
+              "from": [
+                48,
+                72
+              ],
+              "to": [
+                47,
+                28
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "drill_vis_game",
+        "durationMinutes": 20,
+        "gameType": "soccer",
+        "isFavorite": false,
+        "source": "own",
+        "ageMin": 10,
+        "ageMax": 12,
+        "playersMin": 6,
+        "playersMax": 12,
+        "technicalPoints": [],
+        "tacticalPoints": [],
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z",
+        "name": "Pienpeli 4v4",
+        "category": "small_sided_game",
+        "focusTags": [
+          "small_sided"
+        ],
+        "description": "Neljä vastaan neljä kahteen pikkumaaliin.",
+        "coachingPoints": [
+          "Leveys hyökätessä",
+          "Heti prässi menetyksestä"
+        ],
+        "equipment": [
+          {
+            "type": "Pikkumaali",
+            "quantity": 2,
+            "kind": "goal_small"
+          }
+        ],
+        "diagram": {
+          "v": 2,
+          "area": "grid",
+          "sizes": 2,
+          "zones": [],
+          "texts": [],
+          "players": [
+            {
+              "id": "p1",
+              "x": 20,
+              "y": 40,
+              "side": "A"
+            },
+            {
+              "id": "p2",
+              "x": 48,
+              "y": 40,
+              "side": "A"
+            },
+            {
+              "id": "p3",
+              "x": 34,
+              "y": 28,
+              "side": "A"
+            },
+            {
+              "id": "p4",
+              "x": 34,
+              "y": 48,
+              "side": "A"
+            },
+            {
+              "id": "p5",
+              "x": 20,
+              "y": 62,
+              "side": "B"
+            },
+            {
+              "id": "p6",
+              "x": 48,
+              "y": 62,
+              "side": "B"
+            },
+            {
+              "id": "p7",
+              "x": 34,
+              "y": 72,
+              "side": "B"
+            },
+            {
+              "id": "p8",
+              "x": 34,
+              "y": 56,
+              "side": "B"
+            }
+          ],
+          "objects": [
+            {
+              "id": "o1",
+              "type": "cone",
+              "x": 12,
+              "y": 20
+            },
+            {
+              "id": "o2",
+              "type": "cone",
+              "x": 56,
+              "y": 20
+            },
+            {
+              "id": "o3",
+              "type": "cone",
+              "x": 12,
+              "y": 80
+            },
+            {
+              "id": "o4",
+              "type": "cone",
+              "x": 56,
+              "y": 80
+            },
+            {
+              "id": "o5",
+              "type": "goal_small",
+              "x": 34,
+              "y": 14
+            },
+            {
+              "id": "o6",
+              "type": "goal_small",
+              "x": 34,
+              "y": 86
+            },
+            {
+              "id": "o7",
+              "type": "ball",
+              "x": 37,
+              "y": 48
+            }
+          ],
+          "arrows": [
+            {
+              "kind": "pass",
+              "from": [
+                38,
+                47
+              ],
+              "to": [
+                46,
+                42
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "trainingSessions": [
+      {
+        "id": "session_vis_held",
+        "date": "2026-12-09",
+        "startTime": "17:30",
+        "durationMinutes": 60,
+        "location": "Esimerkkikenttä",
+        "theme": "Kuljettaminen",
+        "coachIds": [],
+        "status": "done",
+        "attendance": [],
+        "blocks": [
+          {
+            "id": "session_vis_held_1",
+            "type": "activity",
+            "drillId": "drill_vis_pairs",
+            "title": "Parisyötöt neliössä",
+            "minutes": 12,
+            "phase": "warmup",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 22,
+                  "y": 34,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 46,
+                  "y": 34,
+                  "side": "A"
+                },
+                {
+                  "id": "p3",
+                  "x": 22,
+                  "y": 66,
+                  "side": "B"
+                },
+                {
+                  "id": "p4",
+                  "x": 46,
+                  "y": 66,
+                  "side": "B"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 20
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 20
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 80
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 80
+                },
+                {
+                  "id": "o5",
+                  "type": "ball",
+                  "x": 26,
+                  "y": 34
+                },
+                {
+                  "id": "o6",
+                  "type": "ball",
+                  "x": 26,
+                  "y": 66
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "pass",
+                  "from": [
+                    27,
+                    34
+                  ],
+                  "to": [
+                    42,
+                    34
+                  ]
+                },
+                {
+                  "kind": "pass",
+                  "from": [
+                    27,
+                    66
+                  ],
+                  "to": [
+                    42,
+                    66
+                  ]
+                },
+                {
+                  "kind": "run",
+                  "from": [
+                    46,
+                    38
+                  ],
+                  "to": [
+                    46,
+                    52
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Katse ylös ennen syöttöä",
+              "Ensimmäinen kosketus tilaan"
+            ]
+          },
+          {
+            "id": "session_vis_held_2",
+            "type": "activity",
+            "drillId": "drill_vis_dribble",
+            "title": "Kuljetus porttien läpi",
+            "minutes": 15,
+            "phase": "main",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 20,
+                  "y": 78,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 48,
+                  "y": 78,
+                  "side": "A"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 16,
+                  "y": 50
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 26,
+                  "y": 50
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 42,
+                  "y": 34
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 52,
+                  "y": 34
+                },
+                {
+                  "id": "o5",
+                  "type": "ball",
+                  "x": 22,
+                  "y": 74
+                },
+                {
+                  "id": "o6",
+                  "type": "ball",
+                  "x": 50,
+                  "y": 74
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "drib",
+                  "from": [
+                    21,
+                    72
+                  ],
+                  "to": [
+                    21,
+                    44
+                  ]
+                },
+                {
+                  "kind": "drib",
+                  "from": [
+                    48,
+                    72
+                  ],
+                  "to": [
+                    47,
+                    28
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Pallo lähellä jalkaa"
+            ]
+          },
+          {
+            "id": "session_vis_held_3",
+            "type": "activity",
+            "drillId": null,
+            "title": "Juomatauko",
+            "minutes": 3,
+            "phase": "break"
+          },
+          {
+            "id": "session_vis_held_4",
+            "type": "activity",
+            "drillId": "drill_vis_game",
+            "title": "Pienpeli 4v4",
+            "minutes": 30,
+            "phase": "main",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 20,
+                  "y": 40,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 48,
+                  "y": 40,
+                  "side": "A"
+                },
+                {
+                  "id": "p3",
+                  "x": 34,
+                  "y": 28,
+                  "side": "A"
+                },
+                {
+                  "id": "p4",
+                  "x": 34,
+                  "y": 48,
+                  "side": "A"
+                },
+                {
+                  "id": "p5",
+                  "x": 20,
+                  "y": 62,
+                  "side": "B"
+                },
+                {
+                  "id": "p6",
+                  "x": 48,
+                  "y": 62,
+                  "side": "B"
+                },
+                {
+                  "id": "p7",
+                  "x": 34,
+                  "y": 72,
+                  "side": "B"
+                },
+                {
+                  "id": "p8",
+                  "x": 34,
+                  "y": 56,
+                  "side": "B"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 20
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 20
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 80
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 80
+                },
+                {
+                  "id": "o5",
+                  "type": "goal_small",
+                  "x": 34,
+                  "y": 14
+                },
+                {
+                  "id": "o6",
+                  "type": "goal_small",
+                  "x": 34,
+                  "y": 86
+                },
+                {
+                  "id": "o7",
+                  "type": "ball",
+                  "x": 37,
+                  "y": 48
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "pass",
+                  "from": [
+                    38,
+                    47
+                  ],
+                  "to": [
+                    46,
+                    42
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Leveys hyökätessä",
+              "Heti prässi menetyksestä"
+            ]
+          }
+        ],
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "session_vis_today",
+        "date": "2026-12-14",
+        "startTime": "17:30",
+        "durationMinutes": 60,
+        "location": "Esimerkkikenttä",
+        "theme": "Syöttäminen",
+        "coachIds": [],
+        "status": "planned",
+        "attendance": [],
+        "blocks": [
+          {
+            "id": "session_vis_today_1",
+            "type": "activity",
+            "drillId": "drill_vis_pairs",
+            "title": "Parisyötöt neliössä",
+            "minutes": 12,
+            "phase": "warmup",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 22,
+                  "y": 34,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 46,
+                  "y": 34,
+                  "side": "A"
+                },
+                {
+                  "id": "p3",
+                  "x": 22,
+                  "y": 66,
+                  "side": "B"
+                },
+                {
+                  "id": "p4",
+                  "x": 46,
+                  "y": 66,
+                  "side": "B"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 20
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 20
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 80
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 80
+                },
+                {
+                  "id": "o5",
+                  "type": "ball",
+                  "x": 26,
+                  "y": 34
+                },
+                {
+                  "id": "o6",
+                  "type": "ball",
+                  "x": 26,
+                  "y": 66
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "pass",
+                  "from": [
+                    27,
+                    34
+                  ],
+                  "to": [
+                    42,
+                    34
+                  ]
+                },
+                {
+                  "kind": "pass",
+                  "from": [
+                    27,
+                    66
+                  ],
+                  "to": [
+                    42,
+                    66
+                  ]
+                },
+                {
+                  "kind": "run",
+                  "from": [
+                    46,
+                    38
+                  ],
+                  "to": [
+                    46,
+                    52
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Katse ylös ennen syöttöä",
+              "Ensimmäinen kosketus tilaan"
+            ]
+          },
+          {
+            "id": "session_vis_today_2",
+            "type": "activity",
+            "drillId": "drill_vis_dribble",
+            "title": "Kuljetus porttien läpi",
+            "minutes": 15,
+            "phase": "main",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 20,
+                  "y": 78,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 48,
+                  "y": 78,
+                  "side": "A"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 16,
+                  "y": 50
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 26,
+                  "y": 50
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 42,
+                  "y": 34
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 52,
+                  "y": 34
+                },
+                {
+                  "id": "o5",
+                  "type": "ball",
+                  "x": 22,
+                  "y": 74
+                },
+                {
+                  "id": "o6",
+                  "type": "ball",
+                  "x": 50,
+                  "y": 74
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "drib",
+                  "from": [
+                    21,
+                    72
+                  ],
+                  "to": [
+                    21,
+                    44
+                  ]
+                },
+                {
+                  "kind": "drib",
+                  "from": [
+                    48,
+                    72
+                  ],
+                  "to": [
+                    47,
+                    28
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Pallo lähellä jalkaa"
+            ]
+          },
+          {
+            "id": "session_vis_today_3",
+            "type": "activity",
+            "drillId": null,
+            "title": "Juomatauko",
+            "minutes": 3,
+            "phase": "break"
+          },
+          {
+            "id": "session_vis_today_4",
+            "type": "activity",
+            "drillId": "drill_vis_game",
+            "title": "Pienpeli 4v4",
+            "minutes": 30,
+            "phase": "main",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 20,
+                  "y": 40,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 48,
+                  "y": 40,
+                  "side": "A"
+                },
+                {
+                  "id": "p3",
+                  "x": 34,
+                  "y": 28,
+                  "side": "A"
+                },
+                {
+                  "id": "p4",
+                  "x": 34,
+                  "y": 48,
+                  "side": "A"
+                },
+                {
+                  "id": "p5",
+                  "x": 20,
+                  "y": 62,
+                  "side": "B"
+                },
+                {
+                  "id": "p6",
+                  "x": 48,
+                  "y": 62,
+                  "side": "B"
+                },
+                {
+                  "id": "p7",
+                  "x": 34,
+                  "y": 72,
+                  "side": "B"
+                },
+                {
+                  "id": "p8",
+                  "x": 34,
+                  "y": 56,
+                  "side": "B"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 20
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 20
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 80
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 80
+                },
+                {
+                  "id": "o5",
+                  "type": "goal_small",
+                  "x": 34,
+                  "y": 14
+                },
+                {
+                  "id": "o6",
+                  "type": "goal_small",
+                  "x": 34,
+                  "y": 86
+                },
+                {
+                  "id": "o7",
+                  "type": "ball",
+                  "x": 37,
+                  "y": 48
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "pass",
+                  "from": [
+                    38,
+                    47
+                  ],
+                  "to": [
+                    46,
+                    42
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Leveys hyökätessä",
+              "Heti prässi menetyksestä"
+            ]
+          }
+        ],
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "session_vis_next",
+        "date": "2026-12-16",
+        "startTime": "17:30",
+        "durationMinutes": 60,
+        "location": "Esimerkkikenttä",
+        "theme": "Pienpelit",
+        "coachIds": [],
+        "status": "planned",
+        "attendance": [],
+        "blocks": [
+          {
+            "id": "session_vis_next_1",
+            "type": "activity",
+            "drillId": "drill_vis_pairs",
+            "title": "Parisyötöt neliössä",
+            "minutes": 12,
+            "phase": "warmup",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 22,
+                  "y": 34,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 46,
+                  "y": 34,
+                  "side": "A"
+                },
+                {
+                  "id": "p3",
+                  "x": 22,
+                  "y": 66,
+                  "side": "B"
+                },
+                {
+                  "id": "p4",
+                  "x": 46,
+                  "y": 66,
+                  "side": "B"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 20
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 20
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 80
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 80
+                },
+                {
+                  "id": "o5",
+                  "type": "ball",
+                  "x": 26,
+                  "y": 34
+                },
+                {
+                  "id": "o6",
+                  "type": "ball",
+                  "x": 26,
+                  "y": 66
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "pass",
+                  "from": [
+                    27,
+                    34
+                  ],
+                  "to": [
+                    42,
+                    34
+                  ]
+                },
+                {
+                  "kind": "pass",
+                  "from": [
+                    27,
+                    66
+                  ],
+                  "to": [
+                    42,
+                    66
+                  ]
+                },
+                {
+                  "kind": "run",
+                  "from": [
+                    46,
+                    38
+                  ],
+                  "to": [
+                    46,
+                    52
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Katse ylös ennen syöttöä",
+              "Ensimmäinen kosketus tilaan"
+            ]
+          },
+          {
+            "id": "session_vis_next_2",
+            "type": "activity",
+            "drillId": "drill_vis_dribble",
+            "title": "Kuljetus porttien läpi",
+            "minutes": 15,
+            "phase": "main",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 20,
+                  "y": 78,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 48,
+                  "y": 78,
+                  "side": "A"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 16,
+                  "y": 50
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 26,
+                  "y": 50
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 42,
+                  "y": 34
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 52,
+                  "y": 34
+                },
+                {
+                  "id": "o5",
+                  "type": "ball",
+                  "x": 22,
+                  "y": 74
+                },
+                {
+                  "id": "o6",
+                  "type": "ball",
+                  "x": 50,
+                  "y": 74
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "drib",
+                  "from": [
+                    21,
+                    72
+                  ],
+                  "to": [
+                    21,
+                    44
+                  ]
+                },
+                {
+                  "kind": "drib",
+                  "from": [
+                    48,
+                    72
+                  ],
+                  "to": [
+                    47,
+                    28
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Pallo lähellä jalkaa"
+            ]
+          },
+          {
+            "id": "session_vis_next_3",
+            "type": "activity",
+            "drillId": null,
+            "title": "Juomatauko",
+            "minutes": 3,
+            "phase": "break"
+          },
+          {
+            "id": "session_vis_next_4",
+            "type": "activity",
+            "drillId": "drill_vis_game",
+            "title": "Pienpeli 4v4",
+            "minutes": 30,
+            "phase": "main",
+            "diagram": {
+              "v": 2,
+              "area": "grid",
+              "sizes": 2,
+              "zones": [],
+              "texts": [],
+              "players": [
+                {
+                  "id": "p1",
+                  "x": 20,
+                  "y": 40,
+                  "side": "A"
+                },
+                {
+                  "id": "p2",
+                  "x": 48,
+                  "y": 40,
+                  "side": "A"
+                },
+                {
+                  "id": "p3",
+                  "x": 34,
+                  "y": 28,
+                  "side": "A"
+                },
+                {
+                  "id": "p4",
+                  "x": 34,
+                  "y": 48,
+                  "side": "A"
+                },
+                {
+                  "id": "p5",
+                  "x": 20,
+                  "y": 62,
+                  "side": "B"
+                },
+                {
+                  "id": "p6",
+                  "x": 48,
+                  "y": 62,
+                  "side": "B"
+                },
+                {
+                  "id": "p7",
+                  "x": 34,
+                  "y": 72,
+                  "side": "B"
+                },
+                {
+                  "id": "p8",
+                  "x": 34,
+                  "y": 56,
+                  "side": "B"
+                }
+              ],
+              "objects": [
+                {
+                  "id": "o1",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 20
+                },
+                {
+                  "id": "o2",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 20
+                },
+                {
+                  "id": "o3",
+                  "type": "cone",
+                  "x": 12,
+                  "y": 80
+                },
+                {
+                  "id": "o4",
+                  "type": "cone",
+                  "x": 56,
+                  "y": 80
+                },
+                {
+                  "id": "o5",
+                  "type": "goal_small",
+                  "x": 34,
+                  "y": 14
+                },
+                {
+                  "id": "o6",
+                  "type": "goal_small",
+                  "x": 34,
+                  "y": 86
+                },
+                {
+                  "id": "o7",
+                  "type": "ball",
+                  "x": 37,
+                  "y": 48
+                }
+              ],
+              "arrows": [
+                {
+                  "kind": "pass",
+                  "from": [
+                    38,
+                    47
+                  ],
+                  "to": [
+                    46,
+                    42
+                  ]
+                }
+              ]
+            },
+            "coachingPoints": [
+              "Leveys hyökätessä",
+              "Heti prässi menetyksestä"
+            ]
+          }
+        ],
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      }
+    ]
   }
 }

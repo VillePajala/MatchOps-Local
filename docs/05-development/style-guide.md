@@ -1,427 +1,89 @@
-# UI/UX Style Guide
-
-This document outlines the design system and styling conventions for MatchOps to ensure a cohesive and professional user experience.
-
-**Last Updated**: January 4, 2026
-
-> **Note (2026-11-20):** The 2026-11 "Syke Refined" redesign replaced the slate/indigo palette described in sections 3-7. Current design tokens live in the `@theme` block of `src/app/globals.css`: navy `carbon`/`surface`/`surface-2` backgrounds, `ink`/`ink-2`/`ink-3` text, amber `action` (with `action-hot`) as the one "press this" colour, `win`/`loss`/`draw` result colours, `font-display` (Barlow Condensed) and `font-ui` (Inter), plus the `s1-*` component classes (`s1-canvas`, `s1-hero`, ...). Prefer those tokens over the raw Tailwind colours listed below; the non-colour sections (z-index, PWA, a11y, i18n, data flow) were not re-verified after the redesign.
-
----
-
-## 1. Design Philosophy
-
-MatchOps uses a **dark-first, sports-professional** aesthetic designed for:
-- Outdoor/sideline use (high contrast, readable in sunlight)
-- Touch-first interaction (large tap targets, swipe-friendly)
-- Quick glanceability (important info prominent)
-- Professional sports app feel (navy surfaces, amber action colour, subtle effects)
-
----
-
-## 2. Tailwind Configuration
-
-> **Note**: This project uses **Tailwind CSS v4** with the `@import "tailwindcss"` syntax in `src/app/globals.css`. The v3 `@tailwind base/components/utilities` directives are no longer used. Configuration is handled via CSS rather than `tailwind.config.js`.
-
-### Custom Breakpoints
-```javascript
-// tailwind.config.js (legacy reference — v4 uses CSS-based config)
-screens: {
-  'xs': '475px',  // Extra small devices
-  // Default: sm:640px, md:768px, lg:1024px, xl:1280px
-}
-```
-
-### Custom Fonts
-```javascript
-fontFamily: {
-  sans: ['var(--font-rajdhani)', 'Inter', 'sans-serif'],
-  display: ['var(--font-rajdhani)', 'sans-serif'],
-}
-```
-**Rajdhani** is the primary typeface - a geometric sans-serif that works well for sports/stats.
-
-### Custom Backgrounds
-```javascript
-backgroundImage: {
-  'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
-  'noise-texture': "url('/noise.svg')",  // Subtle grain overlay
-}
-```
-
----
-
-## 3. Color System
-
-### Primary Palette (Dark Theme)
-
-| Purpose | Color | Tailwind Class |
-|---------|-------|----------------|
-| **Background Base** | Slate 800 | `bg-slate-800` |
-| **Background Deep** | Slate 900 | `bg-slate-900` |
-| **Surface** | Slate 800/40-80 | `bg-slate-800/40`, `bg-slate-800/60` |
-| **Primary Action** | Indigo 600 | `bg-indigo-600`, `hover:bg-indigo-700` |
-| **Accent/Highlight** | Yellow 400 | `text-yellow-400` |
-| **Success** | Green 500 | `text-green-500`, `bg-green-500` |
-| **Warning** | Yellow 500 | `text-yellow-500` |
-| **Error/Delete** | Red 500 | `text-red-500`, `hover:text-red-500` |
-| **Text Primary** | Slate 100 | `text-slate-100` |
-| **Text Secondary** | Slate 400 | `text-slate-400` |
-| **Text Muted** | Slate 500 | `text-slate-500` |
-| **Border Subtle** | Slate 700/20-50 | `border-slate-700/20`, `border-slate-700/50` |
-| **Focus Ring** | Indigo 500 | `focus:ring-indigo-500`, `border-indigo-500` |
-
-### Gradient Overlays
-```css
-/* Top gradient for depth */
-bg-gradient-to-b from-sky-400/10 via-transparent to-transparent
-
-/* Background tint */
-bg-indigo-600/10 mix-blend-soft-light
-
-/* Glow effects (positioned absolutely) */
-bg-sky-400/5 blur-2xl opacity-50
-bg-indigo-600/5 blur-2xl opacity-50
-```
-
----
-
-## 4. Typography
-
-### Font Stack
-- **Primary**: Rajdhani (loaded via Next.js font optimization)
-- **Fallback**: Inter, system sans-serif
-
-### Type Scale
-
-| Element | Classes |
-|---------|---------|
-| Modal Title | `text-3xl font-bold tracking-wide text-yellow-400 drop-shadow-lg` |
-| Section Header | `text-xl font-semibold text-slate-100` |
-| Body Text | `text-base text-slate-100` |
-| Secondary Text | `text-sm text-slate-400` |
-| Stats/Numbers | `text-yellow-400 font-semibold` |
-| Labels | `text-sm font-medium text-gray-700 dark:text-gray-300` |
-
----
-
-## 5. Layout & Spacing
-
-### Modal Structure
-All modals follow a three-section pattern:
-
-```
-┌─────────────────────────────┐
-│        FIXED HEADER         │  pt-10 pb-4, backdrop-blur-sm
-│         Modal Title         │
-├─────────────────────────────┤
-│      FIXED CONTROLS         │  px-6, backdrop-blur-sm
-│    Stats / Primary Actions  │
-├─────────────────────────────┤
-│                             │
-│    SCROLLABLE CONTENT       │  flex-1 overflow-y-auto min-h-0
-│       List Items, etc.      │  px-4, space-y-1.5
-│                             │
-├─────────────────────────────┤
-│        FIXED FOOTER         │  p-4, border-t border-slate-700/20
-│       Action Buttons        │
-└─────────────────────────────┘
-```
-
-### Common Spacing
-- **List items**: `space-y-1.5`
-- **Major sections**: `space-y-4` or `space-y-5`
-- **Control padding**: `px-6`
-- **Content padding**: `px-4`
-
-### Grid Patterns
-```css
-/* Two-column balanced */
-grid-cols-[60%_40%]
-
-/* Responsive form */
-grid-cols-1 sm:grid-cols-2 gap-3
-```
-
----
-
-## 6. Interactive Elements
-
-### Buttons
-
-**Primary Action:**
-```css
-bg-indigo-600 hover:bg-indigo-700
-w-full px-4 py-2 rounded-md
-text-white font-medium
-transition-colors
-```
-
-**Icon Button:**
-```css
-p-1.5 rounded-md transition-colors
-text-slate-400 hover:text-indigo-400
-disabled:opacity-50 disabled:cursor-not-allowed
-```
-
-**Destructive Action:**
-```css
-text-slate-400 hover:text-red-500
-```
-
-### Form Controls
-
-**Text Input:**
-```css
-w-full px-3 py-2 rounded-md
-bg-slate-700 border border-slate-600
-text-slate-100 placeholder-slate-400
-focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500
-```
-
-**Select:**
-```css
-w-full px-3 py-2 rounded-md
-bg-slate-700 border border-slate-600
-text-slate-100
-focus:ring-2 focus:ring-indigo-500
-```
-
-**Checkbox:**
-```css
-form-checkbox h-5 w-5
-text-indigo-600 bg-slate-600
-border-slate-500 rounded
-focus:ring-indigo-500
-```
-
-### List Items
-```css
-/* Container */
-p-2 rounded-md border
-bg-slate-800/40 border-slate-700/50
-hover:bg-slate-800/60 transition-colors
-
-/* Active/Selected */
-bg-slate-700/75 border-indigo-500
-```
-
----
-
-## 7. Effects & Visual Treatments
-
-### Backdrop Blur
-Use `backdrop-blur-sm` for layered elements to create depth:
-```css
-backdrop-blur-sm bg-slate-900/20
-```
-
-### Shadows
-- **Inner depth**: `shadow-inner`
-- **Text emphasis**: `drop-shadow-lg`
-
-### Noise Texture
-Apply via `bg-noise-texture` for subtle grain on modal backgrounds.
-
-### Background Patterns
-
-**Grid Squares** (subtle grid overlay):
-```css
-.bg-grid-squares {
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-```
-
-**Spiderweb** (radial pattern for special screens):
-```css
-.bg-spiderweb { /* See globals.css for full implementation */ }
-```
-
-**Vignette** (edge darkening):
-```css
-.bg-vignette {
-  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(0,0,0,0.6) 100%);
-}
-```
-
----
-
-## 8. Custom Animations
-
-All animations defined in `src/app/globals.css`:
-
-| Animation | Class | Use Case |
-|-----------|-------|----------|
-| Slow pulse | `animate-pulse-slow` | Loading indicators |
-| Slow rotation | `animate-rotate-slow` | Background effects (60s cycle) |
-| Fade slide in | (keyframe) | Toast notifications |
-| Logo float | `logo-float` | Idle logo animation |
-| Logo glow | `logo-glow` | Logo emphasis |
-| Gentle rotate | `gentle-rotate` | Subtle logo movement |
-
-### Animation Definitions
-```css
-@keyframes pulse-slow {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
-}
-.animate-pulse-slow {
-  animation: pulse-slow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes rotate-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-.animate-rotate-slow {
-  animation: rotate-slow 60s linear infinite;
-}
-```
-
----
-
-## 9. Z-Index Layering
-
-| Layer | Z-Index | Usage |
-|-------|---------|-------|
-| Base content | 0 | Normal flow |
-| Floating UI | 10 | Tooltips, dropdowns |
-| Fixed bars | 20-30 | Control bar, headers |
-| Modals | 50-60 | Modal overlays |
-| Toast notifications | 70+ | Alert toasts |
-| Critical overlays | 100+ | Error boundaries |
-
-Standard modal: `z-[60]`
-
----
-
-## 10. PWA-Specific Styling
-
-### Safe Viewport Height
-```css
-html, body {
-  height: 100vh;   /* Fallback */
-  height: 100svh;  /* Safe viewport height - prevents bottom UI overlap */
-}
-```
-
-### Touch Targets
-Minimum touch target: `44x44px` (iOS Human Interface Guidelines)
-- Buttons: `min-h-[44px]` or `py-3`
-- List items: `p-3` minimum
-- Icon buttons: `p-2.5` or larger
-
-### Overflow Handling
-```css
-/* Prevent rubber-banding on iOS */
-overscroll-behavior: contain;
-
-/* Scrollable areas */
-overflow-y: auto;
--webkit-overflow-scrolling: touch;
-```
-
----
-
-## 11. Responsive Breakpoints
-
-| Breakpoint | Width | Usage |
-|------------|-------|-------|
-| `xs` | 475px | Extra small phones |
-| `sm` | 640px | Small tablets, large phones |
-| `md` | 768px | Tablets |
-| `lg` | 1024px | Desktop |
-| `xl` | 1280px | Large desktop |
-
-### Common Patterns
-```css
-/* Stack on mobile, side-by-side on tablet+ */
-flex flex-col sm:flex-row
-
-/* Full width mobile, constrained on larger */
-w-full sm:w-auto sm:max-w-md
-
-/* Hide on mobile, show on tablet+ */
-hidden sm:block
-```
-
----
-
-## 12. Component Patterns
-
-### Modal Pattern
-```tsx
-<div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-[60] font-display">
-  <div className="bg-slate-800 flex flex-col h-full w-full bg-noise-texture relative overflow-hidden">
-    {/* Header */}
-    <div className="flex justify-center items-center py-8 backdrop-blur-sm bg-slate-900/20">
-      <h2 className="text-3xl font-bold text-yellow-400 tracking-wide drop-shadow-lg">
-        {title}
-      </h2>
-    </div>
-
-    {/* Scrollable Body */}
-    <div className="flex-1 overflow-y-auto min-h-0 space-y-6 backdrop-blur-sm bg-slate-900/20 px-4">
-      {children}
-    </div>
-
-    {/* Footer */}
-    <div className="p-4 border-t border-slate-700/20 backdrop-blur-sm bg-slate-900/20">
-      {actions}
-    </div>
-  </div>
-</div>
-```
-
-### Card Pattern
-```tsx
-<div className="p-3 rounded-lg bg-slate-800/40 border border-slate-700/50 hover:bg-slate-800/60 transition-colors">
-  {/* Card content */}
-</div>
-```
-
----
-
-## 13. Accessibility
-
-- **Focus indicators**: `focus:ring-2 focus:ring-indigo-500`
-- **Color contrast**: Yellow-400 on slate-800 = 7.5:1 ratio (AAA)
-- **ARIA attributes**: All interactive elements have appropriate labels
-- **Keyboard navigation**: Tab order follows visual order
-- **Touch targets**: Minimum 44x44px
-
----
-
-## 14. Internationalization (i18n)
-
-All user-facing text must be internationalized using `react-i18next`:
-- Use `t()` function for all static strings
-- Key structure: `modalName.component.keyName`
-- Languages: English (en), Finnish (fi)
-- Translation files: `public/locales/{lang}/common.json`
-
----
-
-## 15. Data Flow Pattern (Modals)
-
-- Do not fetch data inside modal components
-- Source data via React Query in container/root components (HomePage)
-- Pass data as props to modals
-- Mutations must invalidate React Query keys for fresh data
-
-See: `docs/02-technical/data-freshness-and-modal-data-flow.md`
-
----
-
-## 16. Implementation Status
-
-All modals have been updated to match this style guide:
-- ✅ RosterSettingsModal
-- ✅ GameSettingsModal
-- ✅ GameStatsModal
-- ✅ GoalLogModal
-- ✅ LoadGameModal
-- ✅ NewGameSetupModal
-- ✅ SeasonTournamentManagementModal
+# UI Style Guide
+
+How MatchOps looks, and which shared style to use for what. **Last updated**: 2026-12-31
+
+- **Pick from this page; add nothing new.** If nothing here fits, ask the owner before drawing a new look.
+- **The code wins.** Shared styles: `src/styles/modalStyles.tsx`. Colours and `s1-*` surfaces: `src/app/globals.css`. When this page and the code differ, fix this page.
+- **"Coming in step N"** = agreed, but not built yet (visual clean-up plan, steps 6-13). Until then follow the code around you, and do not build your own version of it.
+
+## 1. Controls
+
+| Need | Use | Notes |
+|---|---|---|
+| Main action, save/done of a view | `primaryButtonStandardStyle` | Inter bold 16, 48 px. In a bottom bar: `ModalStickyPrimary` |
+| Main action inside a card or dialog | `primaryButtonStyle` | Inter semibold 15, 44 px |
+| Main action on Home and Treenit cards, and on the field | `primaryButtonLargeStyle` | Inter bold 17, 56 px. `primaryButtonLargeFixedStyle` where the text around it is set in px (Treenit, goal log) |
+| Any other action | `secondaryButtonStyle` | Outlined pill |
+| Delete, clear, reset | `dangerButtonStyle` | Red tint. Solid red (`dangerConfirmButtonStyle`) only as the last answer in a dialog |
+| Text link | `linkStyle` | White with a line. You add the text size and, outside running text, `min-h-11` |
+| "Not now", "Skip" | `quietLinkStyle` | Grey with a line |
+| One of a few (tabs, sport, home/away) | `segmentTrackStyle` + `segmentStyle` / `segmentSelectedStyle` | Chosen = raised navy, not amber. One long label: `segmentFit*Style`. Text set in px: `segmentFixed*Style` |
+| Loose choices (themes, ages, names) | `chipStyle` / `chipSelectedStyle` | Chosen = solid amber |
+| Number with minus and plus | `stepperWellStyle` + `stepperButtonStyle`, typed number `stepperInputStyle` | Scores and the match clock: `stepperLargeButtonStyle`, no pill |
+| On/off | `ModalSwitch` or `switchInputStyle` | Amber when on |
+| Several of many | `checkboxStyle` | Square tick |
+| Icon button | `iconButton*Style`; header X: `modalCloseButtonStyle`; sheet X: `wizardCloseButtonStyle` | 44 px target |
+| Text field, select, search | `inputBaseStyle`, `selectStyle`, `searchInputStyle`; in a settings row `inlineFieldStyle` / `inlineSelectStyle` | Label `labelStyle`, hint `fieldHintStyle`, error `fieldErrorStyle` + `inputErrorStyle` |
+
+Rules:
+1. **One main button per view or card.** Amber means "the main action" or "chosen", nothing else.
+2. **Never add a text size or weight to a `primaryButton*Style`.** Tailwind decides which class wins, not the order you write them. Pick another size from the table. Width and margins are yours to add.
+3. **An unavailable main button is grey**, never dimmed amber (`.s1-primary` does this by itself).
+4. **A class that must beat one inside a shared style needs `!`** (`px-3!`).
+
+## 2. Surfaces, text, colours
+
+| Need | Use |
+|---|---|
+| Full page | `ModalContainer`, `CollapsibleModalHeader`, `ScrollableContent`, `modalStickyBarStyle` |
+| Card | `cardStyle`; list `groupedListStyle` + `listRowStyle`; rows in a card `itemRowStyle`. A card never holds cards |
+| Question or small dialog | `dialogContainerStyle`, `dialogTitleStyle`, `dialogBodyStyle`; yes/no questions: `ConfirmationModal` |
+| Row menu | `popoverMenuStyle` + `popoverItemStyle` |
+| Boxes | `warningBoxStyle`, `errorBoxStyle`, `successBoxStyle`, `infoBoxStyle` |
+| Backdrop and stacking | `MODAL_BACKDROP`, `MODAL_BACKDROP_BLOCKING` (on top of another view), `Z_LAYER` |
+
+- **Fonts:** Barlow Condensed (`font-display`) for page titles, names of things and big digits. Inter (`font-ui`) for everything else, buttons included.
+- **Text:** page title `titleStyle` / `titleStyleFor`; label over a group `sectionLabelStyle`; help text `subtextStyle`.
+- **Colours:** use the tokens, never stock Tailwind colours (`slate-`, `indigo-`, `amber-`). `ink` / `ink-2` / `ink-3` text, `carbon` / `surface` / `surface-2` backgrounds, `action` amber. `win` green and `loss` red mean results; red also removal and errors. Sky blue means breaks and water.
+- **Corners:** card 22, sheet 24, inner box and menu 16, field 14, buttons and chips fully round.
+- **Large text:** everything must work at 360 px width and at 150 % text size. Touch targets are at least 44 px.
+
+## 3. Coming
+
+| Step | What | Until then |
+|---|---|---|
+| 6 | One empty card and one failed card ("Yritä uudelleen") | No shared style yet |
+| 7 | Notices (offline, update, backup...) as one navy card in the page flow | Do not add a new floating notice |
+| 8 | Home team first in every score, one shared formatter | Do not add a new score format |
+| 9 | Questions: two equal buttons, stacked when a label is long | Use `ConfirmationModal` |
+| 10 | One page-title size; two page tops (page, picture) | Use `CollapsibleModalHeader` |
+| 11 | One shared bottom sheet | Copy `LibraryFilterSheet`: `s1-sheet`, 24 px top corners, title left, X right |
+| 12 | Offline, crash, not-found and reload pages in one layout | - |
+| 13 | Two heading levels, one amber, one error red, four corner sizes, one icon per action, 12 px as the smallest text to read | Follow section 2 in new code |
+
+## 4. Different on purpose
+
+Owner decisions. Do not "fix" these:
+
+- "Kumoa" in a toast is an amber link.
+- Chosen chips are solid amber, while a chosen segment is raised navy.
+- No X on full pages where the phone has its own back (Android app, mobile browser): `useModalCloseVisible`.
+- The bottom bar's button is 48 px, not 56.
+- Match start button 64 px; full amber cue screens in station practice; "Maali meille" white; "Vastustaja +1" red.
+- Drill cards and pictures have 5 px corners.
+- The match pitch, the substitutes' side rail and their light blue discs.
+- Planner colours from green to red are a scale. The drawing board has its own compact panels.
+- Treenit shows nobody as present until marked.
+
+## 5. What guards this
+
+**Lint** (`npm run lint`, also in CI): `custom-hooks/no-new-control-variant` stops a new hand-written main button, segment, text link or plus/minus outside `modalStyles.tsx`.
+
+- Old ones are counted per file in `eslint/visual-ceilings.mjs`. **The numbers only go down.** If lint says there are fewer than the ceiling, lower the number. Never raise it: use the shared style.
+- It reads class names in `.ts`/`.tsx`. It does not see CSS files, a lookalike built from other classes, or one old variant swapped for a new one in the same file.
+
+**Pictures** (`npm run test:visual`): key screens at 360 and 412 px. See [e2e-guide.md](../06-testing/e2e-guide.md), "Visual regression and layout checks".
+
+## 6. Texts
+
+All text goes through `t()` with keys in `public/locales/{fi,en}/common.json`. Check Finnish first: its words are longer.

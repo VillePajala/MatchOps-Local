@@ -7,7 +7,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test as setup, expect } from '@playwright/test';
-import { blockExternal, FIXED_NOW, FIXTURE_PATH, STATE_DIR, VARIANTS, statePath, type Variant } from './support/app';
+import { blockExternal, FIXED_NOW, FIXTURE_PATH, STATE_DIR, VARIANTS, statePath, type Variant, type VariantSpec } from './support/app';
 
 for (const variant of Object.keys(VARIANTS) as Variant[]) {
   setup(`seed ${variant}`, async ({ page, context }) => {
@@ -16,8 +16,14 @@ for (const variant of Object.keys(VARIANTS) as Variant[]) {
     mkdirSync(STATE_DIR, { recursive: true });
 
     const backup = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
-    const spec: { settings?: Record<string, unknown>; localStorage?: Record<string, string> } = VARIANTS[variant];
+    const spec: VariantSpec = VARIANTS[variant];
     Object.assign(backup.localStorage.soccerAppSettings, spec.settings ?? {});
+    for (const [id, changes] of Object.entries(spec.games ?? {})) Object.assign(backup.localStorage.savedSoccerGames[id], changes);
+    if (!spec.planning) {
+      delete backup.localStorage.trainingSessions;
+      backup.localStorage.soccerPlaytimePlans = {};
+      delete backup.localStorage.soccerAppSettings.training;
+    }
     const file = path.join(STATE_DIR, `backup-${variant}.json`);
     writeFileSync(file, JSON.stringify(backup));
 

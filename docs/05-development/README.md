@@ -5,7 +5,7 @@ This directory contains guides and resources for developers working on MatchOps-
 ## Getting Started
 
 - **[contributing.md](./contributing.md)** - How to contribute to the project
-- **[style-guide.md](./style-guide.md)** - Code style and conventions
+- **[style-guide.md](./style-guide.md)** - UI style: which shared style to use for what
 - **[agents.md](./agents.md)** - AI agent usage guidelines
 
 ## Architecture
@@ -24,6 +24,6 @@ This directory contains guides and resources for developers working on MatchOps-
 
 **New contributor?** Start with [contributing.md](./contributing.md)
 
-**Want to understand code standards?** Read [style-guide.md](./style-guide.md)
+**Building or changing a view?** Read [style-guide.md](./style-guide.md)
 
 **Current tasks?** See [UNIFIED-ROADMAP.md](../03-active-plans/UNIFIED-ROADMAP.md)
