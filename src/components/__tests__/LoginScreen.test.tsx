@@ -758,6 +758,51 @@ describe('LoginScreen', () => {
       expect(pushSpy).not.toHaveBeenCalled();
     });
 
+    /** @critical owner 2026-12-31: it closed the app, or went past the sign-in form */
+    it.each([
+      ['a returning device', 'signIn' as const],
+      ['the welcome step before the form', 'signUp' as const],
+    ])('back on the forgot-password view returns to the sign-in form (%s)', async (_label, initialMode) => {
+      render(<LoginScreen initialMode={initialMode} />);
+      if (initialMode === 'signUp') fireEvent.click(screen.getByTestId('login-intro-signin'));
+      const pushesBefore = pushSpy.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+      expect(screen.getByRole('heading', { name: 'Reset Password' })).toBeInTheDocument();
+      expect(pushSpy).toHaveBeenCalledTimes(pushesBefore + 1);
+
+      await hardwareBack();
+      expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+      expect(backSpy).not.toHaveBeenCalled();
+
+      if (initialMode === 'signUp') {
+        // The form's own back is intact underneath.
+        await hardwareBack();
+        expect(screen.getByTestId('login-intro')).toBeInTheDocument();
+      }
+    });
+
+    it('back on the reset code step returns to the sign-in form too', async () => {
+      mockResetPassword.mockResolvedValue({});
+      render(<LoginScreen initialMode="signIn" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+      fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'coach@example.com' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send Reset Email' }));
+      await screen.findByRole('heading', { name: 'Enter Reset Code' });
+      expect(pushSpy).toHaveBeenCalledTimes(1);
+
+      await hardwareBack();
+      expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Email')).toHaveValue('coach@example.com');
+    });
+
+    it('"Back to sign in" retires the forgot-password entry', async () => {
+      render(<LoginScreen initialMode="signIn" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
+      await flushDeferred();
+      expect(backSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('with a page-level way back (welcome screen), the hardware back runs it', async () => {
       const onBack = jest.fn();
       render(<LoginScreen initialMode="signIn" onBack={onBack} />);

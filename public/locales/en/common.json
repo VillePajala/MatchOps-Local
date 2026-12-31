@@ -744,8 +744,6 @@
     "confirmEndMatch": "End the match now? The clock moves to {{time}}, full time.",
     "confirmResetTitle": "Reset Timer",
     "confirmReset": "Reset the match clock?",
-    "confirmOpponentGoalTitle": "Record Opponent Goal",
-    "confirmOpponentGoal": "Add opponent goal?",
     "goalSuffix": "goal",
     "teamGoalButton": "Goal for us",
     "opponentGoalButton": "Opponent +1",

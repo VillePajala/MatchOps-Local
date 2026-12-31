@@ -604,8 +604,6 @@
     "confirmEndMatch": "Päätetäänkö ottelu nyt? Kello siirtyy aikaan {{time}}, ottelun loppuun.",
     "confirmResetTitle": "Nollaa ajastin",
     "confirmReset": "Nollataan ottelu kello?",
-    "confirmOpponentGoalTitle": "Kirjaa vastustajan maali",
-    "confirmOpponentGoal": "Lisätäänkö vastustajan maali?",
     "goalSuffix": "maali",
     "teamGoalButton": "Maali meille",
     "opponentGoalButton": "Vastustaja +1",

@@ -507,11 +507,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       kind === 'goal'
         ? t('undoToast.goal', 'Goal logged')
         : t('undoToast.opponentGoal', 'Opponent goal logged');
+    // Undo takes back the newest step: an earlier goal's toast must not stay up and
+    // offer to undo that goal while its button would take back this one.
+    if (goalToastRef.current) dismissToast?.(goalToastRef.current);
     goalToastRef.current = showToast(message, 'info', {
       action: { label: t('controlBar.undo', 'Undo'), onClick: handleUndo },
       durationMs: 5000,
     });
-  }, [t, showToast, handleUndo]);
+  }, [t, showToast, dismissToast, handleUndo]);
   // Its undo takes back the newest step, so it goes once a sub (or a sub's own undo) is newer than the goal.
   useEffect(() => {
     if (goalToastRef.current) dismissToast?.(goalToastRef.current);

@@ -4,6 +4,7 @@ import ServiceWorkerRegistration, {
   NOTES_SEEN_KEY,
   PENDING_CHECK_MS,
   CONTROLLER_CHANGE_TIMEOUT_MS,
+  SERVER_ANSWER_TIMEOUT_MS,
   UPDATE_CHECK_TIMEOUT_MS,
   CHECK_RETRY_DELAYS_MS,
   LATER_REARM_MS,
@@ -18,6 +19,7 @@ import { setMatchLive } from '@/utils/matchTimerSignal';
 import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
+import { registerBeforeReload } from '@/utils/beforeReload';
 import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
 import { TREENIT_INTRO_CHECK_MS, useTreenitIntro } from '@/training/TreenitIntroSheet';
 import InstallPrompt, { INSTALL_PROMPT_CHECK_MS } from '../InstallPrompt';
@@ -149,6 +151,7 @@ describe('ServiceWorkerRegistration', () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     localStorage.clear();
+    sessionStorage.clear();
     setHomeShowing(false);
     setMatchLive(false);
     process.env.NEXT_PUBLIC_RELEASE_SEQ = '10';
@@ -454,49 +457,81 @@ describe('ServiceWorkerRegistration', () => {
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
-    /** @edge-case - a failed apply breaks nothing */
-    it('when the new version does not take over: no reload, the prompt can be used again', async () => {
-      const worker = makeWorker('stuck'); // never fires controllerchange
-      registration.waiting = worker;
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await settle();
-
+    /** The server does not answer: the changelog cannot be read, whatever onLine says. */
+    const serverDown = () => (global.fetch as jest.Mock).mockRejectedValue(new Error('Failed to fetch'));
+    const tapUpdate = async () => {
       await act(async () => {
         fireEvent.click(screen.getByText('Päivitä nyt'));
       });
       await flush();
-      expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    };
+    const showStuckUpdate = async () => {
+      const worker = makeWorker('stuck'); // never fires controllerchange
+      registration.waiting = worker;
+      setHomeShowing(true);
+      const view = render(<ServiceWorkerRegistration />);
+      await settle();
+      return { worker, view };
+    };
 
-      expect(prompt()).toHaveAttribute('data-phase', 'updating');
+    /**
+     * Owner 2026-12-31 (seen on the phone): the card used to answer "not ready yet, try
+     * again" and the coach was stuck. Now the page reloads: under the old worker too, a
+     * page load is network-first and opens the new version.
+     * @critical
+     */
+    it('when the new version does not take over in time: saves first, then reloads anyway, once', async () => {
+      const { worker } = await showStuckUpdate();
+      let saved: () => void = () => {};
+      const unregister = registerBeforeReload(() => new Promise<void>((resolve) => { saved = resolve; }));
+      try {
+        await tapUpdate();
+        await advance(CONTROLLER_CHANGE_TIMEOUT_MS - 1);
+        expect(navigateToAppRoot).not.toHaveBeenCalled();
+        await advance(1);
+        // The unsaved work is still being written.
+        expect(navigateToAppRoot).not.toHaveBeenCalled();
+        expect(prompt()).toHaveAttribute('data-phase', 'updating');
+        await act(async () => saved());
+        await flush();
+        expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+
+        // The takeover arrives while the page is already leaving: still one reload.
+        setController(worker);
+        act(() => controllerChange?.());
+        await settle();
+        expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+      } finally {
+        unregister();
+      }
+    });
+
+    /** @critical - the reload would only open the old version again from the cache */
+    it.each([
+      ['the device is offline', () => { Object.defineProperty(navigator, 'onLine', { value: false, configurable: true, writable: true }); }],
+      ['the server cannot be reached', serverDown],
+      ['the server is too slow', () => { (global.fetch as jest.Mock).mockReturnValue(new Promise(() => {})); }],
+    ])('no takeover and %s: no reload, the prompt can be used again', async (_label, breakNetwork) => {
+      const { worker } = await showStuckUpdate();
+      breakNetwork();
+      await tapUpdate();
       expect(prompt()).toHaveAttribute('data-not-ready', 'false');
-
       await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
+      await advance(SERVER_ANSWER_TIMEOUT_MS);
       expect(navigateToAppRoot).not.toHaveBeenCalled();
-      // Back to "Päivitä nyt", with the "not ready yet" note.
       expect(prompt()).toHaveAttribute('data-phase', 'available');
       expect(prompt()).toHaveAttribute('data-not-ready', 'true');
 
       activateOnSkipWaiting(worker);
-      await act(async () => {
-        fireEvent.click(screen.getByText('Päivitä nyt'));
-      });
-      await flush();
+      await tapUpdate();
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
     /** @edge-case - the coach's own request, not another tab */
-    it('a takeover that comes only after the timeout still reloads, once', async () => {
-      const worker = makeWorker('late');
-      registration.waiting = worker;
-      setHomeShowing(true);
-      render(<ServiceWorkerRegistration />);
-      await settle();
-
-      await act(async () => {
-        fireEvent.click(screen.getByText('Päivitä nyt'));
-      });
-      await flush();
+    it('a takeover that comes only after giving up still reloads, once', async () => {
+      const { worker } = await showStuckUpdate();
+      serverDown();
+      await tapUpdate();
       await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
       expect(prompt()).toHaveAttribute('data-not-ready', 'true');
       expect(navigateToAppRoot).not.toHaveBeenCalled();
@@ -507,6 +542,66 @@ describe('ServiceWorkerRegistration', () => {
       act(() => controllerChange?.());
       await settle();
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    describe('after a reload that did not wait for the takeover', () => {
+      const originalEnv = process.env.NEXT_PUBLIC_VERCEL_ENV;
+      afterEach(() => {
+        if (originalEnv === undefined) delete process.env.NEXT_PUBLIC_VERCEL_ENV;
+        else process.env.NEXT_PUBLIC_VERCEL_ENV = originalEnv;
+      });
+
+      /** The reload is done; the next page runs `seq`, its worker still waits. */
+      const reloadInto = async (seq: string) => {
+        const { worker, view } = await showStuckUpdate();
+        await tapUpdate();
+        await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
+        expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+        view.unmount();
+        process.env.NEXT_PUBLIC_RELEASE_SEQ = seq;
+        localStorage.setItem(NOTES_SEEN_KEY, '11'); // the card was on screen
+        render(<ServiceWorkerRegistration />);
+        await settle();
+        return worker;
+      };
+
+      /** @critical - no loop, no second question about the version now running */
+      it.each(['production', 'preview'])('the new version neither asks nor reloads, also when its worker takes over later (%s)', async (env) => {
+        process.env.NEXT_PUBLIC_VERCEL_ENV = env;
+        const worker = await reloadInto('11');
+        expect(prompt()).not.toBeInTheDocument();
+        await expect(checkForUpdateNow()).resolves.toBe('up-to-date');
+
+        registration.waiting = null;
+        registration.active = worker;
+        setController(worker);
+        act(() => controllerChange?.());
+        await settle();
+        await advance(PENDING_CHECK_MS * 3);
+        expect(prompt()).not.toBeInTheDocument();
+        await expect(checkForUpdateNow()).resolves.toBe('up-to-date');
+        expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+      });
+
+      it('a newer version downloaded afterwards is asked about as usual', async () => {
+        process.env.NEXT_PUBLIC_VERCEL_ENV = 'preview';
+        await reloadInto('11');
+        const newer = makeWorker('newer', 'installing');
+        registration.installing = newer;
+        act(() => registration.onupdatefound?.());
+        registration.installing = null;
+        registration.waiting = newer;
+        act(() => newer.setState('installed'));
+        await settle();
+        expect(prompt()).toHaveTextContent('TEST VERSION');
+      });
+
+      it('if the old version opened after all, it asks again and does not reload by itself', async () => {
+        await reloadInto('10');
+        expect(prompt()).toHaveTextContent('Uusi asia.');
+        await advance(CONTROLLER_CHANGE_TIMEOUT_MS * 3);
+        expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('took over without a controllerchange event: still reloads', async () => {

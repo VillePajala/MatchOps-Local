@@ -26,6 +26,8 @@ import {
   modalCloseButtonStyle,
 } from '@/styles/modalStyles';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { beginTemporarySession, endTemporarySession as clearTemporarySessionMark } from '@/auth/temporarySession';
 import { clearCloudAccountInfo } from '@/config/backendConfig';
 import logger from '@/utils/logger';
 
@@ -122,7 +124,10 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
       await service.signOut();
     } catch (signOutErr) {
       logger.warn(`[CloudAuthModal] Sign out ${context} failed (non-critical):`, signOutErr);
+      // The mark stays stored, so the next launch ends the session (AuthProvider).
+      return;
     }
+    clearTemporarySessionMark();
   }, []);
 
   // Modal state
@@ -142,6 +147,18 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
 
   // Focus trap
   useFocusTrap(modalRef, true);
+
+  // The dialog can go away without its own buttons (Settings closes under it): the
+  // temporary session must not outlive it. A sign-in or deletion still running ends
+  // the session itself when it is done (unmountedRef).
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (!deletionInProgressRef.current) void endTemporarySession('on unmount');
+    };
+  }, [endTemporarySession]);
 
   // SECURITY: Clear password input when modal unmounts
   useEffect(() => {
@@ -173,18 +190,32 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
     onCancel();
   }, [onCancel, endTemporarySession]);
 
+  // Closing the finished dialog is the same as "Done": Settings must stop offering
+  // the deletion of data that is already gone.
+  const handleClose = useCallback(() => {
+    if (step === 'success') onComplete();
+    else void handleCancel();
+  }, [step, onComplete, handleCancel]);
+
+  // The phone's back button closes this dialog only, not Settings under it - and
+  // not while it is busy.
+  useModalHardwareBack(true, () => {
+    if (step === 'deleting' || isAuthenticating) return true;
+    handleClose();
+  });
+
   // Handle Escape key to close modal (when not busy)
   useEffect(() => {
     const handleEscapeKey = (e: KeyboardEvent) => {
       // Don't allow closing during deleting or authenticating
       if (e.key === 'Escape' && step !== 'deleting' && !isAuthenticating) {
-        handleCancel();
+        handleClose();
       }
     };
 
     document.addEventListener('keydown', handleEscapeKey);
     return () => document.removeEventListener('keydown', handleEscapeKey);
-  }, [step, isAuthenticating, handleCancel]);
+  }, [step, isAuthenticating, handleClose]);
 
   /**
    * Handle sign in attempt
@@ -215,8 +246,19 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
 
       const authService = new SupabaseAuthService();
       await authService.initialize();
-      await authService.signIn(email, password);
+      // Before the sign-in: its auth event must not make this account the app's user.
+      beginTemporarySession();
+      try {
+        await authService.signIn(email, password);
+      } catch (signInErr) {
+        clearTemporarySessionMark();
+        throw signInErr;
+      }
       signedInServiceRef.current = authService;
+      if (unmountedRef.current) {
+        await endTemporarySession('after a sign-in that finished too late');
+        return;
+      }
 
       // Authentication successful, proceed to confirm step
       setStep('confirm');
@@ -232,7 +274,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
     } finally {
       setIsAuthenticating(false);
     }
-  }, [email, t]);
+  }, [email, t, endTemporarySession]);
 
   /**
    * Handle forgot password - send reset email
@@ -347,6 +389,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
       // SECURITY: Sanitize error message to prevent information leakage
       setError(sanitizeErrorMessage(err, t));
       setStep('error');
+      if (unmountedRef.current) await endTemporarySession('after a failed deletion');
     } finally {
       if (cloudStore) {
         try {
@@ -662,7 +705,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
           </h2>
           {step !== 'deleting' && (
             <button
-              onClick={handleCancel}
+              onClick={handleClose}
               className={`${modalCloseButtonStyle} inline-flex`}
               aria-label={t('common.close', 'Close')}
             >

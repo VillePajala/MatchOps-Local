@@ -41,6 +41,7 @@ import { markLaunch } from '@/utils/launchTiming';
 import { setAiAccount, forgetAiAccount } from '@/utils/aiProvider';
 import { forgetReplacedReport } from '@/utils/reportUndo';
 import { onAuthServerUnreachable } from '@/auth/authReachability';
+import { endTemporarySession, hasLeftoverTemporarySession, isTemporarySessionActive } from '@/auth/temporarySession';
 import { deleteUserLocalDatabases } from '@/datastore/userDatabase';
 import { markDeviceHasSignedIn } from '@/utils/deviceSignInMemory';
 
@@ -278,6 +279,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // otherwise make the next launch treat this real session as a lingering recovery
     // session and sign the user out.
     setPasswordResetInProgress(false);
+    endTemporarySession(); // Likewise: this session is the coach's own.
     // Device memory: from now on this device opens on Sign in, not Create account.
     markDeviceHasSignedIn();
   }, []);
@@ -386,6 +388,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // below by forcing the no-session path), so a signOut failure can't leak
             // an unwanted login.
             logger.warn('[AuthProvider] Failed to clear recovery session on reload (will retry next load):', e);
+          }
+          if (!mounted) return;
+        }
+
+        // The app was closed in the middle of "Delete all cloud data" (CloudAuthModal):
+        // that sign-in was only for the deletion, never the app's user. And while the
+        // dialog is using it, a re-run of this init must not pick it up either.
+        if (isTemporarySessionActive()) {
+          recoverySessionCleared = true;
+        } else if (hasLeftoverTemporarySession()) {
+          logger.info('[AuthProvider] Ending a temporary session left over from a closed app');
+          recoverySessionCleared = true;
+          try {
+            await service.signOut();
+            endTemporarySession();
+          } catch (e) {
+            // The marker stays, so the next launch tries again.
+            logger.warn('[AuthProvider] Failed to end the leftover temporary session (will retry next load):', e);
           }
           if (!mounted) return;
         }
@@ -519,6 +539,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // (cloud mode fires events, local mode is no-op)
         unsubscribe = service.onAuthStateChange(async (state: AuthState, newSession: Session | null) => {
           logger.debug('[AuthProvider] Auth state changed:', state, { hasSession: !!newSession });
+
+          // CloudAuthModal's sign-in, only for deleting the cloud data from local use:
+          // not the app's user (see temporarySession.ts).
+          if (isTemporarySessionActive()) {
+            logger.debug('[AuthProvider] Ignoring auth state change of a temporary session:', state);
+            return;
+          }
 
           // During password reset flow, verifyOtp({type:'recovery'}) creates a recovery
           // session that fires auth events. We must NOT treat this as a real sign-in,

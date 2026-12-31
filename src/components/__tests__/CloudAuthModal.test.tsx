@@ -6,10 +6,12 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CloudAuthModal from '../CloudAuthModal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { endTemporarySession, isTemporarySessionActive } from '@/auth/temporarySession';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
 // Mock SupabaseAuthService
 const mockAuthInitialize = jest.fn();
@@ -492,6 +494,101 @@ describe('CloudAuthModal', () => {
         // Component sanitizes error messages for security - raw backend error not exposed
         expect(screen.getByText('An error occurred. Please try again.')).toBeInTheDocument();
       });
+    });
+  });
+
+  // ==========================================================================
+  // THE TEMPORARY SESSION, AND WAYS OUT OF THE DIALOG
+  // ==========================================================================
+
+  describe('temporary session and closing', () => {
+    const signInHere = async () => {
+      await user.type(screen.getByPlaceholderText('Enter your password'), 'testpassword');
+      await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    };
+    const toConfirm = async () => {
+      const view = renderModal();
+      await signInHere();
+      await screen.findByPlaceholderText('DELETE');
+      return view;
+    };
+    const confirmDelete = async () => {
+      await user.type(screen.getByPlaceholderText('DELETE'), 'DELETE');
+      await user.click(screen.getByRole('button', { name: /Delete All Cloud Data/i }));
+    };
+    const hardwareBack = () => act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+
+    afterEach(() => {
+      cleanup();
+      endTemporarySession();
+      __resetModalHardwareBackForTests();
+    });
+
+    /** @critical AuthProvider must know before the sign-in event arrives */
+    it('marks the session temporary from the sign-in until its sign-out', async () => {
+      mockSignIn.mockImplementation(async () => { expect(isTemporarySessionActive()).toBe(true); return {}; });
+      mockSignOut.mockImplementation(async () => { expect(isTemporarySessionActive()).toBe(true); });
+      await toConfirm();
+      expect(isTemporarySessionActive()).toBe(true);
+      await confirmDelete();
+      await screen.findByText('Cloud Data Deleted');
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
+      expect(isTemporarySessionActive()).toBe(false);
+    });
+
+    it('a failed sign-in leaves no mark', async () => {
+      mockSignIn.mockRejectedValue(new Error('Invalid login credentials'));
+      renderModal();
+      await signInHere();
+      await screen.findByText('Invalid email or password.');
+      expect(isTemporarySessionActive()).toBe(false);
+    });
+
+    it('ends the session when the dialog goes away under it', async () => {
+      const { unmount } = await toConfirm();
+      unmount();
+      await waitFor(() => expect(isTemporarySessionActive()).toBe(false));
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends the session when the dialog went away while signing in', async () => {
+      let finish: (v: unknown) => void = () => {};
+      mockSignIn.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      const { unmount } = renderModal();
+      await signInHere();
+      await waitFor(() => expect(mockSignIn).toHaveBeenCalled());
+      unmount();
+      await act(async () => finish({}));
+      await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+      expect(isTemporarySessionActive()).toBe(false);
+    });
+
+    it('closing the finished dialog with X is "Done", so the settings are refreshed', async () => {
+      await toConfirm();
+      await confirmDelete();
+      await screen.findByText('Cloud Data Deleted');
+      await user.click(screen.getByLabelText('Close'));
+      expect(mockOnComplete).toHaveBeenCalledTimes(1);
+      expect(mockOnCancel).not.toHaveBeenCalled();
+    });
+
+    it("the phone's back cancels the dialog, but never while the data is being deleted", async () => {
+      let finish: () => void = () => {};
+      mockClearAllUserData.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+      await toConfirm();
+      await confirmDelete();
+      await screen.findByText('Deleting your cloud data...');
+      await hardwareBack();
+      expect(mockOnCancel).not.toHaveBeenCalled();
+      expect(screen.getByText('Deleting your cloud data...')).toBeInTheDocument();
+      await act(async () => finish());
+      await screen.findByText('Cloud Data Deleted');
+    });
+
+    it("the phone's back on the first step cancels", async () => {
+      renderModal();
+      await hardwareBack();
+      await waitFor(() => expect(mockOnCancel).toHaveBeenCalledTimes(1));
     });
   });
 

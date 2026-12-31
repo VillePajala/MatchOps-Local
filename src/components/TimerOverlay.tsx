@@ -131,6 +131,9 @@ const clockWidthEm = (text: string): number => {
   return Math.round(em * 100) / 100;
 };
 
+/** A second tap on "Opponent +1" within this time is a double tap, not another goal. */
+const OPPONENT_GOAL_DOUBLE_TAP_MS = 1000;
+
 const TimerOverlay: React.FC<TimerOverlayProps> = ({
   timeElapsedInSeconds,
   subAlertLevel,
@@ -203,7 +206,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     ? t('timerOverlay.endMatchButton', 'End match')
     : t('timerOverlay.endPeriodButton', 'End period');
   const periodEndClock = formatTime(periodEndSeconds(structure, currentPeriod));
-  const [showOpponentGoalConfirm, setShowOpponentGoalConfirm] = useState(false);
+  const lastOpponentGoalAtRef = useRef(Number.NEGATIVE_INFINITY);
   // Overtime/penalties are edge-of-game actions; keep them collapsed so the
   // substitution-interval list keeps its room. Open by default if OT is already on.
   const [showEndGameControls, setShowEndGameControls] = useState(wentToOvertime);
@@ -404,13 +407,15 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         ? t('timerOverlay.extraTimePill', 'ET {{n}}/{{total}}', { n: currentPeriod - numberOfPeriods, total: extraPeriodsPlanned })
         : `${currentPeriod}/${numberOfPeriods}`;
 
+  // Logged at once, like our own goal; the toast's undo takes a mis-tap back.
+  // Our goal opens the scorer sheet, which stops a double tap; here nothing covers
+  // the button, so a second tap straight after the first is not a second goal.
   const handleOpponentGoalClick = () => {
-    setShowOpponentGoalConfirm(true);
-  };
-
-  const handleOpponentGoalConfirmed = () => {
+    const now = Date.now();
+    const sinceLast = now - lastOpponentGoalAtRef.current;
+    if (sinceLast >= 0 && sinceLast < OPPONENT_GOAL_DOUBLE_TAP_MS) return;
+    lastOpponentGoalAtRef.current = now;
     onRecordOpponentGoal();
-    setShowOpponentGoalConfirm(false);
   };
 
   // Game specs string, e.g., "2 x 20 min"
@@ -1098,16 +1103,6 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         onConfirm={() => { setShowEndPeriodConfirm(false); onEndPeriod?.(); }}
         onCancel={() => setShowEndPeriodConfirm(false)}
         confirmLabel={endPeriodLabel}
-        variant="primary"
-      />
-
-      <ConfirmationModal
-        isOpen={showOpponentGoalConfirm}
-        title={t('timerOverlay.confirmOpponentGoalTitle', 'Record Opponent Goal')}
-        message={t('timerOverlay.confirmOpponentGoal', 'Add opponent goal?')}
-        onConfirm={handleOpponentGoalConfirmed}
-        onCancel={() => setShowOpponentGoalConfirm(false)}
-        confirmLabel={t('common.confirm', 'Confirm')}
         variant="primary"
       />
     </div>

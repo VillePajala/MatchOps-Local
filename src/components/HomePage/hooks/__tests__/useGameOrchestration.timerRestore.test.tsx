@@ -856,6 +856,34 @@ describe('"Make the sub" restarts the time since the last sub', () => {
     view.unmount();
   });
 
+  /** @critical the opponent goal is logged without a question, so its undo must be exact */
+  it('the opponent goal notice takes back the score and the event together', async () => {
+    const { view } = await mountMatch();
+    const session = () => view.result.current.gameContainerProps.fieldProps.gameSessionState;
+    const before = { home: session().homeScore, away: session().awayScore, events: session().gameEvents.length };
+    const read = () => ({ home: session().homeScore, away: session().awayScore, events: session().gameEvents.length });
+    await act(async () => { view.result.current.gameContainerProps.fieldProps.timerInteractions.logOpponentGoal(600); });
+    expect(read()).toEqual({ home: before.home, away: before.away + 1, events: before.events + 1 });
+    expect(session().gameEvents.at(-1)).toMatchObject({ type: 'opponentGoal', time: 600 });
+    const [message, , options] = mockShowToast.mock.calls.at(-1)!;
+    expect(message).toBe('Opponent goal logged');
+    await act(async () => { options.action.onClick(); });
+    expect(read()).toEqual(before);
+    view.unmount();
+  });
+
+  it('a new goal takes the earlier goal notice away: undo always means the newest goal', async () => {
+    const { view } = await mountMatch();
+    mockShowToast.mockImplementation((message: string) => `toast:${message}`);
+    const timer = () => view.result.current.gameContainerProps.fieldProps.timerInteractions;
+    await act(async () => { timer().quickGoal(); });
+    expect(mockDismissToast).not.toHaveBeenCalledWith('toast:Goal logged');
+    await act(async () => { timer().logOpponentGoal(600); });
+    expect(mockDismissToast).toHaveBeenCalledWith('toast:Goal logged');
+    mockShowToast.mockReset();
+    view.unmount();
+  });
+
   it('a pure position swap does not restart the time: nobody came on', async () => {
     const { view, make, now } = await mountMatch();
     await make([{ inPlayerId: 'Eemi', outPlayerId: 'Leo' }, { inPlayerId: 'Leo', outPlayerId: 'Eemi' }]);

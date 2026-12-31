@@ -262,16 +262,33 @@ describe('TimerOverlay', () => {
     });
   });
 
-  it('confirms opponent goal and calls onRecordOpponentGoal', async () => {
+  /**
+   * Owner 2026-12-31: like our own goal, no question first; the toast has the undo.
+   * @critical
+   */
+  it('logs the opponent goal at once, without asking', () => {
     render(<TimerOverlay {...baseProps} />);
-    const oppGoalButton = screen.getByRole('button', { name: /opponent \+1|vastustaja \+1/i });
-    fireEvent.click(oppGoalButton);
+    fireEvent.click(screen.getByRole('button', { name: /opponent \+1/i }));
+    expect(baseProps.onRecordOpponentGoal).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
-    const dialog = await screen.findByRole('dialog', { name: /record opponent goal/i });
-    const confirmInDialog = within(dialog).getByRole('button', { name: /confirm/i });
-    fireEvent.click(confirmInDialog);
-
-    await waitFor(() => expect(baseProps.onRecordOpponentGoal).toHaveBeenCalledTimes(1));
+  it('a double tap is one opponent goal; a later tap is another', () => {
+    const now = jest.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(1_000_000);
+      render(<TimerOverlay {...baseProps} />);
+      const button = screen.getByRole('button', { name: /opponent \+1/i });
+      fireEvent.click(button);
+      now.mockReturnValue(1_000_300);
+      fireEvent.click(button);
+      expect(baseProps.onRecordOpponentGoal).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(1_002_000);
+      fireEvent.click(button);
+      expect(baseProps.onRecordOpponentGoal).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   describe('planned subs block (Playing-Time Planner)', () => {
