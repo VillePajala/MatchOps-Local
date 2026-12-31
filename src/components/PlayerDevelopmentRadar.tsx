@@ -72,7 +72,7 @@ const PlayerDevelopmentRadar: React.FC<PlayerDevelopmentRadarProps> = ({ axes, m
           return (
             <g key={ax.key}>
               <line x1={CENTER} y1={CENTER} x2={x} y2={y} stroke="#334155" strokeWidth={0.5} />
-              <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" className="fill-slate-400" style={{ fontSize: LABEL_FONT_SIZE }}>
+              <text x={lx} y={ly} textAnchor={anchor} dominantBaseline="middle" className="fill-ink-3" style={{ fontSize: LABEL_FONT_SIZE }}>
                 {ax.label}
               </text>
             </g>
@@ -81,9 +81,9 @@ const PlayerDevelopmentRadar: React.FC<PlayerDevelopmentRadarProps> = ({ axes, m
         <polygon points={polygon((a) => a.baseline)} fill="rgba(148,163,184,0.10)" stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 2" />
         <polygon points={polygon((a) => a.current)} fill="rgba(56,189,248,0.25)" stroke="#38bdf8" strokeWidth={1.5} />
       </svg>
-      <div className="flex gap-4 text-xs mt-1 text-slate-300">
+      <div className="flex gap-4 text-xs mt-1 text-ink-2">
         <span className="flex items-center gap-1"><span className="inline-block w-4 border-t-2 border-sky-400" />{currentLabel}</span>
-        <span className="flex items-center gap-1"><span className="inline-block w-4 border-t-2 border-dashed border-slate-400" />{baselineLabel}</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-4 border-t-2 border-dashed border-ink-3" />{baselineLabel}</span>
       </div>
     </div>
   );

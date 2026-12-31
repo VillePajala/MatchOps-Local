@@ -374,7 +374,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                                   handleRemove(person.id, person.name);
                                   setOpenMenuId(null);
                                 }}
-                                className={`${popoverItemStyle} text-red-400! hover:bg-red-500/10!`}
+                                className={`${popoverItemStyle} text-loss! hover:bg-loss/10!`}
                               >
                                 <HiOutlineTrash className="h-4 w-4" />
                                 {t('common.delete', 'Delete')}

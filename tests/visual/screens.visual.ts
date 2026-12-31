@@ -41,9 +41,10 @@ const KNOWN_TEXT_OVERFLOW: ReadonlyArray<{ text: string; project: string; what: 
 
 /**
  * Seura tab: texts that wrap to two lines by design (owner-approved 12/2026). The
- * tile's label breaks at its soft hyphen; the season record is a sentence, not a label.
+ * tile's label breaks at its soft hyphen; the season record is a sentence, not a label
+ * (each number is tied to its word).
  */
-const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2 peliä · 1 voitto · 1 tasapeli · 0 tappiota'];
+const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2\u00A0peliä · 1\u00A0voitto · 1\u00A0tasapeli · 0\u00A0tappiota'];
 
 /** Match planner: the row of matches cuts a long opponent name with "…" on purpose (the row scrolls sideways). */
 const PLANNER_CUT_TEXTS = ['Kuvitelman Haukat'];

@@ -25,9 +25,9 @@ const TrendTooltip: React.FC<TrendTooltipProps> = ({ active, payload }) => {
   const parsed = new Date(point.date);
   const dateText = Number.isNaN(parsed.getTime()) ? point.date : formatAppDate(parsed);
   return (
-    <div className="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs shadow-lg">
-      <div className="text-slate-400">{dateText}</div>
-      <div className="text-amber-400 font-semibold">{point.value}</div>
+    <div className="bg-surface-2 border border-white/10 rounded-[14px] px-2.5 py-1 text-xs shadow-lg">
+      <div className="text-ink-3">{dateText}</div>
+      <div className="text-action font-semibold">{point.value}</div>
     </div>
   );
 };
@@ -43,7 +43,7 @@ const MetricTrendChart: React.FC<MetricTrendChartProps> = ({ data }) => {
           <CartesianGrid stroke="#4b5563" strokeDasharray="3 3" vertical={false} />
           <YAxis hide domain={[0, max]} />
           <Tooltip cursor={{ stroke: '#334155' }} content={<TrendTooltip />} />
-          <Line type="monotone" dataKey="value" stroke="#facc15" dot={false} activeDot={false} strokeWidth={2} />
+          <Line type="monotone" dataKey="value" stroke="var(--color-action)" dot={false} activeDot={false} strokeWidth={2} />
         </LineChart>
       </ResponsiveContainer>
     </div>

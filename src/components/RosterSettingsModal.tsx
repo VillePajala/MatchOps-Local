@@ -423,7 +423,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                               setShowDeleteConfirm(true);
                               setActionsMenuPlayerId(null);
                             }}
-                            className={`${popoverItemStyle} text-red-400! hover:bg-red-500/10!`}
+                            className={`${popoverItemStyle} text-loss! hover:bg-loss/10!`}
                           >
                             <HiOutlineTrash className="w-4 h-4" />
                             {t('common.delete', 'Delete')}
@@ -447,7 +447,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                   : t('rosterSettingsModal.showArchived', 'Show archived players ({{count}})', { count: archivedCount })}
               </button>
             )}
-            {rosterError && <div className="mt-3 font-ui text-sm text-red-400">{rosterError}</div>}
+            {rosterError && <div className="mt-3 font-ui text-sm text-loss">{rosterError}</div>}
           </div>
 
         </div>

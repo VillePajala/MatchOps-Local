@@ -4,7 +4,7 @@ import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowPath, HiMinus, HiOutlinePencil, HiOutlineSquaresPlus, HiOutlineTag, HiPlus, HiXMark } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
-import { linkStyle, stepperWellStyle, stepperButtonStyle, stepperInputStyle } from '@/styles/modalStyles';
+import { linkStyle, stepperWellStyle, stepperButtonStyle, stepperInputStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import {
   EQUIPMENT_GROUPS_MAX,
@@ -91,11 +91,11 @@ function AddMagnet({ label, onClick, testId, children, ariaLabel }: { label: str
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`flex min-w-0 max-w-[64px] flex-1 basis-0 flex-col items-center gap-[5px] rounded-[16px] text-[11px] font-semibold leading-tight tracking-[-0.01em] text-ink-2 hover:text-ink ${FOCUS}`}
+      className={`flex min-w-0 max-w-[64px] flex-1 basis-0 flex-col items-center gap-[5px] rounded-[16px] text-[12px] font-semibold leading-tight tracking-[-0.01em] text-ink-2 hover:text-ink ${FOCUS}`}
       data-testid={testId}
     >
       {children}
-      <span className={`max-w-full text-center ${LABEL_NO_BREAK}`}>{softHyphenate(label)}</span>
+      <span className={`max-w-full text-center ${LABEL_NO_BREAK}`}>{softHyphenate(label.replace(/(\d) × (\d) m\b/, '$1\u00a0×\u00a0$2\u00a0m'))}</span>
     </button>
   );
 }
@@ -263,7 +263,7 @@ export default function EquipmentEditor({
       {/* The summary line ("Välineet kassiin"): each type's total, for packing the bag. */}
       {summary.length > 0 && (
         <>
-        <p id="drill-equipment-summary-label" className="px-4 pb-2 pt-3.5 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+        <p id="drill-equipment-summary-label" className={`${sectionLabelStyle} px-4 pb-2 pt-3.5`}>
           {t('training.equipment.summaryLabel', 'In the bag')}
         </p>
         <ul aria-labelledby="drill-equipment-summary-label" className="flex flex-wrap gap-1.5 px-3 pb-2.5" data-testid="drill-equipment-summary">
@@ -280,7 +280,7 @@ export default function EquipmentEditor({
               <EquipmentGlyph kind={c.kind} px={28} glyph={18} />
               <span aria-hidden="true">{c.quantity}</span>
               {c.perPlayer && (
-                <small className="ml-0.5 text-[11px] font-semibold text-ink-3" aria-hidden="true">
+                <small className="ml-0.5 text-[12px] font-semibold text-ink-3" aria-hidden="true">
                   {perPlayerText}
                 </small>
               )}
@@ -389,7 +389,7 @@ export default function EquipmentEditor({
                       data-testid="drill-equipment-name"
                     />
                   )}
-                  <span className="flex min-w-0 text-[11.5px] font-medium leading-tight">{source}</span>
+                  <span className="flex min-w-0 text-[12px] font-medium leading-tight">{source}</span>
                 </div>
                 </div>
                 <div className="ml-auto flex flex-none items-center gap-1.5" data-testid="drill-equipment-counts">

@@ -734,7 +734,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      finishProgress.done >= finishProgress.total ? 'bg-emerald-500' : 'bg-amber-400'
+                      finishProgress.done >= finishProgress.total ? 'bg-win' : 'bg-action'
                     }`}
                     aria-hidden="true"
                   />

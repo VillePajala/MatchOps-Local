@@ -3,6 +3,7 @@
 import { useHoldUnsavedInput } from '@/utils/unsavedInputSignal';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HiChevronLeft, HiXMark } from 'react-icons/hi2';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/queryKeys';
@@ -589,7 +590,8 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
             onClick={() => setStep(1)}
             className="self-start -ml-1 inline-flex min-h-11 items-center gap-1 pr-3 text-sm text-ink-3 hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
           >
-            &lsaquo; {t('setupWizard.back', 'Back')}
+            <HiChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {t('setupWizard.back', 'Back')}
           </button>
         ) : (
           <div className="min-h-11" aria-hidden="true" />
@@ -790,7 +792,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                         aria-label={`${t('setupWizard.removePlayer', 'Remove')} ${name}`}
                         className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:bg-white/[0.06] hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                       >
-                        ×
+                        <HiXMark className="h-5 w-5" aria-hidden="true" />
                       </button>
                     </div>
                   );

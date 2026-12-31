@@ -112,6 +112,10 @@ export const subtextStyle =
 export const sectionLabelStyle =
   "font-ui text-xs font-semibold uppercase tracking-[0.14em] text-ink-3";
 
+/** The heading inside a card, a box or a sheet section: white, sentence case (style guide, "Headings"). */
+export const cardHeadingStyle =
+  "font-ui text-base font-semibold text-ink";
+
 // ============================================================================
 // Card & Section Styles
 // ============================================================================
@@ -153,7 +157,7 @@ export const listRowStyle =
 export const popoverMenuStyle =
   "absolute right-0 z-50 min-w-[190px] overflow-hidden rounded-2xl bg-surface-2 py-1 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)]";
 
-/** One entry of `popoverMenuStyle` (44px target); add `text-red-400` for destructive. */
+/** One entry of `popoverMenuStyle` (44px target); add `text-loss` for destructive. */
 export const popoverItemStyle =
   "flex w-full min-h-11 items-center gap-2.5 px-4 text-left text-[15px] font-medium text-ink-2 transition-colors hover:bg-white/[0.06] focus:outline-none focus-visible:bg-white/[0.08]";
 
@@ -219,7 +223,7 @@ export const searchInputStyle =
  * Width is the caller's (`w-36`, ...).
  */
 export const inlineFieldStyle =
-  `${inputBaseStyle} min-h-10! py-1.5! px-3! text-[15px]! rounded-xl!`;
+  `${inputBaseStyle} min-h-10! py-1.5! px-3! text-[15px]! rounded-[14px]!`;
 
 /** The compact field drawn as a select (chevron). */
 export const inlineSelectStyle =
@@ -331,9 +335,11 @@ export const inputErrorStyle =
 // ============================================================================
 
 // Pills with a 44px minimum height (touch target). `min-h` rather than a fixed
-// height so callers that add their own padding still get a full target.
+// height so callers that add their own padding still get a full target. The label grows
+// with the phone's text size; the icon keeps
+// its size, and the side padding does not grow, to leave the room for the text.
 const buttonBaseStyle =
-  `inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-full font-ui text-[15px] font-semibold transition-[filter,background-color,color] disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `inline-flex items-center justify-center gap-[8px] min-h-11 px-[20px] py-2.5 rounded-full font-ui text-[0.9375rem] font-semibold transition-[filter,background-color,color] [&>svg]:shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
  * The ONE primary action on a surface: the amber-to-orange pill, always in
@@ -341,7 +347,7 @@ const buttonBaseStyle =
  * text size or weight after the style (Tailwind orders its CSS itself, so such
  * an override may silently do nothing):
  *
- * - small (this one): 15px semibold, 44px high - inside cards and dialogs;
+ * - small (this one): 15px semibold (in rem, so it grows with the text size), 44px high - inside cards and dialogs;
  * - `primaryButtonStandardStyle`: 16px bold, 48px - the one save/done of a view;
  * - `primaryButtonLargeStyle`: 17px bold, 56px - Home and Treenit cards, and
  *   the views used on the field.
@@ -386,7 +392,7 @@ export const secondaryButtonStyle =
  * confirm dialog (`dangerConfirmButtonStyle`).
  */
 export const dangerButtonStyle =
-  `${buttonBaseStyle} bg-red-500/[0.12] text-red-300 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)] hover:bg-red-500/20`;
+  `${buttonBaseStyle} bg-loss/[0.12] text-loss shadow-[inset_0_0_0_1px_rgb(255_107_107/0.35)] hover:bg-loss/20`;
 
 /**
  * The final confirm button of a destructive confirm dialog: solid, toned red.
@@ -413,7 +419,7 @@ export const iconButtonEditStyle =
   `${iconButtonBaseStyle} text-ink-3 hover:text-ink hover:bg-white/[0.06]`;
 
 export const iconButtonDangerStyle =
-  `${iconButtonBaseStyle} text-ink-3 hover:text-red-400 hover:bg-red-500/10`;
+  `${iconButtonBaseStyle} text-ink-3 hover:text-loss hover:bg-loss/10`;
 
 export const iconButtonSuccessStyle =
   `${iconButtonBaseStyle} text-action hover:bg-white/[0.06]`;
@@ -925,7 +931,7 @@ export const progressBarFillStyle =
 
 // Close button (X): the same 44px round raised button as the modal header's.
 export const wizardCloseButtonStyle =
-  `inline-flex items-center justify-center w-11 h-11 flex-shrink-0 rounded-full s1-raised text-ink-2 hover:text-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `inline-flex items-center justify-center w-[44px] h-[44px] flex-shrink-0 rounded-full s1-raised text-ink-2 hover:text-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 
 // ---------------------------------------------------------------------------

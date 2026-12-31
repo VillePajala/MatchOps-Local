@@ -171,7 +171,7 @@ describe('PlanFieldView', () => {
     );
     // Sam (bench) is tracked: their DISC (inner span) is ringed, not dimmed.
     const sam = screen.getByRole('button', { name: /^Sam/ });
-    expect(sam.querySelector('span')?.className).toContain('ring-amber-300');
+    expect(sam.querySelector('span')?.className).toContain('ring-action');
     // Dimming lives on the positioning wrapper (the disc button's parent).
     const alexSlot = screen.getByLabelText('GK: Alex');
     expect(alexSlot.parentElement?.className).toContain('opacity-40');

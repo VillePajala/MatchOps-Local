@@ -2893,7 +2893,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                             setDeleteTarget(p);
                           }}
                           disabled={isDeleting}
-                          className={`${popoverItemStyle} text-red-400! hover:bg-red-500/10!`}
+                          className={`${popoverItemStyle} text-loss! hover:bg-loss/10!`}
                         >
                           <HiOutlineTrash className="w-4 h-4" />
                           {t('playtimePlanner.overview.deletePlan', 'Delete')}

@@ -44,9 +44,9 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
   // the row keeps its size with large text
   const containerClass = 'w-[40px] h-[40px]';
   const iconClass = isField ? 'w-[20px] h-[20px]' : 'w-5 h-5';
-  // Colour says how the sync is doing; the standalone button uses the house tones.
-  const warnTone = isField ? 'text-amber-400' : 'text-action';
-  const failTone = isField ? 'text-red-400' : 'text-loss';
+  // Colour says how the sync is doing.
+  const warnTone = 'text-action';
+  const failTone = 'text-loss';
   const { t } = useTranslation();
   const { mode, state, pendingCount, failedCount, isPaused, hasAuthFailure, hasServerFailure, isLoading: syncLoading } = useSyncStatus();
   const subscription = useSubscriptionOptional();

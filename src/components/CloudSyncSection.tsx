@@ -667,21 +667,21 @@ export default function CloudSyncSection({
           {syncStatus.failedCount > 0 && (
             <div className={`${errorBoxStyle} p-3!`}>
               <div className="flex items-center gap-2 mb-2">
-                <HiOutlineExclamationTriangle className="h-4 w-4 text-red-400" />
+                <HiOutlineExclamationTriangle className="h-5 w-5 flex-shrink-0 text-loss" />
                 <p className="font-ui text-sm text-ink">
                   {t('cloudSync.syncDetails.failedCount', '{{count}} operations failed to sync.', { count: syncStatus.failedCount })}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2 *:grow *:whitespace-nowrap">
                 <button
                   onClick={syncStatus.retryFailed}
-                  className={`${smallButton} flex-1`}
+                  className={smallButton}
                 >
                   {t('cloudSync.syncDetails.retry', 'Retry')}
                 </button>
                 <button
                   onClick={syncStatus.clearFailed}
-                  className={`${dangerButtonStyle} min-h-10! px-4! text-sm! flex-1`}
+                  className={`${dangerButtonStyle} px-4! text-sm!`}
                 >
                   {t('cloudSync.syncDetails.discard', 'Discard')}
                 </button>
@@ -898,7 +898,7 @@ export default function CloudSyncSection({
               </div>
               <button
                 onClick={handleDeleteCloudFromLocalMode}
-                className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-full s1-ghost text-red-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-full s1-ghost text-loss transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                 aria-label={t('cloudSync.cloudAccount.deleteCloudData', 'Delete All Cloud Data')}
               >
                 <HiOutlineTrash className="h-5 w-5" />

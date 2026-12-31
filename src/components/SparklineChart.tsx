@@ -15,9 +15,9 @@ const CustomTooltip: React.FC<TooltipProps<number, string> & { goalsLabel: strin
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div className="bg-slate-700 text-white p-2 rounded-md border border-slate-600 shadow-lg text-xs">
+      <div className="bg-surface-2 text-ink p-2 rounded-[14px] border border-white/10 shadow-lg text-xs">
         <p className="font-bold">{formatAppDate(data.date)}</p>
-        <p style={{ color: '#22c55e' }}>{`${goalsLabel}: ${data.goals}`}</p>
+        <p style={{ color: 'var(--color-win)' }}>{`${goalsLabel}: ${data.goals}`}</p>
         <p style={{ color: '#3b82f6' }}>{`${assistsLabel}: ${data.assists}`}</p>
       </div>
     );
@@ -69,7 +69,7 @@ const SparklineChart: React.FC<SparklineChartProps> = ({ data, goalsLabel, assis
             wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} 
           />
           <ReferenceLine y={averagePoints} stroke="#94a3b8" strokeDasharray="4 4" />
-          <Area type="monotone" dataKey="goals" fill="#22c55e" stroke="#22c55e" name={goalsLabel} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
+          <Area type="monotone" dataKey="goals" fill="var(--color-win)" stroke="var(--color-win)" name={goalsLabel} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
           <Area type="monotone" dataKey="assists" fill="#3b82f6" stroke="#3b82f6" name={assistsLabel} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
         </ComposedChart>
       </ResponsiveContainer>

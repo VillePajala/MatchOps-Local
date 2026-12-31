@@ -704,9 +704,9 @@ const LIST_ROWS = 3;
 
 const LIST_ROW = `relative flex min-h-14 w-full items-center gap-3 rounded-2xl py-1.5 pl-3 pr-4 text-left transition-colors hover:bg-white/[0.03] ${HOME_FOCUS}`;
 
-/** Hairline between rows, starting after the badge. */
-function RowRule() {
-  return <span className="pointer-events-none absolute left-14 right-4 top-0 h-px bg-hairline" aria-hidden="true" />;
+/** Hairline between rows, starting where the row's text does: after the badge, or at the edge (`plain`) when the rows have none. */
+function RowRule({ plain = false }: { plain?: boolean }) {
+  return <span className={`pointer-events-none absolute ${plain ? 'left-4' : 'left-14'} right-4 top-0 h-px bg-hairline`} aria-hidden="true" />;
 }
 
 /** One fixture in the list: when it is, not how it went. */
@@ -1133,9 +1133,9 @@ export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPerso
         <HomeIcon name="chev" className="h-4 w-4 text-ink-3" strokeWidth={2} />
       </span>
       {n === undefined ? (
-        <span className="mt-auto font-display text-[30px] font-extrabold italic leading-none text-ink-3" aria-hidden="true">–</span>
+        <span className="mt-1.5 font-display text-[30px] font-extrabold italic leading-none text-ink-3" aria-hidden="true">–</span>
       ) : (
-        <span className="s1-numeral mt-auto pr-[3px] font-display text-[30px] font-extrabold italic leading-none tabular-nums">{n}</span>
+        <span className="s1-numeral mt-1.5 pr-[3px] font-display text-[30px] font-extrabold italic leading-none tabular-nums">{n}</span>
       )}
       {/* "Taustahenkilöt" does not fit a third of a phone: the FI string carries a soft hyphen at the
           compound ("Tausta-henkilöt"), so it breaks there and nowhere else. */}
@@ -1175,7 +1175,7 @@ export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPerso
           t('seasonTournamentModal.recordWins', '{{count}} wins', { count: vuosi.wins }),
           t('seasonTournamentModal.recordDraws', '{{count}} draws', { count: vuosi.ties }),
           t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: vuosi.losses }),
-        ].join(' · ')}
+        ].map((part) => part.replace(' ', '\u00a0')).join(' · ')}
       </span>
     </>
   );
@@ -1373,7 +1373,7 @@ export function HomeTeamsCard({ summary, teams, onOpenTeam, t }: {
         </h3>
         {sides.map(([key, label, rec]) => (
           <div key={key} className="relative flex min-h-14 w-full items-center gap-3 py-1.5 pl-4 pr-4" data-testid={`home-away-${key}`}>
-            <RowRule />
+            <RowRule plain />
             <b className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-5 text-ink">{label}</b>
             {rec.gamesPlayed > 0 ? (
               <span className="flex items-baseline gap-3">

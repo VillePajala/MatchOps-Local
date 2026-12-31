@@ -5,6 +5,7 @@ import { getFieldConfig } from '@/config/fieldConfigs';
 import { getFieldEdgeColors } from '@/utils/fieldDrawing';
 import { useAssessmentsEnabled } from '@/hooks/useAssessmentsEnabled';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { FailedCard } from '@/components/StateCards';
 import PlayerBar from '@/components/PlayerBar';
 import GameInfoBar from '@/components/GameInfoBar';
 import ControlBar from '@/components/ControlBar';
@@ -62,7 +63,7 @@ export function GameContainer({
 
   return (
     <main
-      className="relative flex flex-col h-full min-h-[100svh] overflow-hidden bg-carbon text-slate-50"
+      className="relative flex flex-col h-full min-h-[100svh] overflow-hidden bg-carbon text-ink"
       data-testid="home-page"
     >
       {/* Top panel: the score over the player bar, a solid block above the
@@ -85,9 +86,7 @@ export function GameContainer({
         />
         <ErrorBoundary
           fallback={
-            <div className="p-4 bg-red-900/20 border border-red-700 text-red-300">
-              {t('errors.playerBarCrashed', 'Player bar crashed. Please refresh the page.')}
-            </div>
+            <FailedCard plain title={t('errors.playerBarCrashed', 'Player bar crashed. Please refresh the page.')} />
           }
         >
           <PlayerBar

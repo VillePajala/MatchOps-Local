@@ -91,8 +91,8 @@ export default function AddToSessionSheet({
           return (
             <li key={s.id}>
               <button type="button" onClick={() => void add(s)} disabled={has || !!busy} className={row} data-testid="add-to-session-row">
-                <span className="flex w-14 flex-shrink-0 flex-col items-center rounded-[12px] bg-white/[0.06] py-1.5 leading-none">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3">{weekday.format(new Date(`${s.date}T12:00:00`))}</span>
+                <span className="flex w-14 flex-shrink-0 flex-col items-center rounded-[14px] bg-white/[0.06] py-1.5 leading-none">
+                  <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-ink-3">{weekday.format(new Date(`${s.date}T12:00:00`))}</span>
                   <span className="mt-1 font-display text-[20px] font-extrabold text-ink">{dayMonth(s.date)}</span>
                 </span>
                 <span className="min-w-0 flex-1">

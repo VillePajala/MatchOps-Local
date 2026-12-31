@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { useTranslation } from 'react-i18next';
+import { HiChevronRight } from 'react-icons/hi2';
 import { subtextStyle } from '@/styles/modalStyles';
 import { modelPrice, type ResolvedModel } from '@/utils/aiDrafting';
 
@@ -85,9 +86,7 @@ export function AiDetails({ t, testId, children }: { t: T; testId?: string; chil
   return (
     <details className="group" data-testid={testId}>
       <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-[13px] font-semibold text-ink-3 hover:text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
-          ›
-        </span>
+        <HiChevronRight className="h-4 w-4 flex-shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
         {t('training.ai.details', 'Details')}
       </summary>
       <div className={`${subtextStyle} flex flex-col gap-1 pb-1`}>{children}</div>

@@ -10,7 +10,7 @@ import {
   HiOutlineBellSlash,
   HiOutlineCheck,
   HiOutlineClipboardDocumentList,
-  HiOutlinePencilSquare,
+  HiOutlinePencil,
   HiOutlineShare,
   HiOutlineUserGroup,
   HiPlay,
@@ -862,7 +862,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
             </button>
             {onEdit && (
               <button type="button" onClick={onEdit} aria-label={t('training.card.edit', 'Edit practice session')} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-edit">
-                <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                <HiOutlinePencil className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                 {t('training.card.editShort', 'Edit')}
               </button>
             )}
@@ -1204,7 +1204,7 @@ function CardBlock(props: CardBlockProps) {
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-controls={detailsId}
-            className="flex w-full items-start gap-3 rounded-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            className="flex w-full items-start gap-3 rounded-[14px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
             data-testid="card-block-toggle"
           >
             {head}

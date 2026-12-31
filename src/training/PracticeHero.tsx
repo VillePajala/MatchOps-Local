@@ -319,14 +319,14 @@ export default function PracticeHero({
       {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA").
           r38 A13: with a large system text the badge moves under the label rather than cut it to "SEURAAVA…". */}
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-        <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-[3px] text-[11px] font-bold uppercase tracking-[0.1em] text-ink-2 min-[400px]:text-xs min-[400px]:tracking-[0.16em]">
+        <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-[3px] text-[12px] font-bold uppercase tracking-[0.1em] text-ink-2 min-[400px]:text-xs min-[400px]:tracking-[0.16em]">
           <i className="s1-live-dot flex-shrink-0" aria-hidden="true" />
           <span id={`${testId}-title`} className="min-w-0 truncate" data-testid="practice-hero-label">
             {t('training.hub.nextPractice', 'Next practice')}
           </span>
         </span>
         <span
-          className={`inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold uppercase tracking-[0.08em] min-[400px]:px-3 min-[400px]:text-xs min-[400px]:tracking-[0.12em] ${
+          className={`inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-bold uppercase tracking-[0.08em] min-[400px]:px-3 min-[400px]:text-xs min-[400px]:tracking-[0.12em] ${
             daysAway(date, today) <= 0 ? 'bg-action text-on-action' : 'bg-slate-950/50 text-ink ring-1 ring-inset ring-white/10'
           }`}
           data-testid="practice-hero-badge"

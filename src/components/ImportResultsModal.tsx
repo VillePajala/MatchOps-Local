@@ -16,6 +16,7 @@ import {
   successBoxStyle,
   progressBarContainerStyle,
   progressBarFillStyle,
+  cardHeadingStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import {
@@ -174,7 +175,7 @@ const ImportResultsModal: React.FC<ImportResultsModalProps> = ({
                   <div className="flex items-start space-x-2">
                     <HiOutlineExclamationTriangle className="w-5 h-5 text-action mt-0.5 flex-shrink-0" />
                     <div>
-                      <h4 className="text-ink-2 font-medium mb-2">{t('importResults.warnings')}</h4>
+                      <h4 className={`${cardHeadingStyle} mb-2`}>{t('importResults.warnings')}</h4>
                       <ul className="space-y-1">
                         {importResult.warnings.map((warning, index) => (
                           <li key={index} className="text-ink-2 text-sm">
@@ -193,12 +194,12 @@ const ImportResultsModal: React.FC<ImportResultsModalProps> = ({
                   <div className="flex items-start space-x-2">
                     <HiOutlineXCircle className="w-5 h-5 text-loss mt-0.5 flex-shrink-0" />
                     <div className="flex-1">
-                      <h4 className="text-ink font-medium mb-2">
+                      <h4 className={`${cardHeadingStyle} mb-2`}>
                         {t('importResults.failedImports')} ({importResult.failed.length})
                       </h4>
                       <div className="space-y-2 max-h-48 overflow-y-auto">
                         {importResult.failed.map((failure, index) => (
-                          <div key={index} className="text-sm bg-carbon/60 rounded-xl p-2">
+                          <div key={index} className="text-sm bg-carbon/60 rounded-[14px] p-2.5">
                             <div className="font-medium text-ink">{failure.gameId}</div>
                             <div className="text-ink-2">{failure.error}</div>
                           </div>

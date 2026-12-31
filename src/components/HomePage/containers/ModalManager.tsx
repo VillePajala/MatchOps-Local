@@ -33,9 +33,10 @@ import type {
 import type { GameSessionState } from '@/hooks/useGameSessionReducer';
 import type { AssessmentRatingStyle, AssessmentTemplate } from '@/types/settings';
 import type { UseMutationResult } from '@tanstack/react-query';
-import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
+import { MODAL_BACKDROP, Z_LAYER, dialogBodyStyle, dialogContainerStyle, dialogTitleStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 
-
+/** One team in the "reassign the match" dialog. */
+const TEAM_CHOICE = `${secondaryButtonStyle} w-full justify-start! text-left`;
 
 interface ModalManagerState {
   isGoalLogModalOpen: boolean;
@@ -393,18 +394,18 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
 
         {state.isTeamReassignModalOpen && data.orphanedGameInfo && (
           <div className={`${MODAL_BACKDROP} ${Z_LAYER.screenOverlay}`}>
-            <div className="bg-slate-800 rounded-lg p-6 max-w-md w-full mx-4">
-              <h2 className="text-xl font-bold text-amber-400 mb-4">
+            <div className={dialogContainerStyle}>
+              <h2 className={`${dialogTitleStyle} mb-2`}>
                 {t('orphanedGame.reassignTitle', 'Reassign Game to Team')}
               </h2>
-              <p className="text-slate-300 mb-4">
+              <p className={`${dialogBodyStyle} mb-4`}>
                 {t('orphanedGame.reassignDescription', 'Choose the team to link the match to, or "No team" to use all players.')}
               </p>
 
               <div className="space-y-2 mb-6 max-h-60 overflow-y-auto">
                 <button
                   onClick={() => handlers.teamReassignment(null)}
-                  className="w-full text-left px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-md text-slate-200 transition-colors"
+                  className={TEAM_CHOICE}
                 >
                   {t('orphanedGame.noTeam', 'No team (all players)')}
                 </button>
@@ -412,11 +413,11 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
                   <button
                     key={team.id}
                     onClick={() => handlers.teamReassignment(team.id)}
-                    className="w-full text-left px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-md text-slate-200 transition-colors flex items-center gap-2"
+                    className={TEAM_CHOICE}
                   >
                     {team.color && (
                       <span
-                        className="w-4 h-4 rounded-full border border-slate-500"
+                        className="w-4 h-4 rounded-full border border-white/20"
                         style={{ backgroundColor: team.color }}
                       />
                     )}
@@ -428,7 +429,7 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
               <div className="flex gap-3">
                 <button
                   onClick={() => handlers.setIsTeamReassignModalOpen(false)}
-                  className="flex-1 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-slate-200 rounded-md font-medium transition-colors"
+                  className={`${secondaryButtonStyle} flex-1`}
                 >
                   {t('common.cancel', 'Cancel')}
                 </button>

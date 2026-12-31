@@ -1,10 +1,9 @@
 # UI Style Guide
 
-How MatchOps looks, and which shared style to use for what. **Last updated**: 2026-12-31
+How MatchOps looks, and which shared style to use for what. **Last updated**: 2027-01-01
 
 - **Pick from this page; add nothing new.** If nothing here fits, ask the owner before drawing a new look.
 - **The code wins.** Shared styles: `src/styles/modalStyles.tsx`. Colours and `s1-*` surfaces: `src/app/globals.css`. When this page and the code differ, fix this page.
-- **"Coming in step N"** = agreed, but not built yet (visual clean-up plan, the steps in section 3). Until then follow the code around you, and do not build your own version of it.
 
 ## 1. Controls
 
@@ -51,16 +50,28 @@ Rules:
 
 - **Empty, loading and failed are three states.** Loading: one "Ladataan..." line. `EmptyCard` only when the data was read and there is none: what will be here, plus the one next action if the app has it (then not in the header too). `quiet` for "nothing matches", with a button that clears the search or filters. `FailedCard` when it could not be read: what failed and what to do, never the technical error. `plain` inside a card or sheet.
 - **Fonts:** Barlow Condensed (`font-display`) for page titles, names of things and big digits. Inter (`font-ui`) for everything else, buttons included.
-- **Text:** page title `titleStyle` / `titleStyleFor` (one size; one step down only for a word of 18+ letters); label over a group `sectionLabelStyle`; help text `subtextStyle`.
-- **Colours:** use the tokens, never stock Tailwind colours (`slate-`, `indigo-`, `amber-`). `ink` / `ink-2` / `ink-3` text, `carbon` / `surface` / `surface-2` backgrounds, `action` amber. `win` green and `loss` red mean results; red also removal and errors. Sky blue means breaks and water.
-- **Corners:** card 22, sheet 24, inner box and menu 16, field 14, buttons and chips fully round.
-- **Large text:** everything must work at 360 px width and at 150 % text size. Touch targets are at least 44 px.
+- **Text:** page title `titleStyle` / `titleStyleFor` (one size; one step down only for a word of 18+ letters); help text `subtextStyle`.
+- **Headings: two levels.** `sectionLabelStyle` (small grey capitals) over a group or a list, outside a card or as a card's own label. `cardHeadingStyle` (white, Inter 16 semibold) inside a card, box or sheet section. Barlow is not a heading level: it is for page, sheet and dialog titles, the empty and failed cards, and names of things (a team, a drill, a player).
+- **Smallest text to read: 12 px.** Smaller only for what is a mark: names inside pitch discs, capital badges ("UUSI"), axis labels of a chart, the name on a drill thumbnail without a drawing. On the planner's pitch the light yellow minutes stay: brand amber is hard to read on green.
+- **Colours:** use the tokens, never stock Tailwind colours (`slate-`, `red-`, `amber-`). `ink` / `ink-2` / `ink-3` text, `carbon` / `surface` / `surface-2` backgrounds, `action` amber. `win` green and `loss` red mean results; red also removal and errors. Sky blue means breaks and water.
+- **Errors:** `text-loss` for a red word, icon or delete row; `errorBoxStyle` for a box, with white text in it.
+- **Corners:** card 22, sheet 24, inner box and menu 16 (`rounded-2xl`), field and small tile 14; buttons, chips, bars and dots fully round. The radius of a focus ring on bare text does not count.
+- **Large text:** everything must work at 360 px width and at 150 % text size. Button labels grow with the text size, so two buttons side by side need narrow side padding (`px-[12px]!`) or room for two lines. Touch targets are at least 44 px.
 
-## 3. Coming
+## 3. Icons
 
-| Step | What | Until then |
-|---|---|---|
-| 13 | Two heading levels, one amber, one error red, four corner sizes, one icon per action, 12 px as the smallest text to read | Follow section 2 in new code |
+One icon per action, from `react-icons/hi2` (outline):
+
+| Action | Icon |
+|---|---|
+| More actions (row, card, header) | `HiOutlineEllipsisVertical`, three upright dots. The drawing board keeps its flat dots: its help text shows them |
+| Share | `HiOutlineShare`, three joined dots. The box with an arrow is only Apple's own button in the iPhone guide |
+| Edit | `HiOutlinePencil` |
+| Add | `HiPlus` |
+| Copy, duplicate | `HiOutlineDocumentDuplicate` |
+| Delete | `HiOutlineTrash` |
+| Remove from a list, close | `HiXMark` / `HiOutlineXMark`, never a typed "×" |
+| Back / opens a view / folds out | chevron left / right / down |
 
 ## 4. Different on purpose
 

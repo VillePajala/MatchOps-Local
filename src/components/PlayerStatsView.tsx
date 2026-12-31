@@ -7,7 +7,7 @@ import type { StatsNameStyle } from '@/types/settings';
 import { useTranslation } from 'react-i18next';
 import { EmptyCard } from '@/components/StateCards';
 import { HiOutlineUserCircle } from 'react-icons/hi2';
-import { selectStyle, secondaryButtonStyle, neutralBadgeStyle } from '@/styles/modalStyles';
+import { selectStyle, secondaryButtonStyle, neutralBadgeStyle, cardHeadingStyle, infoBoxStyle } from '@/styles/modalStyles';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
 import type { TranslationKey } from '@/i18n-types';
@@ -154,8 +154,8 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
   // Trend direction → arrow glyph, colour, and accessible label.
   const trendMeta = useCallback((direction: TrendDirection) => {
     switch (direction) {
-      case 'rising': return { arrow: '↑', className: 'text-green-400', title: t('assessmentTrend.rising', 'Rising') };
-      case 'slipping': return { arrow: '↓', className: 'text-red-400', title: t('assessmentTrend.slipping', 'Slipping') };
+      case 'rising': return { arrow: '↑', className: 'text-win', title: t('assessmentTrend.rising', 'Rising') };
+      case 'slipping': return { arrow: '↓', className: 'text-loss', title: t('assessmentTrend.slipping', 'Slipping') };
       case 'steady': return { arrow: '→', className: 'text-ink-3', title: t('assessmentTrend.steady', 'Steady') };
       default: return { arrow: '·', className: 'text-ink-3/60', title: t('assessmentTrend.insufficient', 'Too early to tell') };
     }
@@ -498,12 +498,12 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
 
         {/* Filter Status Indicator */}
         {selectedClubSeason !== 'all' && unfilteredPlayerStats && unfilteredPlayerStats.totalGames > playerStats.totalGames && (
-          <div className="bg-blue-900/20 border border-blue-700/50 rounded-lg p-3 mb-3">
+          <div className={`${infoBoxStyle} p-3! mb-3`}>
             <div className="flex items-center gap-2">
-              <svg className="w-4 h-4 text-blue-400 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+              <svg className="w-4 h-4 text-ink-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
               </svg>
-              <p className="text-sm text-blue-300">
+              <p className="text-sm text-ink-2">
                 {t('playerStats.viewingFilteredStats', 'Showing the selected club season only ({{filtered}} of {{total}} games)', { filtered: playerStats.totalGames, total: unfilteredPlayerStats.totalGames })}
               </p>
             </div>
@@ -576,7 +576,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
         {positionSummary && (
           <div className={`border-t border-hairline pt-4 mt-4 mb-3 ${positionSummary.totalGames / (playerStats.totalGames || 1) < 0.5 ? 'opacity-60' : ''}`}>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <h3 className="text-sm font-semibold text-ink">
+              <h3 className={cardHeadingStyle}>
                 {t('playerStats.positionsPlayed.title', 'Positions played')}
               </h3>
               {positionSummary.narrow && (
@@ -628,7 +628,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
 
         {/* Game by Game Stats - Title and Chart */}
         <div className="mt-6">
-          <h3 className="text-lg font-semibold text-ink mb-2">{t('playerStats.gameLog', 'Game Log')}</h3>
+          <h3 className={`${cardHeadingStyle} mb-2`}>{t('playerStats.gameLog', 'Game Log')}</h3>
           <div className="mb-2">
             <label htmlFor="metric-select" className="block text-sm font-medium text-ink-2 mb-1">{t('playerStats.metricSelect', 'Select Metric')}</label>
             <select
@@ -688,7 +688,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                         type="button"
                         onClick={() => setAssessmentSeason(value)}
                         aria-pressed={assessmentSeason === value}
-                        className={`flex-1 whitespace-nowrap px-3 py-2 rounded-md text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
+                        className={`flex-1 whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
                           assessmentSeason === value ? 's1-seg-on text-ink shadow-[inset_0_0_0_1.5px_var(--color-action)]' : 's1-ghost text-ink-2'
                         }`}
                       >
@@ -709,7 +709,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                       type="button"
                       onClick={() => setScope(value)}
                       aria-pressed={scope === value}
-                      className={`flex-1 whitespace-nowrap px-3 py-2 rounded-md text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
+                      className={`flex-1 whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
                         scope === value ? 's1-seg-on text-ink shadow-[inset_0_0_0_1.5px_var(--color-action)]' : 's1-ghost text-ink-2'
                       }`}
                     >
@@ -724,7 +724,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                     onClick={() => setRecencyWeighted(v => !v)}
                     aria-pressed={recencyWeighted}
                     title={t('playerStats.recencyWeightedTooltip', 'Weight recent games more, to show current form rather than the lifetime average')}
-                    className={`flex-1 whitespace-nowrap px-3 py-2 rounded-md text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
+                    className={`flex-1 whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
                       recencyWeighted ? 's1-seg-on text-ink shadow-[inset_0_0_0_1.5px_var(--color-action)]' : 's1-ghost text-ink-2'
                     }`}
                   >
@@ -742,7 +742,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                     }}
                     aria-pressed={useDemandCorrection}
                     title={t('playerStats.useDemandCorrectionTooltip', 'When enabled, ratings from harder games count more')}
-                    className={`flex-1 whitespace-nowrap px-3 py-2 rounded-md text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
+                    className={`flex-1 whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon ${
                       useDemandCorrection ? 's1-seg-on text-ink shadow-[inset_0_0_0_1.5px_var(--color-action)]' : 's1-ghost text-ink-2'
                     }`}
                   >
@@ -767,8 +767,8 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                   {playerDevelopment.strengths.length > 0 && (
                     <div className="bg-white/[0.03] rounded-2xl shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] p-3">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="w-1.5 h-3.5 rounded-full bg-emerald-400" />
-                        <p className="text-sm font-semibold uppercase tracking-wide text-emerald-300">{t('playerStats.strengths', 'Strengths')}</p>
+                        <span className="w-1.5 h-3.5 rounded-full bg-win" />
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-2">{t('playerStats.strengths', 'Strengths')}</p>
                       </div>
                       <ul className="space-y-1">
                         {playerDevelopment.strengths.map(m => (
@@ -803,7 +803,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                   <button
                     type="button"
                     onClick={handleExportReport}
-                    className="w-full px-3 py-2 rounded-md text-sm font-medium transition-colors s1-ghost text-ink focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-carbon focus:ring-action"
+                    className={`${secondaryButtonStyle} w-full`}
                   >
                     {t('playerStats.exportReport', 'Export development report')}
                   </button>
@@ -839,7 +839,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
               {assessmentTrends && (
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(assessmentTrends).map(([metric, data]) => (
-                    <div key={metric} className="bg-white/[0.03] p-2 rounded-xl">
+                    <div key={metric} className="bg-white/[0.03] p-2 rounded-2xl">
                       <p className="text-sm text-ink-2 mb-1">{t(`assessmentMetrics.${metric}` as TranslationKey, metric)}</p>
                       <MetricTrendChart data={data} />
                     </div>
@@ -848,7 +848,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
               )}
               {assessmentNotes.length > 0 && (
                 <div>
-                  <h4 className="text-sm font-semibold mb-1">{t('playerStats.notes', 'Assessment Notes')}</h4>
+                  <h4 className={`${cardHeadingStyle} mb-1`}>{t('playerStats.notes', 'Assessment Notes')}</h4>
                   <ul className="list-disc list-inside space-y-1">
                     {assessmentNotes.map(n => (
                       <li key={n.date} className="text-xs text-ink-2">
@@ -1020,7 +1020,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                       >
                         {game.goals}+{game.assists}
                       </span>
-                      <span className="block text-[10px] font-medium uppercase tracking-[0.08em] text-ink-3">{t('playerStats.goalsAssistsShort', 'G+A')}</span>
+                      <span className="block text-xs font-medium uppercase tracking-[0.08em] text-ink-3">{t('playerStats.goalsAssistsShort', 'G+A')}</span>
                     </span>
                   </GameWrapper>
                 );
@@ -1030,7 +1030,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                 {unfilteredPlayerStats && unfilteredPlayerStats.totalGames > 0 ? (
                   // Player has games, but the filters hide them (club season, sport,
                   // gender - review 7.L4: the message used to blame the season only)
-                  <div className="bg-blue-900/20 border border-blue-700/50 rounded-lg p-4">
+                  <div className={infoBoxStyle}>
                     <p className="text-ink-2 mb-2">
                       {t('playerStats.noGamesForSeason', 'No games match the selected filters.')}
                     </p>

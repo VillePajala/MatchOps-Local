@@ -925,7 +925,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                           type="button"
                           onClick={() => setIsEditingRoster(true)}
                           aria-label={t('unifiedTeamModal.editRoster', 'Edit players')}
-                          className={`${secondaryButtonStyle} shrink-0 px-5`}
+                          className={`${secondaryButtonStyle} shrink-0`}
                         >
                           {t('common.edit', 'Edit')}
                         </button>

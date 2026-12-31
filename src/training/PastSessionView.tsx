@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowUturnLeft, HiEllipsisHorizontal, HiOutlineShare, HiOutlineTrash } from 'react-icons/hi2';
+import { HiArrowUturnLeft, HiOutlineEllipsisVertical, HiOutlineShare, HiOutlineTrash } from 'react-icons/hi2';
 import {
   Z_LAYER,
   chipSelectedStyle,
@@ -150,7 +150,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
                 className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
                 data-testid="past-menu"
               >
-                <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                <HiOutlineEllipsisVertical className="h-6 w-6" aria-hidden="true" />
               </button>
               {menuOpen && (
                 <>
@@ -178,7 +178,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
                       <button
                         type="button"
                         role="menuitem"
-                        className={`${popoverItemStyle} min-h-14! py-2 text-red-400!`}
+                        className={`${popoverItemStyle} min-h-14! py-2 text-loss!`}
                         onClick={() => {
                           setMenuOpen(false);
                           setDeleteAsk(true);

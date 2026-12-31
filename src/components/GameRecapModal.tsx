@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineShare, HiOutlineClipboardCopy, HiOutlineCheck } from 'react-icons/hi';
+import { HiOutlineShare, HiOutlineDocumentDuplicate, HiOutlineCheck } from 'react-icons/hi';
 import {
   modalContainerStyle,
   ModalBackgroundEffects,
@@ -204,7 +204,7 @@ const GameRecapModal: React.FC<GameRecapModalProps> = ({ isOpen, onClose, recap,
                 onClick={handleCopy}
                 className={`${secondaryButtonStyle} flex-1`}
               >
-                {copied ? <HiOutlineCheck className="text-win" /> : <HiOutlineClipboardCopy />}
+                {copied ? <HiOutlineCheck className="text-win" /> : <HiOutlineDocumentDuplicate />}
                 {copied ? t('recap.copied', 'Copied') : t('recap.copy', 'Copy')}
               </button>
               {canShare && (

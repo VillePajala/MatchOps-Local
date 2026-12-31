@@ -12,7 +12,7 @@ import { InAppPageLink } from '@/components/InAppPageBar';
 import { translateAuthError } from '@/utils/authHelpers';
 import { formatBytes } from '@/utils/bytes';
 import { APP_VERSION } from '@/config/constants';
-import { HiOutlineDocumentArrowDown, HiOutlineDocumentArrowUp, HiOutlineArrowPath, HiOutlineCloudArrowDown, HiOutlineClipboardDocument, HiOutlineShare, HiOutlineEnvelope, HiOutlineDevicePhoneMobile } from 'react-icons/hi2';
+import { HiOutlineDocumentArrowDown, HiOutlineDocumentArrowUp, HiOutlineArrowPath, HiOutlineCloudArrowDown, HiOutlineDocumentDuplicate, HiOutlineShare, HiOutlineEnvelope, HiOutlineDevicePhoneMobile } from 'react-icons/hi2';
 import { IosInstallGuideSheet, useIosInstallGuideAvailable } from '@/components/IosInstallGuide';
 import { importFullBackup, prewarmBackup, downloadFullBackup } from '@/utils/fullBackup';
 import type { SnapshotMeta } from '@/utils/backupSnapshots';
@@ -1083,7 +1083,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Danger Zone */}
             <section className="space-y-2">
-              <h3 className={`${sectionLabelStyle} px-1 text-red-400!`}>
+              <h3 className={`${sectionLabelStyle} px-1 text-loss!`}>
                 {t('settingsModal.dangerZoneTitle', 'Danger Zone')}
               </h3>
               <div className={`${groupedListStyle} p-4 space-y-4`}>
@@ -1129,7 +1129,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   {/* Delete All Data (Factory Reset) */}
                   <div className="space-y-2 pt-4 border-t border-hairline">
-                    <h4 className="font-ui text-base font-semibold text-red-400">
+                    <h4 className="font-ui text-base font-semibold text-loss">
                       {t('settingsModal.factoryResetTitle', 'Delete All Data')}
                     </h4>
                     <p className={subtextStyle}>
@@ -1166,7 +1166,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   {/* Delete Account */}
                   <div className="pt-4 border-t border-hairline">
-                    <h4 className="font-ui text-base font-semibold text-red-400 mb-2">
+                    <h4 className="font-ui text-base font-semibold text-loss mb-2">
                       {t('settingsModal.deleteAccountTitle', 'Delete Account')}
                     </h4>
                     <p className={`${subtextStyle} mb-3`}>
@@ -1420,7 +1420,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={handleCopyAppInfo}
                   className={`${secondaryButtonStyle} shrink-0 min-h-10! px-4! text-sm!`}
                 >
-                  <HiOutlineClipboardDocument className="h-5 w-5" />
+                  <HiOutlineDocumentDuplicate className="h-5 w-5" />
                   {t('settingsModal.copyAppInfoButton', 'Copy')}
                 </button>
               </div>

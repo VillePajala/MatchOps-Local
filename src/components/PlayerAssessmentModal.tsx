@@ -117,8 +117,8 @@ const PlayerAssessmentModal: React.FC<PlayerAssessmentModalProps> = ({
                   <b className="font-bold text-action">{savedIds.length}/{selectedPlayerIds.length}</b>
                   {" "}{t('playerAssessmentModal.assessed', 'assessed')}
                 </span>
-                <div className="flex-1 h-1 rounded bg-white/[0.08] overflow-hidden" aria-hidden="true">
-                  <div className="h-full rounded bg-action" style={{ width: `${progressPct}%` }} />
+                <div className="flex-1 h-1 rounded-full bg-white/[0.08] overflow-hidden" aria-hidden="true">
+                  <div className="h-full rounded-full bg-action" style={{ width: `${progressPct}%` }} />
                 </div>
               </div>
             </div>

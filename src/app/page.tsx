@@ -10,6 +10,7 @@ import LoginScreen from '@/components/LoginScreen';
 import MigrationWizard from '@/components/MigrationWizard';
 import WelcomeScreen from '@/components/WelcomeScreen';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import MessagePage, { messageButtonClass } from '@/components/MessagePage';
 import OfflineGraceBanner from '@/components/OfflineGraceBanner';
 import HomeNotices from '@/components/HomeNotices';
 import { setMatchOffline } from '@/components/noticeStore';
@@ -2324,25 +2325,16 @@ export default function Home() {
         <div className={showOfflineBar && !isBlockedByOtherTab ? 'pt-10' : undefined}>
         {isBlockedByOtherTab ? (
           // Multi-tab block: another tab is already running the app
-          <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-              <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
-              <div className="max-w-sm text-center">
-                <h2 className="font-display text-3xl font-bold text-ink mb-2">
-                  {t('page.alreadyOpen', 'Already Open')}
-                </h2>
-                <p className="text-ink-2 mb-6">
-                  {t('page.alreadyOpenDesc', 'MatchOps is already open in another tab. Please close this tab or the other one to continue.')}
-                </p>
-                <button
-                  onClick={() => window.location.reload()}
-                  className={`${primaryButtonStyle} w-full min-h-12`}
-                >
-                  {t('page.tryAgain', 'Try Again')}
-                </button>
-              </div>
-            </div>
-          </div>
+          <MessagePage
+            title={t('page.alreadyOpen', 'Already Open')}
+            actions={
+              <button onClick={() => window.location.reload()} className={`${primaryButtonStyle} ${messageButtonClass}`}>
+                {t('page.tryAgain', 'Try Again')}
+              </button>
+            }
+          >
+            {t('page.alreadyOpenDesc', 'MatchOps is already open in another tab. Please close this tab or the other one to continue.')}
+          </MessagePage>
         ) : showLoadingScreen ? (
           // Loading state while checking auth, data, or during sign-out: the
           // LoadingScreen itself renders below, outside this chain, so it can
@@ -2364,35 +2356,23 @@ export default function Home() {
           // Cloud mode: auth initialization timed out - show retry screen
           // This prevents users from being stuck in a login loop when PWA resumes from background
           <ErrorBoundary>
-            <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
-              <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-                <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
-                <div className="max-w-sm text-center">
-                  <h2 className="font-display text-3xl font-bold text-ink mb-2">
-                    {t('page.connectionTimeout', 'Connection Timeout')}
-                  </h2>
-                  <p className="text-ink-2 mb-6">
-                    {t('page.connectionTimeoutDesc', 'Unable to connect to the server. This can happen after the app has been in the background for a while.')}
-                  </p>
-                  <div className="space-y-3">
-                    <button
-                      onClick={retryAuthInit}
-                      className={`${primaryButtonStyle} w-full min-h-12`}
-                    >
-                      {t('page.tryAgain', 'Try Again')}
+            <MessagePage
+              title={t('page.connectionTimeout', 'Connection Timeout')}
+              actions={
+                <>
+                  <button onClick={retryAuthInit} className={`${primaryButtonStyle} ${messageButtonClass}`}>
+                    {t('page.tryAgain', 'Try Again')}
+                  </button>
+                  {(!skipWelcomeScreen || cameToCloudFromLocal()) && (
+                    <button onClick={handleLoginUseLocalMode} className={`${secondaryButtonStyle} ${messageButtonClass}`}>
+                      {t('page.useLocalModeInstead', 'Use Local Mode Instead')}
                     </button>
-                    {(!skipWelcomeScreen || cameToCloudFromLocal()) && (
-                      <button
-                        onClick={handleLoginUseLocalMode}
-                        className={`${secondaryButtonStyle} w-full min-h-12`}
-                      >
-                        {t('page.useLocalModeInstead', 'Use Local Mode Instead')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+                  )}
+                </>
+              }
+            >
+              {t('page.connectionTimeoutDesc', 'Unable to connect to the server. This can happen after the app has been in the background for a while.')}
+            </MessagePage>
           </ErrorBoundary>
         ) : needsAuth ? (
           // Cloud mode: show login screen when not authenticated

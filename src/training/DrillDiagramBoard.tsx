@@ -1262,7 +1262,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span
-          className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+          className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[12px] font-bold leading-none text-white"
           data-testid="diagram-phases-badge"
         >
           <HiPlay className="h-2.5 w-2.5" />
@@ -1386,7 +1386,7 @@ export const FramedDrillThumb = memo(function FramedDrillThumb({
       {inner}
       {frames > 1 && (
         <span
-          className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+          className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[12px] font-bold leading-none text-white"
           data-testid="diagram-phases-badge"
         >
           <HiPlay className="h-2.5 w-2.5" />
@@ -1585,7 +1585,7 @@ export function usePhasePlayback(diagram: DrillDiagram): PhasePlayback {
 }
 
 const CONTROL_BTN =
-  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  'flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 /**
  * Play, the step buttons and a dot per frame (#33). Nothing for a drill
@@ -1605,14 +1605,14 @@ export function PhaseControls({
   if (count < 2) return null;
   const playLabel = playing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
   return (
-    <div className={`flex items-center justify-center gap-1.5 ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
+    <div className={`flex items-center justify-center gap-[6px] ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
       {!reduced && (
         <button
           type="button"
           onClick={toggle}
           aria-label={playLabel}
           aria-pressed={playing}
-          className={`flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
+          className={`flex h-[44px] flex-shrink-0 items-center justify-center gap-[6px] rounded-full px-[14px] text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
           data-testid={`${testId}-play`}
         >
           {playing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}
@@ -1630,7 +1630,7 @@ export function PhaseControls({
             onClick={() => goTo(i)}
             aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
             aria-current={i === frame ? 'step' : undefined}
-            className={`flex h-11 w-7 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
+            className={`flex h-[44px] w-[28px] items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
             data-testid={`${testId}-dot-${i + 1}`}
           >
             <span className={`block rounded-full transition-colors ${i === frame ? 'h-3 w-3 bg-action' : 'h-2.5 w-2.5 bg-white/30'}`} />

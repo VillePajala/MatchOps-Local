@@ -570,7 +570,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             {minutesRows.map((row) => (
               <li
                 key={row.id}
-                className="flex items-center justify-between gap-1 px-2.5 min-h-10 rounded-xl text-[13px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
+                className="flex items-center justify-between gap-1 px-2.5 min-h-10 rounded-[14px] text-[13px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
                 style={{ backgroundColor: fairnessCell(row.ratio), textShadow: '0 1px 2px rgba(0,0,0,0.45)' }}
               >
                 <span className="truncate font-semibold">{row.name}</span>

@@ -31,7 +31,7 @@ import {
 import { playerRef, redactPlayerNames } from '@/utils/gamePacket';
 import { resolveRefsInText } from '@/utils/applyReportDraft';
 import WorkingIndicator from '@/components/WorkingIndicator';
-import { secondaryButtonStyle, selectStyle } from '@/styles/modalStyles';
+import { secondaryButtonStyle, selectStyle, cardHeadingStyle } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
@@ -158,7 +158,7 @@ const TranslateReportPanel: React.FC<TranslateReportPanelProps> = ({
 
   return (
     <div className={CARD} data-testid="translate-report">
-      <h4 className="text-sm font-semibold text-ink mb-1">
+      <h4 className={`${cardHeadingStyle} mb-1`}>
         {t('translateReport.title', 'Read this report in another language')}
       </h4>
       <p className="text-sm text-ink-3 mb-3">

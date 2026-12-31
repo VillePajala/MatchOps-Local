@@ -246,7 +246,7 @@ export function GoalEventList({
                           setGoalActionsMenuId(null);
                           onDeleteGoal(goal.id);
                         }}
-                        className={`${popoverItemStyle} text-red-400!`}
+                        className={`${popoverItemStyle} text-loss!`}
                       >
                         <HiOutlineTrash className="w-4 h-4" />
                         {t('common.delete', 'Delete')}

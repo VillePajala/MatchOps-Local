@@ -12,7 +12,7 @@ import {
   HiOutlineSquares2X2,
   HiOutlineSparkles,
   HiOutlineCamera,
-  HiOutlinePencilSquare,
+  HiOutlinePencil,
 } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -24,6 +24,7 @@ import {
   iconButtonCancelStyle,
   searchInputStyle,
   subtextStyle,
+  sectionLabelStyle,
 } from '@/styles/modalStyles';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
@@ -455,9 +456,9 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const clearFilters = () => changeFilters(clearedFilters(filters));
 
   const sectionTitle = (text: string, count: number) => (
-    <h3 className="flex items-baseline gap-2 px-1 font-display text-[20px] font-extrabold leading-tight text-ink">
+    <h3 className={`${sectionLabelStyle} flex items-baseline gap-2 px-1`}>
       {text}
-      <span className="font-ui text-[13px] font-semibold text-ink-3">{count}</span>
+      <span className="font-semibold tracking-normal">{count}</span>
     </h3>
   );
 
@@ -686,7 +687,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             options={[
               {
                 id: 'drill-new-manual',
-                icon: HiOutlinePencilSquare,
+                icon: HiOutlinePencil,
                 label: t('training.newDrill.manual', 'By hand'),
                 hint: t('training.newDrill.manualHint', 'Draw the field and write the drill yourself'),
                 onSelect: () => {

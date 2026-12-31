@@ -238,13 +238,13 @@ describe('finishing progress on the menu row', () => {
 
     const badge = screen.getByTestId('menu-finish-progress');
     expect(badge).toHaveTextContent('3/5');
-    expect(badge.querySelector('span')?.className).toContain('bg-amber-400');
+    expect(badge.querySelector('span')?.className).toContain('bg-action');
   });
 
   it('turns green when there is nothing left to do', () => {
     renderBar({ finishProgress: { done: 5, total: 5 } });
 
-    expect(screen.getByTestId('menu-finish-progress').querySelector('span')?.className).toContain('bg-emerald-500');
+    expect(screen.getByTestId('menu-finish-progress').querySelector('span')?.className).toContain('bg-win');
   });
 
   it('shows nothing at all for a game where it does not apply', () => {

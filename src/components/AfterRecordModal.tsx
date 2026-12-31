@@ -439,7 +439,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                                 <button
                                   type="button"
                                   role="menuitem"
-                                  className={`${popoverItemStyle} text-red-400!`}
+                                  className={`${popoverItemStyle} text-loss!`}
                                   onClick={() => {
                                     setMenuGoalId(null);
                                     setDeleteGoalId(goal.id);
@@ -600,7 +600,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                       ? setGoalSheet({ step: 'assist', scorerId: p.id })
                       : saveGoal({ scorerId: goalSheet.scorerId, assisterId: p.id })
                   }
-                  className={`${secondaryButtonStyle} min-h-12 px-2! truncate`}
+                  className={`${secondaryButtonStyle} min-h-12 px-2! text-[15px]! truncate`}
                 >
                   {playerLabel(p)}
                 </button>

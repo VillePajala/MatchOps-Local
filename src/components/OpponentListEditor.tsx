@@ -98,7 +98,7 @@ const OpponentListEditor: React.FC<OpponentListEditorProps> = ({
           onClick={() => trimmed && !alreadyListed && commit(trimmed)}
           disabled={!trimmed || !!alreadyListed}
           data-testid="opponent-add"
-          className={`${secondaryButtonStyle} min-h-[52px] min-w-[52px] px-0 shrink-0`}
+          className={`${secondaryButtonStyle} min-h-[52px] min-w-[52px] px-0! shrink-0`}
         >
           <HiOutlinePlus className="w-5 h-5" aria-hidden="true" />
           <span className="sr-only">{t('opponentList.addLabel', 'Add a team')}</span>

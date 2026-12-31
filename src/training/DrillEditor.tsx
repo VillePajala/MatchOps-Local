@@ -1016,7 +1016,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
           <button
             type="button"
             onClick={onRemoveFromPractice}
-            className="mx-auto mt-2 inline-flex min-h-12 items-center gap-2 rounded-full px-4 text-[16px] font-semibold text-red-300 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            className="mx-auto mt-2 inline-flex min-h-12 items-center gap-2 rounded-full px-4 text-[16px] font-semibold text-loss hover:bg-loss/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
             data-testid="drill-remove-from-practice"
           >
             <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />

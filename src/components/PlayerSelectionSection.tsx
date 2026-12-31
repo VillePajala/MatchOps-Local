@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
 import { sortPlayersByLastName } from '@/utils/gamePlayerList';
 import { matchesSearch, playerSearchFields } from '@/utils/listSearch';
-import { HiOutlineMagnifyingGlass } from 'react-icons/hi2';
+import { HiOutlineMagnifyingGlass, HiXMark } from 'react-icons/hi2';
 import {
   sectionLabelStyle,
   checkboxStyle,
@@ -318,7 +318,7 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
                   className={iconButtonCancelStyle}
                   aria-label={`${addPlayerLabel} - cancel`}
                 >
-                  ✕
+                  <HiXMark className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
             </form>

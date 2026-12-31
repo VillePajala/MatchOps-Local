@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiOutlineUser, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
-import { primaryButtonLargeFixedStyle } from '@/styles/modalStyles';
+import { primaryButtonLargeFixedStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { DiagramFullscreenViewer, FitPic, PointListsViewer, StationRow } from './DiagramFullscreen';
 import { BREAK_BLUE, ROUND_BTN, ROUND_SHAPE, RUN_CLOCK_FONT, RunShell, runBlockName } from './PracticeRun';
@@ -429,7 +429,7 @@ export default function RastiRun({
               </button>
             </div>
             <div className="flex flex-shrink-0 items-center justify-between px-4">
-              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.rasti.others', 'Other stations')}</span>
+              <span className={sectionLabelStyle}>{t('training.rasti.others', 'Other stations')}</span>
               <button
                 type="button"
                 onClick={() => setMineId(null)}
@@ -449,7 +449,7 @@ export default function RastiRun({
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
             <div className="flex flex-shrink-0 flex-col justify-center py-1">{bigClock}</div>
             <div className="flex flex-shrink-0 items-center justify-between gap-2 px-4">
-              <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.rasti.all', 'All stations')}</span>
+              <span className={`${sectionLabelStyle} min-w-0 truncate`}>{t('training.rasti.all', 'All stations')}</span>
             </div>
             <ul className="flex min-h-0 flex-1 flex-col gap-2 px-4">{rastit.map((s) => rastiRow(s))}</ul>
             {nextLine}

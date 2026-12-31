@@ -5326,7 +5326,7 @@ describe('DrillDiagramEditor: r15 panels', () => {
     expect(row.className).toContain('grid-cols-8');
     within(row)
       .getAllByRole('button')
-      .forEach((b) => expect(b.className).toMatch(/\bh-11\b.*\bw-11\b/));
+      .forEach((b) => expect(b.className).toMatch(/\bh-\[44px\] w-\[44px\]/));
     // The old yellow cone shows as white (it looks the same) and stays yellow until a colour is picked.
     expect(within(row).getByTestId('diagram-object-color-white')).toHaveAttribute('aria-pressed', 'true');
     expect(onChange).not.toHaveBeenCalled();

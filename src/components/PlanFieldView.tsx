@@ -65,14 +65,14 @@ import {
 /** Clear field: destructive and always on screen - so a compact
  *  red-text button at the side, not a standing pill (round 2, owner). */
 const resetButtonStyle =
-  'inline-flex items-center min-h-11 px-3 -mr-1 rounded-full font-ui text-sm font-semibold text-red-400 hover:bg-red-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  'inline-flex items-center min-h-11 px-3 -mr-1 rounded-full font-ui text-sm font-semibold text-loss hover:bg-loss/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 /** The selected placement: the match pitch's selection (SoccerField), a thick glowing orange ring. */
 const SELECTION_GLOW = '0 0 0 3px var(--color-action, #ffb224), 0 0 12px 3px rgb(255 178 36 / 0.75)';
 
 /** Clear / Remove sub on a selected placement: a red OUTLINE pill, so the amber
  *  Sub action beside it stays the one primary (round 2, owner). */
-const selectionDangerStyle = `${secondaryButtonStyle} flex-1 px-3! text-red-400! shadow-[inset_0_0_0_1.5px_rgb(248_113_113/0.6)]! hover:bg-red-500/10!`;
+const selectionDangerStyle = `${secondaryButtonStyle} flex-1 px-3! text-loss! shadow-[inset_0_0_0_1.5px_rgb(255_107_107/0.6)]! hover:bg-loss/10!`;
 
 /** A fold-out section toggle (bench availability): the uppercase section label as a 44px button. */
 /** Bench strip grid: equal columns so the outer discs align with the edges. */
@@ -398,7 +398,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   const dimClass = (involved: boolean): string =>
     anyHighlight ? (involved ? '' : 'opacity-40') : '';
   const hlRing = (involved: boolean): string =>
-    anyHighlight && involved ? 'ring-2 ring-amber-300 ring-offset-1 ring-offset-green-800' : '';
+    anyHighlight && involved ? 'ring-2 ring-action ring-offset-1 ring-offset-green-800' : '';
 
   // Every tap goes through resolveFieldTap (fieldTaps.ts): two players on the
   // pitch always swap whole games, in either tap order; a "?" stint is filled
@@ -580,9 +580,9 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
         <span
           className={[
             'w-11 h-11 rounded-full flex items-center justify-center text-[10px] font-bold text-white border-2 transition-colors shadow-md shadow-black/40',
-            inGame || comingOnDisc ? 'border-dashed border-white/60' : sitsOut ? 'border-red-500/80' : 'border-white/60',
+            inGame || comingOnDisc ? 'border-dashed border-white/60' : sitsOut ? 'border-loss/80' : 'border-white/60',
             fair ? '' : 'bg-surface-2 hover:brightness-125',
-            anyHighlight && involved ? 'ring-2 ring-amber-300' : '',
+            anyHighlight && involved ? 'ring-2 ring-action' : '',
           ].join(' ')}
           style={
             fair
@@ -606,7 +606,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
           </span>
         )}
         {comingOnDisc && (
-          <span className="text-[10px] leading-tight text-ink-3 tabular-nums">
+          <span className="text-xs leading-tight text-ink-3 tabular-nums">
             <span aria-hidden="true">{t('playtimePlanner.lineup.comingOnAt', "in {{minute}}'", { minute: comingOnMinute })}</span>
             <span className="sr-only"> {comingOnTitle}</span>
           </span>
@@ -847,10 +847,10 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
           // identity via an amber border + the localized "MV" tag inside the disc.
           const discClasses = rampMode
             ? slot.isGoalie
-              ? 'border-amber-400 text-white'
+              ? 'border-action text-white'
               : 'border-white/90 text-white'
             : slot.isGoalie
-              ? 'bg-amber-500 text-slate-900 border-amber-300'
+              ? 'bg-action text-on-action border-action'
               : 'bg-surface-2 text-white border-white/80';
 
           const slotSelected = selection?.type === 'slot' && selection.slotId === slot.slotId;
@@ -863,7 +863,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                 position: positionLabel,
               });
           const conflictRing = conflictSlots.has(slot.slotId)
-            ? 'ring-2 ring-red-500 ring-offset-1 ring-offset-green-800'
+            ? 'ring-2 ring-loss ring-offset-1 ring-offset-green-800'
             : hlRing(involved);
           const segmentFocus =
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-1 focus-visible:ring-offset-green-800';
@@ -1035,7 +1035,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                   }}
                 >
                   {filled && rampMode && slot.isGoalie && (
-                    <span className="text-[7px] font-extrabold tracking-wide text-amber-200 leading-none">
+                    <span className="text-[8px] font-extrabold tracking-wide text-amber-200 leading-none">
                       {t('playtimePlanner.gkShort', 'GK')}
                     </span>
                   )}
@@ -1224,7 +1224,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                 className={`w-4 h-4 transition-transform ${showAbsence ? '' : '-rotate-90'}`}
               />
               {t('playtimePlanner.lineup.absentHeading', 'Absent from this game')}
-              {absentSet.size > 0 && <span className="text-red-400 normal-case tracking-normal">({absentSet.size})</span>}
+              {absentSet.size > 0 && <span className="text-loss normal-case tracking-normal">({absentSet.size})</span>}
             </button>
             {showAbsence && (
               <div
@@ -1242,7 +1242,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                       aria-pressed={absent}
                       className={`${chipStyle} ${
                         absent
-                          ? 'bg-red-500/10! shadow-[inset_0_0_0_1px_rgb(255_107_107/0.55)]! text-red-200! line-through'
+                          ? 'bg-loss/10! shadow-[inset_0_0_0_1px_rgb(255_107_107/0.55)]! text-loss! line-through'
                           : ''
                       }`}
                     >

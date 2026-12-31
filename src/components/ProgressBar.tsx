@@ -10,7 +10,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({ current, total }) => {
   const pct = total > 0 ? Math.min(current / total, 1) * 100 : 0;
   return (
     <div
-      className="w-full h-2 bg-slate-700 rounded overflow-hidden"
+      className="w-full h-2 bg-white/10 rounded-full overflow-hidden"
       role="progressbar"
       aria-valuenow={current}
       aria-valuemin={0}

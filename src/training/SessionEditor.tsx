@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import {
   HiCheck,
-  HiEllipsisHorizontal,
+  HiOutlineEllipsisVertical,
   HiOutlineCalendarDays,
   HiOutlineCheckCircle,
   HiOutlineMagnifyingGlass,
@@ -13,7 +13,7 @@ import {
   HiOutlinePencil,
   HiOutlineScale,
   HiOutlineSquares2X2,
-  HiOutlineArrowUpOnSquare,
+  HiOutlineShare,
   HiOutlineTrash,
   HiOutlineUserGroup,
   HiPlus,
@@ -895,7 +895,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 className={`${iconButtonEditStyle} s1-raised mr-2 h-11 w-11 text-ink!`}
                 data-testid="session-share"
               >
-                <HiOutlineArrowUpOnSquare className="h-5 w-5" aria-hidden="true" />
+                <HiOutlineShare className="h-5 w-5" aria-hidden="true" />
               </button>
             )}
             {/* r25: "Jaa aika tasan" sits by the total and a harjoite is removed from its own editor
@@ -912,7 +912,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
                   data-testid="session-menu"
                 >
-                  <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                  <HiOutlineEllipsisVertical className="h-6 w-6" aria-hidden="true" />
                 </button>
                 {menuOpen && (
                   <>
@@ -921,7 +921,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                       <button
                         type="button"
                         role="menuitem"
-                        className={`${popoverItemStyle} min-h-14! py-2 text-red-400!`}
+                        className={`${popoverItemStyle} min-h-14! py-2 text-loss!`}
                         onClick={() => {
                           setMenuOpen(false);
                           setConfirm('delete');
@@ -950,7 +950,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 type="button"
                 onClick={deletePicked}
                 disabled={pickedBlocks.length === 0}
-                className={`${secondaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap`}
+                className={`${secondaryButtonStyle} min-h-14 min-w-0 flex-1 gap-[6px]! px-[14px]! whitespace-nowrap`}
                 data-testid="selection-delete"
               >
                 <HiOutlineTrash className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
@@ -963,7 +963,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 onClick={markPicked}
                 aria-disabled={!canMark}
                 aria-describedby={canMark ? undefined : 'session-select-reason'}
-                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-1.5! px-3.5! whitespace-nowrap`}
+                className={`${primaryButtonStyle} min-h-14 min-w-0 flex-1 gap-[6px]! px-[14px]! whitespace-nowrap`}
                 data-testid="selection-rasti"
               >
                 <HiOutlineSquares2X2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
@@ -1283,7 +1283,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                               className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                               data-testid="rasti-set-menu"
                             >
-                              <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                              <HiOutlineEllipsisVertical className="h-6 w-6" aria-hidden="true" />
                             </button>
                             {setMenuOf === section.id && (
                               <>

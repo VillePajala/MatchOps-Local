@@ -18,9 +18,9 @@ const CustomTooltip: React.FC<TooltipProps<number, string> & { label: string }> 
   if (active && payload && payload.length) {
     const d = payload[0].payload;
     return (
-      <div className="bg-slate-700 text-white p-2 rounded-md border border-slate-600 shadow-lg text-xs">
+      <div className="bg-surface-2 text-ink p-2 rounded-[14px] border border-white/10 shadow-lg text-xs">
         <p className="font-bold">{formatAppDate(d.date)}</p>
-        <p style={{ color: '#facc15' }}>{`${label}: ${d.value}`}</p>
+        <p style={{ color: 'var(--color-action)' }}>{`${label}: ${d.value}`}</p>
       </div>
     );
   }
@@ -51,7 +51,7 @@ const MetricAreaChart: React.FC<MetricAreaChartProps> = ({ data, label }) => {
           <Tooltip content={<CustomTooltip label={label} />} wrapperStyle={{ backgroundColor: 'transparent', border: 'none', boxShadow: 'none' }} />
           <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
           <ReferenceLine y={average} stroke="#94a3b8" strokeDasharray="4 4" />
-          <Area type="monotone" dataKey="value" fill="#facc15" stroke="#facc15" name={label} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
+          <Area type="monotone" dataKey="value" fill="var(--color-action)" stroke="var(--color-action)" name={label} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

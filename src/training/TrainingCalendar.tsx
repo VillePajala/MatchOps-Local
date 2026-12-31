@@ -274,7 +274,7 @@ export default function TrainingCalendar({
                         {shown.map((m, i) => (
                           <MarkGlyph key={i} kind={m.kind} done={isDone(m)} />
                         ))}
-                        {dayMarks.length > shown.length && <span className="text-[10px] font-bold leading-none text-ink-3">+</span>}
+                        {dayMarks.length > shown.length && <span className="text-[12px] font-bold leading-none text-ink-3">+</span>}
                       </span>
                     </button>
                   </div>

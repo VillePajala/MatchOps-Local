@@ -192,7 +192,7 @@ const PlanChainExpanded: React.FC<PlanChainExpandedProps> = ({
             const content = (
               <>
                 <span
-                  className="w-10 shrink-0 text-right text-xs font-extrabold tabular-nums text-amber-300"
+                  className="w-10 shrink-0 text-right text-xs font-extrabold tabular-nums text-action"
                   style={row.minuteColor ? { color: row.minuteColor } : undefined}
                 >
                   {row.minute !== null

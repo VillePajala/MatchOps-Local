@@ -17,6 +17,7 @@ import {
   segmentFixedStyle,
   segmentFixedSelectedStyle,
   segmentTrackStyle,
+  sectionLabelStyle,
 } from '@/styles/modalStyles';
 import { RunShell } from './PracticeRun';
 import { formatSeconds, clockToMinutes, minutesToClock } from './practiceCardLogic';
@@ -325,8 +326,9 @@ function ClockSummary({
             </div>
           )}
           <div className="flex items-end gap-3">
-            <span className={`font-display text-[64px] font-extrabold leading-none tabular-nums ${pctColor(s.pct, target)}`} data-testid="active-summary-pct">
-              {s.pct ?? 0} %
+            <span className={`flex-shrink-0 whitespace-nowrap font-display text-[64px] font-extrabold leading-none tabular-nums ${pctColor(s.pct, target)}`} data-testid="active-summary-pct">
+              {s.pct ?? 0}
+              <span className="text-[42px]">{'\u00a0%'}</span>
             </span>
             <span className="min-w-0 pb-2 text-[15px] font-medium leading-snug text-ink-2">
               {t('training.activeTime.ofTime', 'of the time drills running')}
@@ -350,13 +352,13 @@ function ClockSummary({
             <StatTile big value={mmss(s.longestPauseMs)} label={t('training.activeTime.longest', 'Longest break')} dot="bg-white/30" />
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">{t('training.activeTime.flow', 'How the practice went')}</span>
+            <span className={sectionLabelStyle}>{t('training.activeTime.flow', 'How the practice went')}</span>
             <div className="flex h-5 overflow-hidden rounded-[5px] bg-white/10" role="presentation" data-testid="active-flow">
               {flow.map((seg, i) => (
                 <span key={i} className={seg.paused ? 'bg-sky-400/80' : 'bg-win/85'} style={{ flexGrow: seg.ms, flexBasis: 0 }} />
               ))}
             </div>
-            <div className="flex justify-between text-[11px] tabular-nums text-ink-3">
+            <div className="flex justify-between text-[12px] tabular-nums text-ink-3">
               {ticks.map((x, i) => (
                 <span key={i}>{x}</span>
               ))}
@@ -414,8 +416,8 @@ function ClockHistory({
         {t('training.activeTime.historyHint', 'Measurements are saved with their date and time, so you can attach them to a practice session later.')}
       </p>
       {avg !== null && (
-        <div className="flex items-center gap-3 rounded-[18px] border border-white/10 bg-surface/80 px-4 py-3">
-          <span className={`font-display text-[34px] font-extrabold tabular-nums ${pctColor(avg, target)}`}>{avg} %</span>
+        <div className="flex items-center gap-3 rounded-[22px] border border-white/10 bg-surface/80 px-4 py-3">
+          <span className={`flex-shrink-0 whitespace-nowrap font-display text-[34px] font-extrabold tabular-nums ${pctColor(avg, target)}`}>{avg}{'\u00a0%'}</span>
           <span className="text-[14px] leading-snug text-ink-2">
             {t('training.activeTime.average', 'average of the last {{n}}', {
               n: recent.length,
@@ -433,7 +435,7 @@ function ClockHistory({
           </span>
         </div>
       )}
-      <ul className="drill-card flex flex-col overflow-hidden border border-white/10 bg-surface/80">
+      <ul className="flex flex-col overflow-hidden rounded-[22px] border border-white/10 bg-surface/80">
         {records.map((r) => {
           const pct = activeStats(r, r.endedAt).pct ?? 0;
           const linked = sessionName(r.sessionId);
@@ -464,10 +466,10 @@ function ClockHistory({
                   )}
                 </span>
                 <span className="flex w-[92px] flex-shrink-0 flex-col items-end gap-1">
-                  <span className={`font-display text-[22px] font-extrabold leading-none tabular-nums ${pctColor(pct, rowTarget)}`}>
-                    {pct} %
+                  <span className={`whitespace-nowrap font-display text-[22px] font-extrabold leading-none tabular-nums ${pctColor(pct, rowTarget)}`}>
+                    {pct}{'\u00a0%'}
                     {r.original && (
-                      <span className="text-amber-300" aria-label={t('training.measureEdit.edited', 'edited')} data-testid="active-history-edited">
+                      <span className="text-action" aria-label={t('training.measureEdit.edited', 'edited')} data-testid="active-history-edited">
                         *
                       </span>
                     )}
@@ -480,7 +482,7 @@ function ClockHistory({
         })}
       </ul>
       {records.some((r) => r.original) && (
-        <p className="text-[12px] text-amber-300" data-testid="active-history-legend">
+        <p className="text-[12px] text-action" data-testid="active-history-legend">
           {t('training.measureEdit.trendLegend', '* edited measurement')}
         </p>
       )}
@@ -677,7 +679,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
             )}
           </p>
           <section className="flex flex-col gap-2.5" aria-labelledby="active-length-title">
-            <span id="active-length-title" className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">
+            <span id="active-length-title" className={sectionLabelStyle}>
               {t('training.activeTime.length', 'Whole practice length')}
             </span>
             <div className={segmentTrackStyle} role="radiogroup" aria-labelledby="active-length-title">
@@ -702,12 +704,12 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
             </div>
           </section>
           {target && (
-            <section className="rounded-[18px] border border-white/10 bg-surface/80 px-4 py-3" data-testid="active-palloliitto">
+            <section className="rounded-[22px] border border-white/10 bg-surface/80 px-4 py-3" data-testid="active-palloliitto">
               <span className="text-[14px] leading-snug text-ink-2">{palloliittoLine(t)}</span>
             </section>
           )}
           {vibrationSupported && (
-            <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-[18px] border border-white/10 bg-surface/80 px-4 py-3">
+            <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-[22px] border border-white/10 bg-surface/80 px-4 py-3">
               <span className="flex min-w-0 flex-col">
                 <span className="text-[16px] font-semibold text-ink">{t('training.activeTime.vibrate', 'Vibration')}</span>
                 <span className="text-[13px] leading-snug text-ink-3">{t('training.activeTime.vibrateHint', 'A short buzz if a break lasts over 3 minutes')}</span>
