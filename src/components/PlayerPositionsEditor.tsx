@@ -13,8 +13,9 @@ import {
   POSITION_FORMATS,
   POSITION_CATEGORY,
   SOCCER_FORMATS,
-  POSITION_ABBREV_FALLBACK,
-  POSITION_LABEL_FALLBACK,
+  positionAbbrevKey,
+  positionLabelKey,
+  positionsForSport,
   type PositionFormat,
   type PositionCategory,
 } from '@/config/positions';
@@ -24,25 +25,43 @@ interface PlayerPositionsEditorProps {
   value: Record<string, string[]>;
   onChange: (next: Record<string, string[]>) => void;
   gameType?: GameType;
+  /**
+   * One player's own form (the external game, T34): no name row and no format
+   * selector - the chips are open and follow the sport (futsal: its four;
+   * football: the full set, as the game's size is not known).
+   */
+  single?: boolean;
 }
 
-// Colour by pitch line, on the app's chip base (quiet outline idle
-// / filled colour selected) so the chips read as GameSettings buttons but still
-// carry a line identity via colour. `sel`/`idle` slot into the shared button
-// classes below; `pill` is the small collapsed-summary tag.
-const CAT_STYLE: Record<PositionCategory, { sel: string; idle: string; pill: string }> = {
-  // Muted tints, not bright fills: the line is an identity cue, not an action.
-  // The keeper is a neutral white tint - the same "inverse" identity the keeper
-  // disc has on the pitch - so it never reads as the app's amber (the one primary
-  // action) and brings back no purple.
-  gk:  { sel: 'bg-white/20 text-white',            idle: 'bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]',      pill: 'bg-white/15 text-slate-100' },
-  def: { sel: 'bg-sky-400/25 text-sky-100',        idle: 'bg-white/[0.04] text-sky-300/90 hover:bg-white/[0.08]',     pill: 'bg-sky-400/20 text-sky-200' },
-  mid: { sel: 'bg-teal-400/25 text-teal-100',      idle: 'bg-white/[0.04] text-teal-300/90 hover:bg-white/[0.08]',    pill: 'bg-teal-400/20 text-teal-200' },
-  att: { sel: 'bg-rose-400/25 text-rose-100',      idle: 'bg-white/[0.04] text-rose-300/90 hover:bg-white/[0.08]',    pill: 'bg-rose-400/20 text-rose-200' },
+// One selected treatment for every chip (r36 owner review: a grey MV, a teal Laita and outlined
+// others read as three different states). Selected: a light fill, a white ring and a check;
+// idle: a quiet outline. The pitch line is an accent only: a small dot in the line's colour
+// (the keeper's neutral white is the "inverse" identity its disc has on the pitch). `pill` is the
+// small collapsed-summary tag.
+const CAT_STYLE: Record<PositionCategory, { dot: string; pill: string }> = {
+  gk:  { dot: 'bg-slate-200', pill: 'bg-white/15 text-slate-100' },
+  def: { dot: 'bg-sky-400',   pill: 'bg-sky-400/20 text-sky-200' },
+  mid: { dot: 'bg-teal-400',  pill: 'bg-teal-400/20 text-teal-200' },
+  att: { dot: 'bg-rose-400',  pill: 'bg-rose-400/20 text-rose-200' },
 };
 
 // Shared button chrome matching GameSettings segmented controls.
-const CHIP_BASE = 'min-h-9 px-3 rounded-full text-[13px] font-semibold transition-colors shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10)] focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
+const CHIP_BASE = 'inline-flex min-h-9 items-center gap-[5px] px-[10px] rounded-full text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
+const CHIP_SEL = 'bg-white/[0.16] text-white shadow-[inset_0_0_0_2px_rgb(255_255_255/0.85)]';
+const CHIP_IDLE = 'bg-white/[0.04] text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] hover:bg-white/[0.08]';
+
+/** A position chip's inside: the line's dot, the code, and a check when selected. */
+const chipInner = (id: string, text: string, sel: boolean) => (
+  <>
+    <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${catStyle(id).dot}`} />
+    <span>{text}</span>
+    {sel && (
+      <svg aria-hidden="true" viewBox="0 0 12 12" className="h-3 w-3 flex-none" data-testid="position-chip-check">
+        <path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )}
+  </>
+);
 
 const catStyle = (id: string) => CAT_STYLE[(POSITION_CATEGORY[id] ?? 'mid') as PositionCategory];
 
@@ -53,7 +72,7 @@ const catStyle = (id: string) => CAT_STYLE[(POSITION_CATEGORY[id] ?? 'mid') as P
  * format selector (11v11 = the full set) - assigned positions always stay
  * visible even if the current format would hide them.
  */
-const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, value, onChange, gameType }) => {
+const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, value, onChange, gameType, single = false }) => {
   const { t } = useTranslation();
   const isFutsal = gameType === 'futsal';
   const [format, setFormat] = useState<PositionFormat>(() => inferFormat(gameType, players.length));
@@ -85,13 +104,40 @@ const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, 
     return n;
   });
 
-  const abbrev = (id: string) => t(`playingPositions.${id}.abbrev` as TranslationKey, POSITION_ABBREV_FALLBACK[id] ?? id.toUpperCase());
+  // Sport-aware: futsal's keeper reads MV in Finnish, football's stays GK (T35).
+  const abbrev = (id: string) => { const k = positionAbbrevKey(id, gameType); return t(k.key as TranslationKey, k.fallback); };
+  const fullLabel = (id: string) => { const k = positionLabelKey(id, gameType); return t(k.key as TranslationKey, k.fallback); };
 
   if (players.length === 0) {
     return (
       <p className="font-ui text-sm text-ink-3">
         {t('gameSettingsModal.lineupNoPlayers', 'Select players for this game to assign positions.')}
       </p>
+    );
+  }
+
+  if (single) {
+    const player = players[0];
+    const assigned = value[player.id] ?? [];
+    const chipIds = orderPositionIds([...new Set([...positionsForSport(gameType).map(p => p.id), ...assigned])]);
+    return (
+      <div className="flex flex-wrap gap-1.5 font-ui" role="group" aria-label={t('playerStats.positionsLabel', 'Positions played')} data-testid="player-positions-chips">
+        {chipIds.map(id => {
+          const sel = assigned.includes(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={sel}
+              title={fullLabel(id)}
+              onClick={() => toggle(player.id, id)}
+              className={`${CHIP_BASE} ${sel ? CHIP_SEL : CHIP_IDLE}`}
+            >
+              {chipInner(id, abbrev(id), sel)}
+            </button>
+          );
+        })}
+      </div>
     );
   }
 
@@ -155,8 +201,7 @@ const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, 
                 <div className="px-1 pb-3 flex flex-wrap gap-1.5" role="group">
                   {chipIds.map(id => {
                     const sel = assigned.includes(id);
-                    const s = catStyle(id);
-                    const label = t(`playingPositions.${id}.label` as TranslationKey, POSITION_LABEL_FALLBACK[id] ?? id);
+                    const label = fullLabel(id);
                     return (
                       <button
                         key={id}
@@ -164,9 +209,9 @@ const PlayerPositionsEditor: React.FC<PlayerPositionsEditorProps> = ({ players, 
                         aria-pressed={sel}
                         title={label}
                         onClick={() => toggle(player.id, id)}
-                        className={`${CHIP_BASE} ${sel ? s.sel : s.idle}`}
+                        className={`${CHIP_BASE} ${sel ? CHIP_SEL : CHIP_IDLE}`}
                       >
-                        {abbrev(id)}
+                        {chipInner(id, abbrev(id), sel)}
                       </button>
                     );
                   })}

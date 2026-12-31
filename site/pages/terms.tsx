@@ -20,6 +20,7 @@ export default function TermsOfServicePage() {
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.agreement.title')}</h2>
               <p className="text-slate-300">{t('termsOfService.agreement.content')}</p>
+              <p className="text-slate-300 mt-3">{t('termsOfService.agreement.age')}</p>
             </section>
 
             <section className="mb-8">
@@ -33,6 +34,7 @@ export default function TermsOfServicePage() {
                 <li>{t('termsOfService.description.items.planTraining')}</li>
               </ul>
               <p className="text-slate-300 mt-3">{t('termsOfService.description.note')}</p>
+              <p className="text-slate-300 mt-3">{t('termsOfService.description.finland')}</p>
             </section>
 
             <section className="mb-8">
@@ -83,12 +85,13 @@ export default function TermsOfServicePage() {
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.dataProcessing.title')}</h2>
               <p className="text-slate-300 mb-3">{t('termsOfService.dataProcessing.intro')}</p>
               <ul className="list-disc list-inside text-slate-300 space-y-1">
-                <li>{t('termsOfService.dataProcessing.items.roles')}</li>
+                <li>{t('termsOfService.dataProcessing.items.roles', { provider: t('legal.provider') })}</li>
                 <li>{t('termsOfService.dataProcessing.items.scope')}</li>
                 <li>{t('termsOfService.dataProcessing.items.instructions')}</li>
                 <li>{t('termsOfService.dataProcessing.items.confidentiality')}</li>
                 <li>{t('termsOfService.dataProcessing.items.security')}</li>
                 <li>{t('termsOfService.dataProcessing.items.subprocessors')}</li>
+                <li>{t('termsOfService.dataProcessing.items.transfers')}</li>
                 <li>{t('termsOfService.dataProcessing.items.assistance')}</li>
                 <li>{t('termsOfService.dataProcessing.items.deletion')}</li>
                 <li>{t('termsOfService.dataProcessing.items.compliance')}</li>
@@ -103,7 +106,8 @@ export default function TermsOfServicePage() {
 
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.intellectualProperty.title')}</h2>
-              <p className="text-slate-300">{t('termsOfService.intellectualProperty.content')}</p>
+              <p className="text-slate-300">{t('termsOfService.intellectualProperty.content', { provider: t('legal.provider') })}</p>
+              <p className="text-slate-300 mt-3">{t('termsOfService.intellectualProperty.userContent')}</p>
             </section>
 
             <section className="mb-8">
@@ -231,11 +235,12 @@ export default function TermsOfServicePage() {
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.entireAgreement.title')}</h2>
               <p className="text-slate-300">{t('termsOfService.entireAgreement.content')}</p>
+              <p className="text-slate-300 mt-3">{t('termsOfService.entireAgreement.language')}</p>
             </section>
 
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.contact.title')}</h2>
-              <p className="text-slate-300 mb-2">{t('termsOfService.contact.intro')}</p>
+              <p className="text-slate-300 mb-2">{t('termsOfService.contact.intro', { provider: t('legal.provider') })}</p>
               <p className="text-slate-300">
                 {t('termsOfService.contact.email')}:{' '}
                 <a href="mailto:support@match-ops.com" className="text-indigo-400 hover:underline">

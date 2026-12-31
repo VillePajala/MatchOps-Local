@@ -12,16 +12,18 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getGameSlots, ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
-import { subtextStyle, sectionLabelStyle, groupedListStyle, listRowStyle } from '@/styles/modalStyles';
+import { subtextStyle, sectionLabelStyle, groupedListStyle } from '@/styles/modalStyles';
+import { HiChevronRight } from 'react-icons/hi2';
 import type { PlanGame, PlanPlayer } from '@/utils/playtimePlanner/types';
 
 interface PlanSubsEditorProps {
   game: PlanGame;
   players: PlanPlayer[];
-  onRemove: (subId: string) => void;
+  /** Open one planned change for editing (minute, player, remove). */
+  onEdit: (subId: string) => void;
 }
 
-const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onRemove }) => {
+const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit }) => {
   const { t } = useTranslation();
 
   const slots = useMemo(() => getGameSlots(game.formationId), [game.formationId]);
@@ -67,31 +69,32 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onRemove
             const inName = nameById.get(sub.inPlayerId ?? '') ?? '-';
             const pos = positionLabel.get(sub.slotId) ?? sub.slotId;
             const outName = outNameBySubId.get(sub.id) ?? null;
+            const text = outName
+              ? t('playtimePlanner.subs.rowInOut', "{{minute}}' {{player}} in for {{out}} ({{position}})", {
+                  minute: Math.round(sub.timeSeconds / 60),
+                  player: inName,
+                  out: outName,
+                  position: pos,
+                })
+              : t('playtimePlanner.subs.row', "{{minute}}' {{player}} in ({{position}})", {
+                  minute: Math.round(sub.timeSeconds / 60),
+                  player: inName,
+                  position: pos,
+                });
             return (
               <li
                 key={sub.id}
-                className={`${listRowStyle} justify-between text-[15px] text-ink-2`}
+                className="relative before:absolute before:top-0 before:left-[18px] before:right-0 before:h-px before:bg-hairline first:before:hidden"
               >
-                <span className="min-w-0 py-2">
-                  {outName
-                    ? t('playtimePlanner.subs.rowInOut', "{{minute}}' {{player}} in for {{out}} ({{position}})", {
-                        minute: Math.round(sub.timeSeconds / 60),
-                        player: inName,
-                        out: outName,
-                        position: pos,
-                      })
-                    : t('playtimePlanner.subs.row', "{{minute}}' {{player}} in ({{position}})", {
-                        minute: Math.round(sub.timeSeconds / 60),
-                        player: inName,
-                        position: pos,
-                      })}
-                </span>
+                {/* The whole row opens the change; removing lives in the sheet. */}
                 <button
                   type="button"
-                  onClick={() => onRemove(sub.id)}
-                  className="shrink-0 min-h-11 px-3 rounded-full font-ui text-sm font-semibold text-red-400 hover:bg-red-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  onClick={() => onEdit(sub.id)}
+                  aria-label={`${t('playtimePlanner.lineup.editSubAction', 'Edit sub')}: ${text}`}
+                  className="w-full min-h-14 flex items-center justify-between gap-3 pl-[18px] pr-3.5 text-left font-ui text-[15px] text-ink-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
                 >
-                  {t('playtimePlanner.subs.remove', 'Remove')}
+                  <span className="min-w-0 py-2">{text}</span>
+                  <HiChevronRight aria-hidden="true" className="w-5 h-5 shrink-0 text-ink-3" />
                 </button>
               </li>
             );
@@ -101,7 +104,7 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onRemove
 
       {/* Creation moved to the field: tap a filled disc, choose "Sub…" - the
           bottom sheet has the minute + a live bench grid. This list is for
-          reviewing and removing what's scheduled. */}
+          reviewing what's scheduled and opening it for editing. */}
     </div>
   );
 };

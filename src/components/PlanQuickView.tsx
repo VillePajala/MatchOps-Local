@@ -51,6 +51,12 @@ import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldVie
 import { fairnessCell } from '@/utils/playtimePlanner/colors';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { lineupMatchesPlan } from '@/services/attendance';
+import {
+  giveRefusal,
+  moveRefusal,
+  refusalText,
+  type StintRefusal,
+} from '@/utils/playtimePlanner/editSub';
 import { isGamePlayed } from '@/utils/playtimePlanner/reapply';
 import { lazyModal } from '@/components/lazyModal';
 import logger from '@/utils/logger';
@@ -228,53 +234,53 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   // A bench player tapped onto a position takes that player's WHOLE game (a
   // swap), so a substitute never ends up in two places; an empty spot is filled
   // (the full planner's same rule, placePlayerInSlot).
-  // A stint edit that would put a player in two places at once is refused
-  // with the full planner's hint (same toast as a blocked promotion).
+  // A stint edit the planner's rules refuse says why, in the full planner's words.
   const showStintBlocked = useCallback(
-    (playerId: string | null) => {
-      const name = plan?.players.find((p) => p.id === playerId)?.name ?? playerId ?? '?';
-      showToast(
-        t(
-          'playtimePlanner.lineup.promoteBlocked',
-          '{{player}} already plays in another position then. Swap the players instead.',
-          { player: name },
-        ),
-        'info',
-      );
+    (refusal: StintRefusal) => {
+      const nameOf = (id: string | null) => plan?.players.find((p) => p.id === id)?.name ?? id ?? '?';
+      showToast(refusalText(t, refusal, nameOf), 'info');
     },
     [plan, showToast, t],
   );
-  // One stint edit: applied when allowed, else the hint.
+  // One stint edit: applied when allowed, else the reason.
   const applyStintEdit = useCallback(
-    (edit: (g: PlanGame) => PlanGame | null, playerId: string | null) => {
+    (edit: (g: PlanGame) => PlanGame | null, refusalIn: (g: PlanGame) => StintRefusal) => {
       if (!planGame) return;
       if (edit(planGame) === null) {
-        showStintBlocked(playerId);
+        showStintBlocked(refusalIn(planGame));
         return;
       }
       updatePlanGame((g) => edit(g) ?? g);
     },
     [planGame, updatePlanGame, showStintBlocked],
   );
-  const stintPlayer = useCallback(
-    (subId: string) => planGame?.subs.find((s) => s.id === subId)?.inPlayerId ?? null,
-    [planGame],
-  );
   // A selected stint handed to any player (bench or already in the game), or a
   // "?" stint filled from the field.
   const handleSetSubPlayer = useCallback(
-    (subId: string, playerId: string) => applyStintEdit((g) => tryGiveStintToPlayer(g, subId, playerId), playerId),
+    (subId: string, playerId: string) =>
+      applyStintEdit(
+        (g) => tryGiveStintToPlayer(g, subId, playerId),
+        (g) => {
+          const stint = g.subs.find((s) => s.id === subId);
+          return stint ? giveRefusal(g, stint, playerId) : { reason: 'playsElsewhere', playerId };
+        },
+      ),
     [applyStintEdit],
   );
   // A stint onto another position's empty kickoff spot moves the change there;
   // onto its own position's spot the incomer starts (the full planner's rules).
   const handleMoveSub = useCallback(
-    (subId: string, slotId: string) => applyStintEdit((g) => moveStintToSlot(g, subId, slotId), stintPlayer(subId)),
-    [applyStintEdit, stintPlayer],
+    (subId: string, slotId: string) =>
+      applyStintEdit((g) => moveStintToSlot(g, subId, slotId), (g) => moveRefusal(g, subId, slotId)),
+    [applyStintEdit],
   );
   const handlePromoteSub = useCallback(
-    (subId: string) => applyStintEdit((g) => promoteSubToStarter(g, subId), stintPlayer(subId)),
-    [applyStintEdit, stintPlayer],
+    (subId: string) => 
+      applyStintEdit(
+        (g) => promoteSubToStarter(g, subId),
+        (g) => ({ reason: 'playsElsewhere', playerId: g.subs.find((s) => s.id === subId)?.inPlayerId ?? null }),
+      ),
+    [applyStintEdit],
   );
   const handleAssign = useCallback(
     (slotId: string, playerId: string | null) => updatePlanGame((g) => placePlayerInSlot(g, slotId, playerId)),
@@ -407,8 +413,11 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
 
   const handleDone = useCallback(async () => {
     await chainRef.current; // the last edit is written before leaving
+    // Every edit was already saved as it was made; the toast says so on the
+    // way out, so "Valmis" never reads as "nothing happened" (review: after-plan).
+    showToast(t('firstPlan.planSaved', 'Plan saved'), 'success');
     onDone();
-  }, [onDone]);
+  }, [onDone, showToast, t]);
 
   // ── Render ──────────────────────────────────────────────────────────────
   if (loadFailed) {
@@ -641,9 +650,9 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             onClick={() => void handleDone()}
             className={`${primaryButtonStyle} w-full min-h-12`}
           >
-            {t('firstPlan.looksGood', 'Looks good')}
+            {t('firstPlan.looksGood', 'Done')}
           </button>
-          {/* Two quiet links, not buttons: "Näyttää hyvältä" is the one action. */}
+          {/* Two quiet links, not buttons: "Valmis" is the one action. */}
           <div className="flex flex-wrap justify-center gap-x-4">
             <button
               type="button"

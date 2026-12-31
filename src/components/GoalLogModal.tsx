@@ -9,6 +9,7 @@ import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash, HiOutlineCh
 import { updateGameEvent } from '@/utils/savedGames';
 import { computeScoreFromEvents } from '@/datastore/gameEventScore';
 import logger from '@/utils/logger';
+import { isUntimedEvent, orderEventsByTime } from '@/utils/goalTiming';
 import { TFunction } from 'i18next';
 
 import ConfirmationModal from './ConfirmationModal';
@@ -208,7 +209,8 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
   // Event editing handlers
   const handleEditGoal = (goal: GameEvent) => {
     setEditingGoalId(goal.id);
-    setEditGoalTime(formatTime(goal.time)); // Use MM:SS format for editing time
+    // MM:SS for editing; an untimed goal (recorded afterwards) has no time field.
+    setEditGoalTime(isUntimedEvent(goal) ? '' : formatTime(goal.time));
     // No scorer = an Unknown-scorer goal: surface the sentinel so the dropdown
     // shows "Unknown" and a plain save doesn't silently attribute it to a player.
     setEditGoalScorerId(goal.scorerId ? goal.scorerId : UNKNOWN_SCORER);
@@ -236,9 +238,19 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
     setGoalTimeError(null);
     setIsProcessing(true);
 
+    const originalEvent = localGameEvents.find(e => e.id === goalId);
+    if (!originalEvent) {
+      logger.error(`[GoalLogModal] Original event not found for ID: ${goalId}`);
+      setIsProcessing(false);
+      return;
+    }
+
     let timeInSeconds = 0;
     const timeParts = editGoalTime.split(':');
-    if (timeParts.length === 2) {
+    if (isUntimedEvent(originalEvent)) {
+      // No minute is known: keep the stored time and the flag as they are.
+      timeInSeconds = originalEvent.time;
+    } else if (timeParts.length === 2) {
       const minutes = parseInt(timeParts[0], 10);
       const seconds = parseInt(timeParts[1], 10);
       // Cap at 200 min to comfortably allow extra time + long stoppage, while still rejecting garbage.
@@ -251,13 +263,6 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
       }
     } else if (editGoalTime) {
       setGoalTimeError(t('gameSettingsModal.invalidTimeFormat', "Invalid time format. Use MM:SS"));
-      setIsProcessing(false);
-      return;
-    }
-
-    const originalEvent = localGameEvents.find(e => e.id === goalId);
-    if (!originalEvent) {
-      logger.error(`[GoalLogModal] Original event not found for ID: ${goalId}`);
       setIsProcessing(false);
       return;
     }
@@ -389,7 +394,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
   // modal) - listing them here would render as "Unknown Event" and let the
   // goal editor delete them.
   const sortedEvents = useMemo(() => {
-    return localGameEvents.filter((e) => e.type !== 'note').sort((a, b) => a.time - b.time);
+    return orderEventsByTime(localGameEvents.filter((e) => e.type !== 'note'));
   }, [localGameEvents]);
 
 
@@ -555,6 +560,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                     {editingGoalId === event.id ? (
                       /* Edit Mode */
                       <div className="space-y-3">
+                        {!isUntimedEvent(event) && (<>
                         <input
                           ref={goalTimeInputRef}
                           type="text"
@@ -575,6 +581,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                           onFocus={(e) => e.target.select()}
                         />
                         {goalTimeError && <p className={fieldErrorStyle}>{goalTimeError}</p>}
+                        </>)}
                         {event.type === 'goal' && (
                           <>
                             <select
@@ -620,7 +627,10 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                     ) : (
                       /* Display Mode */
                       <>
-                        <span className="font-display italic font-extrabold text-xl leading-none text-ink-2 shrink-0">{formatTime(event.time)}</span>
+                        {/* Never "00:00" for a goal whose minute nobody knows. */}
+                        {!isUntimedEvent(event) && (
+                          <span className="font-display italic font-extrabold text-xl leading-none text-ink-2 shrink-0">{formatTime(event.time)}</span>
+                        )}
                         <span className="flex-1 min-w-0 text-[15px] font-medium text-ink">
                           {getEventDescription(event, availablePlayers, t)}
                         </span>

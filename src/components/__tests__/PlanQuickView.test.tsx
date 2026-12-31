@@ -251,15 +251,17 @@ describe('PlanQuickView (compact planner)', () => {
     await waitFor(() => expect(mockGameStore['game-1'].periodDurationMinutes).toBe(30));
   });
 
-  it('"Looks good" waits for the last save, then hands back', async () => {
+  it('"Done" waits for the last save, then hands back with "Plan saved"', async () => {
     const { onDone } = renderView();
     await screen.findByTestId('plan-quick-view');
+    expect(screen.getByTestId('plan-quick-done')).toHaveTextContent('Done');
     fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
     await act(async () => {
       fireEvent.click(screen.getByTestId('plan-quick-done'));
     });
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(mockSetGameSubs).toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledWith('Plan saved', 'success');
   });
 
   it('offers the way Home when the plan cannot be opened', async () => {

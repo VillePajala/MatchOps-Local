@@ -142,3 +142,73 @@ export const createDefaultWarmupPlan = (t: TFunction): WarmupPlan => {
     sections,
   } satisfies WarmupPlan;
 };
+
+// ---------------------------------------------------------------------------
+// Reading a section as structure (polish #13): the stored plan stays free text
+// (title + content); the read view picks out the number, the minutes, the goal,
+// the sub-headings and the bullet lists, so a section is not a wall of text.
+// Nothing is rewritten: an edited plan that does not follow the pattern reads
+// as plain paragraphs, as before.
+// ---------------------------------------------------------------------------
+
+export interface WarmupSectionHead {
+  /** "1." in "1. 30 min / Kokoontuminen". */
+  index?: number;
+  /** "30" in "1. 30 min / Kokoontuminen". */
+  minutes?: number;
+  /** The name without the number and the minutes (a trailing colon dropped). */
+  name: string;
+}
+
+/** "1. 30 min / Kokoontuminen" -> { index: 1, minutes: 30, name: "Kokoontuminen" }; anything else -> { name }. */
+export function parseWarmupTitle(title: string): WarmupSectionHead {
+  const text = title.trim();
+  const m = /^(\d{1,2})\.\s*(\d{1,3})\s*min\.?\s*[/–—-]\s*(.+)$/i.exec(text);
+  if (m) return { index: Number(m[1]), minutes: Number(m[2]), name: m[3].trim() };
+  return { name: text.replace(/:\s*$/, '') };
+}
+
+export type WarmupBlock =
+  | { kind: 'goal'; label: string; text: string }
+  | { kind: 'heading'; text: string }
+  | { kind: 'bullets'; items: string[] }
+  | { kind: 'text'; text: string };
+
+const BULLET = /^\s*[•\-*·]\s+(.*)$/;
+/** "Tavoite: ..." / "Goal: ..." - one short word or two before the colon, then the text. */
+const LABELLED = /^([\p{L}][\p{L} ]{1,18}):\s+(\S.*)$/u;
+
+/** A section's content as blocks: the goal line, sub-headings ("Pari + pallo:"), bullet lists and paragraphs. */
+export function parseWarmupContent(content: string): WarmupBlock[] {
+  const blocks: WarmupBlock[] = [];
+  let bullets: string[] = [];
+  const flush = () => {
+    if (bullets.length > 0) blocks.push({ kind: 'bullets', items: bullets });
+    bullets = [];
+  };
+  for (const raw of content.split('\n')) {
+    const line = raw.trim();
+    const b = BULLET.exec(raw);
+    if (b) {
+      if (b[1].trim()) bullets.push(b[1].trim());
+      continue;
+    }
+    flush();
+    if (!line) continue;
+    const labelled = LABELLED.exec(line);
+    if (labelled && blocks.length === 0) {
+      // Only the first line of a section reads as its goal ("Tavoite: ...").
+      blocks.push({ kind: 'goal', label: labelled[1].trim(), text: labelled[2].trim() });
+    } else if (line.endsWith(':') && line.length <= 80) {
+      blocks.push({ kind: 'heading', text: line.slice(0, -1).trim() });
+    } else {
+      blocks.push({ kind: 'text', text: line });
+    }
+  }
+  flush();
+  return blocks;
+}
+
+/** The minutes of the numbered sections together (0 when none says its minutes). */
+export const warmupTotalMinutes = (sections: { title: string }[]): number =>
+  sections.reduce((sum, s) => sum + (parseWarmupTitle(s.title).minutes ?? 0), 0);

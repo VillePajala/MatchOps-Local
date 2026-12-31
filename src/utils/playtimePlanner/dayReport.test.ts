@@ -369,7 +369,7 @@ describe('positionIdsForGame', () => {
         { id: 'def', name: 'D', relX: 0.2, relY: 0.8 },
         { id: 'dm', name: 'M', relX: 0.2, relY: 0.6 },
         { id: 'am', name: 'A', relX: 0.8, relY: 0.4 },
-        { id: 'bench', name: 'B', relX: 0.01, relY: 0.5 },
+        { id: 'bench', name: 'B', relX: 0.96, relY: 0.5 },
         { id: 'notSquad', name: 'N', relX: 0.5, relY: 0.1 },
       ],
     } as unknown as AppState;

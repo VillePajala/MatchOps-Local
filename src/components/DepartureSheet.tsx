@@ -27,12 +27,13 @@
  * zero-minute drive would stand for every later match at that venue.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import type { TravelPlan } from '@/utils/travelPlan';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   Z_LAYER,
@@ -56,27 +57,6 @@ export interface DepartureSheetProps {
   onAdjust?: (next: { arrivalBufferMinutes?: number; travelMinutes?: number }) => void;
   onClose: () => void;
   t: TFunction;
-}
-
-/**
- * Height of the on-screen keyboard (or anything else eating the bottom of the
- * layout viewport), in CSS pixels; 0 where visualViewport is missing.
- */
-function useKeyboardInset(): number {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    if (!vv) return;
-    const update = () => setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
-    update();
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
-    return () => {
-      vv.removeEventListener('resize', update);
-      vv.removeEventListener('scroll', update);
-    };
-  }, []);
-  return inset;
 }
 
 const DepartureSheet: React.FC<DepartureSheetProps> = ({ travel, onAdjust, onClose, t }) => {

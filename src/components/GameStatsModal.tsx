@@ -5,6 +5,7 @@ import { sortPlayersByLastName, playerListLabel } from '@/utils/gamePlayerList';
 import { playersForRedaction } from '@/utils/gamePacket';
 import type { AdjustmentScope } from '@/utils/adjustmentScope';
 import { DEFAULT_GAME_ID } from '@/config/constants';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Combobox } from '@headlessui/react';
 import { HiChevronDown, HiOutlineMagnifyingGlass, HiOutlineClipboardDocument } from 'react-icons/hi2';
@@ -44,6 +45,7 @@ import GameWrapUpCard from './GameWrapUpCard';
 import { buildGameRecap } from '@/utils/gameRecap';
 import { resolveStatsNameStyle, statsPlayerName } from '@/utils/playerDisplayName';
 import { extraTimeGoals } from '@/utils/matchStructure';
+import { orderEventsByTime } from '@/utils/goalTiming';
 import { competitionRowRelevant, computeGameCompleteness } from '@/utils/gameCompleteness';
 import { useAppLayout } from '@/hooks/useAppLayout';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
@@ -204,6 +206,12 @@ interface GameStatsModalProps {
    * in-place game switch reachable through the aggregate game log.
    */
   currentGameOnly?: boolean;
+  /**
+   * C7: the finish screen's sticky "Valmis". The host closes the screen, goes
+   * to Home and confirms the save; the match status is not changed here.
+   * Omit to show no button.
+   */
+  onFinishDone?: () => void;
 }
 
 const GameStatsModal: React.FC<GameStatsModalProps> = ({
@@ -260,6 +268,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   gameType,
   onOpenAssessments,
   onAddGoal,
+  onFinishDone,
 }) => {
   const { t, i18n } = useTranslation();
   const headerCollapse = useCollapsingHeader();
@@ -708,7 +717,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     // Apply same filters as overallTeamStats for consistency
     const filteredGames: SavedGamesCollection = {};
     Object.entries(savedGames || {}).forEach(([id, game]) => {
-      if (game.isPlayed === false) return;
+      if (!countsAsPlayed(game)) return;
       // Friendlies are excluded from the competitive Overall read unless the
       // coach opts them in - mirror overallTeamStats so assessment averages
       // and performance stats agree.
@@ -732,9 +741,8 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   // Sorted goals for current game
   const sortedGoals = useMemo(() => {
     if (activeTab === 'currentGame') {
-      return localGameEvents
-        .filter(e => e.type === 'goal' || e.type === 'opponentGoal')
-        .sort((a, b) => a.time - b.time);
+      // The one goal order: timed by time, then goals recorded with no minute.
+      return orderEventsByTime(localGameEvents.filter(e => e.type === 'goal' || e.type === 'opponentGoal'));
     }
     return [];
   }, [activeTab, localGameEvents]);
@@ -897,6 +905,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
       gameNotes,
       shootoutKicks,
       playerPositions,
+      gameType: currentGameType,
       playersOnField: savedPlayersOnField,
       selectedPlayerIds,
       numberOfPeriods: numPeriods ?? 2,
@@ -905,8 +914,9 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
       extraTimeMinutes,
     },
     availablePlayers,
-    (key, fallback) => t(key, fallback) as string,
-  ), [teamName, opponentName, gameDate, gameLocation, homeScore, awayScore, homeOrAway, gameEvents, gameNotes, shootoutKicks, playerPositions, savedPlayersOnField, selectedPlayerIds, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, availablePlayers, t]);
+    // Options only for the plural line (unknown scorers); the rest stay plain.
+    (key, fallback, options) => (options ? t(key, { defaultValue: fallback, ...options }) : t(key, fallback)) as string,
+  ), [teamName, opponentName, gameDate, gameLocation, homeScore, awayScore, homeOrAway, gameEvents, gameNotes, shootoutKicks, playerPositions, currentGameType, savedPlayersOnField, selectedPlayerIds, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, availablePlayers, t]);
 
   /**
    * Who wore the armband. Captaincy is game metadata rather than live session
@@ -944,13 +954,14 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
         extraTimeMinutes,
         shootoutKicks,
         playerPositions,
+        gameType: currentGameType,
         playersOnField: savedPlayersOnField,
       },
       availablePlayers,
       (key, fallback) => t(key, fallback) as string,
     );
     return r.text;
-  }, [teamName, opponentName, homeOrAway, homeScore, awayScore, gameEvents, selectedPlayerIds, captainId, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, shootoutKicks, playerPositions, savedPlayersOnField, availablePlayers, t]);
+  }, [teamName, opponentName, homeOrAway, homeScore, awayScore, gameEvents, selectedPlayerIds, captainId, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, shootoutKicks, playerPositions, currentGameType, savedPlayersOnField, availablePlayers, t]);
 
   // Completeness for the current game: live-editable fields from props over the
   // saved snapshot (which carries competition/team/assessments).
@@ -1891,6 +1902,21 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* C7: one clear way out of the finish screen. Sticky, so it is there
+            however far the coach scrolled. */}
+        {activeTab === 'currentGame' && onFinishDone && (
+          <div className="shrink-0 px-4 sm:px-6 pt-3 pb-4">
+            <button
+              type="button"
+              onClick={onFinishDone}
+              data-testid="finish-done"
+              className={`${primaryButtonStyle} w-full min-h-12`}
+            >
+              {t('common.doneButton', 'Done')}
+            </button>
+          </div>
+        )}
 
         {/* Confirmation Modal for Delete Event */}
         <ConfirmationModal

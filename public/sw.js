@@ -15,7 +15,7 @@
  * - Dedicated offline page for graceful offline experience
  */
 
-const CACHE_NAME = 'matchops-2026-09-19T16-15-00';
+const CACHE_NAME = 'matchops-2026-12-18T13-20-36';
 
 // Cache size limit - prevents unbounded growth from dynamically cached assets
 // Note: the previous version's cache is removed once this version has booted
@@ -32,7 +32,12 @@ const STATIC_RESOURCES = [
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
   '/logos/app-logo.png',
-  '/logos/app-logo-yellow.png'
+  '/logos/app-logo-yellow.png',
+  // The shared practice's fonts (src/training/shareFonts.ts): sharing works offline.
+  '/fonts/share/inter.woff2',
+  '/fonts/share/barlowc-700.woff2',
+  '/fonts/share/barlowc-800.woff2',
+  '/fonts/share/barlowc-800i.woff2'
 ];
 
 // Environment check - reduce logging in production
@@ -395,4 +400,4 @@ self.addEventListener('fetch', (event) => {
 });
 
 // ↑ CACHE_NAME and Build Timestamp are auto-updated by scripts/generate-manifest.mjs
-// Build Timestamp: 2026-09-19T16:15:00.501Z
+// Build Timestamp: 2026-12-18T13:20:36.386Z

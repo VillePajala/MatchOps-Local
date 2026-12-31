@@ -19,7 +19,7 @@ export default function PrivacyPolicyPage() {
 
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('privacyPolicy.dataController.title')}</h2>
-              <p className="text-slate-300">{t('privacyPolicy.dataController.content')}</p>
+              <p className="text-slate-300">{t('privacyPolicy.dataController.content', { provider: t('legal.provider') })}</p>
             </section>
 
             <section className="mb-8">
@@ -38,10 +38,12 @@ export default function PrivacyPolicyPage() {
                 <li>{t('privacyPolicy.dataStorage.localDataItems.seasonData')}</li>
                 <li>{t('privacyPolicy.dataStorage.localDataItems.personnelInfo')}</li>
                 <li>{t('privacyPolicy.dataStorage.localDataItems.training')}</li>
+                <li>{t('privacyPolicy.dataStorage.localDataItems.assessments')}</li>
               </ul>
               <p className="text-slate-300 font-medium mb-4">{t('privacyPolicy.dataStorage.localDataNote')}</p>
               <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataStorage.noAccountTitle')}</h3>
               <p className="text-slate-300 mb-4">{t('privacyPolicy.dataStorage.noAccountContent')}</p>
+              <p className="text-slate-300 mb-4">{t('privacyPolicy.dataStorage.localModeContent')}</p>
 
               <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataStorage.cloudDataTitle')}</h3>
               <p className="text-slate-300 mb-3">{t('privacyPolicy.dataStorage.cloudDataIntro')}</p>
@@ -79,7 +81,6 @@ export default function PrivacyPolicyPage() {
                 <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.appVersion')}</li>
                 <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.sessionInfo')}</li>
                 <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.replay')}</li>
-                <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.performance')}</li>
               </ul>
               <p className="text-slate-300 mb-4">{t('privacyPolicy.dataWeCollect.errorReportingNote')}</p>
               <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataWeCollect.licenseValidationTitle')}</h3>
@@ -188,6 +189,13 @@ export default function PrivacyPolicyPage() {
                     {t('privacyPolicy.thirdPartyServices.palloliittoLink')}
                   </a>
                 </p>
+                {/* r33 T10: the how-to videos play in the app in YouTube's privacy-enhanced player. */}
+                <p>
+                  <strong>{t('privacyPolicy.thirdPartyServices.youtube')}</strong> - {t('privacyPolicy.thirdPartyServices.youtubeDesc')}{' '}
+                  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">
+                    {t('privacyPolicy.thirdPartyServices.youtubeLink')}
+                  </a>
+                </p>
               </div>
             </section>
 
@@ -273,6 +281,7 @@ export default function PrivacyPolicyPage() {
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('privacyPolicy.changes.title')}</h2>
               <p className="text-slate-300">{t('privacyPolicy.changes.content')}</p>
+              <p className="text-slate-300 mt-3">{t('privacyPolicy.changes.language')}</p>
             </section>
 
             <section className="mb-8">

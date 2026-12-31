@@ -43,6 +43,12 @@ export const useWakeLock = () => {
 
     try {
       const lock = await navigator.wakeLock.request('screen');
+      // Final review N5: the surface closed (or the lock was let go) while the request was pending:
+      // let this late lock go at once instead of holding the screen on until the app is hidden.
+      if (!desiredActiveRef.current) {
+        await lock.release().catch(() => undefined);
+        return;
+      }
 
       // Use { once: true } to automatically remove listener after first call
       // This prevents memory leak from accumulating listeners

@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { inAppPageNav, noteInAppPageOpen } from '@/utils/inAppPages';
 import '@testing-library/jest-dom';
 import { PrivacyPolicyClient } from './PrivacyPolicyClient';
 
@@ -19,13 +20,14 @@ jest.mock('next/link', () => {
 // Mock react-i18next
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, options?: Record<string, string>) => {
       const translations: Record<string, string> = {
         'privacyPolicy.title': 'Privacy Policy',
         'privacyPolicy.lastUpdated': 'Last updated: February 2026',
         'privacyPolicy.version': 'Policy Version: 2026-02',
         'privacyPolicy.dataController.title': 'Data Controller',
-        'privacyPolicy.dataController.content': 'MatchOps is developed by Ville Pajala, based in Finland.',
+        'privacyPolicy.dataController.content': 'MatchOps is provided by {{provider}}.',
+        'legal.provider': 'Ville Pajala, Finland, support@match-ops.com',
         'privacyPolicy.overview.title': 'Overview',
         'privacyPolicy.overview.content': 'MatchOps is a local-first app.',
         'privacyPolicy.dataStorage.title': 'Data Storage',
@@ -153,12 +155,43 @@ jest.mock('react-i18next', () => ({
         'privacyPolicy.thirdPartyServices.resendLink': "Resend's Privacy Policy",
         'common.backButton': 'Back',
       };
-      return translations[key] || key;
+      const value = translations[key] || key;
+      // Interpolate like i18next does, so {{provider}} is checked end to end.
+      return options
+        ? Object.entries(options).reduce((acc, [name, v]) => acc.replace(`{{${name}}}`, v), value)
+        : value;
     },
   }),
 }));
 
 describe('PrivacyPolicyClient', () => {
+  /**
+   * The provider is written once (legal.provider) and interpolated into the
+   * controller section (legal review L4).
+   * @critical
+   */
+  it('names the provider through legal.provider', () => {
+    render(<PrivacyPolicyClient />);
+    expect(
+      screen.getByText('MatchOps is provided by Ville Pajala, Finland, support@match-ops.com.'),
+    ).toBeInTheDocument();
+  });
+
+  /** Assessments, local mode and language precedence are listed; performance traces are gone. */
+  it('renders the 2026-12 legal review items', () => {
+    render(<PrivacyPolicyClient />);
+    [
+      'privacyPolicy.dataStorage.localDataItems.assessments',
+      'privacyPolicy.dataStorage.localModeContent',
+      'privacyPolicy.changes.language',
+    ].forEach((key) => {
+      expect(screen.getByText(key)).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText('privacyPolicy.dataWeCollect.errorReportingItems.performance'),
+    ).not.toBeInTheDocument();
+  });
+
   it('should render the page title', () => {
     render(<PrivacyPolicyClient />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Privacy Policy');
@@ -233,10 +266,27 @@ describe('PrivacyPolicyClient', () => {
     expect(supervisoryLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  it('should render back navigation link', () => {
+  /** r28 O1: opened in the app's own view, the page needs its own way back - a bar on top and one at the end. */
+  it('should render the back bar on top and a back button at the end', () => {
     render(<PrivacyPolicyClient />);
 
-    const backButton = screen.getByRole('button', { name: /back/i });
-    expect(backButton).toBeInTheDocument();
+    const backButtons = screen.getAllByRole('button', { name: /back/i });
+    expect(backButtons).toHaveLength(2);
+    expect(backButtons[0]).toHaveAttribute('data-testid', 'legal-back');
+    expect(screen.getByTestId('in-app-page-bar').className).toContain('sticky');
+  });
+
+  it('the back buttons step back into the app when it opened the page', () => {
+    const back = jest.spyOn(inAppPageNav, 'back').mockImplementation(() => {});
+    const home = jest.spyOn(inAppPageNav, 'home').mockImplementation(() => {});
+    noteInAppPageOpen();
+    window.history.pushState({}, '');
+    render(<PrivacyPolicyClient />);
+    for (const b of screen.getAllByRole('button', { name: /back/i })) fireEvent.click(b);
+    expect(back).toHaveBeenCalledTimes(2);
+    expect(home).not.toHaveBeenCalled();
+    sessionStorage.clear();
+    back.mockRestore();
+    home.mockRestore();
   });
 });

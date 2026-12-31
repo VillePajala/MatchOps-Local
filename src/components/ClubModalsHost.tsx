@@ -73,6 +73,7 @@ import AttendanceSheet from '@/components/AttendanceSheet';
 // Not lazy: the wizard already bundles it, and a lazy layer that failed to
 // load would leave an empty full-screen layer with no way to close it.
 import PlanQuickView from '@/components/PlanQuickView';
+import AfterRecordModal from '@/components/AfterRecordModal';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
@@ -102,6 +103,23 @@ export interface ClubModalsHostProps {
   /** The persisted current game was deleted - the page remounts a live match
    *  so it cannot keep autosaving a ghost. No-op on the start screen. */
   onActiveGameDeleted?: () => void;
+  /**
+   * "Kirjaa tulos" (after-record mode): the game on that screen, or null. The
+   * state lives in page.tsx so Home's card can open it too (`openAfterRecord`).
+   */
+  afterRecordGameId?: string | null;
+  /** Kaikki ottelut's "⋯" entry opens the screen through this. */
+  onOpenAfterRecord?: (gameId: string) => void;
+  /** The screen closed; `changed` = a save happened that "Valmis" did not report. */
+  onCloseAfterRecord?: (changed: boolean) => void;
+  /** "Valmis": the game is now recorded. */
+  onRecorded?: (gameId: string) => void;
+  /**
+   * The after-record screen rewrote the game the live match has loaded: the
+   * page remounts the match so it reads the stored game, instead of saving
+   * its stale copy back over the record.
+   */
+  onActiveGameRewritten?: () => void;
 }
 
 /**
@@ -132,6 +150,63 @@ function HostAttendanceSheet({ request, onClose, onLiveGameChanged }: {
   );
 }
 
+/**
+ * "Kirjaa tulos" at host level. It never loads the game into the match
+ * session; when the match on screen IS this game, its pending autosave is
+ * landed first, and it is remounted from storage after a change.
+ */
+function HostAfterRecord({ gameId, liveGameId, onFlushLiveGame, onClose, onRecorded, onActiveGameRewritten }: {
+  gameId: string;
+  liveGameId: string | null | undefined;
+  onFlushLiveGame?: () => Promise<void>;
+  onClose: (changed: boolean) => void;
+  onRecorded?: (gameId: string) => void;
+  onActiveGameRewritten?: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const { userId } = useDataStore();
+  const [ready, setReady] = React.useState(!onFlushLiveGame);
+  const changedRef = React.useRef(false);
+  const recordedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (ready || !onFlushLiveGame) return;
+    let cancelled = false;
+    void onFlushLiveGame()
+      .catch(() => undefined)
+      .then(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, onFlushLiveGame]);
+  if (!ready) return null;
+  return (
+    <AfterRecordModal
+      gameId={gameId}
+      userId={userId}
+      onSaved={() => {
+        changedRef.current = true;
+        void queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, userId] });
+      }}
+      onRecorded={(id) => {
+        recordedRef.current = true;
+        onRecorded?.(id);
+      }}
+      onClose={() => {
+        const changed = changedRef.current;
+        onClose(changed && !recordedRef.current);
+        // The live match holds its own copy of this game: reload it.
+        if (changed && onFlushLiveGame && liveGameId === gameId) {
+          void queryClient
+            .invalidateQueries({ queryKey: [...queryKeys.savedGames, userId] })
+            .finally(() => onActiveGameRewritten?.());
+        }
+      }}
+    />
+  );
+}
+
 /** The compact plan screen as a full-screen layer over Home. */
 function HostPlanQuickView({ target, onClose }: { target: PlanQuickViewTarget; onClose: () => void }) {
   const { userId } = useDataStore();
@@ -144,7 +219,15 @@ function HostPlanQuickView({ target, onClose }: { target: PlanQuickViewTarget; o
   );
 }
 
-export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: ClubModalsHostProps = {}) {
+export default function ClubModalsHost({
+  onEnterMatch,
+  onActiveGameDeleted,
+  afterRecordGameId = null,
+  onOpenAfterRecord,
+  onCloseAfterRecord,
+  onRecorded,
+  onActiveGameRewritten,
+}: ClubModalsHostProps = {}) {
   const { t } = useTranslation();
   const {
     isTrainingResourcesOpen,
@@ -318,30 +401,12 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
     }
   };
 
-  // New-user experience: when the empty-roster guard sends the coach to the
-  // roster to "Add Players", remember to bring them BACK to New Game setup on
-  // close instead of dropping them on Home. Only resume if they actually added
-  // a player (roster now non-empty, same value the guard checks) - otherwise
-  // reopening would just re-trigger the "No Players" confirm.
-  const [resumeNewGameAfterRoster, setResumeNewGameAfterRoster] = React.useState(false);
-  const handleCloseRosterModal = () => {
-    setIsRosterModalOpen(false);
-    if (resumeNewGameAfterRoster) {
-      setResumeNewGameAfterRoster(false);
-      if (newGameSetup.masterRoster.length > 0) {
-        setIsNewGameSetupModalOpen(true);
-      }
-    }
-  };
+  const handleCloseRosterModal = () => setIsRosterModalOpen(false);
 
-  // Empty club roster: creating a game is meaningless - swap the setup modal
-  // for the add-players confirm (mirrors the match-side pre-open guard, and
-  // covers the Home entry which opens the flag directly via the bridge).
-  // While the roster query is still LOADING, render NEITHER surface: showing
-  // the confirm could flash over a populated roster, and showing the setup
-  // form could flash an empty roster over a truly empty one.
-  const showNoPlayersInsteadOfNewGame =
-    isNewGameSetupModalOpen && !newGameSetup.isRosterLoading && newGameSetup.masterRoster.length === 0;
+  // An empty club roster opens the setup as usual: its player list shows
+  // "Joukkueessa ei vielä pelaajia" with an inline add (review C4), so there is
+  // no add-players detour. While the roster query is LOADING the setup waits,
+  // so an empty list never flashes over a populated roster.
   // The form's defaults (team, players, previous game, competition) are applied
   // ONCE when it opens, so it also waits for the teams, games and competitions
   // while they are LOADING (a cold start). A failed query is not loading: the
@@ -351,18 +416,13 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
   const showNewGameSetup =
     isNewGameSetupModalOpen &&
     !newGameSetup.isRosterLoading &&
-    !isNewGameDefaultsDataLoading &&
-    !showNoPlayersInsteadOfNewGame;
+    !isNewGameDefaultsDataLoading;
 
   // Roster modal's per-player stats shortcut: set the shared deep-link and
   // open the HOST-level club stats on the player tab (L.4) - no match mount.
   const handleOpenPlayerStats = (playerId: string) => {
     const player = rosterSettings.availablePlayers.find((p) => p.id === playerId);
     if (!player) return;
-    // Leaving the roster sideways (into player stats) abandons the add-players
-    // detour, so drop any pending "resume New Game" intent to avoid a stale
-    // reopen the next time the roster is closed.
-    setResumeNewGameAfterRoster(false);
     setSelectedPlayerForStats(player);
     setIsRosterModalOpen(false);
     openClubStatsToTab('player');
@@ -371,7 +431,6 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
   // Roster menu's "Ulkoiset pelit": the same sideways move as the stats
   // shortcut, into the dedicated modal with the player already picked.
   const handleOpenExternalGames = (playerId: string) => {
-    setResumeNewGameAfterRoster(false);
     setExternalGamesPlayerId(playerId);
     setIsRosterModalOpen(false);
     setIsExternalGamesOpen(true);
@@ -507,6 +566,7 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           onDelete={loadGame.handleDeleteGame}
           onExportOneJson={loadGame.handleExportOneJson}
           onExportOneExcel={loadGame.handleExportOneExcel}
+          onAfterRecord={onOpenAfterRecord}
           currentGameId={loadGame.currentGameId}
           seasons={seasonTournament.seasons}
           tournaments={seasonTournament.tournaments}
@@ -518,6 +578,18 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           isGameDeleting={loadGame.isGameDeleting}
           gameDeleteError={loadGame.gameDeleteError}
           processingGameId={loadGame.processingGameId}
+        />
+      )}
+      {/* "Kirjaa tulos": over Kaikki ottelut or Home; closing returns there. */}
+      {afterRecordGameId && (
+        <HostAfterRecord
+          key={afterRecordGameId}
+          gameId={afterRecordGameId}
+          liveGameId={loadGame.currentGameId}
+          onFlushLiveGame={plannerLiveGameHooks?.onFlushLiveGame}
+          onClose={(changed) => onCloseAfterRecord?.(changed)}
+          onRecorded={onRecorded}
+          onActiveGameRewritten={onActiveGameRewritten}
         />
       )}
       {showNewGameSetup && (
@@ -560,19 +632,6 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           onRenameOpponent={renameOpponent}
         />
       )}
-      <ConfirmationModal
-        isOpen={showNoPlayersInsteadOfNewGame}
-        title={t('controlBar.noPlayersTitle', 'No Players in Roster')}
-        message={t('controlBar.noPlayersForNewGame', 'You need at least one player in your roster to create a game. Would you like to add players now?')}
-        onConfirm={() => {
-          handleCloseNewGameSetup();
-          setResumeNewGameAfterRoster(true);
-          setIsRosterModalOpen(true);
-        }}
-        onCancel={handleCloseNewGameSetup}
-        confirmLabel={t('common.addPlayers', 'Add Players')}
-        variant="primary"
-      />
       {/* "Ketkä ovat paikalla?" - from Home's next-game card or the match
           menu before kick-off. A save that changed the game refreshes the
           live match when it is the one on screen (the same hook the

@@ -752,6 +752,8 @@ spine is cheap. Ordered by value for effort:
   coach's own provider on the same transcription engine, with a coaching-terms hint and no names;
   the audio stays in memory only (never stored, never synced) and the words are appended for
   editing, never sent on automatically.
+  A PHOTO can replace the pen (2026-12-10, "Kuva"): only the area the coach crops leaves the phone, re-encoded on the device (no EXIF), held in memory only; the picker reminds the coach to crop out names and faces.
+  "Harjoitus kuvasta (AI)" (2026-12-10): a whole practice from a cropped photo of a written plan; besides the photo and idea text, only a compact catalogue of the coach's drill NAMES (short aliases, category, minutes, fixed tags; no ids, descriptions or player data) leaves the phone.
 - **Season summaries: NOT low-hanging.** They widen what leaves the device from one match
   to a season of observations about a child. That is a real privacy escalation and the
   point where the legal review this doc recommends stops being optional.

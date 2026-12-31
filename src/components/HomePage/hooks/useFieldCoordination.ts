@@ -46,6 +46,14 @@ import {
   type SubSlot,
 } from '@/utils/formations';
 import { getPresetById } from '@/config/formationPresets';
+import {
+  applyPlannedPairs,
+  benchSwapChange,
+  placeOnOccupiedSpot,
+  revertChange,
+  type FieldSubChange,
+  type PlannedPair,
+} from '@/utils/fieldSubstitution';
 
 // Keeper-zone geometry for the position-driven goalie rule. Promotion uses the
 // tight zone; demotion uses a wider exit threshold (hysteresis) so a goalie
@@ -54,6 +62,17 @@ const GOALIE_X = 0.5;
 const GOALIE_Y = 0.95;
 const PROMOTE_THRESHOLD = 0.05; // enter the keeper spot -> become goalie
 const DEMOTE_THRESHOLD = 0.1;   // clearly leave the goalmouth -> stop being goalie
+
+/** Players who stand somewhere else (or are new) in `after`: the discs an edit moved. */
+function movedPlayerIds(before: readonly Player[], after: readonly Player[]): string[] {
+  const was = new Map(before.map(p => [p.id, p]));
+  return after
+    .filter(p => {
+      const b = was.get(p.id);
+      return !b || b.relX !== p.relX || b.relY !== p.relY;
+    })
+    .map(p => p.id);
+}
 
 /**
  * Parameters for useFieldCoordination hook
@@ -99,6 +118,13 @@ export interface UseFieldCoordinationParams {
    * Only the MOVED player's status ever changes by position.
    */
   onAssignGoalieByPosition?: (playerId: string, isGoalie: boolean) => void;
+  /**
+   * Called when a field edit by the coach is a substitution - a bench disc
+   * swapped with a field disc (C9), or a player placed from the bar onto a
+   * player on the pitch (C10) - with what moved and the field it leaves. The
+   * parent offers the undo ("Kumoa"). Must be stable (ref pattern).
+   */
+  onSubstitution?: (change: FieldSubChange, playersAfter: Player[]) => void;
 }
 
 /**
@@ -130,6 +156,17 @@ export interface UseFieldCoordinationReturn {
   handlePlayerRemove: (playerId: string) => void;
   handleDropOnField: (playerId: string, relX: number, relY: number) => void;
   handlePlayersSwap: (playerAId: string, playerBId: string) => void;
+  /**
+   * "Make the sub" on the planned-sub card (C5): carries out the planned pairs
+   * on the field as one history step. Returns what moved and the field it
+   * leaves, or null when every pair was skipped (nothing changed).
+   */
+  handleApplyPlannedSubs: (pairs: readonly PlannedPair[]) => { change: FieldSubChange; playersAfter: Player[] } | null;
+  /**
+   * The undo of one substitution: moves back only the players it moved (one
+   * history step). False when nothing was left to move back.
+   */
+  handleRevertSubstitution: (change: FieldSubChange) => boolean;
   handlePlayerDragStartFromBar: (playerInfo: Player) => void;
   handlePlayerTapInBar: (playerInfo: Player | null) => void;
   handlePlayerDropViaTouch: (relX: number, relY: number) => void;
@@ -242,6 +279,7 @@ export function useFieldCoordination({
   showToast,
   t,
   onAssignGoalieByPosition,
+  onSubstitution,
 }: UseFieldCoordinationParams): UseFieldCoordinationReturn {
 
   // --- State for reset field confirmation modal ---
@@ -256,6 +294,10 @@ export function useFieldCoordination({
   useEffect(() => {
     availablePlayersRef.current = availablePlayers;
   }, [availablePlayers]);
+  const selectedPlayerIdsRef = useRef<string[]>(selectedPlayerIds);
+  useEffect(() => {
+    selectedPlayerIdsRef.current = selectedPlayerIds;
+  }, [selectedPlayerIds]);
 
   // --- Ref to track pending history save after player move end ---
   // This avoids calling saveStateToHistory inside setState (React anti-pattern)
@@ -308,6 +350,18 @@ export function useFieldCoordination({
     saveStateToHistory,
   });
 
+  // The field as last committed, for the substitution handlers that must know
+  // synchronously what they changed (the undo offer needs it). Their own
+  // writes update it at once, so two quick taps never read a stale field.
+  const playersOnFieldRef = useRef<Player[]>(playersOnField);
+  useEffect(() => {
+    playersOnFieldRef.current = playersOnField;
+  }, [playersOnField]);
+  const subSlotsRef = useRef<SubSlot[]>(subSlots);
+  useEffect(() => {
+    subSlotsRef.current = subSlots;
+  }, [subSlots]);
+
   // --- Hook: useFieldInteractions (drawing mode toggle) ---
   const { isDrawingEnabled, toggleDrawingMode: handleToggleDrawingMode } = useFieldInteractions({
     onPersistError: () => {
@@ -349,23 +403,6 @@ export function useFieldCoordination({
 
   // --- Player Movement Handlers ---
 
-  /**
-   * Handle player drop from player bar onto field
-   *
-   * Uses ref to access latest availablePlayers to avoid race conditions when
-   * user toggles goalie status and immediately places player on field.
-   * handlePlayerDrop is stable because useGameState uses functional setState
-   * pattern, avoiding dependency on playersOnField.
-   */
-  const handleDropOnField = useCallback((playerId: string, relX: number, relY: number) => {
-    // Use ref to get the most current availablePlayers (fixes goalie toggle race condition)
-    const droppedPlayer = availablePlayersRef.current.find(p => p.id === playerId);
-    if (droppedPlayer) {
-      handlePlayerDrop(droppedPlayer, { relX, relY });
-    } else {
-      logger.error(`Dropped player with ID ${playerId} not found in availablePlayers.`);
-    }
-  }, [handlePlayerDrop]); // availablePlayers removed - using ref instead
 
   /**
    * Handle player movement on field (dragging)
@@ -486,7 +523,82 @@ export function useFieldCoordination({
     // position-driven goalie rule considers both (the one entering the keeper
     // spot is promoted, a goalie leaving it is demoted).
     handlePlayerMoveEnd([playerAId, playerBId]);
-  }, [handlePlayerMoveEnd, setPlayersOnField]);
+
+    // A bench disc swapped with a field disc is a substitution (C9): reported
+    // with the field it leaves, for the undo offer.
+    const change = benchSwapChange(playersOnFieldRef.current, playerAId, playerBId);
+    if (change) {
+      const to = new Map(change.after.map(a => [a.id, a]));
+      const after = playersOnFieldRef.current.map(p => {
+        const a = to.get(p.id);
+        return a ? { ...p, relX: a.relX, relY: a.relY } : p;
+      });
+      playersOnFieldRef.current = after;
+      onSubstitution?.(change, after);
+    }
+  }, [handlePlayerMoveEnd, setPlayersOnField, onSubstitution]);
+
+  /**
+   * "Make the sub" (C5): the planned pairs carried out on the field. Skipped
+   * pairs and the bench places are decided by applyPlannedPairs; the result
+   * is one history step, persisted like any other field edit.
+   */
+  const handleApplyPlannedSubs = useCallback((pairs: readonly PlannedPair[]) => {
+    const before = playersOnFieldRef.current;
+    const result = applyPlannedPairs(
+      before,
+      pairs,
+      selectedPlayerIdsRef.current,
+      subSlotsRef.current,
+      availablePlayersRef.current,
+    );
+    if (!result) return null;
+    playersOnFieldRef.current = result.players;
+    setPlayersOnField(result.players);
+    handlePlayerMoveEnd(movedPlayerIds(before, result.players));
+    return { change: result.change, playersAfter: result.players };
+  }, [setPlayersOnField, handlePlayerMoveEnd]);
+
+  const handleRevertSubstitution = useCallback((change: FieldSubChange) => {
+    const before = playersOnFieldRef.current;
+    const reverted = revertChange(before, change);
+    if (!reverted) return false;
+    playersOnFieldRef.current = reverted;
+    setPlayersOnField(reverted);
+    handlePlayerMoveEnd(movedPlayerIds(before, reverted));
+    return true;
+  }, [setPlayersOnField, handlePlayerMoveEnd]);
+
+  /**
+   * Handle player drop from player bar onto field
+   *
+   * Uses ref to access latest availablePlayers to avoid race conditions when
+   * user toggles goalie status and immediately places player on field.
+   *
+   * Dropped exactly onto a player on the pitch (the field snaps a placement
+   * tap on a disc to that disc's spot), the placed player takes the spot and
+   * the one standing there goes to the bench lane (C10) - before, they stayed
+   * hidden under the newcomer and the bench slot was left empty. One history
+   * step; a bench <-> pitch exchange is reported as a substitution.
+   */
+  const handleDropOnField = useCallback((playerId: string, relX: number, relY: number) => {
+    // Use ref to get the most current availablePlayers (fixes goalie toggle race condition)
+    const droppedPlayer = availablePlayersRef.current.find(p => p.id === playerId);
+    if (!droppedPlayer) {
+      logger.error(`Dropped player with ID ${playerId} not found in availablePlayers.`);
+      return;
+    }
+    const before = playersOnFieldRef.current;
+    const replaced = placeOnOccupiedSpot(before, droppedPlayer, { relX, relY }, subSlotsRef.current);
+    if (!replaced) {
+      handlePlayerDrop(droppedPlayer, { relX, relY });
+      return;
+    }
+    playersOnFieldRef.current = replaced.players;
+    setPlayersOnField(replaced.players);
+    handlePlayerMoveEnd(movedPlayerIds(before, replaced.players));
+    if (replaced.change) onSubstitution?.(replaced.change, replaced.players);
+  }, [handlePlayerDrop, setPlayersOnField, handlePlayerMoveEnd, onSubstitution]);
 
   /**
    * Handle player removal from field
@@ -773,6 +885,8 @@ export function useFieldCoordination({
     handlePlayerMove,
     handlePlayerMoveEnd,
     handlePlayersSwap,
+    handleApplyPlannedSubs,
+    handleRevertSubstitution,
     handlePlayerRemove,
     handleDropOnField,
     handlePlayerDragStartFromBar: touchInteractions.handleDragStart, // Delegated to useTouchInteractions

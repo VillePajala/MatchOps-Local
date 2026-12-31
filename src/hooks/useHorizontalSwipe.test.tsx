@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { render, fireEvent, screen } from '@testing-library/react';
 import { useHorizontalSwipe, lockAxis, swipeDirection, isSwipeIgnoredTarget, SWIPE_DEFAULTS } from './useHorizontalSwipe';
 
@@ -16,6 +17,9 @@ function Area({ onLeft, onRight, enabled = true }: { onLeft: () => void; onRight
       <div role="tablist" data-testid="tablist" />
       <div data-testid="scroller" style={{ overflowX: 'auto' }}><span data-testid="in-scroller">wide</span></div>
       <div data-swipe-ignore="" data-testid="opted-out" />
+      <div role="menu" data-testid="menu" />
+      {/* A layer portalled to <body>: React bubbles its events through this area (r24 data loss). */}
+      {createPortal(<button type="button" data-testid="portal-backdrop" className="fixed inset-0" />, document.body)}
     </div>
   );
 }
@@ -132,10 +136,26 @@ describe('useHorizontalSwipe', () => {
     expect(onRight).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['input', 'in-dialog', 'tablist', 'opted-out'])('ignores a swipe starting on %s', (id) => {
+  it.each(['input', 'in-dialog', 'tablist', 'opted-out', 'menu'])('ignores a swipe starting on %s', (id) => {
     const { onLeft } = setup();
     gesture(screen.getByTestId(id), [300, 300], [100, 300]);
     expect(onLeft).not.toHaveBeenCalled();
+  });
+
+  /**
+   * r24 data loss: a swipe on a menu's backdrop (portalled to <body>, no dialog around it) over the
+   * drill editor bubbled through React to Home's tab content, switched the tab and unmounted the
+   * editor with its unsaved drawing. A gesture whose DOM target is outside the area is never a swipe.
+   * @critical
+   */
+  it('ignores a swipe on a layer portalled out of the area', () => {
+    const { onLeft, onRight } = setup();
+    const backdrop = screen.getByTestId('portal-backdrop');
+    expect(screen.getByTestId('area').contains(backdrop)).toBe(false);
+    gesture(backdrop, [300, 300], [100, 300]);
+    gesture(backdrop, [100, 300], [300, 300]);
+    expect(onLeft).not.toHaveBeenCalled();
+    expect(onRight).not.toHaveBeenCalled();
   });
 
   it('ignores multi-finger and cancelled gestures', () => {

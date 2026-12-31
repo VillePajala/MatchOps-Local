@@ -176,6 +176,33 @@ describe('NewGameSetupModal', () => {
     expect(checkbox).toBeChecked();
   });
 
+  /**
+   * Review C4: an empty roster is a card with one way forward right here
+   * (no pointer to another screen), and "Create game" waits for a player.
+   * @critical
+   */
+  test('C4: an empty roster shows the add-players card and keeps Create game disabled', async () => {
+    const saved = { id: 'new-1', name: 'Eka', isGoalie: false, receivedFairPlayCard: false };
+    const onAddPlayerToRoster = jest.fn().mockResolvedValue(saved);
+    render(
+      <ToastProvider>
+        <NewGameSetupModal {...defaultProps} masterRoster={[]} onAddPlayerToRoster={onAddPlayerToRoster} />
+      </ToastProvider>
+    );
+    expect(await screen.findByText('No players in the team yet')).toBeInTheDocument();
+    expect(screen.getByText('Add players here. First names are enough.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add new player/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create Game' })).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('player-selection-empty-add'));
+    fireEvent.change(screen.getByPlaceholderText('New player name'), { target: { value: 'Eka' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(onAddPlayerToRoster).toHaveBeenCalledWith('Eka', undefined));
+    expect(await screen.findByText('Eka')).toBeInTheDocument();
+    expect(screen.getByText('Eka').closest('label')!.querySelector('input')!).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Create Game' })).toBeEnabled();
+  });
+
   test('R1: duplicate name is refused with an inline message, no club write', async () => {
     const onAddPlayerToRoster = jest.fn();
     render(
@@ -2553,7 +2580,7 @@ describe('NewGameSetupModal', () => {
       getTeamRoster.mockResolvedValue([]);
       await openDefaults();
       await waitFor(() => expect(getTeamRoster).toHaveBeenCalledWith('team1'));
-      expect(screen.queryByText('Empty Team Roster')).not.toBeInTheDocument();
+      expect(screen.queryByText('No players in the team')).not.toBeInTheDocument();
     });
 
     it('a slow "last team name" read does not overwrite the preselected team', async () => {

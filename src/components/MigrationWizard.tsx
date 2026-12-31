@@ -51,13 +51,50 @@ import {
   type MigrationCounts,
   type MigrationProgress,
 } from '@/services/migrationService';
+import { MIGRATION_MESSAGES } from '@/services/migrationMessages';
 import logger from '@/utils/logger';
+import { formatAppPercent } from '@/utils/localeFormat';
+
+type TranslateFn = (key: string, fallback: string) => string;
+
+/**
+ * migrationService's progress and result messages (fixed English) in the app's language (r33 T12:
+ * "Migration complete! ..." showed in English at 100 %). Keyed by MIGRATION_MESSAGES itself, so a
+ * message added there without a line here fails the test that walks them all. A message this does
+ * not know shows as nothing, never as English.
+ */
+export function translateMigrationMessage(message: string, t: TranslateFn): string {
+  const messageMap: Record<string, string> = {
+    [MIGRATION_MESSAGES.PREPARING]: t('migration.preparing', 'Preparing migration...'),
+    [MIGRATION_MESSAGES.EXPORTING]: t('migration.exporting', 'Exporting local data...'),
+    [MIGRATION_MESSAGES.VALIDATING]: t('migration.validating', 'Validating data integrity...'),
+    [MIGRATION_MESSAGES.UPLOADING]: t('migration.uploading', 'Uploading to cloud...'),
+    [MIGRATION_MESSAGES.VERIFYING]: t('migration.verifying', 'Verifying migration...'),
+    [MIGRATION_MESSAGES.SUCCESS]: `${t('migration.success', 'Migration complete!')} ${t('migration.successDescription', 'Your data is now synced to the cloud.')}`,
+    [MIGRATION_MESSAGES.PARTIAL_FAILURE]: t('migration.partialFailure', 'Migration was interrupted. Your local data is safe. Please try again.'),
+    [MIGRATION_MESSAGES.VERIFICATION_FAILED]: t('migration.verificationFailed', 'Migration completed but verification failed. Please retry.'),
+    [MIGRATION_MESSAGES.NETWORK_ERROR]: t('migration.networkError', 'Network error during migration. Your local data is unchanged.'),
+    [MIGRATION_MESSAGES.CLEAR_LOCAL_PROMPT]: t('migration.clearLocalPrompt', 'Would you like to clear local data? (Your cloud data is safe)'),
+    [MIGRATION_MESSAGES.SESSION_EXPIRED]: t('migration.errors.sessionExpired', 'Session expired. Please sign in again.'),
+    // The stage messages migrationService writes inline.
+    'Checking cloud status...': t('migration.uploading', 'Uploading to cloud...'),
+    'Clearing existing cloud data...': t('migration.clearing', 'Clearing existing cloud data...'),
+    'No data to migrate.': t('migration.noData', 'No data found to migrate.'),
+  };
+  return messageMap[message] ?? '';
+}
 
 /**
  * Sanitize error string to prevent information leakage.
  */
 function sanitizeErrorString(message: string, t: (key: string, fallback: string) => string): string {
   const lowerMessage = message.toLowerCase();
+
+  // The service answered with an error (5xx) - not the connection (r32). Checked
+  // before "network": an exhausted retry of a 5xx still reads "network error".
+  if (lowerMessage.includes('server error')) {
+    return t('migration.errors.server', "The service didn't respond correctly. Please try again shortly.");
+  }
 
   if (lowerMessage.includes('network') || lowerMessage.includes('fetch') || lowerMessage.includes('offline')) {
     return t('migration.errors.network', 'Network error. Please check your connection and try again.');
@@ -108,6 +145,12 @@ export interface MigrationWizardProps {
   onComplete: () => void;
   /** Called when user skips migration permanently (clicks "Not Now") */
   onSkip: () => void;
+  /**
+   * Called when the user closes the wizard after a failure (r32): the counts could
+   * not be read or the move failed. Not an answer - the offer comes back later.
+   * Without it, those exits fall back to onSkip.
+   */
+  onPostpone?: () => void;
   /** Called when user discards local data */
   onDiscard: () => void;
   /** @deprecated Use onSkip instead */
@@ -123,6 +166,7 @@ export interface MigrationWizardProps {
 const MigrationWizard: React.FC<MigrationWizardProps> = ({
   onComplete,
   onSkip,
+  onPostpone,
   onDiscard,
 }) => {
   const { t } = useTranslation();
@@ -261,54 +305,62 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
 
   // Translate entity names for display
   // Handles both plain names ("games") and names with counts ("games (3/78)")
+  // Progress names come from migrationService in English ("team rosters",
+  // "games (3/78)"); every one has a translation here - an unmapped name used to
+  // show through ("Siirretään playtime plans...", r32).
   const translateEntity = (entity: string): string => {
     const translationMap: Record<string, string> = {
-      'players': t('migration.summary.players', 'Players'),
-      'teams': t('migration.summary.teams', 'Teams'),
-      'teamRosters': t('migration.summary.teamRosters', 'Team Roster Assignments'),
-      'seasons': t('migration.summary.seasons', 'Leagues'),
-      'tournaments': t('migration.summary.tournaments', 'Tournaments'),
-      'games': t('migration.summary.games', 'Games'),
-      'personnel': t('migration.summary.personnel', 'Personnel'),
-      'warmupPlan': t('migration.summary.warmupPlan', 'Warmup Plan'),
-      'settings': t('migration.summary.settings', 'Settings'),
+      players: t('migration.summary.players', 'Players'),
+      teams: t('migration.summary.teams', 'Teams'),
+      teamrosters: t('migration.summary.teamRosters', 'Team players'),
+      seasons: t('migration.summary.seasons', 'Leagues'),
+      tournaments: t('migration.summary.tournaments', 'Tournaments'),
+      games: t('migration.summary.games', 'Games'),
+      personnel: t('migration.summary.personnel', 'Personnel'),
+      playeradjustments: t('migration.summary.playerAdjustments', 'Player Adjustments'),
+      warmupplan: t('migration.summary.warmupPlan', 'Warmup Plan'),
+      settings: t('migration.summary.settings', 'Settings'),
+      playtimeplans: t('migration.summary.playtimePlans', 'Playing-time plans'),
+      // count: 2 picks the plural label ("Harjoitteet"): the step names a kind, not a number.
+      drills: t('migration.summary.drills', { count: 2, defaultValue: 'Drills' }),
+      trainingsessions: t('migration.summary.trainingSessions', { count: 2, defaultValue: 'Practice sessions' }),
+      activetimerecords: t('migration.summary.activeTimeRecords', { count: 2, defaultValue: 'Active-time measurements' }),
     };
+    const translate = (name: string) => translationMap[name.replace(/\s+/g, '').toLowerCase()] || name;
     // Handle "games (3/78)" format — extract base name and preserve count suffix
-    const match = entity.match(/^(\w+)\s*(\(.+\))$/);
+    const match = entity.match(/^([a-z ]+?)\s*(\(.+\))$/i);
     if (match) {
-      const baseName = match[1];
-      const suffix = match[2];
-      return `${translationMap[baseName] || baseName} ${suffix}`;
+      return `${translate(match[1])} ${match[2]}`;
     }
-    return translationMap[entity] || entity;
-  };
-
-  // Translate progress messages from migrationService (which uses hardcoded English strings)
-  const translateMessage = (message: string): string => {
-    const messageMap: Record<string, string> = {
-      'Preparing migration...': t('migration.preparing', 'Preparing migration...'),
-      'Exporting local data...': t('migration.exporting', 'Exporting local data...'),
-      'Validating data integrity...': t('migration.validating', 'Validating data integrity...'),
-      'Uploading to cloud...': t('migration.uploading', 'Uploading to cloud...'),
-      'Checking cloud status...': t('migration.uploading', 'Uploading to cloud...'),
-      'Clearing existing cloud data...': t('migration.clearing', 'Clearing existing cloud data...'),
-      'Verifying migration...': t('migration.verifying', 'Verifying migration...'),
-    };
-    return messageMap[message] || message;
+    return translate(entity);
   };
 
   // Render data summary grid
   const renderDataSummary = (counts: MigrationCounts) => {
     const items = [
-      { key: 'games', count: counts.games },
-      { key: 'players', count: counts.players },
-      { key: 'teams', count: counts.teams },
-      { key: 'seasons', count: counts.seasons },
-      { key: 'tournaments', count: counts.tournaments },
-      { key: 'personnel', count: counts.personnel },
+      { key: 'games', label: translateEntity('games'), count: counts.games },
+      { key: 'players', label: translateEntity('players'), count: counts.players },
+      { key: 'teams', label: translateEntity('teams'), count: counts.teams },
+      { key: 'seasons', label: translateEntity('seasons'), count: counts.seasons },
+      { key: 'tournaments', label: translateEntity('tournaments'), count: counts.tournaments },
+      { key: 'personnel', label: translateEntity('personnel'), count: counts.personnel },
+      // The training planner (r31): a coach who uses only Treenit saw "No data found".
+      { key: 'drills', label: t('migration.summary.drills', 'Drills', { count: counts.drills ?? 0 }), count: counts.drills ?? 0 },
+      {
+        key: 'trainingSessions',
+        label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }),
+        count: counts.trainingSessions ?? 0,
+      },
+      {
+        key: 'playtimePlans',
+        label: t('migration.summary.playtimePlans', 'Playing-time plans'),
+        count: counts.playtimePlans ?? 0,
+      },
+      { key: 'warmupPlan', label: translateEntity('warmupPlan'), count: counts.warmupPlan ? 1 : 0 },
     ].filter(item => item.count > 0);
+    const measurements = counts.activeTimeRecords ?? 0;
 
-    if (items.length === 0) {
+    if (items.length === 0 && measurements === 0) {
       return (
         <p className="text-ink-3 text-sm text-center">
           {t('migration.noData', 'No data found to migrate.')}
@@ -318,12 +370,18 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
 
     return (
       <div className="grid grid-cols-2 gap-2 text-sm">
-        {items.map(({ key, count }) => (
+        {items.map(({ key, label, count }) => (
           <div key={key} className="flex justify-between text-ink-2">
-            <span>{translateEntity(key)}</span>
+            <span>{label}</span>
             <span className="text-ink-3">{count}</span>
           </div>
         ))}
+        {/* Aktiivinen aika (r33 T17): one phrase across the row, "Aktiivinen aika: 3 mittausta". */}
+        {measurements > 0 && (
+          <div className="col-span-2 text-ink-2" data-testid="migration-summary-active-time">
+            {t('common.activeTimeCount', { count: measurements, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}
+          </div>
+        )}
       </div>
     );
   };
@@ -344,15 +402,15 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
               style={{ width: `${Math.max(percent, 5)}%` }}
             />
           </div>
-          <div className="absolute right-0 top-4 text-xs text-ink-3">
-            {percent}%
+          <div className="absolute right-0 top-4 text-xs text-ink-3" data-testid="migration-percent">
+            {formatAppPercent(percent, 0)}
           </div>
         </div>
 
         {/* Status message */}
         <div className="text-center">
           <HiOutlineArrowPath className="h-8 w-8 text-ink-2 mx-auto animate-spin mb-2" />
-          <p className="text-ink-2">{message ? translateMessage(message) : ''}</p>
+          <p className="text-ink-2">{message ? translateMigrationMessage(message, t) : ''}</p>
           {currentEntity && (
             <p className="text-sm text-ink-3 mt-1">
               {t('migration.progress.entity', 'Migrating {{entity}}...', { entity: translateEntity(currentEntity) })}
@@ -473,6 +531,10 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
     }
   };
 
+  // Leaving after a failure is no answer to the offer (r32): it comes back later.
+  const leaveAfterFailure = onPostpone ?? onSkip;
+  const failed = step === 'error' || (step === 'preview' && loadError !== null);
+
   // Render footer actions
   const renderActions = () => {
     switch (step) {
@@ -482,7 +544,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
           return (
             <>
               <button
-                onClick={onSkip}
+                onClick={leaveAfterFailure}
                 className={secondaryButtonStyle}
               >
                 {t('common.cancel', 'Cancel')}
@@ -560,7 +622,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
         return (
           <>
             <button
-              onClick={onSkip}
+              onClick={leaveAfterFailure}
               className={secondaryButtonStyle}
             >
               {t('common.cancel', 'Cancel')}
@@ -595,7 +657,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
           </h2>
           {step !== 'syncing' && (
             <button
-              onClick={step === 'complete' ? onComplete : onSkip}
+              onClick={step === 'complete' ? onComplete : failed ? leaveAfterFailure : onSkip}
               className={wizardCloseButtonStyle}
               aria-label={t('common.close', 'Close')}
             >

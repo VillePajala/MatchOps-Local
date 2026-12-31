@@ -5,6 +5,7 @@
  */
 import type { AppState } from '@/types';
 import { resolveGameResult } from './gameResult';
+import { countsAsPlayed } from './matchPlayedDefault';
 
 export interface TeamRecord {
   gamesPlayed: number;
@@ -50,9 +51,9 @@ export function computeTeamRecord(games: AppState[]): TeamRecord {
 
 /**
  * A league's or tournament's record as its list card shows it: every linked
- * game that has been played (`isPlayed !== false`, as the stats view counts),
+ * game that counts as played (`countsAsPlayed`, as the stats view counts),
  * whichever team played it.
  */
 export function computeCompetitionRecord(linkedGames: AppState[]): TeamRecord {
-  return computeTeamRecord(linkedGames.filter((g) => g.isPlayed !== false));
+  return computeTeamRecord(linkedGames.filter(countsAsPlayed));
 }

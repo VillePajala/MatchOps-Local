@@ -1,11 +1,14 @@
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import ServiceWorkerRegistration, {
   SEEN_RELEASE_KEY,
+  NOTES_SEEN_KEY,
   PENDING_CHECK_MS,
   CONTROLLER_CHANGE_TIMEOUT_MS,
   UPDATE_CHECK_TIMEOUT_MS,
   CHECK_RETRY_DELAYS_MS,
   LATER_REARM_MS,
+  MANUAL_INSTALL_WAIT_MS,
+  checkForUpdateNow,
   dialogOpen,
   isSafeToApplyUpdate,
   updateBlockers,
@@ -15,6 +18,16 @@ import { setMatchLive } from '@/utils/matchTimerSignal';
 import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
+import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
+import { TREENIT_INTRO_CHECK_MS, useTreenitIntro } from '@/training/TreenitIntroSheet';
+import InstallPrompt, { INSTALL_PROMPT_CHECK_MS } from '../InstallPrompt';
+
+// Signed out is enough here; the real modules pull in the storage and auth stacks.
+jest.mock('@/contexts/AuthProvider', () => ({ useOptionalAuth: () => null }));
+jest.mock('@/utils/appSettings', () => ({
+  getInstallPromptDismissedTime: jest.fn().mockResolvedValue(null),
+  setInstallPromptDismissed: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock('@/utils/reloadApp', () => ({
   ...jest.requireActual('@/utils/reloadApp'),
@@ -40,14 +53,15 @@ jest.mock('../UpdateBanner', () => ({
     phase: string;
     notes?: string[];
     notReady?: boolean;
+    testVersion?: boolean;
     onUpdate: () => void;
     onLater: () => void;
   }) {
     return (
       <div data-testid="update-banner" data-phase={props.phase} data-not-ready={String(!!props.notReady)}>
-        {(props.notes ?? ['GENERIC']).join(' | ')}
-        <button onClick={props.onUpdate}>Päivitä nyt</button>
-        <button onClick={props.onLater}>Myöhemmin</button>
+        {(props.notes ?? [props.testVersion ? 'TEST VERSION' : 'GENERIC']).join(' | ')}
+        {props.phase !== 'updated' && <button onClick={props.onUpdate}>Päivitä nyt</button>}
+        <button onClick={props.onLater}>{props.phase === 'updated' ? 'Selvä' : 'Myöhemmin'}</button>
       </div>
     );
   },
@@ -699,6 +713,135 @@ describe('ServiceWorkerRegistration', () => {
     });
   });
 
+  /**
+   * T19 (r35 rule 30): Settings' "Tarkista päivitykset" gets one outcome from the
+   * same check and the same classification as the Home card. One test per row of
+   * the outcome table.
+   */
+  describe('checkForUpdateNow (the manual check)', () => {
+    /** Runs the check while fake timers advance; resolves with its outcome. */
+    const runCheck = async (advanceMs = 0) => {
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      if (advanceMs) await advance(advanceMs);
+      await act(async () => {
+        await done;
+      });
+      return outcome;
+    };
+
+    it('no service worker in the browser: unsupported', async () => {
+      delete (navigator as unknown as { serviceWorker?: unknown }).serviceWorker;
+      expect('serviceWorker' in navigator).toBe(false);
+      expect(await runCheck()).toBe('unsupported');
+    });
+
+    it('no registration: no-registration', async () => {
+      (navigator.serviceWorker.getRegistration as jest.Mock).mockResolvedValue(undefined);
+      expect(await runCheck()).toBe('no-registration');
+    });
+
+    it('update() throws (offline, login wall): check-failed', async () => {
+      registration.update.mockRejectedValue(new Error('offline'));
+      expect(await runCheck()).toBe('check-failed');
+    });
+
+    it('nothing installing or waiting (also an identical sw.js): up-to-date', async () => {
+      expect(await runCheck()).toBe('up-to-date');
+      expect(registration.update).toHaveBeenCalledTimes(1);
+    });
+
+    /** @critical - the owner's case: "installing" was called downloaded without waiting */
+    it('an installing worker that installs with a visible release: update-ready', async () => {
+      const worker = makeWorker('new', 'installing');
+      registration.update.mockImplementation(async () => {
+        registration.installing = worker;
+      });
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      expect(outcome).toBeUndefined(); // waits, does not guess
+      registration.installing = null;
+      registration.waiting = worker;
+      act(() => worker.setState('installed'));
+      await act(async () => {
+        await done;
+      });
+      expect(outcome).toBe('update-ready');
+    });
+
+    it('a visible update already waiting from before: update-ready', async () => {
+      registration.waiting = makeWorker('old-download');
+      expect(await runCheck()).toBe('update-ready');
+    });
+
+    it('only internal releases are newer: internal-update (no Home card)', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          releases: [
+            { seq: 11, internal: true, notes: { fi: ['Sisäinen.'], en: ['Internal.'] } },
+            { seq: 10, notes: { fi: ['Jo käytössä.'], en: ['Running.'] } },
+          ],
+        }),
+      });
+      registration.waiting = makeWorker('internal');
+      expect(await runCheck()).toBe('internal-update');
+    });
+
+    it('the new version already took over (another tab): update-ready', async () => {
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      act(() => controllerChange?.());
+      await settle();
+      expect(await runCheck()).toBe('update-ready');
+    });
+
+    /** Q6: a newer version exists but did not install - never "up to date". */
+    it('the install ends redundant: install-failed', async () => {
+      const worker = makeWorker('broken', 'installing');
+      registration.update.mockImplementation(async () => {
+        registration.installing = worker;
+      });
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      registration.installing = null;
+      act(() => worker.setState('redundant'));
+      await act(async () => {
+        await done;
+      });
+      expect(outcome).toBe('install-failed');
+    });
+
+    it('still installing after 30 s: still-installing', async () => {
+      expect(MANUAL_INSTALL_WAIT_MS).toBe(30_000);
+      const worker = makeWorker('slow', 'installing');
+      registration.update.mockImplementation(async () => {
+        registration.installing = worker;
+      });
+      let outcome: string | undefined;
+      const done = checkForUpdateNow().then((o) => {
+        outcome = o;
+      });
+      await flush();
+      await advance(MANUAL_INSTALL_WAIT_MS - 1);
+      expect(outcome).toBeUndefined();
+      await advance(1);
+      await act(async () => {
+        await done;
+      });
+      expect(outcome).toBe('still-installing');
+    });
+  });
+
   describe('another tab, first install, failed checks', () => {
     it('another tab activated the new version: no reload by itself; the prompt reloads', async () => {
       setHomeShowing(true);
@@ -755,7 +898,7 @@ describe('ServiceWorkerRegistration', () => {
     });
   });
 
-  describe('release bookkeeping (no "Updated" note after the reload)', () => {
+  describe('release bookkeeping', () => {
     it('fresh install: starts counting from this release', async () => {
       setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
@@ -764,8 +907,8 @@ describe('ServiceWorkerRegistration', () => {
       expect(prompt()).not.toBeInTheDocument();
     });
 
-    /** @critical - the notes were in the prompt; they are not repeated */
-    it('after an update: advances to the running release and shows nothing', async () => {
+    /** @critical - a device from before NOTES_SEEN_KEY: the card may have said it already */
+    it('first launch of the version that tracks seen notes: advances to the running release and shows nothing', async () => {
       localStorage.setItem(SEEN_RELEASE_KEY, '7');
       setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
@@ -780,6 +923,455 @@ describe('ServiceWorkerRegistration', () => {
       render(<ServiceWorkerRegistration />);
       await settle();
       expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('12');
+    });
+  });
+
+  describe('the one-time "Päivitetty" note (2026-12-29)', () => {
+    const changelog = (...releases: { seq: number; internal?: boolean; notes: { fi: string[]; en: string[] } }[]) =>
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases }) });
+    const rel = (seq: number, line: string, internal = false) => ({ seq, internal, notes: { fi: [line], en: [line] } });
+    const seenNotes = () => localStorage.getItem(NOTES_SEEN_KEY);
+    const launch = async () => {
+      const view = render(<ServiceWorkerRegistration />);
+      await settle();
+      return view;
+    };
+
+    beforeEach(() => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '9');
+      localStorage.setItem(NOTES_SEEN_KEY, '9');
+      changelog(rel(11, 'Yksitoista.'), rel(10, 'Kymmenen.'), rel(9, 'Yhdeksän.'));
+    });
+
+    /** @critical */
+    it('notes never on screen: shown once on Home, and only up to the running release', async () => {
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+      expect(prompt()).not.toHaveTextContent('Yksitoista.');
+      expect(prompt()).not.toHaveTextContent('Yhdeksän.');
+      expect(seenNotes()).toBe('10');
+      fireEvent.click(screen.getByText('Selvä'));
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      first.unmount();
+
+      await launch();
+      await advance(PENDING_CHECK_MS * 2);
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    it('several missed updates come as one note', async () => {
+      localStorage.setItem(NOTES_SEEN_KEY, '8');
+      setHomeShowing(true);
+      await launch();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveTextContent('Kymmenen. | Yhdeksän.');
+    });
+
+    it('internal releases only: nothing, and nothing left for later', async () => {
+      changelog(rel(10, 'Sisäinen.', true));
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('10');
+    });
+
+    it('fresh install, or a device from before the tracking: starts from here without a note', async () => {
+      localStorage.removeItem(NOTES_SEEN_KEY);
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('10');
+    });
+
+    /** @critical - closing the app before a calm moment does not lose it */
+    it('waits for a calm moment; closed before it, the next launch shows it', async () => {
+      setHomeShowing(true);
+      setMatchLive(true);
+      const first = await launch();
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('9');
+      first.unmount();
+      setMatchLive(false);
+      await launch();
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+    });
+
+    it('changelog unreadable: no empty note; a later launch tries again', async () => {
+      (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(seenNotes()).toBe('9');
+      first.unmount();
+      changelog(rel(10, 'Kymmenen.'));
+      await launch();
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+    });
+
+    it('up in the background does not count as seen until the app is in front', async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      setHomeShowing(true);
+      await launch();
+      expect(seenNotes()).toBe('9');
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(seenNotes()).toBe('10');
+    });
+
+    /** @critical - the same news never twice: whatever the answer on the card was */
+    it.each(['Myöhemmin', 'Päivitä nyt'])('a card that was on screen ("%s") counts as seen', async (answer) => {
+      localStorage.setItem(NOTES_SEEN_KEY, '10');
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+      fireEvent.click(screen.getByText(answer));
+      await flush();
+      expect(seenNotes()).toBe('11');
+      first.unmount();
+
+      registration.waiting = null;
+      process.env.NEXT_PUBLIC_RELEASE_SEQ = '11';
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /** @critical - the silence the owner reported */
+    it('a card offered but never on screen does not count: the note follows the update', async () => {
+      localStorage.setItem(NOTES_SEEN_KEY, '10');
+      registration.waiting = makeWorker('new');
+      const first = await launch(); // Home never in front.
+      expect(prompt()).not.toBeInTheDocument();
+      first.unmount();
+
+      registration.waiting = null;
+      process.env.NEXT_PUBLIC_RELEASE_SEQ = '11';
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+    });
+
+    it('a waiting update too: the note first, then the card; one at a time', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      await launch();
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(seenNotes()).toBe('10');
+      fireEvent.click(screen.getByText('Selvä'));
+      await settle();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+      expect(seenNotes()).toBe('11');
+    });
+
+    it('a due Treenit intro waits for "Selvä"', async () => {
+      resetTreenitIntroForTests();
+      function IntroProbe() {
+        return useTreenitIntro(true).open ? <div data-testid="intro-open" /> : null;
+      }
+      setHomeShowing(true);
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <IntroProbe />
+        </>,
+      );
+      await settle();
+      await advance(TREENIT_INTRO_CHECK_MS * 3);
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(screen.queryByTestId('intro-open')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Selvä'));
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(screen.getByTestId('intro-open')).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * One prompt at a time (merge check 2026-12-29: a late beforeinstallprompt opened the
+   * install screen on top of the Treenit intro). What is open stays; the other waits
+   * and is not lost.
+   */
+  describe('the install prompt with the other prompts', () => {
+    function Intro() {
+      const { open, answer } = useTreenitIntro(true);
+      return open ? <div role="dialog" data-testid="intro-open"><button onClick={answer}>Intro later</button></div> : null;
+    }
+    const install = () => screen.queryByRole('alertdialog');
+    const intro = () => screen.queryByTestId('intro-open');
+    const launch = async () => {
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <InstallPrompt />
+          <Intro />
+        </>,
+      );
+      await settle();
+    };
+    /** Chrome offers the install, whenever it likes. */
+    const offerInstall = async () => {
+      await act(async () => {
+        window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true }));
+      });
+      await settle();
+    };
+    const dismissInstall = async () => {
+      const buttons = install()!.querySelectorAll('button');
+      await act(async () => {
+        fireEvent.click(buttons[buttons.length - 1]);
+      });
+      await settle();
+    };
+
+    beforeEach(() => {
+      resetTreenitIntroForTests();
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }),
+      });
+    });
+
+    /** @critical */
+    it('the Treenit intro is open: the install prompt waits, and shows after it', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      await launch();
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(intro()).toBeInTheDocument();
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 5);
+      expect(intro()).toBeInTheDocument();
+      expect(install()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Intro later'));
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(intro()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('the install prompt is open: the intro waits, and shows after it', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      await launch();
+      await offerInstall();
+      expect(install()).toBeInTheDocument();
+      await advance(TREENIT_INTRO_CHECK_MS * 5);
+      expect(install()).toBeInTheDocument();
+      expect(intro()).not.toBeInTheDocument();
+
+      await dismissInstall();
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(install()).not.toBeInTheDocument();
+      expect(intro()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('the update card is open: the install prompt waits for its answer', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 5);
+      expect(prompt()).toBeInTheDocument();
+      expect(install()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    /** @critical */
+    it('the "Päivitetty" note is open: the install prompt waits for "Selvä"', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '10');
+      localStorage.setItem(NOTES_SEEN_KEY, '9');
+      setHomeShowing(true);
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 5);
+      expect(prompt()).toBeInTheDocument();
+      expect(install()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Selvä'));
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    it('the install prompt is open: the update card waits for it', async () => {
+      setHomeShowing(true);
+      await launch();
+      await offerInstall();
+      expect(install()).toBeInTheDocument();
+      registration.waiting = makeWorker('new');
+      await backgroundFor(LATER_REARM_MS);
+      await advance(PENDING_CHECK_MS * 2);
+      expect(install()).toBeInTheDocument();
+      expect(prompt()).not.toBeInTheDocument();
+
+      await dismissInstall();
+      await advance(PENDING_CHECK_MS);
+      expect(install()).not.toBeInTheDocument();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+    });
+
+    it('on the sign-in screen (not Home) it shows, also when an update waits for Home', async () => {
+      registration.waiting = makeWorker('new');
+      await launch();
+      await offerInstall();
+      expect(prompt()).not.toBeInTheDocument();
+      expect(install()).toBeInTheDocument();
+    });
+
+    it('waits for a live match to end', async () => {
+      setMatchLive(true);
+      await launch();
+      await offerInstall();
+      await advance(INSTALL_PROMPT_CHECK_MS * 3);
+      expect(install()).not.toBeInTheDocument();
+      setMatchLive(false);
+      await advance(INSTALL_PROMPT_CHECK_MS);
+      expect(install()).toBeInTheDocument();
+    });
+  });
+
+  describe('test versions (Vercel preview builds)', () => {
+    const originalEnv = process.env.NEXT_PUBLIC_VERCEL_ENV;
+    afterEach(() => {
+      if (originalEnv === undefined) delete process.env.NEXT_PUBLIC_VERCEL_ENV;
+      else process.env.NEXT_PUBLIC_VERCEL_ENV = originalEnv;
+    });
+    const noNews = (releases: unknown[]) =>
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases }) });
+
+    /** @critical */
+    it.each([
+      ['no newer release', [{ seq: 10, notes: { fi: ['Jo.'], en: ['Old.'] } }]],
+      ['internal only', [{ seq: 11, internal: true, notes: { fi: ['x'], en: ['x'] } }]],
+    ])('always asks, and Settings agrees (%s)', async (_label, releases) => {
+      process.env.NEXT_PUBLIC_VERCEL_ENV = 'preview';
+      noNews(releases);
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toHaveTextContent('TEST VERSION');
+      await expect(checkForUpdateNow()).resolves.toBe('update-ready');
+    });
+
+    it('with news, the card lists the news', async () => {
+      process.env.NEXT_PUBLIC_VERCEL_ENV = 'preview';
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).toHaveTextContent('Uusi asia.');
+    });
+
+    /** @critical */
+    it('production stays silent', async () => {
+      process.env.NEXT_PUBLIC_VERCEL_ENV = 'production';
+      noNews([{ seq: 11, internal: true, notes: { fi: ['x'], en: ['x'] } }]);
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(prompt()).not.toBeInTheDocument();
+      await expect(checkForUpdateNow()).resolves.toBe('internal-update');
+    });
+  });
+
+  describe('"Uutta: Treenit" decided at launch (r25)', () => {
+    beforeEach(() => resetTreenitIntroForTests());
+
+    /** @critical an existing coach's first launch of a new release: the intro becomes due */
+    it('an existing device updating: the intro becomes due, the release marker still advances', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /**
+     * r30 verifier FAIL 2: after a restore both waited, and the intro opened on top of
+     * the prompt (the prompt is role="status", so the dialog check let it through).
+     * @critical
+     */
+    it('a waiting update and a due intro: only the prompt; after "Myöhemmin" the intro', async () => {
+      function IntroProbe() {
+        const intro = useTreenitIntro(true);
+        return intro.open ? <div data-testid="intro-open" /> : null;
+      }
+      localStorage.setItem(SEEN_RELEASE_KEY, '7'); // an existing device: the intro is due
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <IntroProbe />
+        </>,
+      );
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+      await advance(TREENIT_INTRO_CHECK_MS * 4);
+      expect(prompt()).toBeInTheDocument();
+      expect(screen.queryByTestId('intro-open')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(screen.getByTestId('intro-open')).toBeInTheDocument();
+    });
+
+    it('"Päivitä nyt": no intro before the reload (it stays due for after it)', async () => {
+      function IntroProbe() {
+        const intro = useTreenitIntro(true);
+        return intro.open ? <div data-testid="intro-open" /> : null;
+      }
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      const worker = makeWorker('new');
+      registration.waiting = worker;
+      setHomeShowing(true);
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <IntroProbe />
+        </>,
+      );
+      await settle();
+      fireEvent.click(screen.getByText('Päivitä nyt'));
+      await advance(TREENIT_INTRO_CHECK_MS * 4);
+      expect(screen.queryByTestId('intro-open')).not.toBeInTheDocument();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+    });
+
+    /** @critical new sign-ups never see it */
+    it('a fresh install: never due, not even after a later update', async () => {
+      setHomeShowing(true);
+      const { unmount } = render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
+      unmount();
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
     });
   });
 

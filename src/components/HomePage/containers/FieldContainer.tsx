@@ -1,8 +1,8 @@
-import React, { useRef, useCallback, useState, useEffect } from 'react';
+import React, { useRef, useCallback, useEffect, useState } from 'react';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import { useTranslation } from 'react-i18next';
 import logger from '@/utils/logger';
-import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiOutlineMapPin, HiOutlineUserPlus } from 'react-icons/hi2';
+import { HiOutlineCamera, HiOutlineBookOpen, HiOutlineXMark, HiArrowsRightLeft } from 'react-icons/hi2';
 import SyncStatusIndicator from '@/components/SyncStatusIndicator';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import TimerOverlay from '@/components/TimerOverlay';
@@ -10,12 +10,13 @@ import ShootoutModal from '@/components/ShootoutModal';
 import SoccerField, { SoccerFieldHandle } from '@/components/SoccerField';
 import { exportFieldAsImage, isExportSupported } from '@/utils/export';
 import { useExportMetadata } from '@/hooks/useExportMetadata';
-import { usePlannedSubPrompts, plannedClockAlertLevel } from '@/hooks/usePlannedSubPrompts';
 import { useToast } from '@/contexts/ToastProvider';
 import { useAssessmentsEnabled } from '@/hooks/useAssessmentsEnabled';
 import { useAppLayout } from '@/hooks/useAppLayout';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
 import { isSubTimerShown, readSubTimerChoice, writeSubTimerChoice } from '@/utils/subTimerVisibility';
+import { isSidelinePosition } from '@/utils/positionLabels';
+import type { PlannedPair } from '@/utils/fieldSubstitution';
 import type {
   Player,
   Team,
@@ -29,12 +30,13 @@ import type {
 import type { SubSlot } from '@/utils/formations';
 import type { GameSessionState } from '@/hooks/useGameSessionReducer';
 import { DEFAULT_GAME_ID } from '@/config/constants';
-import { HiOutlineListBullet } from 'react-icons/hi2';
-import { usePlannedChains } from '@/hooks/usePlannedChains';
+import { useGamePlan } from '@/hooks/useGamePlan';
+import { usePlanOnField } from '@/hooks/usePlanOnField';
 import { isExtraTimePeriod } from '@/utils/matchStructure';
 import {
   matchFieldToolStyle,
   matchFieldToolOnStyle,
+  matchFieldToolIconStyle,
   primaryButtonStyle,
   dialogContainerStyle,
   dialogTitleStyle,
@@ -43,19 +45,33 @@ import {
 } from '@/styles/modalStyles';
 
 
+const NO_POINTS: Point[] = [];
+/** Presses closer together than this on the plan's buttons are one press. */
+const PLAN_TAP_GUARD_MS = 700;
+/** How long a change must have stood in the card before a press can mean it. */
+const PLAN_READ_MS = 1200;
+
 /**
- * Withheld collections for the chain view, which shows the plan on an empty
- * pitch. Module-level so their identity is stable - a fresh `[]` each render
- * would retrigger the field's memoised draw on every tick.
+ * The manual-sub hint (C9) is shown once per device: set after the first
+ * bench <-> field swap or when the coach closes it.
  */
-const EMPTY_PLAYERS: Player[] = [];
-const EMPTY_OPPONENTS: AppState['opponents'] = [];
-const EMPTY_SUB_SLOTS: SubSlot[] = [];
-const EMPTY_SNAP_POINTS: Point[] = [];
-/** How long a field tool's name pill stays up after the tool is switched on. */
-export const FIELD_TOOL_PILL_VISIBLE_MS = 1500;
-/** Its fade-out; matches the pill's `duration-300` class. */
-export const FIELD_TOOL_PILL_FADE_MS = 300;
+export const SUB_HINT_SEEN_KEY = 'matchops.field.subHintSeen';
+
+const readSubHintSeen = (): boolean => {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SUB_HINT_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const writeSubHintSeen = (): void => {
+  try {
+    window.localStorage.setItem(SUB_HINT_SEEN_KEY, '1');
+  } catch {
+    // Storage unavailable: the hint simply shows again next time.
+  }
+};
 
 /**
  * Player drag/drop handlers for moving roster members on the field.
@@ -66,6 +82,12 @@ export interface PlayerInteractions {
   remove: (playerId: string) => void;
   drop: (playerId: string, relX: number, relY: number) => void;
   swap: (playerAId: string, playerBId: string) => void;
+  /**
+   * "Make the sub" (C5): carries out a planned group's pairs on the field and
+   * offers the undo; `onUndone` runs if that undo is taken. False when every
+   * pair was skipped (nothing moved).
+   */
+  applyPlannedSubs?: (pairs: readonly PlannedPair[], onUndone?: () => void) => boolean;
 }
 
 /**
@@ -166,7 +188,13 @@ export interface FieldContainerProps {
   };
   gameSessionState: GameSessionState;
   currentGameId: string | null;
-  /** Bumped after a plan is re-applied so the planned-sub prompts re-read the store. */
+  /**
+   * The discs and the clock below are this game's: while a match loads the id is
+   * already the new one but the rest is not, and the plan must not be read
+   * against another match.
+   */
+  isGameApplied?: boolean;
+  /** Bumped after a plan is re-applied so the planned changes are read again. */
   plannedSubsRefreshKey?: number;
   availablePlayers: Player[];
   teams: Team[];
@@ -181,7 +209,6 @@ export interface FieldContainerProps {
   onOpenRulesModal?: () => void;
   onTeamNameChange: (name: string) => void;
   onOpponentNameChange: (name: string) => void;
-  onTogglePositionLabels: (value: boolean) => void;
   onWentToOvertimeChange: (value: boolean) => void;
   onShootoutKicksChange: (kicks: ShootoutKick[]) => void;
   onWentToPenaltiesChange: (value: boolean) => void;
@@ -196,6 +223,7 @@ export function FieldContainer({
   timerVM,
   gameSessionState,
   currentGameId,
+  isGameApplied = true,
   plannedSubsRefreshKey,
   availablePlayers,
   dictation,
@@ -211,7 +239,6 @@ export function FieldContainer({
   onOpenRulesModal,
   onTeamNameChange,
   onOpponentNameChange,
-  onTogglePositionLabels,
   onWentToOvertimeChange,
   onShootoutKicksChange,
   onWentToPenaltiesChange,
@@ -280,57 +307,6 @@ export function FieldContainer({
 
   // Consolidated locals (prefer VMs when provided)
   const fcPlayersOnField = fieldVM.playersOnField;
-  /**
-   * How much of the plan is on screen. One control, two views:
-   *
-   *  lineup - the players on the field plus the waiting subs, parked as real
-   *           discs on their sideline sub slots. The default.
-   *  chains - the plan ALONE: every position with its full substitution
-   *           schedule and minutes. Not a layer on the lineup; it replaces
-   *           it, because the chains need the whole field to be readable.
-   *
-   * DELIBERATELY NOT PERSISTED. The chain view is a momentary look at the
-   * plan, so the field opens on the lineup every time - remembering the
-   * chains would leave a coach facing an empty pitch with no discs on it.
-   */
-  const [planView, setPlanView] = useState<'lineup' | 'chains'>('lineup');
-  const plannedChains = usePlannedChains(
-    currentGameId === DEFAULT_GAME_ID ? null : currentGameId,
-    fieldVM.formationSnapPoints,
-    fcPlayersOnField,
-    plannedSubsRefreshKey,
-  );
-  const hasChainView = plannedChains.length > 0;
-  /**
-   * The name pill under the tools is a brief confirmation, not a standing
-   * label: it appears when a tap switches the view, naming the view it
-   * switched to, then fades out so it does not sit on the grass and the
-   * players. The filled button carries the state afterwards; the button's
-   * aria-label and aria-pressed carry it for screen readers. Nothing shows on
-   * first render - only a tap earns a pill.
-   */
-  const [planPill, setPlanPill] = useState<'hidden' | 'shown' | 'fading'>('hidden');
-  const planPillTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const clearPlanPillTimers = useCallback(() => {
-    planPillTimers.current.forEach(clearTimeout);
-    planPillTimers.current = [];
-  }, []);
-  useEffect(() => clearPlanPillTimers, [clearPlanPillTimers]);
-  const togglePlanView = useCallback(() => {
-    setPlanView(planView === 'chains' ? 'lineup' : 'chains');
-    clearPlanPillTimers();
-    setPlanPill('shown');
-    planPillTimers.current = [
-      setTimeout(() => setPlanPill('fading'), FIELD_TOOL_PILL_VISIBLE_MS),
-      setTimeout(() => setPlanPill('hidden'), FIELD_TOOL_PILL_VISIBLE_MS + FIELD_TOOL_PILL_FADE_MS),
-    ];
-  }, [planView, clearPlanPillTimers]);
-  const showingChains = planView === 'chains' && hasChainView;
-  // A toggle has to say what it just became, or the second tap is a guess.
-  // The label doubles as the button's accessible name.
-  const planViewLabel = showingChains
-    ? t('fieldTools.planViewChains', 'Substitutions and minutes')
-    : t('fieldTools.planViewLineup', 'Lineup');
   const fcOpponents = fieldVM.opponents;
   const fcDrawings = fieldVM.drawings;
   const fcIsTactics = fieldVM.isTacticsBoardView;
@@ -347,20 +323,8 @@ export function FieldContainer({
   const tmShowOverlay = timerVM.showLargeTimerOverlay;
   const tmInitialLoad = timerVM.initialLoadComplete;
 
-  // Playing-Time Planner: the due group of planned subs for the timer overlay. A
-  // pure function of the clock and the schedule - deliberately NOT of the discs on
-  // the field, which coaches don't move during play (see usePlannedSubPrompts).
-  const plannedPrompts = usePlannedSubPrompts(
-    currentGameId === DEFAULT_GAME_ID ? null : currentGameId,
-    tmTime,
-    availablePlayers,
-    plannedSubsRefreshKey,
-  );
-  // The plan covers regulation time only (review 11.1): in extra time its last group
-  // would stay "due" for the rest of the match, so the reminders stop at full time.
+  // The plan covers regulation time only (review 11.1): its reminders stop at full time.
   const inExtraTime = isExtraTimePeriod(gameSessionState, gameSessionState.currentPeriod);
-  const plannedSubGroup = inExtraTime ? null : plannedPrompts.current;
-  const plannedSubsEarlier = inExtraTime ? 0 : plannedPrompts.overdueEarlier;
 
   // ONE sub mechanism by default: a game with planned subs shows the plan's
   // block, a game without shows the interval sub timer. The coach's per-game
@@ -376,7 +340,48 @@ export function FieldContainer({
     currentSubTimerChoice = { gameId: liveGameId, choice: readSubTimerChoice(liveGameId) };
     setSubTimerChoiceState(currentSubTimerChoice);
   }
-  const hasPlan = plannedPrompts.hasPlan;
+  /**
+   * The plan on the field: every planned change listed under its player, on
+   * the normal field, with one switch in the tool row. On by default while the
+   * match has changes left to show; with none left (or on the tactics board, at
+   * full time and in extra time) there is no switch and the field is as usual.
+   * The timer's change card and the clock's colour (`prompt`) come from the same
+   * reading of the plan, so they and the field never disagree (planLayer).
+   */
+  const gamePlan = useGamePlan(liveGameId, plannedSubsRefreshKey);
+  const {
+    available: hasPlanSwitch,
+    on: isPlanOn,
+    layer: planLayer,
+    toggle: togglePlan,
+    prompt: planPrompt,
+    waitingPositions,
+    benchTurns,
+    confirmTime,
+    markMade,
+    unmarkMade,
+  } = usePlanOnField({
+    gameId: liveGameId,
+    subs: gamePlan.lookup?.subs,
+    enabled: isGameApplied && gameSessionState.gameStatus !== 'gameEnd',
+    onTacticsBoard: fcIsTactics,
+    players: fcPlayersOnField,
+    roster: availablePlayers,
+    formationSnapPoints: fieldVM.formationSnapPoints ?? NO_POINTS,
+    squadIds: gameSessionState.selectedPlayerIds,
+    elapsedSeconds: tmTime,
+    // Kicked off: the clock has run.
+    started: gameSessionState.gameStatus !== 'notStarted' || tmTime > 0,
+    inExtraTime,
+  });
+
+  // Null until it is known for this game: still loading, or the changes could not be read yet.
+  const planLookup = gamePlan.lookup;
+  const hasPlan = !liveGameId
+    ? false
+    : planLookup && (planLookup.subs.length > 0 || !planLookup.incomplete)
+      ? planLookup.subs.length > 0
+      : null;
   // While the schedule loads (hasPlan null) neither the plan nor the timer is
   // known to be the one; the coach's own choice still applies at once.
   const showSubTimer = hasPlan === null
@@ -386,33 +391,62 @@ export function FieldContainer({
     if (liveGameId) writeSubTimerChoice(liveGameId, show);
     setSubTimerChoiceState({ gameId: liveGameId, choice: show });
   }, [liveGameId]);
-  // "Done ✓" on the plan's block: the planned groups (by time) the coach has
-  // marked done in THIS game. In memory only, tagged with the game and reset
-  // on a switch - it quiets the clock colour and nothing else, so it is never
-  // stored (a stored dismissal resurfaced or vanished wrongly after a resume,
-  // see usePlannedSubPrompts). After a reload a still-due group simply shows
-  // red again until its window ends.
-  const [doneSubGroups, setDoneSubGroups] = useState<{ gameId: string | null; times: number[] }>({
-    gameId: liveGameId,
-    times: [],
-  });
-  const isPlannedGroupDone = useCallback(
-    (time: number) => doneSubGroups.gameId === liveGameId && doneSubGroups.times.includes(time),
-    [doneSubGroups, liveGameId],
-  );
+  // "Done ✓": the coach made this moment's changes without the app. "Make the
+  // sub" (C5): the app carries them out on the field, with the toast's Kumoa.
+  // Both only tell the plan's own state (usePlanOnField), which the card, the
+  // clock and the field all read: the card moves on by itself. The timer stays
+  // open - it is where the coach runs the match from (owner, r4).
+  const { applyPlannedSubs } = players;
+  const { current: plannedSubGroup } = planPrompt;
+  // The card moves on under the finger, so a press counts only for a change the
+  // coach has had time to read. Every press restarts the first of the two waits:
+  // tapping on and on makes one change, however long it lasts.
+  const lastPlanTapRef = useRef(0);
+  const shownPlanGroupRef = useRef<{ seconds: number | null; since: number }>({ seconds: null, since: 0 });
+  const shownPlanSeconds = plannedSubGroup?.timeSeconds ?? null;
+  useEffect(() => {
+    const { seconds } = shownPlanGroupRef.current;
+    if (seconds === shownPlanSeconds) return;
+    // The first change shown did not replace another one: it can be pressed at once.
+    shownPlanGroupRef.current = { seconds: shownPlanSeconds, since: seconds === null ? 0 : Date.now() };
+  }, [shownPlanSeconds]);
+  const isStrayTap = useCallback(() => {
+    const now = Date.now();
+    const sinceTap = now - lastPlanTapRef.current;
+    lastPlanTapRef.current = now;
+    return sinceTap < PLAN_TAP_GUARD_MS || now - shownPlanGroupRef.current.since < PLAN_READ_MS;
+  }, []);
   const markPlannedSubDone = useCallback(() => {
-    const time = plannedSubGroup?.timeSeconds;
-    if (time === undefined) return;
-    setDoneSubGroups((prev) => {
-      const times = prev.gameId === liveGameId ? prev.times : [];
-      return times.includes(time) ? prev : { gameId: liveGameId, times: [...times, time] };
-    });
-  }, [plannedSubGroup?.timeSeconds, liveGameId]);
-  // Option B: the plan colours the big clock like the interval timer does. Off
-  // in extra time, like the block itself.
-  const plannedAlertLevel = inExtraTime
-    ? 'none'
-    : plannedClockAlertLevel(plannedPrompts, tmTime, isPlannedGroupDone);
+    if (!plannedSubGroup || isStrayTap()) return;
+    confirmTime(plannedSubGroup.timeSeconds);
+  }, [plannedSubGroup, isStrayTap, confirmTime]);
+  const makePlannedSub = useCallback(() => {
+    if (!plannedSubGroup || isStrayTap()) return;
+    const { pairs, subIds } = planPrompt;
+    // Nothing to move (the discs stand so already): the moment is simply done.
+    if (applyPlannedSubs?.(pairs, () => unmarkMade(subIds))) markMade(subIds);
+    else confirmTime(plannedSubGroup.timeSeconds);
+  }, [plannedSubGroup, planPrompt, isStrayTap, applyPlannedSubs, markMade, unmarkMade, confirmTime]);
+
+  // The manual-sub hint (C9): the first time ever a bench player is tapped.
+  const [subHintVisible, setSubHintVisible] = useState(false);
+  const showSubHint = useCallback(() => {
+    if (!readSubHintSeen()) setSubHintVisible(true);
+  }, []);
+  const closeSubHint = useCallback(() => {
+    writeSubHintSeen();
+    setSubHintVisible(false);
+  }, []);
+  const { swap: swapPlayers } = players;
+  const handlePlayersSwap = useCallback((aId: string, bId: string) => {
+    const benchCount = [aId, bId].filter((id) => {
+      const relX = fcPlayersOnField.find((p) => p.id === id)?.relX;
+      return typeof relX === 'number' && isSidelinePosition(relX);
+    }).length;
+    swapPlayers(aId, bId);
+    // The first completed bench <-> field swap: the hint has done its job.
+    if (benchCount === 1) closeSubHint();
+  }, [fcPlayersOnField, swapPlayers, closeSubHint]);
   const modalContext = useModalContextOptional();
   const setIsPlaytimePlannerOpen = modalContext?.setIsPlaytimePlannerOpen;
   const openPlanner = useCallback(() => setIsPlaytimePlannerOpen?.(true), [setIsPlaytimePlannerOpen]);
@@ -444,10 +478,10 @@ export function FieldContainer({
           extraTimeMinutes={gameSessionState.extraTimeMinutes}
           gameType={gameSessionState.gameType}
           plannedSubGroup={plannedSubGroup}
-          plannedSubsEarlier={plannedSubsEarlier}
-          plannedAlertLevel={plannedAlertLevel}
-          plannedSubDone={plannedSubGroup ? isPlannedGroupDone(plannedSubGroup.timeSeconds) : false}
+          plannedSubsEarlier={planPrompt.earlier}
+          plannedAlertLevel={planPrompt.alertLevel}
           onPlannedSubDone={plannedSubGroup ? markPlannedSubDone : undefined}
+          onPlannedSubMake={plannedSubGroup && applyPlannedSubs ? makePlannedSub : undefined}
           onToggleGoalLogModal={quickGoal}
           // Basic layout: no "Nollaa vaihtoajastin" (D13) - the plan's
           // reminders are the basic coach's sub timing.
@@ -496,225 +530,227 @@ export function FieldContainer({
         }}
       />
 
-      <ErrorBoundary
-        fallback={
-          <div className="flex items-center justify-center h-full s1-canvas font-ui text-ink-2">
-            <div className="text-center">
-              <h3 className="text-lg font-semibold mb-2">{t('errors.soccerFieldCrashed', 'Soccer Field Crashed')}</h3>
-              <p className="text-sm">{t('errors.pleaseRefreshPage', 'Please refresh the page to continue.')}</p>
-            </div>
-          </div>
-        }
-      >
-        <SoccerField
-          ref={fieldRef}
-          players={showingChains ? EMPTY_PLAYERS : fcPlayersOnField}
-          opponents={showingChains ? EMPTY_OPPONENTS : fcOpponents}
-          drawings={fcIsTactics ? fcTacticalDrawings : fcDrawings}
-          gameType={gameSessionState.gameType}
-          onPlayerMove={players.move}
-          onPlayerMoveEnd={players.moveEnd}
-          onPlayerRemove={players.remove}
-          onPlayersSwap={players.swap}
-          onOpponentMove={opponents.move}
-          onOpponentMoveEnd={opponents.moveEnd}
-          onOpponentRemove={opponents.remove}
-          onPlayerDrop={players.drop}
-          showPlayerNames={gameSessionState.showPlayerNames}
-          showPositionLabels={gameSessionState.showPositionLabels ?? true}
-          onDrawingStart={fcIsTactics ? tactical.drawingStart : drawing.start}
-          onDrawingAddPoint={fcIsTactics ? tactical.drawingAddPoint : drawing.addPoint}
-          onDrawingEnd={fcIsTactics ? tactical.drawingEnd : drawing.end}
-          draggingPlayerFromBarInfo={fcDraggingFromBar}
-          onPlayerDropViaTouch={touch.playerDrop}
-          onPlayerDragCancelViaTouch={touch.playerDragCancel}
-          timeElapsedInSeconds={tmTime}
-          isTacticsBoardView={fcIsTactics}
-          tacticalDiscs={fcTacticalDiscs || []}
-          onTacticalDiscMove={tactical.discMove}
-          onTacticalDiscMoveEnd={tactical.discMoveEnd}
-          onTacticalDiscRemove={tactical.discRemove}
-          onToggleTacticalDiscType={tactical.discToggleType}
-          tacticalBallPosition={fcTacticalBall || { relX: 0.5, relY: 0.5 }}
-          onTacticalBallMove={tactical.ballMove}
-          onTacticalBallMoveEnd={tactical.ballMoveEnd}
-          isDrawingEnabled={fcIsDrawingEnabled}
-          formationSnapPoints={showingChains ? EMPTY_SNAP_POINTS : fieldVM.formationSnapPoints}
-          subSlots={showingChains ? EMPTY_SUB_SLOTS : fieldVM.subSlots}
-          plannedChains={showingChains ? plannedChains : undefined}
-          waitingPositions={plannedPrompts.waitingPositions}
-        />
-      </ErrorBoundary>
-
-      {/* While a player picked from the bar waits for a spot, the touchline
-          lights amber: the whole pitch is the target. Paint only - the amber
-          ring on the picked disc names who is placed; there is no notice. */}
-      {fcDraggingFromBar && (
-        <div
-          className="absolute inset-[3px] rounded-[5px] ring-2 ring-action pointer-events-none z-[15]"
-          data-testid="placement-outline"
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Sync status indicator - top left corner of the pitch. The tools sit
-          in the grass above the penalty area, clear of the subs rail (which
-          starts below them, see SUB_RAIL_TOP in SoccerField). */}
-      <div className="absolute top-[12px] left-[14px] z-20">
-        <SyncStatusIndicator variant="field" />
-      </div>
-
-      {/* Field action buttons - always visible */}
-      <div className="absolute top-[12px] right-[14px] z-20 flex gap-2">
-        {/* Rules button */}
-        {onOpenRulesModal && (
-          <button
-            onClick={onOpenRulesModal}
-            className={matchFieldToolStyle}
-            title={t('rulesDirectory.buttonTitle', 'View rules')}
-            aria-label={t('rulesDirectory.buttonTitle', 'View rules')}
-          >
-            <HiOutlineBookOpen className="w-5 h-5" />
-          </button>
-        )}
-        {/* Export button */}
-        {isExportSupported() && (
-          <button
-            onClick={handleExportField}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handleExportField();
-              }
-            }}
-            className={matchFieldToolStyle}
-            title={t('export.buttonTitle', 'Export field as image')}
-            aria-label={t('export.buttonTitle', 'Export field as image')}
-          >
-            <HiOutlineCamera className="w-5 h-5" />
-          </button>
-        )}
-        {/* Position labels toggle */}
-        <button
-          onClick={() => onTogglePositionLabels(!(gameSessionState.showPositionLabels ?? true))}
-          className={matchFieldToolStyle}
-          title={t('field.togglePositionLabels', 'Toggle position labels')}
-          aria-label={t('field.togglePositionLabels', 'Toggle position labels')}
-          aria-pressed={gameSessionState.showPositionLabels ?? true}
-        >
-          <HiOutlineMapPin className={`w-5 h-5 ${(gameSessionState.showPositionLabels ?? true) ? 'text-white' : 'text-ink-3'}`} />
-        </button>
-        {/* Plan view toggle. Hidden entirely when the game has no plan to show,
-            rather than shown dead: a control that cannot change anything is
-            noise on the busiest screen in the app. */}
-        {hasChainView && (
-          <button
-            onClick={togglePlanView}
-            data-testid="toggle-plan-view"
-            className={showingChains ? matchFieldToolOnStyle : matchFieldToolStyle}
-            title={planViewLabel}
-            aria-label={planViewLabel}
-            aria-pressed={showingChains}
-          >
-            {showingChains ? (
-              <HiOutlineListBullet className="w-5 h-5" />
-            ) : (
-              <HiOutlineUserPlus className="w-5 h-5" />
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Which view a tap just switched to. The icon alone only tells the
-          person who built it, so the control names its state - but only for
-          a moment: see planPill. Hidden from screen readers, which get the
-          same name from the button. */}
-      {hasChainView && planPill !== 'hidden' && (
-        <div
-          className="absolute top-[60px] right-[14px] z-20 pointer-events-none"
-          data-testid="field-tool-pill"
-          aria-hidden="true"
-        >
-          <span
-            className={`inline-flex items-center px-3 py-[7px] rounded-full bg-[rgb(15_23_42/0.86)] font-ui text-[13px] font-semibold text-white shadow-[0_10px_18px_-10px_rgb(2_6_23/0.8)] transition-opacity duration-300 motion-reduce:transition-none ${planPill === 'fading' ? 'opacity-0' : 'opacity-100'}`}
-          >
-            {planViewLabel}
-          </span>
-        </div>
-      )}
-
-      {/* First game setup guidance - dismissible overlay */}
-      {tmInitialLoad &&
-        currentGameId === DEFAULT_GAME_ID &&
-        !isSetupOverlayDismissed &&
-        fcPlayersOnField.length === 0 &&
-        fcDrawings.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">
-            <div className={`relative ${dialogContainerStyle} pt-10 pointer-events-auto font-ui`}>
-              {/* Dismiss button */}
-              <button
-                onClick={() => setIsSetupOverlayDismissed(true)}
-                className={`absolute top-2 right-2 ${iconButtonCancelStyle}`}
-                aria-label={t('common.dismiss', 'Dismiss')}
-              >
-                <HiOutlineXMark className="w-5 h-5" />
-              </button>
-
+      <div className="absolute inset-0">
+        <ErrorBoundary
+          fallback={
+            <div className="flex items-center justify-center h-full s1-canvas font-ui text-ink-2">
               <div className="text-center">
-                <div className="mb-4">
-                  <div className="w-16 h-16 mx-auto s1-raised rounded-full flex items-center justify-center mb-3">
-                    <div className="text-3xl">⚽</div>
-                  </div>
-                  <h3 className={`${dialogTitleStyle} mb-2`}>
-                    {availablePlayers.length === 0
-                      ? t('firstGame.titleNoPlayers', 'Ready to get started?')
-                      : t('firstGame.title', 'Ready to create your first match!')}
-                  </h3>
-                  <p className={`${dialogBodyStyle} mb-6`}>
-                    {availablePlayers.length === 0
-                      ? t(
-                          'firstGame.descNoPlayersSimple',
-                          'Set up your team roster to start tracking games.'
-                        )
-                      : t(
-                          'firstGame.desc',
-                          "Create a game to start tracking player positions, recording goals, and analyzing your team's performance."
-                        )}
-                  </p>
-                </div>
-
-                {/* Single primary CTA */}
-                {availablePlayers.length === 0 ? (
-                  <button
-                    onClick={() => onOpenRosterModal?.()}
-                    className={`${primaryButtonStyle} w-full min-h-[52px]`}
-                  >
-                    {t('firstGame.setupRoster', 'Add players')}
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => onOpenNewGameSetup?.()}
-                    className={`${primaryButtonStyle} w-full min-h-[52px]`}
-                  >
-                    {t('firstGame.createGame', 'Create Match')}
-                  </button>
-                )}
+                <h3 className="text-lg font-semibold mb-2">{t('errors.soccerFieldCrashed', 'Soccer Field Crashed')}</h3>
+                <p className="text-sm">{t('errors.pleaseRefreshPage', 'Please refresh the page to continue.')}</p>
               </div>
             </div>
+          }
+        >
+          <SoccerField
+            ref={fieldRef}
+            players={fcPlayersOnField}
+            opponents={fcOpponents}
+            drawings={fcIsTactics ? fcTacticalDrawings : fcDrawings}
+            gameType={gameSessionState.gameType}
+            onPlayerMove={players.move}
+            onPlayerMoveEnd={players.moveEnd}
+            onPlayerRemove={players.remove}
+            onPlayersSwap={handlePlayersSwap}
+            onBenchPlayerSelect={showSubHint}
+            onOpponentMove={opponents.move}
+            onOpponentMoveEnd={opponents.moveEnd}
+            onOpponentRemove={opponents.remove}
+            onPlayerDrop={players.drop}
+            showPlayerNames={gameSessionState.showPlayerNames}
+            onDrawingStart={fcIsTactics ? tactical.drawingStart : drawing.start}
+            onDrawingAddPoint={fcIsTactics ? tactical.drawingAddPoint : drawing.addPoint}
+            onDrawingEnd={fcIsTactics ? tactical.drawingEnd : drawing.end}
+            draggingPlayerFromBarInfo={fcDraggingFromBar}
+            onPlayerDropViaTouch={touch.playerDrop}
+            onPlayerDragCancelViaTouch={touch.playerDragCancel}
+            timeElapsedInSeconds={tmTime}
+            isTacticsBoardView={fcIsTactics}
+            tacticalDiscs={fcTacticalDiscs || []}
+            onTacticalDiscMove={tactical.discMove}
+            onTacticalDiscMoveEnd={tactical.discMoveEnd}
+            onTacticalDiscRemove={tactical.discRemove}
+            onToggleTacticalDiscType={tactical.discToggleType}
+            tacticalBallPosition={fcTacticalBall || { relX: 0.5, relY: 0.5 }}
+            onTacticalBallMove={tactical.ballMove}
+            onTacticalBallMoveEnd={tactical.ballMoveEnd}
+            isDrawingEnabled={fcIsDrawingEnabled}
+            formationSnapPoints={fieldVM.formationSnapPoints}
+            subSlots={fieldVM.subSlots}
+            planLayer={planLayer}
+            waitingPositions={waitingPositions}
+            benchTurns={benchTurns}
+          />
+        </ErrorBoundary>
+
+        {/* While a player picked from the bar waits for a spot, the touchline
+            lights amber: the whole pitch is the target. Paint only - the amber
+            ring on the picked disc names who is placed; there is no notice. */}
+        {fcDraggingFromBar && (
+          <div
+            className="absolute inset-[3px] rounded-[5px] ring-2 ring-action pointer-events-none z-[15]"
+            data-testid="placement-outline"
+            aria-hidden="true"
+          />
+        )}
+
+        {/* The manual-sub hint (C9): one line over the top of the pitch, the
+            first time ever a bench player is tapped; gone for good after the
+            first swap or its close button. Kept left of the subs (their
+            column reaches this high with many of them), so none is covered. */}
+        {subHintVisible && !fcIsTactics && (
+          <div
+            className="absolute top-[12px] left-[12px] right-[58px] z-30 flex items-start gap-2 pl-4 pr-1 py-1 rounded-[18px] bg-[rgb(15_23_42/0.92)] shadow-[inset_0_0_0_1px_rgb(255_178_36/0.35),0_10px_24px_-10px_rgb(2_6_23/0.9)] font-ui"
+            role="status"
+            data-testid="sub-hint"
+          >
+            <p className="flex-1 min-w-0 py-2 text-[15px] leading-snug text-ink">
+              {t('fieldTools.subHint', 'Sub: press the bench player first, then the player on the field.')}
+            </p>
+            <button
+              type="button"
+              onClick={closeSubHint}
+              className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              aria-label={t('common.dismiss', 'Dismiss')}
+              data-testid="sub-hint-close"
+            >
+              <HiOutlineXMark className="w-5 h-5" aria-hidden="true" />
+            </button>
           </div>
         )}
 
-      {/* Demo watermark — diagonal text across the field when on default game */}
-      {tmInitialLoad && currentGameId === DEFAULT_GAME_ID && (isSetupOverlayDismissed || fcPlayersOnField.length > 0 || fcDrawings.length > 0) && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 overflow-hidden select-none" aria-hidden="true">
-          <span className="text-white/[0.07] text-[min(25vw,10rem)] font-black tracking-[0.3em] -rotate-[30deg] uppercase">
-            DEMO
-          </span>
-        </div>
-      )}
+        {/* The tool row on the grass: sync status (left) and the field tools
+            (right). The tools sit above the penalty area, clear of the subs
+            rail (which starts below them, see SUB_RAIL_TOP in matchFieldLayout).
+            Sized in px like the control capsule: the icons carry no text, and
+            in rem four tools ran into the status at 360 px / 150 % text. */}
+        <div className="absolute top-[12px] left-[14px] right-[14px] z-20 pointer-events-none">
+          <div className="flex items-start gap-[8px]">
+            <div className="shrink-0 pointer-events-auto">
+              <SyncStatusIndicator variant="field" />
+            </div>
 
-      {/* Orphaned game banner removed - warning in TeamManagerModal is sufficient.
-          Functionality (orphanedGameInfo, TeamReassignModal) kept for potential future use. */}
+            {/* Field action buttons - always visible */}
+            <div className="ml-auto flex shrink-0 gap-[8px] pointer-events-auto">
+              {/* The planned changes on the field, on or off */}
+              {hasPlanSwitch && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isPlanOn}
+                  onClick={togglePlan}
+                  className={isPlanOn ? matchFieldToolOnStyle : matchFieldToolStyle}
+                  title={t('fieldTools.planViewChains', 'Substitutions')}
+                  aria-label={t('fieldTools.planViewChains', 'Substitutions')}
+                  data-testid="plan-switch"
+                >
+                  <HiArrowsRightLeft className={matchFieldToolIconStyle} aria-hidden="true" />
+                </button>
+              )}
+              {/* Rules button */}
+              {onOpenRulesModal && (
+                <button
+                  onClick={onOpenRulesModal}
+                  className={matchFieldToolStyle}
+                  title={t('rulesDirectory.buttonTitle', 'View rules')}
+                  aria-label={t('rulesDirectory.buttonTitle', 'View rules')}
+                >
+                  <HiOutlineBookOpen className={matchFieldToolIconStyle} />
+                </button>
+              )}
+              {/* Export button */}
+              {isExportSupported() && (
+                <button
+                  onClick={handleExportField}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleExportField();
+                    }
+                  }}
+                  className={matchFieldToolStyle}
+                  title={t('export.buttonTitle', 'Export field as image')}
+                  aria-label={t('export.buttonTitle', 'Export field as image')}
+                >
+                  <HiOutlineCamera className={matchFieldToolIconStyle} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* First game setup guidance - dismissible overlay */}
+        {tmInitialLoad &&
+          currentGameId === DEFAULT_GAME_ID &&
+          !isSetupOverlayDismissed &&
+          fcPlayersOnField.length === 0 &&
+          fcDrawings.length === 0 && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">
+              <div className={`relative ${dialogContainerStyle} pt-10 pointer-events-auto font-ui`}>
+                {/* Dismiss button */}
+                <button
+                  onClick={() => setIsSetupOverlayDismissed(true)}
+                  className={`absolute top-2 right-2 ${iconButtonCancelStyle}`}
+                  aria-label={t('common.dismiss', 'Dismiss')}
+                >
+                  <HiOutlineXMark className="w-5 h-5" />
+                </button>
+
+                <div className="text-center">
+                  <div className="mb-4">
+                    <div className="w-16 h-16 mx-auto s1-raised rounded-full flex items-center justify-center mb-3">
+                      <div className="text-3xl">⚽</div>
+                    </div>
+                    <h3 className={`${dialogTitleStyle} mb-2`}>
+                      {availablePlayers.length === 0
+                        ? t('firstGame.titleNoPlayers', 'Ready to get started?')
+                        : t('firstGame.title', 'Ready to create your first match!')}
+                    </h3>
+                    <p className={`${dialogBodyStyle} mb-6`}>
+                      {availablePlayers.length === 0
+                        ? t(
+                            'firstGame.descNoPlayersSimple',
+                            'Set up your team roster to start tracking games.'
+                          )
+                        : t(
+                            'firstGame.desc',
+                            "Create a game to start tracking player positions, recording goals, and analyzing your team's performance."
+                          )}
+                    </p>
+                  </div>
+
+                  {/* Single primary CTA */}
+                  {availablePlayers.length === 0 ? (
+                    <button
+                      onClick={() => onOpenRosterModal?.()}
+                      className={`${primaryButtonStyle} w-full min-h-[52px]`}
+                    >
+                      {t('firstGame.setupRoster', 'Add players')}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => onOpenNewGameSetup?.()}
+                      className={`${primaryButtonStyle} w-full min-h-[52px]`}
+                    >
+                      {t('firstGame.createGame', 'Create Match')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+        {/* Demo watermark — diagonal text across the field when on default game */}
+        {tmInitialLoad && currentGameId === DEFAULT_GAME_ID && (isSetupOverlayDismissed || fcPlayersOnField.length > 0 || fcDrawings.length > 0) && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 overflow-hidden select-none" aria-hidden="true">
+            <span className="text-white/[0.07] text-[min(25vw,10rem)] font-black tracking-[0.3em] -rotate-[30deg] uppercase">
+              DEMO
+            </span>
+          </div>
+        )}
+
+        {/* Orphaned game banner removed - warning in TeamManagerModal is sufficient.
+            Functionality (orphanedGameInfo, TeamReassignModal) kept for potential future use. */}
+      </div>
     </div>
   );
 }

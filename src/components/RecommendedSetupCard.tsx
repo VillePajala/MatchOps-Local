@@ -67,7 +67,7 @@ const RecommendedSetupCard: React.FC<RecommendedSetupCardProps> = ({ progress, o
         ))}
       </ul>
       <p className="text-sm text-slate-400 mb-3">
-        {t('recommendedSetup.payoff', 'Games started from a team pull in its roster and competition automatically — and your stats roll up by player, team, and competition.')}
+        {t('recommendedSetup.payoff', 'Start a match from a team and its players and competition come along. Stats add up by player, team and competition.')}
       </p>
       <a
         href={GUIDE_URL}

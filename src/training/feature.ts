@@ -1,18 +1,35 @@
 /**
- * The training planner's (Harjoitukset) server-side account flag
- * (`account_features.feature`, migration 064). Off for everyone until the
- * owner grants it with SQL - first the owner and chosen pilot coaches (plan
- * Q3, docs/03-active-plans/training-planner-plan.md):
+ * The training planner's (Treenit) server-side account flag
+ * (`account_features.feature`, migration 064). Since the release to everyone
+ * (owner 2026-12-09) the flag no longer decides anything while
+ * TRAINING_FOR_EVERYONE is true; it is kept so that the owner and the pilot
+ * coaches keep Treenit if the switch below is ever turned off:
  *
  *   insert into public.account_features (user_id, feature) values ('<uuid>', 'training');
  *
- * With the flag off the coach sees no training UI and no training request is
- * made. Always refer to the flag through this constant.
+ * Always refer to the flag through this constant.
  *
  * Kept in its own dependency-free module (like src/playbook/feature.ts) so
  * tests that mock the hooks can still import the real value.
  */
 export const TRAINING_FEATURE = 'training';
+
+/**
+ * Treenit for every coach (owner 2026-12-09): cloud AND local mode, signed in
+ * or not, no SQL grant. The ONE switch to roll the UI back: set this to false
+ * and deploy - then only accounts with the `training` flag see Treenit.
+ *
+ * Only the UI follows this switch. The data paths (sync, cloud -> local
+ * download and hydration, the deletion pass, backup, migration, account and
+ * data deletion) are never gated: turning the UI off must never leave a
+ * coach's practices behind when the cloud is cleared (release review T1).
+ */
+export const TRAINING_FOR_EVERYONE: boolean = true;
+
+/** Whether the Treenit UI shows: everyone while TRAINING_FOR_EVERYONE, else the flag. */
+export function isTrainingVisible(hasTrainingFlag: boolean): boolean {
+  return TRAINING_FOR_EVERYONE || hasTrainingFlag;
+}
 
 /**
  * "Ryhmissä" (plan section 13 #7 / #10 / #12 / #13), hidden for now (owner

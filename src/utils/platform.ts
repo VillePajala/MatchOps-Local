@@ -114,3 +114,101 @@ export async function isDigitalGoodsAvailable(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Browsers on iOS that are not Safari (all WebKit, but their own share menus,
+ * without Add to Home Screen as a web app), and in-app browsers. Tokens from
+ * the vendors' documented user agents (Chrome: developer.chrome.com "User-Agent
+ * strings" (CriOS); Firefox: MDN "Firefox user agent string reference" (FxiOS);
+ * Edge: learn.microsoft.com "Microsoft Edge user agent string" (EdgiOS)) and
+ * from the in-app UA lists of the open-source detectors inapp-spy and
+ * detect-inapp (GitHub):
+ *   CriOS (Chrome), FxiOS (Firefox), EdgiOS (Edge), OPiOS / OPT/ (Opera),
+ *   YaBrowser, DuckDuckGo, GSA/ (the Google app; Gmail's in-app view),
+ *   FBAN / FBAV / FBIOS (Facebook and Messenger: FBAN/MessengerForiOS),
+ *   Instagram, Line/, Snapchat, LinkedInApp, Twitter, Pinterest,
+ *   musical_ly / BytedanceWebview / TikTok (TikTok).
+ */
+const IOS_NON_SAFARI_UA = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|FBIOS|Instagram|Line\/|Snapchat|LinkedInApp|Twitter|Pinterest|musical_ly|BytedanceWebview|TikTok/i;
+
+/**
+ * An app's own WKWebView: iOS WebKit without the "Safari/" token. Safari
+ * (iPhone, and iPad with its Mac UA) always sends "Safari/"; a bare WKWebView
+ * keeps the default "AppleWebKit/... (KHTML, like Gecko) Mobile/..." and stops
+ * there, unless the app appends its own name (the tokens above).
+ */
+const IOS_WKWEBVIEW_UA = /AppleWebKit\//;
+
+/**
+ * An iPhone, iPod or iPad. iPadOS Safari reports a Mac user agent by default,
+ * so a "Macintosh" with a touch screen counts as an iPad.
+ */
+export function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (isIOS()) return true;
+  return /Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints ?? 0) > 1;
+}
+
+/** Already opened as an installed app (home-screen web app, installed PWA, TWA). */
+export function isStandaloneDisplay(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((window.navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
+  try {
+    return (
+      window.matchMedia?.('(display-mode: standalone)').matches === true ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether to offer the "Add to Home Screen" guide: Safari on an iPhone or iPad,
+ * in a browser tab (not already on the home screen), not inside a native shell.
+ * Never true on Android (Play TWA, Chrome) or desktop. iOS has no
+ * beforeinstallprompt, so InstallPrompt shows its overlay on this rule instead
+ * and its "Install" opens these steps.
+ */
+export function shouldOfferIosHomeScreenGuide(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (!isIOSDevice() || isAndroid()) return false;
+  const ua = navigator.userAgent;
+  if (!/Safari\//.test(ua) || !/Version\/\d/.test(ua) || IOS_NON_SAFARI_UA.test(ua)) return false;
+  if (isNativeShell()) return false;
+  return !isStandaloneDisplay();
+}
+
+/**
+ * Safari's major version from the user agent (26 on iOS 26, 18 on iOS 18), or
+ * null. iOS 26 keeps the OS version in the UA frozen at 18_6, but Safari's own
+ * "Version/26" follows the release, so this is what tells the two menus apart.
+ */
+export function iosSafariMajorVersion(): number | null {
+  if (typeof navigator === 'undefined') return null;
+  const match = /Version\/(\d+)/.exec(navigator.userAgent);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Whether to suggest opening the page in Safari: an iPhone or iPad in a tab of
+ * another browser (Chrome, Firefox, Edge...) or an app's in-app browser
+ * (Instagram, Facebook, Messenger, LinkedIn, Line, Snapchat, TikTok, the Google
+ * app), where Add to Home Screen as a web app is not possible. Never in Safari
+ * itself, once opened from the home screen, in a native shell, on Android or on
+ * desktop.
+ *
+ * Not detectable: an app that opens links in Safari View Controller (WhatsApp,
+ * often Gmail and X): it sends Safari's own user agent, so this is false and
+ * the Safari overlay shows there.
+ */
+export function shouldSuggestOpenInSafari(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (!isIOSDevice() || isAndroid()) return false;
+  if (isNativeShell()) return false;
+  const ua = navigator.userAgent;
+  const otherBrowser = IOS_NON_SAFARI_UA.test(ua);
+  const bareWebView = IOS_WKWEBVIEW_UA.test(ua) && !/Safari\//.test(ua);
+  if (!otherBrowser && !bareWebView) return false;
+  return !isStandaloneDisplay();
+}

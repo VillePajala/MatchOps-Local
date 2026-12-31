@@ -905,6 +905,12 @@ describe('CloudSyncSection', () => {
       expect(screen.queryByText(/sign out and return to setup/i)).not.toBeInTheDocument();
     });
 
+    it('hides the "switching to local mode" note with the switch (r33 T14)', () => {
+      renderWithQueryClient(<CloudSyncSection />);
+
+      expect(screen.queryByTestId('cloud-switch-local-note')).not.toBeInTheDocument();
+    });
+
     it('still shows Sign Out button where cloud is required', () => {
       renderWithQueryClient(<CloudSyncSection />);
 

@@ -266,6 +266,25 @@ describe('Excel Export Utilities', () => {
     });
 
     /**
+     * A goal recorded afterwards has no minute: the Time cell is empty (never
+     * "00:00"), and it comes after the timed goals.
+     * @critical
+     */
+    it('leaves the time empty for an untimed goal and lists it after the timed ones', () => {
+      const game: AppState = {
+        ...mockGame,
+        gameEvents: [
+          { id: 'u1', type: 'goal', time: 0, timeUnknown: true, scorerId: 'player2' },
+          { id: 'evt1', type: 'goal', time: 300, scorerId: 'player1' },
+        ],
+      };
+      exportCurrentGameExcel(mockGameId, game, mockPlayers, mockSeasons, mockTournaments);
+      const eventsCall = (XLSX.utils.json_to_sheet as jest.Mock).mock.calls.find(call => call[0][0]?.Type === 'Goal');
+      const events = eventsCall[0] as EventRow[];
+      expect(events.map(e => e.Time)).toEqual(['05:00', '']);
+    });
+
+    /**
      * Tests game info sheet completeness
      * @integration - Validates metadata
      */

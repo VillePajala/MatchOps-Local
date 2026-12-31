@@ -141,6 +141,31 @@ describe('GoalLogModal', () => {
     );
   });
 
+  /**
+   * A goal recorded afterwards has no minute: the list shows none (never
+   * "00:00"), the edit has no time field, and saving keeps it untimed.
+   * @critical
+   */
+  it('shows no time for an untimed goal and edits it without one', async () => {
+    const onUpdateGameEvent = jest.fn();
+    renderModal({
+      onUpdateGameEvent,
+      gameEvents: [{ id: 'goal-u', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p1' }],
+    });
+    expect(screen.queryByText('00:00')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(/Event actions/i));
+    fireEvent.click(screen.getByText(/^(Edit|Muokkaa)$/i));
+    expect(screen.queryByPlaceholderText(/MM:SS|MM:SS/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^(Save|Tallenna)$/i }));
+    await waitFor(() => {
+      expect(onUpdateGameEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'goal-u', time: 0, timeUnknown: true, scorerId: 'p1' }),
+      );
+    });
+  });
+
   it('reverts the optimistic edit when the persistence write fails', async () => {
     // Storage write fails: the UI must not keep showing the unsaved edit.
     // The failed-write path logs an expected error — silence it for this test.

@@ -246,7 +246,7 @@ const ReportDraftPanel: React.FC<ReportDraftPanelProps> = ({
           tooLarge: t('reportDraft.errorTooLarge', 'This match has too much data for one draft.'),
           noOutput: t(
             'reportDraft.errorNoOutput',
-            'Your AI provider answered but wrote nothing. It may have spent its budget thinking. Try again, or tell me which model your account offers.',
+            'The AI model wrote no answer. Try again or change the AI model in settings.',
           ),
           invalidResponse: t('reportDraft.errorInvalid', 'The draft came back unreadable. Try again.'),
         }[kind],

@@ -175,3 +175,20 @@ describe('buildGameRecap', () => {
     });
   });
 });
+
+describe('buildGameRecap – unknown scorers', () => {
+  // Interpolating translate, so the plural fallbacks are checked as text.
+  const tc = (_key: string, fallback: string, opts?: Record<string, unknown>) =>
+    fallback.replace('{{count}}', String(opts?.count ?? ''));
+
+  /** @critical a goal recorded afterwards with "Ei tiedossa" still shows in the report */
+  it('adds one line for goals whose scorer is not known (singular)', () => {
+    const text = buildGameRecap({ ...base, homeScore: 2, awayScore: 0, gameEvents: [goal('p1'), goal(undefined)] }, players, tc);
+    expect(text).toContain('Goals + assists:\nLiam 1+0\nAlso 1 goal, scorer unknown');
+  });
+
+  it('uses the plural for several unknown scorers, even with no named scorer', () => {
+    const text = buildGameRecap({ ...base, homeScore: 2, awayScore: 0, gameEvents: [goal(undefined), goal(undefined)] }, players, tc);
+    expect(text).toContain('Goals + assists:\nAlso 2 goals, scorer unknown');
+  });
+});

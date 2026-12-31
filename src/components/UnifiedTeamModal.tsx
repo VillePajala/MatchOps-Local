@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useId } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, segmentFitStyle, segmentFitSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import TeamKitColorPicker from '@/components/TeamKitColorPicker';
@@ -751,7 +751,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
 
                       {/* Game Type - inherited from association or manual selection */}
                       <div>
-                        <label className={labelStyle}>
+                        <label id="team-game-type-label" className={labelStyle}>
                           {t('teamDetailsModal.gameTypeLabel', 'Game Type')}
                           {hasAssociation && inheritedGameType && (
                             <span className="ml-2 text-ink-3">
@@ -765,16 +765,28 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                             {inheritedGameType === 'soccer' ? t('common.gameTypeSoccer', 'Soccer') : t('common.gameTypeFutsal', 'Futsal')}
                           </div>
                         ) : (
-                          // Manual selection when no association
-                          <select
-                            value={gameType}
-                            onChange={(e) => setGameType(e.target.value as 'soccer' | 'futsal' | '')}
-                            className={selectStyle}
-                          >
-                            <option value="">{t('teamDetailsModal.anyGameType', 'Any')}</option>
-                            <option value="soccer">{t('common.gameTypeSoccer', 'Soccer')}</option>
-                            <option value="futsal">{t('common.gameTypeFutsal', 'Futsal')}</option>
-                          </select>
+                          // Manual selection when no association: the app's segmented sport choice
+                          // (as on a new game), "Any" first (empty = any sport).
+                          <div role="group" aria-labelledby="team-game-type-label" className={segmentTrackStyle} data-testid="team-game-type">
+                            {([
+                              ['', t('teamDetailsModal.anyGameType', 'Any')],
+                              ['soccer', t('common.gameTypeSoccer', 'Soccer')],
+                              ['futsal', t('common.gameTypeFutsal', 'Futsal')],
+                            ] as const).map(([value, label]) => (
+                              <button
+                                key={value || 'any'}
+                                type="button"
+                                onClick={() => setGameType(value)}
+                                aria-pressed={gameType === value}
+                                // Sized to the label, never wrapped: "Mikä tahansa" is the longest and
+                                // broke onto two lines at 360 px when the three were equal width.
+                                className={gameType === value ? segmentFitSelectedStyle : segmentFitStyle}
+                                data-testid={`team-game-type-${value || 'any'}`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -907,12 +919,12 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       {/* Roster Header */}
                       <div className="flex items-center justify-between mb-2">
                         <span className={`${sectionLabelStyle} whitespace-nowrap`}>
-                          {t('unifiedTeamModal.roster', 'Roster')} ({selectedPlayerIds.length})
+                          {t('unifiedTeamModal.roster', 'Players')} ({selectedPlayerIds.length})
                         </span>
                         <button
                           type="button"
                           onClick={() => setIsEditingRoster(true)}
-                          aria-label={t('unifiedTeamModal.editRoster', 'Edit Roster')}
+                          aria-label={t('unifiedTeamModal.editRoster', 'Edit players')}
                           className={`${secondaryButtonStyle} shrink-0 px-5`}
                         >
                           {t('common.edit', 'Edit')}
@@ -923,7 +935,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       <div className={selectedPlayerIds.length === 0 ? '' : `${innerListStyle}`}>
                         {selectedPlayerIds.length === 0 ? (
                           <div className={`text-center py-4 ${subtextStyle}`}>
-                            {t('unifiedTeamModal.noPlayersSelected', 'No players selected. Click "Edit Roster" to add players.')}
+                            {t('unifiedTeamModal.noPlayersSelected', 'No players selected. Add players under "Edit players".')}
                           </div>
                         ) : (
                           sortPlayersByLastName(masterRoster.filter(p => selectedPlayerIds.includes(p.id)))
@@ -969,7 +981,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                           title={t('unifiedTeamModal.selectPlayers', 'Select Players for Team')}
                           playersSelectedText={t('teamRosterModal.selected', 'selected')}
                           selectAllText={t('teamRosterModal.selectAll', 'Select All')}
-                          noPlayersText={t('teamRosterModal.noAvailablePlayers', 'No available players to add from master roster.')}
+                          noPlayersText={t('teamRosterModal.noAvailablePlayers', 'All players are already in the team.')}
                           disabled={isPending}
                           useFlexHeight={true}
                         />

@@ -1261,7 +1261,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                 nested inside it. */}
             <section>
               <h3 className={`${sectionLabelStyle} px-1 mb-2.5`}>
-                {t('gameSettingsModal.teamsAndRosterLabel', 'Teams & Roster')}
+                {t('gameSettingsModal.teamsAndRosterLabel', 'Teams and players')}
               </h3>
               <div className={`${cardStyle} space-y-4`}>
 
@@ -1277,7 +1277,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                   className={selectStyle}
                 >
                   <option value="">
-                    {t('gameSettingsModal.noTeamMasterRoster', 'No Team (Use Master Roster)')}
+                    {t('gameSettingsModal.noTeamMasterRoster', 'No team (all players)')}
                   </option>
                   {sortTeamsByName(teams.filter(team => !team.archived)).map((team) => (
                     <option key={team.id} value={team.id}>
@@ -1292,12 +1292,12 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                 </select>
                 {selectedTeamId && (
                   <p className={fieldHintStyle}>
-                    {t('gameSettingsModal.teamSelectedNote', 'Player roster loaded from selected team.')}
+                    {t('gameSettingsModal.teamSelectedNote', 'Players come from the selected team.')}
                   </p>
                 )}
                 {!selectedTeamId && (
                   <p className={fieldHintStyle}>
-                    {t('gameSettingsModal.masterRosterNote', 'Using master roster - all players available.')}
+                    {t('gameSettingsModal.masterRosterNote', 'Using all players.')}
                   </p>
                 )}
               </div>
@@ -1366,7 +1366,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                 title={t('gameSettingsModal.selectPlayers', 'Select Players')}
                 playersSelectedText={t('gameSettingsModal.playersSelected', 'selected')}
                 selectAllText={t('gameSettingsModal.selectAll', 'Select All')}
-                noPlayersText={t('gameSettingsModal.noPlayersInRoster', 'No players in roster. Add players in Roster Settings.')}
+                noPlayersText={t('gameSettingsModal.noPlayersInRoster', 'No players in the team yet.')}
                 onAddPlayer={
                   onAddPlayerToRoster
                     ? async (name: string, nickname?: string) => {

@@ -22,8 +22,8 @@ import {
 // The collapsed "all features" cards: one screenshot per item (same naming as above).
 const allFeatureShot = (locale: string | undefined, item: string) => {
   const name = ALL_FEATURE_SHOTS[item];
-  const version = name.startsWith('v3c:') ? 'v3c' : 'v3';
-  return `/screenshots/MatchOps_${version}_${name.replace('v3c:', '')}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
+  const [base, version = 'v3d'] = name.split(':').reverse();
+  return `/screenshots/MatchOps_${version}_${base}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
 };
 const ALL_FEATURE_SHOTS: Record<string, string> = {
   ownDrills: 'trainingOwnDrills', // Harjoitteet > Omat: the coach's own drills

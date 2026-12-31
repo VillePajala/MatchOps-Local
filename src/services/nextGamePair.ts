@@ -147,6 +147,61 @@ export async function createNextGamePair(
   return { gameId: created.gameId, planId: saved.id, planGameId: saved.games[0].id };
 }
 
+// ── A plan for a game that already exists ───────────────────────────────────
+
+export interface CreatePlanForGameDeps {
+  savePlan: (plan: PlaytimePlan) => Promise<PlaytimePlan | null>;
+  deletePlan: (id: string) => Promise<boolean>;
+  setPlanLink: (gameId: string, link: PlanLink) => Promise<boolean>;
+  deletePlanLink: (gameId: string) => Promise<boolean>;
+  /** The planner's re-apply (lineup + planned subs) for the linked game. */
+  applyPlan: (gameId: string, game: AppState) => Promise<{ ok: boolean; reason?: ReapplyBlockedReason }>;
+}
+
+/**
+ * "Suunnittele kokoonpano" on Home's next-match card: the game exists (booked
+ * from the New Game form, or before planning was offered) but has no plan. It
+ * gets the same one-game plan the next-match step makes, linked to it and
+ * applied with the planner's own re-apply - so every later edit re-applies the
+ * same way as for a game created from a plan. A failure removes what was made,
+ * so a game is never linked to a half-made plan. Throws on failure.
+ */
+export async function createPlanForGame(
+  deps: CreatePlanForGameDeps,
+  input: NextGamePairInput,
+  gameId: string,
+  game: AppState,
+): Promise<NextGamePair> {
+  if (input.players.length === 0) throw new Error('createPlanForGame: no players');
+  const saved = await deps.savePlan(buildFirstPlan(input));
+  if (!saved) throw new Error('createPlanForGame: plan save failed');
+  const link: PlanLink = { planId: saved.id, planGameId: saved.games[0].id };
+
+  const rollback = async (linked: boolean) => {
+    if (linked) await deps.deletePlanLink(gameId).catch(() => false);
+    await deps.deletePlan(saved.id).catch((err) => {
+      logger.warn('[nextGamePair] plan rollback failed:', err);
+      return false;
+    });
+  };
+
+  if (!(await deps.setPlanLink(gameId, link).catch(() => false))) {
+    await rollback(false);
+    throw new Error('createPlanForGame: link failed');
+  }
+  let applied: { ok: boolean; reason?: ReapplyBlockedReason } = { ok: false };
+  try {
+    applied = await deps.applyPlan(gameId, game);
+  } catch (error) {
+    logger.error('[nextGamePair] applying the new plan threw:', error);
+  }
+  if (!applied.ok) {
+    await rollback(true);
+    throw new Error(`createPlanForGame: apply failed (${applied.reason ?? 'error'})`);
+  }
+  return { gameId, ...link };
+}
+
 // ── Edits from the compact plan screen ──────────────────────────────────────
 
 /** Fisher-Yates on a copy, with an injectable random source (tests). */

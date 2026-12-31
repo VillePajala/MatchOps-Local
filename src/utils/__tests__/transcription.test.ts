@@ -11,6 +11,7 @@ import {
   buildVocabularyPrompt,
   estimateTranscriptionUsd,
   getTranscriptionEngine,
+  isPromptEcho,
 } from '../transcription';
 import { acceptAiConsent, listAiModels, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { setLabsEnabled } from '@/utils/labs';
@@ -203,5 +204,53 @@ describe('dictationVocabularyFor', () => {
   it('sends nobody the caller did not pass in', () => {
     expect(dictationVocabularyFor([])).toEqual([]);
     expect(dictationVocabularyFor([P('Emma Virtanen')])).toEqual(['Emma']);
+  });
+});
+
+/**
+ * The model can hand the hint back as the transcript of a quiet take
+ * (owner report 2026-12-10). Such a reply must never reach the coach's text.
+ * @edge-case
+ */
+describe('prompt echo guard', () => {
+  const drillHint =
+    'Valmentaja kuvailee jalkapalloharjoitetta. Siinä voi olla rondoja, kartioita, tötsiä, seinäsyöttöjä ja prässiä.';
+  const oldListHint = 'Jalkapalloharjoite: rondo, kartio, tötsä, jalkapohja, laituri, keskitys, seinäsyöttö, pujottelu.';
+
+  it('flags the whole hint, a truncated copy and the owner-reported list echo', () => {
+    expect(isPromptEcho(drillHint, drillHint)).toBe(true);
+    expect(isPromptEcho('Valmentaja kuvailee jalkapalloharjoitetta.', drillHint)).toBe(true);
+    expect(isPromptEcho('Siinä voi olla rondoja, kartioita, tötsiä, seinäsyöttöjä', drillHint)).toBe(true);
+    expect(
+      isPromptEcho(
+        'Jalkapalloharjoite: rondo, kartio, tötsä, jalkapohja, laituri, keskitys, seinäsyöttö, pujottelu, pienpeli…',
+        oldListHint,
+      ),
+    ).toBe(true);
+    expect(isPromptEcho('Pelaajat: Emma, Aino, Leo.', 'Pelaajat: Emma, Aino, Leo.')).toBe(true);
+  });
+
+  it('keeps real speech, including notes that use the hinted words or name hinted players', () => {
+    expect(isPromptEcho('Rondo neljä vastaan kaksi, kaksi kosketusta ja prässi heti menetyksestä.', drillHint)).toBe(false);
+    expect(isPromptEcho('rondoja ja kartioita', drillHint)).toBe(false);
+    expect(isPromptEcho('Emma teki maalin', 'Pelaajat: Emma, Aino, Leo, Matti, Onni.')).toBe(false);
+    expect(isPromptEcho('Emma, Aino, Leo', 'Pelaajat: Emma, Aino, Leo.')).toBe(false);
+    expect(isPromptEcho('Emma', 'Pelaajat: Emma.')).toBe(false);
+    expect(isPromptEcho('', drillHint)).toBe(false);
+    expect(isPromptEcho('rondo', '')).toBe(false);
+  });
+
+  it('the engine returns nothing for an echo (drill hint and match roster hint), real words unchanged', async () => {
+    connect();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ text: drillHint }) });
+    const clip = new Blob(['abc'], { type: 'audio/webm' });
+    const engine = getTranscriptionEngine()!;
+    expect(await engine.transcribe(clip, { language: 'fi', vocabulary: [], prompt: drillHint })).toBe('');
+
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ text: 'Pelaajat: Emma, Matti.' }) });
+    expect(await engine.transcribe(clip, { language: 'fi', vocabulary: ['Emma', 'Matti'] })).toBe('');
+
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ text: 'Emma ja Matti' }) });
+    expect(await engine.transcribe(clip, { language: 'fi', vocabulary: ['Emma', 'Matti'] })).toBe('Emma ja Matti');
   });
 });

@@ -32,4 +32,16 @@ describe('useGoalEditor', () => {
     expect(showToast).not.toHaveBeenCalledWith(expect.stringMatching(/Invalid time/), 'error');
     expect(onUpdateGameEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1', time: 610 }));
   });
+
+  /** @critical editing an untimed goal keeps it untimed: no time to parse, the flag stays */
+  it('saves an untimed goal without a time and keeps the flag', () => {
+    const goal = { id: 'g1', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p1' } as GameEvent;
+    const { result, showToast, onUpdateGameEvent } = setup(goal);
+    act(() => { result.current.handleStartEditGoal(goal); });
+    expect(result.current.editGoalTime).toBe('');
+    act(() => { result.current.setEditGoalScorerId('p2'); });
+    act(() => { result.current.handleSaveEditGoal(); });
+    expect(showToast).not.toHaveBeenCalled();
+    expect(onUpdateGameEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1', time: 0, timeUnknown: true, scorerId: 'p2' }));
+  });
 });

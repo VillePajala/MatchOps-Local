@@ -17,9 +17,11 @@
  * session therefore waits; a count already reached at launch counts at once.
  *
  * Safety, for every notice: Home only (the caller renders it on Home alone),
- * never while a game scheduled for today has not kicked off (match day before
- * kick-off), at most one notice per calendar day, never on the full layout, and
- * nothing at all once the coach chose "Älä näytä enää".
+ * never on a match day (any game dated today - critical batch "no dialogs":
+ * nothing modal on Home on a match day), never on the same Home visit as the
+ * marketing-consent card (the host checks), at most one notice per calendar
+ * day, never on the full layout, and nothing at all once the coach chose
+ * "Älä näytä enää".
  *
  * The shown / stopped marks live in the account's onboarding milestones
  * (`layoutNotice1Shown`... `layoutNoticeStopped`), so they follow the account to
@@ -30,7 +32,6 @@
 
 import type { AppLayout, OnboardingMilestone, OnboardingMilestones } from '@/types/settings';
 import type { AppState } from '@/types';
-import { hasMatchStarted, isFixtureDayOver } from '@/utils/homeSummary';
 import { todayIso } from '@/utils/todayIso';
 
 export type LayoutNoticeNumber = 1 | 2 | 3;
@@ -62,8 +63,8 @@ export interface LayoutNoticeFacts {
   finishedGames: number;
   /** Every saved game, finished or not. */
   savedGames: number;
-  /** A game is scheduled for today and has not kicked off. */
-  matchDayPending: boolean;
+  /** A game is dated today: a match day, whatever the clock (no dialogs on Home). */
+  matchDay: boolean;
 }
 
 /** Home's notice facts from the saved games (the scratch workspace excluded). */
@@ -71,8 +72,6 @@ export function layoutNoticeFacts(
   games: Record<string, AppState | undefined> | null | undefined,
   today: string,
   scratchId = 'unsaved_game',
-  /** Local minutes after midnight: today's match stops pending once its kick-off window has passed. */
-  nowMinutes?: number,
 ): LayoutNoticeFacts {
   const entries = Object.entries(games ?? {}).filter(
     (entry): entry is [string, AppState] => entry[0] !== scratchId && !!entry[1],
@@ -80,9 +79,7 @@ export function layoutNoticeFacts(
   return {
     finishedGames: entries.filter(([, g]) => g.gameStatus === 'gameEnd').length,
     savedGames: entries.length,
-    matchDayPending: entries.some(
-      ([, g]) => g.gameDate === today && !isFixtureDayOver(g, today, nowMinutes) && !hasMatchStarted(g, today),
-    ),
+    matchDay: entries.some(([, g]) => g.gameDate === today),
   };
 }
 
@@ -124,7 +121,7 @@ export function dueLayoutNotice(input: LayoutNoticeInput): LayoutNoticeNumber | 
   if (layout !== 'basic') return null;
   if (milestones.layoutNoticeStopped) return null;
   if (milestones.layoutNotice3Shown) return null;
-  if (facts.matchDayPending) return null;
+  if (facts.matchDay) return null;
   if (shownToday(milestones, now)) return null;
   if (!milestones.layoutNotice1Shown) return wizardSeen ? 1 : null;
   if (reminderDue(3, input)) return 3;

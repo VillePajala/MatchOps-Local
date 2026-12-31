@@ -16,13 +16,14 @@ export interface PositionLabelInfo {
 
 /**
  * Sideline boundary thresholds
- * Players beyond these X values are considered on the sideline (sub area)
+ * A player past the RIGHT one is on the bench (sub area): that is where every
+ * sub slot is. The left one only keeps discs from being dropped off the pitch;
+ * a player stored beyond it (old matches) plays at the left touchline.
  *
  * Note: These must be tighter than formation margins.
  * - generateDynamicFormation() can use margins as low as 0.05 for large teams
  * - Sub slots are placed at relX = 0.96
- * - So we use 0.04 (left) and 0.955 (right) to avoid classifying wide formation
- *   positions as sideline subs
+ * - So we use 0.955 to avoid classifying wide formation positions as subs
  */
 const SIDELINE_LEFT = 0.04;
 const SIDELINE_RIGHT = 0.955;
@@ -58,10 +59,10 @@ const ATT_MID_ZONE = 0.32; // Attacking midfield (AM/CAM) zone starts here
 // Below ATT_MID_ZONE = Attack zone (ST/LW/RW)
 
 /**
- * Check if a position is on the sideline (sub area)
+ * Check if a position is on the sideline (sub area): the right one only.
  */
 export function isSidelinePosition(relX: number): boolean {
-  return relX < SIDELINE_LEFT || relX > SIDELINE_RIGHT;
+  return relX > SIDELINE_RIGHT;
 }
 
 /**

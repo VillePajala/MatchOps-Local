@@ -107,21 +107,21 @@ const renderSheet = (
       onClose={jest.fn()}
     />,
   );
-  return { onSubmit, dialog: screen.getByRole('dialog', { name: 'Create all games' }) };
+  return { onSubmit, dialog: screen.getByRole('dialog', { name: 'Create matches' }) };
 };
 
 const threeGames = () => [planGame('g1', 'HJK'), planGame('g2', 'Game 2'), planGame('g3', 'PK-35')];
 
 describe('PlanCreateGamesSheet', () => {
   /** @critical the coach must see that the sheet makes several games */
-  it('says how many games, heads each block "Game N · label" and opens only the first', () => {
+  it('says how many matches, heads each block "Match N · label" and opens only the first', () => {
     const { dialog } = renderSheet(threeGames());
-    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('3 games will be created');
+    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('3 matches from the plan');
     expect(within(dialog).getByText('Games (3)')).toBeInTheDocument();
-    expect(within(dialog).getByTestId('plan-create-toggle-g1')).toHaveTextContent('Game 1 · HJK');
-    // A default label is shown as it is, not "Game 2 · Game 2".
-    expect(within(within(dialog).getByTestId('plan-create-toggle-g2')).getByText('Game 2')).toBeInTheDocument();
-    expect(within(dialog).getByTestId('plan-create-toggle-g2')).not.toHaveTextContent('·  Game 2');
+    expect(within(dialog).getByTestId('plan-create-toggle-g1')).toHaveTextContent('Match 1 · HJK');
+    // A default label names no opponent: the block reads "Match 2", not "Match 2 · Game 2".
+    expect(within(within(dialog).getByTestId('plan-create-toggle-g2')).getByText('Match 2')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('plan-create-toggle-g2')).not.toHaveTextContent('Game 2');
     expect(within(dialog).getByTestId('plan-create-toggle-g1')).toHaveAttribute('aria-expanded', 'true');
     expect(within(dialog).getByTestId('plan-create-toggle-g3')).toHaveAttribute('aria-expanded', 'false');
     // Only the open game's fields are on screen; the folded ones show a summary.
@@ -129,7 +129,7 @@ describe('PlanCreateGamesSheet', () => {
     // Every game starts on today's date (no competition), like the new-game form.
     expect(within(dialog).getByTestId('plan-create-summary-g2')).toHaveTextContent(`Opponent missing · ${shownDate(todayIso())} · Home`);
     expect(within(dialog).getByTestId('plan-create-summary-g3')).toHaveTextContent(`PK-35 · ${shownDate(todayIso())} · Home`);
-    expect(within(dialog).getByRole('button', { name: 'Create 3 games' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Create 3 matches' })).toBeInTheDocument();
   });
 
   it('opens and folds a game from its heading', async () => {
@@ -170,7 +170,7 @@ describe('PlanCreateGamesSheet', () => {
     });
     expect(within(dialog).queryByTestId('plan-create-time-g1-empty-hint')).not.toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 1 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 1 matches' }));
     });
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit.mock.calls[0][1][0]).toMatchObject({ opponentName: 'HJK', gameDate: '2026-12-06', gameTime: '09:30' });
@@ -183,7 +183,7 @@ describe('PlanCreateGamesSheet', () => {
       fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '' } });
     });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 matches' }));
     });
     expect(onSubmit).not.toHaveBeenCalled();
     // g1 (no date) and g2 (no opponent) open; g3 is complete and stays folded.
@@ -228,7 +228,7 @@ describe('PlanCreateGamesSheet', () => {
       fireEvent.change(within(dialog).getAllByLabelText('Opponent')[1], { target: { value: 'KuPS' } });
     });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 matches' }));
     });
     expect(onSubmit.mock.calls[0][1].map((r: { gameDate: string }) => r.gameDate)).toEqual([
       todayIso(),
@@ -257,7 +257,7 @@ describe('PlanCreateGamesSheet', () => {
     expect(within(dialog).getByLabelText('League or tournament')).toHaveValue('tournament:tn1');
     expect(within(dialog).getByLabelText('Level')).toHaveValue('se2');
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 1 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 1 matches' }));
     });
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
       teamId: 'team1',
@@ -350,7 +350,7 @@ describe('PlanCreateGamesSheet', () => {
       fireEvent.change(opponents[1], { target: { value: 'KuPS' } });
     });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 matches' }));
     });
     const rows = onSubmit.mock.calls[0][1];
     expect(rows[0]).toMatchObject({
@@ -413,7 +413,7 @@ describe('PlanCreateGamesSheet', () => {
       fireEvent.change(within(dialog).getByLabelText('League or tournament'), { target: { value: 'season:s1' } });
     });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 matches' }));
     });
     const rows = onSubmit.mock.calls[0][1];
     // The name-only league: its name, and no pin left over from the cup.
@@ -431,7 +431,7 @@ describe('PlanCreateGamesSheet', () => {
       tournaments: [cup],
     });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 matches' }));
     });
     for (const row of onSubmit.mock.calls[0][1]) {
       expect(row).toMatchObject({ gameLocation: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });

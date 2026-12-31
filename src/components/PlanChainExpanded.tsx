@@ -41,6 +41,8 @@ export interface PlanChainRow {
   key: string;
   /** Minute the player comes on; null for the starter. */
   minute: number | null;
+  /** The player standing there in a running match, who may not be the starter: no "Start". */
+  onNow?: boolean;
   name: string;
   /** Colour for the minute (the field's wave hue); amber when omitted. */
   minuteColor?: string;
@@ -193,7 +195,11 @@ const PlanChainExpanded: React.FC<PlanChainExpandedProps> = ({
                   className="w-10 shrink-0 text-right text-xs font-extrabold tabular-nums text-amber-300"
                   style={row.minuteColor ? { color: row.minuteColor } : undefined}
                 >
-                  {row.minute === null ? t('playtimePlanner.chainSheet.start', 'Start') : `${row.minute}'`}
+                  {row.minute !== null
+                    ? `${row.minute}'`
+                    : row.onNow
+                      ? null
+                      : t('playtimePlanner.chainSheet.start', 'Start')}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-ink">{row.name}</span>
                 {row.totalMinutes !== undefined && (

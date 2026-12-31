@@ -7,6 +7,7 @@ import {
   clearSlotSchedule,
   clearAllPlacements,
   changeGameFormation,
+  autoFillPlacements,
 } from './lineup';
 import { findSimultaneityConflicts } from './conflicts';
 import type { PlanGame, PlanSlotAssignment } from './types';
@@ -175,5 +176,39 @@ describe('changeGameFormation keeps a valid plan', () => {
     const starters = out.startingSlots.map((s) => s.playerId).filter(Boolean);
     expect(new Set(starters).size).toBe(starters.length);
     expect(findSimultaneityConflicts(out)).toEqual([]);
+  });
+});
+
+describe('autoFillPlacements', () => {
+  const roster = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  // gk + s0..s3; s1 is taken.
+  const base = makeGame('5v5-2-2', [{ slotId: 's1', playerId: 'b' }]);
+
+  it('fills the open positions in order, the goalkeeper last', () => {
+    expect(autoFillPlacements(base, roster)).toEqual([
+      { slotId: 's0', playerId: 'a' },
+      { slotId: 's2', playerId: 'c' },
+      { slotId: 's3', playerId: 'd' },
+      { slotId: 'gk', playerId: 'e' },
+    ]);
+  });
+
+  it('skips the absent and anyone due to come on, but not a change at the final whistle', () => {
+    const game: PlanGame = {
+      ...base,
+      absentIds: ['a'],
+      subs: [
+        { id: 'x', slotId: 's1', timeSeconds: 600, inPlayerId: 'c' },
+        { id: 'y', slotId: 's1', timeSeconds: 24 * 60, inPlayerId: 'd' },
+      ],
+    };
+    expect(autoFillPlacements(game, roster).map((p) => p.playerId)).toEqual(['d', 'e', 'f', 'g']);
+  });
+
+  it('places as many as there are, and nothing when there is nobody or no room', () => {
+    expect(autoFillPlacements(base, ['a', 'b'])).toEqual([{ slotId: 's0', playerId: 'a' }]);
+    expect(autoFillPlacements(base, ['b'])).toEqual([]);
+    const full = makeGame('5v5-2-2', ['gk', 's0', 's1', 's2', 's3'].map((slotId, i) => ({ slotId, playerId: roster[i] })));
+    expect(autoFillPlacements(full, roster)).toEqual([]);
   });
 });

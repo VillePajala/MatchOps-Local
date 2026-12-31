@@ -28,6 +28,63 @@ export type Database = {
   }
   public: {
     Tables: {
+      active_time_records: {
+        Row: {
+          age_group: string | null
+          blocks: Json
+          created_at: string
+          edited_at: string | null
+          ended_at: string
+          id: string
+          measure_edited_at: string | null
+          original: Json | null
+          pauses: Json
+          planned_minutes: number | null
+          session_id: string | null
+          source: string
+          started_at: string
+          team_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          age_group?: string | null
+          blocks?: Json
+          created_at?: string
+          edited_at?: string | null
+          ended_at: string
+          id: string
+          measure_edited_at?: string | null
+          original?: Json | null
+          pauses?: Json
+          planned_minutes?: number | null
+          session_id?: string | null
+          source?: string
+          started_at: string
+          team_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          age_group?: string | null
+          blocks?: Json
+          created_at?: string
+          edited_at?: string | null
+          ended_at?: string
+          id?: string
+          measure_edited_at?: string | null
+          original?: Json | null
+          pauses?: Json
+          planned_minutes?: number | null
+          session_id?: string | null
+          source?: string
+          started_at?: string
+          team_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       // Migration 064. Clients can only SELECT their own rows (no write grant/policy).
       account_features: {
         Row: {
@@ -290,6 +347,8 @@ export type Database = {
           player_count_max: number | null
           player_count_min: number | null
           points_heading: string | null
+          tactical_points: Json | null
+          technical_points: Json | null
           source: string
           updated_at: string
           user_id: string
@@ -316,6 +375,8 @@ export type Database = {
           player_count_max?: number | null
           player_count_min?: number | null
           points_heading?: string | null
+          tactical_points?: Json | null
+          technical_points?: Json | null
           source?: string
           updated_at?: string
           user_id: string
@@ -342,6 +403,8 @@ export type Database = {
           player_count_max?: number | null
           player_count_min?: number | null
           points_heading?: string | null
+          tactical_points?: Json | null
+          technical_points?: Json | null
           source?: string
           updated_at?: string
           user_id?: string
@@ -1846,6 +1909,10 @@ export type Database = {
         }[]
       }
       get_user_consent: { Args: { p_consent_type: string }; Returns: Json }
+      merge_settings_runs: {
+        Args: { p_runs: Json }
+        Returns: { status: string; runs: Json | null }[]
+      }
       record_user_consent: {
         Args: {
           p_consent_type: string

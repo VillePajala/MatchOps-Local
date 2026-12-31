@@ -14,7 +14,7 @@ describe('useTournamentSeasonStats - shootout results', () => {
   const season = { id: 's1', name: 'League' } as Season;
   const shootoutWin = (overrides: Partial<AppState>) => ({
     teamName: 'Us', opponentName: 'Them', gameDate: '2026-05-01', homeOrAway: 'home',
-    homeScore: 2, awayScore: 2, isPlayed: true, seasonId: '', tournamentId: '',
+    homeScore: 2, awayScore: 2, isPlayed: true, gameStatus: 'gameEnd' as const, seasonId: '', tournamentId: '',
     shootoutKicks: [
       { id: 'k1', team: 'home', scored: true, order: 0 },
       { id: 'k2', team: 'away', scored: false, order: 1 },

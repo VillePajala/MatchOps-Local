@@ -163,3 +163,39 @@ describe('UnifiedTeamModal - league / tournament with none created yet', () => {
     expect(screen.getByTestId('team-no-seasons-hint')).toBeInTheDocument();
   });
 });
+
+describe('UnifiedTeamModal - sport as segments (owner r19)', () => {
+  /** @critical the team's sport is the app's segmented choice; "Any" (empty) stays the first option */
+  it('starts on Any, picks Futsal with one tap and saves it; Any saves no sport', async () => {
+    mockAddTeam.mockResolvedValue({ id: 't1', name: 'Blue' });
+    renderForm();
+    const group = screen.getByTestId('team-game-type');
+    expect(group).toHaveAttribute('role', 'group');
+    const any = screen.getByTestId('team-game-type-any');
+    expect(group.firstElementChild).toBe(any);
+    expect(any).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('team-game-type-futsal')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('combobox', { name: /game type/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Enter team name'), { target: { value: 'Blue' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('team-game-type-futsal'));
+    });
+    expect(screen.getByTestId('team-game-type-futsal')).toHaveAttribute('aria-pressed', 'true');
+    expect(any).toHaveAttribute('aria-pressed', 'false');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tour-save-team'));
+    });
+    await waitFor(() => expect(mockAddTeam).toHaveBeenCalledWith(expect.objectContaining({ name: 'Blue', gameType: 'futsal' })));
+
+    // Back to Any: the team has no sport of its own.
+    mockAddTeam.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('team-game-type-any'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tour-save-team'));
+    });
+    await waitFor(() => expect(mockAddTeam).toHaveBeenCalledWith(expect.objectContaining({ gameType: undefined })));
+  });
+});

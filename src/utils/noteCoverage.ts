@@ -21,6 +21,7 @@
 
 import type { AppState, GameEvent } from '@/types/game';
 import type { Player } from '@/types';
+import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 
 export interface CoveragePlayer {
   id: string;
@@ -58,14 +59,15 @@ const EMPTY: NoteCoverage = {
 };
 
 /** A game whose notes and squad we can count. Structural, so tests stay small. */
-export type CoverageGame = Pick<AppState, 'selectedPlayerIds' | 'gameEvents' | 'isPlayed'>;
+export type CoverageGame = Pick<AppState, 'selectedPlayerIds' | 'gameEvents' | 'isPlayed'> &
+  Partial<Pick<AppState, 'gameStatus' | 'timeElapsedInSeconds' | 'completedIntervalDurations'>>;
 
 const isNote = (e: GameEvent): boolean => e.type === 'note';
 
 export function computeNoteCoverage(games: CoverageGame[], players: Player[]): NoteCoverage {
   // Planned matches have not happened yet, so they are not a missed chance to
   // write anything - counting them would invent a gap.
-  const played = games.filter((g) => g.isPlayed !== false);
+  const played = games.filter(countsAsPlayed);
   if (played.length === 0 || players.length === 0) return EMPTY;
 
   const byId = new Map(players.map((p) => [p.id, p]));

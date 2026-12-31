@@ -44,7 +44,7 @@ const createSampleGames = (): SavedGamesCollection => ({
     homeOrAway: 'home',
     seasonId: 'season_1',
     tournamentId: '',
-    isPlayed: true,
+    isPlayed: true, gameStatus: 'gameEnd' as const,
     selectedPlayerIds: ['p1', 'p2'],
     assessments: { p1: {} as unknown as PlayerAssessment },
   } as unknown as AppState,
@@ -55,7 +55,7 @@ const createSampleGames = (): SavedGamesCollection => ({
     homeOrAway: 'away',
     seasonId: '',
     tournamentId: 'tourn_1',
-    isPlayed: false,
+    isPlayed: false, gameStatus: 'notStarted' as const,
     selectedPlayerIds: ['p1'],
     assessments: { p1: {} as unknown as PlayerAssessment },
   } as unknown as AppState,
@@ -178,7 +178,7 @@ describe('LoadGameModal', () => {
   /** Review 7.L1: "No games saved yet" was shown when only "unplayed" hid everything. */
   it('says no games match - not "none saved" - when only the unplayed toggle hides them', async () => {
     const games = createSampleGames();
-    (games['game_1659223456_def'] as unknown as { isPlayed: boolean }).isPlayed = true;
+    Object.assign(games['game_1659223456_def'], { isPlayed: true, gameStatus: 'gameEnd' });
     await renderModal({ savedGames: games });
     await screen.findByText('Lions');
     fireEvent.click(screen.getByRole('switch', { name: /loadGameModal.showUnplayedOnly|unplayed/i }));
@@ -252,11 +252,48 @@ describe('LoadGameModal', () => {
     expect(unplayed.className).not.toMatch(/s1-numeral/);
   });
 
-  it('shows a not-played status dot for unplayed games', async () => {
-    await renderModal();
-    // The badge is now a small red status dot carrying the label as its title.
+  it('shows a not-played status dot for a fixture still ahead', async () => {
+    const games = createSampleGames();
+    Object.assign(games['game_1659223456_def'], { gameDate: '2099-07-22' });
+    await renderModal({ savedGames: games });
+    // The badge is a small status dot carrying the label as its title.
     const dot = await screen.findByTitle('loadGameModal.unplayedBadge');
     expect(dot).toBeInTheDocument();
+  });
+
+  /**
+   * C6: a past match that never kicked off has no result - a grey dot and
+   * "ei tulosta", never a letter or a coloured score.
+   * @critical
+   */
+  it('shows a past match that never kicked off with a grey dot and "no result"', async () => {
+    await renderModal();
+    const row = await screen.findByTestId('game-item-game_1659223456_def');
+    expect(within(row).getByTestId('game-badge-no-result-game_1659223456_def')).toBeInTheDocument();
+    expect(row.textContent).toContain('basicHome.noResultLower');
+    expect(within(row).queryByTitle('loadGameModal.unplayedBadge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('game-score-game_1659223456_def').className).not.toMatch(/s1-numeral/);
+    // No score either: a saved "Kirjaa tulos" draft never reads as the result.
+    expect(screen.getByTestId('game-score-game_1659223456_def')).toHaveTextContent('–');
+  });
+
+  /**
+   * C6: a match under way never shows a result - a green dot and "käynnissä",
+   * no V/T/H letter, a neutral score.
+   * @critical
+   */
+  it('shows a match under way with a green dot and "in progress", never a result', async () => {
+    const games = createSampleGames();
+    Object.assign(games['game_1659223456_def'], {
+      isPlayed: true, gameStatus: 'inProgress', timeElapsedInSeconds: 540, homeScore: 0, awayScore: 1,
+    });
+    await renderModal({ savedGames: games });
+    const row = await screen.findByTestId('game-item-game_1659223456_def');
+    expect(within(row).getByTestId('game-badge-live-game_1659223456_def')).toBeInTheDocument();
+    expect(row.textContent).toContain('basicHome.underWayLower');
+    expect(within(row).queryByText('export.winShort')).not.toBeInTheDocument();
+    expect(within(row).queryByText('export.lossShort')).not.toBeInTheDocument();
+    expect(screen.getByTestId('game-score-game_1659223456_def').className).not.toMatch(/s1-numeral/);
   });
 
   it('filters to only unplayed games when toggle checked', async () => {
@@ -396,7 +433,7 @@ describe('LoadGameModal', () => {
           tournamentId: 'tourn_orphan',
           tournamentSeriesId: 'series_a', // This series no longer exists!
           tournamentLevel: 'Elite', // Fallback value still present
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -443,7 +480,7 @@ describe('LoadGameModal', () => {
           tournamentId: 'tourn_deleted', // Tournament no longer exists
           tournamentSeriesId: 'series_deleted', // Series also doesn't exist
           tournamentLevel: 'Harraste',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -495,7 +532,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: 'season_with_league',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -529,7 +566,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: 'season_one_line',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -552,7 +589,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: 'season_one_line',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           // A score with no goals logged: unfinished under the D2 rule.
           homeScore: 1,
@@ -586,7 +623,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: '',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           homeScore: 1,
           awayScore: 1,
@@ -618,7 +655,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: 'season_no_league',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -658,7 +695,7 @@ describe('LoadGameModal', () => {
           seasonId: '',
           tournamentId: 'tourn_with_series',
           tournamentSeriesId: 'series_elite',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -697,7 +734,7 @@ describe('LoadGameModal', () => {
           seasonId: '',
           tournamentId: 'tourn_has_series',
           // No tournamentSeriesId set
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -735,7 +772,7 @@ describe('LoadGameModal', () => {
           seasonId: '',
           tournamentId: 'tourn_missing_series',
           tournamentSeriesId: 'series_deleted', // This series doesn't exist
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -775,7 +812,7 @@ describe('LoadGameModal', () => {
             seasonId: '',
             tournamentId: `tourn_${level.toLowerCase()}`,
             tournamentSeriesId: `series_${level.toLowerCase()}`,
-            isPlayed: true,
+            isPlayed: true, gameStatus: 'gameEnd' as const,
             selectedPlayerIds: ['p1'],
             assessments: {},
           } as unknown as AppState,
@@ -806,12 +843,12 @@ describe('LoadGameModal', () => {
         'game_with_time': {
           teamName: 'Evening Team',
           opponentName: 'Opponent',
-          gameDate: '2024-08-15',
+          gameDate: '2099-08-15',
           gameTime: '18:30',
           homeOrAway: 'home',
           seasonId: '',
           tournamentId: '',
-          isPlayed: false,
+          isPlayed: false, gameStatus: 'notStarted' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -835,7 +872,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: '',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -857,7 +894,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: '',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -880,7 +917,7 @@ describe('LoadGameModal', () => {
           homeOrAway: 'home',
           seasonId: '',
           tournamentId: '',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -909,7 +946,7 @@ describe('LoadGameModal', () => {
           seasonId: '',
           tournamentId: '',
           gameType: 'futsal',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -931,7 +968,7 @@ describe('LoadGameModal', () => {
           seasonId: '',
           tournamentId: '',
           gameType: 'soccer',
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -953,7 +990,7 @@ describe('LoadGameModal', () => {
           seasonId: '',
           tournamentId: '',
           // gameType intentionally omitted
-          isPlayed: true,
+          isPlayed: true, gameStatus: 'gameEnd' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -970,12 +1007,12 @@ describe('LoadGameModal', () => {
         'game_futsal_unplayed': {
           teamName: 'Futsal Team',
           opponentName: 'Opponent',
-          gameDate: '2024-08-01',
+          gameDate: '2099-08-01',
           homeOrAway: 'home',
           seasonId: '',
           tournamentId: '',
           gameType: 'futsal',
-          isPlayed: false,
+          isPlayed: false, gameStatus: 'notStarted' as const,
           selectedPlayerIds: ['p1'],
           assessments: {},
         } as unknown as AppState,
@@ -996,9 +1033,9 @@ describe('LoadGameModal', () => {
    */
   describe('filtering by opponent', () => {
     const gamesWithVariants = (): SavedGamesCollection => ({
-      g1: { opponentName: 'IPS/Sininen', gameDate: '2024-01-01', isPlayed: true } as unknown as AppState,
-      g2: { opponentName: 'ips sininen', gameDate: '2024-02-01', isPlayed: true } as unknown as AppState,
-      g3: { opponentName: 'IPS/Punainen', gameDate: '2024-03-01', isPlayed: true } as unknown as AppState,
+      g1: { opponentName: 'IPS/Sininen', gameDate: '2024-01-01', isPlayed: true, gameStatus: 'gameEnd' as const } as unknown as AppState,
+      g2: { opponentName: 'ips sininen', gameDate: '2024-02-01', isPlayed: true, gameStatus: 'gameEnd' as const } as unknown as AppState,
+      g3: { opponentName: 'IPS/Punainen', gameDate: '2024-03-01', isPlayed: true, gameStatus: 'gameEnd' as const } as unknown as AppState,
     });
 
     it('offers one option per team however it is spelled', async () => {
@@ -1039,7 +1076,7 @@ describe('LoadGameModal', () => {
     it('offers no control when there is only one team', async () => {
       await renderModal({
         savedGames: {
-          g1: { opponentName: 'HJK', gameDate: '2024-01-01', isPlayed: true } as unknown as AppState,
+          g1: { opponentName: 'HJK', gameDate: '2024-01-01', isPlayed: true, gameStatus: 'gameEnd' as const } as unknown as AppState,
         },
       });
       expect(screen.queryByTestId('load-game-opponent-filter')).not.toBeInTheDocument();

@@ -81,6 +81,18 @@ export const ONBOARDING_MILESTONES = [
   'layoutNoticeStopped',
   /** The coach switched to the full layout (any entry point). Measurement. */
   'switchedToFull',
+  /**
+   * Planning-first measurement (critical batch, 2026-12-27): planning is the
+   * main use, and many coaches never start the app's clock, so a plan counts
+   * as activity. Stamped with the plan's / game's own creation time, not with
+   * the moment Home noticed it (see recordCreationMilestones).
+   */
+  'firstPlanCreated',
+  'secondPlanCreated',
+  /** A second game exists (any way it was created). */
+  'secondGameCreated',
+  /** The match clock was started for the first time. */
+  'firstMatchStarted',
 ] as const;
 export type OnboardingMilestone = (typeof ONBOARDING_MILESTONES)[number];
 export type OnboardingMilestones = Partial<Record<OnboardingMilestone, string>>;

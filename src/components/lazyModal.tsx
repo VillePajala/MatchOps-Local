@@ -19,7 +19,7 @@
  *   the app is idle and online, so the service worker has them for later offline use.
  */
 
-import React, { Component, Suspense, lazy, type ComponentType, type ReactNode } from 'react';
+import React, { Component, Suspense, lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/contexts/ToastProvider';
 import logger from '@/utils/logger';
@@ -102,12 +102,19 @@ export function lazyModal<P extends object>(
    * loaded leaves it out quietly (no toast - nobody asked for it); it is tried again when it next mounts.
    */
   { warm = true, inline = false }: { warm?: boolean; inline?: boolean } = {},
-): ComponentType<P> {
+): LazyModalComponent<P> {
   // Shared by every mounted instance of this modal. Replacing it after a failure is
   // safe even with two instances: both then render a lazy over the same import(),
   // which the bundler caches, so neither can see a stale or half-loaded module.
-  const current = { Lazy: lazy(loader) };
-  if (warm) loaders.push(loader);
+  // `Loaded`: the component once `preload()` has fetched it - rendered directly, with no
+  // Suspense round (r38 A22: the first open of a view showed an empty screen for a moment).
+  const current: { Lazy: ComponentType<P>; Loaded: ComponentType<P> | null } = { Lazy: lazy(loader), Loaded: null };
+  const fetchLoaded = async (): Promise<void> => {
+    current.Loaded = (await loader()).default;
+  };
+  // The warm-up keeps the component too, not only the chunk: through React.lazy even a fetched view's
+  // first open renders nothing for a moment, and the screen underneath flashed (owner 2026-12-30).
+  if (warm) loaders.push(fetchLoaded);
 
   function LazyModal(props: P) {
     const { t } = useTranslation();
@@ -127,16 +134,30 @@ export function lazyModal<P extends object>(
     };
 
     const { Lazy } = current;
+    // Chosen once per mount: the warm-up finishing while the view is open must not swap the
+    // component type under it (React would remount it and lose what the coach typed).
+    const [Loaded] = useState(() => current.Loaded);
     return (
       <ChunkErrorBoundary resetKey={isOpen} onChunkError={handleChunkError}>
-        <Suspense fallback={null}>
-          <Lazy {...props} />
-        </Suspense>
+        {Loaded ? (
+          <Loaded {...props} />
+        ) : (
+          <Suspense fallback={null}>
+            <Lazy {...props} />
+          </Suspense>
+        )}
       </ChunkErrorBoundary>
     );
   }
-  return LazyModal;
+  const preload = (): Promise<void> =>
+    fetchLoaded().catch(() => {
+      // Offline or a failed fetch: the view still loads (and retries) when it is opened.
+    });
+  return Object.assign(LazyModal, { preload });
 }
+
+/** A lazyModal: the component, plus `preload()` to fetch it ahead so its first open renders at once. */
+export type LazyModalComponent<P extends object> = ComponentType<P> & { preload: () => Promise<void> };
 
 let warmState: 'idle' | 'scheduled' | 'done' = 'idle';
 /** Loaders whose chunk is already fetched; a later run only retries the rest. */

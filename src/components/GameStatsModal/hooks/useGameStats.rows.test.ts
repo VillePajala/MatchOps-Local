@@ -14,7 +14,7 @@ const player = (card = false): Player => ({ id: 'p1', name: 'John', receivedFair
 const game = (card: boolean, over: Partial<AppState> = {}): AppState =>
   ({
     gameDate: '2024-12-01',
-    isPlayed: true,
+    isPlayed: true, gameStatus: 'gameEnd' as const,
     selectedPlayerIds: ['p1'],
     availablePlayers: [player(card)],
     gameEvents: [],

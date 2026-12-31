@@ -63,7 +63,6 @@ const HISTORY_SAVING_ACTION_TYPES = [
   'SET_GENDER',
   'SET_WENT_TO_OVERTIME',
   'SET_WENT_TO_PENALTIES',
-  'SET_SHOW_POSITION_LABELS',
   // Re-editing a recorded shootout, positions played (Game stats), and applying or
   // reverting an AI report draft are coach edits too (review 4.2): without an entry,
   // the next Undo reverted them along with the previous action.

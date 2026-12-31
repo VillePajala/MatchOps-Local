@@ -11,6 +11,7 @@ import PrivacySettingsSection from '../PrivacySettingsSection';
 import type { AppSettings } from '@/types/settings';
 import {
   isDiagnosticsEnabled,
+  isSessionReplayEnabled,
   resetDiagnosticsPreferenceForTests,
 } from '@/utils/diagnosticsPreference';
 
@@ -97,6 +98,37 @@ describe('PrivacySettingsSection', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error'));
     expect(isDiagnosticsEnabled()).toBe(true);
     expect(toggle.checked).toBe(true);
+  });
+
+  /**
+   * Legal review P7: session replays are a separate opt-in, OFF by default,
+   * stored on this device only (no account save).
+   * @critical
+   */
+  it('session replays are off by default and are allowed per device', async () => {
+    renderSection();
+    const replay = screen.getByTestId('session-replay-toggle') as HTMLInputElement;
+    await waitFor(() => expect(replay).not.toBeDisabled());
+    expect(replay.checked).toBe(false);
+    expect(isSessionReplayEnabled()).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(replay);
+    });
+
+    expect(replay.checked).toBe(true);
+    expect(isSessionReplayEnabled()).toBe(true);
+    expect(localStorage.getItem('matchops_session_replay_enabled')).toBe('true');
+    expect(updateAppSettings).not.toHaveBeenCalled();
+  });
+
+  /** @edge-case - with error reporting off nothing is sent, so the replay switch rests. */
+  it('the replay switch is disabled while error reporting is off', async () => {
+    stored = { currentGameId: null, diagnosticsEnabled: false };
+    renderSection();
+    const diagnostics = screen.getByTestId('diagnostics-enabled-toggle') as HTMLInputElement;
+    await waitFor(() => expect(diagnostics).not.toBeDisabled());
+    expect(screen.getByTestId('session-replay-toggle')).toBeDisabled();
   });
 
   it('copies the notice to families', async () => {

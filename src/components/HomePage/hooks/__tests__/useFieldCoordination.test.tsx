@@ -103,6 +103,7 @@ jest.mock('@/hooks/useTouchInteractions', () => ({
   })),
 }));
 
+import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { useFieldCoordination } from '../useFieldCoordination';
@@ -1570,6 +1571,134 @@ describe('useFieldCoordination', () => {
 
       // Should not call setState at all for same ID
       expect(mockSetPlayersOnField).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Substitutions on the field (C5 / C9 / C10): a real field state (the
+   * useGameState mock holds React state), so the handlers' synchronous view of
+   * the field and the committed state can both be checked.
+   */
+  describe('Substitutions (C5 / C9 / C10)', () => {
+    const pl = (id: string, relX?: number, relY?: number): Player => ({
+      id,
+      name: id,
+      ...(relX !== undefined ? { relX } : {}),
+      ...(relY !== undefined ? { relY } : {}),
+    });
+    const at = (players: Player[], id: string) => {
+      const found = players.find(p => p.id === id);
+      return found ? [found.relX, found.relY] : undefined;
+    };
+
+    const renderWithField = (initial: Player[], params: Partial<UseFieldCoordinationParams> = {}) => {
+      mockUseGameState.mockImplementation(() => {
+        const [players, setPlayers] = React.useState<Player[]>(initial);
+        return { ...getDefaultMockGameState(), playersOnField: players, setPlayersOnField: setPlayers };
+      });
+      return renderHook(() => useFieldCoordination({ ...mockParams, ...params }));
+    };
+
+    /** @critical */
+    it('C9: a bench <-> field swap is reported as a substitution with the field it leaves', () => {
+      const onSubstitution = jest.fn();
+      const { result } = renderWithField([pl('field', 0.5, 0.5), pl('bench', 0.96, 0.3)], { onSubstitution });
+      act(() => result.current.handlePlayersSwap('bench', 'field'));
+      expect(onSubstitution).toHaveBeenCalledTimes(1);
+      const [change, after] = onSubstitution.mock.calls[0];
+      expect(change.inIds).toEqual(['bench']);
+      expect(change.outIds).toEqual(['field']);
+      expect(at(after, 'bench')).toEqual([0.5, 0.5]);
+      expect(at(result.current.playersOnField, 'bench')).toEqual([0.5, 0.5]);
+      expect(at(result.current.playersOnField, 'field')).toEqual([0.96, 0.3]);
+    });
+
+    it('C9: a position swap on the pitch is no substitution', () => {
+      const onSubstitution = jest.fn();
+      const { result } = renderWithField([pl('a', 0.3, 0.5), pl('b', 0.6, 0.5)], { onSubstitution });
+      act(() => result.current.handlePlayersSwap('a', 'b'));
+      expect(onSubstitution).not.toHaveBeenCalled();
+    });
+
+    /** @critical */
+    it('C10: placing a bench player onto a field player sends the field player to the bench', () => {
+      const onSubstitution = jest.fn();
+      const players = [pl('onni', 0.75, 0.5), pl('iida', 0.96, 0.7)];
+      const { result } = renderWithField(players, { onSubstitution, availablePlayers: players });
+      act(() => result.current.handleDropOnField('iida', 0.75, 0.5));
+      expect(at(result.current.playersOnField, 'iida')).toEqual([0.75, 0.5]);
+      expect(at(result.current.playersOnField, 'onni')).toEqual([0.96, 0.7]);
+      expect(onSubstitution).toHaveBeenCalledWith(
+        expect.objectContaining({ inIds: ['iida'], outIds: ['onni'] }),
+        expect.any(Array),
+      );
+      // One history step for the whole exchange.
+      expect(mockParams.saveStateToHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it('C10: a drop off any player stays an ordinary placement', () => {
+      const handlePlayerDrop = jest.fn();
+      const players = [pl('onni', 0.75, 0.5), pl('iida', 0.96, 0.7)];
+      mockUseGameState.mockReturnValue({ ...getDefaultMockGameState(), playersOnField: players, handlePlayerDrop });
+      const { result } = renderHook(() => useFieldCoordination({ ...mockParams, availablePlayers: players }));
+      act(() => result.current.handleDropOnField('iida', 0.4, 0.4));
+      expect(handlePlayerDrop).toHaveBeenCalledWith(expect.objectContaining({ id: 'iida' }), { relX: 0.4, relY: 0.4 });
+    });
+
+    /** @critical */
+    it('C5: carries out the planned pairs as one history step and reports what moved', () => {
+      const players = [pl('eetu', 0.5, 0.75), pl('helmi', 0.25, 0.5), pl('aino', 0.96, 0.3), pl('veeti', 0.96, 0.5)];
+      const { result } = renderWithField(players, {
+        availablePlayers: players,
+        selectedPlayerIds: players.map(p => p.id),
+      });
+      let applied: ReturnType<typeof result.current.handleApplyPlannedSubs> = null;
+      act(() => {
+        applied = result.current.handleApplyPlannedSubs([
+          { inPlayerId: 'aino', outPlayerId: 'eetu' },
+          { inPlayerId: 'veeti', outPlayerId: 'helmi' },
+        ]);
+      });
+      expect(applied!.change.inIds).toEqual(['aino', 'veeti']);
+      expect(at(result.current.playersOnField, 'aino')).toEqual([0.5, 0.75]);
+      expect(at(result.current.playersOnField, 'eetu')).toEqual([0.96, 0.3]);
+      expect(mockParams.saveStateToHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it('C5: nothing changes and nothing is recorded when every pair is skipped', () => {
+      const players = [pl('eetu', 0.96, 0.75), pl('aino', 0.96, 0.5)];
+      const { result } = renderWithField(players, { availablePlayers: players, selectedPlayerIds: ['eetu', 'aino'] });
+      let applied: ReturnType<typeof result.current.handleApplyPlannedSubs> = null;
+      act(() => {
+        applied = result.current.handleApplyPlannedSubs([{ inPlayerId: 'aino', outPlayerId: 'eetu' }]);
+      });
+      expect(applied).toBeNull();
+      expect(mockParams.saveStateToHistory).not.toHaveBeenCalled();
+    });
+
+    /** @critical */
+    it('Kumoa: reverting moves back only the substitution\'s players, as one more history step', () => {
+      const onSubstitution = jest.fn();
+      const { result } = renderWithField(
+        [pl('field', 0.5, 0.5), pl('bench', 0.96, 0.3), pl('other', 0.2, 0.2)],
+        { onSubstitution },
+      );
+      act(() => result.current.handlePlayersSwap('bench', 'field'));
+      const [change] = onSubstitution.mock.calls[0];
+      let reverted = false;
+      act(() => {
+        reverted = result.current.handleRevertSubstitution(change);
+      });
+      expect(reverted).toBe(true);
+      expect(at(result.current.playersOnField, 'field')).toEqual([0.5, 0.5]);
+      expect(at(result.current.playersOnField, 'bench')).toEqual([0.96, 0.3]);
+      expect(at(result.current.playersOnField, 'other')).toEqual([0.2, 0.2]);
+      expect(mockParams.saveStateToHistory).toHaveBeenCalledTimes(2);
+      let again = true;
+      act(() => {
+        again = result.current.handleRevertSubstitution(change);
+      });
+      expect(again).toBe(false);
     });
   });
 });

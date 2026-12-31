@@ -1,38 +1,36 @@
 // Shared by the home page and the Treenit page (/treenit).
 
 // Language-aware screenshot paths (matches marketing-assets.tsx).
-// All captured 2026-11 from the redesigned app with the fictional demo club
-// (MatchOps_v3_<name>_<fi|en>.jpg, 1080x2340).
+// Fictional demo club, 1080x2340: MatchOps_<version>_<name>_<fi|en>.jpg. v3c = 2026-12-21 (r38, still
+// identical to the released app), v3d = 2026-12-31 (the released app).
 export const getScreenshots = (locale: string | undefined) => {
   const lang = locale === 'en' ? 'en' : 'fi';
-  const shot = (name: string) => `/screenshots/MatchOps_v3_${name}_${lang}.jpg`;
   const r38 = (name: string) => `/screenshots/MatchOps_v3c_${name}_${lang}.jpg`;
+  const rel = (name: string) => `/screenshots/MatchOps_v3d_${name}_${lang}.jpg`;
   return {
-    timer: shot('timer'), // big match clock, Maali meille / Vastustaja +1, next sub
-    planner: shot('planner'), // Ottelusuunnittelu: minutes per player, colour-coded
-    matchview: shot('matchview'), // match view with players in position
-    quickgoal: shot('quickgoal'), // Kuka teki? sheet after Maali meille, Seuraavaksi: kuka syötti?
-    finish: shot('finish'), // Viimeistele ottelu
-    attendance: `/screenshots/MatchOps_v3b_attendance_${lang}.jpg`, // Ketkä ovat paikalla?
-    // Reshot 2026-12 on the Treenit beta (five Home tabs), new names so the old files stay.
-    nextMatch: `/screenshots/MatchOps_v3b_nextmatch_${lang}.jpg`,
-    tacticalBoard: shot('tacticalboard'),
-    matchReport: shot('matchreport'),
-    positionBalance: shot('positionbalance'),
-    officialRules: shot('rules'),
-    futsal: shot('futsal'),
-    playerStats: shot('playerstats'),
+    timer: rel('timer'), // big match clock, Maali meille / Vastustaja +1, next sub
+    planner: rel('planner'), // Ottelusuunnittelu: minutes per player, colour-coded
+    matchview: rel('matchview'), // match view with players in position
+    quickgoal: rel('quickgoal'), // Kuka teki? sheet after Maali meille, Seuraavaksi: kuka syötti?
+    finish: rel('finish'), // Viimeistele ottelu
+    attendance: rel('attendance'), // Ketkä ovat paikalla?
+    nextMatch: rel('nextmatch'),
+    tacticalBoard: rel('tacticalboard'),
+    matchReport: rel('matchreport'),
+    positionBalance: rel('positionbalance'),
+    officialRules: rel('rules'),
+    futsal: rel('futsal'),
+    playerStats: rel('playerstats'),
     // Treenit (2026-12, the Treenit beta, demo club)
-    trainingDraw: shot('trainingDraw'), // drawing a drill on a quarter, a pass in metres
-    // Reshot 2026-12-21 on the release app (r38, 15a9f2ee2): new names, the old files stay.
+    trainingDraw: rel('trainingDraw'), // drawing a drill on a quarter, a pass in metres
     trainingLibrary: r38('trainingLibrary'), // Harjoitteet > Valmiit harjoitteet 45, cards
     trainingSession: r38('trainingSession'), // the timeline 60 / 60 with a rasti section 3 x 10 min
     trainingRun: r38('trainingRun'), // the run: drill 1/5, the timer, Tauko, active time
     trainingStations: r38('trainingStations'), // the rasti round 1/3, Kaikki rastit
     trainingActiveTime: r38('trainingActiveTime'), // Treeni pidetty: Aktiivinen aika
-    trainingCalendar: shot('trainingCalendar'), // the month calendar with slots and the match
-    trainingAttendance: shot('trainingAttendance'), // Läsnäolo
-    trainingOwnDrills: shot('trainingOwnDrills'), // a drill of the coach's own, on the pitch
+    trainingCalendar: rel('trainingCalendar'), // the month calendar with slots and the match
+    trainingAttendance: rel('trainingAttendance'), // Läsnäolo
+    trainingOwnDrills: rel('trainingOwnDrills'), // a drill of the coach's own, on the pitch
   };
 };
 
