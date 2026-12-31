@@ -60,6 +60,8 @@ import {
   segmentSelectedStyle,
   segmentStyle,
   segmentTrackStyle,
+  segmentFixedStyle,
+  segmentFixedSelectedStyle,
 } from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
 import { STARTER_DRILL_COUNT } from './treenitIntro';
@@ -391,16 +393,14 @@ export default function TrainingHomePanel({
           {/* Wraps with large text so the toggle stays inside the card. */}
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-1">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.hub.calendar', 'Calendar')}</span>
-            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className="ml-auto flex rounded-full bg-white/[0.06] p-0.5">
+            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className={`${segmentTrackStyle} ml-auto`}>
               {(['month', 'week'] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
                   aria-pressed={calendarView === v}
                   onClick={() => chooseCalendar(v)}
-                  className={`min-h-9 rounded-full px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                    calendarView === v ? 'bg-white/[0.14] text-ink' : 'text-ink-3 hover:text-ink'
-                  }`}
+                  className={`${calendarView === v ? segmentFixedSelectedStyle : segmentFixedStyle} px-[12px]!`}
                   data-testid={`sessions-mode-${v}`}
                 >
                   {v === 'month' ? t('training.calendar.month', 'Month') : t('training.calendar.week', 'Week')}

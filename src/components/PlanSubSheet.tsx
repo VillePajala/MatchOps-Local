@@ -19,7 +19,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getGameSlots, ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
-import { HiChevronRight } from 'react-icons/hi2';
+import { HiChevronRight, HiMinus, HiPlus } from 'react-icons/hi2';
 import { defaultSubTimeSeconds, findSubAtMinute, makeSub } from '@/utils/playtimePlanner/subs';
 import { editPlannedSub, openingMinute, overlapText, refusalText } from '@/utils/playtimePlanner/editSub';
 import { fairnessText } from '@/utils/playtimePlanner/colors';
@@ -34,11 +34,9 @@ import {
   groupedListStyle,
   dialogTitleStyle,
   Z_LAYER,
+  stepperWellStyle,
+  stepperButtonStyle,
 } from '@/styles/modalStyles';
-
-/** The minute stepper's round keys: 44px at every text size, or the row outgrows a 360px phone at 150 %. */
-const stepKeyStyle =
-  'w-[44px] h-[44px] shrink-0 rounded-full s1-raised font-ui text-ink font-semibold leading-none transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
 import type { PlanGame, PlanPlayer, PlanSub } from '@/utils/playtimePlanner/types';
 import type { PlanPlayerMinutes } from '@/components/PlanFieldView';
 
@@ -375,12 +373,13 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
 
         {/* Minute stepper - pre-filled to half-time so the common case is zero edits. */}
         <p className={`${sectionLabelStyle} px-1 mt-5 mb-2.5`}>{t('playtimePlanner.subs.timeLabel', 'Minute')}</p>
-        <div className="flex items-center justify-center gap-2 mb-1">
+        <div className="flex justify-center mb-1">
+          <div className={`${stepperWellStyle} min-h-[56px]! px-[6px]`}>
           <button
             type="button"
             onClick={() => step(-5)}
             aria-label="-5"
-            className={`${stepKeyStyle} text-sm tabular-nums`}
+            className={`${stepperButtonStyle} text-sm font-semibold tabular-nums`}
           >
             −5
           </button>
@@ -388,9 +387,9 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
             type="button"
             onClick={() => step(-1)}
             aria-label="-1"
-            className={`${stepKeyStyle} text-xl`}
+            className={stepperButtonStyle}
           >
-            −
+            <HiMinus className="h-5 w-5" aria-hidden="true" />
           </button>
           <span className="s1-numeral min-w-[72px] pr-[3px] text-center font-display text-[40px] font-bold italic leading-none tabular-nums">
             {minute}&#39;
@@ -399,18 +398,19 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
             type="button"
             onClick={() => step(1)}
             aria-label="+1"
-            className={`${stepKeyStyle} text-xl`}
+            className={stepperButtonStyle}
           >
-            +
+            <HiPlus className="h-5 w-5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => step(5)}
             aria-label="+5"
-            className={`${stepKeyStyle} text-sm tabular-nums`}
+            className={`${stepperButtonStyle} text-sm font-semibold tabular-nums`}
           >
             +5
           </button>
+          </div>
         </div>
         {/* Reserved line, so the grid below does not jump when the stepper
             leaves half-time; a note takes its place. */}

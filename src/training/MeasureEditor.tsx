@@ -10,7 +10,18 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useToast } from '@/contexts/ToastProvider';
-import { Z_LAYER, iconButtonEditStyle, modalStickyBarStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import {
+  Z_LAYER,
+  modalStickyBarStyle,
+  primaryButtonStyle,
+  secondaryButtonStyle,
+  linkStyle,
+  segmentFixedStyle,
+  segmentFixedSelectedStyle,
+  segmentTrackStyle,
+  stepperWellStyle,
+  stepperButtonStyle,
+} from '@/styles/modalStyles';
 import { ACTIVE_TARGET_PCT, activeStats, showsActiveTarget, type ActiveTimeRecord } from './activeTime';
 import {
   MINUTE_MS,
@@ -503,7 +514,6 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
     const label = seamLabel(selSeam);
     const what = isEnd ? t('training.measureEdit.measurement', 'Measurement') : t('training.measureEdit.pause', 'Break');
     const lengthChanged = Math.round(len.now / 1000) !== Math.round(len.base / 1000);
-    const roundBtn = `${iconButtonEditStyle} h-12! w-12! flex-shrink-0 rounded-full! bg-carbon text-ink!`;
     const lastPauseTo = livePauses(draft).reduce((a, x) => Math.max(a, x.to), draft.startedAt);
     const endStuck = isEnd && !canStep(draft, selSeam, -1) && lastPauseTo > draft.startedAt && lastPauseTo >= draft.endedAt;
     const lengthLabel = t('training.measureEdit.lengthLabel', '{{what}} {{time}}. Type the length.', { what, time: durationText(len.now) });
@@ -514,14 +524,14 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
             <span className="min-w-0 truncate text-[15px] font-bold text-ink" data-testid="seam-title">
               {pauseNames(t, record, p).title}
             </span>
-            <div className="inline-flex flex-shrink-0 rounded-full bg-carbon p-0.5" role="group" aria-label={t('training.measureEdit.chooseSeam', 'Choose the line')}>
+            <div className={`${segmentTrackStyle} flex-shrink-0`} role="group" aria-label={t('training.measureEdit.chooseSeam', 'Choose the line')}>
               {(['from', 'to'] as const).map((edge) => (
                 <button
                   key={edge}
                   type="button"
                   aria-pressed={selSeam.edge === edge}
                   onClick={() => select({ kind: 'seam', seam: { key: p.key, edge } })}
-                  className={`min-h-9 rounded-full px-3 text-[14px] font-bold ${selSeam.edge === edge ? 'bg-amber-400 text-carbon' : 'text-ink-2'}`}
+                  className={`${selSeam.edge === edge ? segmentFixedSelectedStyle : segmentFixedStyle} px-[10px]!`}
                   data-testid={`seam-pick-${edge}`}
                 >
                   {edge === 'from' ? t('training.measureEdit.start', 'Start') : t('training.measureEdit.end', 'End')}
@@ -568,32 +578,34 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
               </span>
             )}
           </span>
-          <button
-            type="button"
-            className={roundBtn}
-            aria-label={t('training.measureEdit.earlier', '30 seconds earlier')}
-            disabled={!canStep(draft, selSeam, -1)}
-            onClick={() => {
-              setDraft(stepSeam(draft, selSeam, -1));
-              setHint(null);
-            }}
-            data-testid="seam-minus"
-          >
-            <HiMinus className="h-6 w-6" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={roundBtn}
-            aria-label={t('training.measureEdit.later', '30 seconds later')}
-            disabled={!canStep(draft, selSeam, 1)}
-            onClick={() => {
-              setDraft(stepSeam(draft, selSeam, 1));
-              setHint(null);
-            }}
-            data-testid="seam-plus"
-          >
-            <HiPlus className="h-6 w-6" aria-hidden="true" />
-          </button>
+          <div className={stepperWellStyle}>
+            <button
+              type="button"
+              className={stepperButtonStyle}
+              aria-label={t('training.measureEdit.earlier', '30 seconds earlier')}
+              disabled={!canStep(draft, selSeam, -1)}
+              onClick={() => {
+                setDraft(stepSeam(draft, selSeam, -1));
+                setHint(null);
+              }}
+              data-testid="seam-minus"
+            >
+              <HiMinus className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={stepperButtonStyle}
+              aria-label={t('training.measureEdit.later', '30 seconds later')}
+              disabled={!canStep(draft, selSeam, 1)}
+              onClick={() => {
+                setDraft(stepSeam(draft, selSeam, 1));
+                setHint(null);
+              }}
+              data-testid="seam-plus"
+            >
+              <HiPlus className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <span className="flex min-h-8 flex-wrap items-center gap-x-1.5 text-[13px] text-ink-3" data-testid="seam-clock">
           {label}{' '}
@@ -795,7 +807,7 @@ export default function MeasureEditor({ record, onSave, onClose }: MeasureEditor
                 setDraft(draftFromOriginal(record));
                 select(null);
               }}
-              className="inline-flex min-h-11 items-center gap-2 self-center px-3 text-[15px] font-semibold text-ink-2 underline underline-offset-4"
+              className={`${linkStyle} inline-flex min-h-11 items-center gap-2 self-center px-3 text-[15px]`}
               data-testid="editor-reset"
             >
               <HiArrowUturnLeft className="h-4 w-4" aria-hidden="true" />

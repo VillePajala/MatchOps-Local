@@ -14,6 +14,7 @@ import {
   dialogContainerStyle,
   dialogTitleStyle,
   dialogBodyStyle,
+  linkStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import { useWarmupPlan } from '@/hooks/useWarmupPlan';
@@ -109,7 +110,7 @@ const WarmupSectionView: React.FC<{ title: string; content: string }> = ({ title
                   type="button"
                   onClick={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}
                   aria-expanded={!!open[i]}
-                  className="mt-1 inline-flex min-h-10 items-center text-[14px] font-semibold text-action hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded"
+                  className={`${linkStyle} mt-1 inline-flex min-h-11 items-center text-[14px]`}
                   data-testid="warmup-section-more"
                 >
                   {open[i]

@@ -67,6 +67,8 @@ import {
   secondaryButtonStyle,
   subtextStyle,
   useCollapsingHeader,
+  linkStyle,
+  stepperLargeButtonStyle,
 } from '@/styles/modalStyles';
 
 export interface AfterRecordDeps {
@@ -377,7 +379,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                       setSquadSheetOpen(true);
                     }}
                     data-testid="after-record-squad-change"
-                    className="ml-auto min-h-11 px-3 rounded-full font-semibold text-ink underline underline-offset-4 decoration-white/30 hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    className={`${linkStyle} ml-auto min-h-11 px-3`}
                   >
                     {t('gameStatsModal.quickSquadChange', 'Change')}
                   </button>
@@ -464,7 +466,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                 </section>
 
                 {/* Their goals: just a count. */}
-                <section className="s1-list flex items-center gap-3 p-4" data-testid="after-record-opponent">
+                <section className="s1-list flex items-center gap-2 p-4" data-testid="after-record-opponent">
                   <h3 className="flex-1 text-base font-semibold text-ink">{t('afterRecord.opponentGoals', 'Opponent goals')}</h3>
                   <button
                     type="button"
@@ -472,7 +474,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                     disabled={opponent.count <= opponent.min}
                     aria-label={t('afterRecord.opponentGoalMinus', 'Remove an opponent goal')}
                     data-testid="after-record-opponent-minus"
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.06] text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    className={stepperLargeButtonStyle}
                   >
                     <HiMinus className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -484,7 +486,7 @@ const AfterRecordModal: React.FC<AfterRecordModalProps> = ({ gameId, userId, onC
                     onClick={() => commitEvents(stepOpponentGoals(events, 1, generateId('oppGoal')))}
                     aria-label={t('afterRecord.opponentGoalPlus', 'Add an opponent goal')}
                     data-testid="after-record-opponent-plus"
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.06] text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    className={stepperLargeButtonStyle}
                   >
                     <HiPlus className="h-5 w-5" aria-hidden="true" />
                   </button>

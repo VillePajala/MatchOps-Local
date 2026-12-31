@@ -9,7 +9,17 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { useToast } from '@/contexts/ToastProvider';
-import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, primaryButtonLargeFixedStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
+import {
+  MODAL_BACKDROP_BLOCKING,
+  Z_LAYER,
+  dialogTitleStyle,
+  primaryButtonLargeFixedStyle,
+  wizardCloseButtonStyle,
+  linkStyle,
+  segmentFixedStyle,
+  segmentFixedSelectedStyle,
+  segmentTrackStyle,
+} from '@/styles/modalStyles';
 import { RunShell } from './PracticeRun';
 import { formatSeconds, clockToMinutes, minutesToClock } from './practiceCardLogic';
 import { clockOf, coverRunRoot } from './practiceRun';
@@ -704,7 +714,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
             <span id="active-length-title" className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">
               {t('training.activeTime.length', 'Whole practice length')}
             </span>
-            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="active-length-title">
+            <div className={segmentTrackStyle} role="radiogroup" aria-labelledby="active-length-title">
               {ACTIVE_TIME_LIMITS.LENGTHS.map((n) => (
                 <button
                   key={n}
@@ -715,13 +725,12 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
                     setLength(n);
                     writePref(LENGTH_KEY, String(n));
                   }}
-                  className={`flex min-h-14 min-w-0 flex-wrap items-center justify-center rounded-[14px] border px-1 font-display text-[22px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                    length === n ? 'border-action bg-action/15 text-ink' : 'border-white/10 bg-surface/80 text-ink-2'
-                  }`}
+                  className={length === n ? segmentFixedSelectedStyle : segmentFixedStyle}
                   data-testid="active-length"
                 >
-                  {n}
-                  <span className="ml-1 text-[14px] font-semibold">min</span>
+                  {/* The number stays large: this view is used on the field. */}
+                  <span className="font-display text-[22px] font-extrabold leading-none">{n}</span>
+                  <span className="ml-1">min</span>
                 </button>
               ))}
             </div>
@@ -757,7 +766,7 @@ export default function ActiveClock({ t, locale, onClose }: { t: T; locale?: str
             <button
               type="button"
               onClick={() => setScreen({ kind: 'history' })}
-              className="flex min-h-11 items-center gap-2 self-start text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              className={`${linkStyle} flex min-h-11 items-center gap-2 self-start text-[15px]`}
               data-testid="active-history-open"
             >
               {t('training.activeTime.history', 'Earlier measurements ({{n}})', { n: records.length })}

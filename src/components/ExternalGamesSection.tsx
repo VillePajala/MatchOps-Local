@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HiMinus, HiPlus } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
 import type { TranslationKey } from '@/i18n-types';
@@ -13,7 +14,28 @@ import { getTeamDisplayName } from '@/utils/teams';
 import { preferredSpellings, settleSpelling, NO_ADOPTION, type SpellingAdoption } from '@/utils/opponentNames';
 import SuggestionChips from './SuggestionChips';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
-import { ModalSwitch, labelStyle, inputBaseStyle, selectStyle, secondaryButtonStyle, primaryButtonStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, cardStyle, subtextStyle, fieldHintStyle, fieldErrorStyle, inputErrorStyle, popoverMenuStyle, popoverItemStyle, iconButtonEditStyle } from '@/styles/modalStyles';
+import {
+  ModalSwitch,
+  labelStyle,
+  inputBaseStyle,
+  selectStyle,
+  secondaryButtonStyle,
+  primaryButtonStyle,
+  segmentTrackStyle,
+  segmentStyle,
+  segmentSelectedStyle,
+  cardStyle,
+  subtextStyle,
+  fieldHintStyle,
+  fieldErrorStyle,
+  inputErrorStyle,
+  popoverMenuStyle,
+  popoverItemStyle,
+  iconButtonEditStyle,
+  stepperWellStyle,
+  stepperButtonStyle,
+  stepperInputStyle,
+} from '@/styles/modalStyles';
 import { format } from 'date-fns';
 import { fi, enUS } from 'date-fns/locale';
 import { positionAbbrevKey, positionsForSport } from '@/config/positions';
@@ -714,26 +736,26 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
               </div>
               <div>
                 <label className={labelStyle}>{t('playerStats.gamesPlayed', 'Games Played')}</label>
-                <div className="flex items-center gap-2">
-                  <button type="button" aria-label={t('playerStats.decreaseGames', 'Decrease games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGames(v => Math.max(0, (Number(v) || 0) - 1))}>−</button>
-                  <NumericInput min={0} emptyFallback={0} value={adjGames} onValueChange={n => { if (n !== undefined) setAdjGames(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
-                  <button type="button" aria-label={t('playerStats.increaseGames', 'Increase games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGames(v => (Number(v) || 0) + 1)}>+</button>
+                <div className={`${stepperWellStyle} w-full`}>
+                  <button type="button" aria-label={t('playerStats.decreaseGames', 'Decrease games')} className={stepperButtonStyle} onClick={() => setAdjGames(v => Math.max(0, (Number(v) || 0) - 1))}><HiMinus className="h-5 w-5" aria-hidden="true" /></button>
+                  <NumericInput min={0} emptyFallback={0} value={adjGames} onValueChange={n => { if (n !== undefined) setAdjGames(n); }} className={`${stepperInputStyle} flex-1`} />
+                  <button type="button" aria-label={t('playerStats.increaseGames', 'Increase games')} className={stepperButtonStyle} onClick={() => setAdjGames(v => (Number(v) || 0) + 1)}><HiPlus className="h-5 w-5" aria-hidden="true" /></button>
                 </div>
               </div>
               <div>
                 <label className={labelStyle}>{t('playerStats.goals', 'Goals')}</label>
-                <div className="flex items-center gap-2">
-                  <button type="button" aria-label={t('playerStats.decreaseGoals', 'Decrease goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGoals(v => Math.max(0, (Number(v) || 0) - 1))}>−</button>
-                  <NumericInput min={0} emptyFallback={0} value={adjGoals} onValueChange={n => { if (n !== undefined) setAdjGoals(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
-                  <button type="button" aria-label={t('playerStats.increaseGoals', 'Increase goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGoals(v => (Number(v) || 0) + 1)}>+</button>
+                <div className={`${stepperWellStyle} w-full`}>
+                  <button type="button" aria-label={t('playerStats.decreaseGoals', 'Decrease goals')} className={stepperButtonStyle} onClick={() => setAdjGoals(v => Math.max(0, (Number(v) || 0) - 1))}><HiMinus className="h-5 w-5" aria-hidden="true" /></button>
+                  <NumericInput min={0} emptyFallback={0} value={adjGoals} onValueChange={n => { if (n !== undefined) setAdjGoals(n); }} className={`${stepperInputStyle} flex-1`} />
+                  <button type="button" aria-label={t('playerStats.increaseGoals', 'Increase goals')} className={stepperButtonStyle} onClick={() => setAdjGoals(v => (Number(v) || 0) + 1)}><HiPlus className="h-5 w-5" aria-hidden="true" /></button>
                 </div>
               </div>
               <div>
                 <label className={labelStyle}>{t('playerStats.assists', 'Assists')}</label>
-                <div className="flex items-center gap-2">
-                  <button type="button" aria-label={t('playerStats.decreaseAssists', 'Decrease assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjAssists(v => Math.max(0, (Number(v) || 0) - 1))}>−</button>
-                  <NumericInput min={0} emptyFallback={0} value={adjAssists} onValueChange={n => { if (n !== undefined) setAdjAssists(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
-                  <button type="button" aria-label={t('playerStats.increaseAssists', 'Increase assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjAssists(v => (Number(v) || 0) + 1)}>+</button>
+                <div className={`${stepperWellStyle} w-full`}>
+                  <button type="button" aria-label={t('playerStats.decreaseAssists', 'Decrease assists')} className={stepperButtonStyle} onClick={() => setAdjAssists(v => Math.max(0, (Number(v) || 0) - 1))}><HiMinus className="h-5 w-5" aria-hidden="true" /></button>
+                  <NumericInput min={0} emptyFallback={0} value={adjAssists} onValueChange={n => { if (n !== undefined) setAdjAssists(n); }} className={`${stepperInputStyle} flex-1`} />
+                  <button type="button" aria-label={t('playerStats.increaseAssists', 'Increase assists')} className={stepperButtonStyle} onClick={() => setAdjAssists(v => (Number(v) || 0) + 1)}><HiPlus className="h-5 w-5" aria-hidden="true" /></button>
                 </div>
               </div>
               <div>
@@ -1003,26 +1025,26 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                         </div>
                         <div>
                           <label className={labelStyle}>{t('playerStats.gamesPlayed', 'Games Played')}</label>
-                          <div className="flex items-center gap-2">
-                            <button type="button" aria-label={t('playerStats.decreaseGames', 'Decrease games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGames(v => Math.max(0, (Number(v) || 0) - 1))}>−</button>
-                            <NumericInput min={0} emptyFallback={0} value={editGames} onValueChange={n => { if (n !== undefined) setEditGames(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
-                            <button type="button" aria-label={t('playerStats.increaseGames', 'Increase games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGames(v => (Number(v) || 0) + 1)}>+</button>
+                          <div className={`${stepperWellStyle} w-full`}>
+                            <button type="button" aria-label={t('playerStats.decreaseGames', 'Decrease games')} className={stepperButtonStyle} onClick={() => setEditGames(v => Math.max(0, (Number(v) || 0) - 1))}><HiMinus className="h-5 w-5" aria-hidden="true" /></button>
+                            <NumericInput min={0} emptyFallback={0} value={editGames} onValueChange={n => { if (n !== undefined) setEditGames(n); }} className={`${stepperInputStyle} flex-1`} />
+                            <button type="button" aria-label={t('playerStats.increaseGames', 'Increase games')} className={stepperButtonStyle} onClick={() => setEditGames(v => (Number(v) || 0) + 1)}><HiPlus className="h-5 w-5" aria-hidden="true" /></button>
                           </div>
                         </div>
                         <div>
                           <label className={labelStyle}>{t('playerStats.goals', 'Goals')}</label>
-                          <div className="flex items-center gap-2">
-                            <button type="button" aria-label={t('playerStats.decreaseGoals', 'Decrease goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGoals(v => Math.max(0, (Number(v) || 0) - 1))}>−</button>
-                            <NumericInput min={0} emptyFallback={0} value={editGoals} onValueChange={n => { if (n !== undefined) setEditGoals(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
-                            <button type="button" aria-label={t('playerStats.increaseGoals', 'Increase goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGoals(v => (Number(v) || 0) + 1)}>+</button>
+                          <div className={`${stepperWellStyle} w-full`}>
+                            <button type="button" aria-label={t('playerStats.decreaseGoals', 'Decrease goals')} className={stepperButtonStyle} onClick={() => setEditGoals(v => Math.max(0, (Number(v) || 0) - 1))}><HiMinus className="h-5 w-5" aria-hidden="true" /></button>
+                            <NumericInput min={0} emptyFallback={0} value={editGoals} onValueChange={n => { if (n !== undefined) setEditGoals(n); }} className={`${stepperInputStyle} flex-1`} />
+                            <button type="button" aria-label={t('playerStats.increaseGoals', 'Increase goals')} className={stepperButtonStyle} onClick={() => setEditGoals(v => (Number(v) || 0) + 1)}><HiPlus className="h-5 w-5" aria-hidden="true" /></button>
                           </div>
                         </div>
                         <div>
                           <label className={labelStyle}>{t('playerStats.assists', 'Assists')}</label>
-                          <div className="flex items-center gap-2">
-                            <button type="button" aria-label={t('playerStats.decreaseAssists', 'Decrease assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditAssists(v => Math.max(0, (Number(v) || 0) - 1))}>−</button>
-                            <NumericInput min={0} emptyFallback={0} value={editAssists} onValueChange={n => { if (n !== undefined) setEditAssists(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
-                            <button type="button" aria-label={t('playerStats.increaseAssists', 'Increase assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditAssists(v => (Number(v) || 0) + 1)}>+</button>
+                          <div className={`${stepperWellStyle} w-full`}>
+                            <button type="button" aria-label={t('playerStats.decreaseAssists', 'Decrease assists')} className={stepperButtonStyle} onClick={() => setEditAssists(v => Math.max(0, (Number(v) || 0) - 1))}><HiMinus className="h-5 w-5" aria-hidden="true" /></button>
+                            <NumericInput min={0} emptyFallback={0} value={editAssists} onValueChange={n => { if (n !== undefined) setEditAssists(n); }} className={`${stepperInputStyle} flex-1`} />
+                            <button type="button" aria-label={t('playerStats.increaseAssists', 'Increase assists')} className={stepperButtonStyle} onClick={() => setEditAssists(v => (Number(v) || 0) + 1)}><HiPlus className="h-5 w-5" aria-hidden="true" /></button>
                           </div>
                         </div>
                         <div>

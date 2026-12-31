@@ -469,7 +469,7 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
                   type="button"
                   onClick={handleForgotPassword}
                   disabled={isSendingReset || isAuthenticating}
-                  className={`${linkStyle} inline-flex min-h-11 items-center text-sm no-underline disabled:opacity-50 disabled:cursor-not-allowed`}
+                  className={`${linkStyle} inline-flex min-h-11 items-center text-sm`}
                 >
                   {isSendingReset
                     ? t('cloudAuth.sendingReset', 'Sending...')

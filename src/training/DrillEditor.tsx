@@ -27,6 +27,9 @@ import {
   switchInputStyle,
   selectStyle,
   textareaStyle,
+  stepperWellStyle,
+  stepperButtonStyle,
+  stepperInputStyle,
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import SportChoice from './SportChoice';
@@ -101,14 +104,6 @@ interface DrillEditorProps {
 
 const MINUTES_STEP = 5;
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
-/** The minutes stepper's well: the house field's inset look (X1). */
-const STEPPER_WELL =
-  'flex h-11 items-center gap-0.5 rounded-full bg-[#0b1222] px-0.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]';
-/** A stepper's − / + and its number (the Välineet stepper's look). */
-const STEP_BTN =
-  'flex h-10 w-10 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
-const STEP_INPUT =
-  'h-10 w-11 bg-transparent text-center font-display text-[19px] font-extrabold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none';
 /** One fact of the drill: the label left, its control right. */
 const META_ROW = 'flex min-h-[60px] items-center justify-between gap-3 py-2';
 const META_LABEL = 'text-[15px] font-medium text-ink-2';
@@ -630,12 +625,12 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
             <span id="drill-minutes-label" className={META_LABEL}>
               {t('training.drills.minutes', 'Minutes')}
             </span>
-            <div role="group" aria-labelledby="drill-minutes-label" className={`${STEPPER_WELL} ml-auto`}>
+            <div role="group" aria-labelledby="drill-minutes-label" className={`${stepperWellStyle} ml-auto`}>
               <button
                 type="button"
                 onClick={() => set('durationMinutes', Math.max(0, draft.durationMinutes - MINUTES_STEP))}
                 aria-label={t('training.drills.minutesLess', 'Fewer minutes')}
-                className={STEP_BTN}
+                className={stepperButtonStyle}
               >
                 <HiMinus className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -647,14 +642,14 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                   if (minutes !== undefined) set('durationMinutes', minutes);
                 }}
                 aria-labelledby="drill-minutes-label"
-                className={STEP_INPUT}
+                className={`${stepperInputStyle} w-[44px]`}
                 data-testid="drill-minutes"
               />
               <button
                 type="button"
                 onClick={() => set('durationMinutes', Math.min(TRAINING_LIMITS.MINUTES_MAX, draft.durationMinutes + MINUTES_STEP))}
                 aria-label={t('training.drills.minutesMore', 'More minutes')}
-                className={STEP_BTN}
+                className={stepperButtonStyle}
               >
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -678,16 +673,16 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                       –
                     </span>
                   )}
-                  <div className={`${STEPPER_WELL} min-w-0 flex-1 justify-between`}>
+                  <div className={`${stepperWellStyle} min-w-0 flex-1 justify-between`}>
                     <button
                       type="button"
                       onClick={() => set(key, stepCount(draft[key], -1))}
                       disabled={draft[key] === ''}
                       aria-label={key === 'playersMin' ? t('training.drills.playersMinLess', 'Fewer players, fewest') : t('training.drills.playersMaxLess', 'Fewer players, most')}
-                      className={STEP_BTN}
+                      className={stepperButtonStyle}
                       data-testid={`${key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}-less`}
                     >
-                      <HiMinus className="h-4 w-4" aria-hidden="true" />
+                      <HiMinus className="h-5 w-5" aria-hidden="true" />
                     </button>
                     <input
                       type="text"
@@ -698,17 +693,17 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                       onChange={(e) => set(key, sanitizeNumericDraft(e.target.value))}
                       placeholder={key === 'playersMin' ? t('training.drills.playersMin', 'min') : t('training.drills.playersMax', 'max')}
                       aria-label={key === 'playersMin' ? t('training.drills.playersMinLabel', 'Fewest players') : t('training.drills.playersMaxLabel', 'Most players')}
-                      className={`${STEP_INPUT} w-auto! min-w-0 flex-1 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-3`}
+                      className={`${stepperInputStyle} flex-1 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-3`}
                       data-testid={key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}
                     />
                     <button
                       type="button"
                       onClick={() => set(key, stepCount(draft[key], 1, key === 'playersMax' ? draft.playersMin : ''))}
                       aria-label={key === 'playersMin' ? t('training.drills.playersMinMore', 'More players, fewest') : t('training.drills.playersMaxMore', 'More players, most')}
-                      className={STEP_BTN}
+                      className={stepperButtonStyle}
                       data-testid={`${key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}-more`}
                     >
-                      <HiPlus className="h-4 w-4" aria-hidden="true" />
+                      <HiPlus className="h-5 w-5" aria-hidden="true" />
                     </button>
                   </div>
                 </React.Fragment>

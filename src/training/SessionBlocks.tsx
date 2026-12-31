@@ -27,6 +27,9 @@ import {
   linkStyle,
   secondaryButtonStyle,
   textareaStyle,
+  stepperWellStyle,
+  stepperButtonStyle,
+  stepperInputStyle,
 } from '@/styles/modalStyles';
 import type { ThumbKind } from './DrillDiagramBoard';
 import DrillPicture from './DrillPicture';
@@ -80,12 +83,6 @@ type T = ReturnType<typeof useTranslation>['t'];
 // The app's own form primitives (src/styles/modalStyles.tsx, design review 2026-12-06 X1).
 const SMALL_BTN = `${secondaryButtonStyle} min-h-11! px-4! text-sm! flex-shrink-0`;
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
-/** The stepper's well: the house text field's inset look, holding - value +. */
-const STEPPER_WELL =
-  'inline-flex h-12 flex-shrink-0 items-center gap-0.5 rounded-[14px] bg-carbon px-0.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]';
-/** The compact well of the timeline rows (r5). */
-const STEPPER_WELL_COMPACT =
-  'inline-flex h-11 flex-shrink-0 items-center rounded-full bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]';
 /** A row of a grouped list that holds more than one line (hairline above, not above the first). */
 export const LIST_ITEM_ROW =
   'relative flex flex-col gap-2.5 py-3 pl-4 pr-2 font-ui before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
@@ -131,22 +128,21 @@ export function Stepper({
   min?: number;
   max?: number;
   testId?: string;
-  /** r5 timeline rows: a narrower well (44 px tall targets, 34 px wide) so the name keeps its room. */
+  /** r5 timeline rows: a narrower number, so the row keeps its room. */
   compact?: boolean;
   /** r35 rule 10: a stored value under the floor (0 min) shows in amber. */
   warn?: boolean;
 }) {
   const { t } = useTranslation();
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
-  const button = compact ? `${iconButtonEditStyle} min-w-[34px]! w-[34px]` : iconButtonEditStyle;
   return (
-    <div role="group" aria-label={label} className={compact ? STEPPER_WELL_COMPACT : STEPPER_WELL}>
+    <div role="group" aria-label={label} className={stepperWellStyle}>
       <button
         type="button"
         onClick={() => onChange(clamp(value - step))}
         disabled={value <= min}
         aria-label={t('training.session.less', 'Less: {{what}}', { what: label })}
-        className={button}
+        className={stepperButtonStyle}
         data-testid={testId ? `${testId}-less` : undefined}
       >
         <HiMinus className="h-5 w-5" aria-hidden="true" />
@@ -159,7 +155,7 @@ export function Stepper({
           if (next !== undefined) onChange(clamp(next));
         }}
         aria-label={label}
-        className={`${compact ? 'h-9 w-8 font-display text-[18px] font-bold' : 'h-10 w-11 text-[17px] font-semibold'} bg-transparent text-center tabular-nums ${warn ? 'text-action' : 'text-ink'} focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
+        className={`${stepperInputStyle} ${compact ? 'w-[32px]' : 'w-[44px]'} ${warn ? 'text-action!' : ''}`}
         data-testid={testId}
       />
       <button
@@ -167,7 +163,7 @@ export function Stepper({
         onClick={() => onChange(clamp(value + step))}
         disabled={value >= max}
         aria-label={t('training.session.more', 'More: {{what}}', { what: label })}
-        className={button}
+        className={stepperButtonStyle}
         data-testid={testId ? `${testId}-more` : undefined}
       >
         <HiPlus className="h-5 w-5" aria-hidden="true" />

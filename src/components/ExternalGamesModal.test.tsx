@@ -167,7 +167,12 @@ describe('ExternalGamesModal', () => {
     expect(button('FIXO').className).not.toBe(button('GK').className);
     expect(button('GK').querySelector('[data-testid="position-chip-check"]')).not.toBeNull();
     expect(button('FIXO').querySelector('[data-testid="position-chip-check"]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Decrease goals' })).toHaveTextContent('\u2212');
+    // Minus and plus are drawn icons (the shared stepper), never a typed hyphen.
+    const iconPath = (name: string) => screen.getByRole('button', { name }).querySelector('svg path')?.getAttribute('d');
+    expect(screen.getByRole('button', { name: 'Decrease goals' }).textContent).toBe('');
+    expect(iconPath('Decrease goals')).toBeTruthy();
+    expect(iconPath('Increase goals')).toBeTruthy();
+    expect(iconPath('Decrease goals')).not.toBe(iconPath('Increase goals'));
   });
 
   /**

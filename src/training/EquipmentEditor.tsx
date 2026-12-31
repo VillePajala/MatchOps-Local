@@ -4,7 +4,7 @@ import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowPath, HiMinus, HiOutlinePencil, HiOutlineSquaresPlus, HiOutlineTag, HiPlus, HiXMark } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
-import { linkStyle } from '@/styles/modalStyles';
+import { linkStyle, stepperWellStyle, stepperButtonStyle, stepperInputStyle } from '@/styles/modalStyles';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import {
   EQUIPMENT_GROUPS_MAX,
@@ -26,10 +26,6 @@ import { TRAINING_LIMITS, courtOf, type DrillDiagram, type DrillEquipment } from
 
 const OWN = 'own';
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
-/** A dark well (the steppers): the editor's magnet sheet language, round. */
-const WELL = 'bg-[#0b1222] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]';
-/** A stepper's − / + (the app's 44 px target; a little narrow so the name keeps its room on a phone). */
-const ROW_STEP = `flex h-11 w-[38px] flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
 
 /**
  * An own item's name: a one-row text area that grows to fit, so a long name wraps onto the next
@@ -61,7 +57,6 @@ function WrapNameInput(props: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElem
     />
   );
 }
-const HEAD_STEP = `flex h-11 w-11 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
 /** The fixed types the quick-add magnets offer first (the rest are under "Lisää…"). */
 const QUICK_KINDS: readonly EquipmentKind[] = ['bib', 'marker', 'hurdle', 'pole', 'cone', 'ball', 'goal_small', 'ladder'];
 const QUICK_MAX = 4;
@@ -231,7 +226,7 @@ export default function EquipmentEditor({
           {t('training.drills.equipment', 'Equipment')}
         </h3>
         {multipliable && (
-          <div role="group" aria-labelledby={groupsLabelId} className={`flex h-11 flex-none items-center rounded-full ${WELL}`} data-testid="drill-equipment-groups">
+          <div role="group" aria-labelledby={groupsLabelId} className={stepperWellStyle} data-testid="drill-equipment-groups">
             <span id={groupsLabelId} className="sr-only">
               {t('training.equipment.groups', '× groups')}
             </span>
@@ -240,10 +235,10 @@ export default function EquipmentEditor({
               onClick={() => setGroups(groups - 1)}
               disabled={groups <= EQUIPMENT_GROUPS_MIN}
               aria-label={t('training.equipment.groupsLess', 'Fewer groups')}
-              className={HEAD_STEP}
+              className={stepperButtonStyle}
               data-testid="drill-equipment-groups-less"
             >
-              <HiMinus className="h-4 w-4" aria-hidden="true" />
+              <HiMinus className="h-5 w-5" aria-hidden="true" />
             </button>
             <span className="flex items-baseline gap-1 whitespace-nowrap text-[14px] font-semibold text-ink-2" aria-live="polite">
               <span className="text-[17px] font-extrabold text-ink">
@@ -256,10 +251,10 @@ export default function EquipmentEditor({
               onClick={() => setGroups(groups + 1)}
               disabled={groups >= EQUIPMENT_GROUPS_MAX}
               aria-label={t('training.equipment.groupsMore', 'More groups')}
-              className={HEAD_STEP}
+              className={stepperButtonStyle}
               data-testid="drill-equipment-groups-more"
             >
-              <HiPlus className="h-4 w-4" aria-hidden="true" />
+              <HiPlus className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -398,16 +393,16 @@ export default function EquipmentEditor({
                 </div>
                 </div>
                 <div className="ml-auto flex flex-none items-center gap-1.5" data-testid="drill-equipment-counts">
-                <div role="group" aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 }) + `: ${name}`} className={`flex h-11 flex-none items-center rounded-full ${WELL}`}>
+                <div role="group" aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 }) + `: ${name}`} className={stepperWellStyle}>
                   <button
                     type="button"
                     onClick={() => update(i, { quantity: Math.max(0, r.quantity - 1) })}
                     disabled={r.quantity <= 0}
                     aria-label={t('training.equipment.less', 'Fewer: {{name}}', { name })}
-                    className={ROW_STEP}
+                    className={stepperButtonStyle}
                     data-testid="drill-equipment-less"
                   >
-                    <HiMinus className="h-4 w-4" aria-hidden="true" />
+                    <HiMinus className="h-5 w-5" aria-hidden="true" />
                   </button>
                   <NumericInput
                     min={0}
@@ -417,7 +412,7 @@ export default function EquipmentEditor({
                       if (quantity !== undefined && quantity !== r.quantity) update(i, { quantity });
                     }}
                     aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 }) + `: ${name}`}
-                    className="h-9 w-7 bg-transparent text-center text-[16px] font-bold tabular-nums text-ink focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-action"
+                    className={`${stepperInputStyle} w-7`}
                     data-testid="drill-equipment-quantity"
                   />
                   <button
@@ -425,10 +420,10 @@ export default function EquipmentEditor({
                     onClick={() => update(i, { quantity: Math.min(999, r.quantity + 1) })}
                     disabled={r.quantity >= 999}
                     aria-label={t('training.equipment.more', 'More: {{name}}', { name })}
-                    className={ROW_STEP}
+                    className={stepperButtonStyle}
                     data-testid="drill-equipment-more"
                   >
-                    <HiPlus className="h-4 w-4" aria-hidden="true" />
+                    <HiPlus className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
                 {/* The unit: one tap turns pieces into "/ pelaaja" and back. */}

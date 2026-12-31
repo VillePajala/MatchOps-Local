@@ -16,7 +16,8 @@ import {
   popoverItemStyle,
   iconButtonEditStyle,
   badgeArchivedStyle,
-  modalContainerStyle
+  modalContainerStyle,
+  linkStyle,
 } from '@/styles/modalStyles';
 import type { Player } from '@/types'; // Import Player type from the central types file
 import {
@@ -399,7 +400,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                 type="button"
                 onClick={() => setShowArchived((v) => !v)}
                 data-testid="roster-toggle-archived"
-                className="w-full mt-3 min-h-11 font-ui text-sm font-medium text-ink-3 hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
+                className={`${linkStyle} w-full mt-3 min-h-11 font-ui text-sm`}
               >
                 {showArchived
                   ? t('rosterSettingsModal.hideArchived', 'Hide archived players')
