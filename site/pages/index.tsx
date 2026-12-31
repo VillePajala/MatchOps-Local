@@ -3,7 +3,7 @@ import { PhoneMockup, GlowBg, MusicVideo, PlayBadge } from '@/components/marketi
 import { SHARE_EXAMPLE, SHARE_PICTURE_SIZE, getScreenshots } from '@/lib/screenshots';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
@@ -125,11 +125,11 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
   return (
     <article
       className={`h-full rounded-card border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex flex-col items-center text-center ${
-        lead ? 'md:flex-row md:items-center md:gap-10 md:p-8 md:text-left lg:gap-14 lg:px-14' : ''
+        lead ? 'md:flex-row md:items-center md:gap-10 md:p-8 md:text-left lg:gap-7 lg:p-6 xl:gap-14 xl:px-14 xl:py-8' : ''
       }`}
     >
       {slide.picture ?? (
-        <div className={`w-[150px] md:w-[170px] flex-shrink-0 ${lead ? 'md:w-[220px] lg:w-[240px]' : ''}`}>
+        <div className={`w-[150px] md:w-[170px] flex-shrink-0 ${lead ? 'md:w-[220px] xl:w-[240px]' : ''}`}>
           <PhoneMockup
             screenshot={slide.shot ?? ''}
             alt={slide.alt ?? ''}
@@ -140,7 +140,7 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
         </div>
       )}
       <div className={`min-w-0 ${lead ? 'md:flex-1' : ''}`}>
-        <h3 className={`mt-4 text-white text-lg font-bold text-balance ${lead ? 'md:mt-0 md:text-3xl' : ''}`}>{slide.title}</h3>
+        <h3 className={`mt-4 text-white text-lg font-bold text-balance ${lead ? 'md:mt-0 md:text-3xl lg:text-2xl xl:text-3xl' : ''}`}>{slide.title}</h3>
         <p
           className={`mt-1 text-slate-300 text-sm leading-relaxed text-pretty ${open && slide.full ? 'hidden' : ''} ${
             lead ? 'md:hidden' : ''
@@ -152,7 +152,7 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
           <div
             id={fullId}
             className={`mt-1 text-slate-300 text-sm leading-relaxed text-pretty ${open ? 'block' : 'hidden'} ${
-              lead ? 'md:mt-4 md:block md:text-lg' : ''
+              lead ? 'md:mt-4 md:block md:text-lg lg:text-base xl:text-lg' : ''
             }`}
           >
             <p>{slide.full}</p>
@@ -180,15 +180,15 @@ function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Acce
 }
 
 /**
- * A chapter's cards. Phones: a swipeable scroll-snap carousel with dots. Wider screens: the first
- * card large with the chapter video beside it, then a grid.
+ * A chapter's cards. Phones: a swipeable scroll-snap carousel with dots. Wider screens: the chapter
+ * video large with the first card beside it, then a grid.
  */
 function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
   const { t } = useTranslation('common');
   const trackRef = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(0);
   const slideCount = ch.slides.length;
-  // Large screens: the lead card with the video beside it, then full rows of three or four.
+  // Large screens: the video with the lead card beside it, then full rows of three or four.
   const cardSpan = (slideCount - 1) % 3 === 0 ? 'lg:col-span-4' : 'lg:col-span-3';
 
   const onScroll = useCallback(() => {
@@ -229,39 +229,41 @@ function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
         onScroll={onScroll}
         className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden motion-safe:scroll-smooth md:grid md:grid-cols-2 lg:grid-cols-12 md:gap-5 md:overflow-visible md:px-0 md:pb-0"
       >
+        {/* Wider screens: the chapter video leads the section (phones get it behind a button). */}
+        <li className="relative hidden md:flex md:col-span-2 lg:col-span-5 flex-col items-center justify-center rounded-card border border-slate-600/60 bg-gradient-to-b from-slate-800 to-slate-900 p-8">
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-1/2 top-1/2 h-[70%] w-[420px] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl opacity-20 ${ACCENT[ch.accent].bg}`}
+          />
+          <div className="relative w-full max-w-[320px]">
+            <MusicVideo
+              src={ch.video.src}
+              music={ch.video.music}
+              poster={ch.video.poster}
+              title={ch.video.title}
+              youtubeUrl={ch.video.yt}
+              className="!max-w-none"
+            />
+          </div>
+        </li>
         {ch.slides.map((sl, i) => (
-          <Fragment key={sl.key}>
-            <li
-              data-slide
-              id={sl.anchor}
-              className={`snap-center shrink-0 w-[78%] max-w-[320px] md:w-auto md:max-w-none scroll-mt-20 ${
-                i === 0 ? 'md:col-span-2 lg:col-span-9' : cardSpan
-              }`}
-              {...(isPhone
-                ? {
-                    role: 'group',
-                    'aria-roledescription': t('home.carousel.roleSlide'),
-                    'aria-label': `${t('home.carousel.slide', { n: i + 1, total: slideCount })}: ${sl.title}`,
-                  }
-                : {})}
-            >
-              <SlideCard slide={sl} accent={ch.accent} lead={i === 0} />
-            </li>
-            {i === 0 && (
-              // Wider screens: the chapter video stands beside the lead card (phones get it behind a button).
-              <li className="hidden md:flex md:row-span-2 lg:row-span-1 lg:col-span-3 flex-col items-center justify-center rounded-card border border-slate-700/50 bg-slate-900/60 p-4">
-                <div className="w-full max-w-[240px]">
-                  <MusicVideo
-                    src={ch.video.src}
-                    music={ch.video.music}
-                    poster={ch.video.poster}
-                    title={ch.video.title}
-                    youtubeUrl={ch.video.yt}
-                  />
-                </div>
-              </li>
-            )}
-          </Fragment>
+          <li
+            key={sl.key}
+            data-slide
+            id={sl.anchor}
+            className={`snap-center shrink-0 w-[78%] max-w-[320px] md:w-auto md:max-w-none scroll-mt-20 ${
+              i === 0 ? 'md:col-span-2 lg:col-span-7' : cardSpan
+            }`}
+            {...(isPhone
+              ? {
+                  role: 'group',
+                  'aria-roledescription': t('home.carousel.roleSlide'),
+                  'aria-label': `${t('home.carousel.slide', { n: i + 1, total: slideCount })}: ${sl.title}`,
+                }
+              : {})}
+          >
+            <SlideCard slide={sl} accent={ch.accent} lead={i === 0} />
+          </li>
         ))}
       </ul>
       <div className="md:hidden mt-3 flex justify-center gap-1">
