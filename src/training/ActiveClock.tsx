@@ -1,21 +1,18 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiCheck, HiOutlineChevronRight, HiOutlineLink, HiPlay, HiXMark } from 'react-icons/hi2';
+import { HiCheck, HiOutlineChevronRight, HiOutlineLink, HiPlay } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import BottomSheet from '@/components/BottomSheet';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { useToast } from '@/contexts/ToastProvider';
 import {
-  MODAL_BACKDROP_BLOCKING,
-  Z_LAYER,
-  dialogTitleStyle,
   primaryButtonLargeFixedStyle,
   CollapsibleModalHeader,
-  wizardCloseButtonStyle,
   linkStyle,
   segmentFixedStyle,
   segmentFixedSelectedStyle,
@@ -175,7 +172,6 @@ function AttachSheet({
   onAttach: (sessionId: string) => void;
   onClose: () => void;
 }) {
-  const titleId = useId();
   const { list, preselect } = useMemo(() => attachCandidates(sessions, record), [sessions, record]);
   const [chosen, setChosen] = useState<string | null>(() => attachPreselect(list, record, preselect));
   const [replaceAsk, setReplaceAsk] = useState(false);
@@ -188,34 +184,28 @@ function AttachSheet({
     else if (chosenOther) setReplaceAsk(true);
     else onAttach(chosen);
   };
-  useEscapeToClose(!replaceAsk, onClose);
-  useModalHardwareBack(true, () => {
-    onClose();
-    return false;
-  });
   return (
-    <div
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="active-attach"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="s1-sheet flex max-h-[90dvh] w-full max-w-[480px] flex-col gap-3 overflow-y-auto rounded-t-[24px] p-4 sm:rounded-[24px]"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center gap-3">
-          <h2 id={titleId} className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {attached ? t('training.activeTime.changeSession', 'Change the practice session') : t('training.activeTime.attach', 'Attach to a practice')}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
+    <>
+      <BottomSheet
+        title={attached ? t('training.activeTime.changeSession', 'Change the practice session') : t('training.activeTime.attach', 'Attach to a practice')}
+        onClose={onClose}
+        layer="modal"
+        phoneBack="modal"
+        // The question over it answers Escape first.
+        closeOnEscape={!replaceAsk}
+        testId="active-attach"
+        footer={
+          <button
+            type="button"
+            disabled={!chosen}
+            onClick={confirm}
+            className={`${primaryButtonLargeFixedStyle} w-full`}
+            data-testid="active-attach-confirm"
+          >
+            {t('training.activeTime.attachConfirm', 'Attach')}
           </button>
-        </div>
+        }
+      >
         <p className="text-[14px] leading-snug text-ink-3">
           {t('training.activeTime.attachHint', 'The measurement is kept even if you do not attach it to a practice session now.')}
         </p>
@@ -257,16 +247,7 @@ function AttachSheet({
             })}
           </ul>
         )}
-        <button
-          type="button"
-          disabled={!chosen}
-          onClick={confirm}
-          className={`${primaryButtonLargeFixedStyle} w-full`}
-          data-testid="active-attach-confirm"
-        >
-          {t('training.activeTime.attachConfirm', 'Attach')}
-        </button>
-      </div>
+      </BottomSheet>
       <ConfirmationModal
         isOpen={replaceAsk}
         title={t('training.activeTime.replaceTitle', 'Replace the measurement?')}
@@ -284,7 +265,7 @@ function AttachSheet({
         onCancel={() => setReplaceAsk(false)}
         hardwareBack
       />
-    </div>
+    </>
   );
 }
 

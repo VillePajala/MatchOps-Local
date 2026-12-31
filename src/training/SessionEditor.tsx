@@ -23,6 +23,7 @@ import { EmptyCard } from '@/components/StateCards';
 import { lazyModal } from '@/components/lazyModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
+import BottomSheet from '@/components/BottomSheet';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
@@ -33,14 +34,12 @@ import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
 import ThemePracticeSheet from './ThemePracticeSheet';
 import {
-  MODAL_BACKDROP_BLOCKING,
   Z_LAYER,
   cardStyle,
   subtextStyle,
   chipSelectedStyle,
   chipStyle,
   dialogBodyStyle,
-  dialogTitleStyle,
   groupedListStyle,
   iconButtonEditStyle,
   inputBaseStyle,
@@ -1587,9 +1586,6 @@ function SaveChoiceDialog({
   options: PracticeSaveChoice[];
   onAnswer: (choice: PracticeSaveChoice | null) => void;
 }) {
-  useEscapeToClose(true, () => onAnswer(null));
-  // Back = cancel (resolves the pending save as "not saved"; the drill editor stays open).
-  useHardwareBackSubLevel(true, () => onAnswer(null));
   const label: Record<PracticeSaveChoice, { title: string; body: string }> = {
     library: {
       title: t('training.saveChoice.library', 'Update the library'),
@@ -1609,39 +1605,42 @@ function SaveChoiceDialog({
     },
   };
   return (
-    <div className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.takeover} items-end! font-ui text-ink sm:items-center!`} data-testid="save-choice">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="save-choice-title"
-        className="s1-sheet flex w-full max-w-[480px] flex-col gap-2 rounded-t-[24px] p-4 sm:rounded-[24px]"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
-        <h2 id="save-choice-title" className={`${dialogTitleStyle} mb-1`}>
-          {t('training.saveChoice.title', 'Where does the change go?')}
-        </h2>
-        {options.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => onAnswer(c)}
-            className="s1-raised flex min-h-[56px] w-full flex-col items-start rounded-[16px] px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid={`save-choice-${c}`}
-          >
-            <span className="text-[16px] font-semibold text-ink">{label[c].title}</span>
-            <span className={`${dialogBodyStyle} text-[13px]! leading-snug!`}>{label[c].body}</span>
-          </button>
-        ))}
+    <BottomSheet
+      title={t('training.saveChoice.title', 'Where does the change go?')}
+      // Closing = cancel (resolves the pending save as "not saved"; the drill editor stays open).
+      onClose={() => onAnswer(null)}
+      layer="takeover"
+      phoneBack="subLevel"
+      // A question about unsaved work: a stray tap beside it does not answer it.
+      closeOnTapOutside={false}
+      noCloseToday
+      testId="save-choice"
+      closeTestId="save-choice-close"
+      bodyClassName="gap-2 px-4"
+      footer={
         <button
           type="button"
           onClick={() => onAnswer(null)}
-          className={`${secondaryButtonStyle} mt-1 min-h-12`}
+          className={`${secondaryButtonStyle} min-h-12 w-full`}
           data-testid="save-choice-cancel"
         >
           {t('common.cancel', 'Cancel')}
         </button>
-      </div>
-    </div>
+      }
+    >
+      {options.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onAnswer(c)}
+          className="s1-raised flex min-h-[56px] w-full flex-col items-start rounded-[16px] px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid={`save-choice-${c}`}
+        >
+          <span className="text-[16px] font-semibold text-ink">{label[c].title}</span>
+          <span className={`${dialogBodyStyle} text-[13px]! leading-snug!`}>{label[c].body}</span>
+        </button>
+      ))}
+    </BottomSheet>
   );
 }
 

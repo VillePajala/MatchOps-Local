@@ -428,7 +428,6 @@ export function PlanSlotSheet({
     : '';
   return (
     <ChoiceSheet
-      t={t}
       title={title}
       testId="reminder-choice"
       onClose={onClose}

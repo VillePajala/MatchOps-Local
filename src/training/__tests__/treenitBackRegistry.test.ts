@@ -9,8 +9,10 @@
  * a surface. Each must register with the back stack in the same component
  * (useModalHardwareBack / useHardwareBackSubLevel / useFullscreenLifetime,
  * or a FullscreenShell, which registers itself), or be listed in OWNED_BY_HOST
- * below with the host that answers back for it. A new layer without back
- * handling fails CI here. The behaviour itself (back closes only the top
+ * below with the host that answers back for it. The bottom sheets are all the
+ * shared BottomSheet, which registers as its `phoneBack` says: each one must say
+ * 'modal' or 'subLevel' itself, or be on the host list too. A new layer without
+ * back handling fails CI here. The behaviour itself (back closes only the top
  * layer, never the app) is walked in treenitBackGuard.test.tsx and in the
  * hook's own suite.
  */
@@ -23,6 +25,10 @@ const DIR = path.join(__dirname, '..');
 const SURFACE = /role="(?:dialog|alertdialog|menu)"|aria-modal|<TrainingModal\b/;
 /** The component answers back itself. */
 const REGISTERS = /\buseModalHardwareBack\(|\buseHardwareBackSubLevel\(|\buseFullscreenLifetime\(|<FullscreenShell\b/;
+/** The shared bottom sheet (src/components/BottomSheet.tsx), and its own answer to back. */
+const SHEET = /<BottomSheet\b/g;
+const SHEET_REGISTERS = /\bphoneBack="(?:modal|subLevel)"/g;
+const count = (body: string, re: RegExp) => (body.match(re) ?? []).length;
 const COMPONENT = /^(?:export\s+)?(?:default\s+)?function\s+([A-Z]\w*)|^(?:export\s+)?const\s+([A-Z]\w*)\s*[:=]/;
 
 /**
@@ -34,6 +40,21 @@ const OWNED_BY_HOST: Record<string, string> = {
   'PastSessionView.tsx:PastSessionView': "the Practice Card's read-only face; PracticeCard registers the card's back",
   'PracticeRun.tsx:RunShell': "the Practice Card's frame in run and summary mode; PracticeCard registers the card's back",
 };
+
+/** Every Treenit bottom sheet. A new one is found by the scan; it is added here so it cannot drop out unseen. */
+const SHEETS = [
+  'ActiveClock.tsx:AttachSheet',
+  'AddToSessionSheet.tsx:AddToSessionSheet',
+  'ChoiceSheet.tsx:ChoiceSheet',
+  'DrillDiagramEditor.tsx:Sheet',
+  'DrillPreviewSheet.tsx:DrillPreviewSheet',
+  'LibraryFilterSheet.tsx:LibraryFilterSheet',
+  'PracticeShareSheet.tsx:PracticeShareSheet',
+  'SessionEditor.tsx:SaveChoiceDialog',
+  'SessionSettingsSheet.tsx:SessionSettingsSheet',
+  'TrainingCalendar.tsx:DayListSheet',
+  'TreenitIntroSheet.tsx:TreenitIntroSheet',
+];
 
 interface Surface {
   key: string;
@@ -51,9 +72,14 @@ function surfacesIn(file: string): Surface[] {
   starts.forEach((start, n) => {
     const end = n + 1 < starts.length ? starts[n + 1].line : lines.length;
     const body = lines.slice(start.line, end).join('\n');
-    if (!SURFACE.test(body)) return;
+    const ownSurface = SURFACE.test(body);
+    const sheets = count(body, SHEET);
+    if (!ownSurface && sheets === 0) return;
     const key = `${file}:${start.name}`;
-    found.set(key, { key, registers: REGISTERS.test(body) });
+    // A sheet answers for itself only: another registration in the same component (a busy step, a
+    // question) does not close it, so it never counts for the sheet.
+    const registers = (!ownSurface || REGISTERS.test(body)) && count(body, SHEET_REGISTERS) >= sheets;
+    found.set(key, { key, registers });
   });
   return [...found.values()];
 }
@@ -75,6 +101,7 @@ describe('Treenit back registry: every layer answers the phone back', () => {
         'DrillDiagramEditor.tsx:BarMenu',
         'DiagramFullscreen.tsx:FullscreenShell',
         'TrainingSettingsSheet.tsx:TrainingSettingsSheet',
+        ...SHEETS,
       ]),
     );
     expect(surfaces.length).toBeGreaterThan(20);
@@ -83,6 +110,19 @@ describe('Treenit back registry: every layer answers the phone back', () => {
   it.each(surfaces.map((s) => [s.key, s] as const))('%s registers its back (or names the host that does)', (_key, s) => {
     if (s.registers) return;
     expect(OWNED_BY_HOST[s.key]).toEqual(expect.any(String));
+  });
+
+  it('every bottom sheet is the shared one, and all of them are on the list', () => {
+    const src = (f: string) => fs.readFileSync(path.join(DIR, f), 'utf8');
+    // A hand-made sheet would bring its own back handling (or none) again.
+    expect(files.filter((f) => /\bs1-sheet\b/.test(src(f)))).toEqual([]);
+    expect(files.reduce((n, f) => n + count(src(f), SHEET), 0)).toBe(SHEETS.length);
+  });
+
+  it('the shared sheet really registers what `phoneBack` says', () => {
+    const src = fs.readFileSync(path.join(DIR, '..', 'components', 'BottomSheet.tsx'), 'utf8');
+    expect(src).toMatch(/useModalHardwareBack\(phoneBack === 'modal',/);
+    expect(src).toMatch(/useHardwareBackSubLevel\(phoneBack === 'subLevel', onClose\)/);
   });
 
   it('the host list names only surfaces that exist and do not register themselves', () => {

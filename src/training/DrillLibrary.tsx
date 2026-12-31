@@ -680,7 +680,6 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
 
         {choosingNew && (
           <ChoiceSheet
-            t={t}
             title={t('training.drills.new', 'New drill')}
             testId="drill-new-sheet"
             onClose={() => setChoosingNew(false)}

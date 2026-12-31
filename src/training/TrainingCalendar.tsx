@@ -2,20 +2,15 @@
 
 import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiChevronLeft, HiChevronRight, HiFlag, HiOutlineCalendarDays, HiPlus, HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { HiChevronLeft, HiChevronRight, HiFlag, HiOutlineCalendarDays, HiPlus } from 'react-icons/hi2';
+import BottomSheet from '@/components/BottomSheet';
 import { appLocale, formatAppDateRange } from '@/utils/localeFormat';
 import {
-  MODAL_BACKDROP_BLOCKING,
-  Z_LAYER,
-  dialogTitleStyle,
   groupedListStyle,
   secondaryButtonStyle,
   segmentSelectedStyle,
   segmentStyle,
   segmentTrackStyle,
-  wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import {
   addDays,
@@ -438,82 +433,63 @@ function DayListSheet({
   onPlan: () => void;
   onClose: () => void;
 }) {
-  useEscapeToClose(true, onClose);
-  useModalHardwareBack(true, () => {
-    onClose();
-    return false;
-  });
   return (
-    <div
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="calendar-day-list"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="calendar-day-title"
-        className="s1-sheet flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center gap-3">
-          <h2 id="calendar-day-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {title}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-        {marks.length > 0 && (
-          <ul className={groupedListStyle}>
-            {marks.map((m, i) => {
-              const tappable = m.kind !== 'game' || canOpenGame;
-              const label =
-                m.kind === 'practice'
-                  ? t('training.week.training', 'Practice session')
-                  : m.kind === 'game'
-                    ? t('training.week.game', 'Game')
-                    : t('training.calendar.slot', 'Practice slot');
-              const body = (
-                <>
-                  <MarkGlyph kind={m.kind} done={isDone(m)} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] text-ink-3">{label}</span>
-                    <span className="block truncate text-[16px] font-semibold text-ink">{markText(m)}</span>
-                  </span>
-                  {tappable && <HiChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />}
-                </>
-              );
-              const rowClass =
-                'relative flex min-h-14 w-full items-center gap-3 py-2 pl-4 pr-3 text-left before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
-              return (
-                <li key={i} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
-                  {tappable ? (
-                    <button
-                      type="button"
-                      onClick={() => onMark(m)}
-                      className={`${rowClass} hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
-                      data-testid={`day-list-${m.kind}`}
-                    >
-                      {body}
-                    </button>
-                  ) : (
-                    <div className={rowClass} data-testid={`day-list-${m.kind}`}>
-                      {body}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <button type="button" onClick={onPlan} className={`${secondaryButtonStyle} min-h-12`} data-testid="day-list-plan">
+    <BottomSheet
+      title={title}
+      onClose={onClose}
+      layer="modal"
+      phoneBack="modal"
+      testId="calendar-day-list"
+      footer={
+        <button type="button" onClick={onPlan} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="day-list-plan">
           <HiPlus className="h-5 w-5" aria-hidden="true" />
           {t('training.week.planTraining', 'Plan a practice session')}
         </button>
-      </div>
-    </div>
+      }
+    >
+      {marks.length > 0 && (
+        <ul className={groupedListStyle}>
+          {marks.map((m, i) => {
+            const tappable = m.kind !== 'game' || canOpenGame;
+            const label =
+              m.kind === 'practice'
+                ? t('training.week.training', 'Practice session')
+                : m.kind === 'game'
+                  ? t('training.week.game', 'Game')
+                  : t('training.calendar.slot', 'Practice slot');
+            const body = (
+              <>
+                <MarkGlyph kind={m.kind} done={isDone(m)} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] text-ink-3">{label}</span>
+                  <span className="block truncate text-[16px] font-semibold text-ink">{markText(m)}</span>
+                </span>
+                {tappable && <HiChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />}
+              </>
+            );
+            const rowClass =
+              'relative flex min-h-14 w-full items-center gap-3 py-2 pl-4 pr-3 text-left before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
+            return (
+              <li key={i} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
+                {tappable ? (
+                  <button
+                    type="button"
+                    onClick={() => onMark(m)}
+                    className={`${rowClass} hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
+                    data-testid={`day-list-${m.kind}`}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className={rowClass} data-testid={`day-list-${m.kind}`}>
+                    {body}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </BottomSheet>
   );
 }

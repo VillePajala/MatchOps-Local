@@ -2,18 +2,13 @@
 
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiCheck, HiMinus, HiPlus, HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { HiCheck, HiMinus, HiPlus } from 'react-icons/hi2';
+import BottomSheet from '@/components/BottomSheet';
 import {
-  MODAL_BACKDROP_BLOCKING,
-  Z_LAYER,
   chipSelectedStyle,
   chipStyle,
-  dialogTitleStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
-  wizardCloseButtonStyle,
   linkStyle,
   segmentFixedStyle,
   segmentFixedSelectedStyle,
@@ -113,182 +108,26 @@ export default function LibraryFilterSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const titleId = useId();
   const ageId = useId();
   const minutesId = useId();
   const playersId = useId();
   const sportId = useId();
-  useEscapeToClose(true, onClose);
-  useModalHardwareBack(true, () => {
-    onClose();
-    return false;
-  });
   const set = <K extends keyof LibraryFilters>(key: K, value: LibraryFilters[K]) => onChange({ ...filters, [key]: value });
   const toggle = <K extends keyof LibraryFilters>(key: K, value: LibraryFilters[K], off: LibraryFilters[K]) =>
     set(key, filters[key] === value ? off : value);
   const players = filters.players;
 
   return (
-    <div
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="library-filter-sheet"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="s1-sheet flex max-h-[88dvh] w-full max-w-[520px] flex-col rounded-t-[24px] sm:rounded-[24px]"
-      >
-        <div className="flex items-center gap-3 px-4 pt-4 pb-2.5">
-          <h2 id={titleId} className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {t('training.library.filterTitle', 'Filters')}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3.5" data-testid="filter-body">
-          {/* "Laji" (owner r19): also in view on the library; here with the other filters. */}
-          <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-sport">
-            <GroupHeading id={sportId} title={t('training.sport.label', 'Sport')} />
-            <Segments labelledBy={sportId} testId="filter-sport">
-              <Segment on={filters.sport === 'all'} onClick={() => set('sport', 'all')} testId="filter-sport-all">
-                {t('training.library.any', 'All')}
-              </Segment>
-              {SPORTS.map((sport) => (
-                <Segment key={sport} on={filters.sport === sport} onClick={() => toggle('sport', sport, 'all')} testId={`filter-sport-${sport}`}>
-                  {sportName(t, sport)}
-                </Segment>
-              ))}
-            </Segments>
-          </section>
-          {/* Ikä and Minuutit in one card, a rule between them. */}
-          <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-age-minutes">
-            <GroupHeading id={ageId} title={t('training.drills.age', 'Ages')} aside={t('training.library.ageUnit', 'years')} />
-            <Segments labelledBy={ageId} testId="filter-age">
-              <Segment on={!filters.age} onClick={() => set('age', '')} testId="filter-age-all">
-                {t('training.library.any', 'All')}
-              </Segment>
-              {AGE_PRESETS.map((p) => {
-                const key = ageKey(p);
-                return (
-                  <Segment key={key} on={filters.age === key} onClick={() => toggle('age', key, '')} testId={`filter-age-${key}`}>
-                    {ageSegment(p)}
-                  </Segment>
-                );
-              })}
-            </Segments>
-            <div className="mx-2 my-1.5 h-px bg-white/10" aria-hidden="true" />
-            <GroupHeading id={minutesId} title={t('training.drills.minutes', 'Minutes')} aside={t('training.library.minutesUnit', 'min')} />
-            <Segments labelledBy={minutesId} testId="filter-minutes">
-              <Segment on={!filters.minutes} onClick={() => set('minutes', null)} testId="filter-minutes-all">
-                {t('training.library.any', 'All')}
-              </Segment>
-              {MINUTE_BUCKETS.map((m) => (
-                <Segment key={m} on={filters.minutes === m} onClick={() => toggle('minutes', m, null)} testId={`filter-minutes-${m}`}>
-                  {t(`training.library.minutesSegment.${m}`, MINUTES_SEGMENT_FALLBACK[m])}
-                </Segment>
-              ))}
-            </Segments>
-          </section>
-
-          <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" aria-labelledby={playersId}>
-            <div className="flex min-h-9 items-center gap-2 px-2.5 py-1">
-              <h3 id={playersId} className="text-[15px] font-semibold text-ink">
-                {t('training.drills.playersFilter', 'Players')}
-              </h3>
-              {players !== null && (
-                <button
-                  type="button"
-                  onClick={() => set('players', null)}
-                  className={`${linkStyle} -my-1 ml-auto flex min-h-11 items-center px-2 text-[13px]`}
-                  data-testid="filter-players-any"
-                >
-                  {t('training.library.playersAll', 'Any')}
-                </button>
-              )}
-            </div>
-            <div className="flex justify-center pt-0.5 pb-2">
-            <div role="group" aria-labelledby={playersId} className={`${stepperWellStyle} min-h-[56px]!`} data-testid="filter-players">
-              <button
-                type="button"
-                onClick={() => set('players', players === null ? PLAYERS_START : players <= 1 ? null : players - 1)}
-                aria-label={t('training.library.playersLess', 'Fewer players')}
-                className={stepperButtonStyle}
-                data-testid="filter-players-less"
-              >
-                <HiMinus className="h-5 w-5" aria-hidden="true" />
-              </button>
-              <span className="flex min-w-[132px] flex-col items-center text-center" aria-live="polite">
-                <span className="font-display text-[24px] font-extrabold leading-tight tabular-nums text-ink" data-testid="filter-players-value">
-                  {players === null ? t('training.library.playersAll', 'Any') : t('training.drills.playersN', '{{n}} players', { n: players })}
-                </span>
-                {players !== null && <span className="-mt-px text-[12px] font-medium text-ink-3">{t('training.library.playersFits', 'suits this many')}</span>}
-              </span>
-              <button
-                type="button"
-                onClick={() => set('players', players === null ? PLAYERS_START : Math.min(TRAINING_LIMITS.PLAYERS_MAX, players + 1))}
-                aria-label={t('training.library.playersMore', 'More players')}
-                className={stepperButtonStyle}
-                data-testid="filter-players-more"
-              >
-                <HiPlus className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-            </div>
-          </section>
-
-          {shelves.length > 0 && (
-            <Group title={t('training.drills.category', 'Type')} testId="filter-card-shelf">
-              {/* Names only (no pictures of our own making); a long name wraps to two lines. */}
-              <div role="group" aria-label={t('training.drills.category', 'Type')} className="grid grid-cols-2 gap-1.5 px-1 pb-1" data-testid="filter-shelf">
-                {shelves.map((s) => {
-                  const on = filters.shelf === s;
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => toggle('shelf', s, null)}
-                      className={`flex min-h-12 min-w-0 items-center rounded-[12px] px-3 py-1.5 text-left text-[14px] font-semibold leading-tight ${FOCUS} ${
-                        on ? 'bg-white/[0.08] text-action shadow-[inset_0_0_0_2px_var(--color-action)]' : 'bg-white/[0.07] text-ink hover:bg-white/[0.1]'
-                      }`}
-                      data-testid={`filter-shelf-${s}`}
-                    >
-                      <span className="min-w-0 [overflow-wrap:normal] [word-break:normal]">{shelfLabel(t, s)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </Group>
-          )}
-
-          {tags.length > 0 && (
-            <Group title={t('training.drills.focus', 'Themes')} testId="filter-card-tags">
-              <div role="group" aria-label={t('training.drills.focus', 'Themes')} className="flex flex-wrap gap-1.5 px-1 pb-1.5" data-testid="filter-tags">
-                {tags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={filters.tag === tag}
-                    onClick={() => toggle('tag', tag, null)}
-                    className={`${filters.tag === tag ? chipSelectedStyle : chipStyle} min-h-10!`}
-                    data-testid="filter-tag"
-                    data-tag={tag}
-                  >
-                    {focusTagLabel(t, tag)}
-                  </button>
-                ))}
-              </div>
-            </Group>
-          )}
-        </div>
-
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-hairline px-4 pt-3" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <BottomSheet
+      title={t('training.library.filterTitle', 'Filters')}
+      onClose={onClose}
+      layer="modal"
+      phoneBack="modal"
+      testId="library-filter-sheet"
+      bodyTestId="filter-body"
+      bodyClassName="gap-3 px-3"
+      footer={
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
           <button
             type="button"
             onClick={() => onChange(clearedFilters(filters))}
@@ -303,7 +142,142 @@ export default function LibraryFilterSheet({
             {t('training.library.showN', 'Show {{count}}', { count: resultCount })}
           </button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {/* "Laji" (owner r19): also in view on the library; here with the other filters. */}
+      <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-sport">
+        <GroupHeading id={sportId} title={t('training.sport.label', 'Sport')} />
+        <Segments labelledBy={sportId} testId="filter-sport">
+          <Segment on={filters.sport === 'all'} onClick={() => set('sport', 'all')} testId="filter-sport-all">
+            {t('training.library.any', 'All')}
+          </Segment>
+          {SPORTS.map((sport) => (
+            <Segment key={sport} on={filters.sport === sport} onClick={() => toggle('sport', sport, 'all')} testId={`filter-sport-${sport}`}>
+              {sportName(t, sport)}
+            </Segment>
+          ))}
+        </Segments>
+      </section>
+      {/* Ikä and Minuutit in one card, a rule between them. */}
+      <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-age-minutes">
+        <GroupHeading id={ageId} title={t('training.drills.age', 'Ages')} aside={t('training.library.ageUnit', 'years')} />
+        <Segments labelledBy={ageId} testId="filter-age">
+          <Segment on={!filters.age} onClick={() => set('age', '')} testId="filter-age-all">
+            {t('training.library.any', 'All')}
+          </Segment>
+          {AGE_PRESETS.map((p) => {
+            const key = ageKey(p);
+            return (
+              <Segment key={key} on={filters.age === key} onClick={() => toggle('age', key, '')} testId={`filter-age-${key}`}>
+                {ageSegment(p)}
+              </Segment>
+            );
+          })}
+        </Segments>
+        <div className="mx-2 my-1.5 h-px bg-white/10" aria-hidden="true" />
+        <GroupHeading id={minutesId} title={t('training.drills.minutes', 'Minutes')} aside={t('training.library.minutesUnit', 'min')} />
+        <Segments labelledBy={minutesId} testId="filter-minutes">
+          <Segment on={!filters.minutes} onClick={() => set('minutes', null)} testId="filter-minutes-all">
+            {t('training.library.any', 'All')}
+          </Segment>
+          {MINUTE_BUCKETS.map((m) => (
+            <Segment key={m} on={filters.minutes === m} onClick={() => toggle('minutes', m, null)} testId={`filter-minutes-${m}`}>
+              {t(`training.library.minutesSegment.${m}`, MINUTES_SEGMENT_FALLBACK[m])}
+            </Segment>
+          ))}
+        </Segments>
+      </section>
+
+      <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" aria-labelledby={playersId}>
+        <div className="flex min-h-9 items-center gap-2 px-2.5 py-1">
+          <h3 id={playersId} className="text-[15px] font-semibold text-ink">
+            {t('training.drills.playersFilter', 'Players')}
+          </h3>
+          {players !== null && (
+            <button
+              type="button"
+              onClick={() => set('players', null)}
+              className={`${linkStyle} -my-1 ml-auto flex min-h-11 items-center px-2 text-[13px]`}
+              data-testid="filter-players-any"
+            >
+              {t('training.library.playersAll', 'Any')}
+            </button>
+          )}
+        </div>
+        <div className="flex justify-center pt-0.5 pb-2">
+        <div role="group" aria-labelledby={playersId} className={`${stepperWellStyle} min-h-[56px]!`} data-testid="filter-players">
+          <button
+            type="button"
+            onClick={() => set('players', players === null ? PLAYERS_START : players <= 1 ? null : players - 1)}
+            aria-label={t('training.library.playersLess', 'Fewer players')}
+            className={stepperButtonStyle}
+            data-testid="filter-players-less"
+          >
+            <HiMinus className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <span className="flex min-w-[132px] flex-col items-center text-center" aria-live="polite">
+            <span className="font-display text-[24px] font-extrabold leading-tight tabular-nums text-ink" data-testid="filter-players-value">
+              {players === null ? t('training.library.playersAll', 'Any') : t('training.drills.playersN', '{{n}} players', { n: players })}
+            </span>
+            {players !== null && <span className="-mt-px text-[12px] font-medium text-ink-3">{t('training.library.playersFits', 'suits this many')}</span>}
+          </span>
+          <button
+            type="button"
+            onClick={() => set('players', players === null ? PLAYERS_START : Math.min(TRAINING_LIMITS.PLAYERS_MAX, players + 1))}
+            aria-label={t('training.library.playersMore', 'More players')}
+            className={stepperButtonStyle}
+            data-testid="filter-players-more"
+          >
+            <HiPlus className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        </div>
+      </section>
+
+      {shelves.length > 0 && (
+        <Group title={t('training.drills.category', 'Type')} testId="filter-card-shelf">
+          {/* Names only (no pictures of our own making); a long name wraps to two lines. */}
+          <div role="group" aria-label={t('training.drills.category', 'Type')} className="grid grid-cols-2 gap-1.5 px-1 pb-1" data-testid="filter-shelf">
+            {shelves.map((s) => {
+              const on = filters.shelf === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle('shelf', s, null)}
+                  className={`flex min-h-12 min-w-0 items-center rounded-[12px] px-3 py-1.5 text-left text-[14px] font-semibold leading-tight ${FOCUS} ${
+                    on ? 'bg-white/[0.08] text-action shadow-[inset_0_0_0_2px_var(--color-action)]' : 'bg-white/[0.07] text-ink hover:bg-white/[0.1]'
+                  }`}
+                  data-testid={`filter-shelf-${s}`}
+                >
+                  <span className="min-w-0 [overflow-wrap:normal] [word-break:normal]">{shelfLabel(t, s)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Group>
+      )}
+
+      {tags.length > 0 && (
+        <Group title={t('training.drills.focus', 'Themes')} testId="filter-card-tags">
+          <div role="group" aria-label={t('training.drills.focus', 'Themes')} className="flex flex-wrap gap-1.5 px-1 pb-1.5" data-testid="filter-tags">
+            {tags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={filters.tag === tag}
+                onClick={() => toggle('tag', tag, null)}
+                className={`${filters.tag === tag ? chipSelectedStyle : chipStyle} min-h-10!`}
+                data-testid="filter-tag"
+                data-tag={tag}
+              >
+                {focusTagLabel(t, tag)}
+              </button>
+            ))}
+          </div>
+        </Group>
+      )}
+    </BottomSheet>
   );
 }
