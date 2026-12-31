@@ -673,7 +673,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                       –
                     </span>
                   )}
-                  <div className={`${stepperWellStyle} min-w-0 flex-1 justify-between`}>
+                  {/* flex-1!: the pill's own flex-none wins in the built CSS, and max ran off the screen. */}
+                  <div className={`${stepperWellStyle} min-w-0 flex-1! justify-between`}>
                     <button
                       type="button"
                       onClick={() => set(key, stepCount(draft[key], -1))}
