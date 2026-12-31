@@ -183,8 +183,11 @@ export const useGameTimer = ({ state, dispatch, currentGameId }: UseGameTimerArg
     });
   }, [dispatch, currentGameId]);
 
+  /** A sub was made: the time since the last one starts again. Returns the undo of just this press. */
   const ackSubstitution = useCallback(() => {
-    dispatch({ type: 'CONFIRM_SUBSTITUTION' });
+    const at = stateRef.current.timeElapsedInSeconds;
+    dispatch({ type: 'CONFIRM_SUBSTITUTION', payload: { at } });
+    return () => dispatch({ type: 'UNDO_SUBSTITUTION', payload: { at } });
   }, [dispatch]);
 
   const setSubInterval = useCallback(

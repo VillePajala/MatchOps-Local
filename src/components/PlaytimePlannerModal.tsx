@@ -2501,8 +2501,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           ) : (
             <h2 className={`${titleStyle} leading-tight`}>{t('playtimePlanner.title', 'Match planner')}</h2>
           )}
-          {/* The competition the plan is for, under its title. */}
-          {activePlan && isPlanTab(view) && activeCompetitionLabel && (
+          {/* The competition the plan is for, under the plan's own title (Settings
+              only: under a match's name on the Games tab it said nothing about
+              that match). */}
+          {activePlan && view === 'plan' && activeCompetitionLabel && (
             <p data-testid="planner-plan-competition" className="w-0 min-w-full truncate font-ui text-[13px] leading-4 text-ink-3">
               {activeCompetitionLabel}
             </p>
@@ -3430,7 +3432,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             </nav>
             {layoutToggle}
             </div>
-            <div className="w-full max-w-sm mx-auto">
+            <div className={`w-full max-w-sm mx-auto ${stripCollapsed ? '' : 'pb-2'}`}>
               <PlanFairnessStrip
                 rows={fairness.rows}
                 highlightPlayerIds={highlightPlayerIds}

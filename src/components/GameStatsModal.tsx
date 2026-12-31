@@ -64,8 +64,8 @@ import {
   chipStyle,
   infoBoxStyle,
   segmentTrackStyle,
-  segmentStyle,
-  segmentSelectedStyle,
+  segmentFitStyle,
+  segmentFitSelectedStyle,
 } from '@/styles/modalStyles';
 import { resolveGameResult } from '@/utils/gameResult';
 import { curatedOpponentNames, groupOpponentVariants } from '@/utils/opponentNames';
@@ -1045,9 +1045,8 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
 
   // Tab styling helpers
   // The tabs are a segmented control: the chosen view is the lifted segment.
-  const getTabStyle = (tab: StatsTab) => (activeTab === tab ? segmentSelectedStyle : segmentStyle);
-
-  const getPlayerTabStyle = () => getTabStyle('player');
+  // Sized to their labels: in equal quarters of a 360 px screen "Tournament" ran into "Overall".
+  const getTabStyle = (tab: StatsTab) => (activeTab === tab ? segmentFitSelectedStyle : segmentFitStyle);
 
   // Tab title helper
   const getTabTitle = () => {
@@ -1490,21 +1489,21 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               {visibleTabCount > 1 && (
                 <div className={`${segmentTrackStyle} w-full`} role="tablist">
               {!aggregateOnly && (
-                <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('currentGame'); }} className={`${getTabStyle('currentGame')} flex-1`} aria-selected={activeTab === 'currentGame'}>
+                <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('currentGame'); }} className={getTabStyle('currentGame')} aria-selected={activeTab === 'currentGame'}>
                   {t('gameStatsModal.tabs.currentGame')}
                 </button>
               )}
               {!currentGameOnly && (<>
-              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('season'); }} className={`${getTabStyle('season')} flex-1`} aria-selected={activeTab === 'season'}>
+              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('season'); }} className={getTabStyle('season')} aria-selected={activeTab === 'season'}>
                 {t('gameStatsModal.tabs.season')}
               </button>
-              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('tournament'); }} className={`${getTabStyle('tournament')} flex-1`} aria-selected={activeTab === 'tournament'}>
+              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('tournament'); }} className={getTabStyle('tournament')} aria-selected={activeTab === 'tournament'}>
                 {t('gameStatsModal.tabs.tournament')}
               </button>
-              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('overall'); }} className={`${getTabStyle('overall')} flex-1`} aria-selected={activeTab === 'overall'}>
+              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('overall'); }} className={getTabStyle('overall')} aria-selected={activeTab === 'overall'}>
                 {t('gameStatsModal.tabs.overall')}
               </button>
-              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('player'); }} className={getPlayerTabStyle()} aria-selected={activeTab === 'player'}>
+              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('player'); }} className={getTabStyle('player')} aria-selected={activeTab === 'player'}>
                 {t('gameStatsModal.tabs.player', 'Player')}
               </button>
               </>)}

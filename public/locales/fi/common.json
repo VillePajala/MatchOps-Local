@@ -289,8 +289,7 @@
   },
   "undoToast": {
     "goal": "Maali kirjattu",
-    "opponentGoal": "Vastustajan maali kirjattu",
-    "substitution": "Vaihto kirjattu"
+    "opponentGoal": "Vastustajan maali kirjattu"
   },
   "controlBar": {
     "help": "Ohje",
@@ -590,7 +589,7 @@
   },
   "timerOverlay": {
     "intervalLabel": "Vaihtoväli (min):",
-    "resetSubTimerButton": "Nollaa vaihtoajastin",
+    "markSub": "Merkitse vaihto",
     "historyTitle": "Vaihtojen kestot",
     "timeSinceLastSub": "Aika viimeisestä vaihdosta",
     "startButton": "Käynnistä",
@@ -624,7 +623,8 @@
     "gameEnded": "Peli päättyi",
     "editOpponentNameTitle": "Klikkaa muokataksesi vastustajan nimeä",
     "subIntervalLabel": "Vaihdon aikaväli:",
-    "disabledWhenPaused": "Pois käytöstä tauon aikana",
+    "subMarkedToast": "Vaihto merkitty",
+    "subSkippedToast": "Vaihto ohitettu",
     "periodShort": "E",
     "fullTime": "LP",
     "decreaseInterval": "Lyhennä aikaväliä",
@@ -634,7 +634,7 @@
     "assessPlayersButton": "Arvioi pelaajat",
     "plannedSubTitle": "Seuraava vaihto",
     "plannedSubAtBreak": "tauolla",
-    "plannedSubDone": "Tehty ✓",
+    "plannedSubSkip": "Ohita",
     "plannedSubsEarlier_one": "+{{count}} aiemmin",
     "plannedSubsEarlier_other": "+{{count}} aiemmin",
     "plannedSubsOn": "Kentälle",
@@ -642,7 +642,7 @@
     "plannedSwapOne": "{{name}} vaihtaa paikkaa",
     "plannedSwapTwo": "{{a}} ja {{b}} vaihtavat paikkaa",
     "plannedSwapMany": "Paikkoja vaihtavat: {{names}}",
-    "showSubTimer": "Näytä vaihtoajastin",
+    "remindSubs": "Muistuta vaihdoista",
     "makePlanForGame": "Tee suunnitelma tälle pelille",
     "finishGameButton": "Viimeistele ottelu",
     "extraTimeTitle": "Jatkoaika",
@@ -657,7 +657,7 @@
     "extraTimeShort": "JA",
     "minutesShort": "min",
     "plannedSubMake": "Tee vaihto",
-    "plannedSubMakeHelp": "Tee vaihto siirtää pelaajat kentälle. Jos vaihdoit jo itse, paina Tehty.",
+    "remindSubsHelp": "Kello muuttuu oranssiksi ja sitten punaiseksi, kun on aika vaihtaa.",
     "plannedSubMadeToast": "Vaihto tehty: {{names}} kentälle",
     "plannedSubAndMoveMadeToast": "Vaihto tehty: {{names}} kentälle, {{moved}} uuteen paikkaan",
     "plannedMoveMadeToast": "Paikanvaihto tehty: {{names}}"
@@ -1369,7 +1369,7 @@
     "clockNext": "Paina kelloa, niin iso kello aukeaa. Seuraava suunniteltu vaihto näkyy siinä.",
     "clockGoal": "Oma maali: paina \"Maali meille\". Maali kirjataan, ja ottelun tilanne päivittyy heti. Valitse sitten tekijä kohdasta \"Kuka teki?\" (kaikki kokoonpanon pelaajat) tai paina \"Ohita\".",
     "clockOpponent": "Vastustajan maali: paina \"Vastustaja +1\".",
-    "clockReset": "Jos pelillä ei ole suunnitelmaa, isossa kellossa näkyy vaihtoajastin. Koko näkymässä \"Nollaa vaihtoajastin\" käynnistää sen alusta. Tietorivin valikon kytkimellä \"Näytä vaihtoajastin\" saat sen näkyviin myös suunnitelman kanssa.",
+    "clockReset": "Kellon alla näet, kauanko edellisestä vaihdosta on. \"Tee vaihto\" siirtää suunnitellut pelaajat kentälle ja aloittaa ajan alusta. Jos teet jonkin muun vaihdon, paina \"Merkitse vaihto\". Silloin vain aika alkaa alusta. Jos haluat muistutuksen, avaa valikko kellon alta jaksojen pituuden kohdalta (esim. 2 × 25 min) ja laita päälle \"Muistuta vaihdoista\".",
     "dictationTip": "Pidä ison kellon mikrofonipainiketta pohjassa sanellaksesi äänimuistiinpanon – se pysyy puhelimessasi.",
     "finishTitle": "Ottelun viimeistely",
     "finishStart": "Kun peliaika on täynnä, paina \"Viimeistele ottelu\".",
@@ -2612,7 +2612,7 @@
   "privacyPolicy": {
     "title": "MatchOpsin tietosuojakäytäntö",
     "version": "Käytännön versio: 2026-12",
-    "lastUpdated": "Päivitetty: 17.12.2026",
+    "lastUpdated": "Päivitetty: 31.12.2026",
     "dataController": {
       "title": "Rekisterinpitäjä",
       "content": "MatchOpsin tarjoaa {{provider}}. Olemme rekisterinpitäjä tilisi tiedoille (sähköpostiosoite, asetukset, suostumustiedot) sekä alla kuvatuille virheraporteille ja käyttötilastoille. Muista henkilöistä (pelaajat, henkilöstö) syötettyjen henkilötietojen rekisterinpitäjä on sovellusta käyttävä valmentaja – tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa – ja me olemme henkilötietojen käsittelijä (ks. käyttöehtojen kohta Henkilötietojen käsittely)."
@@ -2844,7 +2844,7 @@
   "termsOfService": {
     "title": "MatchOpsin käyttöehdot",
     "version": "Ehtojen versio: 2026-12",
-    "lastUpdated": "Päivitetty: 17.12.2026",
+    "lastUpdated": "Päivitetty: 31.12.2026",
     "agreement": {
       "title": "Ehtojen hyväksyminen",
       "content": "Lataamalla, asentamalla tai käyttämällä MatchOpsia (\"sovellus\") hyväksyt nämä käyttöehdot. Jos et hyväksy ehtoja, älä käytä sovellusta.",

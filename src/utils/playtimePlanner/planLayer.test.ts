@@ -9,7 +9,8 @@
 import {
   advancePlanProgress,
   buildPlanLayer,
-  confirmPlannedTime,
+  skipPlannedTime,
+  unskipPlannedTime,
   hasTurnsLeft,
   NO_PROGRESS,
   type PlanLayer,
@@ -97,8 +98,12 @@ class Match {
     this.progress = advancePlanProgress(this.progress, this.input());
     return this;
   }
-  confirm(min: number): this {
-    this.progress = confirmPlannedTime(this.progress, min * 60, this.elapsed);
+  skip(min: number): this {
+    this.progress = skipPlannedTime(this.progress, this.input().subs, min * 60, this.elapsed);
+    return this;
+  }
+  unskip(min: number): this {
+    this.progress = unskipPlannedTime(this.progress, min * 60);
     return this;
   }
   get layer(): PlanLayer {
@@ -258,17 +263,49 @@ describe('several changes of one position', () => {
   });
 });
 
-/** @critical point 6: "Done" in the timer view, the coach who never moves the discs. */
-describe('a moment confirmed in the timer view', () => {
+/** @critical "Ohita" in the timer view: the change is NOT made, and the plan goes on from who is on the field. */
+describe('a moment skipped in the timer view', () => {
+  const outAt = (match: Match, min: number) =>
+    match.layer.groups.find((g) => g.timeSeconds === min * 60)!.changes.map((c) => c.outPlayerId);
+
   it('clears that moment and only that', () => {
-    const match = new Match().at(10, 30).confirm(10);
+    const match = new Match().at(10, 30).skip(10);
     expect(match.shows('LM')).toEqual(["20' Aino"]);
     expect(match.at(15, 30).shows('ST')).toEqual(["15' Onni late"]);
   });
 
-  it('still lists the return of a player the confirmed change took off', () => {
+  /** The bug: the next change named the player who never came on (Veeti), not the one to call off. */
+  it('names the player who is really on as going off in the next change of the position', () => {
+    const match = new Match().at(10, 30).skip(10);
+    expect(outAt(match, 20)).toEqual(['Leo']);
+    expect(outAt(match.at(20, 5), 20)).toEqual(['Leo']);
+  });
+
+  /** The bug: Leo never went off, so there was nothing to bring him back on for. */
+  it('drops the return of a player the skipped change never took off', () => {
     const back = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('3', 25, 'LM', 'Leo', 'Veeti')];
-    expect(new Match({ subs: back }).at(10, 30).confirm(10).at(12).shows('LM')).toEqual(["25' Leo"]);
+    const match = new Match({ subs: back }).at(10, 30).skip(10).at(12);
+    expect(match.shows('LM')).toEqual([]);
+    expect(match.at(25, 5).layer.groups).toEqual([]);
+  });
+
+  it('drops both halves of a skipped position swap', () => {
+    const ring = [sub('s1', 10, 'LM', 'Vilho', 'Leo'), sub('s2', 10, 'RM', 'Leo', 'Vilho')];
+    expect(new Match({ subs: ring }).at(10, 5).skip(10).layer.groups).toEqual([]);
+  });
+
+  it('taken back, the change is there as before, with the same players', () => {
+    const match = new Match().at(10, 30);
+    const before = match.layer.groups;
+    match.skip(10).at(10, 34).unskip(10);
+    expect(match.layer.groups).toEqual(before);
+    expect(match.progress).toEqual(NO_PROGRESS);
+  });
+
+  it('a skipped change the coach then makes by hand counts as made', () => {
+    const match = new Match().at(10, 30).skip(10).at(13).swap('Veeti', 'Leo');
+    expect(match.shows('LM')).toEqual(["20' Aino"]);
+    expect(outAt(match, 20)).toEqual(['Veeti']);
   });
 });
 
@@ -276,11 +313,11 @@ describe('a moment confirmed in the timer view', () => {
 describe('a player who moves from one position to another', () => {
   const move = [sub('1', 10, 'LM', 'Veeti', 'Leo'), sub('2', 20, 'RM', 'Leo', 'Vilho')];
 
-  it('keeps the move listed, and late when due, after "Done" with the discs unmoved', () => {
-    const match = new Match({ subs: move }).at(10, 3).confirm(10).at(12);
+  it('keeps the move listed, and late when due, after "Ohita" on the change before it', () => {
+    const match = new Match({ subs: move }).at(10, 3).skip(10).at(12);
     expect(match.shows('RM')).toEqual(["20' Leo"]);
     expect(match.at(20, 5).shows('RM')).toEqual(["20' Leo late"]);
-    expect(match.confirm(20).shows('RM')).toEqual([]);
+    expect(match.skip(20).shows('RM')).toEqual([]);
   });
 
   it('keeps the move listed when the replacement is brought on elsewhere', () => {
@@ -339,7 +376,7 @@ describe('advancePlanProgress', () => {
   });
 
   it('a clock reset to zero voids what was noted', () => {
-    const match = new Match().at(11).swap('Veeti', 'Leo').confirm(15);
+    const match = new Match().at(11).swap('Veeti', 'Leo').skip(15);
     match.players = [...starters, ...bench];
     match.at(1);
     expect(match.shows('LM')).toEqual(["10' Veeti", "20' Aino"]);

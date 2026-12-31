@@ -611,12 +611,18 @@ describe('useGameTimer', () => {
         return useGameTimer({ state, dispatch, currentGameId: 'game-1' });
       });
 
+      let undo = () => {};
       act(() => {
-        result.current.ackSubstitution();
+        undo = result.current.ackSubstitution();
       });
 
       expect(result.current.lastSubConfirmationTimeSeconds).toBe(350);
       expect(result.current.nextSubDueTimeSeconds).toBe(650); // 350 + 300
+
+      // It hands back the undo of just this press.
+      act(() => undo());
+      expect(result.current.lastSubConfirmationTimeSeconds).toBe(100);
+      expect(result.current.nextSubDueTimeSeconds).toBe(400);
     });
   });
 

@@ -1968,12 +1968,18 @@ describe('PlaytimePlannerModal', () => {
     expect(mockSavePlan.mock.calls[0][0].games).toHaveLength(1);
   });
 
-  it('shows the plan\'s competition under its title', async () => {
+  /** On the Games tab the title is a match, and the line said nothing about that match (owner 2026-12-31). */
+  it('names the plan\'s competition under the plan\'s title in Settings, not under a match', async () => {
     mockGetSeasons.mockResolvedValue([{ id: 's1', name: 'Spring League' }]);
     mockGetPlans.mockResolvedValue({ existing: { ...existingPlan, competition: { kind: 'season', id: 's1' } } });
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
+    await screen.findByLabelText('Game name');
+    expect(screen.queryByTestId('planner-plan-competition')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     await waitFor(() => expect(screen.getByTestId('planner-plan-competition')).toHaveTextContent('Spring League'));
+    fireEvent.click(screen.getByRole('button', { name: /Games & format/ }));
+    expect(screen.getByLabelText('League or tournament')).toHaveValue('season:s1');
   });
 
   it('tab strip tracks scroll pixel-for-pixel: partial hide, full hide, reveal', async () => {

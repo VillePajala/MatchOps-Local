@@ -87,7 +87,7 @@ it('the tag of a waiting player follows the plan and goes once they are on', () 
 
 it('another match starts from its own state, and coming back finds the first as it was', () => {
   const { result, go } = setup({ elapsedSeconds: 600 });
-  act(() => result.current.confirmTime(600));
+  act(() => result.current.skipTime(600));
   expect(result.current.prompt.current?.timeSeconds).toBe(900);
   go({ gameId: 'g2', elapsedSeconds: 600 });
   expect(result.current.prompt.current?.timeSeconds).toBe(600);
@@ -123,7 +123,7 @@ it('what the coach just marked survives leaving the match at once', () => {
   expect(result.current.prompt.current?.timeSeconds).toBe(900);
 
   const second = setup({ gameId: 'g3', elapsedSeconds: 600 });
-  act(() => second.result.current.confirmTime(600));
+  act(() => second.result.current.skipTime(600));
   second.unmount();
   expect(setup({ gameId: 'g3', elapsedSeconds: 640 }).result.current.prompt.current?.timeSeconds).toBe(900);
 });
@@ -167,7 +167,47 @@ it('a sub\'s turn goes with the box on the field: last minute, due, made, undone
   go({ elapsedSeconds: 608, players: FIELD });
   expect(states()).toEqual(['late', 'late']);
   // Confirmed as done without moving anyone.
-  act(() => result.current.confirmTime(600));
+  act(() => result.current.skipTime(600));
   go({ elapsedSeconds: 610, players: FIELD });
   expect(states()).toEqual([undefined, undefined]);
+});
+
+/**
+ * "Ohita" and its Kumoa, and what phones already have stored: a match in play when
+ * the app updates keeps the moments marked with the old "Tehty" under the same key.
+ * @critical
+ */
+it('a skipped moment stays skipped over a reload until it is taken back', () => {
+  const first = setup({ elapsedSeconds: 600 });
+  act(() => first.result.current.skipTime(600));
+  first.unmount();
+  const second = setup({ elapsedSeconds: 602 });
+  expect(second.result.current.prompt.current?.timeSeconds).toBe(900);
+  act(() => second.result.current.unskipTime(600));
+  expect(second.result.current.prompt.current).toMatchObject({ timeSeconds: 600, status: 'late' });
+  second.unmount();
+  expect(setup({ elapsedSeconds: 604 }).result.current.prompt.current?.timeSeconds).toBe(600);
+});
+
+it('reads the marks an older version stored, and names who is really on', () => {
+  localStorage.setItem('matchops_field_plan', JSON.stringify({ g1: { hidden: false, made: {}, broughtOn: {}, confirmed: { 600: 605 } } }));
+  const chain = [SUBS[0], { ...SUBS[1], slotId: 'l', positionLabel: 'LM', outPlayerId: 'Noel' }];
+  const { result } = setup({ subs: chain, elapsedSeconds: 900 });
+  expect(result.current.prompt.current).toMatchObject({ timeSeconds: 900, inNames: ['Aino'], outNames: ['Leo'] });
+});
+
+it('another player planned for a skipped minute is a new change; the same plan carried over again is not', () => {
+  const { result, go } = setup({ elapsedSeconds: 600 });
+  act(() => result.current.skipTime(600));
+  go({ elapsedSeconds: 602, subs: [{ ...SUBS[0], id: 'new-id', slotId: 'moved' }, SUBS[1]] });
+  expect(result.current.prompt.current?.timeSeconds).toBe(900);
+  go({ elapsedSeconds: 604, subs: [{ ...SUBS[0], id: 'other', inPlayerId: SUBS[1].inPlayerId }] });
+  expect(result.current.prompt.current).toMatchObject({ timeSeconds: 600, status: 'late' });
+});
+
+it('a skipped change moved to a later minute shows again', () => {
+  const { result, go } = setup({ elapsedSeconds: 600 });
+  act(() => result.current.skipTime(600));
+  go({ elapsedSeconds: 660, subs: [{ ...SUBS[0], timeSeconds: 720 }, SUBS[1]] });
+  expect(result.current.prompt.current).toMatchObject({ timeSeconds: 720, status: 'next' });
 });

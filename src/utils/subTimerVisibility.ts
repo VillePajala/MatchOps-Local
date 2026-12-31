@@ -1,6 +1,7 @@
 /**
- * "Näytä vaihtoajastin" - the coach's per-game choice to show (or hide) the
- * interval sub timer on the big timer screen.
+ * "Muistuta vaihdoista" (was "Näytä vaihtoajastin") - the coach's per-game choice
+ * whether the sub interval reminds on the big timer screen. The time since the
+ * last sub shows in every match and does not depend on it.
  *
  * The timer shows ONE sub mechanism by default: a game with planned subs shows
  * the plan's "Seuraava vaihto" block and hides the interval sub timer; a game

@@ -289,8 +289,7 @@
   },
   "undoToast": {
     "goal": "Goal logged",
-    "opponentGoal": "Opponent goal logged",
-    "substitution": "Substitution logged"
+    "opponentGoal": "Opponent goal logged"
   },
   "controlBar": {
     "help": "Help",
@@ -730,7 +729,7 @@
   },
   "timerOverlay": {
     "intervalLabel": "Interval (min):",
-    "resetSubTimerButton": "Reset sub timer",
+    "markSub": "Mark a sub",
     "historyTitle": "Play Time History",
     "timeSinceLastSub": "Time since last substitution",
     "startButton": "Start",
@@ -763,7 +762,8 @@
     "periodEnded": "End of Period {currentPeriod}",
     "gameEnded": "Game Ended",
     "subIntervalLabel": "Sub Interval:",
-    "disabledWhenPaused": "Disabled while paused",
+    "subMarkedToast": "Sub marked",
+    "subSkippedToast": "Sub skipped",
     "periodShort": "P",
     "fullTime": "FT",
     "editOpponentNameTitle": "Click to edit opponent name",
@@ -774,7 +774,7 @@
     "assessPlayersButton": "Assess players",
     "plannedSubTitle": "Next change",
     "plannedSubAtBreak": "at the break",
-    "plannedSubDone": "Done ✓",
+    "plannedSubSkip": "Skip",
     "plannedSubsEarlier_one": "+{{count}} earlier",
     "plannedSubsEarlier_other": "+{{count}} earlier",
     "plannedSubsOn": "On",
@@ -782,7 +782,7 @@
     "plannedSwapOne": "{{name}} changes position",
     "plannedSwapTwo": "{{a}} and {{b}} swap positions",
     "plannedSwapMany": "Swapping positions: {{names}}",
-    "showSubTimer": "Show sub timer",
+    "remindSubs": "Remind me about subs",
     "makePlanForGame": "Make a plan for this game",
     "finishGameButton": "Finish this game",
     "extraTimeTitle": "Extra time",
@@ -797,7 +797,7 @@
     "extraTimeShort": "ET",
     "minutesShort": "min",
     "plannedSubMake": "Make the sub",
-    "plannedSubMakeHelp": "Make the sub puts the players on the field. If you already swapped them yourself, press Done.",
+    "remindSubsHelp": "The clock turns orange and then red when it is time to change players.",
     "plannedSubMadeToast": "Sub made: {{names}} on the field",
     "plannedSubAndMoveMadeToast": "Sub made: {{names}} on the field, {{moved}} to a new position",
     "plannedMoveMadeToast": "Position swap made: {{names}}"
@@ -1516,7 +1516,7 @@
     "clockNext": "Tap the clock to open the large clock. The next planned change is shown there as a block.",
     "clockGoal": "Our goal: tap \"Goal for us\". The goal is logged and the score moves at once. Then pick the scorer from \"Who scored?\" (all squad players) or tap \"Skip\".",
     "clockOpponent": "Opponent goal: tap \"Opponent +1\".",
-    "clockReset": "A game without a plan shows the sub timer on the large clock. In the Full view, \"Reset sub timer\" restarts it. The \"Show sub timer\" switch in the info-line menu shows it with a plan too.",
+    "clockReset": "Under the clock you see how long ago the last sub was. \"Make the sub\" puts the planned players on the field and starts the time again. If you make any other sub, tap \"Mark a sub\". Then only the time starts again. If you want a reminder, open the menu under the clock at the length of the periods (e.g. 2 × 25 min) and turn on \"Remind me about subs\".",
     "dictationTip": "Hold the microphone button on the large clock to dictate a voice note - it stays on your phone.",
     "finishTitle": "Finishing the match",
     "finishStart": "At full time tap \"Finish this game\".",
@@ -2612,7 +2612,7 @@
   "privacyPolicy": {
     "title": "Privacy Policy for MatchOps",
     "version": "Policy Version: 2026-12",
-    "lastUpdated": "Last Updated: 17 December 2026",
+    "lastUpdated": "Last Updated: 31 December 2026",
     "dataController": {
       "title": "Data Controller",
       "content": "MatchOps is provided by {{provider}}. We are the controller of your account data (your email, settings, consent records) and of the error reports and usage statistics described below. For the personal data entered about other people (players, staff), the controller is the coach who uses the app - or the club, if the coach uses the app as part of the club's activity - and we act as processor (see Data Processing in the Terms of Service)."
@@ -2844,7 +2844,7 @@
   "termsOfService": {
     "title": "Terms of Service for MatchOps",
     "version": "Terms Version: 2026-12",
-    "lastUpdated": "Last Updated: 17 December 2026",
+    "lastUpdated": "Last Updated: 31 December 2026",
     "agreement": {
       "title": "Agreement to Terms",
       "content": "By downloading, installing, or using MatchOps (\"the app\"), you agree to these Terms of Service. If you do not agree, do not use the app.",

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   advancePlanProgress,
   buildPlanLayer,
-  confirmPlannedTime,
+  skipPlannedTime,
+  unskipPlannedTime,
   forgetMade,
   hasTurnsLeft,
   noteMade,
@@ -79,8 +80,10 @@ export interface UsePlanOnFieldResult {
    * until an entry changes.
    */
   benchTurns: ReadonlyMap<string, BenchTurn>;
-  /** "Done": the coach confirmed one planned moment. */
-  confirmTime: (timeSeconds: number) => void;
+  /** "Ohita": one planned moment is not made... */
+  skipTime: (timeSeconds: number) => void;
+  /** ...or that was undone. */
+  unskipTime: (timeSeconds: number) => void;
   /** These changes were just carried out on the field... */
   markMade: (subIds: readonly string[]) => void;
   /** ...or that was undone. */
@@ -122,14 +125,14 @@ export function usePlanOnField({
   // planLayer that reads the clock:
   //  - boundary-only, so never stale: planned / next / late, "the next change of
   //    the position is due", and which step a position is at.
-  //  - marks (made, confirmed, broughtOn) count once the clock has reached the
+  //  - marks (made, skipped, broughtOn) count once the clock has reached the
   //    second they were noted at. A new mark is in the keys, so it is read with
   //    the clock of its own moment.
   //  - exact seconds: undo or return (sinceMade < untilReturn) and the 60 s of
   //    BROUGHT_ON_UNDO_SECONDS. Both judge a MOVE of a disc, and `players` is in
   //    the keys, so they too run with the clock of that move.
   // A new rule that must react to a second of its own needs a boundary here.
-  const { confirmed: confirmedTimes, made: madeTimes } = memory.progress;
+  const { confirmed: skippedTimes, made: madeTimes } = memory.progress;
   const clockStep = useMemo(
     () =>
       subs.reduce(
@@ -143,7 +146,7 @@ export function usePlanOnField({
     () => ({ subs, players, roster, formationSnapPoints, squadIds, elapsedSeconds, started, inExtraTime }),
     // elapsedSeconds is read through clockStep (see above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [subs, players, roster, formationSnapPoints, squadIds, clockStep, confirmedTimes, madeTimes, started, inExtraTime],
+    [subs, players, roster, formationSnapPoints, squadIds, clockStep, skippedTimes, madeTimes, started, inExtraTime],
   );
   const progress = useMemo(
     () => (enabled ? advancePlanProgress(memory.progress, input) : memory.progress),
@@ -169,9 +172,13 @@ export function usePlanOnField({
     (change: (progress: PlanProgress) => PlanProgress) => update((m) => ({ ...m, progress: change(m.progress) })),
     [update],
   );
-  const confirmTime = useCallback(
-    (timeSeconds: number) => updateProgress((p) => confirmPlannedTime(p, timeSeconds, elapsedSeconds)),
-    [updateProgress, elapsedSeconds],
+  const skipTime = useCallback(
+    (timeSeconds: number) => updateProgress((p) => skipPlannedTime(p, subs, timeSeconds, elapsedSeconds)),
+    [updateProgress, subs, elapsedSeconds],
+  );
+  const unskipTime = useCallback(
+    (timeSeconds: number) => updateProgress((p) => unskipPlannedTime(p, timeSeconds)),
+    [updateProgress],
   );
   const markMade = useCallback(
     (subIds: readonly string[]) => updateProgress((p) => noteMade(p, subIds, elapsedSeconds)),
@@ -229,7 +236,8 @@ export function usePlanOnField({
     prompt,
     waitingPositions,
     benchTurns,
-    confirmTime,
+    skipTime,
+    unskipTime,
     markMade,
     unmarkMade,
   };

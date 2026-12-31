@@ -114,8 +114,10 @@ jest.mock('@/i18n', () => ({
 }));
 
 // Mock contexts
+const mockShowToast = jest.fn();
+const mockDismissToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({
-  useToast: () => ({ showToast: jest.fn() }),
+  useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }),
 }));
 
 jest.mock('@/contexts/ModalProvider', () => ({
@@ -125,6 +127,7 @@ jest.mock('@/contexts/ModalProvider', () => ({
     isGameSettingsOpen: false,
     // L.3c: the match registers its planner live-game hooks on mount.
     setPlannerLiveGameHooks: jest.fn(),
+    setIsGoalLogModalOpen: jest.fn(),
   }),
 }));
 
@@ -756,6 +759,107 @@ describe('finish-this-game badge counts the D2 core only', () => {
     mockCountClips.mockResolvedValue(3);
     const view = await mountBadge();
     expect(view.result.current.gameContainerProps.controlBarProps.finishProgress?.total).toBe(2);
+    view.unmount();
+  });
+});
+
+/**
+ * "Tee vaihto" on the big clock: the discs and the time since the last sub are one
+ * change - one undo, from the notice or from the control bar, takes back both.
+ * @critical
+ */
+describe('"Make the sub" restarts the time since the last sub', () => {
+  let queryClient: QueryClient;
+  const GAME = 'game-sub';
+  const disc = (id: string, relX: number) => ({ id, name: id, relX, relY: 0.5, isGoalie: false, receivedFairPlayCard: false });
+  const discs = [disc('Leo', 0.25), disc('Eemi', 0.75), disc('Noel', 0.96)];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.localStorage.clear();
+    mockLoadTimerStateForGame.mockResolvedValue(null);
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
+    const game = createInProgressGame({
+      currentPeriod: 1,
+      timeElapsedInSeconds: 600,
+      lastSubConfirmationTimeSeconds: 200,
+      completedIntervalDurations: [{ period: 1, duration: 200, timestamp: 200 }],
+      playersOnField: discs,
+      availablePlayers: discs,
+      selectedPlayerIds: discs.map((d) => d.id),
+    });
+    mockGetSavedGames.mockResolvedValue({ [GAME]: game });
+    mockUseGameDataQueries.mockReturnValue({ ...gameDataQueriesResult({ [GAME]: game }, GAME), masterRoster: discs });
+  });
+  afterEach(() => queryClient.clear());
+
+  const mountMatch = async () => {
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const view = renderHook(() => useGameOrchestration({ skipInitialSetup: true }), { wrapper: Wrapper });
+    await waitFor(() => expect(view.result.current.isBootstrapping).toBe(false), { timeout: BOOTSTRAPPING_TIMEOUT_MS });
+    const props = () => view.result.current.gameContainerProps.fieldProps;
+    await waitFor(() => expect(props().fieldVM.playersOnField).toHaveLength(3), { timeout: BOOTSTRAPPING_TIMEOUT_MS });
+    // The reopened match is taken up again (the clock may tick on while the test runs).
+    await act(async () => { props().timerInteractions.startPauseTimer(); });
+    expect(props().gameSessionState.gameStatus).toBe('inProgress');
+    return {
+      view,
+      make: (pairs: Array<{ inPlayerId: string; outPlayerId: string }>, onUndone = jest.fn()) =>
+        act(async () => { props().interactions.players.applyPlannedSubs!(pairs, onUndone); }),
+      undoFromBar: () => act(async () => { view.result.current.gameContainerProps.controlBarProps.onUndo(); }),
+      now: () => ({
+        since: props().gameSessionState.lastSubConfirmationTimeSeconds >= 600 ? 'now' : props().gameSessionState.lastSubConfirmationTimeSeconds,
+        logs: props().gameSessionState.completedIntervalDurations?.length,
+        left: props().fieldVM.playersOnField.find((p) => p.relX === 0.25)?.id,
+      }),
+    };
+  };
+  const BEFORE = { since: 200, logs: 1, left: 'Leo' };
+  const AFTER = { since: 'now', logs: 2, left: 'Noel' };
+  const SUB = [{ inPlayerId: 'Noel', outPlayerId: 'Leo' }];
+
+  it('the notice takes back the players and the time together', async () => {
+    const { view, make, now } = await mountMatch();
+    expect(now()).toEqual(BEFORE);
+    const onUndone = jest.fn();
+    await make(SUB, onUndone);
+    expect(now()).toEqual(AFTER);
+    const [, , options] = mockShowToast.mock.calls.at(-1)!;
+    await act(async () => { options.action.onClick(); });
+    expect(now()).toEqual(BEFORE);
+    expect(onUndone).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('one undo from the control bar does the same', async () => {
+    const { view, make, now, undoFromBar } = await mountMatch();
+    await make(SUB);
+    expect(now()).toEqual(AFTER);
+    await undoFromBar();
+    expect(now()).toEqual(BEFORE);
+    view.unmount();
+  });
+
+  /** The goal notice undoes the newest step, which would then be the sub. */
+  it('a goal notice goes once a sub is newer than the goal', async () => {
+    const { view, make } = await mountMatch();
+    mockShowToast.mockImplementation((message: string) => `toast:${message}`);
+    await act(async () => { view.result.current.gameContainerProps.fieldProps.timerInteractions.logOpponentGoal(600); });
+    const goal = mockShowToast.mock.results.at(-1)?.value;
+    expect(goal).toBeTruthy();
+    expect(mockDismissToast).not.toHaveBeenCalledWith(goal);
+    await make(SUB);
+    expect(mockDismissToast).toHaveBeenCalledWith(goal);
+    mockShowToast.mockReset();
+    view.unmount();
+  });
+
+  it('a pure position swap does not restart the time: nobody came on', async () => {
+    const { view, make, now } = await mountMatch();
+    await make([{ inPlayerId: 'Eemi', outPlayerId: 'Leo' }, { inPlayerId: 'Leo', outPlayerId: 'Eemi' }]);
+    expect(now()).toEqual({ since: 200, logs: 1, left: 'Eemi' });
     view.unmount();
   });
 });

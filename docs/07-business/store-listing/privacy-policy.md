@@ -1,6 +1,6 @@
 # Privacy Policy for MatchOps
 
-**Last Updated**: 17 December 2026 (placeholder: set on the release day of version 2026-12)
+**Last Updated**: 31 December 2026
 **Policy Version**: 2026-12
 
 > **Hosted URL**: https://match-ops.com/privacy-policy (use this URL for Play Store submission). It redirects to the marketing-site privacy page `https://www.match-ops.com/privacy` (`site/next.config.mjs`) - verified live 2026-11-20. The app also renders it at `https://app.match-ops.com/privacy-policy`.

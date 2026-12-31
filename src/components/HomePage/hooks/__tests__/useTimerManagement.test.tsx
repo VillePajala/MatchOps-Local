@@ -140,13 +140,10 @@ describe('useTimerManagement', () => {
       expect(mockGameTimerReturn.startPause).toHaveBeenCalledTimes(1);
       expect(result.current.handleResetTimer).toBe(mockGameTimerReturn.reset);
       expect(result.current.handleSetSubInterval).toBe(mockGameTimerReturn.setSubInterval);
-      // handleSubstitutionMade now wraps ackSubstitution (to also fire the undo toast),
-      // so it delegates to it rather than being the same reference.
-      act(() => { result.current.handleSubstitutionMade(); });
-      expect(mockGameTimerReturn.ackSubstitution).toHaveBeenCalled();
+      expect(result.current.handleSubstitutionMade).toBe(mockGameTimerReturn.ackSubstitution);
     });
 
-    it('fires onActionLogged for goal, opponent goal, and substitution', () => {
+    it('fires onActionLogged for a goal and an opponent goal; a sub has its own notice', () => {
       const onActionLogged = jest.fn();
       const { result } = renderHook(() => useTimerManagement({ ...defaultProps, onActionLogged }));
 
@@ -156,7 +153,7 @@ describe('useTimerManagement', () => {
 
       expect(onActionLogged).toHaveBeenCalledWith('goal');
       expect(onActionLogged).toHaveBeenCalledWith('opponentGoal');
-      expect(onActionLogged).toHaveBeenCalledWith('substitution');
+      expect(onActionLogged).toHaveBeenCalledTimes(2);
     });
 
     it('should pass correct props to useGameTimer', () => {

@@ -281,7 +281,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
                 <li>{t('firstGameGuide.clockNext', 'Tap the clock to open the large clock. The next planned change is shown there as a block.')}</li>
                 <li>{t('firstGameGuide.clockGoal', 'Our goal: tap "Goal for us". The goal is logged and the score moves at once. Then pick the scorer from "Who scored?" (all squad players) or tap "Skip".')}</li>
                 <li>{t('firstGameGuide.clockOpponent', 'Opponent goal: tap "Opponent +1".')}</li>
-                <li>{t('firstGameGuide.clockReset', 'A game without a plan shows the sub timer on the large clock. In the Full view, "Reset sub timer" restarts it. The "Show sub timer" switch in the info-line menu shows it with a plan too.')}</li>
+                <li>{t('firstGameGuide.clockReset', 'Under the clock you see how long ago the last sub was. "Make the sub" puts the planned players on the field and starts the time again. If you make any other sub, tap "Mark a sub". Then only the time starts again. If you want a reminder, open the menu under the clock at the length of the periods (e.g. 2 × 25 min) and turn on "Remind me about subs".')}</li>
                 <li>{t('firstGameGuide.dictationTip', 'Hold the microphone button on the large clock to dictate a voice note - it stays on your phone.')}</li>
               </ul>
             </div>

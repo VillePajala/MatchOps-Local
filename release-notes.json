@@ -4,6 +4,17 @@
     {
       "date": "2026-12-31",
       "en": [
+        "Subs on the clock: see how long ago the last sub was, and mark a sub that was not in the plan.",
+        "A planned sub you do not make: tap \"Skip\", and the next changes show the right names."
+      ],
+      "fi": [
+        "Vaihdot kellossa: näet, kauanko edellisestä vaihdosta on. Voit merkitä myös vaihdon, jota ei ole suunnitelmassa.",
+        "Vaihdon ohitus: jos suunniteltu vaihto jää tekemättä, paina \"Ohita\", niin seuraavissa vaihdoissa näkyvät oikeat nimet."
+      ]
+    },
+    {
+      "date": "2026-12-31",
+      "en": [
         "Training: plan your practices in the same app as your games, on their own tab. Practices and games share one calendar.",
         "Drills: draw your own drill with pictures, or start from a ready-made drill and make it yours.",
         "On the pitch: the practice's schedule, pictures and timer on your phone, also offline. Share a practice as a PDF or images.",

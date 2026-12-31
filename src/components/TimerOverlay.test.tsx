@@ -146,28 +146,63 @@ describe('TimerOverlay', () => {
   });
 
   describe('time since the last substitution (1c)', () => {
-    it('is hidden until the first substitution', () => {
-      render(<TimerOverlay {...baseProps} gameStatus="inProgress" timeElapsedInSeconds={300} lastSubTime={0} />);
-      expect(screen.getByTestId('timer-since-sub')).toBeEmptyDOMElement();
+    const row = () => screen.getByTestId('timer-since-sub');
+    const button = () => within(row()).getByRole('button', { name: 'Mark a sub' });
+    const live = { ...baseProps, gameStatus: 'inProgress' as const, isTimerRunning: true, timeElapsedInSeconds: 552, lastSubTime: 300 };
+    const log = (period: number) => [{ period, duration: 300, timestamp: 300 }];
+
+    /**
+     * The same row in every match: with and without a plan, whatever the reminder.
+     * @critical
+     */
+    it.each([
+      { hasPlan: false, showSubTimer: true },
+      { hasPlan: false, showSubTimer: false },
+      { hasPlan: true, showSubTimer: false },
+      { hasPlan: true, showSubTimer: true },
+    ])('shows the time and the button: plan $hasPlan, reminder $showSubTimer', (props) => {
+      render(<TimerOverlay {...live} {...props} completedIntervalDurations={log(1)} />);
+      expect(row()).toHaveTextContent(/Since sub 04:12/);
+      fireEvent.click(button());
+      expect(baseProps.onSubstitutionMade).toHaveBeenCalledTimes(1);
     });
 
-    it('counts from the last substitution once there has been one', () => {
-      render(
-        <TimerOverlay
-          {...baseProps}
-          gameStatus="inProgress"
-          timeElapsedInSeconds={586}
-          lastSubTime={334}
-          completedIntervalDurations={[{ period: 1, duration: 334, timestamp: 334 }]}
-        />,
-      );
-      expect(screen.getByTestId('timer-since-sub')).toHaveTextContent(/04:12/);
+    it('has only the button until the first substitution of the half', () => {
+      const { rerender } = render(<TimerOverlay {...live} completedIntervalDurations={[]} />);
+      expect(row()).not.toHaveTextContent(/Since sub/);
+      expect(button()).toBeEnabled();
+      rerender(<TimerOverlay {...live} currentPeriod={2} completedIntervalDurations={log(1)} />);
+      expect(row()).not.toHaveTextContent(/Since sub/);
+      rerender(<TimerOverlay {...live} currentPeriod={2} completedIntervalDurations={[...log(2), ...log(1)]} />);
+      expect(row()).toHaveTextContent(/Since sub/);
+    });
+
+    it('lists whole seconds, also for a sub marked on a paused clock', () => {
+      render(<TimerOverlay {...live} showSubTimer completedIntervalDurations={[{ period: 1, duration: 412.437, timestamp: 612.437 }]} />);
+      expect(screen.getByText('6 m 52 s')).toBeInTheDocument();
+    });
+
+    it('holds its place empty before kick-off and is gone at full time', () => {
+      const { rerender } = render(<TimerOverlay {...baseProps} timeElapsedInSeconds={0} completedIntervalDurations={[]} />);
+      expect(row()).toBeEmptyDOMElement();
+      rerender(<TimerOverlay {...live} gameStatus="gameEnd" completedIntervalDurations={log(1)} />);
+      expect(screen.queryByTestId('timer-since-sub')).not.toBeInTheDocument();
+    });
+
+    /** Subs are made while the clock is stopped too; at a break the new half starts the time. */
+    it('works while the clock is paused, also after a reload, and is grey at a break', () => {
+      const { rerender } = render(<TimerOverlay {...live} isTimerRunning={false} />);
+      expect(button()).toBeEnabled();
+      // A reopened match is "not started" with time on the clock until it is resumed.
+      rerender(<TimerOverlay {...live} gameStatus="notStarted" isTimerRunning={false} />);
+      expect(button()).toBeEnabled();
+      rerender(<TimerOverlay {...live} gameStatus="periodEnd" isTimerRunning={false} />);
+      expect(button()).toBeDisabled();
     });
   });
 
   it('opens reset confirmation and calls onResetTimer on confirm', async () => {
     render(<TimerOverlay {...baseProps} timeElapsedInSeconds={10} />);
-    // Exact name: "Reset sub timer" is a different control (D13).
     const resetButton = screen.getByRole('button', { name: /^reset$/i });
     fireEvent.click(resetButton);
 
@@ -298,7 +333,7 @@ describe('TimerOverlay', () => {
      * behind the control capsule (owner, 2026-11-19).
      * @critical
      */
-    it('puts the goal buttons under start/pause, before the plan, sub-timer reset and dictation', () => {
+    it('puts the goal buttons under start/pause, before the plan and dictation', () => {
       const dictation = {
         isSupported: true, available: true, permission: 'unknown' as const, needsIntro: false,
         isRecording: false, clipCount: 0, lastClip: null,
@@ -310,7 +345,6 @@ describe('TimerOverlay', () => {
         screen.getByTestId('tour-log-goal'),
         screen.getByRole('button', { name: /opponent \+1/i }),
         screen.getByTestId('planned-sub-group'),
-        screen.getByRole('button', { name: /reset sub timer/i }),
         screen.getByTestId('dictation-hold'),
       ];
       for (let i = 1; i < order.length; i++) {
@@ -642,23 +676,12 @@ describe('TimerOverlay', () => {
     });
   });
 
-  describe('goal and sub-timer buttons (onboarding v3)', () => {
+  describe('goal button (onboarding v3)', () => {
     /** D16: the team's goal button is "Goal for us" and hands straight to the host. */
     it('"Goal for us" calls the goal handler in one tap', () => {
       render(<TimerOverlay {...baseProps} gameStatus="inProgress" />);
       fireEvent.click(screen.getByRole('button', { name: 'Goal for us' }));
       expect(baseProps.onToggleGoalLogModal).toHaveBeenCalledTimes(1);
-    });
-
-    /** D13: the button restarts the interval countdown; it records no substitution. */
-    it('labels the interval reset "Reset sub timer" and hides it when the host asks', () => {
-      const { unmount } = render(<TimerOverlay {...baseProps} gameStatus="inProgress" isTimerRunning />);
-      fireEvent.click(screen.getByRole('button', { name: 'Reset sub timer' }));
-      expect(baseProps.onSubstitutionMade).toHaveBeenCalledTimes(1);
-      unmount();
-
-      render(<TimerOverlay {...baseProps} gameStatus="inProgress" isTimerRunning showSubTimerReset={false} />);
-      expect(screen.queryByRole('button', { name: 'Reset sub timer' })).not.toBeInTheDocument();
     });
   });
 
@@ -704,58 +727,54 @@ describe('TimerOverlay', () => {
       expect(clock().querySelector('.text-red-400')).toBeNull();
     });
 
-    /** @critical - "Done ✓" only tells the host: one call; the host moves the card on. */
-    it('offers "Done" on a late group and reports the tap', () => {
-      const onPlannedSubDone = jest.fn();
+    /** @critical - "Ohita" only tells the host: one call; the host moves the card on. */
+    it('offers "Skip" on a late group and reports the tap', () => {
+      const onPlannedSubSkip = jest.fn();
       render(
-        <TimerOverlay {...live} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedAlertLevel="due" onPlannedSubDone={onPlannedSubDone} />,
+        <TimerOverlay {...live} timeElapsedInSeconds={1500} plannedSubGroup={group} plannedAlertLevel="due" onPlannedSubSkip={onPlannedSubSkip} />,
       );
-      fireEvent.click(screen.getByTestId('planned-sub-done'));
-      expect(onPlannedSubDone).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('planned-sub-skip'));
+      expect(onPlannedSubSkip).toHaveBeenCalledTimes(1);
       // No field control in the host: no button that could not work.
       expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
     });
 
     /**
-     * C5: "Make the sub" sits beside "Done ✓" with a help line; it reports the
+     * C5: "Make the sub" sits beside "Skip"; it reports the
      * tap and nothing else (the host carries out the change).
      * @critical
      */
-    it('offers "Make the sub" next to "Done" with its help line, and reports the tap', () => {
+    it('offers "Make the sub" next to "Skip" and reports the tap', () => {
       const onPlannedSubMake = jest.fn();
-      const onPlannedSubDone = jest.fn();
+      const onPlannedSubSkip = jest.fn();
       render(
         <TimerOverlay
           {...live}
           timeElapsedInSeconds={1500}
           plannedSubGroup={group}
           plannedAlertLevel="due"
-          onPlannedSubDone={onPlannedSubDone}
+          onPlannedSubSkip={onPlannedSubSkip}
           onPlannedSubMake={onPlannedSubMake}
         />,
       );
       const make = screen.getByTestId('planned-sub-make');
       expect(make).toHaveTextContent('Make the sub');
-      expect(screen.getByTestId('planned-sub-done')).toHaveTextContent('Done ✓');
-      expect(screen.getByTestId('planned-sub-make-help')).toHaveTextContent(
-        'Make the sub puts the players on the field. If you already swapped them yourself, press Done.',
-      );
+      expect(screen.getByTestId('planned-sub-skip')).toHaveTextContent('Skip');
       fireEvent.click(make);
       expect(onPlannedSubMake).toHaveBeenCalledTimes(1);
-      expect(onPlannedSubDone).not.toHaveBeenCalled();
+      expect(onPlannedSubSkip).not.toHaveBeenCalled();
     });
 
     /**
      * r4: when the screen is too low for the whole card, it is the two buttons
-     * that are brought into view, clear of the control capsule - the help line
-     * goes under first.
+     * that are brought into view, clear of the control capsule.
      */
     it('scrolls the buttons into view above the control capsule when they turn up', () => {
       const scrollIntoView = jest.fn();
       const original = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = scrollIntoView;
       try {
-        const props = { ...live, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
+        const props = { ...live, onPlannedSubSkip: jest.fn(), onPlannedSubMake: jest.fn() };
         const { rerender } = render(<TimerOverlay {...props} plannedSubGroup={{ ...group, status: 'planned' }} />);
         expect(scrollIntoView).not.toHaveBeenCalled();
         rerender(<TimerOverlay {...props} plannedSubGroup={{ ...group, status: 'next' }} />);
@@ -765,8 +784,7 @@ describe('TimerOverlay', () => {
         expect(scrollIntoView).toHaveBeenCalledWith({ block: 'end' });
         const row = scrollIntoView.mock.instances[0] as unknown as HTMLElement;
         expect(row).toContainElement(screen.getByTestId('planned-sub-make'));
-        expect(row).toContainElement(screen.getByTestId('planned-sub-done'));
-        expect(row).not.toContainElement(screen.getByTestId('planned-sub-make-help'));
+        expect(row).toContainElement(screen.getByTestId('planned-sub-skip'));
         expect(row.className).toContain('scroll-mb-[calc(81px+');
       } finally {
         Element.prototype.scrollIntoView = original;
@@ -775,26 +793,26 @@ describe('TimerOverlay', () => {
 
     /** r4: a planned position swap is carried out by the button like any change. */
     it('offers both buttons for a pure position swap, a minute ahead already', () => {
-      const props = { ...live, onPlannedSubDone: jest.fn(), onPlannedSubMake: jest.fn() };
+      const props = { ...live, onPlannedSubSkip: jest.fn(), onPlannedSubMake: jest.fn() };
       render(
         <TimerOverlay {...props} plannedSubGroup={{ ...group, status: 'next', inNames: [], inShortNames: [], outNames: [], outShortNames: [], swapNames: ['A', 'B'], swapShortNames: ['A', 'B'] }} />,
       );
       expect(screen.getByTestId('planned-sub-make')).toBeInTheDocument();
-      expect(screen.getByTestId('planned-sub-done')).toBeInTheDocument();
+      expect(screen.getByTestId('planned-sub-skip')).toBeInTheDocument();
       // Not amber yet: only the clock's colour and the buttons say it is close.
       expect(screen.getByTestId('planned-sub-group')).toHaveAttribute('data-due', 'false');
     });
 
     it('offers no buttons while the group is more than a minute away', () => {
       render(
-        <TimerOverlay {...live} plannedSubGroup={{ ...group, status: 'planned' }} onPlannedSubDone={jest.fn()} onPlannedSubMake={jest.fn()} />,
+        <TimerOverlay {...live} plannedSubGroup={{ ...group, status: 'planned' }} onPlannedSubSkip={jest.fn()} onPlannedSubMake={jest.fn()} />,
       );
-      expect(screen.queryByTestId('planned-sub-done')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('planned-sub-skip')).not.toBeInTheDocument();
       expect(screen.queryByTestId('planned-sub-make')).not.toBeInTheDocument();
     });
   });
 
-  describe('one sub mechanism at a time (sub timer visibility)', () => {
+  describe('one sub reminder at a time ("Muistuta vaihdoista")', () => {
     const withHistory = {
       ...baseProps,
       gameStatus: 'inProgress' as const,
@@ -805,50 +823,43 @@ describe('TimerOverlay', () => {
     };
 
     /**
-     * Hidden sub timer: no interval in the info line, no "Since sub", no
-     * reset button, no interval history, no sub alert colour on the clock -
-     * but the game length still opens the menu with the switch.
+     * Reminder off: no interval in the info line, no interval history, no sub
+     * alert colour on the clock - but the time since the last sub stays, and the
+     * game length still opens the menu with the switch.
      * @critical
      */
-    it('hides every part of the interval sub timer when the host says so', () => {
+    it('hides every part of the reminder when the host says so, and only that', () => {
       render(<TimerOverlay {...withHistory} subAlertLevel="due" showSubTimer={false} onShowSubTimerChange={jest.fn()} />);
       const infoButton = screen.getByTestId('timer-sub-interval');
       expect(infoButton).toHaveTextContent('2 × 10 min');
       expect(infoButton).not.toHaveTextContent(/sub 5 min/);
-      expect(screen.queryByTestId('timer-since-sub')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Reset sub timer' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('timer-since-sub')).toHaveTextContent('01:40');
       expect(screen.queryByText('Play Time History')).not.toBeInTheDocument();
       expect(screen.getByTestId('timer-clock').querySelector('.text-red-400')).toBeNull();
 
       fireEvent.click(infoButton);
       const menu = screen.getByTestId('timer-interval-menu');
       expect(within(menu).queryByRole('button', { name: /decrease interval/i })).not.toBeInTheDocument();
-      expect(within(menu).getByRole('switch', { name: 'Show sub timer' })).not.toBeChecked();
+      expect(within(menu).getByRole('switch', { name: 'Remind me about subs' })).not.toBeChecked();
+      expect(within(menu).getByRole('switch')).toHaveAccessibleDescription('The clock turns orange and then red when it is time to change players.');
     });
 
-    /** Its row is held from the start, so nothing jumps at the first sub. */
-    it('holds the since-sub row empty until the first sub while the sub timer shows', () => {
-      render(<TimerOverlay {...withHistory} lastSubTime={0} completedIntervalDurations={[]} showSubTimer />);
-      expect(screen.getByTestId('timer-since-sub')).toBeEmptyDOMElement();
-    });
-
-    it('keeps the whole sub timer, alerts and history when shown', () => {
+    it('keeps the interval, alerts and history when it is on', () => {
       render(<TimerOverlay {...withHistory} subAlertLevel="due" showSubTimer onShowSubTimerChange={jest.fn()} />);
       expect(screen.getByTestId('timer-sub-interval')).toHaveTextContent(/sub 5 min/);
       expect(screen.getByTestId('timer-since-sub')).toHaveTextContent('01:40');
-      expect(screen.getByRole('button', { name: 'Reset sub timer' })).toBeEnabled();
       expect(screen.getByText('Play Time History')).toBeInTheDocument();
       expect(screen.getByTestId('timer-clock').querySelector('.text-red-400')).not.toBeNull();
       fireEvent.click(screen.getByTestId('timer-sub-interval'));
       expect(screen.getByRole('button', { name: /decrease interval/i })).toBeInTheDocument();
-      expect(screen.getByRole('switch', { name: 'Show sub timer' })).toBeChecked();
+      expect(screen.getByRole('switch', { name: 'Remind me about subs' })).toBeChecked();
     });
 
     it('the menu switch reports the new choice', () => {
       const onShowSubTimerChange = jest.fn();
       render(<TimerOverlay {...withHistory} showSubTimer={false} hasPlan onShowSubTimerChange={onShowSubTimerChange} />);
       fireEvent.click(screen.getByTestId('timer-sub-interval'));
-      fireEvent.click(screen.getByRole('switch', { name: 'Show sub timer' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Remind me about subs' }));
       expect(onShowSubTimerChange).toHaveBeenCalledWith(true);
     });
 
@@ -872,28 +883,28 @@ describe('TimerOverlay', () => {
 
     /**
      * A partial plan: nothing planned ahead any more, so the block's place
-     * offers the sub timer for the rest of the game.
+     * offers the reminder for the rest of the game.
      * @critical
      */
-    it('offers "Show sub timer" where the plan block was once the plan has nothing ahead', () => {
+    it('offers "Remind me about subs" where the plan block was once the plan has nothing ahead', () => {
       const onShowSubTimerChange = jest.fn();
       const { rerender } = render(
         <TimerOverlay {...withHistory} hasPlan showSubTimer={false} plannedSubGroup={null} onShowSubTimerChange={onShowSubTimerChange} />,
       );
-      fireEvent.click(screen.getByTestId('timer-plan-ended-show-sub-timer'));
+      fireEvent.click(screen.getByTestId('timer-plan-ended-remind-subs'));
       expect(onShowSubTimerChange).toHaveBeenCalledWith(true);
 
       // Not while a planned change is still on screen, not once the timer shows,
       // not without a plan, and not after full time.
       const group = { timeSeconds: 900, status: 'planned' as const, inNames: ['Eino'], outNames: ['Aapo'], inShortNames: ['Eino'], outShortNames: ['Aapo'], swapNames: [], swapShortNames: [] };
       rerender(<TimerOverlay {...withHistory} hasPlan showSubTimer={false} plannedSubGroup={group} onShowSubTimerChange={onShowSubTimerChange} />);
-      expect(screen.queryByTestId('timer-plan-ended-show-sub-timer')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('timer-plan-ended-remind-subs')).not.toBeInTheDocument();
       rerender(<TimerOverlay {...withHistory} hasPlan showSubTimer plannedSubGroup={null} onShowSubTimerChange={onShowSubTimerChange} />);
-      expect(screen.queryByTestId('timer-plan-ended-show-sub-timer')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('timer-plan-ended-remind-subs')).not.toBeInTheDocument();
       rerender(<TimerOverlay {...withHistory} hasPlan={false} showSubTimer={false} plannedSubGroup={null} onShowSubTimerChange={onShowSubTimerChange} />);
-      expect(screen.queryByTestId('timer-plan-ended-show-sub-timer')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('timer-plan-ended-remind-subs')).not.toBeInTheDocument();
       rerender(<TimerOverlay {...withHistory} gameStatus="gameEnd" hasPlan showSubTimer={false} plannedSubGroup={null} onShowSubTimerChange={onShowSubTimerChange} />);
-      expect(screen.queryByTestId('timer-plan-ended-show-sub-timer')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('timer-plan-ended-remind-subs')).not.toBeInTheDocument();
     });
   });
 

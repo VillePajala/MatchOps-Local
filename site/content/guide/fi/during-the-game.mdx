@@ -48,7 +48,7 @@ Kaikki tallentuu automaattisesti jokaisen toiminnon jälkeen. **Pikatallennus** 
 
 ## Iso kello
 
-Paina ohjainpalkin kelloa. Ison kellon yläosassa näkyvät ottelun tilanne, peliaika ja jakso. Sen alla ovat järjestyksessä kellon ohjaus, maalipainikkeet **Maali meille** ja **Vastustaja +1** heti **Käynnistä**-painikkeen alla, **Seuraava vaihto** (kun pelillä on suunnitelma) tai vaihtoajastin (kun suunnitelmaa ei ole), Koko näkymässä vaihtoajastimen kanssa **Nollaa vaihtoajastin** ja mikrofonipainike **Pidä pohjassa ja puhu**.
+Paina ohjainpalkin kelloa. Ison kellon yläosassa näkyvät ottelun tilanne, peliaika ja jakso. Sen alla ovat järjestyksessä edellisestä vaihdosta kulunut aika ja painike **Merkitse vaihto**, kellon ohjaus, maalipainikkeet **Maali meille** ja **Vastustaja +1**, **Seuraava vaihto** (kun pelillä on suunnitelma) ja mikrofonipainike **Pidä pohjassa ja puhu**.
 
 - **Käynnistä** / **Tauko** / **Jatka** – kellon ohjaus
 - **Päätä jakso** / **Päätä ottelu** – siirtää kellon jakson tai ottelun loppuun, jos peli päättyy aiemmin
@@ -90,25 +90,36 @@ Paina **Vastustaja +1** ja vahvista ("Lisätäänkö vastustajan maali?").
 
 ### Seuraava vaihto
 
-Kun pelillä on suunnitelma, isossa kellossa näkyy **Seuraava vaihto**: vaihdon aika (ja merkintä **tauolla**, jos vaihto tehdään jaksojen välissä), kuka tulee kentälle (vihreä nuoli ↑) ja kuka menee vaihtoon (punainen nuoli ↓). Kentällä jo olevat pelaajat, jotka vain vaihtavat paikkaa, näkyvät omalla rivillään (↔ esim. "Väinö ja Onni vaihtavat paikkaa"). Jos aiempia vaihtoja on jäänyt väliin, näkyy myös "+1 aiemmin". Vaihto pysyy näkyvissä, kunnes se on tehty tai painat **Tehty ✓**. Sitten näkyviin tulee seuraava vaihto.
+Kun pelillä on suunnitelma, isossa kellossa näkyy **Seuraava vaihto**: vaihdon aika (ja merkintä **tauolla**, jos vaihto tehdään jaksojen välissä), kuka tulee kentälle (vihreä nuoli ↑) ja kuka menee vaihtoon (punainen nuoli ↓). Kentällä jo olevat pelaajat, jotka vain vaihtavat paikkaa, näkyvät omalla rivillään (↔ esim. "Väinö ja Onni vaihtavat paikkaa"). Jos aiempia vaihtoja on jäänyt väliin, näkyy myös "+1 aiemmin". Vaihto pysyy näkyvissä, kunnes teet tai ohitat sen. Sitten näkyviin tulee seuraava vaihto.
 
-Iso kello muuttuu oranssiksi minuuttia ennen suunniteltua vaihtoa ja punaiseksi, kun vaihdon aika on. Kello pysyy punaisena, kunnes vaihto on tehty. **Tee vaihto** vaihtaa pelaajat kentällä puolestasi. Jos vaihdoit pelaajat jo itse, paina **Tehty ✓**. Jos myös vaihtoajastin on näkyvissä, kello näyttää kiireellisemmän värin (punainen ennen oranssia).
+Iso kello muuttuu oranssiksi minuuttia ennen suunniteltua vaihtoa ja punaiseksi, kun vaihdon aika on. Kello pysyy punaisena, kunnes teet tai ohitat vaihdon. Painikkeet tulevat näkyviin minuuttia ennen vaihtoa:
+
+- **Tee vaihto** siirtää suunnitellut pelaajat kentälle. Jos siirrät pelaajat itse sovelluksen kentällä, kello siirtyy seuraavaan vaihtoon itsestään.
+- **Ohita** jättää vaihdon tekemättä. Seuraavat vaihdot näytetään sen mukaan, ketkä ovat oikeasti kentällä.
+
+Jos painoit vahingossa, paina **Kumoa**. Se näkyy ruudulla viisi sekuntia.
 
 Oikeat vaihdot teet kentän laidalla. Sovellus näyttää, mitä suunnitelmassa on seuraavana. Kentällä näkyvät jokaisen paikan tulevat vaihdot: peliminuutti ja nimi. Jos kaikki eivät mahdu näkymään, näkyy "+N". Paina paikan vaihtoja, niin näet koko listan. Painike **Vaihdot** piilottaa vaihdot tai tuo ne näkyviin.
 
-### Vaihtoajastin
+### Aika edellisestä vaihdosta
 
-Isossa kellossa on oletuksena yksi vaihtojen apu: jos pelillä on suunnitelma, näkyy **Seuraava vaihto**. Jos suunnitelmaa ei ole, näkyy vaihtoajastin.
+Kellon alla näkyy, kauanko edellisestä vaihdosta on (esim. "Vaihdosta 04:10"). Aika tulee näkyviin jakson ensimmäisen vaihdon jälkeen. Se näkyy kaikissa peleissä, myös ilman suunnitelmaa.
 
-Vaihtoajastimen vaihtoväli näkyy ison kellon tietorivillä (esim. "vaihto 5 min"). Paina sitä, niin voit muuttaa väliä painikkeilla − ja +. Kellon väri vaihtuu, kun vaihdon aika lähestyy ja kun on aika vaihtaa. Koko näkymässä painike **Nollaa vaihtoajastin** käynnistää ajastimen alusta, kun olet tehnyt vaihdot. Painalluksen jälkeen kello näyttää ajan viimeisestä vaihdosta ("Vaihdosta"). Kevennetyssä näkymässä painiketta ei ole.
+Aika alkaa alusta, kun painat **Tee vaihto**. Pelkkä paikanvaihto kentällä ei aloita aikaa alusta. Jos siirrät pelaajat itse tai teet jonkin muun vaihdon, paina **Merkitse vaihto**. Silloin vain aika alkaa alusta, eikä kukaan siirry kentällä.
 
-Samasta tietorivin valikosta saat vaihtoajastimen näkyviin tai pois tälle pelille kytkimellä **Näytä vaihtoajastin**. Kun pelillä on suunnitelma, tietorivillä näkyy vain pelin pituus (esim. "2 × 25 min"); paina sitä, niin valikko aukeaa. Valinta muistetaan tällä puhelimella tälle pelille.
+### Muistutus vaihdoista
 
-- Jos suunnitelma kattaa vain osan pelistä, kohtaan **Seuraava vaihto** tulee viimeisen suunnitellun vaihdon jälkeen linkki **Näytä vaihtoajastin**.
+Jos pelillä on suunnitelma, kello muistuttaa suunnitelluista vaihdoista. Jos suunnitelmaa ei ole, kello muistuttaa tasaisin välein: se muuttuu oranssiksi minuuttia ennen ja punaiseksi, kun on aika vaihtaa.
+
+Vaihtoväli näkyy kellon alla (esim. "vaihto 5 min"). Paina sitä, niin aukeaa valikko, jossa voit muuttaa väliä painikkeilla − ja +. Samassa valikossa on kytkin **Muistuta vaihdoista**, jolla muistutuksen saa päälle tai pois. Kun pelillä on suunnitelma, kellon alla näkyy vain pelin pituus (esim. "2 × 25 min"). Paina sitä, niin valikko aukeaa. Valinta koskee vain tätä peliä ja tätä puhelinta.
+
+Jos pelillä on suunnitelma ja myös **Muistuta vaihdoista** on päällä, kello näyttää kiireellisemmän värin: punainen menee oranssin edelle.
+
+- Jos suunnitelma kattaa vain osan pelistä, kohtaan **Seuraava vaihto** tulee viimeisen suunnitellun vaihdon jälkeen linkki **Muistuta vaihdoista**.
 - Jos pelillä ei ole suunnitelmaa, valikossa on linkki **Tee suunnitelma tälle pelille**. Se avaa Ottelusuunnittelun.
 
 <Callout type="info">
-Vaihtoajastin on muistutus. Se ei kirjaa, keitä vaihdettiin.
+**Merkitse vaihto** ja muistutus koskevat vain aikaa. Ne eivät kirjaa, keitä vaihdettiin.
 </Callout>
 
 ## Pelin päättyminen
