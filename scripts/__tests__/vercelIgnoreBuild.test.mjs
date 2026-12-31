@@ -3,7 +3,11 @@
  * change never reaches users; too tight and every docs edit prompts every
  * coach to update again.
  */
-import { isAppPath, appFiles, resolveRange } from '../vercel-ignore-build.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isAppPath, appFiles, branchFiles, resolveRange } from '../vercel-ignore-build.mjs';
 
 describe('isAppPath', () => {
   it.each([
@@ -91,5 +95,45 @@ describe('resolveRange', () => {
   it('falls back to the parent commit when the last deploy is not in the clone', () => {
     expect(resolveRange([], { VERCEL_GIT_PREVIOUS_SHA: 'not-a-commit-in-this-repo' })).toEqual({ base: 'HEAD^', head: 'HEAD' });
     expect(resolveRange([], {})).toEqual({ base: 'HEAD^', head: 'HEAD' });
+  });
+});
+
+/** @edge-case - a skipped first preview leaves the owner nothing to test */
+describe('branchFiles', () => {
+  const start = process.cwd();
+  let repo;
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, stdio: 'pipe' });
+  const commit = (file, message) => {
+    writeFileSync(join(repo, file), message);
+    git('add', file);
+    git('commit', '-m', message);
+  };
+
+  beforeEach(() => {
+    repo = mkdtempSync(join(tmpdir(), 'ignore-build-'));
+    git('init', '-b', 'master');
+    commit('old.ts', 'old app change');
+    git('commit', '--allow-empty', '-m', 'Merge pull request #1 from x/y');
+    git('checkout', '-b', 'fix');
+    commit('app.ts', 'app change');
+    process.chdir(repo);
+  });
+
+  afterEach(() => {
+    process.chdir(start);
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  it('sees the app change under a merge that only brought in master', () => {
+    git('checkout', 'master');
+    commit('site.md', 'site text');
+    git('checkout', 'fix');
+    git('merge', '--no-edit', 'master');
+    expect(branchFiles()).toEqual(['app.ts']);
+  });
+
+  it('sees the app change under a later docs commit, and nothing older than the branch', () => {
+    commit('notes.md', 'docs');
+    expect(branchFiles().sort()).toEqual(['app.ts', 'notes.md']);
   });
 });

@@ -13,7 +13,9 @@
  *   vercel.json: "ignoreCommand": "node scripts/vercel-ignore-build.mjs"
  * CLI: node scripts/vercel-ignore-build.mjs [base] [head]
  *   base defaults to VERCEL_GIT_PREVIOUS_SHA (the last deploy) when that
- *   commit is in the clone, else HEAD^; head defaults to HEAD. When the
+ *   commit is in the clone, else HEAD^; head defaults to HEAD. A branch's
+ *   first preview has no last deploy, so every commit of the branch counts:
+ *   its newest one may be docs, or a merge that only brings in master. When the
  *   range cannot be read at all the answer is "build", never "skip".
  */
 import { execFileSync } from 'node:child_process';
@@ -83,6 +85,27 @@ export function changedFiles(base, head) {
   }
 }
 
+/**
+ * Files touched by the branch's own commits: back along the first parent until
+ * a merged pull request (= master). Merges of master into the branch add
+ * nothing of their own. Null when git cannot tell.
+ */
+export function branchFiles(head = 'HEAD') {
+  try {
+    const files = new Set();
+    for (const row of git(['log', '--first-parent', '--format=%H%x09%P%x09%s', head]).split('\n')) {
+      const [sha, parents, subject] = row.split('\t');
+      if (/^Merge pull request /.test(subject)) break;
+      if (parents.includes(' ')) continue;
+      const out = git(['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha]);
+      out.split('\n').filter(Boolean).forEach((file) => files.add(file));
+    }
+    return [...files];
+  } catch {
+    return null;
+  }
+}
+
 export function resolveRange(argv, env) {
   const head = argv[1] || 'HEAD';
   let base = argv[0];
@@ -95,16 +118,18 @@ export function resolveRange(argv, env) {
 
 if (process.argv[1] && process.argv[1].endsWith('vercel-ignore-build.mjs')) {
   const { base, head } = resolveRange(process.argv.slice(2), process.env);
-  const files = changedFiles(base, head);
+  const firstPreview = !process.argv[2] && process.env.VERCEL_ENV === 'preview' && base === 'HEAD^';
+  const files = firstPreview ? branchFiles(head) : changedFiles(base, head);
+  const range = firstPreview ? 'the branch' : `${base}..${head}`;
   if (files === null) {
-    console.log(`cannot diff ${base}..${head} - building to be safe`);
+    console.log(`cannot diff ${range} - building to be safe`);
     process.exit(1);
   }
   const app = appFiles(files);
   if (app.length === 0) {
-    console.log(`${files.length} file(s) changed in ${base}..${head}, none in the app - skipping the deploy`);
+    console.log(`${files.length} file(s) changed in ${range}, none in the app - skipping the deploy`);
     process.exit(0);
   }
-  console.log(`app files changed in ${base}..${head}:\n  ${app.join('\n  ')}`);
+  console.log(`app files changed in ${range}:\n  ${app.join('\n  ')}`);
   process.exit(1);
 }
