@@ -2375,10 +2375,17 @@ describe('DrillLibrary: the row (A2) and "Suodattimet" (B)', () => {
 
 /** r5 design 5: "+ Lisää harjoitustapahtumaan" - an upcoming planned session, or a new one. @critical */
 describe('DrillLibrary: add a drill to a practice session', () => {
-  // The sheet is its own chunk: loading it here keeps a busy machine's slow first import out of the tests' waits.
-  beforeAll(async () => {
-    await import('../AddToSessionSheet');
-  });
+  /**
+   * The sheet is its own chunk and loads on the tap. Drawn inside act() the test waits
+   * for the sheet, not for a clock: findBy's one second was too short on a busy
+   * machine (0.7 s on a quiet one, 2-6 s with the whole suite running).
+   */
+  const tapAdd = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-detail-add'));
+      await import('../AddToSessionSheet');
+    });
+  };
 
   const upcoming = (o: Partial<TrainingSession>) => session({ blocks: [], date: '2099-01-12', status: 'planned', ...o });
 
@@ -2393,9 +2400,8 @@ describe('DrillLibrary: add a drill to a practice session', () => {
     mockInitial = [drill()];
     render(<DrillLibrary onAddToNewSession={onAddToNewSession} locale="en" />);
     openOwn('Rondo 4v1');
-    fireEvent.click(screen.getByTestId('drill-detail-add'));
-    // The sheet loads when tapped.
-    const rows = await screen.findAllByTestId('add-to-session-row');
+    await tapAdd();
+    const rows = screen.getAllByTestId('add-to-session-row');
     expect(rows).toHaveLength(2);
     // Soonest first; "b" already has the drill.
     expect(rows[0]).toHaveTextContent('Rondot');
@@ -2419,8 +2425,8 @@ describe('DrillLibrary: add a drill to a practice session', () => {
     const onAddToNewSession = jest.fn();
     render(<DrillLibrary onAddToNewSession={onAddToNewSession} initialSection="starter" />);
     fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
-    fireEvent.click(screen.getByTestId('drill-detail-add'));
-    expect(await screen.findByTestId('add-to-session-none')).toBeInTheDocument();
+    await tapAdd();
+    expect(screen.getByTestId('add-to-session-none')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('add-to-session-new'));
     expect(onAddToNewSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'starter_rondo_4v1' }));
     expect(screen.queryByTestId('drill-detail')).not.toBeInTheDocument();
@@ -2432,8 +2438,8 @@ describe('DrillLibrary: add a drill to a practice session', () => {
     mockInitial = [drill()];
     render(<DrillLibrary />);
     openOwn('Rondo 4v1');
-    fireEvent.click(screen.getByTestId('drill-detail-add'));
-    await screen.findByTestId('add-to-session-row');
+    await tapAdd();
+    expect(screen.getByTestId('add-to-session-row')).toBeInTheDocument();
     // Without a caller for new sessions there is no "new" row.
     expect(screen.queryByTestId('add-to-session-new')).not.toBeInTheDocument();
     await act(async () => {
