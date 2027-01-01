@@ -19,11 +19,11 @@ import { getDefaultPresetIdForSize, type FieldSize } from '@/config/formationPre
 import { createPlan } from '@/utils/playtimePlanner/storage';
 import { suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
-import { reapplyPlanToGame, type ReapplyBlockedReason } from '@/utils/playtimePlanner/reapply';
-import { fitSubsToLength } from '@/utils/playtimePlanner/subs';
+import { isGamePlayed, reapplyPlanToGame, type ReapplyBlockedReason } from '@/utils/playtimePlanner/reapply';
+import { defaultSubTimeSeconds, fitSubsToLength, makeSub } from '@/utils/playtimePlanner/subs';
 import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
-import { gameTotalSeconds, type PlanGame, type PlaytimePlan } from '@/utils/playtimePlanner/types';
+import { gameTotalSeconds, type PlanGame, type PlanRotation, type PlaytimePlan } from '@/utils/playtimePlanner/types';
 import logger from '@/utils/logger';
 
 /** What the wizard knows when the coach taps "Tee suunnitelma". */
@@ -217,12 +217,42 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
 /**
  * "Sekoita uudelleen": a new suggestion from a shuffled roster order (the
  * suggester breaks ties by roster order, and in a first game every player is
- * tied). The plan's own roster order is kept - only the lineup changes.
+ * tied). The plan's own roster order is kept - only the lineup changes. The
+ * goalkeepers the coach has chosen stay in goal; an old plan that does not say
+ * who chose them keeps them too.
  */
 export function reshufflePlan(plan: PlaytimePlan, random: () => number = Math.random): PlaytimePlan {
   const order = shuffled(plan.players, random);
   const suggested = suggestFairShareLineup({ ...plan, players: order });
   return { ...suggested, players: plan.players };
+}
+
+/** A new suggestion in the style the coach picks ("Tasaiset peliajat" / "Vain tauolla"). */
+export function changePlanRotation(plan: PlaytimePlan, rotation: PlanRotation): PlaytimePlan {
+  return suggestFairShareLineup({ ...plan, rotation });
+}
+
+/**
+ * The coach names who is in goal: one keeper for the whole game, or two who
+ * swap at half time. The minutes change for everybody, so the lineup is
+ * suggested again around them.
+ */
+export function changePlanKeepers(
+  plan: PlaytimePlan,
+  planGameId: string,
+  [first, second]: readonly [string, string?],
+): PlaytimePlan {
+  const games = plan.games.map((g): PlanGame =>
+    g.id !== planGameId
+      ? g
+      : {
+          ...g,
+          startingSlots: [{ slotId: 'gk', playerId: first }],
+          subs: second && second !== first ? [makeSub('gk', second, defaultSubTimeSeconds(g))] : [],
+          suggestedKeepers: [],
+        },
+  );
+  return suggestFairShareLineup({ ...plan, games });
 }
 
 /**
@@ -305,4 +335,50 @@ export async function syncPairedGame(
   // still lands, the lineup on the game is left as it is.
   if (gamePatch) await deps.saveGame(gameId, game);
   return { applied: false, reason: result.reason };
+}
+
+// ── Undo of a new suggestion ────────────────────────────────────────────────
+
+/** What a plan edit replaces on its game: the line-up on the pitch and the planned subs. */
+export interface PairedGameLineup {
+  game: Pick<AppState, 'availablePlayers' | 'playersOnField' | 'selectedPlayerIds' | 'formationSnapPoints'>;
+  subs: PlannedGameSub[];
+}
+
+/** Read the game's line-up before a plan edit, so an undo can put exactly it back. */
+export async function readPairedGameLineup(
+  deps: Pick<SyncPairedGameDeps, 'getGame'> & { getGameSubs: (gameId: string) => Promise<PlannedGameSub[]> },
+  gameId: string,
+): Promise<PairedGameLineup | null> {
+  const game = await deps.getGame(gameId);
+  if (!game) return null;
+  return {
+    game: {
+      availablePlayers: game.availablePlayers,
+      playersOnField: game.playersOnField,
+      selectedPlayerIds: game.selectedPlayerIds,
+      formationSnapPoints: game.formationSnapPoints,
+    },
+    subs: await deps.getGameSubs(gameId),
+  };
+}
+
+/**
+ * Put the plan and its game's line-up back as they were, players moved by hand
+ * included (a re-apply of the old plan would lose those). Everything else on the
+ * game (date, score ...) stays as it is now; a started game is not touched.
+ * Throws when a write fails.
+ */
+export async function restorePairedGame(
+  deps: Pick<SyncPairedGameDeps, 'savePlan' | 'getGame' | 'saveGame' | 'setGameSubs'>,
+  plan: PlaytimePlan,
+  gameId: string,
+  lineup: PairedGameLineup,
+): Promise<void> {
+  if (!(await deps.savePlan(plan))) throw new Error('restorePairedGame: plan save failed');
+  const stored = await deps.getGame(gameId);
+  if (!stored) throw new Error('restorePairedGame: game missing');
+  if (isGamePlayed(stored)) return;
+  await deps.saveGame(gameId, { ...stored, ...lineup.game });
+  if (!(await deps.setGameSubs(gameId, lineup.subs))) throw new Error('restorePairedGame: planned subs not saved');
 }

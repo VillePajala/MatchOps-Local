@@ -12,7 +12,7 @@
  */
 
 import { getPresetById } from '@/config/formationPresets';
-import { gameTotalSeconds, type PlanGame, type PlanSlotAssignment } from './types';
+import { gameTotalSeconds, type PlanGame, type PlanSlotAssignment, type PlaytimePlan } from './types';
 
 /** Goalkeeper placement on the field (near own goal), relX/relY in [0,1]. */
 export const GK_SLOT = { relX: 0.5, relY: 0.92 } as const;
@@ -145,4 +145,56 @@ export function autoFillPlacements(
   return [...empty.filter((id) => id !== 'gk'), ...empty.filter((id) => id === 'gk')]
     .slice(0, free.length)
     .map((slotId, i) => ({ slotId, playerId: free[i] }));
+}
+
+/** Who is in goal in this game, in order of appearance (the starter first). */
+export function gameKeepers(game: PlanGame): string[] {
+  const starter = ensureStartingSlots(game).find((s) => s.slotId === 'gk')?.playerId ?? null;
+  const later = game.subs
+    .filter((s) => s.slotId === 'gk')
+    .sort((a, b) => a.timeSeconds - b.timeSeconds)
+    .map((s) => s.inPlayerId);
+  return [...new Set([starter, ...later].filter((id): id is string => id !== null))];
+}
+
+/** The last suggestion chose whoever is in goal now: nobody picked them by hand. */
+export function keepersAreSuggested(game: PlanGame): boolean {
+  const own = game.suggestedKeepers;
+  if (!own) return false;
+  const now = gameKeepers(game);
+  return own.length === now.length && own.every((id, i) => id === now[i]);
+}
+
+/**
+ * After something that is not a choice of keeper (an absence, a replaced
+ * player): whoever fills the goal now is as little hand-picked as the one
+ * before. A hand-picked keeper who is still there stays hand-picked; when none
+ * of them is, nobody has picked the new one.
+ */
+export function carryKeeperChoice(before: PlanGame, after: PlanGame): PlanGame {
+  const was = gameKeepers(before);
+  const now = gameKeepers(after);
+  const nobodyPicked = keepersAreSuggested(before) || !now.some((id) => was.includes(id));
+  return nobodyPicked ? { ...after, suggestedKeepers: now } : after;
+}
+
+/**
+ * After the coach's own edit: a keeper it put in goal is hand-picked from now
+ * on, also when it happens to be the one the suggestion had chosen. An edit
+ * that says itself who chose the keepers is left as it is.
+ */
+export function noteKeeperPick(before: PlanGame | undefined, after: PlanGame): PlanGame {
+  if (!before || before === after || before.suggestedKeepers !== after.suggestedKeepers) return after;
+  const was = gameKeepers(before);
+  const now = gameKeepers(after);
+  const same = was.length === now.length && was.every((id, i) => id === now[i]);
+  return same ? after : { ...after, suggestedKeepers: [] };
+}
+
+/** `noteKeeperPick` for every game of an edited plan. */
+export function noteKeeperPicks(before: PlaytimePlan, after: PlaytimePlan): PlaytimePlan {
+  if (before === after || before.id !== after.id) return after;
+  const old = new Map(before.games.map((g) => [g.id, g]));
+  const games = after.games.map((g) => noteKeeperPick(old.get(g.id), g));
+  return games.every((g, i) => g === after.games[i]) ? after : { ...after, games };
 }

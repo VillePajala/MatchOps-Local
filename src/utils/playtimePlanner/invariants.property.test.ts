@@ -13,12 +13,14 @@
  * @critical
  */
 import { swapPlayersInGame, placePlayerInSlot, giveStintToPlayer, promoteSubToStarter } from './swap';
-import { addOrReplaceSub, fitSubsToLength, makeSub } from './subs';
+import { addOrReplaceSub, defaultSubTimeSeconds, fitSubsToLength, makeSub } from './subs';
 import { ensureStartingSlots, getGameSlots, changeGameFormation } from './lineup';
 import { findSimultaneityConflicts } from './conflicts';
 import { toEngineGame } from './adapter';
 import { computeSlotSegments, computePlanMinutes } from './minutes';
 import { suggestFairShareLineup } from './suggest';
+import { isEvenEnough } from './evenRotation';
+import { planSpread, spreadGapSeconds, subMoments } from './spread';
 import { gameTotalSeconds, type PlanGame, type PlaytimePlan } from './types';
 
 const FORMATION = '8v8-3-3-1';
@@ -191,5 +193,149 @@ describe('planner edit invariants (random operations)', () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+});
+
+/**
+ * The suggestion itself, over every format, length and squad size (owner,
+ * 2027-01-01). @critical
+ */
+describe('suggestion invariants', () => {
+  const FORMATIONS = ['3v3-1-1', '4v4-1-2', '5v5-2-2', '8v8-3-3-1', '11v11-4-3-3'];
+  const LENGTHS = [
+    { numberOfPeriods: 1, periodMinutes: 10 },
+    { numberOfPeriods: 1, periodMinutes: 15 },
+    { numberOfPeriods: 1, periodMinutes: 25 },
+    { numberOfPeriods: 1, periodMinutes: 40 },
+    { numberOfPeriods: 2, periodMinutes: 6 },
+    { numberOfPeriods: 2, periodMinutes: 12 },
+    { numberOfPeriods: 2, periodMinutes: 15 },
+    { numberOfPeriods: 2, periodMinutes: 20 },
+    { numberOfPeriods: 2, periodMinutes: 25 },
+    { numberOfPeriods: 2, periodMinutes: 33 },
+    { numberOfPeriods: 2, periodMinutes: 45 },
+    { numberOfPeriods: 3, periodMinutes: 12 },
+    { numberOfPeriods: 3, periodMinutes: 15 },
+    { numberOfPeriods: 4, periodMinutes: 10 },
+  ];
+  const gapOf = (p: PlaytimePlan) => spreadGapSeconds(planSpread(p));
+  const enough = (p: PlaytimePlan) => {
+    const { outfield } = planSpread(p, 'fullAttendance');
+    return outfield === null || isEvenEnough(outfield.minSeconds, outfield.maxSeconds);
+  };
+  const planOf = (formationId: string, n: number, length: (typeof LENGTHS)[number], over: Partial<PlaytimePlan> = {}) => {
+    const base = mkPlan(n);
+    return { ...base, games: [{ ...base.games[0], formationId, ...length }], ...over };
+  };
+  /** Nobody is sent on for a moment: every turn is five minutes or the length says otherwise. */
+  const shortestTurn = (g: PlanGame) => {
+    const turns = new Map<string, number>();
+    segments(g).sort((a, b) => a.startSeconds - b.startSeconds).forEach((s) => {
+      const key = `${s.playerId}|${s.startSeconds}`;
+      turns.set(key, (turns.get(key) ?? 0) + s.endSeconds - s.startSeconds);
+    });
+    return Math.min(...turns.values());
+  };
+
+  it.each(FORMATIONS)('%s: everybody plays, every place is filled, never less even than half time only', (formationId) => {
+    const problems: string[] = [];
+    const seats = getGameSlots(formationId).length;
+    for (const length of LENGTHS) {
+      for (let n = seats; n <= Math.min(2 * seats + 3, 24); n++) {
+        const where = `${n} ${length.numberOfPeriods}x${length.periodMinutes}`;
+        const even = suggestFairShareLineup(planOf(formationId, n, length));
+        const quiet = suggestFairShareLineup(planOf(formationId, n, length, { rotation: 'halfTime' }));
+        const ids = even.players.map((p) => p.id);
+        const g = even.games[0];
+        problems.push(...checkInvariants(g, ids, where));
+        const minutes = computePlanMinutes({ playerIds: ids, games: [toEngineGame(g)] }).players;
+        if (minutes.some((p) => p.totalSeconds === 0)) problems.push(`${where}: somebody does not play`);
+        if (gapOf(even) > gapOf(quiet)) problems.push(`${where}: gap ${gapOf(even)} > ${gapOf(quiet)}`);
+        const at = subMoments(g);
+        // More than three only when it takes more to get everybody on.
+        if (at.length > Math.max(3, subMoments(quiet.games[0]).length)) problems.push(`${where}: ${at.length} moments`);
+        if (length.numberOfPeriods === 2 && at.length > 0 && !at.includes(length.periodMinutes * 60)) {
+          problems.push(`${where}: nothing at half time`);
+        }
+        if (at.length > subMoments(quiet.games[0]).length) {
+          if (enough(quiet)) problems.push(`${where}: extra stops for a plan that was even enough`);
+          if (at.some((t) => t % 60 !== 0)) problems.push(`${where}: not a whole minute`);
+          if (shortestTurn(g) < 300) problems.push(`${where}: a turn of ${shortestTurn(g)} s`);
+        }
+        const strip = (p: PlaytimePlan) =>
+          JSON.stringify(p.games.map((x) => [x.startingSlots, x.subs.map((s) => [s.slotId, s.timeSeconds, s.inPlayerId])]));
+        if (strip(even) !== strip(suggestFairShareLineup(planOf(formationId, n, length)))) problems.push(`${where}: not repeatable`);
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([]);
+  });
+
+  it.each(FORMATIONS)('%s: two keepers share the goal and everybody plays', (formationId) => {
+    const problems: string[] = [];
+    const seats = getGameSlots(formationId).length;
+    for (const length of LENGTHS) {
+      for (let n = seats; n <= Math.min(2 * seats + 2, 20); n++) {
+        for (const rotation of ['even', 'halfTime'] as const) {
+          const where = `${rotation} ${n} ${length.numberOfPeriods}x${length.periodMinutes}`;
+          const base = planOf(formationId, n, length, { rotation });
+          const half = defaultSubTimeSeconds({ ...base.games[0], ...length });
+          const result = suggestFairShareLineup({
+            ...base,
+            games: [
+              {
+                ...base.games[0],
+                startingSlots: [{ slotId: 'gk', playerId: 'p1' }],
+                subs: [makeSub('gk', 'p0', half)],
+              },
+            ],
+          });
+          const ids = result.players.map((p) => p.id);
+          const g = result.games[0];
+          problems.push(...checkInvariants(g, ids, where));
+          const goal = segments(g).filter((s) => s.slotId === 'gk').map((s) => [s.playerId, s.startSeconds]);
+          if (JSON.stringify(goal) !== JSON.stringify([['p1', 0], ['p0', half]])) problems.push(`${where}: goal ${JSON.stringify(goal)}`);
+          const minutes = computePlanMinutes({ playerIds: ids, games: [toEngineGame(g)] }).players;
+          if (minutes.some((p) => p.totalSeconds === 0)) problems.push(`${where}: somebody does not play`);
+        }
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([]);
+  });
+
+  it('a day of several games: nobody doubled, everybody plays every game they attend, never less even', () => {
+    const problems: string[] = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const r = rng(seed * 17);
+      const formationId = pickOf(r, FORMATIONS);
+      const seats = getGameSlots(formationId).length;
+      const n = seats + 1 + Math.floor(r() * (seats + 1));
+      const base = mkPlan(n);
+      const count = 2 + Math.floor(r() * 3);
+      const games = Array.from({ length: count }, (_, i) => ({
+        ...base.games[0],
+        id: `g${i}`,
+        formationId,
+        ...pickOf(r, LENGTHS),
+        absentIds: r() < 0.3 && n > seats + 1 ? [`p${Math.floor(r() * n)}`] : undefined,
+      }));
+      const even = suggestFairShareLineup({ ...base, games });
+      const quiet = suggestFairShareLineup({ ...base, games, rotation: 'halfTime' });
+      const ids = base.players.map((p) => p.id);
+      even.games.forEach((g, i) => {
+        const where = `day ${seed} game ${i}`;
+        problems.push(...checkInvariants(g, ids, where));
+        const mins = computePlanMinutes({ playerIds: ids, games: [toEngineGame(g)] }).players;
+        mins.forEach((p) => {
+          const absent = g.absentIds?.includes(p.playerId) ?? false;
+          if (absent !== (p.totalSeconds === 0)) problems.push(`${where}: ${p.playerId} absent=${absent} ${p.totalSeconds}`);
+        });
+      });
+      const gap = (p: PlaytimePlan) => spreadGapSeconds(planSpread(p, 'fullAttendance'));
+      if (gap(even) > gap(quiet)) problems.push(`day ${seed}: gap ${gap(even)} > ${gap(quiet)}`);
+      if (enough(quiet) && even.games.some((g, i) => g.subs.length !== quiet.games[i].subs.length)) {
+        problems.push(`day ${seed}: changed although even enough`);
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([]);
   });
 });

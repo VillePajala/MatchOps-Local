@@ -151,6 +151,12 @@ interface PlanFieldViewProps {
   actionsHost?: HTMLElement | null;
   /** The screen's bottom row shows Auto-fill for this game: no second one under the pitch. */
   autoFillInRow?: boolean;
+  /**
+   * The selection ends whenever this changes: a sheet opened or closed over the
+   * pitch, or the whole lineup was made again. Left selected, the coach's next
+   * tap would swap two players by surprise.
+   */
+  selectionResetKey?: string;
   /** A placement was selected (again) on this pitch, or its selection ended. */
   onSelectionActiveChange?: (active: boolean) => void;
 }
@@ -211,6 +217,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   onToggleAbsenceOpen,
   actionsHost,
   autoFillInRow = false,
+  selectionResetKey = '',
   onSelectionActiveChange,
 }) => {
   const { t } = useTranslation();
@@ -240,6 +247,11 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   if (hasActionsHost !== hadActionsHost) {
     setHadActionsHost(hasActionsHost);
     if (!hasActionsHost) setSelection(null);
+  }
+  const [resetKey, setResetKey] = useState(selectionResetKey);
+  if (selectionResetKey !== resetKey) {
+    setResetKey(selectionResetKey);
+    setSelection(null);
   }
   const [showAbsenceLocal, setShowAbsenceLocal] = useState(false);
   // The position whose full chain is expanded in place (a compact card's +N).
@@ -1104,10 +1116,6 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
             className={`${errorBoxStyle} px-3.5! py-3! space-y-1`}
           >
             {conflicts.map((c) => {
-              const posA = slots.findIndex((sl) => sl.slotId === c.slotIdA);
-              const posB = slots.findIndex((sl) => sl.slotId === c.slotIdB);
-              const label = (idx: number) =>
-                idx >= 0 && slots[idx].isGoalie ? t('playtimePlanner.gkShort', 'GK') : `#${idx}`;
               return (
                 <p
                   key={`${c.playerId}-${c.slotIdA}-${c.slotIdB}-${c.overlapStartSeconds}`}
@@ -1115,11 +1123,9 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                 >
                   {t(
                     'playtimePlanner.conflicts.row',
-                    "{{player}} is in {{a}} and {{b}} at the same time ({{from}}'-{{to}}')",
+                    "{{player}} is in two positions at the same time ({{from}}'-{{to}}')",
                     {
                       player: nameById.get(c.playerId) ?? c.playerId,
-                      a: label(posA),
-                      b: label(posB),
                       from: Math.floor(c.overlapStartSeconds / 60),
                       to: Math.ceil(c.overlapEndSeconds / 60),
                     },

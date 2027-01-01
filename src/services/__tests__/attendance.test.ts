@@ -16,7 +16,7 @@ import {
 } from '../attendance';
 import { buildFirstPlan, type NextGamePairInput } from '../nextGamePair';
 import { buildReapplyPatch } from '@/utils/playtimePlanner/reapply';
-import { ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
+import { ensureStartingSlots, gameKeepers } from '@/utils/playtimePlanner/lineup';
 import { swapPlayersInGame } from '@/utils/playtimePlanner/swap';
 import { toEngineGame } from '@/utils/playtimePlanner/adapter';
 import { computeSlotSegments, playerSecondsInGame } from '@/utils/playtimePlanner/minutes';
@@ -282,6 +282,23 @@ describe('planWithAbsences - keeps the coach\'s plan', () => {
     expect(noDoubleBooking(game)).toBe(true);
     // No slot is left empty: 12 players are enough for 8 places.
     expect(stretches(game).some((s) => s.endsWith('=null'))).toBe(false);
+  });
+
+  /** Nobody picked the keeper, so the next suggestion may choose another. @critical */
+  it('a keeper the suggestion chose does not turn hand-picked, a hand-picked one does not turn suggested', () => {
+    const suggested = buildFirstPlan(input);
+    const game0 = suggested.games[0];
+    const keeper = gameKeepers(game0)[0];
+    const filled = planWithAbsences(suggested, game0.id, [keeper]).games[0];
+    expect(gameKeepers(filled)).not.toEqual([keeper]);
+    expect(filled.suggestedKeepers).toEqual(gameKeepers(filled));
+
+    const byHand: PlaytimePlan = { ...suggested, games: [{ ...game0, suggestedKeepers: [] }] };
+    const other = suggested.players.find((p) => p.id !== keeper)!.id;
+    expect(planWithAbsences(byHand, game0.id, [other]).games[0].suggestedKeepers).toEqual([]);
+    // The hand-picked keeper is not coming: nobody picked whoever fills in.
+    const replaced = planWithAbsences(byHand, game0.id, [keeper]).games[0];
+    expect(replaced.suggestedKeepers).toEqual(gameKeepers(replaced));
   });
 
   /** @critical */

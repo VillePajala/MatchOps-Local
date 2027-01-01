@@ -56,7 +56,20 @@ export interface PlanGame {
   startingSlots: PlanSlotAssignment[];
   /** Substitution schedule (populated in PR 1.4; empty on creation). */
   subs: PlanSub[];
+  /**
+   * Who the last suggestion put in goal by itself ([] = it kept the coach's own
+   * choice). Anybody else in goal was chosen by the coach, and the next
+   * suggestion keeps them. Absent on games planned before the field existed
+   * (their keepers stay too).
+   */
+  suggestedKeepers?: string[];
 }
+
+/**
+ * How the suggestion shares the minutes: as evenly as few stops allow, or with
+ * changes at half time only (more stops only when the bench needs them).
+ */
+export type PlanRotation = 'even' | 'halfTime';
 
 /**
  * The competition a plan is made for: none, one league, or one tournament
@@ -101,6 +114,12 @@ export interface PlaytimePlan {
    * written.
    */
   dayReport?: string;
+  /**
+   * The coach's choice for the suggestion; written by every suggestion, so a
+   * plan made before the field existed has none (and keeps its lineup until a
+   * new suggestion is asked for). Plan JSON, like `dayReport`: no migration.
+   */
+  rotation?: PlanRotation;
 }
 
 /** Stored shape: a map of plan id -> plan (mirrors how saved games are kept). */
@@ -166,7 +185,9 @@ const isPlanGame = (v: unknown): v is PlanGame =>
   // null is tolerated (the ?? fallback handles it) so a lenient writer
   // can't get a whole stored plan dropped on read.
   (v.absentIds == null ||
-    (Array.isArray(v.absentIds) && v.absentIds.every((id) => typeof id === 'string')));
+    (Array.isArray(v.absentIds) && v.absentIds.every((id) => typeof id === 'string'))) &&
+  (v.suggestedKeepers == null ||
+    (Array.isArray(v.suggestedKeepers) && v.suggestedKeepers.every((id) => typeof id === 'string')));
 
 const isPlanCompetition = (v: unknown): v is PlanCompetition =>
   isRecord(v) &&
@@ -190,6 +211,8 @@ export const isPlaytimePlan = (v: unknown): v is PlaytimePlan =>
   (v.dayReport == null || typeof v.dayReport === 'string') &&
   // Optional; null tolerated for the same reason.
   (v.competition == null || isPlanCompetition(v.competition)) &&
+  // Any text: a later app version may know more styles (see `suggest.ts`).
+  (v.rotation == null || typeof v.rotation === 'string') &&
   Array.isArray(v.players) &&
   v.players.every(isPlanPlayer) &&
   new Set((v.players as PlanPlayer[]).map((p) => p.id)).size === (v.players as PlanPlayer[]).length &&

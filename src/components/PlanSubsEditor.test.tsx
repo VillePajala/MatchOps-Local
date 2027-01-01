@@ -51,6 +51,19 @@ describe('PlanSubsEditor', () => {
     expect(onEdit).toHaveBeenCalledWith('x1');
   });
 
+  it('an outfield row names the players only, no position number', () => {
+    const game: PlanGame = {
+      ...makeGame([
+        { id: 'x1', slotId: 's0', inPlayerId: 'p2', timeSeconds: 720 },
+        { id: 'x2', slotId: 's1', inPlayerId: 'p3', timeSeconds: 720 },
+      ]),
+      startingSlots: [{ slotId: 's0', playerId: 'p1' }],
+    };
+    render(<PlanSubsEditor game={game} players={players} onEdit={jest.fn()} />);
+    expect(screen.getByText("12' Sam in for Alex")).toBeInTheDocument();
+    expect(screen.getByText("12' Jo in")).toBeInTheDocument();
+  });
+
   it('is list-only: no add form (creation lives on the field)', () => {
     render(<PlanSubsEditor game={makeGame()} players={players} onEdit={jest.fn()} />);
     // No dropdown form (and no instruction copy) remains.

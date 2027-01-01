@@ -952,7 +952,7 @@ describe('PlaytimePlannerModal', () => {
     // 8v8 formation, but only 1 roster player -> exactly 1 placed.
     await waitFor(() => expect(screen.getByText(/1\/\d+ placed/)).toBeInTheDocument());
     expect(mockShowToast).toHaveBeenCalledWith(
-      'Lineups suggested - check the balance view.',
+      'Lineups and substitutions are ready. See the minutes on the Balance tab.',
       'success',
       expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
     );
@@ -1191,7 +1191,12 @@ describe('PlaytimePlannerModal', () => {
     expect(announcement()).toHaveAttribute('data-announcement-nonce', '1');
 
     // Second sub onto the same slot (Jo) at a LATER minute - the stacked-pill
-    // flow (half-time is Sam's, so the sheet opens 5' later; +5 on top).
+    // flow (half-time is Sam's, so the sheet opens 5' later; +5 on top). The
+    // saved sheet let go of the position, so it is picked again.
+    expect(screen.queryByRole('button', { name: 'Sub…' })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('GK: Alex'));
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
     });
@@ -1276,6 +1281,39 @@ describe('PlaytimePlannerModal', () => {
         ]),
       );
       expect(lastSaved().games[1]).toEqual(plan.games[1]);
+    });
+
+    /**
+     * 5 of 9 test coaches: after a saved change the next tap on the pitch
+     * swapped two players. Saving and closing both end the selection.
+     * @critical
+     */
+    it.each(['Save', 'a tap beside it'])('after "%s" on the sub sheet the next tap only selects, it swaps nobody', async (how) => {
+      mockGetPlans.mockResolvedValue({
+        existing: { ...plan, games: [{ ...gameOne, startingSlots: [{ slotId: 'gk', playerId: 'p1' }, { slotId: 's0', playerId: 'p3' }] }] },
+      });
+      render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+      await enterPlan();
+      await screen.findByLabelText('Game name');
+      await tap("12' Sam (GK)");
+      await tap('Edit sub');
+      const sheet = screen.getByRole('dialog', { name: 'Edit sub · GK' });
+      if (how === 'Save') {
+        await act(async () => {
+          fireEvent.click(within(sheet).getByRole('button', { name: '-5' }));
+        });
+      }
+      await act(async () => {
+        fireEvent.click(
+          how === 'Save' ? within(sheet).getByRole('button', { name: how }) : screen.getByTestId('plan-sub-sheet-backdrop'),
+        );
+      });
+      const starters = () => screen.getAllByRole('button', { name: /^(GK|#1): / }).map((b) => b.getAttribute('aria-label'));
+      const before = starters();
+      expect(screen.getAllByRole('button', { pressed: true }).map((b) => b.getAttribute('aria-label'))).not.toContain("12' Sam (GK)");
+      await tap('#1: Jo');
+      expect(starters()).toEqual(before);
+      expect(screen.getByRole('button', { name: '#1: Jo' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('a row of the add sheet turns it into the edit of that change', async () => {
@@ -1550,6 +1588,8 @@ describe('PlaytimePlannerModal', () => {
         games: [
           {
             ...existingPlan.games[0],
+            // The suggestion had put them in goal itself.
+            suggestedKeepers: ['p1', 'p2'],
             // Alex starts GK and is subbed for Sam at 12'; Jo starts s0.
             startingSlots: [
               { slotId: 'gk', playerId: 'p1' },
@@ -1579,6 +1619,9 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByRole('button', { name: "12' Sam (GK)" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '#1: Alex' })).toBeInTheDocument();
     expect(announcement()).toHaveTextContent('Swapped Alex and Jo');
+    // The coach put Jo in goal: the next suggestion keeps them (noteKeeperPicks).
+    await waitFor(() => expect(mockSavePlan).toHaveBeenCalled(), { timeout: 2000 });
+    expect(mockSavePlan.mock.calls[mockSavePlan.mock.calls.length - 1][0].games[0].suggestedKeepers).toEqual([]);
   });
 
   it('clears the whole field from the lineup actions', async () => {

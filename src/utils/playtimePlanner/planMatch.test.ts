@@ -24,6 +24,10 @@ import { planPrompt, type PlanPrompt } from './planPrompt';
 import { followPlayersOnField, type PlannedGameSub } from './gameSubs';
 import { occupantsByPosition } from './plannedChains';
 import { getGameSlots } from './lineup';
+import { buildPrefillFromPlan } from './prefill';
+import { suggestFairShareLineup } from './suggest';
+import { makeSub } from './subs';
+import type { PlaytimePlan } from './types';
 import { generateSubSlots, isFieldPosition } from '@/utils/formations';
 import { applyPlannedPairs, revertChange, type FieldSubChange } from '@/utils/fieldSubstitution';
 import type { Player } from '@/types';
@@ -324,6 +328,71 @@ describe.each([['1-min steps', 60], ['5-min steps', 300]])('%s', (_name, gap) =>
       // Never two late changes at one position.
       for (const p of m.layer.positions) expect(p.turns.length).toBeLessThanOrEqual(1);
     });
+  });
+});
+
+/**
+ * The app's own even plan, made into a match: players go off, come back on
+ * (often in another position) and two keepers may change halves. Every moment
+ * is made with "Tee vaihto", undone and made again, and the pitch is always the
+ * planned one.
+ */
+describe('a suggested plan where players come back on', () => {
+  const everybody = [...starters, ...bench];
+  const suggested = (periodMinutes: number, twoKeepers: boolean): PlannedGameSub[] => {
+    const ids = everybody.map((_, i) => `p${i}`);
+    const empty: PlaytimePlan = {
+      id: 'plan', name: 'Plan', version: 1, createdAt: 'x', updatedAt: 'x',
+      players: ids.map((id) => ({ id, name: id })),
+      games: [{
+        id: 'g', label: 'G', formationId: '8v8-2-1-2-1-1', numberOfPeriods: 2, periodMinutes, included: true,
+        startingSlots: twoKeepers ? [{ slotId: 'gk', playerId: 'p0' }] : [],
+        subs: twoKeepers ? [makeSub('gk', 'p1', periodMinutes * 60)] : [],
+      }],
+    };
+    const plan = suggestFairShareLineup(empty);
+    const [game] = plan.games;
+    // The match below knows its players by where they start: give them those names.
+    const named = new Map(game.startingSlots.map((s) => [s.playerId!, `${LABEL[s.slotId]}1`]));
+    ids.filter((id) => !named.has(id)).forEach((id, i) => named.set(id, bench[i].id));
+    const renamed: PlaytimePlan = {
+      ...plan,
+      players: everybody.map(({ id, name }) => ({ id, name })),
+      games: [{
+        ...game,
+        startingSlots: game.startingSlots.map((s) => ({ ...s, playerId: named.get(s.playerId!)! })),
+        subs: game.subs.map((s) => ({ ...s, inPlayerId: named.get(s.inPlayerId!)! })),
+      }],
+    };
+    return buildPrefillFromPlan(renamed, renamed.games[0], everybody).plannedSubs;
+  };
+
+  it.each([
+    ['2 x 25, one keeper', 25, false],
+    ['2 x 30, one keeper', 30, false],
+    ['2 x 25, two keepers', 25, true],
+    ['2 x 30, two keepers', 30, true],
+  ] as const)('%s', (_name, periodMinutes, twoKeepers) => {
+    const plan = suggested(periodMinutes, twoKeepers);
+    const times = [...new Set(plan.map((s) => s.timeSeconds))].sort((a, b) => a - b);
+    expect(times.length).toBeGreaterThan(1);
+    // Somebody who started, or already came on, comes on (again).
+    const startedOrOn = new Set(starters.map((p) => p.id));
+    expect(plan.some((s) => startedOrOn.has(s.inPlayerId) || !startedOrOn.add(s.inPlayerId))).toBe(true);
+
+    const m = new Match(plan);
+    for (const time of times) {
+      m.to(time + 7);
+      expect(m.timer.current!.timeSeconds).toBe(time);
+      const before = m.lineup;
+      m.make().to(time + 20).undoMade();
+      expect(m.lineup).toEqual(before);
+      m.make();
+      expect(m.lineup).toEqual(m.planned(time));
+      expect(m.openTimes()).toEqual(times.filter((x) => x > time));
+    }
+    m.to(periodMinutes * 2 * 60);
+    expect(m.timer.current).toBeNull();
   });
 });
 

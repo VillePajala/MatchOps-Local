@@ -4,6 +4,19 @@
     {
       "date": "2027-01-01",
       "en": [
+        "Match plan: playing times are more even.",
+        "Changes: choose even playing times or changes only at half time.",
+        "Goalkeeper: you can change the goalkeeper at half time."
+      ],
+      "fi": [
+        "Suunnitelma: peliajat jakautuvat tasaisemmin.",
+        "Vaihdot: valitse joko tasaiset peliajat tai vaihdot vain tauolla.",
+        "Maalivahti: voit vaihtaa maalivahtia tauolla."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "en": [
         "Goals: add, edit and delete them in Finish this game.",
         "Match reports: the result is on top, and positions are in words."
       ],

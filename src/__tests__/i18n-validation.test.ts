@@ -1012,7 +1012,9 @@ describe('Translation File Validation', () => {
       // The unfinished new-match form: +newGameSetupModal.unfinishedMatch, startOver. 5664.
       // Goals edited in the finish screen's Goals card: the goal log's keys out, goalsCard.* in; recap.subtitle -> recap.cue, +recap.alsoInSquad.
       // Shared texts in words: +evidence.textTitle, evidence.allTime, planDayReport.onBench. 5644.
-      expect(enKeys.length).toBe(5644);
+      // Even playing times: firstPlan +16 (new lineup, second keeper, how the changes are made), planner +9 (half-time-only confirm,
+      // rows and sheet titles by name, outfield gap and keeper apart) -3 (one-keeper advice, second wording of the gap). 5666.
+      expect(enKeys.length).toBe(5666);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1345,7 +1347,9 @@ describe('Translation File Validation', () => {
       // The unfinished new-match form: +2 (see EN above). 5664.
       // Goals card in place of the goal log, recap.cue + alsoInSquad (see EN).
       // Shared texts in words: +3, see EN above. 5644.
-      expect(fiKeys.length).toBe(5644);
+      // Even playing times: firstPlan +16 (new lineup, second keeper, how the changes are made), planner +9 (half-time-only confirm,
+      // rows and sheet titles by name, outfield gap and keeper apart) -3 (one-keeper advice, second wording of the gap). 5666.
+      expect(fiKeys.length).toBe(5666);
     });
   });
 });
