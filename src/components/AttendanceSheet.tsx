@@ -21,18 +21,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import BottomSheet from '@/components/BottomSheet';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { FailedCard } from '@/components/StateCards';
 import { useToast } from '@/contexts/ToastProvider';
 import {
   attendanceChanged,
   loadAttendance,
   saveAttendance,
+  saveEvenedPlan,
   type AttendanceContext,
   type AttendanceDeps,
 } from '@/services/attendance';
 import { getGame, saveGame } from '@/utils/savedGames';
 import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
 import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
+import { becameLessEven, evenOutOffer, type EvenOutOffer } from '@/utils/playtimePlanner/evenOut';
 import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
@@ -103,6 +106,8 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
   const [present, setPresent] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  /** Saved, and the minutes came out uneven: asked before the sheet goes. */
+  const [evenOut, setEvenOut] = useState<EvenOutOffer | null>(null);
   // The game's stored opponent; the field shows only while it is still the
   // placeholder (R13).
   const [storedOpponent, setStoredOpponent] = useState<string | null>(null);
@@ -149,11 +154,41 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
     storedOpponent !== null &&
     isPlaceholderOpponent(storedOpponent, t('nextGameStep.opponentDefault', 'Opponent'));
 
+  // Closed while a save was still going: nothing opens the match after that.
+  const closedRef = useRef(false);
+  const close = useCallback(() => {
+    closedRef.current = true;
+    onClose();
+  }, [onClose]);
+  const leave = useCallback(() => {
+    if (closedRef.current) return;
+    close();
+    if (mode === 'start') onStart?.();
+  }, [mode, close, onStart]);
+
+  const handleEvenOut = useCallback(async () => {
+    if (!evenOut || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (!(await saveEvenedPlan(deps, gameId, evenOut))) throw new Error('plan not applied');
+      showToast(t('firstPlan.evenedOut', 'Playing times evened out'), 'success');
+      onSaved?.(gameId);
+    } catch (error) {
+      // The absences are saved; the minutes can still be evened out in the plan.
+      logger.error('[AttendanceSheet] evening out failed:', error);
+      showToast(t('firstPlan.saveError', 'Could not save the change. Please try again.'), 'error');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    leave();
+  }, [evenOut, deps, gameId, onSaved, leave, showToast, t]);
+
   const handleSave = useCallback(async () => {
     if (!ctx || savingRef.current) return;
     if (ctx.kind === 'started') {
-      onClose();
-      if (mode === 'start') onStart?.();
+      leave();
       return;
     }
     savingRef.current = true;
@@ -181,8 +216,14 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
         }
       }
       if (result.changed || opponentChanged) onSaved?.(gameId);
-      onClose();
-      if (mode === 'start') onStart?.();
+      // Only when the absence did it: minutes the coach planned uneven are not asked about again.
+      const offer =
+        result.plan && ctx.kind === 'plan' && becameLessEven(ctx.plan, result.plan) ? evenOutOffer(result.plan) : null;
+      if (offer) {
+        setEvenOut(offer);
+        return;
+      }
+      leave();
     } catch (error) {
       logger.error('[AttendanceSheet] save failed:', error);
       showToast(t('attendance.saveError', 'Could not save who is here. Please try again.'), 'error');
@@ -190,7 +231,7 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
       savingRef.current = false;
       setSaving(false);
     }
-  }, [ctx, deps, presentIds, mode, onClose, onSaved, onStart, showToast, t, gameId, askOpponent, opponentDraft]);
+  }, [ctx, deps, presentIds, leave, onSaved, showToast, t, gameId, askOpponent, opponentDraft]);
 
   const title = t('attendance.title', 'Who is here?');
   const total = ctx?.players.length ?? 0;
@@ -210,7 +251,7 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
           <p className={`${subtextStyle} mt-1`}>{t('attendance.tapAbsent', 'Tap the players who are away')}</p>
         ) : undefined
       }
-      onClose={onClose}
+      onClose={close}
       layer="modalNested"
       phoneBack="modal"
       closeOnEscape={false}
@@ -219,7 +260,7 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
       dialogTestId="attendance-sheet"
       footer={
         <div className="flex gap-2.5">
-          <button type="button" onClick={onClose} className={`${secondaryButtonStyle} flex-1 min-h-12`}>
+          <button type="button" onClick={close} className={`${secondaryButtonStyle} flex-1 min-h-12`}>
             {t('common.cancel', 'Cancel')}
           </button>
           {!loadFailed && !(ctx?.kind === 'started' && mode === 'save') && (
@@ -296,6 +337,22 @@ const AttendanceSheet: React.FC<AttendanceSheetProps> = ({
         </>
       )}
 
+      <ConfirmationModal
+        isOpen={evenOut !== null}
+        title={t('attendance.evenOutTitle', 'Even out the playing times?')}
+        message={t(
+          'attendance.evenOutBody',
+          'The absences are saved. Playing times now vary: {{min}}–{{max}} min. Evening them out changes only the substitutions.',
+          { min: evenOut?.min, max: evenOut?.max },
+        )}
+        confirmLabel={t('firstPlan.evenOut', 'Even them out')}
+        cancelLabel={t('attendance.evenOutKeep', 'Keep as is')}
+        onConfirm={() => void handleEvenOut()}
+        onCancel={leave}
+        onDismiss={close}
+        isConfirming={saving}
+        variant="primary"
+      />
     </BottomSheet>
   );
 };

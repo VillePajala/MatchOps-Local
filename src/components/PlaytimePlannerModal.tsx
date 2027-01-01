@@ -87,6 +87,7 @@ import {
   autoFillPlacements,
   noteKeeperPicks,
 } from '@/utils/playtimePlanner/lineup';
+import { fillOrder } from '@/utils/playtimePlanner/fillOrder';
 import { addOrReplaceSub, fitSubsToLength } from '@/utils/playtimePlanner/subs';
 import {
   moveStintToSlot,
@@ -2262,6 +2263,17 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen, view, handleClose, deleteTarget, removeTarget, bulkReapplyTarget, trimConfirm, showSuggestConfirm, showClearAllGamesConfirm, subSheetTarget, showCreateAll, actionsMenuId, handleBackToManager, dayReportGames]);
 
+  /** "Ehdota kokoonpanot" (Asetukset, and beside the balance warnings): asks first. */
+  const askSuggest = () => {
+    // Never ask consent for a no-op: with nothing included the confirm would
+    // "accept" and then do nothing.
+    if (!activePlan?.games.some((g) => g.included)) {
+      showToast(t('playtimePlanner.balance.noGames', 'No games counted yet. Mark games as included.'), 'info');
+      return;
+    }
+    setShowSuggestConfirm(true);
+  };
+
   const startNewPlan = () => {
     resetSetupForm(pickableRoster);
     setView('setup');
@@ -2283,7 +2295,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // A failed update keeps the row to itself: its text and the retry.
   const rowGame = view === 'games' ? editingGame : null;
   const openCount = rowGame ? ensureStartingSlots(rowGame).filter((a) => !a.playerId).length : 0;
-  const rowFill = rowGame && activePlan ? autoFillPlacements(rowGame, activePlan.players.map((p) => p.id)) : [];
+  const rowFill = rowGame && activePlan ? autoFillPlacements(rowGame, fillOrder(activePlan, rowGame.id)) : [];
   const showRowFill = rowFill.length > 0 && !updateFailed;
   const fillButton = rowGame && showRowFill && (
     <button
@@ -3118,15 +3130,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                // Never ask consent for a no-op: with nothing included the
-                // confirm would "accept" and then do nothing.
-                if (!activePlan.games.some((g) => g.included)) {
-                  showToast(t('playtimePlanner.balance.noGames', 'No games counted yet. Mark games as included.'), 'info');
-                  return;
-                }
-                setShowSuggestConfirm(true);
-              }}
+              onClick={askSuggest}
               className={`${primaryButtonStyle} w-full`}
             >
               {t('playtimePlanner.overview.suggestButton', 'Suggest lineups')}
@@ -3458,6 +3462,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
               setSubSheetTarget(null);
               setView('games');
             }}
+            onSuggest={askSuggest}
           />
           </div>
         )}

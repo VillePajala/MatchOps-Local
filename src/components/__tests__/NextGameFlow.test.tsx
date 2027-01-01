@@ -145,6 +145,32 @@ describe('NextGameFlow from basic Home', () => {
     expect(mockCreateNextGamePair.mock.calls[0][1]).toMatchObject({ gameTime: '', homeOrAway: 'home' });
   });
 
+  /** Seven of ten robot coaches got a plan of the wrong length: it was guessed, never asked. */
+  it("asks the match length, the team's usual one preselected, keeps it and hands it on", async () => {
+    renderFlow();
+    await screen.findByTestId('next-game-step');
+    expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Minutes per period')).toHaveValue('25');
+    expect(readNextGameStepDraft('u1')?.length).toBeUndefined();
+    fireEvent.click(screen.getByTestId('next-game-date-today'));
+    fireEvent.click(screen.getByRole('button', { name: '1' }));
+    fireEvent.change(screen.getByLabelText('Minutes per period'), { target: { value: '40' } });
+    expect(readNextGameStepDraft('u1')?.length).toEqual({ numberOfPeriods: 1, periodMinutes: 40 });
+    fireEvent.click(screen.getByTestId('next-game-submit'));
+    await screen.findByTestId('plan-quick-view-mock');
+    expect(mockCreateNextGamePair.mock.calls[0][1]).toMatchObject({ numberOfPeriods: 1, periodMinutes: 40 });
+  });
+
+  it('reopens with the length the coach chose; an unreadable one is the usual length', async () => {
+    writeNextGameStepDraft('u1', { gameDate: '2026-12-24', opponent: '', gameTime: '', homeOrAway: 'home', length: { numberOfPeriods: 1, periodMinutes: 30 } });
+    expect(readNextGameStepDraft('u1')?.length).toEqual({ numberOfPeriods: 1, periodMinutes: 30 });
+    const raw = JSON.parse(localStorage.getItem('matchops_next_game_step_u1')!);
+    localStorage.setItem('matchops_next_game_step_u1', JSON.stringify({ ...raw, length: { numberOfPeriods: 3, periodMinutes: 'x' } }));
+    renderFlow();
+    await screen.findByTestId('next-game-step');
+    expect(screen.getByLabelText('Minutes per period')).toHaveValue('25');
+  });
+
   it('reopens with the answers kept before a reload (R3)', async () => {
     writeNextGameStepDraft('u1', { gameDate: '2026-12-24', opponent: 'Rantakylä', gameTime: '17:30', homeOrAway: 'away' });
     renderFlow();

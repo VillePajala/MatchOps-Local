@@ -177,7 +177,7 @@
   },
   "nextGameStep": {
     "title": "Milloin seuraava peli?",
-    "body": "Teemme pelille valmiin suunnitelman. Kaiken voi muuttaa myöhemmin.",
+    "body": "Saat peliin valmiin suunnitelman. Voit muuttaa sitä myöhemmin.",
     "dateLabel": "Päivä",
     "pickDate": "Valitse päivä",
     "opponentLabel": "Ketä vastaan?",
@@ -203,8 +203,6 @@
     "changeFormationAria": "Vaihda muodostelma",
     "changeLengthAria": "Muuta ottelun pituutta",
     "periodsLabel": "Jaksot",
-    "periodsOne": "1 jakso",
-    "periodsTwo": "2 jaksoa",
     "minutesLabel": "Jakson pituus",
     "minutesOption": "{{m}} min",
     "plannedMinutes": "Suunniteltu peliaika",
@@ -244,9 +242,6 @@
     "newLineup": "Uusi kokoonpano tehty",
     "keeperFromHalfTime": "tauolta {{name}}",
     "keeperFrom": "{{time}} alkaen {{name}}",
-    "changeKeeperAtHalfTime": "Vaihda maalivahtia tauolla",
-    "pickSecondKeeper": "Kuka maaliin tauon jälkeen?",
-    "noKeeperChange": "Ei vaihtoa",
     "rotationTitle": "Vaihdot",
     "rotationHint": "Valitse, miten vaihdetaan. Minuutit ovat kenttäpelaajien peliaikoja.",
     "rotationEven": "Tasaiset peliajat",
@@ -259,7 +254,14 @@
     "rowWhen": "Aika",
     "rowLength": "Pituus",
     "lengthValue": "{{periods}} × {{minutes}} min",
-    "rowKeeper": "Maalissa"
+    "rowKeeper": "Maalissa",
+    "uneven": "Peliajat vaihtelevat: {{min}}–{{max}} min.",
+    "evenOut": "Tasaa peliajat",
+    "evenedOut": "Peliajat tasattu",
+    "keeperWholeGame": "Koko ottelu",
+    "keeperChanges": "Vaihto tauolla",
+    "keeperFirstHalf": "1. puoliaika",
+    "keeperSecondHalf": "2. puoliaika"
   },
   "dictation": {
     "holdToTalk": "Pidä pohjassa ja puhu",
@@ -636,7 +638,7 @@
   },
   "timerOverlay": {
     "intervalLabel": "Vaihtoväli (min):",
-    "markSub": "Merkitse vaihto",
+    "markSub": "Nollaa vaihtoaika",
     "historyTitle": "Vaihtojen kestot",
     "timeSinceLastSub": "Aika viimeisestä vaihdosta",
     "startButton": "Käynnistä",
@@ -668,7 +670,7 @@
     "gameEnded": "Peli päättyi",
     "editOpponentNameTitle": "Klikkaa muokataksesi vastustajan nimeä",
     "subIntervalLabel": "Vaihdon aikaväli:",
-    "subMarkedToast": "Vaihto merkitty",
+    "subMarkedToast": "Vaihtoaika nollattu",
     "subSkippedToast": "Vaihto ohitettu",
     "periodShort": "E",
     "fullTime": "LP",
@@ -1393,7 +1395,7 @@
     "clockNext": "Paina kelloa, niin iso kello aukeaa. Seuraava suunniteltu vaihto näkyy siinä.",
     "clockGoal": "Oma maali: paina \"Maali meille\". Maali kirjataan, ja ottelun tilanne päivittyy heti. Valitse sitten tekijä kohdasta \"Kuka teki?\" (kaikki kokoonpanon pelaajat) tai paina \"Ohita\".",
     "clockOpponent": "Vastustajan maali: paina \"Vastustaja +1\".",
-    "clockReset": "Kellon alla näet, kauanko edellisestä vaihdosta on. \"Tee vaihto\" siirtää suunnitellut pelaajat kentälle ja aloittaa ajan alusta. Jos teet jonkin muun vaihdon, paina \"Merkitse vaihto\". Silloin vain aika alkaa alusta. Jos haluat muistutuksen, avaa valikko kellon alta jaksojen pituuden kohdalta (esim. 2 × 25 min) ja laita päälle \"Muistuta vaihdoista\".",
+    "clockReset": "Kellon alla näet, kauanko edellisestä vaihdosta on. \"Tee vaihto\" siirtää suunnitellut pelaajat kentälle ja aloittaa ajan alusta. Aika alkaa alusta myös silloin, kun siirrät vaihtopelaajan itse kentälle. Voit nollata ajan myös painamalla \"Nollaa vaihtoaika\". Jos haluat muistutuksen, avaa valikko kellon alta jaksojen pituuden kohdalta (esim. 2 × 25 min) ja laita päälle \"Muistuta vaihdoista\".",
     "dictationTip": "Pidä ison kellon mikrofonipainiketta pohjassa sanellaksesi äänimuistiinpanon – se pysyy puhelimessasi.",
     "finishTitle": "Ottelun viimeistely",
     "finishStart": "Kun peliaika on täynnä, paina \"Viimeistele ottelu\".",
@@ -4389,6 +4391,9 @@
     "title": "Pelaajaluettelon asetukset"
   },
   "attendance": {
+    "evenOutTitle": "Tasataanko peliajat?",
+    "evenOutBody": "Poissaolot on tallennettu. Peliajat vaihtelevat nyt: {{min}}–{{max}} min. Jos tasaat ne, vain vaihdot muuttuvat.",
+    "evenOutKeep": "Pidä ennallaan",
     "title": "Ketkä ovat paikalla?",
     "count": "{{present}} / {{total}}",
     "tapAbsent": "Paina poissaolevia",
@@ -6493,6 +6498,7 @@
     "pickTeam": "Valitse joukkue",
     "empty": "Ei vielä suunniteltuja peliaikoja",
     "emptyHint": "Tee ottelulle suunnitelma. Suunnitellut peliajat näkyvät tässä ottelun jälkeen.",
+    "neverThere": "Poissa kaikista otteluista",
     "loadFailed": "Peliaikoja ei saatu ladattua"
   }
 }

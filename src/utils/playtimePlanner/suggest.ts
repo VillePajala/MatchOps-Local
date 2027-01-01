@@ -374,7 +374,14 @@ function rotationLineup(
  * The positions that change most are the ones to relieve first (RM, LM, ST, then
  * the most running).
  */
-function placeCast(game: PlanGame, cast: readonly CastMember[], times: readonly number[], keepers: readonly string[]): Lineup {
+function placeCast(
+  game: PlanGame,
+  cast: readonly CastMember[],
+  times: readonly number[],
+  keepers: readonly string[],
+  /** Starters who keep a position the coach has given them (by player id). */
+  startsAt: ReadonlyMap<string, string> = new Map(),
+): Lineup {
   const { gkSlot, outfield } = gamePlaces(game);
   // First the chains (who follows whom), without saying where on the pitch.
   const chains: { from: number; playerId: string }[][] = outfield.map(() => []);
@@ -408,10 +415,19 @@ function placeCast(game: PlanGame, cast: readonly CastMember[], times: readonly 
   // Then the positions: the busiest chain goes where fresh legs matter most.
   const slotOfChain = new Map<number, string>();
   const reliefFirst = [...outfield].reverse();
+  const slotKeptBy = (chain: { from: number; playerId: string }[]) =>
+    chain[0]?.from === 0 ? startsAt.get(chain[0].playerId) : undefined;
+  chains.forEach((chain, c) => {
+    const slotId = slotKeptBy(chain);
+    if (slotId) slotOfChain.set(c, slotId);
+  });
+  const taken = new Set(slotOfChain.values());
+  const openSlots = reliefFirst.filter((s) => !taken.has(s.slotId));
   chains
     .map((chain, c) => ({ c, changes: chain.length - 1, first: chain[1]?.from ?? Infinity }))
+    .filter(({ c }) => !slotOfChain.has(c))
     .sort((a, b) => b.changes - a.changes || (a.first === b.first ? 0 : a.first - b.first) || a.c - b.c)
-    .forEach(({ c }, i) => slotOfChain.set(c, reliefFirst[i].slotId));
+    .forEach(({ c }, i) => slotOfChain.set(c, openSlots[i].slotId));
 
   const starters = new Map<string, string>();
   const subs: PlanSub[] = [];
@@ -451,9 +467,14 @@ function momentsAround(change: number, k: number, total: number): number[] {
 }
 
 /** Two keepers with as few sub moments as get everybody on. */
-function fewestStopsForTwoKeepers(game: PlanGame, attending: number, outfieldSeats: number): Rotation | null {
+function fewestStopsForTwoKeepers(
+  game: PlanGame,
+  attending: number,
+  outfieldSeats: number,
+  secondKeeperStarts?: boolean,
+): Rotation | null {
   for (let moments = 1; moments <= MAX_SUB_MOMENTS; moments++) {
-    const even = evenestRotation({ game, attending, outfieldSeats, keepers: 2, moments });
+    const even = evenestRotation({ game, attending, outfieldSeats, keepers: 2, moments, secondKeeperStarts });
     if (even) return even;
   }
   const total = gameTotalSeconds(game);
@@ -497,20 +518,25 @@ const WORTH_A_STOP_SECONDS = 60;
  * Returns a NEW plan; the input is never mutated.
  */
 export function suggestFairShareLineup(plan: PlaytimePlan): PlaytimePlan {
+  return suggestion(plan);
+}
+
+/** @param secondKeeperStarts one game with two keepers: the second one's place at kick-off, when it is given */
+function suggestion(plan: PlaytimePlan, secondKeeperStarts?: boolean): PlaytimePlan {
   // Nothing to generate: return the SAME reference so callers (history, the
   // debounced autosave) treat it as a no-op rather than a phantom edit.
   if (!plan.games.some((g) => g.included) || plan.players.length === 0) return plan;
   const style: PlanRotation = plan.rotation ?? 'even';
   const locked = plan.games.map((g) => (g.included ? keepersChosenByHand(plan, g) : []));
-  const quiet = quietPlan({ ...plan, rotation: style }, locked);
+  const quiet = quietPlan({ ...plan, rotation: style }, locked, secondKeeperStarts);
   if (style === 'halfTime' || isPlanEvenEnough(quiet)) return quiet;
   return plan.games.filter((g) => g.included).length === 1
-    ? evenGame(quiet, locked) ?? evenDay(quiet)
+    ? evenGame(quiet, locked, secondKeeperStarts) ?? evenDay(quiet)
     : evenDay(quiet);
 }
 
 /** Every included game with as few stops as get everybody on, least-played first from game to game. */
-function quietPlan(plan: PlaytimePlan, locked: readonly string[][]): PlaytimePlan {
+function quietPlan(plan: PlaytimePlan, locked: readonly string[][], secondKeeperStarts?: boolean): PlaytimePlan {
   // Stable pecking order for ties: roster order (coach-entered), not names.
   const rosterIndex = new Map<string, number>(plan.players.map((p, i) => [p.id, i]));
   // Accumulated planned seconds per player across the generated schedule.
@@ -526,7 +552,7 @@ function quietPlan(plan: PlaytimePlan, locked: readonly string[][]): PlaytimePla
       .sort(
         (a, b) => (acc.get(a) ?? 0) - (acc.get(b) ?? 0) || (rosterIndex.get(a) ?? 0) - (rosterIndex.get(b) ?? 0),
       );
-    const rotation = byHand.length === 2 ? fewestStopsForTwoKeepers(game, ordered.length, outfieldSeatsOf(game)) : null;
+    const rotation = byHand.length === 2 ? fewestStopsForTwoKeepers(game, ordered.length, outfieldSeatsOf(game), secondKeeperStarts) : null;
     let lineup: Lineup;
     if (rotation) {
       lineup = rotationLineup(game, ordered, byHand, rotation);
@@ -541,6 +567,52 @@ function quietPlan(plan: PlaytimePlan, locked: readonly string[][]): PlaytimePla
   return { ...plan, games };
 }
 
+/**
+ * One game's changes made again around the line-up the coach has: whoever starts
+ * keeps starting, in the same position, and whoever is in goal stays there. Only
+ * who comes on, when and for whom is new. Without a line-up to keep (or with
+ * several games to balance) it is the plain suggestion.
+ */
+export function suggestAroundLineup(plan: PlaytimePlan): PlaytimePlan {
+  const included = plan.games.filter((g) => g.included);
+  const game = included[0];
+  const keepers = game ? gameKeepers(game) : [];
+  const outfield = game ? gamePlaces(game).outfield : [];
+  const startsAt = new Map(
+    (game?.startingSlots ?? []).flatMap(({ slotId, playerId }) =>
+      playerId && outfield.some((s) => s.slotId === slotId) ? [[playerId, slotId] as const] : [],
+    ),
+  );
+  if (included.length !== 1 || keepers.length === 0 || keepers.length > 2 || startsAt.size === 0) {
+    return suggestFairShareLineup(plan);
+  }
+  const only = (next: PlanGame): PlaytimePlan => ({ ...plan, games: plan.games.map((g) => (g.id === game.id ? next : g)) });
+  const secondKeeperStarts = keepers.length === 2 ? startsAt.has(keepers[1]) : undefined;
+  const suggested = suggestion(only({ ...game, suggestedKeepers: [] }), secondKeeperStarts).games.find((g) => g.id === game.id)!;
+
+  // Who the suggestion put where is its own choice; what it found is the shares.
+  const index = new Map(plan.players.map((p, i) => [p.id, i]));
+  const share = shareOf(suggested, index);
+  const absent = new Set(game.absentIds ?? []);
+  const cast: CastMember[] = keepers.map((playerId) => ({ playerId, field: share.field[index.get(playerId) ?? -1] ?? 0 }));
+  const others = plan.players.map((p) => p.id).filter((id) => !absent.has(id) && !keepers.includes(id));
+  const roles = others
+    .map((id) => ({ field: share.field[index.get(id)!], seconds: share.seconds[index.get(id)!] }))
+    .sort((a, b) => b.seconds - a.seconds || a.field - b.field);
+  // The longest shares go to the positions that are relieved last, and the
+  // bench keeps its order.
+  const starters = outfield.flatMap(({ slotId }) => others.filter((id) => startsAt.get(id) === slotId));
+  const bench = others.filter((id) => !startsAt.has(id));
+  const starting = roles.filter((role) => role.field & 1);
+  const coming = roles.filter((role) => !(role.field & 1));
+  // A bench too big for the search may still give the second keeper another place at
+  // kick-off: then one player changes sides (`evenOutOffer` offers no such plan).
+  const order = [...starters, ...bench];
+  [...starting, ...coming].forEach((role, i) => cast.push({ playerId: order[i], field: role.field }));
+  const lineup = placeCast(suggested, cast, share.times, keepers, startsAt);
+  return { ...only({ ...game, ...lineup }), rotation: plan.rotation ?? 'even' };
+}
+
 const outfieldSeatsOf = (game: PlanGame): number => getGameSlots(game.formationId).filter((s) => !s.isGoalie).length;
 
 const isPlanEvenEnough = (plan: PlaytimePlan): boolean => {
@@ -552,7 +624,7 @@ const isPlanEvenEnough = (plan: PlaytimePlan): boolean => {
  * One game: the fewest sub moments that make it even enough, else the smallest
  * gap. Null when this kind of game has no even rotation to try.
  */
-function evenGame(quiet: PlaytimePlan, locked: readonly string[][]): PlaytimePlan | null {
+function evenGame(quiet: PlaytimePlan, locked: readonly string[][], secondKeeperStarts?: boolean): PlaytimePlan | null {
   const i = quiet.games.findIndex((g) => g.included);
   const game = quiet.games[i];
   const absent = new Set(game.absentIds ?? []);
@@ -567,7 +639,7 @@ function evenGame(quiet: PlaytimePlan, locked: readonly string[][]): PlaytimePla
   let best = read(quiet);
   let tried = false;
   for (let moments = 1; moments <= MAX_SUB_MOMENTS; moments++) {
-    const rotation = evenestRotation({ game, attending: attending.length, outfieldSeats: outfieldSeatsOf(game), keepers, moments });
+    const rotation = evenestRotation({ game, attending: attending.length, outfieldSeats: outfieldSeatsOf(game), keepers, moments, secondKeeperStarts });
     if (!rotation) continue;
     tried = true;
     const lineup = rotationLineup(game, attending, locked[i], rotation);

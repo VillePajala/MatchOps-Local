@@ -388,7 +388,7 @@ describe('LoadGameModal', () => {
     });
 
     // Click Export JSON
-    const exportButton = await screen.findByText('Export JSON');
+    const exportButton = await screen.findByText('common.exportJson');
     await act(async () => {
       fireEvent.click(exportButton);
     });
@@ -407,7 +407,7 @@ describe('LoadGameModal', () => {
     });
 
     // Click Export Excel
-    const excelExportButton = await screen.findByText('Export Excel');
+    const excelExportButton = await screen.findByText('common.exportExcel');
     await act(async () => {
       fireEvent.click(excelExportButton);
     });

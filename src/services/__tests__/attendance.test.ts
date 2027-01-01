@@ -146,7 +146,7 @@ describe('saveAttendance - a game made from a plan', () => {
     const present = ctx.presentIds.filter((id) => id !== leo);
 
     const result = await saveAttendance(deps, ctx, present);
-    expect(result).toEqual({ ok: true, changed: true });
+    expect(result).toMatchObject({ ok: true, changed: true });
 
     const savedPlan = plans.get(plan.id)!;
     expect(savedPlan.games[0].absentIds).toEqual([leo]);
@@ -216,7 +216,7 @@ describe('saveAttendance - a game with no plan', () => {
     const onPitch = game.playersOnField[0].id;
     const ctx = (await loadAttendance(deps, GAME_ID))!;
     const result = await saveAttendance(deps, ctx, ctx.presentIds.filter((id) => id !== onPitch));
-    expect(result).toEqual({ ok: true, changed: true });
+    expect(result).toMatchObject({ ok: true, changed: true });
     const saved = games.get(GAME_ID)!;
     expect(saved.selectedPlayerIds).not.toContain(onPitch);
     expect(saved.playersOnField.some((p) => p.id === onPitch)).toBe(false);

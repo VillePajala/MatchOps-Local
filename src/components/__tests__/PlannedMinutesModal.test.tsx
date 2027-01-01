@@ -128,6 +128,18 @@ describe('PlannedMinutesModal', () => {
     expect(screen.getByTestId('planned-minutes')).not.toHaveTextContent(/\bplayed\b|actual/i);
   });
 
+  /** The coach looked for the player with the least: whoever was ill every time was not on the page at all. */
+  it('names a player who was away from every match, outside the list', async () => {
+    const awayOf = (plan: PlaytimePlan): PlaytimePlan => ({ ...plan, games: [{ ...plan.games[0], subs: [], absentIds: ['p5'] }] });
+    useStore(makeStore([
+      { id: 'g1', teamId: 'sin', date: '2026-12-01', plan: awayOf(planWithSub('plan1', 15)) },
+      { id: 'g2', teamId: 'sin', date: '2026-12-08', plan: awayOf(planWithSub('plan2', 10)) },
+    ]));
+    open('sin');
+    expect(await screen.findByTestId('planned-minutes-never-there')).toHaveTextContent('Away from every gameOnni Ranta');
+    expect(screen.queryByTestId('planned-minutes-p5')).not.toBeInTheDocument();
+  });
+
   it('marks nobody and says when comparing starts before the third match', async () => {
     useStore(twoMatches());
     open('sin');

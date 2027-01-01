@@ -615,7 +615,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                         disabled={disableActions}
                       >
                         <HiOutlineDocumentText className="w-4 h-4" />
-                        Export JSON
+                        {t('common.exportJson', 'Export JSON')}
                       </button>
                       <button
                         role="menuitem"
@@ -628,7 +628,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                         disabled={disableActions}
                       >
                         <HiOutlineTableCells className="w-4 h-4" />
-                        Export Excel
+                        {t('common.exportExcel', 'Export Excel')}
                       </button>
                       <button
                         role="menuitem"

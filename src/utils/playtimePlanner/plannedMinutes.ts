@@ -69,6 +69,8 @@ export interface PlannedMatch {
   gameDate: string;
   lengthSeconds: number;
   players: PlannedMatchPlayer[];
+  /** Everybody the plan knew, away or not. */
+  planPlayerIds: string[];
 }
 
 export interface PlannedMatchInput {
@@ -213,6 +215,7 @@ export function plannedMatches({ games, links, plans, gameSubs, today }: Planned
       gameDate: game.gameDate,
       lengthSeconds,
       players: playersOf(engineGame, plan, planGame, squad),
+      planPlayerIds: plan.players.map((p) => p.id),
     };
     const fixture = JSON.stringify([link.planId, link.planGameId, game.gameDate, (game.opponentName ?? '').trim().toLocaleLowerCase()]);
     const played = countsAsPlayed(game);
@@ -269,6 +272,8 @@ export interface PlannedMinutes {
   averageShare: number | null;
   /** Lowest share first; players outside the team last. */
   rows: PlannedMinutesRow[];
+  /** On the team's list (or in the plans, when there is none) but away from every match. */
+  neverThereIds: string[];
 }
 
 /**
@@ -303,6 +308,9 @@ export function plannedMinutes(
     keeper: sum.goal >= sum.length,
     inTeam: !memberIds?.size || memberIds.has(playerId),
   }));
+  const neverThereIds = [...new Set([...matches.flatMap((m) => m.planPlayerIds), ...(memberIds ?? [])])].filter(
+    (id) => knownIds.has(id) && !totals.has(id) && (!memberIds?.size || memberIds.has(id)),
+  );
   const compared = rows.filter((r) => !r.keeper && r.inTeam);
   const length = compared.reduce((sum, r) => sum + r.lengthSeconds, 0);
   const comparing = matches.length >= MIN_MATCHES_TO_COMPARE;
@@ -311,6 +319,7 @@ export function plannedMinutes(
     matchCount: matches.length,
     comparing,
     averageShare,
+    neverThereIds,
     rows: rows
       .map((r) => ({
         ...r,
