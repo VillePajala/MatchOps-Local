@@ -5,11 +5,11 @@
       "date": "2027-01-01",
       "fi": [
         "Suunnitelma: merkitse poissaolijat, lisää pelaaja ja muuta yksittäisiä vaihtoja samassa näkymässä.",
-        "Joukkue: voit lisätä uuden pelaajan suoraan joukkueesta."
+        "Joukkue: voit lisätä joukkueeseen myös kokonaan uuden pelaajan."
       ],
       "en": [
         "Plan: mark who is away, add a player and change single substitutions in the same view.",
-        "Team: you can add a new player straight from the team."
+        "Team: you can also add a completely new player to a team."
       ]
     },
     {

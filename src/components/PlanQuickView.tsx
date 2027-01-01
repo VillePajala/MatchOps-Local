@@ -1136,7 +1136,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
                         {t('firstPlan.redoSubs', 'Make all the changes again')}
                       </p>
                       <p className={`${subtextStyle} px-[18px]`}>
-                        {t('firstPlan.rotationHint', 'Playing times without the goalkeeper.')}
+                        {t('firstPlan.rotationHint', "Choose how to substitute. The minutes are outfield players' playing times.")}
                       </p>
                       {rotationChoices.length === 0 && (
                         <p className={`${subtextStyle} px-[18px] py-4`} role="status">

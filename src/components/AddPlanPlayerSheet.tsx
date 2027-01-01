@@ -69,7 +69,7 @@ const AddPlanPlayerSheet: React.FC<AddPlanPlayerSheetProps> = ({ userId, planPla
 
   /** A player who is on the list already: into the match, or why not. */
   const addExisting = (player: Player) => {
-    if (inPlan.has(player.id)) setError(t('firstPlan.alreadyInPlan', '{{name}} is already in', { name: player.name }));
+    if (inPlan.has(player.id)) setError(t('firstPlan.alreadyInPlan', '{{name}} is already added', { name: player.name }));
     else if (player.archived) {
       setError(
         t('gameSettingsModal.playerIsArchived', '{{name}} is archived - restore them in the player list first.', {
@@ -176,7 +176,7 @@ const AddPlanPlayerSheet: React.FC<AddPlanPlayerSheetProps> = ({ userId, planPla
           </ul>
         ) : (
           !name && isSuccess && (
-            <p className={subtextStyle}>{t('firstPlan.allPlayersIn', 'Everyone is already on the list.')}</p>
+            <p className={subtextStyle}>{t('firstPlan.allPlayersIn', 'Everyone is already added.')}</p>
           )
         )}
       </BottomSheet>
