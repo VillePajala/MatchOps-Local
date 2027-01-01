@@ -93,7 +93,11 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
   const { showToast } = useToast();
 
   // Query for existing roster (edit mode only)
-  const { data: existingRoster = [] } = useTeamRosterQuery(teamId || null);
+  const { data: existingRoster = [], isSuccess: rosterLoaded, isError: rosterFailed } = useTeamRosterQuery(teamId || null);
+  // Until the saved players are here (and the club roster they are ticked from),
+  // the ticks say nothing about the team: no choosing, and a save leaves the
+  // team's players alone instead of writing an empty or partial list over them.
+  const rosterReady = mode === 'create' || (rosterLoaded && (existingRoster.length === 0 || masterRoster.length > 0));
   // The team's saved members. An archived member stays listed (and re-tickable) in the
   // picker even after an accidental untick; other archived players are not offered.
   const savedMemberIds = React.useMemo(() => new Set(existingRoster.map(p => p.id)), [existingRoster]);
@@ -556,11 +560,13 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
         });
 
         // Update roster
-        const rosterPlayers = masterRoster.filter(p => selectedPlayerIds.includes(p.id));
-        await setTeamRosterMutation.mutateAsync({
-          teamId: team.id,
-          roster: rosterPlayers,
-        });
+        if (rosterReady) {
+          const rosterPlayers = masterRoster.filter(p => selectedPlayerIds.includes(p.id));
+          await setTeamRosterMutation.mutateAsync({
+            teamId: team.id,
+            roster: rosterPlayers,
+          });
+        }
       }
 
       onClose();
@@ -958,11 +964,12 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       {/* Roster Header */}
                       <div className="flex items-center justify-between mb-2">
                         <span className={`${sectionLabelStyle} whitespace-nowrap`}>
-                          {t('unifiedTeamModal.roster', 'Players')} ({selectedPlayerIds.length})
+                          {t('unifiedTeamModal.roster', 'Players')}{rosterReady && ` (${selectedPlayerIds.length})`}
                         </span>
                         <button
                           type="button"
                           onClick={() => setIsEditingRoster(true)}
+                          disabled={!rosterReady}
                           aria-label={t('unifiedTeamModal.editRoster', 'Edit players')}
                           className={`${secondaryButtonStyle} shrink-0`}
                         >
@@ -974,7 +981,11 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       <div className={selectedPlayerIds.length === 0 ? '' : `${innerListStyle}`}>
                         {selectedPlayerIds.length === 0 ? (
                           <div className={`text-center py-4 ${subtextStyle}`}>
-                            {t('unifiedTeamModal.noPlayersSelected', 'No players selected. Add players under "Edit players".')}
+                            {rosterReady
+                              ? t('unifiedTeamModal.noPlayersSelected', 'No players selected. Add players under "Edit players".')
+                              : rosterFailed
+                                ? t('common.errorOccurred', 'Something went wrong. Please try again.')
+                                : t('common.loading', 'Loading...')}
                           </div>
                         ) : (
                           sortPlayersByLastName(masterRoster.filter(p => selectedPlayerIds.includes(p.id)))
@@ -1003,6 +1014,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsEditingRoster(true)}
+                        disabled={!rosterReady}
                         data-testid="team-add-players"
                         className={`${secondaryButtonStyle} w-full mt-3`}
                       >

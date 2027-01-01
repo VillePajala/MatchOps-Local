@@ -826,6 +826,18 @@ describe('PlanQuickView: players and single changes', () => {
     expect(mockAddPlayer).toHaveBeenCalledWith({ name: 'Sisu' });
   });
 
+  it('says so when adding fails, and keeps the name', async () => {
+    mockRoster = squad;
+    mockAddPlayer.mockRejectedValueOnce(new Error('storage'));
+    await openPlayers();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a player' }));
+    fireEvent.change(await screen.findByLabelText("Player's name"), { target: { value: 'Sisu' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a new player: Sisu' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Adding the player failed. Please try again.');
+    expect(screen.getByLabelText("Player's name")).toHaveValue('Sisu');
+    expect(stored()).toEqual(plan);
+  });
+
   it('a near-same name asks first, and "Same player" adds nobody new', async () => {
     mockRoster = [...squad, { id: 'r1', name: 'Emmi Korhonen' }];
     await openPlayers();

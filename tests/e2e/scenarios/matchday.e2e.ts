@@ -253,14 +253,14 @@ async function makePlan(page: Page): Promise<void> {
   await sheet.getByRole('button', { name: '-5', exact: true }).tap();
   for (let i = 0; i < 4; i++) await sheet.getByRole('button', { name: '-1', exact: true }).tap();
   await sheet.getByRole('button', { name: /^Niilo Oja/ }).tap();
-  await expect(p.getByRole('button', { name: /1' Niilo Oja kentälle, Kaapo Mäki pois/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /1' Niilo Oja kentälle, Kaapo Mäki vaihtoon/ })).toBeVisible();
   // The closed sheet lets go of him: the next tap chooses, it does not swap.
 
   await p.getByRole('button', { name: '#4: Leevi Niemi', exact: true }).tap();
   await p.getByRole('button', { name: 'Vaihto…' }).tap();
   await expect(sheet).toContainText('puoliaika');
   await sheet.getByRole('button', { name: /^Roope Salo/ }).tap();
-  await expect(p.getByRole('button', { name: /10' Roope Salo kentälle, Leevi Niemi pois/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /10' Roope Salo kentälle, Leevi Niemi vaihtoon/ })).toBeVisible();
 }
 
 /** "Luo ottelu" in the planner, back to Home, and the new match opened from its card there. */
@@ -346,7 +346,7 @@ test('M1 plan: line-up and changes from the planner stand in the match; an absen
   await expect(subSheet(page)).toBeVisible();
   await page.goBack();
   await expect(subSheet(page)).toBeHidden();
-  await expect(p.getByRole('button', { name: /1' Niilo Oja kentälle, Kaapo Mäki pois/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /1' Niilo Oja kentälle, Kaapo Mäki vaihtoon/ })).toBeVisible();
 
   await matchFromPlan(page, 'Honkalan Haukat');
   await expectNotStarted(page);

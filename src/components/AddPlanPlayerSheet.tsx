@@ -17,6 +17,7 @@ import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { queryKeys } from '@/config/queryKeys';
 import { usePlayerTeamNames } from '@/hooks/usePlayerTeamNames';
 import { matchesSearch, playerSearchFields } from '@/utils/listSearch';
+import logger from '@/utils/logger';
 import { addPlayer, getMasterRoster } from '@/utils/masterRosterManager';
 import {
   fieldErrorStyle,
@@ -99,6 +100,9 @@ const AddPlanPlayerSheet: React.FC<AddPlanPlayerSheetProps> = ({ userId, planPla
       }
       await queryClient.invalidateQueries({ queryKey: [...queryKeys.masterRoster, userId] });
       addExisting(player);
+    } catch (e) {
+      logger.error('[AddPlanPlayerSheet] adding a player failed:', e);
+      setError(t('gameSettingsModal.addToClubRosterFailed', 'Adding the player failed. Please try again.'));
     } finally {
       busyRef.current = false;
     }

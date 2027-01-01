@@ -29,10 +29,11 @@ const mockAddTeam = jest.fn();
 const mockSetRoster = jest.fn();
 const mockNoRoster: TeamPlayer[] = [];
 let mockRosters: Record<string, TeamPlayer[]> = {};
+let mockRosterState = { isSuccess: true, isError: false };
 jest.mock('@/hooks/useTeamQueries', () => ({
   useAddTeamMutation: () => ({ mutateAsync: mockAddTeam, isPending: false }),
   useUpdateTeamMutation: () => ({ mutateAsync: jest.fn(), isPending: false }),
-  useTeamRosterQuery: (id: string | null) => ({ data: (id && mockRosters[id]) || mockNoRoster }),
+  useTeamRosterQuery: (id: string | null) => ({ data: (id && mockRosters[id]) || mockNoRoster, ...mockRosterState }),
   useSetTeamRosterMutation: () => ({ mutateAsync: mockSetRoster, isPending: false }),
 }));
 
@@ -99,6 +100,7 @@ beforeEach(() => {
   mockSeasons = [];
   mockTournaments = [];
   mockRosters = {};
+  mockRosterState = { isSuccess: true, isError: false };
   mockTeamNames = undefined;
 });
 afterEach(() => cleanup());
@@ -311,6 +313,28 @@ describe('UnifiedTeamModal - a new player from the player picker', () => {
     await click('Edit players');
     expect(screen.getByText('Emmi K.').textContent).toBe('Emmi K.Veto P15');
     expect(screen.getByText('Aaro').textContent).toBe('AaroNo team');
+  });
+
+  /** @critical a save before the players are read must not write an empty list over them */
+  it("leaves the team's players alone until they have loaded", async () => {
+    mockRosterState = { isSuccess: false, isError: false };
+    const { rerender } = render(<Host team={teamA} />);
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit players' })).toBeDisabled();
+    expect(screen.getByTestId('team-add-players')).toBeDisabled();
+    await click('Save Changes');
+    expect(mockSetRoster).not.toHaveBeenCalled();
+
+    mockRosterState = { isSuccess: false, isError: true };
+    rerender(<Host team={teamA} />);
+    expect(screen.getByText('Something went wrong. Please try again.')).toBeInTheDocument();
+
+    mockRosterState = { isSuccess: true, isError: false };
+    mockRosters = { A: [aaro] };
+    rerender(<Host team={teamA} />);
+    expect(screen.getByText('Players (1)')).toBeInTheDocument();
+    await click('Save Changes');
+    expect(savedIds()).toEqual(['a']);
   });
 
   /** @critical the players of the team opened before never end up in an empty team */

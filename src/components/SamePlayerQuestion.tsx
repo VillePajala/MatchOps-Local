@@ -65,13 +65,20 @@ export function useSamePlayerQuestion(players: readonly Player[]) {
 
   const askSamePlayer = useCallback(
     async (name: string): Promise<Player | 'different' | 'dismissed'> => {
+      // One question at a time: an unanswered one adds nobody, and its caller goes on.
+      openRef.current?.answer('dismissed');
       for (const player of findSimilarPlayers(name, players)) {
+        let asked: Question | null = null;
         const answer = await new Promise<Answer>((resolve) => {
-          openRef.current = { typed: name, player, answer: resolve };
-          setQuestion(openRef.current);
+          asked = { typed: name, player, answer: resolve };
+          openRef.current = asked;
+          setQuestion(asked);
         });
-        openRef.current = null;
-        setQuestion(null);
+        // Replaced by a newer question: that one stays open.
+        if (openRef.current === asked) {
+          openRef.current = null;
+          setQuestion(null);
+        }
         if (answer === 'same') return player;
         if (answer === 'dismissed') return 'dismissed';
       }

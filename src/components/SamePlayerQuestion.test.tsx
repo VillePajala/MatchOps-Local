@@ -78,6 +78,15 @@ describe('useSamePlayerQuestion', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('a newer question replaces an unanswered one, which then adds nobody', async () => {
+    await ask('Emmi');
+    await act(async () => { fireEvent.click(screen.getByText('ask')); });
+    expect(onAnswer.mock.calls).toEqual([['dismissed']]);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await press('Same player');
+    await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith(players[0]));
+  });
+
   it('adds nobody when the view closes under the question', async () => {
     const { unmount } = await ask('Emmi');
     await act(async () => { unmount(); });
