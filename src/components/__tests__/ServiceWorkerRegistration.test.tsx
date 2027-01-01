@@ -949,6 +949,16 @@ describe('ServiceWorkerRegistration', () => {
       expect(await runCheck()).toBe('internal-update');
     });
 
+    /** The page reloaded by itself onto the newest version while its worker still waited (owner 2027-01-01). */
+    it('a waiting worker with no release newer than this one: up-to-date, no "small fix downloaded"', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ releases: [{ seq: 10, notes: { fi: ['Jo käytössä.'], en: ['Running.'] } }] }),
+      });
+      registration.waiting = makeWorker('same');
+      expect(await runCheck()).toBe('up-to-date');
+    });
+
     it('the new version already took over (another tab): update-ready', async () => {
       render(<ServiceWorkerRegistration />);
       await settle();

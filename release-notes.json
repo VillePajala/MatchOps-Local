@@ -3,6 +3,15 @@
   "releases": [
     {
       "date": "2027-01-01",
+      "fi": [
+        "Pieniä korjauksia ja parannuksia."
+      ],
+      "en": [
+        "Small fixes and improvements."
+      ]
+    },
+    {
+      "date": "2027-01-01",
       "en": [
         "Updates: what changed stays on screen until you have read it."
       ],
