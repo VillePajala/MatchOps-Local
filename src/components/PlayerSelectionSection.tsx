@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
 import { sortPlayersByLastName } from '@/utils/gamePlayerList';
+import { joinTypedNames, splitTypedNames } from '@/utils/splitPastedNames';
 import { matchesSearch, playerSearchFields } from '@/utils/listSearch';
 import { HiOutlineMagnifyingGlass, HiXMark } from 'react-icons/hi2';
 import {
@@ -139,11 +140,27 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
     const name = newPlayerName.trim();
     // `disabled` gate: the whole section serializes against the modal's
     // in-flight mutations (isProcessing) - the add-write must too.
-    if (!name || !onAddPlayer || isSubmittingAdd || disabled) return;
+    const typed = splitTypedNames(name);
+    if (typed.length === 0 || !onAddPlayer || isSubmittingAdd || disabled) return;
     setIsSubmittingAdd(true);
     setAddError(null);
     try {
-      const result = await onAddPlayer(name, newPlayerNickname.trim() || undefined);
+      const nickname = newPlayerNickname.trim() || undefined;
+      // "Aino, Eeli, Hilla" is three players; with a nickname it is one.
+      const names = nickname && typed.length > 1 ? [name] : typed;
+      const left: string[] = [];
+      const seen = new Set<string>();
+      let result: true | string = true;
+      for (const one of names) {
+        const added = seen.has(one.toLowerCase())
+          ? t('playerDetailsModal.duplicateNameError', 'A player with this name already exists')
+          : await onAddPlayer(one, nickname);
+        seen.add(one.toLowerCase());
+        if (added === true) continue;
+        left.push(one);
+        result = added;
+      }
+      if (names.length > 1) setNewPlayerName(joinTypedNames(left));
       if (result === true) {
         setNewPlayerName('');
         setNewPlayerNickname('');

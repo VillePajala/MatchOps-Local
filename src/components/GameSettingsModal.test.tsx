@@ -857,6 +857,19 @@ describe('<GameSettingsModal />', () => {
       );
     });
 
+    it('several names typed at once are all added and all selected', async () => {
+      const user = userEvent.setup();
+      const onAddPlayerToRoster = jest.fn(async (name: string) => ({ id: `new-${name}`, name, isGoalie: false, receivedFairPlayCard: false }));
+      const onSelectedPlayersChange = jest.fn();
+      renderModal({ ...defaultProps, onAddPlayerToRoster, onSelectedPlayersChange });
+      await user.click(await screen.findByRole('button', { name: `+ ${t('gameSettingsModal.addToClubRoster')}` }));
+      await user.type(screen.getByPlaceholderText(t('gameSettingsModal.addToClubRosterPlaceholder')), 'Aino, Eeli, Hilla');
+      await user.click(screen.getByRole('button', { name: t('common.add') }));
+      await waitFor(() =>
+        expect(onSelectedPlayersChange).toHaveBeenLastCalledWith(['p1', 'p2', 'new-Aino', 'new-Eeli', 'new-Hilla']),
+      );
+    });
+
     it('failed club-write selects nothing and keeps the input open for retry', async () => {
       const user = userEvent.setup();
       const onAddPlayerToRoster = jest.fn().mockResolvedValue(null);

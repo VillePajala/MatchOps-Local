@@ -9,6 +9,8 @@ import { Player } from '@/types';
 import logger from '@/utils/logger';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { joinTypedNames, splitTypedNames } from '@/utils/splitPastedNames';
+import { VALIDATION_LIMITS } from '@/config/validationLimits';
 
 interface PlayerDetailsModalProps {
   isOpen: boolean;
@@ -97,10 +99,62 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
     }
   };
 
+  /**
+   * "Aino, Eeli, Hilla" in the name field: several players, by name only. The
+   * ones that could not be added stay in the field with the reason.
+   */
+  const addSeveral = async (names: string[], addNext: boolean) => {
+    if (!onAddPlayer) return;
+    setSaveError(null);
+    const taken = new Set(players.map((p) => p.name.trim().toLowerCase()));
+    const added: string[] = [];
+    const duplicates: string[] = [];
+    const failed: string[] = [];
+    for (const one of names) {
+      const key = one.toLowerCase();
+      if (taken.has(key)) {
+        duplicates.push(one);
+        continue;
+      }
+      try {
+        if ((await onAddPlayer({ name: one, nickname: '', jerseyNumber: '', notes: '' })) === false) {
+          failed.push(one);
+          continue;
+        }
+      } catch (error) {
+        logger.error('Failed to add a player:', error);
+        failed.push(one);
+        continue;
+      }
+      taken.add(key);
+      added.push(one);
+    }
+    const left = [...duplicates, ...failed];
+    if (left.length === 0 && !addNext) {
+      onClose();
+      return;
+    }
+    setName(joinTypedNames(left));
+    setNameError(duplicates.length > 0 ? t('playerDetailsModal.duplicateNameError', 'A player with this name already exists') : null);
+    if (failed.length > 0) {
+      setSaveError(t('rosterSettingsModal.errors.addFailed', 'Error adding player {{playerName}}. Please try again.', { playerName: failed.join(', ') }));
+    }
+    setLastAddedName(added.length > 0 ? added.join(', ') : null);
+    nameInputRef.current?.focus();
+  };
+
   const saveOnce = async (addNext: boolean) => {
-    const trimmedName = name.trim();
+    const names =
+      mode === 'create' ? splitTypedNames(name, { maxNameLength: VALIDATION_LIMITS.PLAYER_NAME_MAX }) : [name.trim()];
     const trimmedNickname = nickname.trim();
 
+    // A nickname, number or note belongs to one player, so then it is one.
+    if (names.length > 1 && !trimmedNickname && !jerseyNumber.trim() && !notes.trim()) {
+      await addSeveral(names, addNext);
+      return;
+    }
+    // One name goes without the separators around it ("Aino;").
+    const trimmedName = names.length > 1 ? name.trim() : names[0];
     if (!trimmedName) {
       return; // Name is required
     }

@@ -203,11 +203,11 @@ describe('TimerOverlay', () => {
 
   it('opens reset confirmation and calls onResetTimer on confirm', async () => {
     render(<TimerOverlay {...baseProps} timeElapsedInSeconds={10} />);
-    const resetButton = screen.getByRole('button', { name: /^reset$/i });
+    const resetButton = screen.getByRole('button', { name: 'Reset the match clock' });
     fireEvent.click(resetButton);
 
     // Confirmation modal should appear
-    const dialog = await screen.findByRole('dialog', { name: /reset timer/i });
+    const dialog = await screen.findByRole('dialog', { name: /reset the match clock/i });
     const confirmInDialog = within(dialog).getByRole('button', { name: /reset/i });
     fireEvent.click(confirmInDialog);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineInformationCircle, HiOutlineScale, HiXMark } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
@@ -18,6 +18,7 @@ import {
   inputBaseStyle,
   labelStyle,
   linkStyle,
+  quietLinkStyle,
   sectionLabelStyle,
   subtextStyle,
   segmentFixedStyle,
@@ -47,6 +48,7 @@ import { drillAgeLabel } from './DrillEditor';
 import { FOCUS_TAGS_SHOWN, ageKey, parseAgeKey, practiceAgeOf } from './drillLibraryLogic';
 import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
+import type { ThemePicks, ThemePracticeValues } from './keptThemePractice';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
@@ -54,14 +56,6 @@ const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 wh
 const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 /** "Käytetty kerran" reads as the second half of "15 min · käytetty kerran". */
 const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
-
-/** What the coach has ticked, for one theme (a new theme starts again from the pre-tick). */
-interface Picks {
-  themeKey: string;
-  ticked: string[];
-  /** Minutes set by a count chip or "Jaa aika tasan" (per practice: the library keeps its own). */
-  minutes: Record<string, number>;
-}
 
 /**
  * "Teemaan sopivat harjoitteet" (plan section 13 #15, reworked by #28 / #29):
@@ -88,6 +82,10 @@ export default function ThemePracticeSheet({
   sessionId,
   title,
   practiceAge = null,
+  initialDate,
+  kept = null,
+  onKeep,
+  onStartOver,
   onApply,
   onClose,
 }: {
@@ -109,14 +107,23 @@ export default function ThemePracticeSheet({
   title?: string;
   /** The practice's age group (#31): the list starts filtered to it. */
   practiceAge?: PracticeAge | null;
-  onApply: (result: { theme: string; minutes: number; blocks: ActivityBlock[] }) => void;
+  /** A new practice's day: shown first and changed here. Left out for a practice that has one. */
+  initialDate?: string;
+  /** The choices of a sheet left unfinished, to start from. */
+  kept?: ThemePracticeValues | null;
+  /** On every change: the choices to keep, or null while they are the starting ones. */
+  onKeep?: (values: ThemePracticeValues | null) => void;
+  /** Drops the kept choices and opens the sheet afresh. */
+  onStartOver?: () => void;
+  onApply: (result: { theme: string; minutes: number; blocks: ActivityBlock[]; date?: string }) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { showToast } = useToast();
-  const [theme, setTheme] = useState(initialTheme ?? '');
-  const [minutes, setMinutes] = useState(initialMinutes > 0 ? initialMinutes : 75);
-  const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
+  const [date, setDate] = useState(kept?.date ?? initialDate ?? '');
+  const [theme, setTheme] = useState(kept?.theme ?? initialTheme ?? '');
+  const [minutes, setMinutes] = useState(kept?.minutes ?? (initialMinutes > 0 ? initialMinutes : 75));
+  const [ageValue, setAgeValue] = useState(() => kept?.ageValue ?? ageKey(practiceAge?.range));
   const ageOptions = useMemo(() => ageFilterOptions(t, practiceAge), [t, practiceAge]);
   // P: the preview sheet over the list owns Escape while it is open (back closes the topmost by itself).
   const [preview, setPreview] = useState<Drill | null>(null);
@@ -131,7 +138,7 @@ export default function ThemePracticeSheet({
   // T7 (owner r33): the pills first, wrapping (the first ones and the chosen one, the rest behind
   // "Näytä kaikki (N)", as in the drill form), the choice on its own line, then "Tai kirjoita oma
   // teema". Typing replaces the chosen pill; a pill empties the field.
-  const [typed, setTyped] = useState(() => (themeOptions.some((x) => sameText(x, initialTheme)) ? '' : (initialTheme ?? '')));
+  const [typed, setTyped] = useState(() => kept?.typed ?? (themeOptions.some((x) => sameText(x, initialTheme)) ? '' : (initialTheme ?? '')));
   const [allThemes, setAllThemes] = useState(false);
   const shownThemes = allThemes ? themeOptions : themeOptions.filter((x, i) => i < FOCUS_TAGS_SHOWN || sameText(x, theme));
   const pickTheme = (x: string) => {
@@ -166,11 +173,19 @@ export default function ThemePracticeSheet({
   // Until the coach touches the list, the pre-tick follows the theme and the length.
   // A new age filter, like a new theme, starts again from the pre-tick.
   const themeKey = `${theme.trim().toLocaleLowerCase()}|${ageValue}`;
-  const [touched, setTouched] = useState<Picks | null>(null);
-  const picks: Picks = useMemo(
+  const [touched, setTouched] = useState<ThemePicks | null>(kept?.touched ?? null);
+  const picks: ThemePicks = useMemo(
     () => (touched?.themeKey === themeKey ? touched : { themeKey, ticked: preTick(shown, left, ctx.theme, { exclude: already, fallback: used === 0 }), minutes: {} }),
     [touched, themeKey, shown, left, ctx.theme, already, used],
   );
+  // Kept on every change, so whatever closes the sheet costs nothing.
+  const startRef = useRef<string | null>(null);
+  useEffect(() => {
+    const values: ThemePracticeValues = { date, theme, typed, minutes, ageValue, touched };
+    const now = JSON.stringify(values);
+    startRef.current ??= now;
+    onKeep?.(!kept && now === startRef.current ? null : values);
+  }, [date, theme, typed, minutes, ageValue, touched, kept, onKeep]);
   const ticked = useMemo(() => new Set(picks.ticked), [picks.ticked]);
   const minutesOf = (d: Drill) => picks.minutes[d.id] ?? drillMinutes(d);
   const tickedList = shown.filter((d) => ticked.has(d.id) && !already.has(d.id));
@@ -299,7 +314,7 @@ export default function ThemePracticeSheet({
           <ModalStickyPrimary
             className="border-t-0! pt-2!"
             disabled={tickedList.length === 0}
-            onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(tickedList, ticked, minutesOf) })}
+            onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(tickedList, ticked, minutesOf), ...(date ? { date } : {}) })}
             dataTestId="theme-practice-apply"
           >
             {t('training.suggest.apply', 'Add to the practice session')}
@@ -307,6 +322,33 @@ export default function ThemePracticeSheet({
         </div>
       }
     >
+      {kept && onStartOver && (
+        <div className="-mb-2 flex flex-wrap items-center justify-between gap-x-2" data-testid="theme-practice-kept">
+          <p role="status" className="font-ui text-sm text-ink-2">
+            {t('training.suggest.unfinished', 'Unfinished practice session')}
+          </p>
+          <button type="button" onClick={onStartOver} className={`${quietLinkStyle} px-1!`} data-testid="theme-practice-start-over">
+            {t('newGameSetupModal.startOver', 'Start over')}
+          </button>
+        </div>
+      )}
+      {/* The day is the coach's to see and change: it was put on today without a word. */}
+      {initialDate !== undefined && (
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="theme-practice-date" className={`${labelStyle} mb-0!`}>
+            {t('training.session.date', 'Date')}
+          </label>
+          <input
+            id="theme-practice-date"
+            type="date"
+            required
+            value={date}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+            className={`${inputBaseStyle} w-auto! [color-scheme:dark]`}
+            data-testid="theme-practice-date"
+          />
+        </div>
+      )}
       {/* Theme (T7): the pills, the choice, then an own theme */}
       <div className="flex flex-col">
         <span id="theme-practice-theme-label" className={labelStyle}>

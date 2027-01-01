@@ -161,7 +161,7 @@
     "playerPlaceholder": "Pelaajan nimi…",
     "playersAdded_one": "{{count}} pelaaja lisätty",
     "playersAdded_other": "{{count}} pelaajaa lisätty",
-    "playersHint": "Liitä nimilista tai kirjoita nimi kerrallaan.",
+    "playersHint": "Liitä nimilista tai kirjoita nimet, pilkku väliin.",
     "playersTitle": "Pelaajat",
     "removePlayer": "Poista",
     "saving": "Tallennetaan…",
@@ -193,12 +193,14 @@
     "noSquad": "Lisää ensin pelaajat",
     "backHome": "Takaisin kotinäkymään",
     "noSquadHint": "Pelaajat lisätään Seura-välilehdellä.",
-    "loadFailed": "Joukkueen tietoja ei saatu ladattua"
+    "loadFailed": "Joukkueen tietoja ei saatu ladattua",
+    "timeLabel": "Kellonaika",
+    "sideLabel": "Koti vai vieras"
   },
   "firstPlan": {
     "title": "Suunnitelma",
     "change": "muuta",
-    "changeDateAria": "Muuta päivää",
+    "changeDateAria": "Muuta: päivä, kellonaika, koti vai vieras",
     "changeLengthAria": "Muuta peliaikaa",
     "facts": "{{players}} pelaajaa · {{format}} · {{periods}} × {{minutes}} min",
     "periodsLabel": "Jaksot",
@@ -628,8 +630,8 @@
     "endMatchButton": "Päätä ottelu",
     "confirmEndPeriod": "Päätetäänkö jakso {{period}} nyt? Kello siirtyy aikaan {{time}}, jakson loppuun.",
     "confirmEndMatch": "Päätetäänkö ottelu nyt? Kello siirtyy aikaan {{time}}, ottelun loppuun.",
-    "confirmResetTitle": "Nollaa ajastin",
-    "confirmReset": "Nollataanko ottelukello?",
+    "confirmResetTitle": "Nollataanko ottelukello?",
+    "confirmReset": "Kello palaa ottelun alkuun.",
     "goalSuffix": "maali",
     "teamGoalButton": "Maali meille",
     "opponentGoalButton": "Vastustaja +1",
@@ -684,7 +686,8 @@
     "remindSubsHelp": "Kello muuttuu oranssiksi ja sitten punaiseksi, kun on aika vaihtaa.",
     "plannedSubMadeToast": "Vaihto tehty: {{names}} kentälle",
     "plannedSubAndMoveMadeToast": "Vaihto tehty: {{names}} kentälle, {{moved}} uuteen paikkaan",
-    "plannedMoveMadeToast": "Paikanvaihto tehty: {{names}}"
+    "plannedMoveMadeToast": "Paikanvaihto tehty: {{names}}",
+    "resetClock": "Nollaa ottelukello"
   },
   "instructionsModal": {
     "title": "Näin se toimii",
@@ -5373,7 +5376,8 @@
       "chosenTheme": "Valittu teema:",
       "clearTheme": "Poista valittu teema",
       "ownTheme": "Tai kirjoita oma teema",
-      "ownThemePlaceholder": "esim. 1v1"
+      "ownThemePlaceholder": "esim. 1v1",
+      "unfinished": "Keskeneräinen harjoitustapahtuma"
     },
     "share": {
       "open": "Jaa",

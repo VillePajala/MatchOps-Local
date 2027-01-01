@@ -2,8 +2,8 @@
 
 /**
  * "Milloin seuraava peli?" - the one short step after the setup wizard
- * (Onboarding v3, step 4), and basic Home's "Uusi ottelu" (review R1). Date +
- * optional opponent; "Tee suunnitelma" creates the game and its one-game plan
+ * (Onboarding v3, step 4), and basic Home's "Uusi ottelu" (review R1). Date,
+ * optional opponent and kick-off time, home or away; "Tee suunnitelma" creates the game and its one-game plan
  * (the caller does that - this is the form). A quiet link goes to Home
  * instead, creating nothing; from Home a second quiet link, "Lisää asetuksia",
  * opens the full New Game form.
@@ -14,7 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { formatShortGameDay, toLocalIsoDate, upcomingWeekendDates } from '@/utils/nextGameDates';
-import type { NextGameStepDraft } from '@/utils/nextGameStepDraft';
+import { EMPTY_NEXT_GAME_STEP, type NextGameStepDraft } from '@/utils/nextGameStepDraft';
+import KickoffAndSideFields from '@/components/KickoffAndSideFields';
 import {
   CollapsibleModalHeader,
   subtextStyle,
@@ -28,7 +29,7 @@ import {
 
 export interface NextGameStepProps {
   /** Create the game + plan. Rejections are handled by the caller (toast). */
-  onSubmit: (gameDate: string, opponentName: string) => void | Promise<void>;
+  onSubmit: (answers: NextGameStepDraft) => void | Promise<void>;
   /** Go to Home without creating a game. */
   onSkip: () => void;
   isSaving: boolean;
@@ -57,17 +58,14 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
   // "Tänään" first (R13: a coach at the pitch on a weekday), then the weekend.
   const [todayIso] = useState(() => toLocalIsoDate(today ?? new Date()));
   const [weekend] = useState(() => upcomingWeekendDates(today ?? new Date()).filter((iso) => iso !== todayIso));
-  const [gameDate, setGameDateState] = useState(initialDraft?.gameDate ?? '');
-  const [opponent, setOpponentState] = useState(initialDraft?.opponent ?? '');
+  const [answers, setAnswers] = useState<NextGameStepDraft>(initialDraft ?? EMPTY_NEXT_GAME_STEP);
+  const { gameDate, opponent } = answers;
   const [showPicker, setShowPicker] = useState(false);
 
-  const setGameDate = (value: string) => {
-    setGameDateState(value);
-    onDraftChange?.({ gameDate: value, opponent });
-  };
-  const setOpponent = (value: string) => {
-    setOpponentState(value);
-    onDraftChange?.({ gameDate, opponent: value });
+  const change = (patch: Partial<NextGameStepDraft>) => {
+    const next = { ...answers, ...patch };
+    setAnswers(next);
+    onDraftChange?.(next);
   };
 
   const chips = [todayIso, ...weekend];
@@ -87,13 +85,13 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
         onSubmit={(e) => {
           e.preventDefault();
           if (!gameDate || isSaving) return;
-          void onSubmit(gameDate, opponent.trim());
+          void onSubmit({ ...answers, opponent: opponent.trim() });
         }}
       >
         <div className="-mx-5">
           <CollapsibleModalHeader title={t('nextGameStep.title', 'When is the next game?')} headingLevel={1} />
         </div>
-        <p className={`${subtextStyle} mt-1 mb-6`}>
+        <p className={`${subtextStyle} mt-1 mb-4`}>
           {t('nextGameStep.body', "We'll make a ready plan for the game. You can change everything later.")}
         </p>
 
@@ -108,7 +106,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
               data-testid={iso === todayIso ? 'next-game-date-today' : `next-game-date-${iso}`}
               aria-pressed={gameDate === iso}
               onClick={() => {
-                setGameDate(iso);
+                change({ gameDate: iso });
                 setShowPicker(false);
               }}
               className={`${gameDate === iso ? chipSelectedStyle : chipStyle} min-h-11`}
@@ -133,12 +131,12 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
             data-testid="next-game-date-input"
             aria-label={t('nextGameStep.pickDate', 'Pick a date')}
             value={gameDate}
-            onChange={(e) => setGameDate(e.target.value)}
+            onChange={(e) => change({ gameDate: e.target.value })}
             className={`${inputBaseStyle} mt-3 [color-scheme:dark]`}
           />
         )}
 
-        <label htmlFor="next-game-opponent" className={`${labelStyle} mt-6`}>
+        <label htmlFor="next-game-opponent" className={`${labelStyle} mt-4`}>
           {t('nextGameStep.opponentLabel', 'Against whom?')}{' '}
           <span className="font-normal text-ink-3">{t('nextGameStep.optional', 'optional')}</span>
         </label>
@@ -148,12 +146,20 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
           type="text"
           value={opponent}
           maxLength={VALIDATION_LIMITS.TEAM_NAME_MAX}
-          onChange={(e) => setOpponent(e.target.value)}
+          onChange={(e) => change({ opponent: e.target.value })}
           placeholder={t('nextGameStep.opponentPlaceholder', 'e.g. FC Kasiysi') ?? undefined}
           className={inputBaseStyle}
         />
 
-        <div className="mt-auto pt-8 space-y-1">
+        <KickoffAndSideFields
+          gameTime={answers.gameTime}
+          onGameTimeChange={(gameTime) => change({ gameTime })}
+          homeOrAway={answers.homeOrAway}
+          onHomeOrAwayChange={(homeOrAway) => change({ homeOrAway })}
+          className="mt-4"
+        />
+
+        <div className="mt-auto pt-6 space-y-1">
           <button
             type="submit"
             data-testid="next-game-submit"

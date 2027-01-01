@@ -111,7 +111,8 @@ import {
 } from '@/utils/playtimePlanner/reapply';
 import { getGameSubs, setGameSubs, type PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { gamesToCreate, planFooterState, staleLinkedGames } from '@/utils/playtimePlanner/planGamesStatus';
-import { getAllPlanLinks, deletePlanLinksForPlan, setPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { planListRow } from '@/utils/playtimePlanner/planListRow';
+import { getAllPlanLinks, deletePlanLinksForPlan, setPlanLink, type PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import {
   competitionDefaultDate,
   competitionEntity,
@@ -304,6 +305,27 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   }, [activePlan]);
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
   const [planList, setPlanList] = useState<PlaytimePlan[]>([]);
+  /** The matches made from the plans: the list names their opponents and days. */
+  const [listMatches, setListMatches] = useState<{ games: Record<string, AppState>; links: PlanLinksCollection }>({
+    games: {},
+    links: {},
+  });
+  useEffect(() => {
+    if (view !== 'manager' || planList.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [games, links] = await Promise.all([getSavedGames(user?.id), getAllPlanLinks()]);
+        if (!cancelled) setListMatches({ games: games ?? {}, links: links ?? {} });
+      } catch (err) {
+        // The rows still show the plans' own names.
+        logger.warn('[planner] Could not read the matches for the plan list (non-fatal)', err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [view, planList, user?.id]);
   // Per-planned-game count of unplayed real games created from it (Phase 3.4 bulk
   // re-apply). Keyed by planned-game id.
   const [linkedCounts, setLinkedCounts] = useState<Record<string, number>>({});
@@ -2814,7 +2836,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 No overflow clipping here - a row's actions menu must be able to
                 hang below the list. */}
             <div className="s1-list divide-y divide-hairline">
-              {planList.filter((p) => showArchived || !p.archived).map((p) => (
+              {planList.filter((p) => showArchived || !p.archived).map((p) => {
+                const row = planListRow(p, listMatches.games, listMatches.links, teams.map((tm) => tm.name), i18n?.language ?? 'fi');
+                return (
                 <div
                   key={p.id}
                   className="flex items-center gap-1 transition-colors hover:bg-white/[0.03] first:rounded-t-[22px] last:rounded-b-[22px]"
@@ -2826,7 +2850,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   >
                     <span className="min-w-0">
                       <span className="flex items-center gap-2 min-w-0">
-                        <span className="font-display text-[24px] font-bold leading-[1.1] text-ink truncate">{p.name}</span>
+                        <span className="font-display text-[24px] font-bold leading-[1.1] text-ink line-clamp-2 break-words">{row.title}</span>
                         {p.archived && (
                           <span className={`${badgeArchivedStyle} shrink-0`}>
                             {t('playtimePlanner.manager.archivedBadge', 'Archived')}
@@ -2834,6 +2858,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         )}
                       </span>
                       <span className={`${subtextStyle} block mt-0.5`}>
+                        {row.copyMark && <span className="font-semibold text-ink-2">{row.copyMark} · </span>}
+                        {row.facts.map((fact) => `${fact} · `).join('')}
                         {t('playtimePlanner.manager.meta', '{{games}} · {{players}}', {
                           games: t('playtimePlanner.manager.games', '{{count}} games', { count: p.games.length }),
                           players: t('playtimePlanner.manager.players', '{{count}} players', { count: p.players.length }),
@@ -2852,7 +2878,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setActionsMenuId(actionsMenuId === p.id ? null : p.id)}
-                      aria-label={`${t('playtimePlanner.manager.actions', 'Plan actions')}: ${p.name}`}
+                      aria-label={`${t('playtimePlanner.manager.actions', 'Plan actions')}: ${[row.title, row.copyMark].filter(Boolean).join(' ')}`}
                       aria-expanded={actionsMenuId === p.id}
                       className={iconButtonEditStyle}
                     >
@@ -2911,7 +2937,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
             </div>
             {/* The hidden file input behind the list menu's Import. */}

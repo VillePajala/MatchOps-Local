@@ -4,6 +4,19 @@
     {
       "date": "2027-01-01",
       "en": [
+        "Next match: add the kick-off time and home or away.",
+        "Repeat last match: what you typed stays.",
+        "Players: type many names at once, separated by commas."
+      ],
+      "fi": [
+        "Seuraava peli: voit lisätä kellonajan ja valita, pelataanko kotona vai vieraissa.",
+        "Toista edellinen peli: jo kirjoittamasi tiedot eivät katoa.",
+        "Pelaajat: kirjoita monta nimeä kerralla, pilkku väliin."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "en": [
         "Match plan: playing times are more even.",
         "Changes: choose even playing times or changes only at half time.",
         "Goalkeeper: you can change the goalkeeper at half time."

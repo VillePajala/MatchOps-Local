@@ -7,6 +7,9 @@ import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useBasicHomeActions } from '../useBasicHomeActions';
+import { deleteGameWithCleanup } from '@/services/deleteGame';
+import { getAllPlanLinks, getPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { deletePlan, getPlan } from '@/utils/playtimePlanner/storage';
 
 let mockGames: Record<string, Record<string, unknown>> = {};
 const mockSaveGame = jest.fn(async (_id: string, game: unknown, _userId?: string) => game);
@@ -63,6 +66,7 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   getPlanLink: jest.fn(async () => null),
   setPlanLink: jest.fn(async () => true),
   deletePlanLink: jest.fn(async () => true),
+  getAllPlanLinks: jest.fn(async () => ({})),
 }));
 jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ setGameSubs: jest.fn(async () => true) }));
 jest.mock('@/services/deleteGame', () => ({ deleteGameWithCleanup: jest.fn() }));
@@ -187,5 +191,42 @@ describe('useBasicHomeActions - planGame ("Suunnittele kokoonpano")', () => {
     });
     expect(pair).toBeNull();
     expect(mockShowToast).toHaveBeenCalledWith(expect.any(String), 'error');
+  });
+});
+
+describe('useBasicHomeActions - deleteGame', () => {
+  const link = { planId: 'plan1', planGameId: 'pg1' };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGames = {};
+    (deleteGameWithCleanup as jest.Mock).mockResolvedValue(true);
+    (getAllPlanLinks as jest.Mock).mockResolvedValueOnce({ g1: link });
+    (getPlan as jest.Mock).mockResolvedValueOnce({ id: 'plan1', games: [{ id: 'pg1' }] });
+  });
+  const deleteG1 = async () => {
+    const { result } = setup();
+    await act(async () => {
+      expect(await result.current.deleteGame('g1')).toBe(true);
+    });
+  };
+
+  it('takes the one-game plan of the deleted match with it', async () => {
+    await deleteG1();
+    expect(deletePlan).toHaveBeenCalledWith('plan1');
+  });
+
+  /** @critical */
+  it('keeps the plan when another match is linked to it', async () => {
+    (getAllPlanLinks as jest.Mock).mockReset().mockResolvedValueOnce({ g1: link, g2: link }).mockResolvedValue({ g2: link });
+    await deleteG1();
+    expect(deletePlan).not.toHaveBeenCalled();
+  });
+
+  /** A failed read comes back as no links at all. @critical */
+  it('deletes no plan when the links cannot be read', async () => {
+    (getPlanLink as jest.Mock).mockResolvedValueOnce(link);
+    (getAllPlanLinks as jest.Mock).mockReset().mockResolvedValue({});
+    await deleteG1();
+    expect(deletePlan).not.toHaveBeenCalled();
   });
 });

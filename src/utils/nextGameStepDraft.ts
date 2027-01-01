@@ -8,20 +8,29 @@
  * The record is removed when the step is left (plan made, "Ei nyt", back).
  *
  * localStorage, not sessionStorage like the wizard's own draft: this one has to
- * survive a full process kill, and it holds nothing but a date and a name. A
+ * survive a full process kill, and it holds nothing but a date, a time, home/away and a name. A
  * record older than a week is ignored - a step left open that long is not one
  * the coach is still in the middle of.
  */
 
+import { gameSide, type GameSide } from '@/utils/gameResult';
+
 const PREFIX = 'matchops_next_game_step_';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const CLOCK_TIME = /^\d{2}:\d{2}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface NextGameStepDraft {
   /** YYYY-MM-DD, or '' while no date is picked. */
   gameDate: string;
   opponent: string;
+  /** "HH:MM", or '' while no kick-off time is given. */
+  gameTime: string;
+  homeOrAway: GameSide;
 }
+
+/** The step before anything is answered: a home match, as in the full form. */
+export const EMPTY_NEXT_GAME_STEP: NextGameStepDraft = { gameDate: '', opponent: '', gameTime: '', homeOrAway: 'home' };
 
 interface StoredDraft extends NextGameStepDraft {
   savedAt: number;
@@ -44,6 +53,9 @@ export function readNextGameStepDraft(
     return {
       gameDate: typeof parsed.gameDate === 'string' && ISO_DATE.test(parsed.gameDate) ? parsed.gameDate : '',
       opponent: typeof parsed.opponent === 'string' ? parsed.opponent : '',
+      // Missing in a step left open before these were asked.
+      gameTime: typeof parsed.gameTime === 'string' && CLOCK_TIME.test(parsed.gameTime) ? parsed.gameTime : '',
+      homeOrAway: gameSide(parsed.homeOrAway),
     };
   } catch {
     return null;
@@ -57,7 +69,7 @@ export function writeNextGameStepDraft(
   now: number = Date.now(),
 ): void {
   try {
-    const value: StoredDraft = { gameDate: draft.gameDate, opponent: draft.opponent, savedAt: now };
+    const value: StoredDraft = { ...draft, savedAt: now };
     // eslint-disable-next-line no-restricted-globals -- one onboarding step's answers, not app data
     localStorage.setItem(keyFor(userId), JSON.stringify(value));
   } catch {

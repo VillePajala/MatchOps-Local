@@ -14,6 +14,7 @@ import { ensureStartingSlots, gameKeepers, getGameSlots } from '@/utils/playtime
 import { subMoments } from '@/utils/playtimePlanner/spread';
 import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import type { AppState, Player } from '@/types';
+import { updateGameDetails } from '@/utils/savedGames';
 import { TestFixtures } from '../../../tests/fixtures';
 
 jest.mock('react-i18next', () => ({
@@ -61,6 +62,18 @@ jest.mock('@/utils/savedGames', () => ({
   saveGame: jest.fn(async (id: string, g: AppState) => {
     mockGameStore[id] = g;
     return g;
+  }),
+  updateGameDetails: jest.fn(async (id: string, patch: Partial<AppState>) => {
+    if (!mockGameStore[id]) return null;
+    const game = mockGameStore[id];
+    // Like the real one: the positional score turns round with the side.
+    const turned = patch.homeOrAway !== undefined && patch.homeOrAway !== game.homeOrAway;
+    mockGameStore[id] = {
+      ...game,
+      ...patch,
+      ...(turned && { homeScore: game.awayScore, awayScore: game.homeScore }),
+    };
+    return mockGameStore[id];
   }),
 }));
 let mockGameSubs: unknown[] = [];
@@ -235,10 +248,61 @@ describe('PlanQuickView (compact planner)', () => {
   it('changes the date on the game', async () => {
     renderView();
     await screen.findByTestId('plan-quick-view');
-    fireEvent.click(screen.getByRole('button', { name: 'Change the date' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Change the date/ }));
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-29' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mockGameStore['game-1'].gameDate).toBe('2026-11-29'));
+  });
+
+  /** Robot coach "returning": an away match still read as a home match here. */
+  it('changes the time and the side on the game, and names the home team first', async () => {
+    renderView();
+    await screen.findByTestId('plan-quick-view');
+    const { teamName, opponentName } = mockGameStore['game-1'];
+    mockGameStore['game-1'] = { ...mockGameStore['game-1'], homeScore: 3, awayScore: 1 };
+    expect(screen.getByTestId('plan-quick-teams')).toHaveTextContent(`${teamName} – ${opponentName}`);
+    fireEvent.click(screen.getByRole('button', { name: /^Change the date/ }));
+    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByLabelText(/Kick-off time/), { target: { value: '18:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Away' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByTestId('plan-quick-teams')).toHaveTextContent(`${opponentName} – ${teamName}`);
+    expect(screen.getByTestId('plan-quick-date')).toHaveTextContent('18:00');
+    await waitFor(() => expect(mockGameStore['game-1']).toMatchObject({ gameTime: '18:00', homeOrAway: 'away' }));
+    expect(mockGameStore['game-1']).toMatchObject({ homeScore: 1, awayScore: 3 });
+  });
+
+  it('a new time alone leaves the score of an old match without a side as it is', async () => {
+    const { homeOrAway: _none, ...old } = mockGameStore['game-1'];
+    mockGameStore['game-1'] = { ...old, homeScore: 3, awayScore: 1 } as AppState;
+    renderView();
+    await screen.findByTestId('plan-quick-view');
+    fireEvent.click(screen.getByRole('button', { name: /^Change the date/ }));
+    fireEvent.change(screen.getByLabelText(/Kick-off time/), { target: { value: '18:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockGameStore['game-1'].gameTime).toBe('18:00'));
+    expect(mockGameStore['game-1']).toMatchObject({ homeScore: 3, awayScore: 1 });
+  });
+
+  /** @critical */
+  it('a failed save shows the stored match again, and the retry sends the side too', async () => {
+    (updateGameDetails as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    renderView();
+    await screen.findByTestId('plan-quick-view');
+    const { teamName, opponentName } = mockGameStore['game-1'];
+    const setAway = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Change the date/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Away' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    };
+    setAway();
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('Could not save'), 'error'));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-quick-teams')).toHaveTextContent(`${teamName} – ${opponentName}`),
+    );
+    setAway();
+    await waitFor(() => expect(mockGameStore['game-1'].homeOrAway).toBe('away'));
+    expect(screen.getByTestId('plan-quick-teams')).toHaveTextContent(`${opponentName} – ${teamName}`);
   });
 
   it('"Detailed editing" opens the full planner on this plan, and closing returns here with the changes', async () => {
@@ -578,7 +642,7 @@ describe('PlanQuickView (compact planner)', () => {
       const pitchBefore = JSON.stringify(mockGameStore['game-1'].playersOnField);
       renderView();
       await screen.findByTestId('plan-quick-view');
-      fireEvent.click(screen.getByRole('button', { name: 'Change the date' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Change the date/ }));
       fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-29' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(mockGameStore['game-1'].gameDate).toBe('2026-11-29'));

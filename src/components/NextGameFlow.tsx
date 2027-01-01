@@ -32,6 +32,7 @@ import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getAllTeamRosters, getTeams } from '@/utils/teams';
 import { getStoredSetupAgeGroup, getStoredSetupFormat } from '@/components/setupWizardActive';
 import {
+  EMPTY_NEXT_GAME_STEP,
   clearNextGameStepDraft,
   readNextGameStepDraft,
   writeNextGameStepDraft,
@@ -90,7 +91,7 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
 
   // The answers so far: from a step left open before a reload, if any (R3).
   const [initialDraft] = useState<NextGameStepDraft | null>(() => readNextGameStepDraft(userId));
-  const draftRef = useRef<NextGameStepDraft>(initialDraft ?? { gameDate: '', opponent: '' });
+  const draftRef = useRef<NextGameStepDraft>(initialDraft ?? EMPTY_NEXT_GAME_STEP);
   // Open = recorded, so a kill from here on brings the coach back to this step.
   useEffect(() => {
     if (!pair) writeNextGameStepDraft(userId, draftRef.current);
@@ -161,7 +162,7 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
   useModalHardwareBack(true, handleBack);
 
   const handleSubmit = useCallback(
-    async (gameDate: string, opponent: string) => {
+    async ({ gameDate, opponent, gameTime, homeOrAway }: NextGameStepDraft) => {
       if (load.status !== 'ready' || creatingRef.current) return;
       creatingRef.current = true;
       setIsCreating(true);
@@ -194,6 +195,8 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
           {
             ...ctx,
             gameDate,
+            gameTime,
+            homeOrAway,
             opponentName: opponent.trim() || t('nextGameStep.opponentDefault', 'Opponent'),
           },
         );

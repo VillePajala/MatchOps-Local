@@ -9,7 +9,11 @@ import type { AppState, Player, SavedGamesCollection, GameType, Gender, Point } 
 import { setGameSubs, type PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { setGameThemes } from '@/playbook/gameThemes';
 import type { GameTheme } from '@/playbook/gameThemeTypes';
-import { setPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { setPlanLink, type PlanLink } from '@/utils/playtimePlanner/planLinks';
+import { copyPlanForMatch, deletePlan, getPlan, savePlan } from '@/utils/playtimePlanner/storage';
+import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
+import { planWithAbsences } from '@/services/attendance';
+import { changePlanGameLength } from '@/services/nextGamePair';
 import { buildAutoPlacement } from '@/utils/formations';
 import { withoutFairPlayCard } from '@/utils/playerStats';
 import { getDefaultPresetIdForSize, getPresetById, getRecommendedFieldSize } from '@/config/formationPresets';
@@ -84,8 +88,10 @@ export interface StartNewGameRequest {
    * keyed by the new game id. Absent for a normal game (playersOnField stays []).
    * Phase 3: sourcePlanId/sourcePlanGameId link the game back to its plan so an
    * edited plan can be re-applied to games already created from it.
+   * copyPlan: the source is another match's plan ("Repeat last game"), so the
+   * game gets its own copy of it and is linked to that.
    */
-  prefill?: { playersOnField: Player[]; plannedSubs: PlannedGameSub[]; formationSnapPoints: Point[]; sourcePlanId?: string; sourcePlanGameId?: string };
+  prefill?: { playersOnField: Player[]; plannedSubs: PlannedGameSub[]; formationSnapPoints: Point[]; sourcePlanId?: string; sourcePlanGameId?: string; copyPlan?: boolean };
   /** Playbook themes picked in the form (flagged accounts); stored by the new game's id. */
   gameThemes?: GameTheme[];
 }
@@ -201,10 +207,9 @@ export async function buildAndPersistNewGame(
     // re-applying an edited plan later. Best-effort like the subs above.
     if (prefill?.sourcePlanId && prefill.sourcePlanGameId) {
       try {
-        await setPlanLink(newGameId, {
-          planId: prefill.sourcePlanId,
-          planGameId: prefill.sourcePlanGameId,
-        });
+        const link = { planId: prefill.sourcePlanId, planGameId: prefill.sourcePlanGameId };
+        if (prefill.copyPlan) await linkToPlanCopy(newGameId, link, request, newGameState);
+        else await setPlanLink(newGameId, link);
       } catch (linkError) {
         logger.error('[NEW GAME] Failed to store plan link (non-fatal):', linkError);
       }
@@ -247,6 +252,62 @@ export async function buildAndPersistNewGame(
   });
 
   return { gameId: newGameId, gameState: newGameState };
+}
+
+/**
+ * Save the new game its own copy of the planned game it started from, and link
+ * it to that. The copy has the match's squad and length, which the coach may
+ * have changed in the form, so the first edit of the plan keeps them.
+ */
+async function linkToPlanCopy(
+  gameId: string,
+  source: PlanLink,
+  { homeTeamName, opponentName, seasonId, tournamentId, tournamentSeriesId, numPeriods, periodDuration, prefill }: StartNewGameRequest,
+  { availablePlayers, selectedPlayerIds }: AppState,
+): Promise<void> {
+  const plan = await getPlan(source.planId);
+  const copy = plan && copyPlanForMatch(plan, source.planGameId, {
+    teamName: homeTeamName,
+    opponentName,
+    competition: seasonId
+      ? { kind: 'season', id: seasonId }
+      : tournamentId
+        ? { kind: 'tournament', id: tournamentId, seriesId: tournamentSeriesId }
+        : { kind: 'none' },
+  });
+  if (!copy) throw new Error('planned game to copy not found');
+
+  const [{ id: planGameId }] = copy.games;
+  const squad = new Set(selectedPlayerIds);
+  const inPlan = new Set(copy.players.map((p) => p.id));
+  const withSquad: PlaytimePlan = {
+    ...copy,
+    players: [
+      ...copy.players,
+      ...availablePlayers.filter((p) => squad.has(p.id) && !inPlan.has(p.id)).map(({ id, name }) => ({ id, name })),
+    ],
+    // Empty first: a player who is back stays on the bench, as in the match.
+    games: copy.games.map((g) => ({ ...g, absentIds: [] })),
+  };
+  const saved = await savePlan(
+    planWithAbsences(
+      changePlanGameLength(withSquad, planGameId, numPeriods, periodDuration),
+      planGameId,
+      copy.players.map((p) => p.id).filter((id) => !squad.has(id)),
+    ),
+  );
+  if (!saved) throw new Error('plan copy failed');
+  const linked = await setPlanLink(gameId, { planId: saved.id, planGameId: saved.games[0].id }).catch(() => false);
+  if (!linked) {
+    await deletePlan(saved.id);
+    throw new Error('plan copy link failed');
+  }
+  // The match's own substitutions move with the length too.
+  const timeOf = new Map(saved.games[0].subs.map((s) => [s.id, s.timeSeconds]));
+  const plannedSubs = prefill?.plannedSubs ?? [];
+  if (plannedSubs.some((s) => (timeOf.get(s.id) ?? s.timeSeconds) !== s.timeSeconds)) {
+    await setGameSubs(gameId, plannedSubs.map((s) => ({ ...s, timeSeconds: timeOf.get(s.id) ?? s.timeSeconds })));
+  }
 }
 
 /**

@@ -48,7 +48,7 @@ import { ensureStartingSlots, gameKeepers, keepersAreSuggested, noteKeeperPick }
 import { planSpread, subMoments } from '@/utils/playtimePlanner/spread';
 import { defaultSubTimeSeconds } from '@/utils/playtimePlanner/subs';
 import type { PlaytimePlan, PlanGame, PlanRotation } from '@/utils/playtimePlanner/types';
-import { getGame, saveGame } from '@/utils/savedGames';
+import { getGame, saveGame, updateGameDetails } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getPresetById } from '@/config/formationPresets';
 import {
@@ -62,6 +62,8 @@ import {
   type PairedGameLineup,
 } from '@/services/nextGamePair';
 import { formatShortGameDay } from '@/utils/nextGameDates';
+import { formatTeams, gameSide, type GameSide } from '@/utils/gameResult';
+import KickoffAndSideFields from '@/components/KickoffAndSideFields';
 import type { AppState } from '@/types';
 import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldView';
 import { fairnessCell } from '@/utils/playtimePlanner/colors';
@@ -143,6 +145,9 @@ const rotationChoicesFor = (plan: PlaytimePlan): { plan: PlaytimePlan; list: Rot
   return { plan, list, differ: new Set(list.map((c) => planShape(c.suggested))).size > 1 };
 };
 
+/** What "muuta" beside the day edits. */
+type MatchWhen = { gameDate: string; gameTime: string; homeOrAway: GameSide };
+
 const MINUTE_OPTIONS = [5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45];
 
 export interface PlanQuickViewProps {
@@ -168,7 +173,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const [rotationSheetOpen, setRotationSheetOpen] = useState(false);
   const [fullPlannerOpen, setFullPlannerOpen] = useState(false);
   // Draft values for the inline editors.
-  const [dateDraft, setDateDraft] = useState('');
+  const [whenDraft, setWhenDraft] = useState<MatchWhen>({ gameDate: '', gameTime: '', homeOrAway: 'home' });
   const [periodsDraft, setPeriodsDraft] = useState<1 | 2>(2);
   const [minutesDraft, setMinutesDraft] = useState(15);
   // The coach moved players on the game's pitch by hand since the plan was
@@ -250,17 +255,30 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     setPendingEdit(null);
   }, [pendingEdit]);
 
-  /** A date change touches only the game: no reason to redo its line-up. */
-  const persistGameDate = useCallback(
-    (gameDate: string) => {
+  /** Day, time and side touch only the game: no reason to redo its line-up. */
+  const whenEditRef = useRef(0);
+  const persistGameWhen = useCallback(
+    (when: MatchWhen) => {
+      const edit = ++whenEditRef.current;
       chainRef.current = chainRef.current.then(async () => {
         try {
           const stored = await getGame(gameId, userId);
           if (!stored) throw new Error('game missing');
-          await saveGame(gameId, { ...stored, gameDate }, userId);
+          // updateGameDetails turns the score round with the side, so the side
+          // goes along only when it differs from the stored match (an old match
+          // without one is a home match).
+          const { homeOrAway, ...dayAndTime } = when;
+          const patch = homeOrAway === gameSide(stored.homeOrAway) ? dayAndTime : when;
+          if (!(await updateGameDetails(gameId, patch, userId))) throw new Error('game missing');
           await queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, userId] });
         } catch (error) {
           logger.error('[PlanQuickView] date save failed:', error);
+          // Show the match as it is stored, not the change that was not saved.
+          const stored = await getGame(gameId, userId).catch(() => null);
+          if (stored && edit === whenEditRef.current) {
+            const { gameDate, gameTime, homeOrAway } = stored;
+            setGame((current) => current && { ...current, gameDate, gameTime, homeOrAway });
+          }
           showToast(t('firstPlan.saveError', 'Could not save the change. Please try again.'), 'error');
         }
       });
@@ -510,7 +528,11 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
 
   // ── Inline editors ──────────────────────────────────────────────────────
   const openDateEditor = () => {
-    setDateDraft(game?.gameDate ?? '');
+    setWhenDraft({
+      gameDate: game?.gameDate ?? '',
+      gameTime: game?.gameTime ?? '',
+      homeOrAway: gameSide(game?.homeOrAway),
+    });
     setEditing((e) => (e === 'date' ? null : 'date'));
   };
   const openLengthEditor = () => {
@@ -520,10 +542,10 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     setEditing((e) => (e === 'length' ? null : 'length'));
   };
   const applyDate = () => {
-    if (!plan || !game || !/^\d{4}-\d{2}-\d{2}$/.test(dateDraft)) return;
-    setGame({ ...game, gameDate: dateDraft });
+    if (!plan || !game || !/^\d{4}-\d{2}-\d{2}$/.test(whenDraft.gameDate)) return;
+    setGame({ ...game, ...whenDraft });
     setEditing(null);
-    void persistGameDate(dateDraft);
+    void persistGameWhen(whenDraft);
   };
   const applyLength = () => {
     if (!plan || !planGame || !game) return;
@@ -669,20 +691,28 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           <div className="-mx-4">
             <CollapsibleModalHeader title={t('firstPlan.title', 'Plan')} headingLevel={1} />
           </div>
-          <p className="text-[15px] text-ink-2 flex flex-wrap items-center gap-x-1.5">
-            <span data-testid="plan-quick-date">{formatShortGameDay(game.gameDate, language)}</span>
+          {/* The dot stands in the teams' left padding: when they wrap to their own
+              line it falls outside the paragraph and is clipped away. */}
+          <p className="text-[15px] text-ink-2 overflow-x-clip">
+            <span className="-ml-4 flex flex-wrap items-center">
+            <span className="pl-4 pr-1.5" data-testid="plan-quick-date">
+              {[formatShortGameDay(game.gameDate, language), game.gameTime].filter(Boolean).join(' · ')}
+            </span>
             <button
               type="button"
               onClick={openDateEditor}
               aria-expanded={editing === 'date'}
-              aria-label={t('firstPlan.changeDateAria', 'Change the date')}
+              aria-label={t('firstPlan.changeDateAria', 'Change the date, time or home/away')}
               className={changeLinkStyle}
             >
               {t('firstPlan.change', 'change')}
             </button>
-            <span aria-hidden="true">·</span>
-            <span className="font-semibold text-ink">
-              {game.teamName} – {game.opponentName}
+            <span className="relative pl-4">
+              <span aria-hidden="true" className="absolute left-1.5">·</span>
+              <span className="font-semibold text-ink" data-testid="plan-quick-teams">
+                {formatTeams(game.teamName, game.opponentName, game.homeOrAway)}
+              </span>
+            </span>
             </span>
           </p>
           <p className="text-[15px] text-ink-2 flex flex-wrap items-center gap-x-1.5" data-testid="plan-quick-facts">
@@ -714,9 +744,15 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             <input
               id="plan-quick-date-input"
               type="date"
-              value={dateDraft}
-              onChange={(e) => setDateDraft(e.target.value)}
+              value={whenDraft.gameDate}
+              onChange={(e) => setWhenDraft((d) => ({ ...d, gameDate: e.target.value }))}
               className={`${inputBaseStyle} [color-scheme:dark]`}
+            />
+            <KickoffAndSideFields
+              gameTime={whenDraft.gameTime}
+              onGameTimeChange={(gameTime) => setWhenDraft((d) => ({ ...d, gameTime }))}
+              homeOrAway={whenDraft.homeOrAway}
+              onHomeOrAwayChange={(homeOrAway) => setWhenDraft((d) => ({ ...d, homeOrAway }))}
             />
             <div className="flex gap-2">
               <button type="button" onClick={() => setEditing(null)} className={`${secondaryButtonStyle} flex-1`}>
@@ -725,7 +761,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
               <button
                 type="button"
                 onClick={applyDate}
-                disabled={!dateDraft}
+                disabled={!whenDraft.gameDate}
                 className={`${primaryButtonStyle} flex-1`}
               >
                 {t('common.save', 'Save')}

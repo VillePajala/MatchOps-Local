@@ -180,3 +180,24 @@ test('a user change closes club-scope modals too (#681: Settings must not surviv
   expect(screen.getByTestId('settings-state')).toHaveTextContent('closed');
   expect(screen.getByTestId('roster-state')).toHaveTextContent('closed');
 });
+
+test('a user change drops the practice from a theme that was left unfinished', () => {
+  const refs: { current: ReturnType<typeof useModalContext>['keptThemePracticeRef'] | null } = { current: null };
+  function Probe() {
+    const { keptThemePracticeRef } = useModalContext();
+    React.useEffect(() => {
+      refs.current = keptThemePracticeRef;
+    }, [keptThemePracticeRef]);
+    return null;
+  }
+  const { rerender } = render(<ModalProvider currentUserId="user-1"><Probe /></ModalProvider>);
+  refs.current!.current = {
+    source: 'new',
+    day: '2027-01-01',
+    values: { date: '2027-01-07', theme: '1v1', typed: '1v1', minutes: 60, ageValue: 'all', touched: null },
+  };
+  rerender(<ModalProvider currentUserId="user-1"><Probe /></ModalProvider>);
+  expect(refs.current!.current).not.toBeNull();
+  rerender(<ModalProvider currentUserId="user-2"><Probe /></ModalProvider>);
+  expect(refs.current!.current).toBeNull();
+});

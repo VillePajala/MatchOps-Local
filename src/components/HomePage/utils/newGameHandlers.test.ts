@@ -18,6 +18,10 @@ import type { TFunction } from 'i18next';
 
 import { buildAndPersistNewGame, persistGameFromPlan } from './newGameHandlers';
 import { setPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { deletePlan, getPlan, savePlan } from '@/utils/playtimePlanner/storage';
+import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
+import { buildReapplyPatch } from '@/utils/playtimePlanner/reapply';
+import { reshufflePlan } from '@/services/nextGamePair';
 import { getPresetById } from '@/config/formationPresets';
 
 // The plan link is written to a local-only store (not the game blob - autosave and
@@ -26,6 +30,13 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   setPlanLink: jest.fn(async () => true),
 }));
 const mockSetPlanLink = setPlanLink as jest.MockedFunction<typeof setPlanLink>;
+
+jest.mock('@/utils/playtimePlanner/storage', () => ({
+  ...jest.requireActual('@/utils/playtimePlanner/storage'),
+  getPlan: jest.fn(),
+  savePlan: jest.fn(async (plan: unknown) => plan),
+  deletePlan: jest.fn(async () => true),
+}));
 
 // Same treatment for the planned-sub schedule store (keyed by game id).
 jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
@@ -352,6 +363,137 @@ describe('newGameHandlers', () => {
       expect(mockSetPlanLink).toHaveBeenCalledWith(expect.stringMatching(/^game_/), {
         planId: 'plan-123',
         planGameId: 'plangame-456',
+      });
+    });
+
+    describe('a match that starts from another match\'s plan ("Repeat last game")', () => {
+      const pg = (id: string, label: string) => ({
+        id, label, formationId: '5v5-2-2', numberOfPeriods: 2, periodMinutes: 12, included: false,
+        startingSlots: [{ slotId: 'gk', playerId: 'p2' }], subs: [],
+      });
+      const tournamentPlan = {
+        id: 'plan1', name: 'Cup day', version: 1, createdAt: 'x', updatedAt: 'x', dayReport: 'Good day',
+        competition: { kind: 'tournament', id: 'cup', seriesId: null },
+        players: [{ id: 'p1', name: 'Player 1' }], games: [pg('pg1', 'A'), pg('pg2', 'B')],
+      };
+      const request = () => createBaseRequest({
+        seasonId: 's1',
+        prefill: {
+          playersOnField: [], plannedSubs: [], formationSnapPoints: [],
+          sourcePlanId: 'plan1', sourcePlanGameId: 'pg2', copyPlan: true,
+        },
+      });
+      beforeEach(() => {
+        mockSetPlanLink.mockClear();
+        (savePlan as jest.Mock).mockClear();
+        (deletePlan as jest.Mock).mockClear();
+        (getPlan as jest.Mock).mockResolvedValue(tournamentPlan);
+      });
+
+      /** Sharing the plan let an edit for one match rewrite the other. @critical */
+      it('gets its own one-game copy, named for the new match, and is linked to that', async () => {
+        const result = await buildAndPersistNewGame(createTestDeps(), request());
+        expect(savePlan).toHaveBeenCalledTimes(1);
+        const copy = (savePlan as jest.Mock).mock.calls[0][0];
+        expect(copy).toMatchObject({
+          name: 'Home Team – Away Team',
+          competition: { kind: 'season', id: 's1' },
+          games: [{ label: 'Away Team', included: true }],
+        });
+        const placed = copy.games[0].startingSlots.filter((s: { playerId: string | null }) => s.playerId);
+        expect(placed).toEqual([{ slotId: 'gk', playerId: 'p2' }]);
+        expect(copy.games).toHaveLength(1);
+        expect(copy.dayReport).toBeUndefined();
+        expect(copy.id).not.toBe('plan1');
+        expect(copy.games[0].id).not.toBe('pg2');
+        expect(mockSetPlanLink.mock.calls).toEqual([
+          [result!.gameId, { planId: copy.id, planGameId: copy.games[0].id }],
+        ]);
+      });
+
+      /** The plan's first edit re-applies it to the match, so it must know the match's squad. @critical */
+      describe('with the squad and length chosen in the form', () => {
+        const people = (ids: string[]) => ids.map((id) => ({ id, name: `Name ${id}` }));
+        // g did not come to the last match, x is no longer on the roster, n is new.
+        const planned = {
+          ...tournamentPlan,
+          players: people(['k', 'a', 'b', 'g', 'x', 'd']),
+          games: [{
+            ...pg('pg2', 'B'), absentIds: ['g'],
+            startingSlots: [{ slotId: 'gk', playerId: 'k' }, { slotId: 's0', playerId: 'a' }, { slotId: 's1', playerId: 'x' }],
+            subs: [{ id: 'sub1', slotId: 's0', timeSeconds: 720, inPlayerId: 'b' }],
+          }],
+        };
+        const roster = people(['k', 'a', 'b', 'g', 'd', 'n']);
+        const create = async (over: Record<string, unknown> = {}, from: typeof planned = planned) => {
+          (getPlan as jest.Mock).mockResolvedValue(from);
+          const source = buildPrefillFromPlan(from as never, from.games[0] as never, roster);
+          const result = await buildAndPersistNewGame(createTestDeps(), createBaseRequest({
+            availablePlayersForGame: roster,
+            initialSelectedPlayerIds: ['k', 'a', 'b', 'g', 'n'], // d is not coming
+            numPeriods: 2, periodDuration: 12,
+            prefill: {
+              playersOnField: [...source.playersOnField, ...source.sidelinePlayers], plannedSubs: source.plannedSubs,
+              formationSnapPoints: source.formationSnapPoints, sourcePlanId: 'plan1', sourcePlanGameId: 'pg2', copyPlan: true,
+            },
+            ...over,
+          }));
+          return { game: result!.gameState, copy: (savePlan as jest.Mock).mock.calls[0][0] };
+        };
+
+        it('has everyone in the match, and marks the others absent', async () => {
+          const { game, copy } = await create();
+          expect(copy.players.map((p: Player) => p.id)).toEqual(['k', 'a', 'b', 'g', 'x', 'd', 'n']);
+          expect([...copy.games[0].absentIds].sort()).toEqual(['d', 'x']);
+          const again = buildReapplyPatch(game, reshufflePlan(copy), copy.games[0]);
+          expect([...again.patch!.selectedPlayerIds].sort()).toEqual([...game.selectedPlayerIds].sort());
+          expect(again.patch!.selectedPlayerIds).toEqual(expect.arrayContaining(['g', 'n']));
+        });
+
+        it('keeps the line-up and the changes, without anyone who is not in the squad', async () => {
+          const { copy } = await create();
+          const starter = (slotId: string) =>
+            copy.games[0].startingSlots.find((s: { slotId: string }) => s.slotId === slotId).playerId;
+          expect([starter('gk'), starter('s0')]).toEqual(['k', 'a']);
+          expect(starter('s1')).not.toBe('x');
+          expect(copy.games[0].subs).toContainEqual(planned.games[0].subs[0]);
+          expect(JSON.stringify([copy.games[0].startingSlots, copy.games[0].subs])).not.toMatch(/"(x|d)"/);
+        });
+
+        it('puts a player who is back on the bench: the changes stay as they were', async () => {
+          const [game] = planned.games;
+          const withoutX = { ...planned, games: [{ ...game, startingSlots: game.startingSlots.slice(0, 2) }] };
+          const { copy } = await create({}, withoutX);
+          expect(copy.games[0].absentIds).not.toContain('g');
+          expect(copy.games[0].subs).toEqual(game.subs);
+        });
+
+        it('has the length of the match, and the changes of both are timed to it', async () => {
+          mockSetGameSubs.mockClear();
+          const { copy } = await create({ periodDuration: 20 });
+          expect(copy.games[0]).toMatchObject({ numberOfPeriods: 2, periodMinutes: 20 });
+          const sub = { id: 'sub1', timeSeconds: 1200 }; // half time stays half time
+          expect(copy.games[0].subs).toContainEqual(expect.objectContaining(sub));
+          expect(mockSetGameSubs.mock.calls.at(-1)![1]).toEqual([expect.objectContaining(sub)]);
+        });
+      });
+
+      it('is never linked to the other match\'s plan when the copy cannot be saved', async () => {
+        (savePlan as jest.Mock).mockResolvedValueOnce(null);
+        expect(await buildAndPersistNewGame(createTestDeps(), request())).not.toBeNull();
+        expect(mockSetPlanLink).not.toHaveBeenCalled();
+      });
+
+      it('leaves no copy behind when the link cannot be stored', async () => {
+        mockSetPlanLink.mockResolvedValueOnce(false);
+        expect(await buildAndPersistNewGame(createTestDeps(), request())).not.toBeNull();
+        expect(deletePlan).toHaveBeenCalledWith((savePlan as jest.Mock).mock.calls[0][0].id);
+      });
+
+      it('saves no plan when the match itself is not saved', async () => {
+        const deps = createTestDeps({ utilSaveGame: jest.fn().mockRejectedValue(new Error('full')) });
+        expect(await buildAndPersistNewGame(deps, request())).toBeNull();
+        expect(savePlan).not.toHaveBeenCalled();
       });
     });
 

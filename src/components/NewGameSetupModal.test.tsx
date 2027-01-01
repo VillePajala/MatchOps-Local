@@ -24,6 +24,10 @@ jest.mock('@/utils/playtimePlanner/storage', () => ({
 
 // Team selection loads the team roster through the storage layer - stub it so
 // switching teams in tests never boots the real DataStore factory.
+const mockGetPlanLink = jest.fn(async (_gameId: string): Promise<{ planId: string; planGameId: string } | null> => null);
+jest.mock('@/utils/playtimePlanner/planLinks', () => ({
+  getPlanLink: (gameId: string) => mockGetPlanLink(gameId),
+}));
 jest.mock('@/utils/teams', () => ({
   getTeamRoster: jest.fn(async () => [{ id: 'tp1', name: 'John Doe' }]),
   getTeamDisplayName: jest.fn((team: { name: string }) => team.name),
@@ -1538,6 +1542,51 @@ describe('NewGameSetupModal', () => {
       expect(onDemandFactorChange).toHaveBeenCalledWith(3);
     });
 
+    const openWithGames = async () => {
+      render(
+        <ToastProvider>
+          <NewGameSetupModal {...defaultProps} savedGames={savedGames} keptFormRef={{ current: null }} />
+        </ToastProvider>
+      );
+      await waitFor(() => expect(getLastHomeTeamName).toHaveBeenCalled());
+    };
+    const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const repeat = () => act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Repeat last game/i }));
+    });
+
+    /** Robot coach "returning": the opponent just typed was replaced. @critical */
+    test('keeps what the coach has set and fills only the rest', async () => {
+      await openWithGames();
+      fireEvent.change(screen.getByRole('textbox', { name: /Opponent Name/i }), { target: { value: 'New Rival' } });
+      fireEvent.change(byId('gameDateInput'), { target: { value: '2031-05-06' } });
+      fireEvent.change(byId('gameTimeInput'), { target: { value: '17:45' } });
+      fireEvent.change(byId('periodDurationInput'), { target: { value: '33' } });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Away' })); });
+      await repeat();
+      expect(screen.getByRole('textbox', { name: /Opponent Name/i })).toHaveValue('New Rival');
+      expect(byId('gameDateInput')).toHaveValue('2031-05-06');
+      expect(byId('gameTimeInput')).toHaveValue('17:45');
+      expect(byId('periodDurationInput')).toHaveValue('33');
+      expect(screen.getByRole('button', { name: 'Away' })).toHaveAttribute('aria-pressed', 'true');
+      // The last match was at home: its venue does not belong to an away match.
+      expect(byId('gameLocationInput')).not.toHaveValue('Recent Park');
+      expect(screen.getByRole('checkbox', { name: /John Doe/ })).toBeChecked();
+    });
+
+    test('a venue and players set by hand stay; an untouched side and opponent are filled', async () => {
+      await openWithGames();
+      fireEvent.change(byId('gameLocationInput'), { target: { value: 'My Park' } });
+      await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: /Jane Smith/ })); });
+      const ticked = () => screen.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).checked);
+      const before = ticked();
+      await repeat();
+      expect(byId('gameLocationInput')).toHaveValue('My Park');
+      expect(ticked()).toEqual(before);
+      expect(screen.getByRole('textbox', { name: /Opponent Name/i })).toHaveValue('Recent Rival');
+      expect(byId('periodDurationInput')).toHaveValue('30');
+    });
+
     test('button is hidden when there are no saved games', async () => {
       renderModal();
       await waitFor(() => expect(getLastHomeTeamName).toHaveBeenCalled());
@@ -1614,9 +1663,33 @@ describe('NewGameSetupModal', () => {
       expect(gk.isGoalie).toBe(true);
     });
 
-    test('"Repeat last game" clears an active plan prefill (no stale plan attaches)', async () => {
-      // Both affordances are clickable at once; repeating the last game states
-      // a new intent, so the plan's lineup/subs/link must not ride along.
+    test('"Repeat last game" starts from the last game\'s plan when none is chosen', async () => {
+      (getPlans as jest.Mock).mockResolvedValueOnce({ plan1: planFixture });
+      mockGetPlanLink.mockResolvedValueOnce({ planId: 'plan1', planGameId: 'pg1' });
+      render(
+        <ToastProvider>
+          <NewGameSetupModal
+            {...defaultProps}
+            savedGames={{ g1: { opponentName: 'Recent Rival', homeOrAway: 'home', periodDurationMinutes: 30, selectedPlayerIds: ['player1'], createdAt: '2024-06-01T10:00:00.000Z' } } as never}
+          />
+        </ToastProvider>
+      );
+      await screen.findByLabelText('Prefill from plan (optional)');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Repeat last game/i }));
+      });
+      expect(mockGetPlanLink).toHaveBeenCalledWith('g1');
+      await waitFor(() => expect(screen.getByLabelText('Prefill from plan (optional)')).toHaveValue('plan1'));
+      expect(screen.getByLabelText('Plan game')).toHaveValue('pg1');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Create Game/i }));
+      });
+      await waitFor(() => expect(mockOnStart).toHaveBeenCalled());
+      const call = mockOnStart.mock.calls[0];
+      expect(call[call.length - 3]).toMatchObject({ sourcePlanId: 'plan1', sourcePlanGameId: 'pg1', copyPlan: true });
+    });
+
+    test('"Repeat last game" keeps a chosen plan, its length and its line-up', async () => {
       (getPlans as jest.Mock).mockResolvedValueOnce({ plan1: planFixture });
       const savedGames = {
         g1: {
@@ -1643,15 +1716,16 @@ describe('NewGameSetupModal', () => {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /Repeat last game/i }));
       });
-      // The prefill picker resets to "no plan".
-      expect((screen.getByLabelText('Prefill from plan (optional)') as HTMLSelectElement).value).toBe('');
+      expect(screen.getByLabelText('Prefill from plan (optional)')).toHaveValue('plan1');
+      expect(document.getElementById('periodDurationInput')).toHaveValue('12');
+      expect(screen.getByRole('textbox', { name: /Opponent Name/i })).toHaveValue('Recent Rival');
 
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /Create Game/i }));
       });
       await waitFor(() => expect(mockOnStart).toHaveBeenCalled());
       const call = mockOnStart.mock.calls[0];
-      expect(call[call.length - 3]).toBeUndefined(); // no prefill payload
+      expect(call[call.length - 3]).toMatchObject({ sourcePlanId: 'plan1', sourcePlanGameId: 'pg1' });
     });
 
     /**
@@ -2695,6 +2769,52 @@ describe('NewGameSetupModal', () => {
       });
       expect(screen.getByRole('textbox', { name: /Opponent Name/i })).toHaveValue('Old Foe');
     });
+
+    /** What a chosen team's competition filled in is not the coach's own. @critical */
+    describe('"Repeat last game" after changing the team', () => {
+      const team2 = { ...oneTeam[0], id: 'team2', name: 'KoPa P12', boundSeasonId: 'season2' };
+      const season2 = {
+        id: 'season2', name: 'Futsal League', gameType: 'futsal' as const, periodCount: 1, periodDuration: 12, location: 'League Hall',
+      };
+      const team2Last = {
+        ...previousHomeGame, teamId: 'team2', opponentName: 'Team2 Foe', seasonId: 'season2', numberOfPeriods: 2,
+        periodDurationMinutes: 33, gameLocation: 'Koivulan kenttä', selectedPlayerIds: ['player2'], createdAt: '2026-10-01T10:00:00.000Z',
+      };
+      const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+      const openAndSwitch = async (before: () => void = () => {}) => {
+        await openDefaults({
+          teams: [oneTeam[0], team2], seasons: [season2], keptFormRef: { current: null },
+          savedGames: { g1: previousHomeGame, g2: team2Last },
+        });
+        expect(value('teamSelectTop')).toBe('team1');
+        await act(async () => before());
+        await act(async () => {
+          fireEvent.change(document.getElementById('teamSelectTop')!, { target: { value: 'team2' } });
+        });
+        expect(value('periodDurationInput')).toBe('12');
+        expect(value('gameLocationInput')).toBe('League Hall');
+      };
+      const repeat = () => act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Repeat last game/i }));
+      });
+
+      it('replaces the values the competition filled in, and the other team\'s players', async () => {
+        await openAndSwitch(() => { fireEvent.click(screen.getByText('Jane Smith')); });
+        await repeat();
+        expect(value('periodDurationInput')).toBe('33');
+        expect(value('gameLocationInput')).toBe('Koivulan kenttä');
+        expect(screen.getByRole('button', { name: /^Soccer/i })).toHaveAttribute('aria-pressed', 'true');
+        expect(selectedCountText()).toMatch(/1\s*\/\s*2/);
+      });
+
+      it('keeps a length the coach typed after the change', async () => {
+        await openAndSwitch();
+        fireEvent.change(document.getElementById('periodDurationInput')!, { target: { value: '25' } });
+        await repeat();
+        expect(value('periodDurationInput')).toBe('25'); // also the first team's starting value
+        expect(value('gameLocationInput')).toBe('Koivulan kenttä');
+      });
+    });
   });
   /**
    * #30: a season / tournament carries its venue's address and pin, and a game
@@ -3110,6 +3230,20 @@ describe('NewGameSetupModal', () => {
         await tap('open-form');
         args = await create();
         expect([args[11], args[17], args[18]]).toEqual([null, '', null]);
+      });
+
+      it('the last match\'s plan is still taken as a copy, and not at all once cleared', async () => {
+        (getPlans as jest.Mock).mockResolvedValue({ plan1: plan });
+        mockGetPlanLink.mockResolvedValueOnce({ planId: 'plan1', planGameId: 'pg1' });
+        await openHost({ savedGames: { g1: homeGame } as never });
+        await screen.findByLabelText('Prefill from plan (optional)');
+        await tap(/Repeat last game/i);
+        await waitFor(() => expect(field('prefillPlanSelect')).toHaveValue('plan1'));
+        await leaveAndReturn();
+        await waitFor(() => expect(field('prefillPlanSelect')).toHaveValue('plan1'));
+        expect((await create())[27]).toMatchObject({ sourcePlanId: 'plan1', copyPlan: true });
+        await pick('prefillPlanSelect', '');
+        expect((await create())[27]).toBeUndefined();
       });
 
       it('a plan picked in the form goes with its line-up', async () => {

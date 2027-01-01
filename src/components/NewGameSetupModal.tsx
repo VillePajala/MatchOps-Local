@@ -24,6 +24,8 @@ import {
 } from '@/utils/newGameDefaults';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
 import type { PlaytimePlan, PlanGame, PlanCompetition } from '@/utils/playtimePlanner/types';
+import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { gameSide } from '@/utils/gameResult';
 import { opponentFromLabel, planCompetition } from '@/utils/playtimePlanner/createFromPlan';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import {
@@ -122,6 +124,8 @@ interface NewGameSetupModalProps {
       formationSnapPoints: Point[];
       sourcePlanId: string;
       sourcePlanGameId: string;
+      /** Another match's plan ("Repeat last game"): the new match gets its own copy. */
+      copyPlan?: boolean;
     },
     // Friendly / practice match: excluded from competitive stat totals by default.
     isFriendly?: boolean,
@@ -277,6 +281,17 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
    * overwritten silently. Clearing the venue by hand hands it back.
    */
   const venueByHandRef = useRef(false);
+  /** The coach chose home or away: "Repeat last game" leaves it. */
+  const sideByHandRef = useRef(false);
+  /**
+   * What the form itself filled after the defaults (the team's or the chosen
+   * competition, a plan, "Repeat last game"): not set by the coach, so repeating
+   * may replace it.
+   */
+  const appFilledRef = useRef<Partial<NewGameFormValues>>({});
+  const noteFilled = useCallback((filled: Partial<NewGameFormValues>) => {
+    Object.assign(appFilledRef.current, filled);
+  }, []);
   /** Assigned every render below (it closes over the handlers); run once per opening. */
   const applyNewGameDefaultsRef = useRef<() => void>(() => {});
   /** The planner's "Luo ottelu" source, read once per opening (after the defaults). */
@@ -375,6 +390,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
         formationSnapPoints: Point[];
         sourcePlanId: string;
         sourcePlanGameId: string;
+        copyPlan?: boolean;
       }
     | undefined
   >(undefined);
@@ -510,38 +526,6 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     [storedVenues, savedGames],
   );
 
-  const handleRepeatLastGame = useCallback(() => {
-    if (!lastGame) return;
-    // "Repeat last game" states an intent: build THIS game from the previous
-    // one. An active plan prefill would otherwise silently ride along (old
-    // plan's lineup, snap points, sub schedule AND a plan link) - clear it,
-    // same rule as switching teams.
-    setPrefillPlanId('');
-    setPrefillGameId('');
-    setPrefillPayload(undefined);
-    setPrefillMissingCount(0);
-    setOpponentName(lastGame.opponentName ?? '');
-    setGameLocation(lastGame.gameLocation ?? '');
-    // The pin belongs to the venue, so it travels with it.
-    setLocationLat(lastGame.locationLat);
-    setLocationLng(lastGame.locationLng);
-    setLocationAddress(lastGame.locationAddress);
-    // The pitch is deliberately NOT carried over. Repeating a game is about
-    // not retyping the opponent and the venue; the pitch is the one part that
-    // commonly differs between two matches at the same place, so an empty box
-    // beats a stale number.
-    setFieldNumber('');
-    setLocalPeriodDurationString(lastGame.periodDurationMinutes ? String(lastGame.periodDurationMinutes) : '15');
-    setLocalNumPeriods(lastGame.numberOfPeriods === 1 ? 1 : 2);
-    setLocalHomeOrAway(lastGame.homeOrAway === 'away' ? 'away' : 'home');
-    setGameType(lastGame.gameType ?? 'soccer');
-    if (typeof lastGame.demandFactor === 'number') onDemandFactorChange(lastGame.demandFactor);
-    teamPlayersMissingRef.current = false;
-    // Only carry over players who are still in the master roster.
-    setSelectedPlayerIds((lastGame.selectedPlayerIds ?? []).filter(id => pickableRoster.some(p => p.id === id)));
-    showToast(t('newGameSetupModal.repeatedLastGame', 'Filled from your last game'), 'success');
-  }, [lastGame, pickableRoster, onDemandFactorChange, showToast, t]);
-
   // Memoize reset function
   const resetForm = useCallback(() => {
     setOpponentName('');
@@ -591,6 +575,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       setShownOpening(openingRef.current);
       defaultValuesRef.current = null;
       keptByThisRef.current = false;
+      appFilledRef.current = {};
       const isRestored = restoreKeptFormRef.current();
       setRestored(isRestored);
       if (!isRestored) {
@@ -598,6 +583,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
         homeNameLockedRef.current = false;
         venueFromDefaultsRef.current = false;
         venueByHandRef.current = false;
+        sideByHandRef.current = false;
         // The coach's team, its players and its previous game's settings (D6).
         // Once per opening: the host renders this form only after the teams,
         // games and competitions have loaded, and nothing re-applies it later
@@ -676,15 +662,17 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
 
   /** Build + apply the prefill for one planned game (shared by the picker and planSource). */
   const applyPlanPrefill = useCallback(
-    (plan: PlaytimePlan, game: PlanGame, roster: Player[]) => {
+    (plan: PlaytimePlan, game: PlanGame, roster: Player[], copyPlan = false) => {
       const result = buildPrefillFromPlan(plan, game, roster);
       teamPlayersMissingRef.current = false;
       setSelectedPlayerIds(result.selectedPlayerIds);
       // Seed the game's period config from the PLANNED game (still editable):
       // without this a 2x12 plan lands in a 2x10 default game and the planned
       // half-time sub prompt fires two minutes into the second half.
-      setLocalNumPeriods(game.numberOfPeriods === 1 ? 1 : 2);
-      setLocalPeriodDurationString(String(game.periodMinutes));
+      const length = { numPeriods: game.numberOfPeriods === 1 ? 1 : 2, periodDuration: String(game.periodMinutes) } as const;
+      setLocalNumPeriods(length.numPeriods);
+      setLocalPeriodDurationString(length.periodDuration);
+      noteFilled(length);
       setPrefillPayload({
         // Starters on the field + planned subs parked on the sideline in one array;
         // the sideline players render as waiting subs (desaturated, position-labelled).
@@ -695,10 +683,11 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
         // Link back to the plan so an edited plan can be re-applied later.
         sourcePlanId: plan.id,
         sourcePlanGameId: game.id,
+        ...(copyPlan && { copyPlan }),
       });
       setPrefillMissingCount(result.missingPlayerIds.length);
     },
-    [],
+    [noteFilled],
   );
 
   applyPlanSourceRef.current = () => {
@@ -748,8 +737,10 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       // the team's last venue on the side the plan names, or none.
       if (venueFromDefaultsRef.current) {
         const teamId = planTeam?.id ?? defaultsTeamIdRef.current;
-        handleVenueChange(venueFor(savedGames, teamId, fromLabel.homeOrAway) ?? { name: '' });
+        const venue = venueFor(savedGames, teamId, fromLabel.homeOrAway) ?? { name: '' };
+        handleVenueChange(venue);
         setFieldNumber('');
+        noteFilled({ gameLocation: venue.name, fieldNumber: '' });
       }
     }
   };
@@ -991,11 +982,12 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     if (venueByHandRef.current) return;
     const venue = venueFromCompetition(competition);
     setGameLocation(venue.gameLocation);
+    noteFilled({ gameLocation: venue.gameLocation, fieldNumber: '' });
     setLocationAddress(venue.locationAddress);
     setLocationLat(venue.locationLat);
     setLocationLng(venue.locationLng);
     setFieldNumber('');
-  }, []);
+  }, [noteFilled]);
 
   // Helper to apply season settings to form
   const applySeasonSettings = useCallback((seasonId: string) => {
@@ -1009,8 +1001,10 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       // subs at the wrong minute. Plans are made FOR seasons/tournaments, so
       // keep the binding and skip only the format overwrite.
       if (!prefillPayload) {
-        setLocalNumPeriods((s.periodCount as 1 | 2) || 2);
-        setLocalPeriodDurationString(s.periodDuration ? String(s.periodDuration) : '15');
+        const length = { numPeriods: (s.periodCount as 1 | 2) || 2, periodDuration: s.periodDuration ? String(s.periodDuration) : '15' };
+        setLocalNumPeriods(length.numPeriods);
+        setLocalPeriodDurationString(length.periodDuration);
+        noteFilled(length);
       }
       // THE COMPETITION'S START DATE IS NOT THE MATCH'S DATE, and treating it
       // as one is what produced a season record full of draws nobody played.
@@ -1037,10 +1031,11 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       setCustomLeagueName(seasonLeagueId === CUSTOM_LEAGUE_ID ? s.customLeagueName || '' : '');
       // Prefill game type from season (defaults to 'soccer' if not set)
       setGameType(s.gameType || 'soccer');
+      noteFilled({ gameType: s.gameType || 'soccer' });
       // Prefill gender from season (undefined if not set)
       setGender(s.gender);
     }
-  }, [seasons, prefillPayload, applyCompetitionVenue]);
+  }, [seasons, prefillPayload, applyCompetitionVenue, noteFilled]);
 
   const handleSeasonChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
@@ -1106,6 +1101,12 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       setPrefillGameId('');
       setPrefillPayload(undefined);
       setPrefillMissingCount(0);
+    }
+
+    // The new team's players replace a selection made for the other team.
+    if (!fromDefaults) {
+      playersTouchedRef.current = false;
+      setPlayersTouched(false);
     }
 
     setSelectedTeamId(teamId);
@@ -1221,18 +1222,21 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       // Same prefill guard as applySeasonSettings: the plan's format drives
       // the planned sub times; the tournament's default must not overwrite it.
       if (!prefillPayload) {
-        setLocalNumPeriods((tournament.periodCount as 1 | 2) || 2);
-        setLocalPeriodDurationString(tournament.periodDuration ? String(tournament.periodDuration) : '15');
+        const length = { numPeriods: (tournament.periodCount as 1 | 2) || 2, periodDuration: tournament.periodDuration ? String(tournament.periodDuration) : '15' };
+        setLocalNumPeriods(length.numPeriods);
+        setLocalPeriodDurationString(length.periodDuration);
+        noteFilled(length);
       }
       // Same rule as the season branch above - see the note there.
       setGameDate(laterOfTodayAnd(tournament.startDate));
       setActiveTab('tournament');
       // Prefill game type from tournament (defaults to 'soccer' if not set)
       setGameType(tournament.gameType || 'soccer');
+      noteFilled({ gameType: tournament.gameType || 'soccer' });
       // Prefill gender from tournament (undefined if not set)
       setGender(tournament.gender);
     }
-  }, [tournaments, prefillPayload, applyCompetitionVenue]);
+  }, [tournaments, prefillPayload, applyCompetitionVenue, noteFilled]);
 
   /**
    * Select one league or tournament (+ its series) and fill the form from it.
@@ -1303,6 +1307,8 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     }
     if (defaults.ageGroup) setAgeGroup(defaults.ageGroup);
     if (defaults.gameType) setGameType(defaults.gameType);
+    // These are the starting values (defaultValuesRef), whatever a competition filled on the way.
+    appFilledRef.current = {};
   };
 
   /**
@@ -1318,7 +1324,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       return false;
     }
     if (keptFormRef.current.source !== sourceRef.current) return false;
-    const { values, flags } = withoutMissingReferences(
+    const { values, flags, defaults, filled } = withoutMissingReferences(
       keptFormRef.current as KeptNewGameForm<typeof prefillPayload>,
       { roster: pickableRoster, personnel, teams, seasons, tournaments },
     );
@@ -1360,6 +1366,9 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     setLocationAddress(values.locationAddress);
     venueFromDefaultsRef.current = flags.venueFromDefaults;
     venueByHandRef.current = flags.venueByHand;
+    sideByHandRef.current = flags.sideByHand;
+    defaultValuesRef.current = defaults;
+    appFilledRef.current = { ...filled };
     setFieldNumber(values.fieldNumber);
     setLocalHomeOrAway(values.homeOrAway);
     setLocalNumPeriods(values.numPeriods);
@@ -1377,7 +1386,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     // format changed in the plan comes along, because the planned
     // substitutions are timed to it.
     const refreshFromPlan = (plan: PlaytimePlan, game: PlanGame) => {
-      applyPlanPrefill(plan, game, pickableRoster);
+      applyPlanPrefill(plan, game, pickableRoster, values.prefillPayload?.copyPlan);
       if (flags.playersTouched) setSelectedPlayerIds(values.selectedPlayerIds);
       if (
         !flags.planPeriods ||
@@ -1469,6 +1478,8 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       source: sourceRef.current,
       day: todayIso(),
       values,
+      defaults: defaultValuesRef.current,
+      filled: { ...appFilledRef.current },
       flags: {
         isTeamNameAutoFilled,
         homeNameLocked: homeNameLockedRef.current,
@@ -1476,6 +1487,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
         teamPlayersMissing: teamPlayersMissingRef.current,
         venueFromDefaults: venueFromDefaultsRef.current,
         venueByHand: venueByHandRef.current,
+        sideByHand: sideByHandRef.current,
         insistedSpelling,
         adoptedOver,
         planPeriods: planGame && {
@@ -1492,11 +1504,95 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
    * on the new side, or clears it - unless the coach has changed the venue.
    */
   const handleHomeOrAwayChange = (side: 'home' | 'away') => {
+    sideByHandRef.current = true;
     setLocalHomeOrAway(side);
     if (side === localHomeOrAway || !venueFromDefaultsRef.current) return;
     const venue = venueFor(savedGames, selectedTeamId, side);
     handleVenueChange(venue ?? { name: '' });
     setFieldNumber('');
+    noteFilled({ gameLocation: venue?.name ?? '', fieldNumber: '' });
+  };
+
+  /**
+   * "Repeat last game" fills what the coach has not set: a typed or chosen
+   * value, and a chosen plan with its squad and length, stay as they are.
+   */
+  const handleRepeatLastGame = async () => {
+    if (!lastGame) return;
+    const filled = appFilledRef.current;
+    const untouched = <K extends keyof NewGameFormValues>(key: K, value: NewGameFormValues[K]) =>
+      key in filled ? value === filled[key] : !defaultValuesRef.current || value === defaultValuesRef.current[key];
+    const hasPlan = prefillPlanId !== '';
+    const lengthIsFree =
+      !hasPlan && untouched('numPeriods', localNumPeriods) && untouched('periodDuration', localPeriodDurationString);
+    const squadIsFree = !hasPlan && !playersTouchedRef.current;
+
+    if (!opponentName.trim() || opponentName === filled.opponentName) {
+      filled.opponentName = lastGame.opponentName ?? '';
+      setOpponentName(filled.opponentName);
+    }
+    const lastSide = gameSide(lastGame.homeOrAway);
+    // A planned game's label can name the side.
+    const side = sideByHandRef.current || planSource ? localHomeOrAway : lastSide;
+    setLocalHomeOrAway(side);
+    // The venue belongs to the last game's side, so it comes only with it.
+    if (side === lastSide && !venueByHandRef.current && (!gameLocation.trim() || untouched('gameLocation', gameLocation))) {
+      filled.gameLocation = lastGame.gameLocation ?? '';
+      // The pin belongs to the venue, so it travels with it.
+      handleVenueChange({
+        name: filled.gameLocation,
+        latitude: lastGame.locationLat,
+        longitude: lastGame.locationLng,
+        address: lastGame.locationAddress,
+      });
+      // The pitch is deliberately NOT carried over. Repeating a game is about
+      // not retyping the opponent and the venue; the pitch is the one part that
+      // commonly differs between two matches at the same place, so an empty box
+      // beats a stale number.
+      if (untouched('fieldNumber', fieldNumber)) setFieldNumber('');
+    }
+    if (lengthIsFree) {
+      filled.periodDuration = lastGame.periodDurationMinutes ? String(lastGame.periodDurationMinutes) : '15';
+      filled.numPeriods = lastGame.numberOfPeriods === 1 ? 1 : 2;
+      setLocalPeriodDurationString(filled.periodDuration);
+      setLocalNumPeriods(filled.numPeriods);
+    }
+    if (untouched('gameType', gameType)) {
+      filled.gameType = lastGame.gameType ?? 'soccer';
+      setGameType(filled.gameType);
+    }
+    if (typeof lastGame.demandFactor === 'number' && untouched('demandFactor', demandFactor)) {
+      filled.demandFactor = lastGame.demandFactor;
+      onDemandFactorChange(lastGame.demandFactor);
+    }
+    if (squadIsFree) {
+      teamPlayersMissingRef.current = false;
+      // Only carry over players who are still in the master roster.
+      setSelectedPlayerIds((lastGame.selectedPlayerIds ?? []).filter(id => pickableRoster.some(p => p.id === id)));
+    }
+    showToast(t('newGameSetupModal.repeatedLastGame', 'Filled from your last game'), 'success');
+
+    // The last game's plan is the starting point too, when it is still offered
+    // in the picker below (which shows it, and can clear it). The new match gets
+    // its own copy when it is created: both stay editable on their own.
+    if (!lengthIsFree || !squadIsFree) return;
+    const lastGameId = Object.entries(savedGames ?? {}).find(([, game]) => game === lastGame)?.[0];
+    if (!lastGameId) return;
+    const opening = openingRef.current;
+    const payloadBefore = prefillPayloadRef.current;
+    try {
+      const link = await getPlanLink(lastGameId);
+      const plan = playtimePlans.find((p) => p.id === link?.planId);
+      const game = plan?.games.find((g) => g.id === link?.planGameId);
+      if (!plan || !game) return;
+      // Closed, or the squad or plan changed meanwhile: the coach's choice stands.
+      if (openingRef.current !== opening || playersTouchedRef.current || prefillPayloadRef.current !== payloadBefore) return;
+      setPrefillPlanId(plan.id);
+      setPrefillGameId(game.id);
+      applyPlanPrefill(plan, game, availablePlayersForSetup, true);
+    } catch (error) {
+      logger.warn('[NewGameSetupModal] Could not read the last game\'s plan (non-fatal)', error);
+    }
   };
 
   const handleTournamentChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -1664,7 +1760,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
             {lastGame && (
               <button
                 type="button"
-                onClick={handleRepeatLastGame}
+                onClick={() => void handleRepeatLastGame()}
                 className={`${secondaryButtonStyle} w-full min-h-12`}
               >
                 <HiOutlineArrowPath className="w-[18px] h-[18px] text-ink-3" aria-hidden="true" />

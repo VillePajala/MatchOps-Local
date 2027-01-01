@@ -1044,9 +1044,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               <HiOutlineCalendarDays className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[22px] font-bold leading-tight tabular-nums text-ink" data-testid="session-when">
+              {/* The day is tapped to change it, as the pencil beside it. */}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="block min-h-11 w-full rounded text-left font-display text-[22px] font-bold leading-tight tabular-nums text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="session-when"
+              >
                 {whenText}
-              </p>
+              </button>
               {/* r25: two practices at the same time are allowed; the date row says so, quietly. */}
               {sameTime && (
                 <p className="mt-0.5 text-[14px] font-medium leading-snug text-ink-3" data-testid="session-same-time">

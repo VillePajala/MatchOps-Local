@@ -122,12 +122,37 @@ describe('NextGameFlow from basic Home', () => {
     expect(onClose).toHaveBeenCalledWith('planned');
   });
 
+  /** Robot coach "patient": neither was asked, and home was assumed silently. */
+  it('asks the kick-off time and home / away, home preselected, and hands them on', async () => {
+    renderFlow();
+    await screen.findByTestId('next-game-step');
+    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('next-game-date-today'));
+    fireEvent.change(screen.getByLabelText(/Kick-off time/), { target: { value: '12:15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Away' }));
+    expect(readNextGameStepDraft('u1')).toMatchObject({ gameTime: '12:15', homeOrAway: 'away' });
+    fireEvent.click(screen.getByTestId('next-game-submit'));
+    await screen.findByTestId('plan-quick-view-mock');
+    expect(mockCreateNextGamePair.mock.calls[0][1]).toMatchObject({ gameTime: '12:15', homeOrAway: 'away' });
+  });
+
+  it('the time is optional: without one the match has none and is a home match', async () => {
+    renderFlow();
+    await screen.findByTestId('next-game-step');
+    fireEvent.click(screen.getByTestId('next-game-date-today'));
+    fireEvent.click(screen.getByTestId('next-game-submit'));
+    await screen.findByTestId('plan-quick-view-mock');
+    expect(mockCreateNextGamePair.mock.calls[0][1]).toMatchObject({ gameTime: '', homeOrAway: 'home' });
+  });
+
   it('reopens with the answers kept before a reload (R3)', async () => {
-    writeNextGameStepDraft('u1', { gameDate: '2026-12-24', opponent: 'Rantakylä' });
+    writeNextGameStepDraft('u1', { gameDate: '2026-12-24', opponent: 'Rantakylä', gameTime: '17:30', homeOrAway: 'away' });
     renderFlow();
     await screen.findByTestId('next-game-step');
     expect(screen.getByTestId('next-game-opponent')).toHaveValue('Rantakylä');
     expect(screen.getByTestId('next-game-submit')).toBeEnabled();
+    expect(screen.getByLabelText(/Kick-off time/)).toHaveValue('17:30');
+    expect(screen.getByRole('button', { name: 'Away' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('back from the date step goes Home and forgets the step (R10)', async () => {
