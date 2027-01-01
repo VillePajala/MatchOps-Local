@@ -6,6 +6,7 @@
  * practice is saved or the changes are discarded.
  */
 import type { TFunction } from 'i18next';
+import { writeKeptTheme } from './keptThemePractice';
 import { normalizeTrainingSession, type TrainingSession } from './types';
 
 const DRAFTS_KEY = 'matchops.training.drafts.';
@@ -72,6 +73,7 @@ export function dropPracticeDraft(userId: string | null | undefined, sessionId: 
 /** Every draft of the account leaves this device (the account is deleted, or all its data is). */
 export function forgetPracticeDrafts(userId: string | null | undefined): void {
   write(userId, []);
+  writeKeptTheme(userId, null);
 }
 
 /** The content, whatever the save stamps say (a sync restamps an unchanged practice). */

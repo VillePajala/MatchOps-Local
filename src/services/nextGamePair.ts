@@ -18,7 +18,7 @@ import type { StartNewGameRequest } from '@/components/HomePage/utils/newGameHan
 import { getDefaultPresetIdForSize, getPresetById, type FieldSize } from '@/config/formationPresets';
 import { createPlan } from '@/utils/playtimePlanner/storage';
 import { changeGameFormation } from '@/utils/playtimePlanner/lineup';
-import { suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
+import { suggestAroundLineup, suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
 import { isGamePlayed, reapplyPlanToGame, type ReapplyBlockedReason } from '@/utils/playtimePlanner/reapply';
 import { defaultSubTimeSeconds, fitSubsToLength, makeSub } from '@/utils/playtimePlanner/subs';
@@ -235,9 +235,12 @@ export function reshufflePlan(plan: PlaytimePlan, random: () => number = Math.ra
   return { ...suggested, players: plan.players };
 }
 
-/** A new suggestion in the style the coach picks ("Tasaiset peliajat" / "Vain tauolla"). */
+/**
+ * The changes made again in the style the coach picks ("Tasaiset peliajat" /
+ * "Vain tauolla"). The starters, their positions and the goalkeepers stay.
+ */
 export function changePlanRotation(plan: PlaytimePlan, rotation: PlanRotation): PlaytimePlan {
-  return suggestFairShareLineup({ ...plan, rotation });
+  return suggestAroundLineup({ ...plan, rotation });
 }
 
 /**

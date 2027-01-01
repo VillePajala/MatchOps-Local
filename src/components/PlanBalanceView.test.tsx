@@ -70,6 +70,16 @@ describe('PlanBalanceView', () => {
     expect(screen.getByText(/· 1 games/)).toBeInTheDocument();
   });
 
+  /** A tournament day had its warning here, but the button that helps on another tab. */
+  it('the lineups can be suggested from next to the warnings', () => {
+    const onSuggest = jest.fn();
+    const { rerender } = render(<PlanBalanceView plan={plan([game()])} onToggleHighlight={noop} onReplaceHighlights={noop} onSuggest={onSuggest} />);
+    fireEvent.click(screen.getByTestId('balance-suggest'));
+    expect(onSuggest).toHaveBeenCalledTimes(1);
+    rerender(<PlanBalanceView plan={plan([game()])} onToggleHighlight={noop} onReplaceHighlights={noop} />);
+    expect(screen.queryByTestId('balance-suggest')).not.toBeInTheDocument();
+  });
+
   it('Positions read: shows each player’s zone breakdown and flags single-position players', () => {
     render(<PlanBalanceView plan={plan([game()])} onToggleHighlight={noop} onReplaceHighlights={noop} />);
     // Default mode is Minutes; the position breakdown is not shown yet.

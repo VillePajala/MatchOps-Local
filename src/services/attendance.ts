@@ -78,7 +78,8 @@ export interface AttendanceDeps {
 }
 
 export type AttendanceSaveResult =
-  | { ok: true; changed: boolean }
+  /** `plan`: the saved plan of a game that has one, when it changed. */
+  | { ok: true; changed: boolean; plan?: PlaytimePlan }
   | { ok: false; reason: 'started' | 'missing' | 'failed' };
 
 const chipLabel = (p: Pick<Player, 'name' | 'nickname'>): string => p.nickname?.trim() || p.name;
@@ -345,6 +346,26 @@ export function planWithNewPlayer(plan: PlaytimePlan, planGameId: string, player
 }
 
 /**
+ * The plan's changes made again ("Tasaa peliajat") and put on the game. False when
+ * the game has started. When the game does not get them, the plan goes back too.
+ */
+export async function saveEvenedPlan(
+  deps: AttendanceDeps,
+  gameId: string,
+  offer: { plan: PlaytimePlan; suggested: PlaytimePlan },
+): Promise<boolean> {
+  const game = await deps.getGame(gameId);
+  if (!game || isGamePlayed(game)) return false;
+  let applied = false;
+  try {
+    applied = (await syncPairedGame(deps, offer.suggested, gameId)).applied;
+  } finally {
+    if (!applied) await deps.savePlan(offer.plan);
+  }
+  return applied;
+}
+
+/**
  * Save the attendance. Re-reads the game first: the sheet may have been open
  * while the clock started on another screen, and the refusal must hold then too.
  */
@@ -377,7 +398,7 @@ export async function saveAttendance(
       next,
       ctx.gameId,
     );
-    if (result.applied) return { ok: true, changed: true };
+    if (result.applied) return { ok: true, changed: true, plan: next };
     return { ok: false, reason: result.reason === 'played' ? 'started' : 'failed' };
   }
 

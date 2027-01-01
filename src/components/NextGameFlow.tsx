@@ -38,6 +38,7 @@ import {
   writeNextGameStepDraft,
   type NextGameStepDraft,
 } from '@/utils/nextGameStepDraft';
+import type { GameLength } from '@/components/GameLengthFields';
 import NextGameStep from './NextGameStep';
 import PlanQuickView from './PlanQuickView';
 import { recordMilestone } from '@/utils/onboardingMilestones';
@@ -162,7 +163,7 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
   useModalHardwareBack(true, handleBack);
 
   const handleSubmit = useCallback(
-    async ({ gameDate, opponent, gameTime, homeOrAway }: NextGameStepDraft) => {
+    async ({ gameDate, opponent, gameTime, homeOrAway, length }: NextGameStepDraft & { length: GameLength }) => {
       if (load.status !== 'ready' || creatingRef.current) return;
       creatingRef.current = true;
       setIsCreating(true);
@@ -194,6 +195,7 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
           },
           {
             ...ctx,
+            ...length,
             gameDate,
             gameTime,
             homeOrAway,
@@ -268,6 +270,7 @@ const NextGameFlow: React.FC<NextGameFlowProps> = ({
         onSubmit={handleSubmit}
         onSkip={() => leave('skipped')}
         isSaving={isCreating}
+        defaultLength={{ numberOfPeriods: load.context.numberOfPeriods, periodMinutes: load.context.periodMinutes }}
         initialDraft={initialDraft}
         onDraftChange={handleDraftChange}
         onMoreSettings={

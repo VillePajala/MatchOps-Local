@@ -45,7 +45,8 @@ import {
 import { computePlanMinutes } from '@/utils/playtimePlanner/minutes';
 import { toEnginePlan } from '@/utils/playtimePlanner/adapter';
 import { ensureStartingSlots, gameKeepers, keepersAreSuggested, noteKeeperPick } from '@/utils/playtimePlanner/lineup';
-import { planSpread, subMoments } from '@/utils/playtimePlanner/spread';
+import { evenOutOffer, outfieldMinutes } from '@/utils/playtimePlanner/evenOut';
+import { subMoments } from '@/utils/playtimePlanner/spread';
 import { addOrReplaceSub, defaultSubTimeSeconds } from '@/utils/playtimePlanner/subs';
 import { NO_TEAM } from '@/utils/playtimePlanner/plannedMinutes';
 import type { PlaytimePlan, PlanGame, PlanPlayer, PlanRotation } from '@/utils/playtimePlanner/types';
@@ -66,6 +67,7 @@ import {
 import { formatShortGameDay } from '@/utils/nextGameDates';
 import { formatTeams, gameSide, type GameSide } from '@/utils/gameResult';
 import PlanFormationFields from '@/components/PlanFormationFields';
+import GameLengthFields, { type GameLength } from '@/components/GameLengthFields';
 import KickoffAndSideFields from '@/components/KickoffAndSideFields';
 import type { AppState, Player } from '@/types';
 import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldView';
@@ -94,7 +96,6 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
   inputBaseStyle,
-  selectStyle,
   segmentTrackStyle,
   segmentStyle,
   segmentSelectedStyle,
@@ -104,10 +105,6 @@ import {
   groupedListStyle,
   listRowStyle,
 } from '@/styles/modalStyles';
-
-/** An inline "muuta" link: ink, underlined, 44px tall target. */
-const changeLinkStyle =
-  'inline-flex min-h-11 -my-2.5 items-center px-1 font-ui text-sm font-semibold text-ink underline decoration-ink-3 underline-offset-[3px] hover:decoration-ink rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 /** A secondary action drawn as a quiet underlined link (44px target). */
 const quietActionStyle =
@@ -168,14 +165,10 @@ const UNDO_TOAST_MS = 10_000;
 const ROTATIONS: readonly PlanRotation[] = ['even', 'halfTime'];
 
 /** One game's plan in numbers: how many sub moments, and the outfield players' minutes. */
-const planNumbers = (plan: PlaytimePlan, game: PlanGame) => {
-  const { outfield } = planSpread({ players: plan.players, games: [{ ...game, included: true }] });
-  return {
-    moments: subMoments(game).length,
-    min: Math.round((outfield?.minSeconds ?? 0) / 60),
-    max: Math.round((outfield?.maxSeconds ?? 0) / 60),
-  };
-};
+const planNumbers = (plan: PlaytimePlan, game: PlanGame) => ({
+  moments: subMoments(game).length,
+  ...outfieldMinutes(plan, game),
+});
 
 /** Every stop and everybody's minutes in the plan, names aside: equal = the same choice for the coach. */
 const planShape = (plan: PlaytimePlan): string =>
@@ -202,8 +195,6 @@ const rotationChoicesFor = (plan: PlaytimePlan): { plan: PlaytimePlan; list: Rot
 /** What "muuta" beside the day edits. */
 type MatchWhen = { gameDate: string; gameTime: string; homeOrAway: GameSide };
 
-const MINUTE_OPTIONS = [5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45];
-
 export interface PlanQuickViewProps {
   planId: string;
   gameId: string;
@@ -222,7 +213,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const [game, setGame] = useState<AppState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<null | 'date' | 'length' | 'formation' | 'players' | 'keeper' | 'subs'>(null);
-  // The keeper picker's second row ("who takes over at half time").
+  // The keeper picker shows both halves ("who takes over at half time").
   const [secondKeeperOpen, setSecondKeeperOpen] = useState(false);
   const [addPlayerOpen, setAddPlayerOpen] = useState(false);
   // "Lisää vaihto": first who comes off (their position), then the change sheet.
@@ -236,8 +227,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const earlier = teamCount?.isAsked && teamCount.matchCount > 0 ? teamCount : null;
   // Draft values for the inline editors.
   const [whenDraft, setWhenDraft] = useState<MatchWhen>({ gameDate: '', gameTime: '', homeOrAway: 'home' });
-  const [periodsDraft, setPeriodsDraft] = useState<1 | 2>(2);
-  const [minutesDraft, setMinutesDraft] = useState(15);
+  const [lengthDraft, setLengthDraft] = useState<GameLength>({ numberOfPeriods: 2, periodMinutes: 15 });
   const [formationDraft, setFormationDraft] = useState('');
   // The coach moved players on the game's pitch by hand since the plan was
   // applied (the attendance sheet's same check). A plan edit re-applies the
@@ -540,6 +530,11 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     const now = planNumbers(plan, planGame);
     return now.moments === choice.numbers.moments && now.min === choice.numbers.min && now.max === choice.numbers.max;
   };
+  // A player away, a new one or a change made by hand can leave the minutes far apart.
+  const sameStyle = rotationChoices.find((c) => c.rotation === (plan?.rotation ?? 'even'));
+  const evenOut = plan && sameStyle ? evenOutOffer(plan, sameStyle.suggested) : null;
+  /** Both ways the same: one is enough, and none when the plan is already so. */
+  const shownChoices = rotations?.differ ? rotationChoices : rotationChoices.filter((c) => c.rotation === 'even' && !isCurrent(c));
   const pickRotation = (choice: RotationChoice) => {
     if (!isCurrent(choice)) applyNewLineup(choice.suggested);
   };
@@ -610,6 +605,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     return { keeperId: starter, laterKeepers: later };
   }, [planGame]);
   const secondKeeperId = planGame ? gameKeepers(planGame).find((id) => id !== keeperId) ?? null : null;
+  // Also after an undo has brought the second one back.
+  const showsSecondKeeper = secondKeeperOpen || secondKeeperId !== null;
 
   // The planner's own fairness read (cumulative planned minutes across the
   // whole plan + fair-share ratio): one engine run colours both the totals
@@ -657,8 +654,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   };
   const openLengthEditor = () => {
     if (!planGame) return;
-    setPeriodsDraft(planGame.numberOfPeriods === 1 ? 1 : 2);
-    setMinutesDraft(planGame.periodMinutes);
+    setLengthDraft({ numberOfPeriods: planGame.numberOfPeriods === 1 ? 1 : 2, periodMinutes: planGame.periodMinutes });
     setEditing((e) => (e === 'length' ? null : 'length'));
   };
   const applyDate = () => {
@@ -669,7 +665,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   };
   const applyLength = () => {
     if (!plan || !planGame || !game) return;
-    const next = changePlanGameLength(plan, planGame.id, periodsDraft, minutesDraft);
+    const { numberOfPeriods, periodMinutes } = lengthDraft;
+    const next = changePlanGameLength(plan, planGame.id, numberOfPeriods, periodMinutes);
     const nextGame = next.games.find((g) => g.id === planGame.id);
     const subsMoved =
       !!nextGame &&
@@ -678,8 +675,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     setEditing(null);
     guardedEdit(() => {
       setPlan(next);
-      setGame({ ...game, numberOfPeriods: periodsDraft, periodDurationMinutes: minutesDraft });
-      void persist(next, { numberOfPeriods: periodsDraft, periodDurationMinutes: minutesDraft });
+      setGame({ ...game, numberOfPeriods, periodDurationMinutes: periodMinutes });
+      void persist(next, { numberOfPeriods, periodDurationMinutes: periodMinutes });
       if (subsMoved) {
         showToast(
           t('playtimePlanner.overview.subTimesAdjusted', 'Substitution times were adjusted to the new game length.'),
@@ -710,8 +707,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     setSecondKeeperOpen(secondKeeperId !== null);
     setEditing((e) => (e === 'keeper' ? null : 'keeper'));
   };
+  // The picker stays open: the other half's keeper is often the next choice.
   const pickKeeper = (playerId: string) => {
-    setEditing(null);
     if (!plan || !planGame || !keeperId) return;
     if (playerId === keeperId) {
       // The suggestion's own keeper picked by the coach: nothing moves, but the
@@ -729,7 +726,6 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   };
   /** Who takes over at half time; null = the same keeper the whole game. */
   const pickSecondKeeper = (playerId: string | null) => {
-    setEditing(null);
     if (!plan || !planGame || !keeperId || playerId === secondKeeperId) return;
     applyNewLineup(changePlanKeepers(plan, planGame.id, playerId ? [keeperId, playerId] : [keeperId]));
   };
@@ -843,6 +839,23 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
               </li>
             ))}
           </ul>
+          {evenOut && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-hairline py-3 pl-[18px] pr-3"
+              data-testid="plan-quick-uneven"
+            >
+              <p className="min-w-0 flex-1 basis-40 text-base leading-snug text-ink">
+                {t('firstPlan.uneven', 'Playing times vary: {{min}}–{{max}} min.', { min: evenOut.min, max: evenOut.max })}
+              </p>
+              <button
+                type="button"
+                onClick={() => applyNewLineup(evenOut.suggested, t('firstPlan.evenedOut', 'Playing times evened out'))}
+                className={`${secondaryButtonStyle} shrink-0`}
+              >
+                {t('firstPlan.evenOut', 'Even them out')}
+              </button>
+            </div>
+          )}
           {earlier && (
             <div className="border-t border-hairline">
               <PlanRow
@@ -913,36 +926,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
               />
         {editing === 'length' && (
           <div className="space-y-3 px-4 pb-4 pt-1" data-testid="plan-quick-length-editor">
-            <div className={segmentTrackStyle} role="group" aria-label={t('firstPlan.periodsLabel', 'Periods')}>
-              {([1, 2] as const).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-pressed={periodsDraft === n}
-                  onClick={() => setPeriodsDraft(n)}
-                  className={periodsDraft === n ? segmentSelectedStyle : segmentStyle}
-                >
-                  {n === 1 ? t('firstPlan.periodsOne', '1 period') : t('firstPlan.periodsTwo', '2 periods')}
-                </button>
-              ))}
-            </div>
-            <label htmlFor="plan-quick-minutes" className={labelStyle}>
-              {t('firstPlan.minutesLabel', 'Minutes per period')}
-            </label>
-            <select
-              id="plan-quick-minutes"
-              value={minutesDraft}
-              onChange={(e) => setMinutesDraft(Number(e.target.value))}
-              className={selectStyle}
-            >
-              {[...new Set([...MINUTE_OPTIONS, planGame.periodMinutes])]
-                .sort((a, b) => a - b)
-                .map((m) => (
-                  <option key={m} value={m}>
-                    {t('firstPlan.minutesOption', '{{m}} min', { m })}
-                  </option>
-                ))}
-            </select>
+            <GameLengthFields value={lengthDraft} onChange={setLengthDraft} />
             <div className="flex gap-2">
               <button type="button" onClick={() => setEditing(null)} className={`${secondaryButtonStyle} flex-1`}>
                 {t('common.cancel', 'Cancel')}
@@ -1028,35 +1012,55 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
               />
           {editing === 'keeper' && keeperId && (
             <div className="space-y-3 px-4 pb-4 pt-1">
-              <div role="group" aria-label={t('firstPlan.pickKeeper', 'Who goes in goal?')} className="flex flex-wrap gap-2">
-                {comingPlayers.map((p) => (
+              {/* First whether the goal changes hands at all: a link under the
+                  names was missed by half the test coaches. */}
+              {halfTime !== null && comingPlayers.length > 1 && (
+                <div className={segmentTrackStyle} role="group" aria-label={t('firstPlan.rowKeeper', 'In goal')}>
                   <button
-                    key={p.id}
                     type="button"
-                    aria-pressed={p.id === keeperId}
-                    onClick={() => pickKeeper(p.id)}
-                    className={p.id === keeperId ? chipSelectedStyle : chipStyle}
+                    aria-pressed={!showsSecondKeeper}
+                    onClick={() => {
+                      setSecondKeeperOpen(false);
+                      pickSecondKeeper(null);
+                    }}
+                    className={showsSecondKeeper ? segmentStyle : segmentSelectedStyle}
                   >
-                    {p.name}
+                    {t('firstPlan.keeperWholeGame', 'Whole match')}
                   </button>
-                ))}
-              </div>
-              {halfTime !== null && comingPlayers.length > 1 && !secondKeeperOpen && (
-                <button type="button" onClick={() => setSecondKeeperOpen(true)} className={changeLinkStyle}>
-                  {t('firstPlan.changeKeeperAtHalfTime', 'Change the keeper at half time')}
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={showsSecondKeeper}
+                    onClick={() => setSecondKeeperOpen(true)}
+                    className={showsSecondKeeper ? segmentSelectedStyle : segmentStyle}
+                  >
+                    {t('firstPlan.keeperChanges', 'Change at half time')}
+                  </button>
+                </div>
               )}
-              {halfTime !== null && secondKeeperOpen && (
+              <div role="group" aria-label={t('firstPlan.pickKeeper', 'Who goes in goal?')}>
+                {halfTime !== null && showsSecondKeeper && (
+                  <p className={`${labelStyle} mb-2`}>{t('firstPlan.keeperFirstHalf', 'First half')}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {comingPlayers.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={p.id === keeperId}
+                      onClick={() => pickKeeper(p.id)}
+                      className={`${p.id === keeperId ? chipSelectedStyle : chipStyle} min-h-11!`}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {halfTime !== null && showsSecondKeeper && (
                 <div role="group" aria-labelledby="plan-quick-second-keeper" data-testid="plan-quick-second-keeper">
                   <p id="plan-quick-second-keeper" className={`${labelStyle} mb-2`}>
-                    {t('firstPlan.pickSecondKeeper', 'Who goes in goal at half time?')}
+                    {t('firstPlan.keeperSecondHalf', 'Second half')}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {secondKeeperId && (
-                      <button type="button" onClick={() => pickSecondKeeper(null)} className={chipStyle}>
-                        {t('firstPlan.noKeeperChange', 'No change')}
-                      </button>
-                    )}
                     {comingPlayers
                       .filter((p) => p.id !== keeperId)
                       .map((p) => (
@@ -1065,7 +1069,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
                           type="button"
                           aria-pressed={p.id === secondKeeperId}
                           onClick={() => pickSecondKeeper(p.id)}
-                          className={p.id === secondKeeperId ? chipSelectedStyle : chipStyle}
+                          className={`${p.id === secondKeeperId ? chipSelectedStyle : chipStyle} min-h-11!`}
                         >
                           {p.name}
                         </button>
@@ -1129,8 +1133,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
                       </div>
                     )}
                   </div>
-                  {/* Both ways give the same minutes and stops: nothing to choose. */}
-                  {rotations?.differ && (
+                  {rotations && (rotationChoices.length === 0 ? rotations.differ : shownChoices.length > 0) && (
                     <div className="mt-4 border-t border-hairline pt-4" role="group" aria-labelledby="plan-quick-rotation">
                       <p id="plan-quick-rotation" className="px-[18px] text-base font-semibold text-ink">
                         {t('firstPlan.redoSubs', 'Make all the changes again')}
@@ -1143,7 +1146,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
                           {t('common.loading', 'Loading...')}
                         </p>
                       )}
-                      {rotationChoices.map((choice) => {
+                      {shownChoices.map((choice) => {
                         const { moments, min, max } = choice.numbers;
                         return (
                           <button

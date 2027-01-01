@@ -262,8 +262,18 @@ describe('plannedMinutes', () => {
     gameDate: '2026-12-01',
     lengthSeconds: length * MIN,
     players: Object.entries(minutes).map(([playerId, m]) => ({ playerId, seconds: m * MIN, goalSeconds: (goal[playerId] ?? 0) * MIN })),
+    planPlayerIds: Object.keys(minutes),
   });
   const everyone = (matches: PlannedMatch[]) => new Set(matches.flatMap((m) => m.players.map((p) => p.playerId)));
+
+  it('names those who were away from every match, outside the comparison', () => {
+    const played = { ...match('a', { x: 30, y: 25 }), planPlayerIds: ['x', 'y', 'ill', 'deleted', 'guest'] };
+    const list = plannedMinutes([played], new Set(['x', 'y', 'ill', 'guest', 'new']), new Set(['x', 'y', 'ill', 'new']));
+    expect(list.neverThereIds.sort()).toEqual(['ill', 'new']);
+    expect(list.rows.map((r) => r.playerId).sort()).toEqual(['x', 'y']);
+    // Without a player list of the team, everybody in the plan counts.
+    expect(plannedMinutes([played], new Set(['x', 'y', 'ill', 'guest']), null).neverThereIds.sort()).toEqual(['guest', 'ill']);
+  });
 
   it('sorts by share of the matches attended, not by minutes', () => {
     const matches = [match('a', { x: 30, y: 25 }), match('b', { x: 15 })];
@@ -317,7 +327,7 @@ describe('plannedMinutes', () => {
   });
 
   it('handles no matches and nobody with planned time', () => {
-    expect(plannedMinutes([], new Set(), null)).toEqual({ matchCount: 0, comparing: false, averageShare: null, rows: [] });
+    expect(plannedMinutes([], new Set(), null)).toEqual({ matchCount: 0, comparing: false, averageShare: null, neverThereIds: [], rows: [] });
     const empty = ['a', 'b', 'c'].map((id) => match(id, { x: 0, y: 0 }));
     expect(plannedMinutes(empty, everyone(empty), null).rows.every((r) => !r.low && r.share === 0)).toBe(true);
   });

@@ -61,7 +61,7 @@ export const VISUAL_CEILINGS = {
     "src/components/HomePlanPrompt.tsx": 1,
     "src/components/LayoutNoticeDialog.tsx": 1,
     "src/components/NewGameSetupModal.tsx": 1,
-    "src/components/PlanQuickView.tsx": 2,
+    "src/components/PlanQuickView.tsx": 1,
     "src/components/RecommendedSetupCard.tsx": 1,
     "src/components/RulesDirectoryModal.tsx": 1,
     "src/components/legal/PrivacyPolicyContent.tsx": 13,

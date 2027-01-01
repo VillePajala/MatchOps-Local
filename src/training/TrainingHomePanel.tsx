@@ -70,9 +70,8 @@ import { draftStillFits, dropPracticeDraft, keepPracticeDraft, readPracticeDraft
 import UnfinishedPracticeCard from './UnfinishedPracticeCard';
 import { STARTER_DRILL_COUNT } from './treenitIntro';
 import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeSheet';
-import type { KeptThemePractice, ThemePracticeValues } from './keptThemePractice';
+import { readKeptTheme, writeKeptTheme, type ThemePracticeValues } from './keptThemePractice';
 import { todayIso } from '@/utils/todayIso';
-import { useModalContextOptional } from '@/contexts/ModalProvider';
 
 /** The starter drills' count (kept in treenitIntro.ts, shared with the intro sheet; a test pins it). */
 export { STARTER_DRILL_COUNT };
@@ -172,25 +171,24 @@ export default function TrainingHomePanel({
     /** A new number opens the sheet afresh ("Aloita alusta"). */
     run: number;
   } | null>(null);
-  const ownKeptRef = useRef<KeptThemePractice | null>(null);
-  const keptThemeRef = useModalContextOptional()?.keptThemePracticeRef ?? ownKeptRef;
+  /** `photo`: the plan photo of a from-photo import, in memory while the editor is open (the AI funnel); released on close. */
+  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo; photo?: PlanPhotoMemory; resumed?: PracticeDraft } | null>(null);
+  const { sessions, isLoading, isError, save, remove, refetch, userId } = useTrainingSessions();
   const openFromTheme = (session: TrainingSession, source: string) => {
-    const kept = keptThemeRef.current;
-    setFromTheme({ session, source, kept: kept?.source === source && kept.day === todayIso() ? kept.values : null, run: 0 });
+    const kept = readKeptTheme(userId, todayIso());
+    setFromTheme({ session, source, kept: kept?.source === source ? kept.values : null, run: 0 });
   };
   const themeSource = fromTheme?.source;
   const keepTheme = useCallback(
     (values: ThemePracticeValues | null) => {
       if (themeSource === undefined) return;
-      if (values) keptThemeRef.current = { source: themeSource, day: todayIso(), values };
+      const day = todayIso();
+      if (values) writeKeptTheme(userId, { source: themeSource, day, values });
       // Only looking: what another way in was left with stays.
-      else if (keptThemeRef.current?.source === themeSource) keptThemeRef.current = null;
+      else if (readKeptTheme(userId, day)?.source === themeSource) writeKeptTheme(userId, null);
     },
-    [themeSource, keptThemeRef],
+    [themeSource, userId],
   );
-  /** `photo`: the plan photo of a from-photo import, in memory while the editor is open (the AI funnel); released on close. */
-  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo; photo?: PlanPhotoMemory; resumed?: PracticeDraft } | null>(null);
-  const { sessions, isLoading, isError, save, remove, refetch, userId } = useTrainingSessions();
   /** Practices left half-made when the app closed (practiceDraft.ts), newest first. */
   const [drafts, setDrafts] = useState<PracticeDraft[]>(() => readPracticeDrafts(userId));
   const [draftsOf, setDraftsOf] = useState(userId);
@@ -697,11 +695,11 @@ export default function TrainingHomePanel({
             kept={fromTheme.kept}
             onKeep={keepTheme}
             onStartOver={() => {
-              keptThemeRef.current = null;
+              writeKeptTheme(userId, null);
               setFromTheme({ ...fromTheme, kept: null, run: fromTheme.run + 1 });
             }}
             onApply={({ theme, minutes, blocks, date }) => {
-              keptThemeRef.current = null;
+              writeKeptTheme(userId, null);
               // The suggestion opens in the session editor, where everything stays editable.
               setEditing({ session: { ...fromTheme.session, ...(date ? { date } : {}), theme, durationMinutes: minutes, blocks }, isNew: true });
               setFromTheme(null);

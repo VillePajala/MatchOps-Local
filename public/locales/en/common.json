@@ -203,8 +203,6 @@
     "changeFormationAria": "Change the formation",
     "changeLengthAria": "Change the length",
     "periodsLabel": "Periods",
-    "periodsOne": "1 period",
-    "periodsTwo": "2 periods",
     "minutesLabel": "Minutes per period",
     "minutesOption": "{{m}} min",
     "plannedMinutes": "Planned playing time",
@@ -244,9 +242,6 @@
     "newLineup": "New lineup made",
     "keeperFromHalfTime": "from half time {{name}}",
     "keeperFrom": "from {{time}} {{name}}",
-    "changeKeeperAtHalfTime": "Change the keeper at half time",
-    "pickSecondKeeper": "Who goes in goal at half time?",
-    "noKeeperChange": "No change",
     "rotationTitle": "Changes",
     "rotationHint": "Choose how to substitute. The minutes are outfield players' playing times.",
     "rotationEven": "Even minutes",
@@ -259,7 +254,14 @@
     "rowWhen": "Time",
     "rowLength": "Length",
     "lengthValue": "{{periods}} × {{minutes}} min",
-    "rowKeeper": "In goal"
+    "rowKeeper": "In goal",
+    "uneven": "Playing times vary: {{min}}–{{max}} min.",
+    "evenOut": "Even them out",
+    "evenedOut": "Playing times evened out",
+    "keeperWholeGame": "Whole match",
+    "keeperChanges": "Change at half time",
+    "keeperFirstHalf": "First half",
+    "keeperSecondHalf": "Second half"
   },
   "dictation": {
     "holdToTalk": "Hold to dictate",
@@ -497,7 +499,7 @@
     "edit": "Edit",
     "error": "Error",
     "exportExcel": "Export Excel",
-    "exportJson": "Export Json",
+    "exportJson": "Export JSON",
     "filterByName": "Filter By Name",
     "gamesPlayed": "Games Played",
     "gamesPlayedShort": "GP",
@@ -769,7 +771,7 @@
   },
   "timerOverlay": {
     "intervalLabel": "Interval (min):",
-    "markSub": "Mark a sub",
+    "markSub": "Restart sub timer",
     "historyTitle": "Play Time History",
     "timeSinceLastSub": "Time since last substitution",
     "startButton": "Start",
@@ -800,7 +802,7 @@
     "periodEnded": "End of Period {currentPeriod}",
     "gameEnded": "Game Ended",
     "subIntervalLabel": "Sub Interval:",
-    "subMarkedToast": "Sub marked",
+    "subMarkedToast": "Sub timer restarted",
     "subSkippedToast": "Sub skipped",
     "periodShort": "P",
     "fullTime": "FT",
@@ -1523,7 +1525,7 @@
     "clockNext": "Tap the clock to open the large clock. The next planned change is shown there as a block.",
     "clockGoal": "Our goal: tap \"Goal for us\". The goal is logged and the score moves at once. Then pick the scorer from \"Who scored?\" (all squad players) or tap \"Skip\".",
     "clockOpponent": "Opponent goal: tap \"Opponent +1\".",
-    "clockReset": "Under the clock you see how long ago the last sub was. \"Make the sub\" puts the planned players on the field and starts the time again. If you make any other sub, tap \"Mark a sub\". Then only the time starts again. If you want a reminder, open the menu under the clock at the length of the periods (e.g. 2 × 25 min) and turn on \"Remind me about subs\".",
+    "clockReset": "Under the clock you see how long ago the last sub was. \"Make the sub\" puts the planned players on the field and starts the time again. The time also starts again when you move a substitute onto the field yourself. You can restart it at any time with \"Restart sub timer\". If you want a reminder, open the menu under the clock at the length of the periods (e.g. 2 × 25 min) and turn on \"Remind me about subs\".",
     "dictationTip": "Hold the microphone button on the large clock to dictate a voice note - it stays on your phone.",
     "finishTitle": "Finishing the match",
     "finishStart": "At full time tap \"Finish this game\".",
@@ -4389,6 +4391,9 @@
     "title": "Roster Settings"
   },
   "attendance": {
+    "evenOutTitle": "Even out the playing times?",
+    "evenOutBody": "The absences are saved. Playing times now vary: {{min}}–{{max}} min. Evening them out changes only the substitutions.",
+    "evenOutKeep": "Keep as is",
     "title": "Who is here?",
     "count": "{{present}} / {{total}}",
     "tapAbsent": "Tap the players who are away",
@@ -6493,6 +6498,7 @@
     "pickTeam": "Which team's playing times are shown",
     "empty": "No planned playing time yet",
     "emptyHint": "Make a plan for a game. Its planned playing times appear here after the game.",
+    "neverThere": "Away from every game",
     "loadFailed": "Could not load the playing times"
   }
 }

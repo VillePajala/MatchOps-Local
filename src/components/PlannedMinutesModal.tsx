@@ -165,6 +165,14 @@ const TeamList: React.FC<{ list: TeamPlannedMinutes; players: PlannedMinutesData
             <PlayerRow key={row.playerId} row={row} name={players[row.playerId].name} average={list.averageShare} />
           ))}
         </ul>
+        {list.neverThereIds.length > 0 && (
+          <div className="px-4 pb-3 pt-3 shadow-[inset_0_1px_0_var(--color-hairline)]" data-testid="planned-minutes-never-there">
+            <p className={subtextStyle}>{t('plannedMinutes.neverThere', 'Away from every game')}</p>
+            <p className="break-words text-base leading-snug text-ink">
+              {list.neverThereIds.map((id) => players[id].name).sort((a, b) => a.localeCompare(b, 'fi')).join(', ')}
+            </p>
+          </div>
+        )}
       </section>
     </>
   );

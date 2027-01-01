@@ -32,10 +32,10 @@ const squad: Player[] = ['Onni', 'Toivo', 'Aatos', 'Otso', 'Aapo', 'Elias', 'Lee
   (name, i) => ({ id: `p${i + 1}`, name }),
 );
 
-function makeDeps(mutate?: (game: AppState) => AppState) {
+function makeDeps(mutate?: (game: AppState) => AppState, players: Player[] = squad) {
   const plan = buildFirstPlan({
     team: { id: 't', name: 'MePa' },
-    players: squad,
+    players,
     fieldSize: '8v8',
     gameType: 'soccer',
     ageGroup: '',
@@ -44,8 +44,8 @@ function makeDeps(mutate?: (game: AppState) => AppState) {
     gameDate: '2026-11-22',
     opponentName: 'FC',
   });
-  const base = TestFixtures.games.newGame({ availablePlayers: squad, selectedPlayerIds: squad.map((p) => p.id) });
-  let game: AppState = { ...base, ...buildReapplyPatch(base, plan, plan.games[0], squad).patch! };
+  const base = TestFixtures.games.newGame({ availablePlayers: players, selectedPlayerIds: players.map((p) => p.id) });
+  let game: AppState = { ...base, ...buildReapplyPatch(base, plan, plan.games[0], players).patch! };
   if (mutate) game = mutate(game);
   let storedPlan: PlaytimePlan = plan;
   const deps: AttendanceDeps = {
@@ -60,7 +60,7 @@ function makeDeps(mutate?: (game: AppState) => AppState) {
       storedPlan = p;
       return p;
     }),
-    getMasterRoster: jest.fn(async () => squad),
+    getMasterRoster: jest.fn(async () => players),
     setGameSubs: jest.fn(async () => true),
   };
   return { deps, getGame: () => game, getPlan: () => storedPlan };
@@ -92,6 +92,93 @@ describe('AttendanceSheet', () => {
     expect(onSaved).toHaveBeenCalledWith('g');
     expect(getPlan().games[0].absentIds).toEqual(['p7']);
     expect(getGame().selectedPlayerIds).not.toContain('p7');
+  });
+
+  /** An absence used to leave the minutes far apart without a word. */
+  describe('when an absence leaves the playing times far apart', () => {
+    /** Twelve in 8v8: everybody shares evenly until one is away. */
+    const unevenDeps = () => makeDeps(undefined, [...squad, { id: 'p11', name: 'Veeti' }, { id: 'p12', name: 'Oiva' }]);
+    const saveWithout = async (name: string) => {
+      await screen.findByTestId('attendance-chips');
+      fireEvent.click(screen.getByRole('button', { name }));
+      await act(async () => { fireEvent.click(screen.getByTestId('attendance-save')); });
+      return screen.findByText(/Playing times now vary: \d+–\d+ min/);
+    };
+
+    it('asks, and evens them out around the same starters', async () => {
+      const { deps, getPlan } = unevenDeps();
+      const onClose = jest.fn();
+      render(<AttendanceSheet gameId="g" mode="save" userId="u" onClose={onClose} deps={deps} />);
+      await saveWithout('Leevi');
+      expect(onClose).not.toHaveBeenCalled();
+      const before = getPlan().games[0];
+      expect(before.absentIds).toEqual(['p7']);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Even them out' })); });
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      const after = getPlan().games[0];
+      expect(after.startingSlots.map((s) => [s.slotId, s.playerId]).sort()).toEqual(before.startingSlots.map((s) => [s.slotId, s.playerId]).sort());
+      expect(after.subs).not.toEqual(before.subs);
+      expect(after.absentIds).toEqual(['p7']);
+      expect(mockShowToast).toHaveBeenCalledWith('Playing times evened out', 'success');
+    });
+
+    it('does not ask about minutes the coach planned uneven', async () => {
+      const made = makeDeps();
+      const plan = made.getPlan();
+      await made.deps.savePlan({ ...plan, games: [{ ...plan.games[0], subs: [] }] });
+      const benched = plan.players.find((p) => !plan.games[0].startingSlots.some((slot) => slot.playerId === p.id))!;
+      const onClose = jest.fn();
+      render(<AttendanceSheet gameId="g" mode="save" userId="u" onClose={onClose} deps={made.deps} />);
+      await screen.findByTestId('attendance-chips');
+      fireEvent.click(screen.getByRole('button', { name: benched.name }));
+      await act(async () => { fireEvent.click(screen.getByTestId('attendance-save')); });
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(screen.queryByText('Even out the playing times?')).not.toBeInTheDocument();
+    });
+
+    it('"Keep as is" leaves the plan and goes on to the match', async () => {
+      const { deps, getPlan } = unevenDeps();
+      const onStart = jest.fn();
+      render(<AttendanceSheet gameId="g" mode="start" userId="u" onClose={jest.fn()} onStart={onStart} deps={deps} />);
+      await saveWithout('Leevi');
+      const before = getPlan();
+      expect(onStart).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep as is' }));
+      expect(onStart).toHaveBeenCalledTimes(1);
+      expect(getPlan()).toBe(before);
+    });
+
+    it('a failed save says so; the absences stay saved', async () => {
+      const { deps, getPlan } = unevenDeps();
+      const onClose = jest.fn();
+      render(<AttendanceSheet gameId="g" mode="save" userId="u" onClose={onClose} deps={deps} />);
+      await saveWithout('Leevi');
+      const before = getPlan();
+      (deps.saveGame as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Even them out' })); });
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(mockShowToast).toHaveBeenCalledWith('Could not save the change. Please try again.', 'error');
+      expect(getPlan().games[0].absentIds).toEqual(['p7']);
+      // The match did not get the new changes, so the plan does not keep them either.
+      expect(getPlan()).toBe(before);
+    });
+
+    it('closing the sheet while it saves does not open the match', async () => {
+      const { deps } = unevenDeps();
+      const onClose = jest.fn();
+      const onStart = jest.fn();
+      render(<AttendanceSheet gameId="g" mode="start" userId="u" onClose={onClose} onStart={onStart} deps={deps} />);
+      await saveWithout('Leevi');
+      let finish = () => {};
+      (deps.saveGame as jest.Mock).mockImplementationOnce((_id, g) => new Promise((resolve) => { finish = () => resolve(g); }));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Even them out' })); });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      await act(async () => { finish(); });
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Playing times evened out', 'success'));
+      expect(onStart).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('Start mode opens the game after saving', async () => {

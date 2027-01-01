@@ -27,10 +27,19 @@ export interface NextGameStepDraft {
   /** "HH:MM", or '' while no kick-off time is given. */
   gameTime: string;
   homeOrAway: GameSide;
+  /** Only when the coach changed it; otherwise the team's usual length. */
+  length?: { numberOfPeriods: 1 | 2; periodMinutes: number };
 }
 
 /** The step before anything is answered: a home match, as in the full form. */
 export const EMPTY_NEXT_GAME_STEP: NextGameStepDraft = { gameDate: '', opponent: '', gameTime: '', homeOrAway: 'home' };
+
+function readLength(value: unknown): Pick<NextGameStepDraft, 'length'> {
+  const { numberOfPeriods, periodMinutes } = (value ?? {}) as Partial<NonNullable<NextGameStepDraft['length']>>;
+  if (numberOfPeriods !== 1 && numberOfPeriods !== 2) return {};
+  if (typeof periodMinutes !== 'number' || !(periodMinutes >= 1 && periodMinutes <= 90)) return {};
+  return { length: { numberOfPeriods, periodMinutes } };
+}
 
 interface StoredDraft extends NextGameStepDraft {
   savedAt: number;
@@ -56,6 +65,7 @@ export function readNextGameStepDraft(
       // Missing in a step left open before these were asked.
       gameTime: typeof parsed.gameTime === 'string' && CLOCK_TIME.test(parsed.gameTime) ? parsed.gameTime : '',
       homeOrAway: gameSide(parsed.homeOrAway),
+      ...readLength(parsed.length),
     };
   } catch {
     return null;

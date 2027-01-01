@@ -9,12 +9,13 @@
  * opens the full New Game form.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { formatShortGameDay, toLocalIsoDate, upcomingWeekendDates } from '@/utils/nextGameDates';
 import { EMPTY_NEXT_GAME_STEP, type NextGameStepDraft } from '@/utils/nextGameStepDraft';
+import GameLengthFields, { type GameLength } from '@/components/GameLengthFields';
 import KickoffAndSideFields from '@/components/KickoffAndSideFields';
 import {
   CollapsibleModalHeader,
@@ -29,10 +30,12 @@ import {
 
 export interface NextGameStepProps {
   /** Create the game + plan. Rejections are handled by the caller (toast). */
-  onSubmit: (answers: NextGameStepDraft) => void | Promise<void>;
+  onSubmit: (answers: NextGameStepDraft & { length: GameLength }) => void | Promise<void>;
   /** Go to Home without creating a game. */
   onSkip: () => void;
   isSaving: boolean;
+  /** The length to start from: the team's last match, or the format's own. */
+  defaultLength: GameLength;
   /** Answers to start from (the step reopened after a reload, R3). */
   initialDraft?: NextGameStepDraft | null;
   /** Every change, so the caller can keep the answers across an app kill (R3). */
@@ -47,6 +50,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
   onSubmit,
   onSkip,
   isSaving,
+  defaultLength,
   initialDraft,
   onDraftChange,
   onMoreSettings,
@@ -60,7 +64,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
   const [weekend] = useState(() => upcomingWeekendDates(today ?? new Date()).filter((iso) => iso !== todayIso));
   const [answers, setAnswers] = useState<NextGameStepDraft>(initialDraft ?? EMPTY_NEXT_GAME_STEP);
   const { gameDate, opponent } = answers;
-  const [showPicker, setShowPicker] = useState(false);
+  const length = answers.length ?? defaultLength;
 
   const change = (patch: Partial<NextGameStepDraft>) => {
     const next = { ...answers, ...patch };
@@ -69,12 +73,6 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
   };
 
   const chips = [todayIso, ...weekend];
-  const pickedOther = gameDate !== '' && !chips.includes(gameDate);
-  const otherLabel = useMemo(
-    () => (pickedOther ? formatShortGameDay(gameDate, language) : t('nextGameStep.pickDate', 'Pick a date')),
-    [pickedOther, gameDate, language, t],
-  );
-
   return (
     <div
       data-testid="next-game-step"
@@ -85,7 +83,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
         onSubmit={(e) => {
           e.preventDefault();
           if (!gameDate || isSaving) return;
-          void onSubmit({ ...answers, opponent: opponent.trim() });
+          void onSubmit({ ...answers, length, opponent: opponent.trim() });
         }}
       >
         <div className="-mx-5">
@@ -107,34 +105,22 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
               aria-pressed={gameDate === iso}
               onClick={() => {
                 change({ gameDate: iso });
-                setShowPicker(false);
               }}
               className={`${gameDate === iso ? chipSelectedStyle : chipStyle} min-h-11`}
             >
               {iso === todayIso ? t('nextGameStep.today', 'Today') : formatShortGameDay(iso, language)}
             </button>
           ))}
-          <button
-            type="button"
-            data-testid="next-game-date-other"
-            aria-pressed={pickedOther}
-            aria-expanded={showPicker}
-            onClick={() => setShowPicker((v) => !v)}
-            className={`${pickedOther ? chipSelectedStyle : chipStyle} min-h-11`}
-          >
-            {otherLabel}
-          </button>
         </div>
-        {showPicker && (
-          <input
-            type="date"
-            data-testid="next-game-date-input"
-            aria-label={t('nextGameStep.pickDate', 'Pick a date')}
-            value={gameDate}
-            onChange={(e) => change({ gameDate: e.target.value })}
-            className={`${inputBaseStyle} mt-3 [color-scheme:dark]`}
-          />
-        )}
+        {/* Always there, so a picked day never moves the fields below it. */}
+        <input
+          type="date"
+          data-testid="next-game-date-input"
+          aria-label={t('nextGameStep.pickDate', 'Pick a date')}
+          value={gameDate}
+          onChange={(e) => change({ gameDate: e.target.value })}
+          className={`${inputBaseStyle} mt-3 [color-scheme:dark]`}
+        />
 
         <label htmlFor="next-game-opponent" className={`${labelStyle} mt-4`}>
           {t('nextGameStep.opponentLabel', 'Against whom?')}{' '}
@@ -158,6 +144,8 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
           onHomeOrAwayChange={(homeOrAway) => change({ homeOrAway })}
           className="mt-4"
         />
+
+        <GameLengthFields value={length} onChange={(next) => change({ length: next })} className="mt-4" />
 
         <div className="mt-auto pt-6 space-y-1">
           <button

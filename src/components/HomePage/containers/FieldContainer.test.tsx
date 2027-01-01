@@ -604,7 +604,7 @@ describe('FieldContainer', () => {
     });
 
     /** The row under the clock: only the time restarts, and each notice undoes its own press. */
-    it('"Mark a sub" restarts the time, leaves the plan alone, and has its own undo', () => {
+    it('"Restart sub timer" restarts the time, leaves the plan alone, and has its own undo', () => {
       const undoSub = jest.fn();
       const props = live(600);
       props.timerInteractions.substitutionMade.mockReturnValue(undoSub);
@@ -613,12 +613,12 @@ describe('FieldContainer', () => {
       expect(props.timerInteractions.substitutionMade).toHaveBeenCalledTimes(1);
       expect(card()).toBe('600 late');
       press('planned skip');
-      undoOf('Sub marked')();
+      undoOf('Sub timer restarted')();
       expect(undoSub).toHaveBeenCalledTimes(1);
       expect(card()).toBe('720 planned');
     });
 
-    it('a double tap on "Mark a sub" marks one', () => {
+    it('a double tap on "Restart sub timer" marks one', () => {
       const props = live(600);
       render(<FieldContainer {...props} />);
       press('mark sub');

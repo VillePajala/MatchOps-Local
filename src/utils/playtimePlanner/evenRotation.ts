@@ -361,6 +361,8 @@ export interface RotationInput {
   keepers: 1 | 2;
   /** Exactly this many sub moments. */
   moments: number;
+  /** Two keepers: whether the second one starts outside the goal. Left out = whatever is evenest. */
+  secondKeeperStarts?: boolean;
 }
 
 /** What the keepers do outside the goal, one entry per keeper. */
@@ -369,7 +371,12 @@ interface KeeperRoles {
   field: number[];
 }
 
-function keeperChoices(keepers: 1 | 2, times: readonly number[], total: number): KeeperRoles[] {
+function keeperChoices(
+  keepers: 1 | 2,
+  times: readonly number[],
+  total: number,
+  secondKeeperStarts?: boolean,
+): KeeperRoles[] {
   const all = (1 << (times.length + 1)) - 1;
   if (keepers === 1) return [{ goal: [all], field: [0] }];
   const firstHalf = (1 << (times.indexOf(total / 2) + 1)) - 1;
@@ -377,7 +384,10 @@ function keeperChoices(keepers: 1 | 2, times: readonly number[], total: number):
   const out: KeeperRoles[] = [];
   for (let a = 0; a <= all; a++) {
     if (a & firstHalf) continue;
-    for (let b = 0; b <= firstHalf; b++) out.push({ goal: [firstHalf, secondHalf], field: [a, b] });
+    for (let b = 0; b <= firstHalf; b++) {
+      if (secondKeeperStarts !== undefined && ((b & 1) === 1) !== secondKeeperStarts) continue;
+      out.push({ goal: [firstHalf, secondHalf], field: [a, b] });
+    }
   }
   return out;
 }
@@ -389,8 +399,8 @@ function keeperChoices(keepers: 1 | 2, times: readonly number[], total: number):
  * share the goal are.
  */
 export function evenestRotation(input: RotationInput): Rotation | null {
-  const { game, attending, outfieldSeats, keepers, moments } = input;
-  const key = [game.numberOfPeriods, game.periodMinutes, attending, outfieldSeats, keepers, moments].join();
+  const { game, attending, outfieldSeats, keepers, moments, secondKeeperStarts } = input;
+  const key = [game.numberOfPeriods, game.periodMinutes, attending, outfieldSeats, keepers, moments, secondKeeperStarts].join();
   const known = found.get(key);
   if (known !== undefined) return known;
   const rotation = search(input);
@@ -403,7 +413,7 @@ export function evenestRotation(input: RotationInput): Rotation | null {
 const found = new Map<string, Rotation | null>();
 
 function search(input: RotationInput): Rotation | null {
-  const { game, attending, outfieldSeats, keepers, moments } = input;
+  const { game, attending, outfieldSeats, keepers, moments, secondKeeperStarts } = input;
   const total = gameTotalSeconds(game);
   const pool = attending - keepers;
   if (moments > MAX_SUB_MOMENTS || pool < 0) return null;
@@ -416,7 +426,7 @@ function search(input: RotationInput): Rotation | null {
   const step = total >= 70 * 60 && attending >= 19 ? 600 : 300;
   const options = momentChoices(game, moments, keepers === 2 ? total / 2 : undefined, step).flatMap((times) => {
     const parts = partLengths(times, total);
-    return keeperChoices(keepers, times, total).flatMap((keeper) => {
+    return keeperChoices(keepers, times, total, secondKeeperStarts).flatMap((keeper) => {
       const seats = parts.map((_, j) => outfieldSeats - keeper.field.filter((mask) => mask & (1 << j)).length);
       if (seats.some((s) => s < 0 || s > pool)) return [];
       // A keeper coming out of the goal to play counts as somebody coming on.

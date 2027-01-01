@@ -32,7 +32,7 @@ import NumericInput from '@/components/NumericInput';
 interface TimerOverlayProps {
   timeElapsedInSeconds: number;
   subAlertLevel: SubAlertLevel;
-  /** "Merkitse vaihto" under the clock: a sub was made, so the time since the last one starts again. */
+  /** "Nollaa vaihtoaika" under the clock: a sub was made, so the time since the last one starts again. */
   onSubstitutionMade: () => void;
   completedIntervalDurations: IntervalLog[];
   subIntervalMinutes: number;
@@ -614,7 +614,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             moves the buttons below. The button is grey at the breaks. */}
         {gameStatus !== 'gameEnd' && (
           <div
-            className="mt-1 mb-[min(0.5rem,var(--gap))] h-11 flex items-center justify-center gap-2.5 text-sm font-medium text-ink-3"
+            className="mt-1 mb-[min(0.5rem,var(--gap))] min-h-11 flex flex-wrap items-center justify-center gap-x-2.5 text-sm font-medium text-ink-3"
             data-testid="timer-since-sub"
           >
             {hasMadeSub && (
@@ -631,7 +631,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                 disabled={!canMarkSub}
                 className={`min-h-11 px-4 rounded-full text-sm font-bold whitespace-nowrap text-ink s1-ghost pointer-events-auto disabled:text-ink-3 disabled:bg-transparent disabled:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)] disabled:cursor-not-allowed ${focusRingClass}`}
               >
-                {t('timerOverlay.markSub', 'Mark a sub')}
+                {t('timerOverlay.markSub', 'Restart sub timer')}
               </button>
             )}
           </div>

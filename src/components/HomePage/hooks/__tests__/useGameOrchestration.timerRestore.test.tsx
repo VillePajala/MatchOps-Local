@@ -843,6 +843,40 @@ describe('"Make the sub" restarts the time since the last sub', () => {
     view.unmount();
   });
 
+  /** The time used to run on from the last planned change. */
+  it('a sub made on the pitch restarts the time too, and both undos take it back', async () => {
+    const { view, now, undoFromBar } = await mountMatch();
+    const swap = () => act(async () => { view.result.current.gameContainerProps.fieldProps.interactions.players.swap('Noel', 'Leo'); });
+    await swap();
+    expect(now()).toEqual(AFTER);
+    const [, , options] = mockShowToast.mock.calls.at(-1)!;
+    await act(async () => { options.action.onClick(); });
+    expect(now()).toEqual(BEFORE);
+    await swap();
+    expect(now()).toEqual(AFTER);
+    await undoFromBar();
+    expect(now()).toEqual(BEFORE);
+    view.unmount();
+  });
+
+  it('a second change of the same moment adds no zero-length interval', async () => {
+    const { view, now } = await mountMatch();
+    await act(async () => { view.result.current.gameContainerProps.fieldProps.timerInteractions.startPauseTimer(); });
+    const swap = (a: string, b: string) => act(async () => { view.result.current.gameContainerProps.fieldProps.interactions.players.swap(a, b); });
+    await swap('Noel', 'Leo');
+    expect(now()).toEqual(AFTER);
+    await swap('Leo', 'Eemi');
+    expect(now()).toEqual(AFTER);
+    view.unmount();
+  });
+
+  it('two players on the pitch changing places is no sub', async () => {
+    const { view, now } = await mountMatch();
+    await act(async () => { view.result.current.gameContainerProps.fieldProps.interactions.players.swap('Eemi', 'Leo'); });
+    expect(now()).toEqual({ ...BEFORE, left: 'Eemi' });
+    view.unmount();
+  });
+
   /** The goal notice undoes the newest step, which would then be the sub. */
   it('a goal notice goes once a sub is newer than the goal', async () => {
     const { view, make } = await mountMatch();

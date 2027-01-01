@@ -330,15 +330,19 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   // Above the field hook on purpose: its save effect must find the sub time already committed here.
   const liveSessionRef = useRef(gameSessionState);
   useEffect(() => { liveSessionRef.current = gameSessionState; }, [gameSessionState]);
+  /** The field edit being made also restarts (or puts back) the time since the last sub. */
+  const subTimeMovedRef = useRef(false);
   const saveFieldEditToHistory = useCallback((newState: Partial<AppState>) => {
     const skipFollow = skipPlanFollowRef.current;
     skipPlanFollowRef.current = false;
+    const movedSubTime = skipFollow || subTimeMovedRef.current;
+    subTimeMovedRef.current = false;
     if (newState.playersOnField && !skipFollow) {
       followPlanRef.current?.(lastFieldRef.current, newState.playersOnField, newState.formationSnapPoints);
     }
-    // "Make the sub" and its undo also move the time since the last sub: one step with the discs.
+    // A substitution and its undo also move the time since the last sub: one step with the discs.
     const { lastSubConfirmationTimeSeconds, completedIntervalDurations } = liveSessionRef.current;
-    saveStateToHistory(skipFollow ? { ...newState, lastSubConfirmationTimeSeconds, completedIntervalDurations } : newState);
+    saveStateToHistory(movedSubTime ? { ...newState, lastSubConfirmationTimeSeconds, completedIntervalDurations } : newState);
   }, [saveStateToHistory]);
 
   // A substitution made on the field (C9 bench swap, C10 placement onto a
@@ -384,17 +388,34 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   const subName = useCallback((id: string) => subNamesRef.current.get(id) ?? '', []);
   useEffect(() => {
     substitutionListenerRef.current = (change, playersAfter) => {
+      // Somebody came on: the time since the last sub starts again, as with "Tee vaihto".
+      const live = liveSessionRef.current;
+      const at = live.timeElapsedInSeconds;
+      const running = live.gameStatus !== 'notStarted' || at > 0;
+      // Not after full time (tidying the line-up), and the second change of the same moment adds nothing.
+      const restartsSubTime = running && live.gameStatus !== 'gameEnd' && at !== live.lastSubConfirmationTimeSeconds;
+      if (restartsSubTime) {
+        subTimeMovedRef.current = true;
+        dispatchGameSession({ type: 'CONFIRM_SUBSTITUTION', payload: { at, withFieldEdit: true } });
+      }
       offerFieldUndo({
         message: t('fieldTools.subToast', 'Sub: {{in}} ↔ {{out}}', {
           in: subName(change.inIds[0]),
           out: subName(change.outIds[0]),
         }),
         playersAfter,
-        undo: () => { handleRevertSubstitution(change); },
+        undo: () => {
+          subTimeMovedRef.current = restartsSubTime;
+          if (!handleRevertSubstitution(change)) {
+            subTimeMovedRef.current = false;
+            return;
+          }
+          if (restartsSubTime) dispatchGameSession({ type: 'UNDO_SUBSTITUTION', payload: { at, withFieldEdit: true } });
+        },
       });
     };
     return () => { substitutionListenerRef.current = null; };
-  }, [offerFieldUndo, handleRevertSubstitution, subName, t]);
+  }, [offerFieldUndo, handleRevertSubstitution, subName, dispatchGameSession, t]);
 
   /**
    * "Make the sub" on the planned-sub card (C5): the planned pairs carried

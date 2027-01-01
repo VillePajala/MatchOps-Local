@@ -147,7 +147,7 @@ describe('TimerOverlay', () => {
 
   describe('time since the last substitution (1c)', () => {
     const row = () => screen.getByTestId('timer-since-sub');
-    const button = () => within(row()).getByRole('button', { name: 'Mark a sub' });
+    const button = () => within(row()).getByRole('button', { name: 'Restart sub timer' });
     const live = { ...baseProps, gameStatus: 'inProgress' as const, isTimerRunning: true, timeElapsedInSeconds: 552, lastSubTime: 300 };
     const log = (period: number) => [{ period, duration: 300, timestamp: 300 }];
 

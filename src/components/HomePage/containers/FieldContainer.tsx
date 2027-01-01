@@ -399,7 +399,7 @@ export function FieldContainer({
     if (liveGameId) writeSubTimerChoice(liveGameId, show);
     setSubTimerChoiceState({ gameId: liveGameId, choice: show });
   }, [liveGameId]);
-  // "Ohita" and "Merkitse vaihto": each notice carries the undo of its own press
+  // "Ohita" and "Nollaa vaihtoaika": each notice carries the undo of its own press
   // only, so a goal or a move in between leaves it be. Gone with the match.
   const undoToastsRef = useRef(new Set<string>());
   const offerUndo = useCallback((message: string, undo: () => void) => {
@@ -423,7 +423,7 @@ export function FieldContainer({
     const sinceTap = now - lastSubTapRef.current;
     lastSubTapRef.current = now;
     if (sinceTap < PLAN_TAP_GUARD_MS) return;
-    offerUndo(t('timerOverlay.subMarkedToast', 'Sub marked'), substitutionMade());
+    offerUndo(t('timerOverlay.subMarkedToast', 'Sub timer restarted'), substitutionMade());
   }, [offerUndo, substitutionMade, t]);
   // "Ohita": this moment's changes are not made. "Make the sub" (C5): the app
   // carries them out on the field, with the toast's Kumoa.

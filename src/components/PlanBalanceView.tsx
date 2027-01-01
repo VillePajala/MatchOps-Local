@@ -35,6 +35,7 @@ import {
   errorBoxStyle,
   infoBoxStyle,
   cardHeadingStyle,
+  secondaryButtonStyle,
 } from '@/styles/modalStyles';
 
 /** A tappable warning row: the shared tinted box, padded as a 44px+ target. */
@@ -65,6 +66,8 @@ interface PlanBalanceViewProps {
   onReplaceHighlights: (playerIds: string[]) => void;
   /** Tap a focus card's game tile to open that game's lineup. */
   onOpenGame?: (gameId: string) => void;
+  /** "Ehdota kokoonpanot": beside the warnings it fixes. */
+  onSuggest?: () => void;
 }
 
 const toMin = (sec: number): number => Math.round(sec / 60);
@@ -96,6 +99,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
   onToggleHighlight,
   onReplaceHighlights,
   onOpenGame,
+  onSuggest,
 }) => {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'minutes' | 'positions'>('minutes');
@@ -398,6 +402,11 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
               <span className="text-xs opacity-85">{w.detail}</span>
             </button>
           ))}
+          {onSuggest && warnings.some((w) => w.kind !== 'gk') && (
+            <button type="button" onClick={onSuggest} className={`${secondaryButtonStyle} mt-1.5 w-full`} data-testid="balance-suggest">
+              {t('playtimePlanner.overview.suggestButton', 'Suggest lineups')}
+            </button>
+          )}
         </div>
       )}
 

@@ -3,6 +3,19 @@
   "releases": [
     {
       "date": "2027-01-01",
+      "fi": [
+        "Peliajat: kun joku on poissa ja peliajat menevät epätasan, voit tasata ne yhdellä painalluksella.",
+        "Uusi ottelu: valitse ottelun pituus heti alussa.",
+        "Maalivahti: vaihto tauolla on helpompi valita."
+      ],
+      "en": [
+        "Playing times: when someone is away and the times become uneven, even them out with one tap.",
+        "New match: choose the length of the match right at the start.",
+        "Goalkeeper: a change at half time is easier to choose."
+      ]
+    },
+    {
+      "date": "2027-01-01",
       "fi": ["Pieniä korjauksia ja parannuksia."],
       "en": ["Small fixes and improvements."]
     },
