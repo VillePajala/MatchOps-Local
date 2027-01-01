@@ -131,6 +131,11 @@ describe('basic Home card states', () => {
       next: g({ gameDate: '2027-01-16' }),
     });
     expect(s.basicCard).toMatchObject({ kind: 'running', game: { id: 'live', inProgress: true, isPlayed: false } });
+    // Where the running clock on the card stops.
+    const live = g({ gameStatus: 'inProgress', timeElapsedInSeconds: 540, periodDurationMinutes: 20, numberOfPeriods: 2 });
+    const endOf = (currentPeriod?: number) =>
+      buildHomeSummary({ live: { ...live, currentPeriod } as AppState }, { today: TODAY, currentGameId: 'live' }).resume?.periodEndSeconds;
+    expect([endOf(1), endOf(2), endOf(undefined)]).toEqual([1200, 2400, 1200]);
   });
 
   it('a match at a period break today is running too', () => {

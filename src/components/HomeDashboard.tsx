@@ -3,11 +3,11 @@
 import React, { useState } from 'react';
 import type { TFunction } from 'i18next';
 import type { HomeSummary, HomeResumeGame, HomeRecentGame, HomeUpcomingGame, HomeCounts } from '@/utils/homeSummary';
+import RunningPeriodClock, { periodClock } from '@/components/RunningPeriodClock';
 import HomeAwayMark from '@/components/HomeAwayMark';
 import { formatScore, formatTeams, RESULT_CLASSES, type GameResult, type GameSide } from '@/utils/gameResult';
 import type { TeamRecord } from '@/utils/teamRecord';
 import { formatDriveTime } from '@/utils/travelPlan';
-import { formatTime } from '@/utils/time';
 import DepartureSheet from '@/components/DepartureSheet';
 import { primaryButtonLargeStyle } from '@/styles/modalStyles';
 import { EmptyCard } from '@/components/StateCards';
@@ -204,13 +204,6 @@ function UnderWayPill({ t }: { t: TFunction }) {
     </span>
   );
 }
-
-/** "1. jakso · 09:00": where a match under way (or left unfinished) stands. */
-export const periodClock = (game: Pick<HomeResumeGame, 'currentPeriod' | 'timeElapsedSeconds'>, t: TFunction): string =>
-  t('basicHome.periodClock', 'Period {{period}} · {{time}}', {
-    period: game.currentPeriod && game.currentPeriod > 0 ? game.currentPeriod : 1,
-    time: formatTime(game.timeElapsedSeconds ?? 0),
-  });
 
 /** Win / Draw / Loss as a pill on a played match. */
 function ResultPill({ result, t }: { result: GameResult; t: TFunction }) {
@@ -445,7 +438,7 @@ export function ResumeCard({ resume, onResume, locale, t }: {
     <div className={`s1-hero ${heroTint} p-5 text-ink`}>
       {resume.inProgress ? (
         // Under way (C6): "Käynnissä" and where the clock stands, no result.
-        <HeroTop left={<UnderWayPill t={t} />} right={<HeroEyebrow nowrap>{periodClock(resume, t)}</HeroEyebrow>} />
+        <HeroTop left={<UnderWayPill t={t} />} right={<HeroEyebrow nowrap><RunningPeriodClock game={resume} t={t} /></HeroEyebrow>} />
       ) : result ? (
         <HeroTop
           left={<ResultPill result={result} t={t} />}
