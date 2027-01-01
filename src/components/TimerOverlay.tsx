@@ -513,7 +513,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
               awayScore={awayScore}
               onClick={onOpenGoals}
               className="flex items-center justify-center gap-2.5 whitespace-nowrap"
-              buttonClassName="min-h-12 rounded-2xl"
+              buttonClassName="-my-1 min-h-[48px] rounded-2xl"
               testId="timer-score"
             >
               {/* NUMBERS LEAD (owner, 2026-09-16). The team names stay at

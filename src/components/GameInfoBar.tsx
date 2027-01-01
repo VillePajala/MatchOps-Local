@@ -162,7 +162,7 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
           awayScore={awayScore}
           onClick={onOpenGoals}
           className="flex items-center gap-[7px] flex-shrink-0 whitespace-nowrap font-display italic font-extrabold text-[30px] leading-none text-ink pr-0.5"
-          buttonClassName="relative h-[34px] rounded-xl before:absolute before:-inset-[5px] before:content-['']"
+          buttonClassName="relative h-[34px] pl-2! pr-2.5! rounded-xl before:absolute before:-inset-[5px] before:content-['']"
           testId="match-score"
         >
           <SteadyDigits>{String(leftScore)}</SteadyDigits>
