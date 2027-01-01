@@ -103,7 +103,7 @@ useAutoSave({
 A practice is saved with "Tallenna", not by auto-save. Until then the session editor writes the unsaved work to this device at every change (`src/training/practiceDraft.ts`, `localStorage` `matchops.training.drafts.<userId>`, never synced), so an app closed by the phone costs nothing:
 
 - The Treenit tab shows the newest one as "Keskeneräinen harjoitustapahtuma" with Jatka and Hylkää (asks first).
-- A draft goes when the practice is saved, deleted or discarded, or after 14 days; five are kept at most.
+- A draft goes when the practice is saved, deleted or discarded, or after 14 days; five are kept at most. All of an account's drafts go when it deletes its data or the account.
 - A draft of an already saved practice is offered only while that practice is unchanged; one edited or deleted on another device since is never overwritten by it. "Muokkaa" on a practice with a draft continues the draft.
 - A new practice that opens with drills in it (from a theme, a photo or the library) counts as unsaved work: leaving asks.
 - Not kept: the plan photo of a from-photo import.
