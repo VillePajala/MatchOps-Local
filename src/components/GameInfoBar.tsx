@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import SteadyDigits from '@/components/SteadyDigits';
+import ScoreButton from '@/components/ScoreButton';
 
 interface GameInfoBarProps {
   teamName: string;
@@ -11,6 +12,8 @@ interface GameInfoBarProps {
   onTeamNameChange: (newName: string) => void;
   onOpponentNameChange: (newName: string) => void;
   homeOrAway: 'home' | 'away';
+  /** A tap on the score: the match's goals. */
+  onOpenGoals?: () => void;
 }
 
 const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
@@ -21,6 +24,7 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
   onTeamNameChange,
   onOpponentNameChange,
   homeOrAway,
+  onOpenGoals,
 }) => {
   const [editingField, setEditingField] = useState<'left' | 'right' | null>(null);
   const [editValue, setEditValue] = useState<string>('');
@@ -153,12 +157,19 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
             the tabular-nums here used to promise and never delivered, because
             Rajdhani ships no tnum feature and the class was inert. SteadyDigits
             boxes each digit instead (see that component for the measurements). */}
-        <span className="flex items-center gap-[7px] flex-shrink-0 whitespace-nowrap font-display italic font-extrabold text-[30px] leading-none text-ink pr-0.5">
+        <ScoreButton
+          homeScore={homeScore}
+          awayScore={awayScore}
+          onClick={onOpenGoals}
+          className="flex items-center gap-[7px] flex-shrink-0 whitespace-nowrap font-display italic font-extrabold text-[30px] leading-none text-ink pr-0.5"
+          buttonClassName="relative h-[34px] rounded-xl before:absolute before:-inset-[5px] before:content-['']"
+          testId="match-score"
+        >
           <SteadyDigits>{String(leftScore)}</SteadyDigits>
           <span className="text-lg font-bold text-ink-3" aria-hidden="true">–</span>
           <span className="sr-only">-</span>
           <SteadyDigits>{String(rightScore)}</SteadyDigits>
-        </span>
+        </ScoreButton>
 
         {/* Right Team Name */}
         <div className="flex-1 basis-0 min-w-0 text-left overflow-hidden" title={editingField !== 'right' ? "Double-click to edit" : undefined}>

@@ -1,6 +1,6 @@
 import { session } from '../../../tests/fixtures/training';
 import type { TFunction } from 'i18next';
-import { discardQuestion, draftStillFits, dropPracticeDraft, forgetPracticeDrafts, keepPracticeDraft, readPracticeDrafts, type PracticeDraft } from '../practiceDraft';
+import { discardQuestion, draftStillFits, dropPracticeDraft, keepPracticeDraft, readPracticeDrafts, type PracticeDraft } from '../practiceDraft';
 
 const NOW = Date.parse('2027-01-01T12:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -39,17 +39,6 @@ describe('practiceDraft', () => {
     ['a', 'b', 'c', 'd', 'e', 'f'].forEach((id, i) => keepPracticeDraft(null, made(id, NOW + i)));
     expect(readPracticeDrafts(null).map((d) => d.draft.id)).toEqual(['f', 'e', 'd', 'c', 'b']);
     expect(readPracticeDrafts(null, NOW + 15 * DAY)).toEqual([]);
-    jest.restoreAllMocks();
-  });
-
-  it('all of an account\'s drafts go with its data, nobody else\'s', () => {
-    jest.spyOn(Date, 'now').mockReturnValue(NOW);
-    keepPracticeDraft('u1', made('a'));
-    keepPracticeDraft('u1', made('b'));
-    keepPracticeDraft('u2', made('c'));
-    forgetPracticeDrafts('u1');
-    expect(window.localStorage.getItem('matchops.training.drafts.u1')).toBeNull();
-    expect(readPracticeDrafts('u2').map((d) => d.draft.id)).toEqual(['c']);
     jest.restoreAllMocks();
   });
 

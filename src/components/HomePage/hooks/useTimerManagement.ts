@@ -87,6 +87,9 @@ export interface UseTimerManagementReturn {
   /** The goal the quick "Who scored?" sheet is naming, or null when it is closed. */
   quickGoalEventId: string | null;
   handleCloseQuickGoal: () => void;
+  /** The match's goals over the clock (a tap on the score): correct or delete one during play. */
+  isClockGoalsOpen: boolean;
+  handleCloseClockGoals: () => void;
   /**
    * Names the quick goal's scorer/assister. Joins the goal's undo step: one Undo
    * removes the goal with its names, not just the name.
@@ -190,6 +193,9 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
   const handleCloseQuickGoal = useCallback(() => {
     setQuickGoalEventId(null);
   }, []);
+  const [isClockGoalsOpen, setIsClockGoalsOpen] = useState(false);
+  const handleOpenClockGoals = useCallback(() => setIsClockGoalsOpen(true), []);
+  const handleCloseClockGoals = useCallback(() => setIsClockGoalsOpen(false), []);
   const handleNameQuickGoal = useCallback((event: GameEvent) => {
     dispatchGameSession({ type: 'AMEND_GAME_EVENT', payload: event });
   }, [dispatchGameSession]);
@@ -266,8 +272,9 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
     toggleLargeOverlay: handleToggleLargeTimerOverlay,
     // The timer's "Goal for us" button: it logs the goal at once and asks who
     // scored (D16). Editing, deleting and repairing the score live in the
-    // Goals card of "Finish this game".
+    // Goals card, in "Finish this game" and behind the clock's score.
     quickGoal: handleQuickGoal,
+    openGoals: handleOpenClockGoals,
     onOpenPlayerAssessmentModal: handleOpenPlayerAssessmentModal,
     onFinishGame: handleFinishGame,
     logOpponentGoal: handleLogOpponentGoal,
@@ -280,6 +287,7 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
   }), [
     handleToggleLargeTimerOverlay,
     handleQuickGoal,
+    handleOpenClockGoals,
     handleOpenPlayerAssessmentModal,
     handleFinishGame,
     handleLogOpponentGoal,
@@ -314,6 +322,8 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
     handleQuickGoal,
     quickGoalEventId,
     handleCloseQuickGoal,
+    isClockGoalsOpen,
+    handleCloseClockGoals,
     handleNameQuickGoal,
     handleLogOpponentGoal,
     goalCardActions,

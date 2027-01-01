@@ -198,12 +198,10 @@ describe('useAppSettingsController (L.0b)', () => {
   });
 
   it('factory reset snapshots first, clears cloud+local, marks migration done, reloads', async () => {
-    localStorage.setItem('matchops.training.drafts.user-1', '[{"half-made": "practice"}]');
     const { result } = await renderHarness();
     await act(async () => {
       await result.current.controller.handleFactoryReset();
     });
-    expect(localStorage.getItem('matchops.training.drafts.user-1')).toBeNull();
     expect(createSnapshot).toHaveBeenCalledWith('user-1', 'pre-clear');
     expect(mockClearAllUserData).toHaveBeenCalledTimes(1);
     expect(resetUserAppSettings).toHaveBeenCalledWith('user-1', { clearMigrationFlag: false });

@@ -623,6 +623,12 @@ describe('useTimerManagement', () => {
       });
       expect(result.current.quickGoalEventId).not.toBeNull();
 
+      // A tap on the clock's score opens the match's goals.
+      act(() => { result.current.timerInteractions.openGoals?.(); });
+      expect(result.current.isClockGoalsOpen).toBe(true);
+      act(() => { result.current.handleCloseClockGoals(); });
+      expect(result.current.isClockGoalsOpen).toBe(false);
+
       // Test logOpponentGoal
       act(() => {
         result.current.timerInteractions.logOpponentGoal(100);

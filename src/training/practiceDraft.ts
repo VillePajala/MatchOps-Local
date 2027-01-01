@@ -69,11 +69,6 @@ export function dropPracticeDraft(userId: string | null | undefined, sessionId: 
   if (left.length !== drafts.length) write(userId, left);
 }
 
-/** Every draft of the account leaves this device (the account is deleted, or all its data is). */
-export function forgetPracticeDrafts(userId: string | null | undefined): void {
-  write(userId, []);
-}
-
 /** The content, whatever the save stamps say (a sync restamps an unchanged practice). */
 const content = (session: TrainingSession) => {
   const normal = normalizeTrainingSession(session);

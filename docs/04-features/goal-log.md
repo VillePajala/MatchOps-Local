@@ -11,7 +11,8 @@ Detailed logging and editing of goals and game events. Track scorers, assist pro
 
 - `TimerOverlay.tsx` - "Goal for us" and opponent-goal buttons, directly under start/pause
 - `QuickGoalSheet.tsx` - Optional "who scored / who assisted" sheet shown after a goal is logged (onboarding v3, D16)
-- `GameStatsModal/components/GoalsCard.tsx` + `GoalSheets.tsx` - The "Goals" card of "Finish this game": the only place to see, add, edit and delete goals (the separate goal log is gone)
+- `GameStatsModal/components/GoalsCard.tsx` + `GoalSheets.tsx` - The "Goals" card of "Finish this game": to see, add, edit and delete goals
+- `ClockGoalsSheet.tsx` - The same list in a sheet, opened by a tap on the score (`ScoreButton.tsx`) on the clock or over the pitch: correct or delete a goal during play. No add buttons: the clock has them
 - `PlayerNameGrid.tsx` - The name grid of every "who?" question
 - `useTimerManagement.ts` (`goalCardActions`) - What the card does to the live match
 
@@ -50,6 +51,7 @@ There is no goal-type field (penalty, free kick, own goal). An opponent's own go
 1. Tap "Goal for us" on the timer view - goal logged with the clock time
 2. Optionally pick the scorer, then the assister (players in this game's squad), or skip
 3. For the opponent, tap the opponent-goal button
+4. To correct or delete a goal, tap the score
 
 ### In "Finish this game"
 1. "Goal for us": pick the scorer (the goal is saved at that tap), then the assister; closing means no assist

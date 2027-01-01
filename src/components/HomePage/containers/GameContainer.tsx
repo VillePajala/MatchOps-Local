@@ -83,6 +83,7 @@ export function GameContainer({
           onTeamNameChange={onTeamNameChange}
           onOpponentNameChange={onOpponentNameChange}
           homeOrAway={gameInfo.homeOrAway}
+          onOpenGoals={fieldProps.timerInteractions?.openGoals}
         />
         <ErrorBoundary
           fallback={

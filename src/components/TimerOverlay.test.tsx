@@ -700,6 +700,16 @@ describe('TimerOverlay', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Goal for us' }));
       expect(baseProps.onQuickGoal).toHaveBeenCalledTimes(1);
     });
+
+    /** A wrong scorer is corrected during play: the score opens the match's goals. */
+    it('the score opens the goals; with nothing wired to it, it is plain text', () => {
+      const onOpenGoals = jest.fn();
+      const { rerender } = render(<TimerOverlay {...baseProps} gameStatus="inProgress" homeScore={2} awayScore={1} onOpenGoals={onOpenGoals} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Goals, 2–1' }));
+      expect(onOpenGoals).toHaveBeenCalledTimes(1);
+      rerender(<TimerOverlay {...baseProps} gameStatus="inProgress" homeScore={2} awayScore={1} />);
+      expect(screen.queryByTestId('timer-score')).not.toBeInTheDocument();
+    });
   });
 
   describe('clock colour for planned subs (option B)', () => {

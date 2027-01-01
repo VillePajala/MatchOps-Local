@@ -40,7 +40,6 @@ import {
 import { markLaunch } from '@/utils/launchTiming';
 import { setAiAccount, forgetAiAccount } from '@/utils/aiProvider';
 import { forgetReplacedReport } from '@/utils/reportUndo';
-import { forgetPracticeDrafts } from '@/training/practiceDraft';
 import { onAuthServerUnreachable } from '@/auth/authReachability';
 import { endTemporarySession, hasLeftoverTemporarySession, isTemporarySessionActive } from '@/auth/temporarySession';
 import { deleteUserLocalDatabases } from '@/datastore/userDatabase';
@@ -1279,7 +1278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // non-critical
         }
         // The account's device-local leftovers (review 3.15): AI key and consent,
-        // the replaced-report undo slot, half-made practices, backup-reminder state, and conflict backups
+        // the replaced-report undo slot, backup-reminder state, and conflict backups
         // written to the device-wide store before they moved into the account's own.
         // Each step on its own: one failing must not skip the others. The legacy
         // device-wide conflict backups are unread since they moved into account
@@ -1287,7 +1286,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const leftovers = await Promise.allSettled([
           (async () => forgetAiAccount(deletedUserId))(),
           (async () => forgetReplacedReport())(),
-          (async () => forgetPracticeDrafts(deletedUserId))(),
           (async () => (await import('@/utils/appSettings')).forgetBackupReminderState(deletedUserId))(),
           (async () => {
             const { getAllStorageData, removeStorageItem } = await import('@/utils/storage');

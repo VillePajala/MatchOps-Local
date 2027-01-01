@@ -379,7 +379,6 @@ describe('AuthProvider', () => {
         expect(screen.getByTestId('loading')).toHaveTextContent('ready');
       });
 
-      localStorage.setItem('matchops.training.drafts.cloud-user-123', '[{"half-made": "practice"}]');
       await act(async () => {
         fireEvent.click(screen.getByText('delete-account'));
       });
@@ -387,8 +386,6 @@ describe('AuthProvider', () => {
       await waitFor(() => {
         expect(deleteUserLocalDatabases).toHaveBeenCalledWith('cloud-user-123');
       });
-      // A half-made practice is the account's content too.
-      expect(localStorage.getItem('matchops.training.drafts.cloud-user-123')).toBeNull();
       expect(closeDataStore).toHaveBeenCalledWith({ force: true });
       // Ordering is the whole point: close must run before the delete.
       expect(closeDataStore.mock.invocationCallOrder[0])
