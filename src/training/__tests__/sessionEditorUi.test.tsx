@@ -1478,6 +1478,81 @@ describe('TrainingHomePanel', () => {
     });
   });
 
+  /**
+   * A robot coach lost a half-made practice when the app closed (2027-01-01).
+   * Unmounting without Save or Discard stands for the phone ending the app.
+   * @critical
+   */
+  describe('a practice left half-made when the app closed', () => {
+    const open = () => render(<TrainingHomePanel t={t} locale="fi" />);
+    const startAndLeave = async () => {
+      const { unmount } = open();
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
+      typeTheme('Syötöt');
+      unmount();
+    };
+    beforeEach(() => {
+      for (const key of Object.keys(window.localStorage)) if (key.startsWith('matchops.training.drafts.')) window.localStorage.removeItem(key);
+      mockSave.mockImplementation(async (s: TrainingSession) => s);
+    });
+
+    it('Treenit offers it; Continue opens it with everything in it, and saving puts the card away', async () => {
+      await startAndLeave();
+      open();
+      expect(screen.getByTestId('unfinished-practice')).toHaveTextContent('Syötöt');
+      await openLazy(() => fireEvent.click(screen.getByTestId('unfinished-practice-continue')));
+      expect(screen.queryByTestId('unfinished-practice')).not.toBeInTheDocument();
+      // Leaving still asks: the work is not saved yet.
+      fireEvent.click(screen.getByTestId('session-cancel'));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+      await saveEmpty();
+      expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ theme: 'Syötöt' }));
+      await waitFor(() => expect(screen.queryByTestId('session-save')).not.toBeInTheDocument());
+      expect(screen.queryByTestId('unfinished-practice')).not.toBeInTheDocument();
+    });
+
+    it('a new practice that opens with drills in it (from a theme) is kept untouched too, and leaving asks', () => {
+      const onDraftChange = jest.fn();
+      const onClose = jest.fn();
+      const made = session();
+      render(<SessionEditor session={made} isNew onSave={jest.fn()} onDraftChange={onDraftChange} onClose={onClose} />);
+      expect(onDraftChange).toHaveBeenLastCalledWith({ draft: made, repeat: null });
+      fireEvent.click(screen.getByTestId('session-cancel'));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Keep editing' })).toBeInTheDocument();
+    });
+
+    it('Discard asks first, then it is gone for good', async () => {
+      await startAndLeave();
+      const { unmount } = open();
+      fireEvent.click(screen.getByTestId('unfinished-practice-discard'));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByTestId('unfinished-practice')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('unfinished-practice-discard'));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
+      expect(screen.queryByTestId('unfinished-practice')).not.toBeInTheDocument();
+      unmount();
+      open();
+      expect(screen.queryByTestId('unfinished-practice')).not.toBeInTheDocument();
+    });
+
+    it('discarding in the editor leaves nothing behind, nor does opening one and changing nothing', async () => {
+      const { unmount } = open();
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
+      typeTheme('Syötöt');
+      fireEvent.click(screen.getByTestId('session-cancel'));
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      expect(screen.queryByTestId('unfinished-practice')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-blank')));
+      unmount();
+      open();
+      expect(screen.queryByTestId('unfinished-practice')).not.toBeInTheDocument();
+    });
+  });
+
   /** Release review U1: the basic layout's Treenit modal. Escape closes it only when nothing is on top. */
   it('the basic layout modal: both parts are there; Escape closes it, but not while a surface it opened is on top', async () => {
     window.localStorage.setItem('matchops.training.introDismissed', '1');
@@ -2693,7 +2768,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
 
     // Leaving asks first: the draft is unsaved work.
     fireEvent.click(screen.getByTestId('session-cancel'));
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByText('Discard this practice session?')).toBeInTheDocument();
   });
 
   it('a failure says why and keeps the photo for one retry; a crop too large is not sent', async () => {

@@ -5201,6 +5201,8 @@ export type TranslationKey =
   | 'training.session.deleteFailed'
   | 'training.session.deleteTitle'
   | 'training.session.discardBody'
+  | 'training.session.discardNewBody'
+  | 'training.session.discardNewTitle'
   | 'training.session.dragHandle'
   | 'training.session.dragHint'
   | 'training.session.dragHintOnce'

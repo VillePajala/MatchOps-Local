@@ -55,6 +55,7 @@ import { BlockCard, DropIcon, SELECT_FADE, Stepper, blockName, minutesText, type
 import { SelectionBar, SelectionHead, useLongPress, useSelection } from './useLongPressSelection';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { slotText } from './PracticeSlotsSection';
+import { discardQuestion, type PracticeDraft } from './practiceDraft';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCardLogic';
 import TrainingModal from './TrainingModal';
 import { AiDetails } from './AiCostInfo';
@@ -164,6 +165,10 @@ export interface SessionEditorProps {
    * (the AI funnel crops each row's part from it). The opener releases it.
    */
   planPhoto?: PlanPhotoMemory;
+  /** Continuing a practice left half-made (practiceDraft.ts): its content, unsaved. */
+  resumed?: Pick<PracticeDraft, 'draft' | 'repeat'>;
+  /** The unsaved work after every change, null while there is none: the opener keeps it on the device. */
+  onDraftChange?: (work: Pick<PracticeDraft, 'draft' | 'repeat'> | null) => void;
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (session: TrainingSession) => Promise<boolean>;
   /** Existing sessions only. Resolves false when the delete failed. */
@@ -211,7 +216,7 @@ interface SaveQuestion {
   resolve: (ok: boolean) => void;
 }
 
-export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSave, onDelete, onClose }: SessionEditorProps) {
+export default function SessionEditor({ session, isNew, aiDraft, planPhoto, resumed, onDraftChange, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
   const { showToast: showAnyToast, dismissToast } = useToast();
   // The editor's Kumoa toasts belong to this draft: they go when the editor closes (save, cancel,
@@ -232,7 +237,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       ids.clear();
     };
   }, [dismissToast]);
-  const [draft, setDraft] = useState<TrainingSession>(session);
+  const [draft, setDraft] = useState<TrainingSession>(resumed?.draft ?? session);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'discard' | 'delete' | 'empty' | null>(null);
   const [picking, setPicking] = useState<PickTarget | null>(null);
@@ -309,7 +314,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     ? [...(chosenTheme && !themeOptions.some((x) => sameText(x, chosenTheme)) ? [chosenTheme] : []), ...themeOptions]
     : [...(chosenTheme ? [chosenTheme] : []), ...themeOptions.filter((x) => !sameText(x, chosenTheme))].slice(0, THEME_CHIPS_COMPACT);
   // "+ New" place: the text field. Open from the start when the stored place is not a chip.
-  const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
+  const [newPlace, setNewPlace] = useState(() => !!draft.location?.trim() && !placeOptions.some((p) => sameText(p, draft.location)));
 
   // The practice's sport (owner r18): the coach's "Laji" pick while the practice is open, else its team's,
   // else the sport most of its drawings are on, else the coach's main sport (a coach whose only team is
@@ -333,7 +338,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
    * on); turned off, the slot it was on goes. Untouched, no slot changes.
    */
   const initialSlot = useMemo(() => matchingSlot(schedule.slots, session), [schedule.slots, session]);
-  const [repeatChoice, setRepeatChoice] = useState<boolean | null>(null);
+  const [repeatChoice, setRepeatChoice] = useState<boolean | null>(resumed?.repeat ?? null);
   // r5: a NEW practice starts with the switch off, also on a slot day (it used to show on there,
   // so a practice planned from a slot read as if this one practice made the slot). An existing
   // practice on a slot shows on.
@@ -380,7 +385,12 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     saveDrill,
   });
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
+  // A new practice that opens with harjoitteet in it (from a theme, a photo, the library) is work already.
+  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && (!!aiDraft || session.blocks.length > 0)) || !!resumed;
+  // Written at every change, not on leaving: a phone that ends the app gives no last moment to save.
+  useEffect(() => {
+    onDraftChange?.(dirty ? { draft, repeat: repeatChoice } : null);
+  }, [dirty, draft, repeatChoice, onDraftChange]);
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting || funnel.asking || settingsOpen || sharing;
   const endSelecting = selection.end;
   // A rasti's minutes change every rasti of its section (they rotate on one signal).
@@ -1543,8 +1553,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       <ConfirmationModal
         isOpen={confirm === 'discard'}
         hardwareBack
-        title={t('training.drills.discardTitle', 'Discard changes?')}
-        message={t('training.session.discardBody', 'Your changes to this practice session are not saved.')}
+        {...discardQuestion(t, isNew)}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"

@@ -130,7 +130,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 /** "Tomorrow 17:30" / "Tue 8.12. 17:30" (the first letter up: Finnish weekdays are lower case). */
-function sessionWhen(t: TFunction, s: TrainingSession, today: string, locale?: string): string {
+export function sessionWhen(t: TFunction, s: TrainingSession, today: string, locale?: string): string {
   return capitalized([dayLabel(t, s.date, today, locale), s.startTime || null].filter(Boolean).join(' '));
 }
 
