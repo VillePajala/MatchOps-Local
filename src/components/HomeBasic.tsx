@@ -96,6 +96,8 @@ export interface HomeBasicProps {
    * notice per visit.
    */
   inlineCard?: React.ReactNode;
+  /** This device's data could not be read: shown in place of the empty card and of adding the first players. */
+  failedCard?: React.ReactNode;
   /**
    * "Lisää pelaajat" with no players yet (R12): creates the named players and
    * resolves how many were created, in order (the rest stay in the field).
@@ -313,6 +315,7 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   onEndMatch,
   onShareReport,
   inlineCard,
+  failedCard,
   onAddPlayers,
   onViewStats,
   onSwitchToFull,
@@ -466,7 +469,9 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
         <HiOutlineChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </button>
       {/* No players yet: add them first, unless a match is already running or booked. */}
-      {noPlayers && card.kind !== 'running' && card.kind !== 'next' ? (
+      {failedCard && card.kind === 'empty' ? (
+        failedCard
+      ) : noPlayers && card.kind !== 'running' && card.kind !== 'next' ? (
         <AddPlayersCard onAddPlayers={onAddPlayers} t={t} />
       ) : planCard && planCardWins ? (
         planCard

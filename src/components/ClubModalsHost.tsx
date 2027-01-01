@@ -260,6 +260,7 @@ export default function ClubModalsHost({
     setIsNewGameSetupModalOpen,
     playerIdsForNewGame,
     setPlayerIdsForNewGame,
+    keptNewGameFormRef,
     isPlaytimePlannerOpen,
     setIsPlaytimePlannerOpen,
     plannerTarget,
@@ -337,6 +338,7 @@ export default function ClubModalsHost({
       setIsNewGameSetupModalOpen(false);
       setPlayerIdsForNewGame(null);
       setNewGamePlanSource(null);
+      keptNewGameFormRef.current = null;
       onEnterMatch?.();
     },
   });
@@ -385,6 +387,14 @@ export default function ClubModalsHost({
     setIsNewGameSetupModalOpen(false);
     setPlayerIdsForNewGame(null);
     setNewGamePlanSource(null);
+  };
+  // "Aloita alusta": drop the kept form and mount a new one, so nothing of the
+  // old form (typed text, open pickers, errors) can linger.
+  const [newGameFormKey, setNewGameFormKey] = React.useState(0);
+  const handleStartNewGameOver = () => {
+    newGameSetup.handleCancelNewGameSetup();
+    keptNewGameFormRef.current = null;
+    setNewGameFormKey((key) => key + 1);
   };
   /**
    * Cancel / back out of the form. Started from the planner's "Luo ottelu":
@@ -589,7 +599,10 @@ export default function ClubModalsHost({
       )}
       {showNewGameSetup && (
         <NewGameSetupModal
+          key={newGameFormKey}
           isOpen
+          keptFormRef={keptNewGameFormRef}
+          onStartOver={handleStartNewGameOver}
           knownVenues={knownVenues}
           initialPlayerSelection={playerIdsForNewGame}
           demandFactor={newGameSetup.newGameDemandFactor}

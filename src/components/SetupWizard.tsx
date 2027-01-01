@@ -577,11 +577,11 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       </div>
 
       <div
-        className={`relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] ${
-          // Step 2: the column is bounded by the screen so the ROWS scroll and
-          // Valmis stays in view; step 1 grows and the page scrolls if needed.
-          step === 2 ? 'min-h-0' : ''
-        }`}
+        // Never `min-h-0` here: on a small screen or with large text the column
+        // would shrink below its content and the skip link would land on top of
+        // Valmis (a coach lost the whole list that way). It fills the screen when
+        // there is room and grows past it, scrolling the page, when there is not.
+        className="relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
         {step === 2 ? (
           <button
@@ -704,17 +704,17 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
             </button>
           </>
         ) : (
-          /* Step 2 does not scroll the PAGE in portrait: the column fills the
-             remaining height, the ROWS scroll internally (newest first), and
-             Valmis + the skip link stay pinned. The page keeps overflow-y-auto
-             as a fallback for short/landscape viewports. */
+          /* Step 2: where there is room, the column fills the screen, the ROWS
+             scroll internally and Valmis stays in view. Where there is not
+             (small screen, large text, landscape), the rows keep a readable
+             minimum height and the PAGE scrolls. */
           <>
             <h1 className={`${titleStyle} mt-1`}>{t('setupWizard.playersTitle', 'Players')}</h1>
             <p className={`${subtextStyle} mt-1`}>
               {t('setupWizard.playersHint', 'Paste a list of names or type one at a time.')}{' '}
               {t('privacyHints.firstNameEnough', 'A first name or nickname is enough.')}
             </p>
-            <div className="flex-1 min-h-0 mt-4 flex flex-col">
+            <div className="flex-1 mt-4 flex flex-col">
               <button
                 type="button"
                 data-testid="wizard-paste"
@@ -776,7 +776,11 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                   the list scrolls itself to the newest row. */}
               <div
                 ref={rowsRef}
-                className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5 mt-2 -mx-1 px-1"
+                // A 0px basis (not flex-1's 0%): the rows then count as their
+                // minimum, not as the whole list, when the column is measured.
+                className={`flex-[1_1_0px] overflow-y-auto flex flex-col gap-1.5 mt-2 -mx-1 px-1 ${
+                  names.length > 0 ? 'min-h-36' : ''
+                }`}
               >
                 {names.map(({ id, name }, originalIndex) => {
                   return (
@@ -816,15 +820,18 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
         )}
 
         {/* Quiet skip (owner decision): a text link, not a button - present for
-            the coach who wants to look around first. Creates nothing. */}
-        <button
-          type="button"
-          data-testid="wizard-skip"
-          onClick={handleSkip}
-          className={`${quietLinkStyle} flex-none ${step === 1 ? 'mt-3' : 'mt-2'} w-full`}
-        >
-          {skipLabel}
-        </button>
+            the coach who wants to look around first. Creates nothing, so it goes
+            away once there are players: skipping would throw them all away. */}
+        {totalCount === 0 && (
+          <button
+            type="button"
+            data-testid="wizard-skip"
+            onClick={handleSkip}
+            className={`${quietLinkStyle} flex-none ${step === 1 ? 'mt-3' : 'mt-2'} w-full`}
+          >
+            {skipLabel}
+          </button>
+        )}
       </div>
     </div>
   );

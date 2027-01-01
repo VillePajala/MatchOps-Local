@@ -15,7 +15,7 @@ import { TFunction } from 'i18next';
 
 import BottomSheet from './BottomSheet';
 import ConfirmationModal from './ConfirmationModal';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from './RowMenu';
 import {
   inputBaseStyle,
   selectStyle,
@@ -25,7 +25,6 @@ import {
   sectionLabelStyle,
   groupedListStyle,
   listRowStyle,
-  popoverMenuStyle,
   popoverItemStyle,
   fieldErrorStyle,
   errorBoxStyle,
@@ -149,8 +148,6 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
   const [eventToDelete, setEventToDelete] = useState<string | null>(null);
   const [eventActionsMenuId, setEventActionsMenuId] = useState<string | null>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
-  const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-  const { calculatePosition } = useDropdownPosition();
 
   // Format time MM:SS
   const formatTime = (timeInSeconds: number): string => {
@@ -182,9 +179,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [eventActionsMenuId]);
 
-  const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, eventId: string) => {
-    const shouldOpenUpward = calculatePosition(e.currentTarget);
-    setMenuPositions(prev => ({ ...prev, [eventId]: shouldOpenUpward }));
+  const handleActionsMenuToggle = (eventId: string) => {
     setEventActionsMenuId(eventActionsMenuId === eventId ? null : eventId);
   };
 
@@ -620,7 +615,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                       </span>
                       <div className="relative shrink-0" ref={eventActionsMenuId === event.id ? actionsMenuRef : null}>
                         <button
-                          onClick={(e) => handleActionsMenuToggle(e, event.id)}
+                          onClick={() => handleActionsMenuToggle(event.id)}
                           className="w-11 h-11 flex items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.06] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                           aria-label={t('gameSettingsModal.eventActions', 'Event actions')}
                           disabled={isProcessing}
@@ -629,7 +624,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                         </button>
 
                         {eventActionsMenuId === event.id && (
-                          <div className={`${popoverMenuStyle} ${menuPositions[event.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                          <RowMenu>
                             <button
                               onClick={() => { setEventActionsMenuId(null); handleEditGoal(event); }}
                               className={popoverItemStyle}
@@ -646,7 +641,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
                               <HiOutlineTrash className="w-4 h-4" />
                               {t('common.delete', 'Delete')}
                             </button>
-                          </div>
+                          </RowMenu>
                         )}
                       </div>
                     </>

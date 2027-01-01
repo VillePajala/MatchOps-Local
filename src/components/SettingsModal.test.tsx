@@ -68,6 +68,7 @@ const TestWrapper = ({ children }: { children: React.ReactNode }) => {
 };
 
 jest.mock('react-i18next', () => ({
+  Trans: ({ defaults }: { defaults?: string }) => defaults ?? null,
   useTranslation: () => ({
     t: (key: string, fallbackOrOpts?: unknown, maybeOpts?: { version?: string }) => {
       // Return English translations for common keys
@@ -540,6 +541,39 @@ describe('<SettingsModal />', () => {
       const text = screen.queryByText(/512\.0 KB of 5\.0 MB used/);
       expect(text).toBeInTheDocument();
     });
+  });
+
+  /** @critical the key belongs to the guide on top, not to Settings under it */
+  test('Escape over the iPhone guide closes the guide only; the next one closes Settings', async () => {
+    // An iPhone in Safari: the guide is offered there only.
+    const iphone = jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+    );
+    // In a browser tab, not opened from the Home Screen.
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      value: jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }),
+      configurable: true,
+    });
+    const onClose = jest.fn();
+    try {
+      render(
+        <TestWrapper>
+          <SettingsModal {...defaultProps} onClose={onClose} />
+        </TestWrapper>
+      );
+      navigateToTab('About');
+      fireEvent.click(await screen.findByTestId('settings-ios-install'));
+      expect(screen.getByTestId('ios-install-guide-close')).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId('ios-install-guide-close')).not.toBeInTheDocument());
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { value: originalMatchMedia, configurable: true });
+      iphone.mockRestore();
+    }
   });
 
   test('calls onClose when Done clicked', () => {

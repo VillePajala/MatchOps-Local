@@ -11,6 +11,8 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import i18n from '@/i18n';
 import { IosInstallGuideSheet } from '../IosInstallGuide';
+import { useModalHardwareBack, __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+import { AndroidBackHistory } from '../../../tests/utils/androidBackHistory';
 
 const UA_IOS26 =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
@@ -127,5 +129,38 @@ describe('IosInstallGuideSheet', () => {
     fireEvent.click(screen.getByTestId('ios-install-guide-backdrop'));
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+  });
+
+  /** Opened over Settings: the swipe back in Safari takes the guide only. @critical */
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('a back closes the guide alone over Settings; the prompt (fromPrompt %s) holds no step', async (fromPrompt, closed) => {
+    __resetModalHardwareBackForTests();
+    const h = new AndroidBackHistory().install();
+    setDevice(UA_IOS26);
+    const onClose = jest.fn();
+    const onCloseSettings = jest.fn();
+    function Settings() {
+      useModalHardwareBack(true, onCloseSettings);
+      return null;
+    }
+    const view = render(<Settings />);
+    try {
+      view.rerender(
+        <>
+          <Settings />
+          <IosInstallGuideSheet fromPrompt={fromPrompt} onClose={onClose} />
+        </>,
+      );
+      await h.settle();
+      await h.userBack();
+      expect(onClose).toHaveBeenCalledTimes(closed);
+      expect(onCloseSettings).toHaveBeenCalledTimes(1 - closed);
+    } finally {
+      view.unmount();
+      h.uninstall();
+      __resetModalHardwareBackForTests();
+    }
   });
 });

@@ -30,6 +30,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineChevronDown } from 'react-icons/hi2';
 import BottomSheet from '@/components/BottomSheet';
+import { useHardwareBackReserve, useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import VenueInput from '@/components/VenueInput';
 import { isEmptyVenue, sameVenue, venueFromCompetition, venueOfGame, type GameVenue } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
@@ -93,6 +94,12 @@ interface PlanCreateGamesSheetProps {
 
 const competitionValue = (c: PlanBatchCompetition): string =>
   c.kind === 'none' ? '' : `${c.kind}:${c.id}`;
+
+/** Takes one phone back and does nothing with it; the next one needs a new HoldBack (a new key). */
+function HoldBack({ onBack }: { onBack: () => void }) {
+  useHardwareBackSubLevel(true, onBack);
+  return null;
+}
 
 const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   plan,
@@ -165,6 +172,10 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set(games.slice(0, 1).map((g) => g.id)));
   const [validation, setValidation] = useState<PlanBatchValidation | null>(null);
   const [busy, setBusy] = useState(false);
+  // While the matches are being created a back is held: the sheet is the only place that says what
+  // was made and what failed. Each held back arms the next one from a spare entry (the reserve).
+  const [heldBacks, setHeldBacks] = useState(0);
+  useHardwareBackReserve();
   const [failedLabels, setFailedLabels] = useState<string[]>([]);
 
   const activeSeasons = useMemo(() => seasons.filter((se) => !se.archived), [seasons]);
@@ -405,6 +416,7 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
       testId="plan-create-games-backdrop"
       bodyClassName="block! px-4"
     >
+      {busy && <HoldBack key={heldBacks} onBack={() => setHeldBacks((n) => n + 1)} />}
       {/* In the body, not under the title: with the keyboard up the fields need the room. */}
       <p className={subtextStyle}>
         {t(

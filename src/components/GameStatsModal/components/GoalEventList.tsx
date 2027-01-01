@@ -10,7 +10,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash } from 'react-icons/hi2';
 import { GameEvent, Player } from '@/types';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from '@/components/RowMenu';
 import { isUntimedEvent } from '@/utils/goalTiming';
 import {
   cardStyle,
@@ -20,7 +20,6 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
   iconButtonEditStyle,
-  popoverMenuStyle,
   popoverItemStyle,
 } from '@/styles/modalStyles';
 
@@ -84,8 +83,6 @@ export function GoalEventList({
   // State for actions menu
   const [goalActionsMenuId, setGoalActionsMenuId] = useState<string | null>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
-  const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-  const { calculatePosition } = useDropdownPosition();
 
   // Close actions menu when clicking outside
   useEffect(() => {
@@ -99,9 +96,7 @@ export function GoalEventList({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [goalActionsMenuId]);
 
-  const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, goalId: string) => {
-    const shouldOpenUpward = calculatePosition(e.currentTarget);
-    setMenuPositions(prev => ({ ...prev, [goalId]: shouldOpenUpward }));
+  const handleActionsMenuToggle = (goalId: string) => {
     setGoalActionsMenuId(goalActionsMenuId === goalId ? null : goalId);
   };
 
@@ -220,7 +215,7 @@ export function GoalEventList({
                 </div>
                 <div className="relative" ref={goalActionsMenuId === goal.id ? actionsMenuRef : null}>
                   <button
-                    onClick={(e) => handleActionsMenuToggle(e, goal.id)}
+                    onClick={() => handleActionsMenuToggle(goal.id)}
                     className={iconButtonEditStyle}
                     aria-label={t('common.actions', 'Actions')}
                   >
@@ -228,7 +223,7 @@ export function GoalEventList({
                   </button>
 
                   {goalActionsMenuId === goal.id && (
-                    <div className={`${popoverMenuStyle} ${menuPositions[goal.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                    <RowMenu>
                       {goal.type === 'goal' && (
                         <button
                           onClick={() => {
@@ -251,7 +246,7 @@ export function GoalEventList({
                         <HiOutlineTrash className="w-4 h-4" />
                         {t('common.delete', 'Delete')}
                       </button>
-                    </div>
+                    </RowMenu>
                   )}
                 </div>
               </div>

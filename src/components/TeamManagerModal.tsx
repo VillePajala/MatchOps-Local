@@ -11,7 +11,6 @@ import {
   useCollapsingHeader,
   modalContainerStyle,
   searchInputStyle,
-  popoverMenuStyle,
   popoverItemStyle,
   iconButtonEditStyle,
   badgeArchivedStyle,
@@ -49,7 +48,7 @@ import { getTournaments } from '@/utils/tournaments';
 import { getSeasons } from '@/utils/seasons';
 import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDisplayNames';
 import logger from '@/utils/logger';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from './RowMenu';
 import { useDataStore } from '@/hooks/useDataStore';
 import UnifiedTeamModal from './UnifiedTeamModal';
 import DeleteBlockedDialog from './DeleteBlockedDialog';
@@ -110,8 +109,6 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
 
   // Refs
   const actionsMenuRef = useRef<HTMLDivElement>(null);
-  const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-  const { calculatePosition } = useDropdownPosition();
 
   // Mutations (user-scoped)
   const deleteTeamMutation = useMutation({
@@ -191,9 +188,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
     };
   }, [actionsMenuTeamId]);
 
-  const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, teamId: string) => {
-    const shouldOpenUpward = calculatePosition(e.currentTarget);
-    setMenuPositions(prev => ({ ...prev, [teamId]: shouldOpenUpward }));
+  const handleActionsMenuToggle = (teamId: string) => {
     setActionsMenuTeamId(actionsMenuTeamId === teamId ? null : teamId);
   };
 
@@ -495,7 +490,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
 
                       <div className="relative" ref={actionsMenuTeamId === team.id ? actionsMenuRef : null}>
                         <button
-                          onClick={(e) => handleActionsMenuToggle(e, team.id)}
+                          onClick={() => handleActionsMenuToggle(team.id)}
                           className={iconButtonEditStyle}
                           aria-label={t('teamManager.teamActions', 'Team actions')}
                         >
@@ -503,7 +498,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                         </button>
 
                         {actionsMenuTeamId === team.id && (
-                          <div className={`${popoverMenuStyle} ${menuPositions[team.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                          <RowMenu>
                             <button
                               onClick={() => handleEditTeam(team.id)}
                               className={popoverItemStyle}
@@ -527,7 +522,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                               <HiOutlineTrash className="w-4 h-4" />
                               {t('teamManager.delete', 'Delete')}
                             </button>
-                          </div>
+                          </RowMenu>
                         )}
                       </div>
                     </div>

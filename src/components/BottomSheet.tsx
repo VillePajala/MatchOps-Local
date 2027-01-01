@@ -50,7 +50,7 @@ export interface BottomSheetProps {
    * - 'modal': the sheet, as a surface of its own (useModalHardwareBack);
    * - 'subLevel': the sheet, as a step inside its host (useHardwareBackSubLevel);
    * - 'host': the component that opens the sheet has registered it;
-   * - 'none': nothing does (a sheet shown only on an iPhone, which has no back button).
+   * - 'none': nothing does (the iPhone install prompt: no surface under it to go back to).
    */
   phoneBack: 'modal' | 'subLevel' | 'host' | 'none';
   /** Escape closes it (default). False while a question over it owns the key, or while it is busy. */

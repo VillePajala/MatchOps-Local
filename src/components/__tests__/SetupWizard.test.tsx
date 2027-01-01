@@ -240,6 +240,28 @@ describe('SetupWizard', () => {
   });
 
   /**
+   * @critical - With large text the skip link once lay on top of Valmis, and a
+   * coach who pressed Valmis lost the whole list. With players typed there is
+   * nothing to skip, so the link is gone - on both steps - and comes back when
+   * the list is empty again.
+   */
+  it('takes the skip link away once there are players', () => {
+    renderWizard();
+
+    toStepTwo();
+    expect(screen.getByTestId('wizard-skip')).toBeInTheDocument();
+    addPlayerRow('Aino');
+    expect(screen.queryByTestId('wizard-skip')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('wizard-back'));
+    expect(screen.queryByTestId('wizard-skip')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('wizard-continue'));
+    fireEvent.click(screen.getByRole('button', { name: /Aino/ }));
+    expect(screen.getByTestId('wizard-skip')).toBeInTheDocument();
+  });
+
+  /**
    * @edge-case - Valmis with zero players creates the team only; the coach is
    * never trapped into inventing players.
    */
@@ -413,6 +435,8 @@ describe('SetupWizard', () => {
       const first = renderWizard();
       toStepTwo('FC Draft');
       addPlayerRow('Aino');
+      // The skip link is there only while there are no players.
+      fireEvent.click(screen.getByRole('button', { name: /Aino/ }));
       fireEvent.click(screen.getByText("Skip, I'll do this later"));
       first.unmount();
       renderWizard();

@@ -1009,7 +1009,8 @@ describe('Translation File Validation', () => {
       // Planner's side-by-side view removed: -lineup.viewSingle, viewGrid, -overview.editLineup. 5644.
       // Opponent goal logged at once (owner 2026-12-31): -timerOverlay.confirmOpponentGoal / confirmOpponentGoalTitle. 5642.
       // Empty and failed views (visual step 6): +23 card titles, lines and buttons, -3 lines the cards replace. 5662.
-      expect(enKeys.length).toBe(5662);
+      // The unfinished new-match form: +newGameSetupModal.unfinishedMatch, startOver. 5664.
+      expect(enKeys.length).toBe(5664);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1339,7 +1340,8 @@ describe('Translation File Validation', () => {
       // Treenit intro: +1 (alsoGames). 5647.
       // Planner's side-by-side view removed: -lineup.viewSingle, viewGrid, -overview.editLineup. 5644.
       // Empty and failed views (visual step 6): +23 card titles, lines and buttons, -3 lines the cards replace. 5662.
-      expect(fiKeys.length).toBe(5662);
+      // The unfinished new-match form: +2 (see EN above). 5664.
+      expect(fiKeys.length).toBe(5664);
     });
   });
 });

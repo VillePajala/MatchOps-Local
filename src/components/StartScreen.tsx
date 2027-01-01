@@ -476,7 +476,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // missing step (players -> team -> game) and the other steps stay visible as
   // ordered rows (reorder, never hide - owner decision). Once a game exists
   // (or one is resumable) the screen returns to its normal shape for good.
-  const composeOnboarding = !!setupProgress && !hasSavedGames && !canResume;
+  // A failed read of this device is not a new coach: the Games tab then says so
+  // instead of offering the first steps (or a new game over data it cannot see).
+  const gamesUnknown = homeDataStatus === 'failed' && !hasSavedGames && !canResume;
+  const composeOnboarding = !!setupProgress && !hasSavedGames && !canResume && !gamesUnknown;
   const heroStep: 'players' | 'team' | 'game' | null = !composeOnboarding
     ? null
     : !setupProgress.players
@@ -764,6 +767,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               onEndMatch={onEndMatch}
               onShareReport={onShareReport}
               inlineCard={homeInlineCard}
+              failedCard={homeDataStatus === 'failed' ? homeDataState : null}
               onAddPlayers={onAddPlayers}
               onViewStats={onViewStatsTab ? () => onViewStatsTab('overall') : onViewStats}
               onSwitchToFull={onSwitchToFullLayout}
@@ -797,7 +801,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
           {/* Tagline - the simple launcher only (the dashboard leads with its
               card; the onboarding composition needs the room). */}
-          {activeTab === 'games' && !dashboardOn && !composeOnboarding && (
+          {activeTab === 'games' && !dashboardOn && !composeOnboarding && !gamesUnknown && (
             <p className="px-1 pt-4 pb-1 font-display text-[clamp(28px,8.5vw,34px)] font-bold leading-none tracking-[0.005em] text-ink">
               {t('startScreen.tagline', 'Plan · Track · Discover')}
             </p>
@@ -1162,6 +1166,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   )}
                 </div>
               )}
+              {gamesUnknown && homeDataState}
               {dashboardOn && homeSummary ? (
                 /* The dashboard: the hero card for the match this screen is
                    about + the latest results, in place of the plain Continue. */
@@ -1202,7 +1207,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   there are none. */}
               {/* In the dashboard the outline New Game sits right under the
                   hero instead (afterHero above). */}
-              {(!composeOnboarding || heroStep === 'game') && !(dashboardOn && homeSummary) && (newGamePrimary ? (
+              {!gamesUnknown && (!composeOnboarding || heroStep === 'game') && !(dashboardOn && homeSummary) && (newGamePrimary ? (
                 <>
                   <button
                     type="button"

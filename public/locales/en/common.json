@@ -1097,6 +1097,8 @@
     "sortResult": "By result"
   },
   "newGameSetupModal": {
+    "unfinishedMatch": "Unfinished match",
+    "startOver": "Start over",
     "formatNudge": "{{ageGroup}} officially plays {{official}}. You can still choose another - a series may differ.",
     "formationLabel": "Formation",
     "formationAuto": "Automatic",

@@ -15,7 +15,7 @@ import { computeGameCompleteness } from '@/utils/gameCompleteness';
 import { countsAsPlayed, isUnderWay } from '@/utils/matchPlayedDefault';
 import { isFixtureDayOver } from '@/utils/homeSummary';
 import { homeClock } from '@/utils/todayIso';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from './RowMenu';
 import { getLeagueName, CUSTOM_LEAGUE_ID } from '@/config/leagues';
 import { LEVELS } from '@/config/gameOptions';
 import {
@@ -37,7 +37,6 @@ import {
   selectStyle,
   neutralBadgeStyle,
   switchInputStyle,
-  popoverMenuStyle,
   popoverItemStyle,
   iconButtonEditStyle,
   errorBoxStyle,
@@ -166,8 +165,6 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
   // Actions menu state
   const [actionsMenuId, setActionsMenuId] = useState<string | null>(null);
   const actionsMenuRef = React.useRef<HTMLDivElement>(null);
-  const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-  const { calculatePosition } = useDropdownPosition();
 
   // Create entity maps for O(1) lookups (live entity names)
   const entityMaps = useMemo(
@@ -209,8 +206,6 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
 
   const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, gameId: string) => {
     e.stopPropagation();
-    const shouldOpenUpward = calculatePosition(e.currentTarget);
-    setMenuPositions(prev => ({ ...prev, [gameId]: shouldOpenUpward }));
     setActionsMenuId(actionsMenuId === gameId ? null : gameId);
   };
 
@@ -589,7 +584,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                     const { today, nowMinutes } = homeClock();
                     const recordEntry = onAfterRecord ? afterRecordEntry(game, today, nowMinutes) : null;
                     return (
-                    <div role="menu" className={`${popoverMenuStyle} ${menuPositions[gameId] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                    <RowMenu role="menu">
                       {recordEntry && onAfterRecord && (
                         <button
                           role="menuitem"
@@ -647,7 +642,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                         <HiOutlineTrash className="w-4 h-4" />
                         {t('common.delete', 'Delete')}
                       </button>
-                    </div>
+                    </RowMenu>
                     );
                   })()}
                 </div>

@@ -592,14 +592,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't close if the restore confirmation dialog is open
-      if (e.key === 'Escape' && !showRestoreConfirm) {
+      // Don't close if the restore confirmation or the iPhone guide is open: the key is theirs
+      if (e.key === 'Escape' && !showRestoreConfirm && !showIosInstallGuide) {
         onClose();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, showRestoreConfirm]);
+  }, [isOpen, onClose, showRestoreConfirm, showIosInstallGuide]);
 
   /**
    * Where the team sets off from. Stored with its coordinates, because the

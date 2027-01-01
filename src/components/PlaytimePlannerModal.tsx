@@ -1409,40 +1409,47 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   // "Luo kaikki pelit": create every row of the sheet (see createGamesFromPlan
   // for the duplicate re-check and per-game failure reporting).
+  /** While it runs, Escape leaves the sheet open (back: the sheet's own HoldBack). */
+  const creatingAllRef = useRef(false);
   const handleCreateAllGames = useCallback(
     async (shared: PlanBatchShared, rows: PlanBatchRow[]): Promise<CreateGamesFromPlanResult> => {
       const plan = activePlanRef.current;
       if (!plan) return { created: [], failed: rows.map((r) => r.planGameId), skipped: [] };
-      await flushSave();
-      const result = await createGamesFromPlan(
-        {
-          getAllGames: () => getSavedGames(user?.id),
-          getAllPlanLinks,
-          createGame: (request, createdAtMs) =>
-            persistGameFromPlan(
-              {
-                utilSaveGame,
-                deleteGame: utilDeleteGame,
-                setGameSubs,
-                setPlanLink,
-                availablePlayers: roster,
-                defaultSubIntervalMinutes: 5,
-                userId: user?.id,
-              },
-              request,
-              createdAtMs,
-            ),
-        },
-        plan,
-        shared,
-        rows,
-        roster,
-      );
-      if (result.created.length > 0) {
-        await queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, user?.id] });
+      creatingAllRef.current = true;
+      try {
+        await flushSave();
+        const result = await createGamesFromPlan(
+          {
+            getAllGames: () => getSavedGames(user?.id),
+            getAllPlanLinks,
+            createGame: (request, createdAtMs) =>
+              persistGameFromPlan(
+                {
+                  utilSaveGame,
+                  deleteGame: utilDeleteGame,
+                  setGameSubs,
+                  setPlanLink,
+                  availablePlayers: roster,
+                  defaultSubIntervalMinutes: 5,
+                  userId: user?.id,
+                },
+                request,
+                createdAtMs,
+              ),
+          },
+          plan,
+          shared,
+          rows,
+          roster,
+        );
+        if (result.created.length > 0) {
+          await queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, user?.id] });
+        }
+        await refreshLinkedCounts(plan.id);
+        return result;
+      } finally {
+        creatingAllRef.current = false;
       }
-      await refreshLinkedCounts(plan.id);
-      return result;
     },
     [flushSave, user, roster, queryClient, refreshLinkedCounts],
   );
@@ -2242,9 +2249,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         setSubSheetTarget(null);
         return;
       }
-      // Same for the create-all sheet.
+      // Same for the create-all sheet, but not while it is creating the matches.
       if (showCreateAll) {
-        setShowCreateAll(false);
+        if (!creatingAllRef.current) setShowCreateAll(false);
         return;
       }
       if (isPlanTab(view) && !singlePlanLayer) {

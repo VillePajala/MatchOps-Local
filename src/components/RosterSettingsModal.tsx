@@ -12,7 +12,6 @@ import {
   listRowStyle,
   searchInputStyle,
   selectStyle,
-  popoverMenuStyle,
   popoverItemStyle,
   iconButtonEditStyle,
   badgeArchivedStyle,
@@ -36,7 +35,7 @@ import { useTranslation } from 'react-i18next';
 import ConfirmationModal from './ConfirmationModal';
 import PlayerDetailsModal from './PlayerDetailsModal';
 import { useResourceLimit } from '@/hooks/usePremium';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from './RowMenu';
 import { extractTimestampFromId } from '@/utils/idGenerator';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
@@ -137,8 +136,6 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
   // State for the actions menu
   const [actionsMenuPlayerId, setActionsMenuPlayerId] = useState<string | null>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null); // Ref for click outside
-  const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-  const { calculatePosition } = useDropdownPosition();
 
   // Confirmation modal state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -186,8 +183,6 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
 
   const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, playerId: string) => {
     e.stopPropagation();
-    const shouldOpenUpward = calculatePosition(e.currentTarget);
-    setMenuPositions(prev => ({ ...prev, [playerId]: shouldOpenUpward }));
     setActionsMenuPlayerId(actionsMenuPlayerId === playerId ? null : playerId);
   };
 
@@ -375,7 +370,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                         <HiOutlineEllipsisVertical className="w-5 h-5" />
                       </button>
                       {actionsMenuPlayerId === player.id && (
-                        <div className={`${popoverMenuStyle} ${menuPositions[player.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                        <RowMenu>
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -428,7 +423,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                             <HiOutlineTrash className="w-4 h-4" />
                             {t('common.delete', 'Delete')}
                           </button>
-                        </div>
+                        </RowMenu>
                       )}
                     </div>
                   </div>

@@ -137,7 +137,8 @@ export function IosInstallGuideSheet({ onClose, signedOut = false, fromPrompt = 
       subtitle={<p className="mt-2 text-[0.9375rem] leading-snug text-ink-2">{intro}</p>}
       onClose={onClose}
       layer="modalNested"
-      phoneBack="none"
+      // Over Settings a swipe back in Safari must close the guide only; the prompt has nothing under it.
+      phoneBack={fromPrompt ? 'none' : 'subLevel'}
       noCloseToday
       testId="ios-install-guide-backdrop"
       dialogTestId="ios-install-guide"
