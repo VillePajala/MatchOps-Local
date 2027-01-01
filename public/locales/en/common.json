@@ -200,6 +200,7 @@
   "firstPlan": {
     "title": "Plan",
     "changeDateAria": "Change the date, time or home/away",
+    "changeFormationAria": "Change the formation",
     "changeLengthAria": "Change the length",
     "facts": "{{players}} players · {{format}} · {{periods}} × {{minutes}} min",
     "periodsLabel": "Periods",
@@ -221,6 +222,7 @@
     "loadError": "The plan could not be opened.",
     "toHome": "Go to Home",
     "planSaved": "Plan saved",
+    "formationChanged": "Formation changed",
     "newLineup": "New lineup made",
     "keeperFromHalfTime": "from half time {{name}}",
     "keeperFrom": "from {{time}} {{name}}",

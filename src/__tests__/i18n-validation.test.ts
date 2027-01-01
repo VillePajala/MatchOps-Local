@@ -1016,7 +1016,8 @@ describe('Translation File Validation', () => {
       // rows and sheet titles by name, outfield gap and keeper apart) -3 (one-keeper advice, second wording of the gap). 5666.
       // Next-match batch: +nextGameStep.timeLabel, sideLabel, timerOverlay.resetClock, training.suggest.unfinished. 5670.
       // Planned playing time over the season: +27 plannedMinutes.*. 5697.
-      expect(enKeys.length).toBe(5697);
+      // The formation row of the plan: +2 firstPlan.*. 5699.
+      expect(enKeys.length).toBe(5699);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1352,7 +1353,7 @@ describe('Translation File Validation', () => {
       // Even playing times: firstPlan +16 (new lineup, second keeper, how the changes are made), planner +9 (half-time-only confirm,
       // rows and sheet titles by name, outfield gap and keeper apart) -3 (one-keeper advice, second wording of the gap). 5666.
       // Next-match batch: +4 (see EN above). 5670.
-      expect(fiKeys.length).toBe(5697);
+      expect(fiKeys.length).toBe(5699);
     });
   });
 });

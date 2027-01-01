@@ -738,3 +738,55 @@ describe('PlanQuickView (compact planner)', () => {
     });
   });
 });
+
+describe('PlanQuickView: format and formation', () => {
+  const openRow = async () => {
+    await screen.findByTestId('plan-quick-view');
+    fireEvent.click(screen.getByTestId('plan-quick-formation'));
+    return within(screen.getByTestId('plan-quick-formation-editor'));
+  };
+  const game = () => mockPlanStore[plan.id].games[0];
+  // The bench stands at the sideline (x 0.96) in the same list.
+  const onPitch = () => mockGameStore['game-1'].playersOnField.filter((p) => p.relX! < 0.9);
+
+  it('another formation in the same format keeps the lineup and reaches the match', async () => {
+    renderView();
+    const editor = await openRow();
+    expect(editor.getByRole('button', { name: '8v8' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(editor.getByTestId('formation-8v8-3-3-1'));
+    // Nothing is stored before Save.
+    expect(game().formationId).toBe(plan.games[0].formationId);
+    await act(async () => { fireEvent.click(editor.getByRole('button', { name: 'Save' })); });
+
+    await waitFor(() => expect(game().formationId).toBe('8v8-3-3-1'));
+    expect(ensureStartingSlots(game())).toEqual(ensureStartingSlots(plan.games[0]));
+    expect(screen.getByTestId('plan-quick-formation')).toHaveTextContent('8v8 · 3-3-1');
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Formation changed', 'success', expect.anything()));
+    await waitFor(() => expect(onPitch()).toHaveLength(8));
+  });
+
+  it('another format suggests a new lineup for that many players, with undo', async () => {
+    renderView();
+    const editor = await openRow();
+    fireEvent.click(editor.getByRole('button', { name: '5v5' }));
+    expect(editor.getByTestId('formation-5v5-1-2-1')).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => { fireEvent.click(editor.getByRole('button', { name: 'Save' })); });
+
+    await waitFor(() => expect(game().formationId).toBe('5v5-1-2-1'));
+    await waitFor(() => expect(onPitch()).toHaveLength(5));
+    const [message, , options] = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1];
+    expect(message).toBe('New lineup made');
+    await act(async () => options.action.onClick());
+    await waitFor(() => expect(game().formationId).toBe(plan.games[0].formationId));
+  });
+
+  it('Cancel leaves the plan as it was', async () => {
+    renderView();
+    const editor = await openRow();
+    fireEvent.click(editor.getByRole('button', { name: '11v11' }));
+    fireEvent.click(editor.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('plan-quick-formation-editor')).not.toBeInTheDocument();
+    expect(game()).toEqual(plan.games[0]);
+    expect(mockShowToast).not.toHaveBeenCalled();
+  });
+});

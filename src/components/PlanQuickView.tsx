@@ -53,6 +53,7 @@ import { getGame, saveGame, updateGameDetails } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getPresetById } from '@/config/formationPresets';
 import {
+  changePlanFormation,
   changePlanGameLength,
   changePlanKeepers,
   changePlanRotation,
@@ -64,6 +65,7 @@ import {
 } from '@/services/nextGamePair';
 import { formatShortGameDay } from '@/utils/nextGameDates';
 import { formatTeams, gameSide, type GameSide } from '@/utils/gameResult';
+import PlanFormationFields from '@/components/PlanFormationFields';
 import KickoffAndSideFields from '@/components/KickoffAndSideFields';
 import type { AppState } from '@/types';
 import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldView';
@@ -215,7 +217,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const [plan, setPlan] = useState<PlaytimePlan | null>(null);
   const [game, setGame] = useState<AppState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [editing, setEditing] = useState<null | 'date' | 'length' | 'keeper'>(null);
+  const [editing, setEditing] = useState<null | 'date' | 'length' | 'formation' | 'keeper'>(null);
   // The keeper picker's second row ("who takes over at half time").
   const [secondKeeperOpen, setSecondKeeperOpen] = useState(false);
   const [rotationSheetOpen, setRotationSheetOpen] = useState(false);
@@ -230,6 +232,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const [whenDraft, setWhenDraft] = useState<MatchWhen>({ gameDate: '', gameTime: '', homeOrAway: 'home' });
   const [periodsDraft, setPeriodsDraft] = useState<1 | 2>(2);
   const [minutesDraft, setMinutesDraft] = useState(15);
+  const [formationDraft, setFormationDraft] = useState('');
   // The coach moved players on the game's pitch by hand since the plan was
   // applied (the attendance sheet's same check). A plan edit re-applies the
   // plan to the pitch, so the first one asks first (review R13).
@@ -444,7 +447,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const undoOfferRef = useRef<{ after: PlaytimePlan; toastId: string | undefined } | null>(null);
   const [lineupVersion, setLineupVersion] = useState(0);
   const applyNewLineup = useCallback(
-    (next: PlaytimePlan) => {
+    (next: PlaytimePlan, message = t('firstPlan.newLineup', 'New lineup made')) => {
       if (!plan || next === plan) return;
       const before = plan;
       const wasHandEdited = handEditedRef.current;
@@ -465,7 +468,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         const replaced = undoOfferRef.current;
         if (replaced?.toastId) dismissToast(replaced.toastId);
         undoOfferRef.current = offer;
-        offer.toastId = showToast(t('firstPlan.newLineup', 'New lineup made'), 'success', {
+        offer.toastId = showToast(message, 'success', {
           durationMs: UNDO_TOAST_MS,
           action: {
             label: t('controlBar.undo', 'Undo'),
@@ -621,6 +624,20 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         );
       }
     });
+  };
+  const openFormationEditor = () => {
+    if (!planGame) return;
+    setFormationDraft(planGame.formationId);
+    setEditing((e) => (e === 'formation' ? null : 'formation'));
+  };
+  const applyFormation = () => {
+    setEditing(null);
+    if (!plan || !planGame) return;
+    const sameFormat = getPresetById(formationDraft)?.fieldSize === getPresetById(planGame.formationId)?.fieldSize;
+    applyNewLineup(
+      changePlanFormation(plan, planGame.id, formationDraft),
+      sameFormat ? t('firstPlan.formationChanged', 'Formation changed') : undefined,
+    );
   };
   const openKeeperEditor = () => {
     setSecondKeeperOpen(secondKeeperId !== null);
@@ -906,6 +923,29 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             </div>
           </div>
         )}
+            </li>
+            <li className={`${listRowStyle} block! p-0!`}>
+              <PlanRow
+                testId="plan-quick-formation"
+                label={t('newGameSetupModal.formationLabel', 'Formation')}
+                value={`${fieldSize} · ${getPresetById(planGame.formationId)?.name ?? ''}`}
+                onClick={openFormationEditor}
+                open={editing === 'formation'}
+                ariaLabel={t('firstPlan.changeFormationAria', 'Change the formation')}
+              />
+              {editing === 'formation' && (
+                <div className="space-y-3 px-4 pb-4 pt-1" data-testid="plan-quick-formation-editor">
+                  <PlanFormationFields value={formationDraft} onChange={setFormationDraft} />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setEditing(null)} className={`${secondaryButtonStyle} flex-1`}>
+                      {t('common.cancel', 'Cancel')}
+                    </button>
+                    <button type="button" onClick={applyFormation} className={`${primaryButtonStyle} flex-1`}>
+                      {t('common.save', 'Save')}
+                    </button>
+                  </div>
+                </div>
+              )}
             </li>
             <li className={`${listRowStyle} block! p-0!`} data-testid="plan-quick-keeper">
               <PlanRow

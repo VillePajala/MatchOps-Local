@@ -116,6 +116,7 @@ export function resolveNextGameContext(src: NextGameContextSources): NextGameCon
     team: { id: team?.id ?? '', name: teamName },
     players,
     fieldSize,
+    ...(lastPlanGame && planSize === fieldSize ? { formationId: lastPlanGame.formationId } : {}),
     gameType,
     ageGroup,
     numberOfPeriods,

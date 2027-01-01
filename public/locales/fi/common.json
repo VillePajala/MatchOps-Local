@@ -200,6 +200,7 @@
   "firstPlan": {
     "title": "Suunnitelma",
     "changeDateAria": "Muuta: päivä, kellonaika, koti vai vieras",
+    "changeFormationAria": "Muuta muodostelmaa",
     "changeLengthAria": "Muuta peliaikaa",
     "facts": "{{players}} pelaajaa · {{format}} · {{periods}} × {{minutes}} min",
     "periodsLabel": "Jaksot",
@@ -221,6 +222,7 @@
     "loadError": "Suunnitelmaa ei voitu avata.",
     "toHome": "Siirry kotinäkymään",
     "planSaved": "Suunnitelma tallennettu",
+    "formationChanged": "Muodostelma vaihdettu",
     "newLineup": "Uusi kokoonpano tehty",
     "keeperFromHalfTime": "tauolta {{name}}",
     "keeperFrom": "{{time}} alkaen {{name}}",
