@@ -17,6 +17,7 @@ import ServiceWorkerRegistration, {
 import { setHomeShowing } from '../setupWizardActive';
 import { setUpdateSlot } from '../noticeStore';
 import { setMatchLive } from '@/utils/matchTimerSignal';
+import { setReloadPending } from '@/utils/reloadPendingSignal';
 import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
@@ -204,6 +205,7 @@ describe('ServiceWorkerRegistration', () => {
     act(() => setHomeShowing(false));
     setMatchLive(false);
     setRecordingSessionActive(false);
+    setReloadPending(false);
     document.body.innerHTML = '';
     process.env.NEXT_PUBLIC_RELEASE_SEQ = originalSeq;
   });
@@ -1104,9 +1106,10 @@ describe('ServiceWorkerRegistration', () => {
       expect(prompt()).toHaveTextContent('Kymmenen.');
       expect(prompt()).not.toHaveTextContent('Yksitoista.');
       expect(prompt()).not.toHaveTextContent('Yhdeksän.');
-      expect(seenNotes()).toBe('10');
+      expect(seenNotes()).toBe('9');
       fireEvent.click(screen.getByText('Selvä'));
       await settle();
+      expect(seenNotes()).toBe('10');
       expect(prompt()).not.toBeInTheDocument();
       expect(navigateToAppRoot).not.toHaveBeenCalled();
       first.unmount();
@@ -1166,20 +1169,45 @@ describe('ServiceWorkerRegistration', () => {
       expect(prompt()).toHaveTextContent('Kymmenen.');
     });
 
-    it('up in the background does not count as seen until the app is in front', async () => {
-      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    it('a note left without an answer comes back at the next launch', async () => {
       setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+      first.unmount();
       await launch();
-      expect(seenNotes()).toBe('9');
-      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-      act(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      expect(seenNotes()).toBe('10');
+      expect(prompt()).toHaveTextContent('Kymmenen.');
+    });
+
+    /** @critical - owner, 2027-01-01: the card flashed, the app reloaded, and the news was gone */
+    it('a card up when the app reloads by itself: the note follows, with the same news', async () => {
+      localStorage.setItem(NOTES_SEEN_KEY, '10');
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      const first = await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'available');
+      first.unmount(); // The reload after an hour in the background.
+
+      registration.waiting = null;
+      process.env.NEXT_PUBLIC_RELEASE_SEQ = '11';
+      await launch();
+      expect(prompt()).toHaveAttribute('data-phase', 'updated');
+      expect(prompt()).toHaveTextContent('Yksitoista.');
+    });
+
+    it('no card comes up while the app is about to reload', async () => {
+      localStorage.setItem(NOTES_SEEN_KEY, '10');
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      setReloadPending(true);
+      await launch();
+      expect(prompt()).not.toBeInTheDocument();
+      setReloadPending(false); // The reload was called off: the card after all.
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).toHaveTextContent('Yksitoista.');
     });
 
     /** @critical - the same news never twice: whatever the answer on the card was */
-    it.each(['Myöhemmin', 'Päivitä nyt'])('a card that was on screen ("%s") counts as seen', async (answer) => {
+    it.each(['Myöhemmin', 'Päivitä nyt'])('an answered card ("%s") counts as seen', async (answer) => {
       localStorage.setItem(NOTES_SEEN_KEY, '10');
       registration.waiting = makeWorker('new');
       setHomeShowing(true);
@@ -1218,12 +1246,11 @@ describe('ServiceWorkerRegistration', () => {
       await launch();
       expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
       expect(prompt()).toHaveAttribute('data-phase', 'updated');
-      expect(seenNotes()).toBe('10');
       fireEvent.click(screen.getByText('Selvä'));
       await settle();
+      expect(seenNotes()).toBe('10');
       expect(prompt()).toHaveAttribute('data-phase', 'available');
       expect(prompt()).toHaveTextContent('Yksitoista.');
-      expect(seenNotes()).toBe('11');
     });
 
     it('a due Treenit intro waits for "Selvä"', async () => {

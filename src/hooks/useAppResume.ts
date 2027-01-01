@@ -29,6 +29,7 @@ import logger from '@/utils/logger';
 import { isMatchLive } from '@/utils/matchTimerSignal';
 import { isRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import { hasUnsavedInput } from '@/utils/unsavedInputSignal';
+import { setReloadPending } from '@/utils/reloadPendingSignal';
 
 /**
  * Background time after which a return reloads the whole page (when it is safe to).
@@ -188,6 +189,7 @@ export function useAppResume(options: UseAppResumeOptions = {}) {
       // Guard against duplicate reloads - reload() is async and other handlers may fire
       if (isReloadingRef.current) return;
       isReloadingRef.current = true;
+      setReloadPending(true);
 
       logger.debug(
         `[useAppResume] ${trigger === 'pageshow_bfcache' ? 'bfcache restore' : 'App was in background'} for`,
@@ -215,6 +217,7 @@ export function useAppResume(options: UseAppResumeOptions = {}) {
           if (cancelCause) {
             logger.info(`[useAppResume] Reload cancelled: ${cancelCause} during the notice`);
             isReloadingRef.current = false;
+            setReloadPending(false);
             queryClient.invalidateQueries();
             dispatchResumeEvent(backgroundDuration);
             onResume?.(backgroundDuration);
@@ -243,6 +246,7 @@ export function useAppResume(options: UseAppResumeOptions = {}) {
           }
 
           isReloadingRef.current = false;
+          setReloadPending(false);
 
           // Dispatch event so UI can show "Please close and reopen the app" message
           dispatchReloadFailedEvent(error, backgroundDuration);

@@ -15,6 +15,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
+import { isReloadPending } from '@/utils/reloadPendingSignal';
 import {
   useAppResume,
   shouldPullCloudOnResume,
@@ -687,7 +688,8 @@ describe('useAppResume', () => {
   it('cancels the reload when a match goes live during the notice', async () => {
     const logger = require('@/utils/logger').default;
     const onResume = jest.fn();
-    const onBeforeForceReload = jest.fn(async () => { setMatchLive(true); });
+    let pendingDuringNotice = false;
+    const onBeforeForceReload = jest.fn(async () => { pendingDuringNotice = isReloadPending(); setMatchLive(true); });
     renderHook(() => useAppResume({ forceReloadTime: 300000, onResume, onBeforeForceReload }), { wrapper });
 
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
@@ -700,6 +702,9 @@ describe('useAppResume', () => {
 
     expect(onBeforeForceReload).toHaveBeenCalled(); // the reload path started...
     expect(logger.info).toHaveBeenCalledWith('[useAppResume] Reload cancelled: a match went live during the notice');
+    // Cards stay away during the notice, and may come up again once it is called off.
+    expect(pendingDuringNotice).toBe(true);
+    expect(isReloadPending()).toBe(false);
     expect(reloadMock).not.toHaveBeenCalled();
     expect(onResume).toHaveBeenCalled(); // ...and fell back to the in-place refresh
   });
