@@ -18,17 +18,26 @@ import { assertStaging, baseUrl } from './tests/e2e/scenarios/support/staging';
  *
  * One worker, serial: the scenarios share the staging project and its rate
  * limits. Each actor / device is its own browser context (its own IndexedDB).
+ *
+ * The match day alone (matchday.scenario.ts): `npm run e2e:matchday`. It runs
+ * against a production build with two workers (E2E_SERVER=build, E2E_WORKERS=2).
  */
 assertStaging();
 
 const port = process.env.E2E_PORT || '3007';
 const external = !!process.env.E2E_BASE_URL;
+/** Run against the production build in .next (scripts/e2e-matchday.sh makes and checks it) instead of the dev server. */
+const built = process.env.E2E_SERVER === 'build';
+/** A browser of your own instead of Playwright's, e.g. E2E_CHROME=/usr/bin/google-chrome. */
+const chrome = process.env.E2E_CHROME;
 
 export default defineConfig({
   testDir: './tests/e2e/scenarios',
   testMatch: /.*\.scenario\.ts$/,
+  // The match day opens the app offline, which only a built app can do.
+  testIgnore: built || external ? undefined : /matchday\.scenario\.ts$/,
   fullyParallel: false,
-  workers: 1,
+  workers: Number(process.env.E2E_WORKERS || 1),
   retries: 0,
   timeout: 240_000,
   expect: { timeout: 20_000 },
@@ -42,14 +51,16 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     ...devices['Desktop Chrome'],
+    ...(chrome ? { launchOptions: { executablePath: chrome } } : {}),
   },
   projects: [{ name: 'staging-scenarios' }],
   webServer: external
     ? undefined
     : {
-        command: `npx next dev -p ${port}`,
+        command: `npx next ${built ? 'start' : 'dev'} -p ${port}`,
         url: `http://localhost:${port}`,
-        reuseExistingServer: true,
+        // A server already on the port may be another build: only the dev server is reused.
+        reuseExistingServer: !built,
         timeout: 180_000,
       },
 });

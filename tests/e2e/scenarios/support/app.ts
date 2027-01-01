@@ -4,12 +4,14 @@
  * through the real sign-in screen of the cloud build.
  */
 import { expect, type Browser, type BrowserContext, type Page, devices } from '@playwright/test';
-import type { Account } from './staging';
+import { STAGING_REF, type Account } from './staging';
 
-export type DeviceKind = 'phone' | 'iphone' | 'iphoneSE' | 'desktop';
+export type DeviceKind = 'phone' | 'smallPhone' | 'iphone' | 'iphoneSE' | 'desktop';
 
 const DEVICE = {
   phone: devices['Pixel 5'],
+  /** The small Android phone of the owner's match day: 360x694 of page, portrait, touch. */
+  smallPhone: { ...devices['Pixel 7'], viewport: { width: 360, height: 694 }, screen: { width: 360, height: 740 } },
   iphone: devices['iPhone 12'],
   iphoneSE: devices['iPhone SE'],
   desktop: devices['Desktop Chrome'],
@@ -21,11 +23,20 @@ export interface Device {
   account: Account;
 }
 
+/**
+ * Hosts a scenario never talks to, whatever the build was given: any Supabase
+ * project but staging, the AI provider, error reporting, Taso, venue search.
+ */
+const OFF_LIMITS = new RegExp(
+  `^https://(?!${STAGING_REF}\\.)[a-z0-9-]+\\.supabase\\.co/|^https://([a-z0-9.-]+\\.)?(openai\\.com|sentry\\.io|palloliitto\\.fi|torneopal\\.[a-z]+|komoot\\.io)/`,
+);
+
 /** A new device for the account, opened on Home and signed in through the UI. */
 export async function openDevice(browser: Browser, account: Account, kind: DeviceKind = 'phone'): Promise<Device> {
   // Chromium only: the phone profiles keep their viewport, touch and user agent.
   const { defaultBrowserType: _ignored, ...profile } = DEVICE[kind] as typeof DEVICE[DeviceKind] & { defaultBrowserType?: string };
   const context = await browser.newContext({ ...profile, locale: 'fi-FI', timezoneId: 'Europe/Helsinki' });
+  await context.route(OFF_LIMITS, (route) => route.abort());
   // The cloud build (as on the Play Store); local dev otherwise starts in local mode.
   // The device has seen the first-sign-in setup wizard (an existing coach)...
   await context.addInitScript((userId: string) => {
