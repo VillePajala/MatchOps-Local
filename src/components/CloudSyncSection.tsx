@@ -152,7 +152,7 @@ export default function CloudSyncSection({
   const executeEnableCloud = useCallback(() => {
     if (!cloudAvailable) {
       showToast(
-        t('cloudSync.notConfigured', 'Cloud sync is not configured. Please try again later.'),
+        t('cloudSync.notConfigured', 'Cloud sync cannot be turned on right now. Please try again later.'),
         'error'
       );
       return;
@@ -337,7 +337,7 @@ export default function CloudSyncSection({
       // Provide actionable feedback based on error type
       if (error instanceof NetworkError) {
         showToast(
-          t('cloudSync.signOutNetworkError', 'Network error. You can continue using the app offline.'),
+          t('cloudSync.signOutNetworkError', 'Could not sign out because of a network error. You can continue using the app offline.'),
           'error'
         );
       } else {
@@ -799,7 +799,7 @@ export default function CloudSyncSection({
         <div className={`${warningBoxStyle} flex items-start gap-2 p-3!`}>
           <HiOutlineExclamationTriangle className="h-5 w-5 text-action flex-shrink-0 mt-0.5" />
           <p className="font-ui text-sm text-ink-2">
-            {t('cloudSync.notAvailable', 'Cloud sync is not available. This feature requires a premium subscription and server configuration.')}
+            {t('cloudSync.notAvailable', 'Cloud sync is not available right now. You can keep using the app, and your data is saved on this device.')}
           </p>
         </div>
       )}

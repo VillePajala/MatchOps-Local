@@ -103,7 +103,7 @@ export default function ThemePracticeSheet({
   usedMinutes?: number;
   /** The practice being planned (left out of what the library learned). */
   sessionId?: string;
-  /** The sheet's title (default "Uusi harjoitustapahtuma teemasta"). */
+  /** The sheet's title (default: a new practice from a theme). */
   title?: string;
   /** The practice's age group (#31): the list starts filtered to it. */
   practiceAge?: PracticeAge | null;
@@ -285,7 +285,7 @@ export default function ThemePracticeSheet({
 
   return (
     <TrainingModal
-      title={title ?? t('training.suggest.title', 'New practice session from a theme')}
+      title={title ?? t('training.suggest.title', 'Practice session by theme')}
       onClose={onClose}
       closeLabel={t('common.close', 'Close')}
       closeTestId="theme-practice-close"
@@ -317,7 +317,9 @@ export default function ThemePracticeSheet({
             onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(tickedList, ticked, minutesOf), ...(date ? { date } : {}) })}
             dataTestId="theme-practice-apply"
           >
-            {t('training.suggest.apply', 'Add to the practice session')}
+            {inPractice
+              ? t('training.suggest.apply', 'Add to the practice session')
+              : t('training.suggest.create', 'Make the practice session')}
           </ModalStickyPrimary>
         </div>
       }

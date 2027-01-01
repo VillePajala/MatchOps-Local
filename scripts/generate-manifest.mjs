@@ -82,9 +82,9 @@ async function generateManifest() {
     ],
     "shortcuts": [
       {
-        "name": "Uusi peli",
+        "name": "Uusi ottelu",
         "short_name": "Uusi",
-        "description": "Aloita uusi peli",
+        "description": "Aloita uusi ottelu",
         "url": "/?action=newGame",
         "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
       },

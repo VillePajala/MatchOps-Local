@@ -895,7 +895,7 @@ export default function AuthForm({
             <span>
               {mode === 'signIn' && t('auth.signIn', 'Sign In')}
               {mode === 'signUp' && t('auth.createAccount', 'Create a free account')}
-              {mode === 'resetPassword' && t('auth.sendResetEmail', 'Send Reset Email')}
+              {mode === 'resetPassword' && t('auth.sendResetEmail', 'Send code')}
             </span>
           )}
         </button>

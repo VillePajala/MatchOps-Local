@@ -582,7 +582,7 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
               {t('migration.discardLocalData', 'Discard local data')}
             </button>
             <p className="text-sm text-ink-3 text-center">
-              {t('migration.canImportLater', 'You can import local data later from Settings → Cloud Sync.')}
+              {t('migration.canImportLater', 'You can import local data later: Settings → Account.')}
             </p>
           </div>
         );

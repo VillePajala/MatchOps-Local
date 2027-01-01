@@ -185,7 +185,7 @@ export default function TrainingSettingsSheet({ onClose, initialSection }: { onC
                     value={l.name}
                     maxLength={40}
                     onChange={(e) => setLevels(levels.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                    aria-label={t('training.levels.nameLabel', 'Level {{n}}', { n: i + 1 })}
+                    aria-label={t('training.levels.nameLabel', 'Name of level {{n}}', { n: i + 1 })}
                     className={`${inlineFieldStyle} min-w-0 flex-1`}
                   />
                   <button

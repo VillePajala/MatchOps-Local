@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Player } from '@/types'; // Import Player from types
 import { GameEvent } from '@/types'; // Import GameEvent type
 import {
@@ -57,6 +58,8 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
   onToggleGoalie, // Destructure goalie toggle handler
   onBench = false,
 }) => {
+  const { t } = useTranslation();
+
   // Calculate goals and assists for this player
   const playerStats = useMemo(() => {
     const goals = gameEvents.filter(event => event.type === 'goal' && event.scorerId === id).length;
@@ -166,7 +169,7 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
           the ::before pad takes its touch target to 44px. */}
       {isSelected && onToggleGoalie && (
         <button
-          title={isGoalie ? "Unset Goalie" : "Set Goalie"}
+          title={isGoalie ? t('rosterSettingsModal.unsetGoalie', 'Unset Goalie') : t('rosterSettingsModal.setGoalie', 'Set Goalie')}
           className="absolute -top-[7px] -left-[7px] w-7 h-7 flex items-center justify-center rounded-full bg-surface-2 text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18),0_3px_6px_rgb(2_6_23/0.6)] z-10 before:absolute before:-inset-2 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
           onClick={handleToggleGoalieClick}
           onTouchEnd={handleToggleGoalieClick}
@@ -188,7 +191,7 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
           count={playerStats.goals}
           toneClasses="bg-carbon text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.3)]"
           positionClasses="-top-1 -right-1"
-          title={`${playerStats.goals} Goals`}
+          title={t('evidence.goalsCount', { count: playerStats.goals, defaultValue: '{{count}} goals' })}
         />
       )}
       {playerStats.assists > 0 && (
@@ -196,7 +199,7 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
           count={playerStats.assists}
           toneClasses="bg-surface-2 text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.2)]"
           positionClasses="-bottom-1 -right-1"
-          title={`${playerStats.assists} Assists`}
+          title={t('evidence.assistsCount', { count: playerStats.assists, defaultValue: '{{count}} assists' })}
         />
       )}
     </div>

@@ -43,7 +43,7 @@ describe('translateMigrationMessage', () => {
   });
 
   it('the success message reads as one Finnish sentence pair', () => {
-    expect(translateMigrationMessage(MIGRATION_MESSAGES.SUCCESS, localeT(fi as unknown as Tree, []))).toBe('Siirto valmis! Tietosi on nyt synkronoitu pilveen.');
+    expect(translateMigrationMessage(MIGRATION_MESSAGES.SUCCESS, localeT(fi as unknown as Tree, []))).toBe('Siirto valmis. Tietosi on nyt synkronoitu pilveen.');
   });
 
   it('an unknown message shows as nothing, never as English', () => {

@@ -44,7 +44,7 @@ const KNOWN_TEXT_OVERFLOW: ReadonlyArray<{ text: string; project: string; what: 
  * tile's label breaks at its soft hyphen; the season record is a sentence, not a label
  * (each number is tied to its word).
  */
-const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2\u00A0peliä · 1\u00A0voitto · 1\u00A0tasapeli · 0\u00A0tappiota'];
+const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2\u00A0ottelua · 1\u00A0voitto · 1\u00A0tasapeli · 0\u00A0tappiota'];
 
 /** Match planner: the row of matches cuts a long opponent name with "…" on purpose (the row scrolls sideways). */
 const PLANNER_CUT_TEXTS = ['Kuvitelman Haukat'];
@@ -80,7 +80,7 @@ test.describe('first launch', () => {
 
 test.describe('Home', () => {
   const tabs = [
-    { name: 'games', label: /^(Pelit|Games)$/ },
+    { name: 'games', label: /^(Ottelut|Games)$/ },
     { name: 'club', label: /^(Seura|Club)$/ },
     { name: 'competitions', label: /^(Kilpailut|Competitions)$/ },
     { name: 'stats', label: /^(Tilastot|Stats)$/ },
@@ -172,8 +172,8 @@ test.describe('match views with shared controls', () => {
     test.use({ variant: 'unrecorded' });
     test('record result afterwards', async ({ page }) => {
       await openHome(page);
-      await page.getByRole('button', { name: 'Tallennetut pelit' }).click();
-      await page.getByTestId('game-item-game_vis_04').getByLabel('Pelitoiminnot').click();
+      await page.getByRole('button', { name: 'Tallennetut ottelut' }).click();
+      await page.getByTestId('game-item-game_vis_04').getByLabel('Ottelun toiminnot').click();
       await page.getByText('Kirjaa tulos', { exact: true }).click();
       await expect(page.getByTestId('after-record-opponent')).toBeVisible();
       await settle(page);

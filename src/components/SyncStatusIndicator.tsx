@@ -238,7 +238,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ onClic
           icon: <HiOutlineExclamationCircle className={`${iconClass} ${failTone}`} />,
           badge: failedCount > 0 ? failedCount : '!',
           badgeClass: failTone,
-          title: t('syncStatus.errorTitle', '{{count}} operations failed - tap to retry', { count: failedCount }),
+          title: t('syncStatus.errorTitle', '{{count}} changes were not synced - tap for details', { count: failedCount }),
         };
 
       case 'offline':

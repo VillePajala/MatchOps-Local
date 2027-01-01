@@ -359,8 +359,8 @@ describe('Translation File Validation', () => {
       const load = (lng: string) => JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/locales', lng, 'common.json'), 'utf8'));
       const inst = i18next.createInstance();
       await inst.init({ lng: 'fi', fallbackLng: false, resources: { fi: { translation: load('fi') }, en: { translation: load('en') } } });
-      expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 peli');
-      expect(inst.t('startScreen.clubRecordGames', { count: 10 })).toBe('10 peliä');
+      expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 ottelu');
+      expect(inst.t('startScreen.clubRecordGames', { count: 10 })).toBe('10 ottelua');
       expect(inst.t('training.run.morePoints', { count: 4 })).toBe('+4 lisää');
       await inst.changeLanguage('en');
       expect(inst.t('startScreen.clubRecordGames', { count: 1 })).toBe('1 game');
@@ -1023,7 +1023,8 @@ describe('Translation File Validation', () => {
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
-      expect(enKeys.length).toBe(5735);
+      // A new practice from a theme has its own button: +training.suggest.create. 5736.
+      expect(enKeys.length).toBe(5736);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1365,7 +1366,8 @@ describe('Translation File Validation', () => {
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
-      expect(fiKeys.length).toBe(5735);
+      // A new practice from a theme has its own button: +training.suggest.create. 5736.
+      expect(fiKeys.length).toBe(5736);
     });
   });
 });

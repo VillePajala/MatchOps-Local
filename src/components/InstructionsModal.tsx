@@ -186,7 +186,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
                 <p className="font-ui text-[15px] leading-snug text-ink-2">{t('appGuide.homeBasicIntro', 'Home in the Basic view is short: you see the next game and can start it. A match opens on its own field.')}</p>
                 <div>
                   <ul className={list}>
-                    <li>{t('appGuide.homeBasicNextGame', 'Next game card: the date, opponent and plan. Tap "Start match" on game day or "Mark absences" before it; "Show plan" opens the plan.')}</li>
+                    <li>{t('appGuide.homeBasicNextGame', 'Next game card: the date, opponent and plan. Tap "Start the match" on game day or "Mark who is away" before it; "Edit the plan" opens the plan.')}</li>
                     <li>{t('appGuide.homeBasicNewGame', 'New game: pick a date and an opponent and you get a ready plan.')}</li>
                     <li>{t('appGuide.homeBasicTeam', 'Team row: opens the player list where you edit names, numbers and the keeper, and add or remove players.')}</li>
                     <li>{t('appGuide.homeBasicTraining', 'Training row: opens the training planner - practice sessions, drills and the calendar.')}</li>

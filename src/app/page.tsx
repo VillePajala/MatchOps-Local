@@ -978,7 +978,7 @@ export default function Home() {
 
     if (!success) {
       logger.error('[page.tsx] Failed to enable cloud mode');
-      showToast(t('page.cloudSyncNotAvailable', 'Cloud sync is not available'), 'error');
+      showToast(t('page.cloudSyncNotAvailable', 'Cloud sync cannot be turned on right now. Please try again later.'), 'error');
       return;
     }
 
@@ -1097,7 +1097,7 @@ export default function Home() {
         }
       }, FORCE_RELOAD_NOTIFICATION_DELAY_MS);
     } else {
-      showToast(t('page.cloudSyncNotAvailable', 'Cloud sync is not available'), 'error');
+      showToast(t('page.cloudSyncNotAvailable', 'Cloud sync cannot be turned on right now. Please try again later.'), 'error');
     }
   }, [showToast, t]);
 
@@ -2341,7 +2341,7 @@ export default function Home() {
               </button>
             }
           >
-            {t('page.alreadyOpenDesc', 'MatchOps is already open in another tab. Please close this tab or the other one to continue.')}
+            {t('page.alreadyOpenDesc', 'MatchOps is already open elsewhere on this device. Close it there to continue here.')}
           </MessagePage>
         ) : showLoadingScreen ? (
           // Loading state while checking auth, data, or during sign-out: the

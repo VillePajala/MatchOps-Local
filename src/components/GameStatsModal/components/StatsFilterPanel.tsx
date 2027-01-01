@@ -116,7 +116,7 @@ export function StatsFilterPanel({
       const team = teams.find((x) => x.id === filters.selectedTeamIdFilter);
       parts.push(
         filters.selectedTeamIdFilter === 'legacy'
-          ? t('loadGameModal.legacyGamesFilter', 'Legacy Games')
+          ? t('loadGameModal.legacyGamesFilter', 'Games without a team')
           : team
             ? getTeamDisplayName(team, seasons, tournaments, { futsalLabel: t('common.gameTypeFutsal', 'Futsal') })
             : '',
@@ -298,7 +298,7 @@ export function StatsFilterPanel({
               <select id="filter-team" className={SELECT} value={draft.selectedTeamIdFilter}
                 onChange={(e) => set('selectedTeamIdFilter', e.target.value as StatsFiltersState['selectedTeamIdFilter'])}>
                 <option value="all">{t('loadGameModal.allTeamsFilter', 'All Teams')}</option>
-                <option value="legacy">{t('loadGameModal.legacyGamesFilter', 'Legacy Games')}</option>
+                <option value="legacy">{t('loadGameModal.legacyGamesFilter', 'Games without a team')}</option>
                 {teams.map((team) => <option key={team.id} value={team.id}>{getTeamDisplayName(team, seasons, tournaments, { futsalLabel: t('common.gameTypeFutsal', 'Futsal') })}</option>)}
               </select>
             </div>

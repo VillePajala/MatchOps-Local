@@ -928,7 +928,7 @@ describe('MigrationWizard', () => {
 
     await waitForDataLoaded();
 
-    expect(screen.getByText(/You can import local data later from Settings/)).toBeInTheDocument();
+    expect(screen.getByText(/You can import local data later: Settings/)).toBeInTheDocument();
   });
 
   // ============================================================================

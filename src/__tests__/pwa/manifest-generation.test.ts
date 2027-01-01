@@ -218,7 +218,7 @@ describe('Manifest Generation', () => {
         (s) => s.url === '/?action=newGame'
       );
       expect(newGameShortcut).toBeDefined();
-      expect(newGameShortcut!.name).toBe('Uusi peli');
+      expect(newGameShortcut!.name).toBe('Uusi ottelu');
     });
 
     it('should have Stats shortcut', () => {

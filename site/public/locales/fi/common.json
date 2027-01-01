@@ -899,7 +899,7 @@
     "dataOnlyTitle": "Poista vain tiedot, säilytä tili",
     "dataOnlyIntro": "Jos haluat jatkaa saman tilin käyttöä mutta poistaa kaikki tallentamasi tiedot:",
     "dataOnlyStep1": "Avaa MatchOps ja kirjaudu tilillesi.",
-    "dataOnlyStep2": "Siirry kohtaan Asetukset → Tiedot → Vaaravyöhyke → Poista kaikki tiedot.",
+    "dataOnlyStep2": "Siirry kohtaan Asetukset → Tiedot → Tietojen poisto → Poista kaikki tiedot.",
     "dataOnlyStep3": "Kirjoita FACTORY RESET ja vahvista.",
     "dataOnlyDeleted": "Mitä poistetaan: pelaajat, joukkueet, ottelut (tapahtumineen, kokoonpanoineen ja arvioineen), kaudet, turnaukset, lisätyt pelaajatilastot, peliaikasuunnitelmat, henkilöstö, lämmittelysuunnitelma ja asetukset - sekä pilvestä että tältä laitteelta.",
     "dataOnlyKept": "Mitä säilyy: tilisi (sähköpostiosoite ja kirjautuminen) sekä suostumustietosi (milloin hyväksyit käyttöehdot ja tietosuojakäytännön sekä markkinointivalintasi), joita tarvitaan suostumuksen osoittamiseen niin kauan kuin tili on olemassa. Lisäksi säilyy teknisiä poistomerkintöjä (vain poistetun kohteen tunniste ja poistoaika, ei sisältöä), jotka estävät toista laitettasi palauttamasta poistettuja tietoja; ne poistuvat 180 päivän jälkeen. Sovellus jättää tälle laitteelle automaattisen palautuspisteen, jolla vahingossa tehdyn poiston voi perua; se ei lähde laitteelta. Kaikki tilin tiedot poistuvat, kun poistat tilin.",

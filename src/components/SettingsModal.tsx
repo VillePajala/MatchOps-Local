@@ -1084,7 +1084,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Danger Zone */}
             <section className="space-y-2">
               <h3 className={`${sectionLabelStyle} px-1 text-loss!`}>
-                {t('settingsModal.dangerZoneTitle', 'Danger Zone')}
+                {t('settingsModal.dangerZoneTitle', 'Delete data')}
               </h3>
               <div className={`${groupedListStyle} p-4 space-y-4`}>
 
@@ -1265,7 +1265,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* GDPR Data Rights footnote */}
             <p className={`${subtextStyle} px-1`}>
-              {t('settingsModal.gdpr.footnote', 'Under GDPR, you can export your data using Backup or Download above, delete it using Danger Zone, or correct any data directly in the app.')}
+              {t('settingsModal.gdpr.footnote', 'Under GDPR, you can export your data using Backup or Download above, delete it under Delete data, or correct any data directly in the app.')}
             </p>
             </>
             )}

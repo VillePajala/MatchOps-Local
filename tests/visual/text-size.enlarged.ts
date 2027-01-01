@@ -20,15 +20,15 @@ const tabThen = (name: (typeof TABS)[number], button: RegExp) => async (page: Pa
 };
 
 const VIEWS: [name: string, variant: Variant, open: (page: Page) => Promise<void>][] = [
-  ['Pelit', 'fi', tab('games')],
-  ['Pelit with a practice and a plan', 'planning', tab('games')],
+  ['Ottelut', 'fi', tab('games')],
+  ['Ottelut with a practice and a plan', 'planning', tab('games')],
   ['Treenit', 'planning', tab('training')],
   ['Seura', 'fi', tab('club')],
   ['Kilpailut', 'fi', tab('competitions')],
   ['Tilastot', 'fi', tab('stats')],
   ['players', 'fi', tabThen('club', /Pelaajat$/)],
   ['teams', 'fi', tabThen('club', /Jouk\u00AD?ku\u00AD?eet$/)],
-  ['saved games', 'fi', tabThen('games', /^Tal\u00AD?len\u00AD?ne\u00AD?tut pelit/)],
+  ['saved games', 'fi', tabThen('games', /^Tal\u00AD?len\u00AD?ne\u00AD?tut ot\u00AD?te\u00AD?lut/)],
   ['statistics', 'fi', tabThen('stats', /^Ko\u00AD?ko\u00AD?nais/)],
   ['player statistics', 'fi', async (page) => {
     await tabThen('stats', /^Ko\u00AD?ko\u00AD?nais/)(page);
