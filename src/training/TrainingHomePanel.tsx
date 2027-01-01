@@ -33,7 +33,7 @@ import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type Age
 import PracticeHero, { BreakDrop, RunningPracticeChip, useLiveRun } from './PracticeHero';
 import { RUN_REOPEN_EVENT, takeRunReopen } from './practiceRun';
 import DrillPicture from './DrillPicture';
-import { PlanSlotSheet } from './TrainingThisWeek';
+import { PlanSlotSheet, sessionWhen } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
@@ -66,6 +66,8 @@ import {
   sectionLabelStyle,
 } from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
+import { draftStillFits, dropPracticeDraft, keepPracticeDraft, readPracticeDrafts, type PracticeDraft } from './practiceDraft';
+import UnfinishedPracticeCard from './UnfinishedPracticeCard';
 import { STARTER_DRILL_COUNT } from './treenitIntro';
 import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeSheet';
 import type { KeptThemePractice, ThemePracticeValues } from './keptThemePractice';
@@ -187,7 +189,16 @@ export default function TrainingHomePanel({
     [themeSource, keptThemeRef],
   );
   /** `photo`: the plan photo of a from-photo import, in memory while the editor is open (the AI funnel); released on close. */
-  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo; photo?: PlanPhotoMemory } | null>(null);
+  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo; photo?: PlanPhotoMemory; resumed?: PracticeDraft } | null>(null);
+  const { sessions, isLoading, isError, save, remove, refetch, userId } = useTrainingSessions();
+  /** Practices left half-made when the app closed (practiceDraft.ts), newest first. */
+  const [drafts, setDrafts] = useState<PracticeDraft[]>(() => readPracticeDrafts(userId));
+  const [draftsOf, setDraftsOf] = useState(userId);
+  if (draftsOf !== userId) {
+    // The account came in (or changed) after the first render.
+    setDraftsOf(userId);
+    setDrafts(readPracticeDrafts(userId));
+  }
   const editingPhotoRef = useRef<PlanPhotoMemory | undefined>(undefined);
   useEffect(() => {
     editingPhotoRef.current = editing?.photo;
@@ -196,8 +207,21 @@ export default function TrainingHomePanel({
   useEffect(() => () => editingPhotoRef.current?.release(), []);
   const closeEditor = useCallback(() => {
     editing?.photo?.release();
+    // Saved, deleted or discarded: nothing is left half-made.
+    if (editing) dropPracticeDraft(userId, editing.session.id);
+    setDrafts(readPracticeDrafts(userId));
     setEditing(null);
-  }, [editing]);
+  }, [editing, userId]);
+  const editedSession = editing?.session;
+  const editedIsNew = editing?.isNew ?? false;
+  const keepDraft = useCallback(
+    (work: Pick<PracticeDraft, 'draft' | 'repeat'> | null) => {
+      if (!editedSession) return;
+      if (work) keepPracticeDraft(userId, { at: Date.now(), isNew: editedIsNew, base: editedSession, ...work });
+      else dropPracticeDraft(userId, editedSession.id);
+    },
+    [editedSession, editedIsNew, userId],
+  );
   /** "Harjoitustapahtuma kuvasta (AI)" (#35): the sheet is open. */
   const [fromPhoto, setFromPhoto] = useState(false);
   const ai = useAiProviderState();
@@ -211,7 +235,6 @@ export default function TrainingHomePanel({
   /** An unplanned slot date being planned: the choice sheet (r5: a slot day never jumps straight into the editor). */
   const [planning, setPlanning] = useState<SlotOccurrence | null>(null);
   const { showToast } = useToast();
-  const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
   // A practice left running (or ended, not saved) on this device (owner 2026-12-11).
   const live = useLiveRun(sessions);
   // D2: a back at any root while something runs asks this panel to reopen the run view (the
@@ -267,6 +290,18 @@ export default function TrainingHomePanel({
     } catch {
       // Storage refused: the card stays away for this visit.
     }
+  };
+
+  /** The newest half-made practice that can still be continued. */
+  const unfinished = isLoading || isError ? undefined : drafts.find((d) => draftStillFits(d, sessions));
+  const discardDraft = (draft: PracticeDraft) => {
+    dropPracticeDraft(userId, draft.draft.id);
+    setDrafts(readPracticeDrafts(userId));
+  };
+  /** Editing a saved practice: one left half-made goes on from there, so its work is never silently replaced. */
+  const editSaved = (session: TrainingSession) => {
+    const resumed = drafts.find((d) => !d.isNew && d.draft.id === session.id && draftStillFits(d, sessions));
+    setEditing({ session, isNew: false, ...(resumed ? { resumed } : {}) });
   };
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
@@ -374,6 +409,16 @@ export default function TrainingHomePanel({
         {t('training.sessions.title', 'Practice sessions')}
       </h2>
       {!cardId && <RunningPracticeChip t={t} live={live} onOpen={setCardId} testId="treenit-running-practice" />}
+      {unfinished && !editing && (
+        <UnfinishedPracticeCard
+          t={t}
+          when={sessionWhen(t, unfinished.draft, today, locale)}
+          session={unfinished.draft}
+          isNew={unfinished.isNew}
+          onContinue={() => setEditing({ session: unfinished.base, isNew: unfinished.isNew, resumed: unfinished })}
+          onDiscard={() => discardDraft(unfinished)}
+        />
+      )}
       {showIntro && <IntroSteps t={t} onTheme={startFromTheme} onStarters={browseStarters} onDismiss={dismissIntro} />}
 
       {isError ? (
@@ -388,7 +433,7 @@ export default function TrainingHomePanel({
           locale={locale}
           item={hero}
           onOpen={() => hero.kind === 'session' && setCardId(hero.session.id)}
-          onEdit={hero.kind === 'session' ? () => setEditing({ session: hero.session, isNew: false }) : undefined}
+          onEdit={hero.kind === 'session' ? () => editSaved(hero.session) : undefined}
           onPlan={hero.kind === 'slot' ? () => setPlanning(hero.occurrence) : undefined}
         />
       ) : showEmpty ? (
@@ -700,7 +745,7 @@ export default function TrainingHomePanel({
           <PracticeCard
             session={cardSession}
             onChange={saveFromCard}
-            onEdit={() => setEditing({ session: cardSession, isNew: false })}
+            onEdit={() => editSaved(cardSession)}
             onClose={() => setCardId(null)}
             onDelete={deleteSession}
             active={!editing}
@@ -712,6 +757,8 @@ export default function TrainingHomePanel({
             isNew={editing.isNew}
             aiDraft={editing.ai}
             planPhoto={editing.photo}
+            resumed={editing.resumed}
+            onDraftChange={keepDraft}
             onSave={saveSession}
             onDelete={editing.isNew ? undefined : deleteSession}
             onClose={closeEditor}

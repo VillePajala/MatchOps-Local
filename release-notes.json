@@ -4,6 +4,15 @@
     {
       "date": "2027-01-01",
       "fi": [
+        "Treenit: keskeneräinen harjoitustapahtuma säilyy, vaikka sovellus sulkeutuu."
+      ],
+      "en": [
+        "Training: an unfinished practice session is kept even if the app closes."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "fi": [
         "Pieniä korjauksia ja parannuksia."
       ],
       "en": [
