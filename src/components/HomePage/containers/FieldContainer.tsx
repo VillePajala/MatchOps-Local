@@ -153,6 +153,8 @@ export interface TimerInteractions {
    * opens the quick "Kuka teki?" sheet (D16). Not the goal-log form.
    */
   quickGoal: () => void;
+  /** The match's goals over the clock (a tap on the score): correct or delete one during play. */
+  openGoals?: () => void;
   onOpenPlayerAssessmentModal: () => void;
   onFinishGame?: () => void;
   logOpponentGoal: (timeInSeconds: number) => void;
@@ -298,6 +300,7 @@ export function FieldContainer({
   const {
     toggleLargeOverlay,
     quickGoal,
+    openGoals,
     onOpenPlayerAssessmentModal,
     onFinishGame,
     logOpponentGoal,
@@ -518,6 +521,7 @@ export function FieldContainer({
           onPlannedSubSkip={plannedSubGroup ? skipPlannedSub : undefined}
           onPlannedSubMake={plannedSubGroup && applyPlannedSubs ? makePlannedSub : undefined}
           onQuickGoal={quickGoal}
+          onOpenGoals={openGoals}
           showSubTimer={showSubTimer}
           hasPlan={hasPlan === true}
           onShowSubTimerChange={liveGameId ? setShowSubTimer : undefined}

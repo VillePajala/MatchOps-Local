@@ -48,8 +48,10 @@ export interface GoalCardActions {
   recalculateScore: () => void;
 }
 
-interface GoalsCardProps {
+export interface GoalsCardProps {
   id?: string;
+  /** Inside the clock's sheet, which has the title: no card, no heading, no add buttons. */
+  inSheet?: boolean;
   gameEvents: GameEvent[];
   /** This match's squad: the names to pick from. */
   players: Player[];
@@ -103,6 +105,7 @@ const withTime = (goal: GameEvent, seconds: number | null): GameEvent =>
  */
 export function GoalsCard({
   id,
+  inSheet = false,
   gameEvents,
   players,
   masterRoster = [],
@@ -418,8 +421,8 @@ export function GoalsCard({
   };
 
   return (
-    <div id={id} className={`${cardStyle} scroll-mt-4 font-ui`} data-testid="goals-card">
-      <h3 className={`${cardHeadingStyle} mb-2`}>{t('afterRecord.goalsTitle', 'Goals')}</h3>
+    <div id={id} className={inSheet ? 'font-ui' : `${cardStyle} scroll-mt-4 font-ui`} data-testid="goals-card">
+      {!inSheet && <h3 className={`${cardHeadingStyle} mb-2`}>{t('afterRecord.goalsTitle', 'Goals')}</h3>}
       {mismatch && actions && (
         <div
           data-testid="goals-mismatch"
@@ -496,7 +499,7 @@ export function GoalsCard({
           );
         })
       )}
-      {actions && (
+      {actions && !inSheet && (
         <div className="mt-4 grid grid-cols-[7fr_5fr] gap-2.5">
           <button type="button" onClick={startTeamGoal} data-testid="goals-add" className={teamGoalButtonStyle}>
             {t('timerOverlay.teamGoalButton', 'Goal for us')}
