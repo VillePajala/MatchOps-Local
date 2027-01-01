@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import type { TFunction } from 'i18next';
 import type { HomeSummary, HomeResumeGame, HomeRecentGame, HomeUpcomingGame, HomeCounts } from '@/utils/homeSummary';
+import RunningPeriodClock from '@/components/RunningPeriodClock';
 import HomeAwayMark from '@/components/HomeAwayMark';
 import { formatScore, formatTeams, RESULT_CLASSES, type GameResult, type GameSide } from '@/utils/gameResult';
 import type { TeamRecord } from '@/utils/teamRecord';
@@ -445,7 +446,7 @@ export function ResumeCard({ resume, onResume, locale, t }: {
     <div className={`s1-hero ${heroTint} p-5 text-ink`}>
       {resume.inProgress ? (
         // Under way (C6): "Käynnissä" and where the clock stands, no result.
-        <HeroTop left={<UnderWayPill t={t} />} right={<HeroEyebrow nowrap>{periodClock(resume, t)}</HeroEyebrow>} />
+        <HeroTop left={<UnderWayPill t={t} />} right={<HeroEyebrow nowrap><RunningPeriodClock game={resume} t={t} /></HeroEyebrow>} />
       ) : result ? (
         <HeroTop
           left={<ResultPill result={result} t={t} />}

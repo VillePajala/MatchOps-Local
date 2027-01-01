@@ -17,6 +17,7 @@ import { getClubSeasonForDate } from './clubSeason';
 import { resolveGameResult, withGameSide, type GameResult, type GameSide } from './gameResult';
 import { computeTeamRecord, type TeamRecord } from './teamRecord';
 import { countsAsPlayed, hasBeenPlayed, hasTimerProgress, isNeverStarted, isUnderWay } from './matchPlayedDefault';
+import { periodEndSeconds } from './matchStructure';
 import { daysBetween } from './todayIso';
 
 /**
@@ -295,6 +296,8 @@ export interface HomeResumeGame {
   venueMapUrl?: string | null;
   currentPeriod?: number;
   timeElapsedSeconds?: number;
+  /** Where the period being played ends on the match clock: a running clock never shows more. */
+  periodEndSeconds?: number;
   /** The clock has started and the match has not reached full time. */
   inProgress?: boolean;
   /** The match has kicked off (not `isNeverStarted`) - false for one still ahead. */
@@ -532,6 +535,7 @@ export function buildHomeSummary(
       venueMapUrl: mapsSearchUrl(c.gameLocation, c.locationLat, c.locationLng),
       currentPeriod: c.currentPeriod,
       timeElapsedSeconds: c.timeElapsedInSeconds,
+      periodEndSeconds: periodEndSeconds(c, c.currentPeriod),
       inProgress: isUnderWay(c),
       started: !isNeverStarted(c),
     };
@@ -741,6 +745,7 @@ export function buildHomeSummary(
     mapsUrl: null,
     currentPeriod: g.currentPeriod,
     timeElapsedSeconds: g.timeElapsedInSeconds,
+    periodEndSeconds: periodEndSeconds(g, g.currentPeriod),
     inProgress: isUnderWay(g),
     started: !isNeverStarted(g),
   });
