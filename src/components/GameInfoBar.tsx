@@ -132,7 +132,7 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
             />
           ) : (
             <span
-              className="block truncate cursor-pointer hover:bg-white/[0.06] px-1 py-0.5 rounded-md"
+              className="block truncate tight:line-clamp-2 tight:whitespace-normal tight:text-[13px] tight:leading-[1.15] cursor-pointer hover:bg-white/[0.06] px-1 py-0.5 rounded-md"
               onTouchEnd={() => handleTap('left')}
               onDoubleClick={() => handleStartEdit('left')}
               title={leftTeamName}
@@ -185,7 +185,7 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
             />
           ) : (
             <span
-              className="block truncate cursor-pointer hover:bg-white/[0.06] px-1 py-0.5 rounded-md"
+              className="block truncate tight:line-clamp-2 tight:whitespace-normal tight:text-[13px] tight:leading-[1.15] cursor-pointer hover:bg-white/[0.06] px-1 py-0.5 rounded-md"
               onTouchEnd={() => handleTap('right')}
               onDoubleClick={() => handleStartEdit('right')}
               title={rightTeamName}

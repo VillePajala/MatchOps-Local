@@ -66,6 +66,15 @@ export default defineConfig({
     { name: 'setup', testMatch: /seed\.setup\.ts$/, use: phone(412, 915) },
     { name: 'phone-360', testMatch: /\.visual\.ts$/, dependencies: ['setup'], use: phone(360, 740) },
     { name: 'phone-412', testMatch: /\.visual\.ts$/, dependencies: ['setup'], use: phone(412, 915) },
+    // Enlarged text, layout checks only (no reference images). Phones do it in two ways: 150 % text
+    // on the same page, or the whole page zoomed, which leaves it about 300 px wide.
+    {
+      name: 'large-text',
+      testMatch: /\.enlarged\.ts$/,
+      dependencies: ['setup'],
+      use: { ...phone(360, 740), launchOptions: { args: ['--blink-settings=defaultFontSize=24'] } },
+    },
+    { name: 'zoomed', testMatch: /\.enlarged\.ts$/, dependencies: ['setup'], use: phone(300, 617) },
   ],
   webServer: {
     command: `npx next start -p ${port}`,

@@ -102,6 +102,7 @@ export interface ModalHandlers {
   handleGameTimeChange: (time: string) => void;
   handleGameNotesChange: (notes: string) => void;
   handlePlayerPositionsChange: (positions: Record<string, string[]>) => void;
+  handleSetMatchNumbers: (numbers: Record<string, string>) => void;
   handleAgeGroupChange: (ageGroup: string) => void;
   handleTournamentLevelChange: (level: string) => void;
   handleTournamentSeriesIdChange: (seriesId: string | undefined) => void;
@@ -214,6 +215,7 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
     handleGameTimeChange,
     handleGameNotesChange,
     handlePlayerPositionsChange,
+    handleSetMatchNumbers,
     handleAgeGroupChange,
     handleTournamentLevelChange,
     handleTournamentSeriesIdChange,
@@ -254,9 +256,6 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
     // isSettingsModalOpen/settingsInitialTab not needed - SettingsModal renders
     // in ClubModalsHost (L.0b); the setter stays for openSettingsModal below.
     setIsSettingsModalOpen,
-    // Roster renders in ClubModalsHost (L.2); the setter stays for the
-    // finish screen's "missing shirt numbers" hand-off below.
-    setIsRosterModalOpen,
     // L.2: set by the lifted roster modal's stats shortcut; read by GameStats.
     isPlayerAssessmentModalOpen,
     setIsPlayerAssessmentModalOpen,
@@ -429,6 +428,7 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
       gameTimeChange: handleGameTimeChange,
       gameNotesChange: handleGameNotesChange,
       playerPositionsChange: handlePlayerPositionsChange,
+      setMatchNumbers: handleSetMatchNumbers,
       ageGroupChange: handleAgeGroupChange,
       tournamentLevelChange: handleTournamentLevelChange,
       tournamentSeriesIdChange: handleTournamentSeriesIdChange,
@@ -472,13 +472,6 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
         setGameSettingsInitialSection(section);
         setIsGameStatsModalOpen(false);
         setIsGameSettingsModalOpen(true);
-      },
-      // The finish screen's "shirt numbers missing" hint: leave the stats
-      // modal first (same layer - see wrapUpToAppSettings) and open the roster,
-      // where numbers are edited.
-      wrapUpToRoster: () => {
-        setIsGameStatsModalOpen(false);
-        setIsRosterModalOpen(true);
       },
       wrapUpToAssessments: () => {
         setIsGameStatsModalOpen(false);

@@ -105,7 +105,7 @@ export function GameInfoCard({
             {awayTeamName}
           </span>
         </div>
-        <dl className="grid grid-cols-2 border-t border-hairline">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] border-t border-hairline">
           <div className="py-2.5">
             <dt className={metaKey}>{t('common.date')}</dt>
             <dd className={metaNumeral}>{formattedDate}</dd>
@@ -116,7 +116,7 @@ export function GameInfoCard({
               {gameTime || t('common.notSet')}
             </dd>
           </div>
-          <div className="col-span-2 flex items-center gap-3 border-t border-hairline py-2.5">
+          <div className="col-span-full flex items-center gap-3 border-t border-hairline py-2.5">
             <HiOutlineMapPin className="w-5 h-5 flex-none text-ink-3" aria-hidden="true" />
             <div className="min-w-0">
               <dt className={metaKey}>{t('common.location')}</dt>
@@ -143,7 +143,7 @@ export function GameInfoCard({
               </dd>
             </div>
           </div>
-          <div className="col-span-2 border-t border-hairline py-2.5">
+          <div className="col-span-full border-t border-hairline py-2.5">
             <dt className={metaKey}>
               {t('newGameSetupModal.periodsLabel')}
             </dt>
@@ -154,7 +154,7 @@ export function GameInfoCard({
           {/* The armband, only when one was named. Spans the row so it never
               sits alone next to an empty half. */}
           {captainName && (
-            <div className="col-span-2 border-t border-hairline py-2.5">
+            <div className="col-span-full border-t border-hairline py-2.5">
               <dt className={metaKey}>
                 {t('gameSettingsModal.captainTitle', 'Captain')}
               </dt>

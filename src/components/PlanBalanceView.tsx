@@ -438,7 +438,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
                 className="absolute left-0 top-0 bottom-0 w-1.5"
                 style={{ backgroundColor: fairnessColor(p.ratio) }}
               />
-              <span className="flex-1 min-w-0 truncate">{firstName(name)}</span>
+              <span className="line-clamp-2 flex-1 min-w-0 break-words leading-tight">{firstName(name)}</span>
               <span className="shrink-0 font-bold text-base tabular-nums text-ink-2">
                 {toMin(p.totalSeconds)}&#39;
               </span>
@@ -475,7 +475,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
               className={cardStyle}
             >
               <div className="flex items-baseline justify-between gap-3 mb-2.5">
-                <span className="flex-1 min-w-0 truncate text-lg font-semibold text-ink">{name}</span>
+                <span className="flex-1 min-w-0 break-words text-lg font-semibold text-ink">{name}</span>
                 {/* NUMBERS LEAD (owner, 2026-09-16). This figure was text-xl
                     against a text-lg name - the number the whole screen exists
                     to compare, barely ahead of the label identifying it. The
@@ -608,7 +608,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
                           ].join(' ')}
                         >
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="flex-1 min-w-0 truncate font-semibold text-[15px] text-ink">{name}</span>
+                            <span className="flex-1 min-w-0 break-words font-semibold text-[15px] text-ink">{name}</span>
                             <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">{toMin(p.totalSeconds)}&#39;</span>
                           </div>
                           <div className="flex h-2 rounded-full overflow-hidden bg-carbon">
@@ -655,7 +655,7 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
                         ].join(' ')}
                       >
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="flex-1 min-w-0 truncate font-semibold text-[15px] text-ink">{name}</span>
+                          <span className="flex-1 min-w-0 break-words font-semibold text-[15px] text-ink">{name}</span>
                           <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">
                             {t('playtimePlanner.balance.rolesCount', { count: p.positionCount, defaultValue_one: '{{count}} role', defaultValue_other: '{{count}} roles' })}
                           </span>

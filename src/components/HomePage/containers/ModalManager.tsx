@@ -104,6 +104,8 @@ interface ModalManagerHandlers {
   gameTimeChange: (time: string) => void;
   gameNotesChange: (notes: string) => void;
   playerPositionsChange: (positions: Record<string, string[]>) => void;
+  /** Shirt numbers, by player id, into this match's own player copies. */
+  setMatchNumbers: (numbers: Record<string, string>) => void;
   ageGroupChange: (ageGroup: string) => void;
   tournamentLevelChange: (level: string) => void;
   tournamentSeriesIdChange: (seriesId: string | undefined) => void;
@@ -143,7 +145,6 @@ interface ModalManagerHandlers {
   wrapUpToAssessments: () => void;
   /** Leave the stats view, then open app settings (same layer, so order matters). */
   wrapUpToAppSettings: () => void;
-  wrapUpToRoster?: () => void;
 }
 
 export interface ModalManagerProps {
@@ -273,7 +274,7 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
             onPlayerPositionsChange={handlers.playerPositionsChange}
             gameType={data.gameSessionState.gameType}
           onOpenSettings={handlers.wrapUpToAppSettings}
-          onOpenRoster={handlers.wrapUpToRoster}
+          onSetMatchNumbers={handlers.setMatchNumbers}
           onOpenGameSettings={handlers.wrapUpToGameSettings}
           onOpenAssessments={assessmentsEnabled ? handlers.wrapUpToAssessments : undefined}
           goalActions={handlers.goalCardActions}

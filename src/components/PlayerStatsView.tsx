@@ -48,8 +48,8 @@ import { formatAppDecimal } from '@/utils/localeFormat';
 const COMPETITION_BOX = 'rounded-[14px] bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] overflow-hidden';
 const COMPETITION_ROW =
   'relative px-3 py-2.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden';
-/** Four equal number columns and a last one sized to "Fair play", so it never wraps. */
-const COMPETITION_GRID = 'grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-x-2 text-center text-sm';
+/** Four equal number columns and a last one sized to "Fair play", so it never wraps; with large text a row as wide as its words. */
+const COMPETITION_GRID = 'grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-x-2 text-center text-sm tight:flex tight:flex-wrap tight:justify-between tight:gap-x-3 tight:gap-y-1';
 const COMPETITION_LABEL = 'text-xs text-ink-3 whitespace-nowrap';
 
 /** Round result disc, as in the home screen's results list (V / T / H); tones from the shared RESULT_CLASSES. */
@@ -824,20 +824,20 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                   .map(([metric, d]) => {
                     const trend = trendMeta(d.direction);
                     return (
-                      <div key={metric} className="flex items-center space-x-2 px-2">
-                        <span className="w-28 shrink-0 text-ink">{t(`assessmentMetrics.${metric}` as TranslationKey, metric)}</span>
+                      <div key={metric} className="flex items-center gap-x-2 px-2 tight:flex-wrap">
+                        <span className="w-28 shrink-0 tight:w-full text-ink">{t(`assessmentMetrics.${metric}` as TranslationKey, metric)}</span>
                         <RatingBar value={d.level} max={ASSESSMENT_MAX} valueLabel={formatRatingBand(d.level)} />
                         <span className={`w-4 text-center ${trend.className}`} title={trend.title} aria-label={trend.title}>{trend.arrow}</span>
                       </div>
                     );
                   })}
-                <div className="flex items-center space-x-2 px-2 mt-2">
-                  <span className="w-28 shrink-0 text-ink">{t('playerAssessmentModal.overallLabel', 'Overall')}</span>
+                <div className="flex items-center gap-x-2 px-2 mt-2 tight:flex-wrap">
+                  <span className="w-28 shrink-0 tight:w-full text-ink">{t('playerAssessmentModal.overallLabel', 'Overall')}</span>
                   <RatingBar value={playerDevelopment.overall.level} valueLabel={formatRatingBand(playerDevelopment.overall.level)} />
                   <span className={`w-4 text-center ${trendMeta(playerDevelopment.overall.direction).className}`} title={trendMeta(playerDevelopment.overall.direction).title} aria-label={trendMeta(playerDevelopment.overall.direction).title}>{trendMeta(playerDevelopment.overall.direction).arrow}</span>
                 </div>
-                <div className="flex items-center space-x-2 px-2">
-                  <span className="w-28 shrink-0 text-ink">{t('playerStats.avgRating', 'Avg Rating')}</span>
+                <div className="flex items-center gap-x-2 px-2 tight:flex-wrap">
+                  <span className="w-28 shrink-0 tight:w-full text-ink">{t('playerStats.avgRating', 'Avg Rating')}</span>
                   <RatingBar value={playerDevelopment.finalScore} max={ASSESSMENT_MAX} valueLabel={formatRatingBand(playerDevelopment.finalScore)} />
                   <span className="w-4" />
                 </div>
@@ -975,7 +975,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                   >
                     <ResultDisc result={game.result} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold leading-5 text-ink">
+                      <span className="block truncate tight:whitespace-normal tight:overflow-visible tight:break-words font-semibold leading-[1.25] text-ink">
                         {/* Both teams of an added game, home team first like the score. */}
                         {game.isExternal && game.externalTeamName && gameSide(game.homeOrAway) === 'away' ? (
                           <>{game.opponentName} {t('playerStats.vs', 'vs')} <span className="text-ink-3">{game.externalTeamName}</span></>

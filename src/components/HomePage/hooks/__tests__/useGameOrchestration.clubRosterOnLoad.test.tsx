@@ -10,7 +10,7 @@
  */
 
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useGameOrchestration } from '../useGameOrchestration';
 import type { AppState, Player } from '@/types';
@@ -313,5 +313,24 @@ describe('useGameOrchestration - opening a game brings in new club players', () 
     await waitFor(() =>
       expect(result.current.modalManagerProps.data.availablePlayers.map((p: Player) => p.id)).toEqual(['a', 's', 'o']),
     );
+  });
+
+  /**
+   * The shirt-number list of the finish screen: a player deleted from the player list has
+   * only this match's copy, so her number is written there and nobody else changes.
+   */
+  it("writes a deleted player's shirt number into this match's copy, by id", async () => {
+    const old: Player = { id: 'o', name: 'Old Selected', isGoalie: true, receivedFairPlayCard: false };
+    const game = createInProgressGame({ availablePlayers: [eetu, old], selectedPlayerIds: ['b', 'o'] });
+    mockGetSavedGames.mockResolvedValue({ [GAME_ID]: game });
+    mockUseGameDataQueries.mockReturnValue(gameDataQueriesResult({ [GAME_ID]: game }, GAME_ID, [eetu]));
+    const result = await renderOrchestration();
+    const players = () => result.current.modalManagerProps.data.availablePlayers as Player[];
+    await waitFor(() => expect(players().map((p) => p.id)).toEqual(['b', 'o']));
+
+    act(() => result.current.modalManagerProps.handlers.setMatchNumbers({ o: '12' }));
+
+    expect(players().find((p) => p.id === 'o')).toMatchObject({ jerseyNumber: '12', isGoalie: true });
+    expect(players().find((p) => p.id === 'b')?.jerseyNumber).toBeUndefined();
   });
 });

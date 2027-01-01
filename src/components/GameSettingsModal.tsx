@@ -19,6 +19,7 @@ import PlayerSelectionSection from './PlayerSelectionSection';
 import PersonnelSelectionSection from './PersonnelSelectionSection';
 import TeamOpponentInputs from './TeamOpponentInputs';
 import { AGE_GROUPS, LEVELS } from '@/config/gameOptions';
+import { ageGroupLabel } from '@/utils/ageGroupLabel';
 import { CUSTOM_LEAGUE_ID } from '@/config/leagues';
 import type { TranslationKey } from '@/i18n-types';
 import ConfirmationModal from './ConfirmationModal';
@@ -1751,7 +1752,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                   <option value="">{t('common.none', 'None')}</option>
                   {AGE_GROUPS.map((group) => (
                     <option key={group} value={group}>
-                      {group}
+                      {ageGroupLabel(group, gender)}
                     </option>
                   ))}
                 </select>

@@ -41,6 +41,7 @@ import { format } from 'date-fns';
 import { fi, enUS } from 'date-fns/locale';
 import { positionAbbrevKey, positionsForSport } from '@/config/positions';
 import { AGE_GROUPS } from '@/config/gameOptions';
+import { ageGroupLabel } from '@/utils/ageGroupLabel';
 import PlayerPositionsEditor from './PlayerPositionsEditor';
 import ConfirmationModal from './ConfirmationModal';
 import logger from '@/utils/logger';
@@ -248,7 +249,7 @@ const ExternalGameScopeFields: React.FC<{
           <label className={labelStyle} htmlFor={`${prefix}-age-group`}>{t('newGameSetupModal.ageGroupLabel', 'Age Group (Optional)')}</label>
           <select id={`${prefix}-age-group`} value={ageGroup} onChange={e => onAgeGroup(e.target.value)} className={selectStyle}>
             <option value="">{t('common.none', 'None')}</option>
-            {AGE_GROUPS.map((group) => (<option key={group} value={group}>{group}</option>))}
+            {AGE_GROUPS.map((group) => (<option key={group} value={group}>{ageGroupLabel(group, gender || undefined)}</option>))}
             {/* A stored label outside today's list (the list has changed before) still shows and survives a save. */}
             {ageGroup && !AGE_GROUPS.includes(ageGroup) && <option value={ageGroup}>{ageGroup}</option>}
           </select>
@@ -1285,7 +1286,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                             )}
                             {(a.gameType || a.ageGroup) && (
                               <span className="inline-flex items-center gap-1.5 h-[26px] px-[11px] rounded-full bg-white/[0.06] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)] font-ui text-xs font-semibold text-ink-2">
-                                {[a.gameType ? t(a.gameType === 'futsal' ? 'common.gameTypeFutsal' : 'common.gameTypeSoccer', a.gameType) : null, a.ageGroup ?? null].filter(Boolean).join(' · ')}
+                                {[a.gameType ? t(a.gameType === 'futsal' ? 'common.gameTypeFutsal' : 'common.gameTypeSoccer', a.gameType) : null, ageGroupLabel(a.ageGroup, a.gender)].filter(Boolean).join(' · ')}
                               </span>
                             )}
                             {seasonName && (

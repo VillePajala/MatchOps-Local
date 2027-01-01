@@ -4,6 +4,18 @@
     {
       "date": "2027-01-01",
       "fi": [
+        "Suuri teksti: nimet, otsikot ja painikkeet näkyvät kokonaan, vaikka puhelimen teksti on suurennettu.",
+        "Pelinumerot: lisää kaikki puuttuvat numerot kerralla, kun viimeistelet ottelun.",
+        "Ikäluokat: U12 näkyy nyt muodossa P12 tai T12, kun sarjalle, turnaukselle tai ottelulle on valittu pojat tai tytöt."
+      ],
+      "en": [
+        "Large text: names, headings and buttons show in full even when your phone's text is enlarged.",
+        "Shirt numbers: add the missing ones in one list when you finish a match."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "fi": [
         "Peliajat: kun joku on poissa ja peliajat menevät epätasan, voit tasata ne yhdellä painalluksella.",
         "Uusi ottelu: valitse ottelun pituus heti alussa.",
         "Maalivahti: vaihto tauolla on helpompi valita."

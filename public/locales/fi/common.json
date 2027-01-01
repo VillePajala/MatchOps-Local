@@ -39,6 +39,9 @@
     "missingNumbers_one": "{{count}} pelaajalta puuttuu pelinumero – Taso tarvitsee numerot",
     "missingNumbers_other": "{{count}} pelaajalta puuttuu pelinumero – Taso tarvitsee numerot",
     "missingNumbersFix": "Lisää numerot",
+    "numbersTitle": "Pelinumerot",
+    "sameNumber": "Sama numero: {{names}}",
+    "numbersPartlySaved": "Numero ei tallentunut: {{names}}. Yritä uudelleen.",
     "goalsNoMinute": "Maalit (tekijä, syöttö)"
   },
   "evidence": {

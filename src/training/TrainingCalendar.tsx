@@ -223,7 +223,7 @@ export default function TrainingCalendar({
         <button type="button" className={navButton} onClick={() => step(-1)} aria-label={view === 'month' ? t('training.calendar.prevMonth', 'Previous month') : t('training.calendar.prevWeek', 'Previous week')} data-testid="calendar-prev">
           <HiChevronLeft className="h-5 w-5" aria-hidden="true" />
         </button>
-        <h3 className="min-w-0 flex-1 truncate text-center text-[16px] font-bold text-ink" aria-live="polite" data-testid="calendar-title">
+        <h3 className="min-w-0 flex-1 truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-center text-[16px] font-bold text-ink" aria-live="polite" data-testid="calendar-title">
           {title}
         </h3>
         <button type="button" className={navButton} onClick={() => step(1)} aria-label={view === 'month' ? t('training.calendar.nextMonth', 'Next month') : t('training.calendar.nextWeek', 'Next week')} data-testid="calendar-next">
@@ -359,7 +359,7 @@ export default function TrainingCalendar({
                       data-testid={`calendar-mark-${m.kind}`}
                     >
                       <MarkGlyph kind={m.kind} done={isDone(m)} />
-                      <span className="min-w-0 flex-1 truncate whitespace-nowrap">{markText(m)}</span>
+                      <span className="min-w-0 flex-1 truncate tight:whitespace-normal tight:overflow-visible tight:break-words">{markText(m)}</span>
                     </button>
                   ))}
                 </span>
@@ -462,7 +462,7 @@ function DayListSheet({
                 <MarkGlyph kind={m.kind} done={isDone(m)} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px] text-ink-3">{label}</span>
-                  <span className="block truncate text-[16px] font-semibold text-ink">{markText(m)}</span>
+                  <span className="block truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-[16px] font-semibold text-ink">{markText(m)}</span>
                 </span>
                 {tappable && <HiChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />}
               </>

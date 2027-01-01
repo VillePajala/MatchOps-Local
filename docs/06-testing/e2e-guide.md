@@ -83,6 +83,8 @@ The `visual` CI job (`.github/workflows/ci.yml`) shoots the key screens at **360
 | `expectNoTextOverflow(locator)` | a button or tab label wraps to a second line, or its text is cut (`…`) |
 | `expectNoColor(page \| locator, GRASS_GREEN)` | more than 0.5 % of the pixels are pitch grass (used on futsal screens; the soccer match test is the positive control) |
 
+**Enlarged text** (`tests/visual/text-size.enlarged.ts`, no images): 14 main views in two more projects, `large-text` (150 % text at 360 px) and `zoomed` (the page 300 px wide). `expectNoCutText(page)` fails when a text is clipped, broken inside a word or runs over the next one.
+
 **How it runs.** Production build (`next build` + `next start`) with no Supabase or Sentry env, so the app is in local mode and cannot reach a backend; requests to Supabase/Sentry are also blocked in the browser. The `setup` project restores the fictional fixture `tests/visual/fixtures/visual-backup.json` through the app's own restore path (welcome screen, "Onko sinulla varmuuskopio?") once per variant (`VARIANTS` in `support/app.ts`) and every test starts from that saved device state. The clock is fixed (`FIXED_NOW` in `tests/visual/support/app.ts`), so dates and "next match" never drift.
 
 **Run it.** It needs Docker: the suite runs in the official Playwright image, the same one CI uses, so fonts and anti-aliasing match the reference images. A run without Docker renders differently and the pixel diffs fail.

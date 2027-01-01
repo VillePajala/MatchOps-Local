@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import type { GameType, Gender } from '@/types';
 import { CLUB_SEASON_OFF_SEASON } from '@/utils/entityDisplayNames';
 import { formatAppDateRange } from '@/utils/localeFormat';
+import { ageGroupLabel } from '@/utils/ageGroupLabel';
 import { daysBetween } from '@/utils/todayIso';
 import type { TeamRecord } from '@/utils/teamRecord';
 
@@ -45,12 +46,15 @@ export function competitionMetaParts(
   const gender = item.gender === 'boys'
     ? t('common.genderBoys', 'Boys')
     : item.gender === 'girls' ? t('common.genderGirls', 'Girls') : null;
+  const age = ageGroupLabel(item.ageGroup, item.gender, language);
+  // "P12" already says boys: "2026 · P12", not "2026 · Pojat · P12".
+  const genderInAge = age !== (item.ageGroup?.trim() ?? '');
   const parts: Array<string | null | undefined> = [
     lead,
     item.gameType === 'futsal' ? t('common.futsal', 'Futsal') : null,
-    gender,
+    genderInAge ? null : gender,
     ...(item.series ?? []).map((s) => t(`common.level${s.level}`, s.level)),
-    item.ageGroup,
+    age,
   ];
   return parts.filter((p): p is string => !!p && p.trim() !== '');
 }

@@ -227,14 +227,14 @@ function ResultPill({ result, t }: { result: GameResult; t: TFunction }) {
  */
 function KickOff({ big, weekday, date }: { big: string; weekday?: string; date?: string }) {
   return (
-    <span className="-ml-1.5 mt-2 block whitespace-nowrap leading-none">
-      <span className="s1-numeral -ml-1 inline-block pl-1 pr-2 font-display text-[clamp(64px,22vw,88px)] font-extrabold italic leading-[0.8] tracking-[-0.015em] tabular-nums">
+    <span className="-ml-1.5 mt-2 block leading-none">
+      <span className="s1-numeral -ml-1 inline-block pl-1 pr-2 font-display text-[clamp(64px,22vw,88px)] font-extrabold italic leading-[0.8] tracking-[-0.015em] tabular-nums whitespace-nowrap">
         {big}
       </span>
       {(weekday || date) && (
-        <span className="ml-1.5 inline-block font-display text-[26px] font-bold leading-none text-ink tabular-nums">
+        <span className="ml-1.5 tight:mt-2 inline-block whitespace-nowrap font-display text-[26px] font-bold leading-none text-ink tabular-nums">
           {weekday && (
-            <b className="mb-2 block font-ui text-xs font-semibold uppercase leading-none tracking-[0.16em] text-ink-3">
+            <b className="mb-2 block font-ui text-[12px] font-semibold uppercase leading-none tracking-[0.16em] text-ink-3">
               {weekday}
             </b>
           )}
@@ -265,7 +265,7 @@ function Opponent({ who, t, className = '' }: { who: string; t: TFunction; class
 function StatCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0 border-l border-hairline px-4 first:border-l-0 first:pl-0">
-      <span className="block text-xs font-semibold uppercase leading-4 tracking-[0.16em] text-ink-3">{label}</span>
+      <span className="block text-xs font-semibold uppercase leading-[1.333] tracking-[0.16em] text-ink-3">{label}</span>
       {children}
     </div>
   );
@@ -717,10 +717,10 @@ function UpcomingRow({ game, onOpen, locale, first, t }: {
         {formatWeekday(game.date, locale, 'short')}
       </span>
       <span className="min-w-0 flex-1">
-        <b className="block truncate text-[15px] font-semibold leading-5 text-ink">
+        <b className="line-clamp-2 break-words text-[15px] font-semibold leading-5 text-ink">
           {game.opponent || t('startScreen.dashResumeGame', 'Game')}
         </b>
-        <span className="block truncate text-xs leading-4 text-ink-3">
+        <span className="block break-words text-xs leading-[1.333] text-ink-3">
           <span>{formatDayMonth(game.date)}</span>
           {game.venueTown && <> · <span>{game.venueTown}</span></>}
         </span>
@@ -762,9 +762,9 @@ function RecentRow({ game, onOpen, accented, first, t }: {
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <b className="block truncate text-[15px] font-semibold leading-5 text-ink">{game.opponent || '—'}</b>
+        <b className="line-clamp-2 break-words text-[15px] font-semibold leading-5 text-ink">{game.opponent || '—'}</b>
         {/* Town only - see HomeRecentGame.venueTown for why not the venue. */}
-        <span className="block truncate text-xs leading-4 text-ink-3">
+        <span className="block break-words text-xs leading-[1.333] text-ink-3">
           {game.live && <span>{t('basicHome.underWayLower', 'in progress')}</span>}
           {game.live && game.date && ' · '}
           {game.date && <span>{formatDayMonth(game.date)}</span>}
@@ -1416,7 +1416,7 @@ export function HomeTeamsCard({ summary, teams, onOpenTeam, t }: {
             />
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-baseline justify-between gap-3">
-                <b className="min-w-0 truncate text-[15px] font-semibold leading-5 text-ink" data-testid="team-row-name">{r.name}</b>
+                <b className="line-clamp-2 min-w-0 break-words text-[15px] font-semibold leading-5 text-ink" data-testid="team-row-name">{r.name}</b>
                 <RecordFigures record={r} className="text-[22px]" t={t} />
               </span>
               <span className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">

@@ -76,6 +76,7 @@ import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip } from '@/
 import { AppRunBackGuard } from '@/training/PracticeHero';
 import { lazyModal } from '@/components/lazyModal';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
+import { HyphenatedText } from '@/components/HyphenatedText';
 
 /**
  * Playbook (hidden behind the server-side playbook account flag): its own
@@ -112,7 +113,7 @@ const ROW_OFF = 'opacity-40 cursor-not-allowed';
 const ROW_RULE = 'flex min-h-14 flex-1 min-w-0 items-center gap-3 py-2.5 pr-4 border-t border-hairline group-first/row:border-transparent';
 const ROW_ICON = 'w-[22px] h-[22px] flex-shrink-0 self-center text-ink-2';
 // Labels wrap rather than truncate: "Taso - kokoonpanot ja tulokset" lost its last word at 16px.
-const ROW_LABEL = 'flex-1 min-w-0 break-words text-left text-base font-semibold leading-snug text-ink';
+const ROW_LABEL = 'flex-1 min-w-0 hyphens-auto break-words text-left text-base font-semibold leading-snug text-ink';
 /** Counts are numerals: Barlow Condensed italic, like every number on Home. */
 const ROW_COUNT = 'flex-shrink-0 pr-[2px] font-display text-lg font-bold italic leading-none tabular-nums text-ink-2';
 const ROW_CHEVRON = <HiOutlineChevronRight className="w-4 h-4 flex-shrink-0 text-ink-3" aria-hidden="true" />;
@@ -153,11 +154,11 @@ const HomeRow: React.FC<{
     <span className={ROW_RULE}>
       {subtitle ? (
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-base font-semibold leading-snug text-ink">{label}</span>
+          <span className="block hyphens-auto break-words text-base font-semibold leading-snug text-ink"><HyphenatedText text={label} /></span>
           <span className="block break-words text-[13px] leading-tight text-ink-3">{subtitle}</span>
         </span>
       ) : (
-        <span className={ROW_LABEL}>{label}</span>
+        <span className={ROW_LABEL}><HyphenatedText text={label} /></span>
       )}
       {count !== undefined && <span className={ROW_COUNT}>{count}</span>}
       {trailing ?? ROW_CHEVRON}
@@ -172,11 +173,11 @@ const HomeLinkRow: React.FC<{ icon: RowIcon; label: string; subtitle?: string; h
     <span className={ROW_RULE}>
       {subtitle ? (
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-base font-semibold leading-snug text-ink">{label}</span>
+          <span className="block hyphens-auto break-words text-base font-semibold leading-snug text-ink"><HyphenatedText text={label} /></span>
           <span className="block break-words text-[13px] leading-tight text-ink-3">{subtitle}</span>
         </span>
       ) : (
-        <span className={ROW_LABEL}>{label}</span>
+        <span className={ROW_LABEL}><HyphenatedText text={label} /></span>
       )}
       {ROW_EXTERNAL}
     </span>
@@ -729,7 +730,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               <HomeIcon name="back" className="h-5 w-5" strokeWidth={2} />
             </button>
           )}
-          <h1 className="truncate font-[family-name:var(--font-rajdhani)] text-[28px] font-bold leading-none tracking-[0.01em] text-action">
+          <h1 className="truncate font-[family-name:var(--font-rajdhani)] text-[28px] tight:text-[min(28px,5.6vw)] font-bold leading-none tracking-[0.01em] text-action">
             MatchOps
           </h1>
         </div>

@@ -548,10 +548,10 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
                 className="-m-1 flex w-[calc(100%+0.5rem)] min-h-11 items-center gap-3 rounded-xl p-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base font-semibold text-ink">{headingOf(row.planGameId)}</span>
+                  <span className="block truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-base font-semibold text-ink">{headingOf(row.planGameId)}</span>
                   {!isOpen && (
                     <span
-                      className={`mt-0.5 block truncate text-sm ${hasErrors ? 'text-loss' : 'text-ink-3'}`}
+                      className={`mt-0.5 block truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-sm ${hasErrors ? 'text-loss' : 'text-ink-3'}`}
                       data-testid={`plan-create-summary-${row.planGameId}`}
                     >
                       {summaryOf(row)}

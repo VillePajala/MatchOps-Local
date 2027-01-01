@@ -47,9 +47,9 @@ export function PlayerStatsTable({
   const getSortIcon = (column: SortableColumn) => {
     if (sortColumn !== column) return null;
     return sortDirection === 'asc' ? (
-      <HiArrowUp className="w-3 h-3 flex-none" strokeWidth={1} aria-hidden="true" />
+      <HiArrowUp className="w-3 h-3 tight:w-2.5 tight:h-2.5 flex-none" strokeWidth={1} aria-hidden="true" />
     ) : (
-      <HiArrowDown className="w-3 h-3 flex-none" strokeWidth={1} aria-hidden="true" />
+      <HiArrowDown className="w-3 h-3 tight:w-2.5 tight:h-2.5 flex-none" strokeWidth={1} aria-hidden="true" />
     );
   };
 
@@ -61,7 +61,7 @@ export function PlayerStatsTable({
   };
 
   const headerButton = (column: SortableColumn, align: 'left' | 'center') =>
-    `w-full min-h-10 flex items-center gap-0.5 ${align === 'left' ? 'justify-start' : 'justify-center'} rounded-lg px-0.5 text-xs font-semibold uppercase tracking-[0.06em] transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+    `w-full min-h-10 flex items-center gap-0.5 tight:gap-0 ${align === 'left' ? 'justify-start' : 'justify-center'} rounded-lg px-0.5 tight:px-0 text-[min(12px,3.4vw)]/[1.333] font-semibold uppercase tracking-[0.06em] tight:tracking-normal transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
       sortColumn === column ? 'text-action' : 'text-ink-3'
     }`;
 
@@ -92,19 +92,20 @@ export function PlayerStatsTable({
     </th>
   );
 
+  // In px, and a little smaller on a zoomed page: five number columns leave the name just enough room.
   return (
-    <table className="w-full font-ui text-base table-fixed">
+    <table className="w-full font-ui text-[min(16px,4.5vw)]/[1.5] table-fixed">
       <thead>
         <tr className="h-10">
           {th('name', t('common.player', 'Player'), undefined, 'left')}
           {/* Widths fit the totals row (text-sm, tabular): a four-digit games
               total, three-digit goal and assist totals - at 360 px the old
               32/28 px columns ran "107" and "18" together as "10718". */}
-          {th('gamesPlayed', t('common.gamesPlayedShort', 'GP'), '40px')}
-          {th('goals', t('common.goalsShort', 'G'), '32px')}
-          {th('assists', t('common.assistsShort', 'A'), '32px')}
-          {th('totalScore', t('common.totalScoreShort', 'Pts'), '40px')}
-          {th('avgPoints', t('common.avgPointsShort', 'Avg'), '42px')}
+          {th('gamesPlayed', t('common.gamesPlayedShort', 'GP'), 'min(40px,11.2vw)')}
+          {th('goals', t('common.goalsShort', 'G'), 'min(32px,9vw)')}
+          {th('assists', t('common.assistsShort', 'A'), 'min(32px,9vw)')}
+          {th('totalScore', t('common.totalScoreShort', 'Pts'), 'min(40px,11.2vw)')}
+          {th('avgPoints', t('common.avgPointsShort', 'Avg'), 'min(42px,11.8vw)')}
         </tr>
       </thead>
       <tbody>
@@ -133,8 +134,8 @@ export function PlayerStatsTable({
           </tr>
         )}
         {playerStats.length > 0 && (
-          <tr className="h-12 border-t border-hairline bg-white/[0.03] text-sm font-semibold text-ink tabular-nums">
-            <td className="pl-4 pr-1 py-0 text-base text-ink-2">{t('playerStats.totalsRow', 'Totals')}</td>
+          <tr className="h-12 border-t border-hairline bg-white/[0.03] text-[min(14px,4vw)]/[1.4286] font-semibold text-ink tabular-nums">
+            <td className="pl-4 pr-1 py-0 text-[min(16px,4.5vw)]/[1.5] text-ink-2">{t('playerStats.totalsRow', 'Totals')}</td>
             <td className="px-0.5 py-0 text-center">{totals.gamesPlayed}</td>
             <td className="px-0.5 py-0 text-center">{totals.goals}</td>
             <td className="px-0.5 py-0 text-center">{totals.assists}</td>

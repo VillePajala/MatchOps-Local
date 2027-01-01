@@ -998,10 +998,10 @@ function AgendaRow({
         </span>
         <span className={`w-[3px] flex-shrink-0 self-stretch rounded-full ${bar}`} aria-hidden="true" />
         <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-baseline gap-2">
+          <span className="flex min-w-0 items-baseline gap-2 tight:flex-wrap tight:gap-y-0">
             {item.time && <span className={`flex-shrink-0 font-display text-[19px] font-bold leading-none tabular-nums ${accent}`}>{item.time}</span>}
             <span
-              className={`min-w-0 truncate text-[16px] leading-snug ${titleMuted ? 'font-medium text-ink-3' : 'font-semibold text-ink'}`}
+              className={`min-w-0 truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-[16px] leading-snug ${titleMuted ? 'font-medium text-ink-3' : 'font-semibold text-ink'}`}
               data-testid={item.kind === 'session' ? 'session-row-title' : undefined}
             >
               {title}
@@ -1015,7 +1015,7 @@ function AgendaRow({
               </span>
             )}
             {item.kind === 'session' && attendanceEnabled && <AttendanceChip t={t} session={item.session} />}
-            <span className="min-w-0 truncate" data-testid={item.kind === 'session' ? 'session-row-summary' : undefined}>
+            <span className="min-w-0 truncate tight:whitespace-normal tight:overflow-visible tight:break-words" data-testid={item.kind === 'session' ? 'session-row-summary' : undefined}>
               {summary}
             </span>
           </span>

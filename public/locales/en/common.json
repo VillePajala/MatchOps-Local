@@ -39,6 +39,9 @@
     "missingNumbers_one": "{{count}} player is missing a shirt number – Taso needs the numbers",
     "missingNumbers_other": "{{count}} players are missing a shirt number – Taso needs the numbers",
     "missingNumbersFix": "Add numbers",
+    "numbersTitle": "Shirt numbers",
+    "sameNumber": "Same number: {{names}}",
+    "numbersPartlySaved": "Some numbers were not saved: {{names}}. Try again.",
     "goalsNoMinute": "Goals (scorer, assist)"
   },
   "evidence": {

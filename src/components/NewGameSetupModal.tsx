@@ -40,6 +40,7 @@ import { useSamePlayerQuestion } from './SamePlayerQuestion';
 import PersonnelSelectionSection from './PersonnelSelectionSection';
 import TeamOpponentInputs from './TeamOpponentInputs';
 import { AGE_GROUPS, LEVELS } from '@/config/gameOptions';
+import { ageGroupLabel } from '@/utils/ageGroupLabel';
 import { CUSTOM_LEAGUE_ID } from '@/config/leagues';
 import type { TranslationKey } from '@/i18n-types';
 import ConfirmationModal from './ConfirmationModal';
@@ -2153,7 +2154,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                           <option value="">{t('common.none', 'None')}</option>
                           {AGE_GROUPS.map((group) => (
                             <option key={group} value={group}>
-                              {group}
+                              {ageGroupLabel(group, gender)}
                             </option>
                           ))}
                         </select>
@@ -2228,7 +2229,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                     {t(
                       'newGameSetupModal.formatNudge',
                       '{{ageGroup}} officially plays {{official}}. You can still choose another - a series may differ.',
-                      { ageGroup, official: formatMismatch.fieldSize },
+                      { ageGroup: ageGroupLabel(ageGroup, gender), official: formatMismatch.fieldSize },
                     )}
                   </p>
                 )}

@@ -342,12 +342,12 @@ export default function PracticeHero({
         className={`mt-2 block w-full rounded-2xl text-left transition-opacity hover:opacity-90 ${HOME_FOCUS}`}
         data-testid="practice-hero-body"
       >
-        <span className="-ml-1.5 block whitespace-nowrap leading-none">
-          <span className="s1-numeral -ml-1 inline-block pl-1 pr-2 font-display text-[clamp(64px,22vw,88px)] font-extrabold italic leading-[0.8] tracking-[-0.015em] tabular-nums">
+        <span className="-ml-1.5 block leading-none">
+          <span className="s1-numeral -ml-1 inline-block pl-1 pr-2 font-display text-[clamp(64px,22vw,88px)] font-extrabold italic leading-[0.8] tracking-[-0.015em] tabular-nums whitespace-nowrap">
             {time || dayMonth}
           </span>
-          <span className="ml-1.5 inline-block font-display text-[26px] font-bold leading-none tabular-nums text-ink">
-            <b className="mb-2 block font-ui text-xs font-semibold uppercase leading-none tracking-[0.16em] text-ink-3">{weekday}</b>
+          <span className="ml-1.5 tight:mt-2 inline-block whitespace-nowrap font-display text-[26px] font-bold leading-none tabular-nums text-ink">
+            <b className="mb-2 block font-ui text-[12px] font-semibold uppercase leading-none tracking-[0.16em] text-ink-3">{weekday}</b>
             {time ? dayMonth : null}
           </span>
         </span>

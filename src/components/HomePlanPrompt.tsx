@@ -100,7 +100,7 @@ export function HomePlanRow({ prompt, onCreate, t }: {
 }) {
   return (
     <div
-      className="flex min-h-14 w-full items-center gap-3 rounded-[22px] py-2.5 pl-4 pr-3 ring-1 ring-inset ring-action/40"
+      className="flex min-h-14 w-full items-center gap-3 tight:flex-col tight:items-stretch rounded-[22px] py-2.5 pl-4 pr-3 ring-1 ring-inset ring-action/40"
       data-testid="home-plan-row"
     >
       <span className="min-w-0 flex-1">

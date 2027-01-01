@@ -260,24 +260,27 @@ export const chipSelectedStyle =
 export const segmentTrackStyle =
   "flex gap-0.5 p-1 rounded-full s1-raised";
 
+/** 14px; with larger text only as far as four short labels still fit side by side on a phone. */
+const segmentText = 'text-[min(0.875rem,4.2vw)]/[1.4286]';
+
 /** One segment of `segmentTrackStyle`: 44px target, quiet until chosen. */
 export const segmentStyle =
-  `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui text-sm font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui ${segmentText} font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /** The chosen segment. */
 export const segmentSelectedStyle =
-  `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui ${segmentText} font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
  * A segment sized to its label and never wrapped, for a short choice with one long label (the team
  * form's "Mikä tahansa | Jalkapallo | Futsal"); otherwise segmentStyle / segmentSelectedStyle.
  */
 export const segmentFitStyle =
-  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui ${segmentText} font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /** The chosen segmentFitStyle. */
 export const segmentFitSelectedStyle =
-  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui ${segmentText} font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /**
  * The fitted segment where the text around it is set in px (Treenit): the same segment, but its label
@@ -827,7 +830,7 @@ export const dialogContainerStyle =
  * upwards), so focus and Tab order are the same in both layouts.
  */
 export const dialogActionsStyle =
-  "flex flex-wrap-reverse gap-3 *:min-w-fit *:grow *:basis-[calc(50%-0.4rem)]";
+  "flex flex-wrap-reverse gap-3 *:min-w-fit *:grow *:basis-[calc(50%-6.5px)]";
 
 /** Title of a centered dialog or wizard: white Barlow Condensed. */
 export const dialogTitleStyle =

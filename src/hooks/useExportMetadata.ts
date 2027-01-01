@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import type { GameSessionState } from './useGameSessionReducer';
 import type { Season, Tournament } from '@/types';
 import type { FieldExportOptions } from '@/utils/export';
+import { ageGroupLabel, knownGender } from '@/utils/ageGroupLabel';
 
 interface UseExportMetadataOptions {
   gameSessionState: GameSessionState;
@@ -63,6 +64,12 @@ export function useExportMetadata({
     [gameSessionState.tournamentId, tournaments]
   );
 
+  const gender = knownGender(
+    gameSessionState,
+    seasons.find((s) => s.id === gameSessionState.seasonId),
+    tournaments.find((t) => t.id === gameSessionState.tournamentId),
+  );
+
   // Memoize the complete export metadata object
   const exportMetadata = useMemo<FieldExportOptions>(
     () => ({
@@ -71,7 +78,7 @@ export function useExportMetadata({
       gameDate: gameSessionState.gameDate,
       gameTime: gameSessionState.gameTime,
       gameLocation: gameSessionState.gameLocation,
-      ageGroup: gameSessionState.ageGroup,
+      ageGroup: ageGroupLabel(gameSessionState.ageGroup, gender, locale),
       seasonName,
       tournamentName,
       gameType: gameSessionState.gameType,
@@ -90,6 +97,7 @@ export function useExportMetadata({
       gameSessionState.gameTime,
       gameSessionState.gameLocation,
       gameSessionState.ageGroup,
+      gender,
       seasonName,
       tournamentName,
       gameSessionState.gameType,

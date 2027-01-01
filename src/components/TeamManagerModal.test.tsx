@@ -4,7 +4,9 @@ import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { dialogActionsStyle } from '@/styles/modalStyles';
 import TeamManagerModal from './TeamManagerModal';
-import type { Team } from '@/types';
+import i18n from '@/i18n';
+import type { Season, Team } from '@/types';
+import { getSeasons } from '@/utils/seasons';
 import * as teamsUtils from '@/utils/teams';
 import { ToastProvider } from '@/contexts/ToastProvider';
 import { PremiumProvider } from '@/contexts/PremiumContext';
@@ -31,6 +33,8 @@ jest.mock('@/hooks/usePremium', () => ({
     checkAndPrompt: jest.fn().mockReturnValue(true),
   }),
 }));
+
+jest.mock('@/utils/seasons', () => ({ ...jest.requireActual('@/utils/seasons'), getSeasons: jest.fn().mockResolvedValue([]) }));
 
 // Mock useDataStore for user-scoped storage
 const mockGetTeamReferences = jest.fn().mockResolvedValue({
@@ -121,6 +125,29 @@ describe('TeamManagerModal', () => {
     it('renders modal with title when open', async () => {
       await renderWithQueryClient(<TeamManagerModal {...defaultProps} />);
       expect(screen.getByRole('heading', { name: 'Teams' })).toBeInTheDocument();
+    });
+
+    /** The team's league has a gender: Finnish shows P12, and both P12 and U12 find the team. @integration */
+    it('Finnish: a team in a boys league shows P12, and search finds it by P12 and U12', async () => {
+      (getSeasons as jest.Mock).mockResolvedValue([{ id: 's1', name: 'Sarja', gender: 'boys' } as Season]);
+      await act(async () => { await i18n.changeLanguage('fi'); });
+      try {
+        const teams: Team[] = [{ ...mockTeams[0], ageGroup: 'U12', boundSeasonId: 's1' }, { ...mockTeams[1], ageGroup: 'U12' }];
+        await renderWithQueryClient(<TeamManagerModal {...defaultProps} teams={teams} />);
+        await waitFor(() => expect(screen.getByTestId('team-meta-t1')).toHaveTextContent('P12 · Sarja'));
+        expect(screen.getByTestId('team-meta-t1')).not.toHaveTextContent('U12');
+        expect(screen.getByTestId('team-meta-t2')).toHaveTextContent('U12');
+
+        const search = screen.getByRole('textbox');
+        await act(async () => { fireEvent.change(search, { target: { value: 'P12' } }); });
+        expect(screen.getByTestId('team-card-t1')).toBeInTheDocument();
+        expect(screen.queryByTestId('team-card-t2')).not.toBeInTheDocument();
+        await act(async () => { fireEvent.change(search, { target: { value: 'U12' } }); });
+        expect(screen.getByTestId('team-card-t1')).toBeInTheDocument();
+      } finally {
+        (getSeasons as jest.Mock).mockResolvedValue([]);
+        await act(async () => { await i18n.changeLanguage('en'); });
+      }
     });
 
     /**

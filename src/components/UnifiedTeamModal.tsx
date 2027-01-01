@@ -26,6 +26,7 @@ import { useSamePlayerQuestion } from './SamePlayerQuestion';
 import { usePlayerTeamNames } from '@/hooks/usePlayerTeamNames';
 import logger from '@/utils/logger';
 import { AGE_GROUPS } from '@/config/gameOptions';
+import { ageGroupLabel, knownGender } from '@/utils/ageGroupLabel';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
@@ -670,7 +671,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                         <option value="">{t('teamDetailsModal.selectAgeGroup', 'Select Age Group')}</option>
                         {AGE_GROUPS.map((ag) => (
                           <option key={ag} value={ag}>
-                            {ag}
+                            {ageGroupLabel(ag, knownGender(selectedSeason, selectedTournament))}
                           </option>
                         ))}
                       </select>

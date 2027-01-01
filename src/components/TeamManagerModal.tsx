@@ -23,6 +23,7 @@ import {
   subtextStyle,
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
+import { ageGroupLabel, knownGender } from '@/utils/ageGroupLabel';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   HiOutlinePencil,
@@ -147,6 +148,10 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
     Object.fromEntries(tournaments.map(t => [t.id, t])),
     [tournaments]
   );
+
+  // "P12" when the team's league / tournament has a gender (a team has none of its own).
+  const teamAgeLabel = (team: Team) =>
+    ageGroupLabel(team.ageGroup, knownGender(seasonMap[team.boundSeasonId ?? ''], tournamentMap[team.boundTournamentId ?? '']));
 
   // Helper function to get placement badges for a team
   const getTeamPlacements = (teamId: string): Array<{ name: string; placement: number; emoji: string }> => {
@@ -372,11 +377,12 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
             const filteredTeams = [...teams]
               .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
               .filter(team => showArchived || !team.archived)
-              // The app's one search (review 7.L6): name, age group, sport (as stored
-              // and as shown) and the bound league / tournament.
+              // The app's one search (review 7.L6): name, age group and sport (both as
+              // stored and as shown) and the bound league / tournament.
               .filter(team => matchesSearch(searchText, [
                 team.name,
                 team.ageGroup,
+                teamAgeLabel(team),
                 team.gameType,
                 team.gameType === 'futsal' ? t('common.futsal', 'Futsal') : team.gameType ? t('common.gameTypeSoccer', 'Soccer') : '',
                 team.boundSeasonId && seasonMap[team.boundSeasonId] ? getSeasonDisplayName(seasonMap[team.boundSeasonId]) : '',
@@ -438,7 +444,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                     // "<N> players · <age group> · <competition>": only the
                     // parts the team has, so no dangling separators.
                     const metaRest = [
-                      team.ageGroup,
+                      teamAgeLabel(team),
                       team.gameType === 'futsal' ? t('common.gameTypeFutsal', 'Futsal') : null,
                       season ? getSeasonDisplayName(season) : null,
                       tournament ? getTournamentDisplayName(tournament) : null,
@@ -468,7 +474,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                         />
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-display text-[22px] font-bold leading-[1.1] text-ink">{team.name}</span>
+                            <span className="line-clamp-2 break-words font-display text-[22px] font-bold leading-[1.1] text-ink">{team.name}</span>
                             {team.archived && (
                               <span className={`${badgeArchivedStyle} shrink-0`}>
                                 {t('teamManager.archivedBadge', 'Archived')}
@@ -476,7 +482,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                             )}
                           </span>
                           <span
-                            className="mt-0.5 block truncate text-[13px] leading-5 text-ink-3"
+                            className="mt-0.5 line-clamp-2 break-words text-[13px] leading-5 text-ink-3"
                             title={[playersText, ...metaRest].join(' · ')}
                             data-testid={`team-meta-${team.id}`}
                           >
@@ -484,7 +490,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
                             {metaRest.length > 0 && ` · ${metaRest.join(' · ')}`}
                           </span>
                           {placements.length > 0 && (
-                            <span className="mt-0.5 block truncate text-xs leading-4 text-ink-3">
+                            <span className="mt-0.5 block break-words text-xs leading-[1.333] text-ink-3">
                               {placements.map((p) => `${p.emoji} ${p.name}`).join(' · ')}
                             </span>
                           )}

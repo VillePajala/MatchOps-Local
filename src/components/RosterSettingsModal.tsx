@@ -267,8 +267,8 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
 
           {/* Scrollable Content Area */}
           <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-3 pb-6" onScroll={headerCollapse.onScroll}>
-            {availablePlayers.length > 0 && <div className="mb-3 flex items-center gap-2.5">
-              <div className="relative flex-1 min-w-0">
+            {availablePlayers.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-[1_1_150px]">
                 <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-3" aria-hidden="true" />
                 <input
                   type="text"
@@ -348,7 +348,7 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                         {player.jerseyNumber?.trim() ?? ''}
                       </span>
                       <span
-                        className="truncate text-base font-semibold text-ink"
+                        className="min-w-0 break-words py-2 text-base font-semibold leading-snug text-ink"
                         title={player.name}
                       >
                         {player.name}{player.nickname && player.nickname.trim().toLowerCase() !== player.name.trim().split(/\s+/)[0].toLowerCase() ? <span className="ml-2 text-sm font-normal text-ink-3">{player.nickname}</span> : ''}

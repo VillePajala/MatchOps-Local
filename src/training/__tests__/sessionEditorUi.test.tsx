@@ -56,6 +56,7 @@ const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) =>
 jest.mock('@/hooks/useTeamQueries', () => ({
   useTeamsQuery: () => ({ data: [{ id: 'team_1', name: 'PEPO P10' }, { id: 'team_2', name: 'PEPO T11' }] }),
 }));
+jest.mock('../usePracticeTeams', () => ({ usePracticeTeams: () => [{ id: 'team_1', name: 'PEPO P10' }, { id: 'team_2', name: 'PEPO T11' }] }));
 // The whole age group (#2): the master roster. Attendance off by default (#3); levels (#13).
 const mockSettings: {
   attendanceEnabled: boolean;

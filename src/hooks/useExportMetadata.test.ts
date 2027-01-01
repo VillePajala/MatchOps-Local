@@ -111,6 +111,17 @@ describe('useExportMetadata', () => {
     expect(result.current.tournamentName).toBeUndefined();
   });
 
+  it("shows the age group as P12 / T12 in Finnish, by the game's gender or its league's", () => {
+    const seasons = [{ ...mockSeasons[0], gender: 'girls' as const }];
+    const ageGroup = (gender: 'boys' | undefined, locale: string) =>
+      renderHook(() =>
+        useExportMetadata({ gameSessionState: { ...mockGameSessionState, gender }, seasons, tournaments: [], locale }),
+      ).result.current.ageGroup;
+    expect(ageGroup('boys', 'fi')).toBe('P12');
+    expect(ageGroup(undefined, 'fi')).toBe('T12');
+    expect(ageGroup('boys', 'en')).toBe('U12');
+  });
+
   it('should handle missing season/tournament', () => {
     const { result } = renderHook(() =>
       useExportMetadata({

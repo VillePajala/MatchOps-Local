@@ -500,7 +500,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
               {showStart ? (
                 <>
                   <MdPlayArrow className="h-[24px] w-[24px] shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate font-display text-[20px] font-bold leading-[28px]">{t('timerOverlay.startButton', 'Start')}</span>
+                  <span className="min-w-0 truncate font-display text-[20px] tight:text-[clamp(13px,calc(12vw-23px),20px)] font-bold leading-[28px]">{t('timerOverlay.startButton', 'Start')}</span>
                 </>
               ) : (
                 <>

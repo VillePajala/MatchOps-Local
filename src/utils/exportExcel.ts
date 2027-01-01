@@ -23,6 +23,18 @@ import { computeHeadToHead } from '@/utils/headToHead';
 import { ASSESSMENT_METRICS } from '@/config/assessmentMetrics';
 import { positionAbbrevKey } from '@/config/positions';
 import { extraTimeGoals } from './matchStructure';
+import { ageGroupLabel, knownGender } from '@/utils/ageGroupLabel';
+
+/** The age group as the coach reads it (P12 / T12 in Finnish when the game or its competition has a gender). */
+const gameAgeLabel = (game: AppState, seasons: Season[], tournaments: Tournament[]): string =>
+  ageGroupLabel(
+    game.ageGroup,
+    knownGender(
+      game,
+      seasons.find((s) => s.id === game.seasonId),
+      tournaments.find((t) => t.id === game.tournamentId),
+    ),
+  );
 
 // Only export columns for metrics that actually have data, so a coach using a
 // smaller template doesn't get empty columns for unused library metrics.
@@ -302,7 +314,7 @@ export const exportCurrentGameExcel = (
     { [fieldLabel]: translate('export.season', 'Season'), [valueLabel]: seasonName || game.seasonId || translate('export.none', 'None') },
     { [fieldLabel]: translate('export.tournament', 'Tournament'), [valueLabel]: tournamentName || game.tournamentId || translate('export.none', 'None') },
     { [fieldLabel]: translate('export.tournamentLevel', 'Tournament Level'), [valueLabel]: game.tournamentLevel || '' },
-    { [fieldLabel]: translate('export.ageGroup', 'Age Group'), [valueLabel]: game.ageGroup || '' },
+    { [fieldLabel]: translate('export.ageGroup', 'Age Group'), [valueLabel]: gameAgeLabel(game, seasons, tournaments) },
     { [fieldLabel]: translate('export.demandFactor', 'Demand Factor'), [valueLabel]: game.demandFactor || '' },
     { [fieldLabel]: translate('export.teamId', 'Team ID'), [valueLabel]: game.teamId || '' },
     { [fieldLabel]: translate('export.gameStatus', 'Game Status'), [valueLabel]: game.gameStatus },
@@ -509,7 +521,7 @@ export const exportAggregateExcel = (
       [translate('export.season', 'Season')]: seasonName || game.seasonId || '',
       [translate('export.tournament', 'Tournament')]: tournamentName || game.tournamentId || '',
       [translate('export.tournamentLevel', 'Tournament Level')]: game.tournamentLevel || '',
-      [translate('export.ageGroup', 'Age Group')]: game.ageGroup || '',
+      [translate('export.ageGroup', 'Age Group')]: gameAgeLabel(game, seasons, tournaments),
       [translate('export.demandFactor', 'Demand Factor')]: game.demandFactor || '',
       [translate('export.teamId', 'Team ID')]: game.teamId || '',
       [notesHeader]: game.gameNotes || '',
@@ -774,7 +786,7 @@ export const exportAggregateExcel = (
         [translate('export.positions', 'Positions')]: (adj.positions ?? []).map((p) => { const { key, fallback } = positionAbbrevKey(p, adj.gameType); return translate(key, fallback); }).join(', '),
         [translate('export.gameType', 'Sport')]: adj.gameType ? translate(adj.gameType === 'futsal' ? 'common.gameTypeFutsal' : 'common.gameTypeSoccer', adj.gameType === 'futsal' ? 'Futsal' : 'Soccer') : '',
         [translate('export.gender', 'Gender')]: adj.gender ? translate(adj.gender === 'girls' ? 'common.genderGirls' : 'common.genderBoys', adj.gender === 'girls' ? 'Girls' : 'Boys') : '',
-        [translate('export.ageGroup', 'Age Group')]: adj.ageGroup ?? '',
+        [translate('export.ageGroup', 'Age Group')]: ageGroupLabel(adj.ageGroup, adj.gender),
         [translate('export.season', 'Season')]: season,
         [translate('export.tournament', 'Tournament')]: tournament,
         [translate('export.includeInStats', 'Include in Stats')]: adj.includeInSeasonTournament ? yes : no,

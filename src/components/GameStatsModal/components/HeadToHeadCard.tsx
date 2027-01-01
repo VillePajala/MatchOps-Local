@@ -52,7 +52,7 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
       <div className="s1-list @container overflow-x-auto py-1">
         <table className="w-full table-fixed">
           <thead>
-            <tr className="h-[34px] text-xs font-semibold uppercase tracking-[0.03em] text-ink-3">
+            <tr className="h-[34px] text-xs tight:text-[min(12px,3.6vw)] font-semibold uppercase tracking-[0.03em] tight:tracking-normal text-ink-3">
               <th scope="col" className="w-[44%] text-left font-semibold py-0 pl-3.5 pr-1.5">
                 {t('gameStatsModal.headToHeadTeam', 'Team')}
               </th>

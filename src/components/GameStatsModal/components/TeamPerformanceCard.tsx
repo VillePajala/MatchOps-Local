@@ -147,21 +147,21 @@ export function TeamPerformanceCard({
           </h4>
           <div className="space-y-2.5 text-sm">
             {Object.entries(teamAssessmentAverages.averages).filter(([, avg]) => avg > 0).map(([metric, avg]) => (
-              <div key={metric} className="flex items-center gap-2">
-                <span className="w-28 shrink-0 text-ink-2">
+              <div key={metric} className="flex items-center gap-x-2 tight:flex-wrap">
+                <span className="w-28 shrink-0 tight:w-full text-ink-2">
                   {t(`assessmentMetrics.${metric}` as TranslationKey, metric)}
                 </span>
                 <RatingBar value={avg} max={ASSESSMENT_MAX} valueLabel={formatRatingBand(avg)} />
               </div>
             ))}
-            <div className="flex items-center gap-2 pt-1">
-              <span className="w-28 shrink-0 text-ink-2">
+            <div className="flex items-center gap-x-2 pt-1 tight:flex-wrap">
+              <span className="w-28 shrink-0 tight:w-full text-ink-2">
                 {t('playerAssessmentModal.overallLabel', 'Overall')}
               </span>
               <RatingBar value={teamAssessmentAverages.overall} valueLabel={formatRatingBand(teamAssessmentAverages.overall)} />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="w-28 shrink-0 text-ink-2">
+            <div className="flex items-center gap-x-2 tight:flex-wrap">
+              <span className="w-28 shrink-0 tight:w-full text-ink-2">
                 {t('playerStats.avgRating', 'Avg Rating')}
               </span>
               <RatingBar value={teamAssessmentAverages.finalScore} max={ASSESSMENT_MAX} valueLabel={formatRatingBand(teamAssessmentAverages.finalScore)} />

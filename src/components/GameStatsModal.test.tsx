@@ -65,6 +65,13 @@ jest.mock('@/utils/playerAdjustments', () => ({
   getAdjustmentsForPlayer: jest.fn().mockResolvedValue([]),
 }));
 
+// The shared player list, read by the shirt-number list.
+const mockGetMasterRoster = jest.fn();
+jest.mock('@/utils/masterRosterManager', () => ({
+  ...jest.requireActual('@/utils/masterRosterManager'),
+  getMasterRoster: (...args: unknown[]) => mockGetMasterRoster(...args),
+}));
+
 // Mock useDataStore — component calls getStore().getAllPlayerAdjustments() in loadData effect.
 // CRITICAL: getStore must be a STABLE reference (not jest.fn() inline) because the component's
 // useEffect depends on getStore — an unstable reference causes infinite re-render loops.
@@ -177,7 +184,6 @@ interface TestProps {
   availablePlayers: Player[];
   gameEvents: GameEvent[];
   selectedPlayerIds: string[];
-  onOpenRoster?: () => void;
   savedGames: SavedGamesCollection;
   currentGameId: string | null;
   seasonId: string | null;
@@ -1306,24 +1312,29 @@ describe('GameStatsModal', () => {
     });
 
     /**
-     * Owner: Taso needs the numbers. The finish screen says how many of the
-     * squad have none, and hands off to the roster where they are edited.
+     * Owner: Taso needs the numbers. The finish screen says how many of the squad have
+     * none, and "Add numbers" opens one list of them all over this screen (C21).
      */
-    it('says how many squad players lack a shirt number and opens the roster', async () => {
-      const onOpenRoster = jest.fn();
+    it('says how many squad players lack a shirt number and opens the list of numbers', async () => {
       const props = getDefaultProps();
-      renderComponent({
-        ...props,
-        onOpenRoster,
-        availablePlayers: props.availablePlayers.map((p) => (p.id === 'p2' ? { ...p, jerseyNumber: '' } : p)),
-      });
+      const noNumber = props.availablePlayers.map((p) => (p.id === 'p2' ? { ...p, jerseyNumber: '' } : p));
+      mockGetMasterRoster.mockResolvedValue(noNumber);
+      renderComponent({ ...props, availablePlayers: noNumber });
       await screen.findByTestId('finish-game-spine');
-      const hint = screen.getByTestId('spine-taso-missing-numbers');
-      expect(hint).toHaveTextContent(
+      expect(screen.getByTestId('spine-taso-missing-numbers')).toHaveTextContent(
         i18n.t('taso.missingNumbers', { count: 1, defaultValue: '1 player is missing a shirt number – Taso needs the numbers' }) as string,
       );
-      fireEvent.click(screen.getByTestId('spine-taso-missing-numbers-fix'));
-      expect(onOpenRoster).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('spine-taso-missing-numbers-fix'));
+      });
+      const sheet = await screen.findByTestId('shirt-numbers-sheet');
+      expect(within(sheet).getByLabelText('Alice')).toHaveValue('10');
+      expect(within(sheet).getByLabelText('Bob')).toHaveValue('');
+
+      // Escape closes the list, not the finish screen under it.
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('shirt-numbers-sheet')).not.toBeInTheDocument();
+      expect(props.onClose).not.toHaveBeenCalled();
     });
 
     it('shows no shirt-number hint when every squad player has a number', async () => {
