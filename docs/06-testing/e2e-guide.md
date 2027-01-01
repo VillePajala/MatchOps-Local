@@ -37,6 +37,39 @@ npm run e2e:debug
 npm run e2e:report
 ```
 
+## The match day and the other staging scenarios
+
+`tests/e2e/scenarios/` drives the real app against the **staging** Supabase project, with throwaway accounts made for the run and deleted after it. Config: `playwright.staging.config.ts`; the match day has its own, `tests/e2e/matchday.config.ts`. They run on demand only, not in CI, and refuse to start if anything points elsewhere than staging. They need `~/.supabase/access-token` (or `SUPABASE_ACCESS_TOKEN`) and Playwright's Chromium.
+
+```bash
+bash tests/e2e/matchday.sh               # build, then the match day (about 3 min; about 1 min of it is the tests)
+E2E_SKIP_BUILD=1 bash tests/e2e/matchday.sh  # run against the build already in .next
+bash tests/e2e/matchday.sh -g "M4"       # one test; extra Playwright args pass through
+npm run e2e:scenarios:staging             # club and training scenarios, dev server, one worker
+npm run e2e:scenarios:cleanup             # only after an interrupted run: remove leftover e2e- accounts
+npx playwright show-report playwright-report-scenarios   # screenshots and traces of a failure
+```
+
+**The match day** (`matchday.e2e.ts`) replaces the owner's hand check before a release. Phone screen 360×694, touch, Finnish. Each test has its own account, so they run two at a time and a failure names the part that broke:
+
+| Test | Checks |
+|---|---|
+| M1 plan | line-up and two changes made in the planner stand in the match made from it; an absent starter is replaced in his spot; the clock does not start by itself |
+| M2 play | goals with scorer and assist, opponent goal, both planned changes, half-time, second half, full time; result, events and statistics; the same on a second phone |
+| M3 mid-match | tap a player, then the pitch; the phone's back button closes the goal question, the clock view and the menu, then goes Home; a reload keeps score, running clock, players and events |
+| M4 no network | goals logged offline survive an offline reload and reach the cloud when the network is back |
+| M5 backup | a goal added in the Goals card after the final whistle moves the result, deleting it puts it back; download a backup, delete the match, restore it: result, events, line-up and statistics are back, also in the cloud |
+
+It runs against a **production build**: opening the app offline relies on the service worker's copy of the built files. `tests/e2e/matchday.sh` makes the build and refuses one that names any other Supabase project. `npm run e2e:scenarios:staging` leaves the match day out for the same reason. That check is the real guard; as a second net, the page's own requests to other Supabase projects, OpenAI, Sentry, Taso and Komoot are blocked in the browser (the service worker's are not seen there).
+
+No waiting for real minutes: "Päätä jakso" and "Päätä ottelu" move the clock to the end of the period. The pitch is a canvas, so who stands where is read from staging as the coach.
+
+Options: `E2E_PORT` (3008 for the match day, 3007 for the others; stay within 3000-3009, the Edge Functions' allowed addresses), `E2E_WORKERS`, `E2E_KEEP=1` (keep the accounts for a look), `E2E_CHROME=/usr/bin/google-chrome` (your own Chrome instead of Playwright's Chromium).
+
+**Known: the training scenarios are out of date.** Most of `training.scenario.ts` fails at its first step: `openTraining()` taps the list view (`sessions-mode-list`), which the app no longer has (month and week only).
+
+**Not covered by the match day:** iPhone/Safari, the Android app's own shell, the lighter layout, futsal, extra time and penalties, dictation, Taso.
+
 ## Visual regression and layout checks (CI)
 
 The `visual` CI job (`.github/workflows/ci.yml`) shoots the key screens at **360×740 and 412×915** (FI, plus Home in EN), diffs them against the approved reference images in `tests/visual/__screenshots__/`, and runs hard layout checks that fail regardless of the images. It replaces the older `tests/e2e/visual-regression.spec.ts`, which never had reference images and does not run in CI.
