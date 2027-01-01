@@ -199,7 +199,6 @@
   },
   "firstPlan": {
     "title": "Suunnitelma",
-    "change": "muuta",
     "changeDateAria": "Muuta: päivä, kellonaika, koti vai vieras",
     "changeLengthAria": "Muuta peliaikaa",
     "facts": "{{players}} pelaajaa · {{format}} · {{periods}} × {{minutes}} min",
@@ -209,12 +208,9 @@
     "minutesLabel": "Jakson pituus",
     "minutesOption": "{{m}} min",
     "plannedMinutes": "Suunniteltu peliaika",
-    "keeper": "Maalissa {{name}}",
     "noKeeper": "Ei maalivahtia vielä",
-    "changeKeeper": "vaihda",
     "pickKeeper": "Kuka maaliin?",
     "swapHint": "Vaihda kahden pelaajan paikkaa: paina ensin yhtä ja sitten toista.",
-    "subsLine": "Vaihdot: {{times}}",
     "subsAt": "{{time}} ({{n}})",
     "looksGood": "Valmis",
     "reshuffle": "Sekoita uudelleen",
@@ -240,7 +236,11 @@
     "rotationFewest": "Mahdollisimman vähän vaihtoja",
     "rotationMoments_one": "{{count}} vaihtohetki",
     "rotationMoments_other": "{{count}} vaihtohetkeä",
-    "rotationRange": "{{min}}–{{max}} min"
+    "rotationRange": "{{min}}–{{max}} min",
+    "rowWhen": "Aika",
+    "rowLength": "Pituus",
+    "lengthValue": "{{periods}} × {{minutes}} min",
+    "rowKeeper": "Maalissa"
   },
   "dictation": {
     "holdToTalk": "Pidä pohjassa ja puhu",

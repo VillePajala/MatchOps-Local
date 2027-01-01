@@ -232,14 +232,14 @@ describe('PlanQuickView (compact planner)', () => {
     await screen.findByTestId('plan-quick-view');
     const keeper = keeperOf(plan)!;
     const keeperName = squad.find((p) => p.id === keeper)!.name;
-    expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${keeperName}`);
+    expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal${keeperName}`);
 
     const other = squad.find((p) => p.id !== keeper)!;
-    fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: 'change' }));
+    fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: /^In goal/ }));
     fireEvent.click(screen.getByRole('button', { name: other.name, pressed: false }));
 
     await waitFor(() =>
-      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${other.name}`),
+      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal${other.name}`),
     );
     // Saved to the plan and re-applied to the game.
     await waitFor(() => expect(keeperOf(mockPlanStore[plan.id])).toBe(other.id));
@@ -268,7 +268,7 @@ describe('PlanQuickView (compact planner)', () => {
   it('changes the length on the plan and the game ("muuta")', async () => {
     renderView();
     await screen.findByTestId('plan-quick-view');
-    fireEvent.click(screen.getByRole('button', { name: 'Change the length' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Change the length/ }));
     fireEvent.change(screen.getByLabelText('Minutes per period'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -391,7 +391,7 @@ describe('PlanQuickView (compact planner)', () => {
   describe('how the changes are made', () => {
     const openSheet = async () => {
       // The link comes once both ways have been counted and they differ.
-      fireEvent.click(await screen.findByRole('button', { name: 'Choose how the changes are made' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Choose how the changes are made/ }));
       return screen.findByRole('dialog', { name: 'Changes' });
     };
 
@@ -408,12 +408,12 @@ describe('PlanQuickView (compact planner)', () => {
 
       fireEvent.click(half);
       expect(screen.queryByRole('dialog', { name: 'Changes' })).not.toBeInTheDocument();
-      expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes: 25' (2)");
+      expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes25' (2)");
       await waitFor(() => expect(mockPlanStore[plan.id].rotation).toBe('halfTime'));
       expect(subMoments(mockPlanStore[plan.id].games[0])).toEqual([25 * 60]);
       // The shuffle follows the choice.
       fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
-      expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes: 25' (2)");
+      expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes25' (2)");
       await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('New lineup made', 'success', expect.anything()));
     });
 
@@ -429,7 +429,7 @@ describe('PlanQuickView (compact planner)', () => {
 
     it('the sheet opens at once after an edit, the numbers follow', async () => {
       renderView();
-      const link = await screen.findByRole('button', { name: 'Choose how the changes are made' });
+      const link = await screen.findByRole('button', { name: /^Choose how the changes are made/ });
       fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
       fireEvent.click(link);
       const sheet = screen.getByRole('dialog', { name: 'Changes' });
@@ -460,8 +460,8 @@ describe('PlanQuickView (compact planner)', () => {
         act(() => {
           jest.runOnlyPendingTimers();
         });
-        expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes: 20' (4)");
-        expect(screen.queryByRole('button', { name: 'Choose how the changes are made' })).not.toBeInTheDocument();
+        expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes20' (4)");
+        expect(screen.queryByRole('button', { name: /^Choose how the changes are made/ })).not.toBeInTheDocument();
       } finally {
         jest.useRealTimers();
       }
@@ -471,7 +471,7 @@ describe('PlanQuickView (compact planner)', () => {
   /** One or two goalkeepers. @critical */
   describe('goalkeepers', () => {
     const openPicker = () =>
-      fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: 'change' }));
+      fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: /^In goal/ }));
     const nameOf = (id: string) => squad.find((p) => p.id === id)!.name;
 
     it('the keeper can change at half time; the line names both, and "No change" takes it back', async () => {
@@ -483,7 +483,7 @@ describe('PlanQuickView (compact planner)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Change the keeper at half time' }));
       fireEvent.click(within(screen.getByTestId('plan-quick-second-keeper')).getByRole('button', { name: second.name }));
       expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(
-        `In goal: ${nameOf(first)}, from half time ${second.name}`,
+        `In goal${nameOf(first)}, from half time ${second.name}`,
       );
       await waitFor(() => expect(gameKeepers(mockPlanStore[plan.id].games[0])).toEqual([first, second.id]));
 
@@ -498,7 +498,7 @@ describe('PlanQuickView (compact planner)', () => {
       mockPlanStore = { [plan.id]: two };
       renderView();
       await screen.findByTestId('plan-quick-view');
-      const line = `In goal: ${nameOf('p4')}, from half time ${nameOf('p7')}`;
+      const line = `In goal${nameOf('p4')}, from half time ${nameOf('p7')}`;
       expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(line);
       fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
       expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(line);
@@ -512,7 +512,7 @@ describe('PlanQuickView (compact planner)', () => {
       fireEvent.click(screen.getByRole('button', { name: other.name, pressed: false }));
       for (let i = 0; i < 3; i++) {
         fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
-        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${other.name}`);
+        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal${other.name}`);
       }
       await waitFor(() => expect(keeperOf(mockPlanStore[plan.id])).toBe(other.id));
     });
@@ -528,7 +528,7 @@ describe('PlanQuickView (compact planner)', () => {
       expect(mockGameStore['game-1']).toBe(gameBefore); // nobody moved: the game is left alone
       for (let i = 0; i < 6; i++) {
         fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
-        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${nameOf(keeper)}`);
+        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal${nameOf(keeper)}`);
       }
       await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('New lineup made', 'success', expect.anything()));
     });
@@ -544,7 +544,7 @@ describe('PlanQuickView (compact planner)', () => {
       }
       for (let i = 0; i < 6; i++) {
         fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
-        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${nameOf(keeper)}`);
+        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal${nameOf(keeper)}`);
       }
       await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('New lineup made', 'success', expect.anything()));
     });
@@ -584,12 +584,12 @@ describe('PlanQuickView (compact planner)', () => {
       fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
       const undo = lastUndo();
       const keeper = screen.getByTestId('plan-quick-keeper').textContent;
-      fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: 'change' }));
+      fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: /^In goal/ }));
       const other = squad.find((p) => !keeper!.includes(p.name))!;
       fireEvent.click(screen.getByRole('button', { name: other.name, pressed: false }));
       expect(mockDismissToast).toHaveBeenCalledWith('toast-1');
       await act(async () => undo());
-      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${other.name}`);
+      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal${other.name}`);
       await waitFor(() => expect(keeperOf(mockPlanStore[plan.id])).toBe(other.id));
     });
 
@@ -623,7 +623,7 @@ describe('PlanQuickView (compact planner)', () => {
     const starter = screen.getAllByRole('button', { name: /^#\d+: / })[0];
     fireEvent.click(starter);
     expect(starter).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose how the changes are made' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Choose how the changes are made/ }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Changes' })).getByRole('button', { name: 'Close' }));
     expect(screen.getAllByRole('button', { name: /^#\d+: / })[0]).toHaveAttribute('aria-pressed', 'false');
   });

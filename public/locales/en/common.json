@@ -199,7 +199,6 @@
   },
   "firstPlan": {
     "title": "Plan",
-    "change": "change",
     "changeDateAria": "Change the date, time or home/away",
     "changeLengthAria": "Change the length",
     "facts": "{{players}} players · {{format}} · {{periods}} × {{minutes}} min",
@@ -209,12 +208,9 @@
     "minutesLabel": "Minutes per period",
     "minutesOption": "{{m}} min",
     "plannedMinutes": "Planned playing time",
-    "keeper": "In goal: {{name}}",
     "noKeeper": "No keeper yet",
-    "changeKeeper": "change",
     "pickKeeper": "Who goes in goal?",
     "swapHint": "Swap two players' places: tap one and then the other.",
-    "subsLine": "Changes: {{times}}",
     "subsAt": "{{time}} ({{n}})",
     "looksGood": "Done",
     "reshuffle": "Shuffle again",
@@ -240,7 +236,11 @@
     "rotationFewest": "As few changes as possible",
     "rotationMoments_one": "{{count}} moment",
     "rotationMoments_other": "{{count}} moments",
-    "rotationRange": "{{min}}–{{max}} min"
+    "rotationRange": "{{min}}–{{max}} min",
+    "rowWhen": "Time",
+    "rowLength": "Length",
+    "lengthValue": "{{periods}} × {{minutes}} min",
+    "rowKeeper": "In goal"
   },
   "dictation": {
     "holdToTalk": "Hold to dictate",
