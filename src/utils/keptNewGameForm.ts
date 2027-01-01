@@ -55,6 +55,7 @@ export interface NewGameFormFlags {
   teamPlayersMissing: boolean;
   venueFromDefaults: boolean;
   venueByHand: boolean;
+  sideByHand: boolean;
   insistedSpelling: string | null;
   adoptedOver: { typed: string; adopted: string } | null;
   /** Period format of the planned game when the form was kept (undefined = no planned game). */
@@ -67,6 +68,10 @@ export interface KeptNewGameForm<Prefill = unknown> {
   /** The calendar day it was kept on. */
   day: string;
   values: NewGameFormValues<Prefill>;
+  /** The starting values of the form, to tell what the coach has changed. */
+  defaults: NewGameFormValues;
+  /** What the form filled by itself after that: not the coach's own either. */
+  filled: Partial<NewGameFormValues>;
   flags: NewGameFormFlags;
 }
 

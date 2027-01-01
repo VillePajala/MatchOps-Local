@@ -455,6 +455,25 @@ describe('SetupWizard', () => {
     expect((screen.getByTestId('wizard-player-input') as HTMLTextAreaElement).value).toHaveLength(100);
   });
 
+  /** Robot coach "parent-low": "Aino, Eeli, Hilla" + Add made one player. @critical */
+  it('several names typed with commas become several rows, with Enter, Add and Valmis', async () => {
+    renderWizard();
+    toStepTwo();
+    const input = screen.getByTestId('wizard-player-input');
+    addPlayerRow('Aino, Eeli, Hilla');
+    expect(screen.getAllByTestId('wizard-player-row')).toHaveLength(3);
+    fireEvent.change(input, { target: { value: 'Virtanen, Onni;' } });
+    fireEvent.click(screen.getByTestId('wizard-add-player'));
+    expect(screen.getAllByTestId('wizard-player-row')).toHaveLength(4);
+    // A long typed list is not cut at one name's length.
+    fireEvent.change(input, { target: { value: Array.from({ length: 20 }, (_, i) => `Pelaaja${i}`).join(', ') } });
+    expect(screen.getByTestId('wizard-player-count')).toHaveTextContent('24');
+    fireEvent.change(input, { target: { value: 'Toivo, Väinö' } });
+    fireEvent.click(screen.getByTestId('wizard-finish'));
+    await expectNextGameStep();
+    expect(mockAddPlayer.mock.calls.map(([p]) => (p as { name: string }).name)).toEqual(['Aino', 'Eeli', 'Hilla', 'Virtanen, Onni', 'Toivo', 'Väinö']);
+  });
+
   /**
    * @integration - Step 1 gating and list editing.
    */

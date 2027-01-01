@@ -21,7 +21,7 @@ import {
   storeSetupFormat,
   storeSetupAgeGroup,
 } from './setupWizardActive';
-import { defaultNickname, splitPastedNames, PASTE_MAX_NAMES } from '@/utils/splitPastedNames';
+import { defaultNickname, looksLikeNameList, splitPastedNames, splitTypedNames, PASTE_MAX_NAMES } from '@/utils/splitPastedNames';
 import { recordMilestone } from '@/utils/onboardingMilestones';
 import type { NextGameContext } from '@/services/nextGameContext';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -230,7 +230,12 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
   );
 
   // Committed rows + a non-empty draft: what Valmis will actually create.
-  const totalCount = names.length + (draft.trim() ? 1 : 0);
+  /** Typed but not entered yet: one name, or several separated by commas. */
+  const draftNames = useMemo(
+    () => splitTypedNames(draft, { maxNameLength: VALIDATION_LIMITS.PLAYER_NAME_MAX }),
+    [draft],
+  );
+  const totalCount = names.length + draftNames.length;
 
   // Retry safety: a failed finish must not duplicate what already got created.
   const createdPlayersRef = useRef<Map<number, Player>>(new Map(restored?.created ?? []));
@@ -331,12 +336,12 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
   }, [names.length]);
 
   const commitDraft = useCallback(() => {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    const id = nextRowIdRef.current++;
-    setNames((prev) => [...prev, { id, name: trimmed }]);
+    // "Aino, Eeli, Hilla" typed at once is three players.
+    if (draftNames.length === 0) return;
+    const rows = draftNames.map((name) => ({ id: nextRowIdRef.current++, name }));
+    setNames((prev) => [...prev, ...rows]);
     setDraft('');
-  }, [draft]);
+  }, [draftNames]);
 
   /**
    * A pasted list becomes rows at once ("1. Onni\n2. Toivo" -> two rows,
@@ -393,10 +398,9 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       // A typed-but-unentered name still counts - losing it on Valmis would
       // surprise exactly the fast typist the rapid entry is for.
       // It becomes a row of its own, so a retry finds it under the same id.
-      const pendingDraft = draft.trim();
       let rows = names;
-      if (pendingDraft) {
-        rows = [...names, { id: nextRowIdRef.current++, name: pendingDraft }];
+      if (draftNames.length > 0) {
+        rows = [...names, ...draftNames.map((name) => ({ id: nextRowIdRef.current++, name }))];
         setNames(rows);
         setDraft('');
       }
@@ -500,7 +504,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       showToast(t('setupWizard.error', 'Saving failed - please try again.'), 'error');
       setIsSaving(false);
     }
-  }, [draft, names, teamName, sport, format, ageGroup, userId, queryClient, showToast, t, finish, saveDraftNow]);
+  }, [draftNames, names, teamName, sport, format, ageGroup, userId, queryClient, showToast, t, finish, saveDraftNow]);
 
   const skipLabel = t('setupWizard.skip', "Skip, I'll do this later");
 
@@ -711,7 +715,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
           <>
             <h1 className={`${titleStyle} mt-1`}>{t('setupWizard.playersTitle', 'Players')}</h1>
             <p className={`${subtextStyle} mt-1`}>
-              {t('setupWizard.playersHint', 'Paste a list of names or type one at a time.')}{' '}
+              {t('setupWizard.playersHint', 'Paste a list of names, or type them with commas in between.')}{' '}
               {t('privacyHints.firstNameEnough', 'A first name or nickname is enough.')}
             </p>
             <div className="flex-1 mt-4 flex flex-col">
@@ -748,7 +752,9 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                       setDraft('');
                       return;
                     }
-                    setDraft(value.slice(0, VALIDATION_LIMITS.PLAYER_NAME_MAX));
+                    // One name has a length limit; a list of them ("Aino, Eeli …") has
+                    // the field's own.
+                    setDraft(looksLikeNameList(value) ? value : value.slice(0, VALIDATION_LIMITS.PLAYER_NAME_MAX));
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -763,7 +769,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                   type="button"
                   data-testid="wizard-add-player"
                   onClick={commitDraft}
-                  disabled={!draft.trim()}
+                  disabled={draftNames.length === 0}
                   className={`${secondaryButtonStyle} min-h-[52px]`}
                 >
                   {t('setupWizard.add', 'Add')}

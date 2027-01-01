@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { FaPlay, FaPause, FaUndo } from 'react-icons/fa'; // Import icons
+import { FaPlay, FaPause } from 'react-icons/fa'; // Import icons
 import { useTranslation } from 'react-i18next'; // Import translation hook
 import { IntervalLog, SubAlertLevel } from '@/types'; // Import types
 import { mostUrgentAlert, type PlannedSubGroup } from '@/utils/playtimePlanner/planPrompt';
@@ -261,7 +261,9 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   // Buttons: ONE amber primary (start/pause, or the end-of-game hand-off),
   // everything else quiet. Pills of 56px+ - usable with cold thumbs.
   const focusRingClass = "focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon";
-  const actionButtonBase = `min-h-14 px-4 rounded-full flex items-center justify-center gap-2.5 font-ui font-bold text-[clamp(15px,4.5vw,17px)] pointer-events-auto transition-[filter,background-color,color] active:scale-[0.98] disabled:cursor-not-allowed ${focusRingClass}`;
+  // Padding, gap and the round reset stop growing with the text size, so the
+  // three clock buttons stay whole on a narrow phone with large text.
+  const actionButtonBase = `min-h-14 px-[min(1rem,16px)] rounded-full flex items-center justify-center gap-2.5 font-ui font-bold text-[clamp(15px,4.5vw,17px)] pointer-events-auto transition-[filter,background-color,color] active:scale-[0.98] disabled:cursor-not-allowed ${focusRingClass}`;
   const primaryActionStyle = `${actionButtonBase} s1-primary disabled:opacity-50`;
   /** Quiet: an outline on near-nothing; disabled reads dimmer still. */
   const secondaryActionStyle = `${actionButtonBase} s1-ghost text-ink disabled:text-ink-3 disabled:bg-transparent disabled:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)]`;
@@ -706,7 +708,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         )}
 
         {/* Timer Controls */}
-        <div className="flex w-full items-center gap-3 mb-[min(0.75rem,var(--gap))]">
+        <div data-testid="timer-controls" className="flex w-full items-center gap-[min(0.75rem,12px)] mb-[min(0.75rem,var(--gap))]">
           <button
             onClick={onStartPauseTimer}
             data-testid="tour-timer-startpause"
@@ -730,15 +732,14 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
               {endPeriodLabel}
             </button>
           )}
-          {/* Compact reset: icon-only + confirm */}
+          {/* Compact reset: a word, because a round arrow reads as undo; asks first */}
           <button
             onClick={handleConfirmReset}
-            className={`w-16 h-16 shrink-0 rounded-full flex items-center justify-center text-ink s1-glass hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRingClass}`}
-            title={t('timerOverlay.resetButton', 'Reset') ?? undefined}
-            aria-label={t('timerOverlay.resetButton', 'Reset')}
+            className={`size-[min(4rem,20vw)] shrink-0 rounded-full flex items-center justify-center text-ink s1-glass hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRingClass}`}
+            aria-label={t('timerOverlay.resetClock', 'Reset the match clock')}
             disabled={timeElapsedInSeconds === 0 && gameStatus === 'notStarted'} // Only disable if truly at start
           >
-            <FaUndo size={18}/>
+            <span className="font-ui text-[13px] font-semibold">{t('timerOverlay.resetButton', 'Reset')}</span>
           </button>
         </div>
 
@@ -1094,8 +1095,8 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
       {/* Confirmation Modals */}
       <ConfirmationModal
         isOpen={showResetConfirm}
-        title={t('timerOverlay.confirmResetTitle', 'Reset Timer')}
-        message={t('timerOverlay.confirmReset', 'Reset the match clock?')}
+        title={t('timerOverlay.confirmResetTitle', 'Reset the match clock?')}
+        message={t('timerOverlay.confirmReset', 'The clock goes back to the start of the match.')}
         onConfirm={handleResetConfirmed}
         onCancel={() => setShowResetConfirm(false)}
         confirmLabel={t('common.reset', 'Reset')}

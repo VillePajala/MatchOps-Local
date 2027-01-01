@@ -68,6 +68,9 @@ import {
 import type { TrainingSession } from './types';
 import { STARTER_DRILL_COUNT } from './treenitIntro';
 import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeSheet';
+import type { KeptThemePractice, ThemePracticeValues } from './keptThemePractice';
+import { todayIso } from '@/utils/todayIso';
+import { useModalContextOptional } from '@/contexts/ModalProvider';
 
 /** The starter drills' count (kept in treenitIntro.ts, shared with the intro sheet; a test pins it). */
 export { STARTER_DRILL_COUNT };
@@ -159,7 +162,30 @@ export default function TrainingHomePanel({
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
   const [calendarView, setCalendarView] = useState<CalendarView>(storedCalendarView);
   /** "Uusi harjoitustapahtuma teemasta" (#15): the new session's defaults, while the sheet is open. */
-  const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
+  const [fromTheme, setFromTheme] = useState<{
+    session: TrainingSession;
+    /** The way in, and what an earlier sheet opened the same way today was left with. */
+    source: string;
+    kept: ThemePracticeValues | null;
+    /** A new number opens the sheet afresh ("Aloita alusta"). */
+    run: number;
+  } | null>(null);
+  const ownKeptRef = useRef<KeptThemePractice | null>(null);
+  const keptThemeRef = useModalContextOptional()?.keptThemePracticeRef ?? ownKeptRef;
+  const openFromTheme = (session: TrainingSession, source: string) => {
+    const kept = keptThemeRef.current;
+    setFromTheme({ session, source, kept: kept?.source === source && kept.day === todayIso() ? kept.values : null, run: 0 });
+  };
+  const themeSource = fromTheme?.source;
+  const keepTheme = useCallback(
+    (values: ThemePracticeValues | null) => {
+      if (themeSource === undefined) return;
+      if (values) keptThemeRef.current = { source: themeSource, day: todayIso(), values };
+      // Only looking: what another way in was left with stays.
+      else if (keptThemeRef.current?.source === themeSource) keptThemeRef.current = null;
+    },
+    [themeSource, keptThemeRef],
+  );
   /** `photo`: the plan photo of a from-photo import, in memory while the editor is open (the AI funnel); released on close. */
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo; photo?: PlanPhotoMemory } | null>(null);
   const editingPhotoRef = useRef<PlanPhotoMemory | undefined>(undefined);
@@ -245,7 +271,7 @@ export default function TrainingHomePanel({
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
   const startNew = () => setEditing({ session: nextSessionDefaults(sessions, today, schedule), isNew: true });
-  const startFromTheme = () => setFromTheme(nextSessionDefaults(sessions, today, schedule));
+  const startFromTheme = () => openFromTheme(nextSessionDefaults(sessions, today, schedule), 'new');
   const chooseSegment = (next: TrainingSegment) => {
     setSegment(next);
     // The library mounts afresh on its tab: an old "+" tap must not start a new drill there.
@@ -604,7 +630,7 @@ export default function TrainingHomePanel({
               setEditing({ session, isNew: true });
             }}
             onFromTheme={() => {
-              setFromTheme(sessionForSlot(sessions, planning));
+              openFromTheme(sessionForSlot(sessions, planning), `${planning.date} ${planning.slot.start}`);
               setPlanning(null);
             }}
             onPlan={() => {
@@ -617,13 +643,22 @@ export default function TrainingHomePanel({
         {settingsOpen && <TrainingSettingsSheet initialSection={settingsOpen === 'slots' ? 'slots' : undefined} onClose={() => setSettingsOpen(null)} />}
         {fromTheme && (
           <ThemePracticeFromLibrary
+            key={fromTheme.run}
             locale={locale}
-            teamId={fromTheme.teamId}
+            teamId={fromTheme.session.teamId}
             sessions={sessions}
-            initialMinutes={fromTheme.durationMinutes ?? 75}
-            onApply={({ theme, minutes, blocks }) => {
+            initialMinutes={fromTheme.session.durationMinutes ?? 75}
+            initialDate={fromTheme.session.date}
+            kept={fromTheme.kept}
+            onKeep={keepTheme}
+            onStartOver={() => {
+              keptThemeRef.current = null;
+              setFromTheme({ ...fromTheme, kept: null, run: fromTheme.run + 1 });
+            }}
+            onApply={({ theme, minutes, blocks, date }) => {
+              keptThemeRef.current = null;
               // The suggestion opens in the session editor, where everything stays editable.
-              setEditing({ session: { ...fromTheme, theme, durationMinutes: minutes, blocks }, isNew: true });
+              setEditing({ session: { ...fromTheme.session, ...(date ? { date } : {}), theme, durationMinutes: minutes, blocks }, isNew: true });
               setFromTheme(null);
             }}
             onClose={() => setFromTheme(null)}

@@ -3,6 +3,7 @@ import { initialModalState, modalReducer } from './modalReducer';
 import { isHandlingHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { Player } from '@/types';
 import type { KeptNewGameForm } from '@/utils/keptNewGameForm';
+import type { KeptThemePractice } from '@/training/keptThemePractice';
 
 /** Live-match hooks for the host-level planner (L.3c). Registered by the
  *  match view while it is mounted; null on Home, where the planner operates
@@ -111,6 +112,8 @@ interface ModalContextValue {
    *  Here because this provider outlives ClubModalsHost's loading screens and
    *  is the one place that clears everything on a user change. */
   keptNewGameFormRef: React.MutableRefObject<KeptNewGameForm | null>;
+  /** The practice from a theme left without making it (training/keptThemePractice). Same reasons. */
+  keptThemePracticeRef: React.MutableRefObject<KeptThemePractice | null>;
   /** Playing-Time Planner open-state (L.3c - the modal renders in
    *  ClubModalsHost). Replaces GameContainer's PLANNER_OPEN_KEY
    *  sessionStorage hack: this provider stays mounted across the
@@ -196,6 +199,7 @@ export const ModalProvider = ({ children, currentUserId }: {
   // L.3b: NewGameSetup prefill selection lifted here (modal renders in ClubModalsHost).
   const [playerIdsForNewGame, setPlayerIdsForNewGame] = useState<string[] | null>(null);
   const keptNewGameFormRef = useRef<KeptNewGameForm | null>(null);
+  const keptThemePracticeRef = useRef<KeptThemePractice | null>(null);
   // L.3c: planner open-state + the match view's live-game hooks lifted here.
   const [isPlaytimePlannerOpen, setIsPlaytimePlannerOpen] = useState(false);
   const [plannerTarget, setPlannerTarget] = useState<PlannerTarget | null>(null);
@@ -449,6 +453,7 @@ export const ModalProvider = ({ children, currentUserId }: {
     setIsGameStatsModalOpen(false);
     setPlayerIdsForNewGame(null);
     keptNewGameFormRef.current = null;
+    keptThemePracticeRef.current = null;
     setSelectedPlayerForStats(null);
     setClubStatsOpen(false);
     setClubStatsInitialTeamId(undefined);
@@ -519,6 +524,7 @@ export const ModalProvider = ({ children, currentUserId }: {
     playerIdsForNewGame,
     setPlayerIdsForNewGame,
     keptNewGameFormRef,
+    keptThemePracticeRef,
     isPlaytimePlannerOpen,
     setIsPlaytimePlannerOpen,
     plannerTarget,

@@ -106,6 +106,14 @@ describe('buildNextGameRequest', () => {
   });
 });
 
+describe('buildNextGameRequest: kick-off and side', () => {
+  it('passes on the given ones; without them no time and a home match', () => {
+    const plan = buildFirstPlan(input());
+    expect(buildNextGameRequest({ ...input(), gameTime: '12:15', homeOrAway: 'away' }, plan)).toMatchObject({ gameTime: '12:15', homeOrAway: 'away' });
+    expect(buildNextGameRequest(input(), plan)).toMatchObject({ gameTime: '', homeOrAway: 'home' });
+  });
+});
+
 describe('createNextGamePair', () => {
   it('saves the plan, then creates the game from it', async () => {
     const order: string[] = [];

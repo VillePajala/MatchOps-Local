@@ -413,6 +413,12 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
   const pendingTournamentPrefillRef = useRef<string | null>(null);
   // Track if component is mounted to prevent setState on unmounted component
   const isMountedRef = useRef<boolean>(true);
+  // The ticked players as of now: several names added in one go each add to the
+  // one before, before the prop has come round.
+  const selectedIdsRef = useRef(selectedPlayerIds);
+  useEffect(() => {
+    selectedIdsRef.current = selectedPlayerIds;
+  }, [selectedPlayerIds]);
   const mutationSequenceRef = useRef<number>(0);
 
   // Sync applied refs when the game changes (component stays mounted across game switches).
@@ -1375,7 +1381,8 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                            club write; on success select the player into THIS game
                            through the same persist path the checkboxes use. */
                         const selectIntoGame = (playerId: string) => {
-                          const nextIds = [...selectedPlayerIds, playerId];
+                          const nextIds = [...selectedIdsRef.current, playerId];
+                          selectedIdsRef.current = nextIds;
                           onSelectedPlayersChange(nextIds);
                           mutateGameDetails(
                             { selectedPlayerIds: nextIds, gameDate },
@@ -1397,7 +1404,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                             && (!clubIds || clubIds.has(p.id)),
                         );
                         if (existing) {
-                          if (selectedPlayerIds.includes(existing.id)) {
+                          if (selectedIdsRef.current.includes(existing.id)) {
                             return t('gameSettingsModal.playerAlreadyInGame', '{{name}} is already in this game.', { name: existing.name });
                           }
                           selectIntoGame(existing.id);

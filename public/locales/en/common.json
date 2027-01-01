@@ -161,7 +161,7 @@
     "playerPlaceholder": "Player name…",
     "playersAdded_one": "{{count}} player added",
     "playersAdded_other": "{{count}} players added",
-    "playersHint": "Paste a list of names or type one at a time.",
+    "playersHint": "Paste a list of names, or type them with commas in between.",
     "playersTitle": "Players",
     "removePlayer": "Remove",
     "saving": "Saving…",
@@ -193,12 +193,14 @@
     "noSquad": "Add players first",
     "backHome": "Back to Home",
     "noSquadHint": "Players are added on the Club tab.",
-    "loadFailed": "Could not load the team's details"
+    "loadFailed": "Could not load the team's details",
+    "timeLabel": "Kick-off time",
+    "sideLabel": "Home or away"
   },
   "firstPlan": {
     "title": "Plan",
     "change": "change",
-    "changeDateAria": "Change the date",
+    "changeDateAria": "Change the date, time or home/away",
     "changeLengthAria": "Change the length",
     "facts": "{{players}} players · {{format}} · {{periods}} × {{minutes}} min",
     "periodsLabel": "Periods",
@@ -761,8 +763,8 @@
     "endMatchButton": "End match",
     "confirmEndPeriod": "End period {{period}} now? The clock moves to {{time}}, the end of the period.",
     "confirmEndMatch": "End the match now? The clock moves to {{time}}, full time.",
-    "confirmResetTitle": "Reset Timer",
-    "confirmReset": "Reset the match clock?",
+    "confirmResetTitle": "Reset the match clock?",
+    "confirmReset": "The clock goes back to the start of the match.",
     "goalSuffix": "goal",
     "teamGoalButton": "Goal for us",
     "opponentGoalButton": "Opponent +1",
@@ -817,7 +819,8 @@
     "remindSubsHelp": "The clock turns orange and then red when it is time to change players.",
     "plannedSubMadeToast": "Sub made: {{names}} on the field",
     "plannedSubAndMoveMadeToast": "Sub made: {{names}} on the field, {{moved}} to a new position",
-    "plannedMoveMadeToast": "Position swap made: {{names}}"
+    "plannedMoveMadeToast": "Position swap made: {{names}}",
+    "resetClock": "Reset the match clock"
   },
   "instructionsModal": {
     "title": "How It Works",
@@ -5373,7 +5376,8 @@
       "chosenTheme": "Chosen theme:",
       "clearTheme": "Clear the theme",
       "ownTheme": "Or write your own theme",
-      "ownThemePlaceholder": "e.g. 1v1"
+      "ownThemePlaceholder": "e.g. 1v1",
+      "unfinished": "Unfinished practice session"
     },
     "share": {
       "open": "Share",

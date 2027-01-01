@@ -24,6 +24,7 @@ import { defaultSubTimeSeconds, fitSubsToLength, makeSub } from '@/utils/playtim
 import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { gameTotalSeconds, type PlanGame, type PlanRotation, type PlaytimePlan } from '@/utils/playtimePlanner/types';
+import type { GameSide } from '@/utils/gameResult';
 import logger from '@/utils/logger';
 
 /** What the wizard knows when the coach taps "Tee suunnitelma". */
@@ -39,6 +40,10 @@ export interface NextGamePairInput {
   periodMinutes: number;
   /** YYYY-MM-DD */
   gameDate: string;
+  /** "HH:MM"; '' or missing = no kick-off time yet. */
+  gameTime?: string;
+  /** Missing = a home match. */
+  homeOrAway?: GameSide;
   /** Already resolved - never empty (validateGame requires it). */
   opponentName: string;
 }
@@ -85,12 +90,12 @@ export function buildNextGameRequest(
     gameDate: input.gameDate,
     gameLocation: '',
     fieldNumber: '',
-    gameTime: '',
+    gameTime: input.gameTime ?? '',
     seasonId: null,
     tournamentId: null,
     numPeriods: input.numberOfPeriods,
     periodDuration: input.periodMinutes,
-    homeOrAway: 'home',
+    homeOrAway: input.homeOrAway ?? 'home',
     demandFactor: 1,
     ageGroup: input.ageGroup,
     tournamentLevel: '',

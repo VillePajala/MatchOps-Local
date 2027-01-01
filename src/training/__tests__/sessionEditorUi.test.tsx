@@ -1604,6 +1604,60 @@ describe('TrainingHomePanel', () => {
       expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
     });
 
+    /** Robot coach "young": back lost the theme, the age and the length. @critical */
+    it('From a theme: what was chosen is still there after closing, until started over', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      const open = async () => {
+        fireEvent.click(screen.getByTestId('training-new-session'));
+        await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-theme')));
+        await screen.findByTestId('theme-practice');
+      };
+      const close = () => fireEvent.click(screen.getByTestId('theme-practice-close'));
+      const theme = () => screen.getByTestId('theme-practice-input') as HTMLInputElement;
+      const date = () => screen.getByTestId('theme-practice-date') as HTMLInputElement;
+      await open();
+      const firstDate = date().value;
+      expect(firstDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      // Only looking keeps nothing.
+      close();
+      await open();
+      expect(screen.queryByTestId('theme-practice-kept')).not.toBeInTheDocument();
+
+      fireEvent.change(theme(), { target: { value: '1v1' } });
+      fireEvent.change(date(), { target: { value: '2031-05-06' } });
+      const minutes = () => screen.getByTestId('theme-practice-minutes') as HTMLInputElement;
+      fireEvent.change(minutes(), { target: { value: '90' } });
+      fireEvent.blur(minutes());
+      expect(minutes()).toHaveValue('90');
+      close();
+      await open();
+      expect(screen.getByTestId('theme-practice-kept')).toHaveTextContent('Unfinished practice session');
+      expect(theme().value).toBe('1v1');
+      expect(date().value).toBe('2031-05-06');
+      expect(minutes()).toHaveValue('90');
+
+      fireEvent.click(screen.getByTestId('theme-practice-start-over'));
+      expect(theme().value).toBe('');
+      expect(date().value).toBe(firstDate);
+      expect(screen.queryByTestId('theme-practice-kept')).not.toBeInTheDocument();
+      close();
+      await open();
+      expect(screen.queryByTestId('theme-practice-kept')).not.toBeInTheDocument();
+    });
+
+    it('From a theme: the chosen day goes to the practice, and its day opens the time sheet', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      await openLazy(() => fireEvent.click(screen.getByTestId('training-new-from-theme')));
+      fireEvent.change(await screen.findByTestId('theme-practice-date'), { target: { value: '2031-05-06' } });
+      fireEvent.click(screen.getAllByTestId('theme-practice-chip')[0]);
+      await openLazy(() => fireEvent.click(screen.getByTestId('theme-practice-apply')));
+      const when = await screen.findByTestId('session-when');
+      expect(when).toHaveTextContent('5/6');
+      await openLazy(() => fireEvent.click(when));
+      expect(await screen.findByTestId('session-date')).toHaveValue('2031-05-06');
+    });
+
     it('with the AI connected: From a photo (AI) is the third row', () => {
       setLabsEnabled(true);
       acceptAiConsent();

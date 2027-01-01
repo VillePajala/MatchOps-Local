@@ -5,7 +5,7 @@
  * too, not just the trigger button (review regression test).
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PlayerSelectionSection from './PlayerSelectionSection';
 import type { Player } from '@/types';
@@ -120,5 +120,41 @@ describe('PlayerSelectionSection - search', () => {
     expect(onSelectedPlayersChange).toHaveBeenCalledWith(['p11']);
     fireEvent.change(screen.getByTestId('player-picker-search'), { target: { value: 'zzz' } });
     expect(screen.getByTestId('player-picker-no-results')).toBeInTheDocument();
+  });
+});
+
+describe('PlayerSelectionSection - several names typed at once', () => {
+  it('adds each name; the ones refused stay in the field with the reason', async () => {
+    const onAddPlayer = jest.fn(async (name: string) => (name === 'Eeli' ? 'Eeli is taken' : true as const));
+    render(<PlayerSelectionSection {...baseProps} onAddPlayer={onAddPlayer} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add to club roster' }));
+    fireEvent.change(screen.getByPlaceholderText('New player name'), { target: { value: 'Aino, Eeli, Hilla' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to club roster' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Eeli is taken');
+    expect(onAddPlayer.mock.calls.map(([name]) => name)).toEqual(['Aino', 'Eeli', 'Hilla']);
+    expect(screen.getByPlaceholderText('New player name')).toHaveValue('Eeli');
+  });
+
+  it('names with a comma in them stay whole in the field for the next try', async () => {
+    const onAddPlayer = jest.fn(async (name: string) => (name === 'Hilla' ? (true as const) : 'Not saved'));
+    render(<PlayerSelectionSection {...baseProps} onAddPlayer={onAddPlayer} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add to club roster' }));
+    const field = screen.getByPlaceholderText('New player name');
+    fireEvent.change(field, { target: { value: 'Virtanen, Aino; Hilla; Quist, Sami' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to club roster' }));
+    await waitFor(() => expect(field).toHaveValue('Virtanen, Aino; Quist, Sami'));
+    onAddPlayer.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to club roster' }));
+    await waitFor(() => expect(onAddPlayer.mock.calls.map(([name]) => name)).toEqual(['Virtanen, Aino', 'Quist, Sami']));
+  });
+
+  it('the separator around one name is not saved into it, with a nickname either', async () => {
+    const onAddPlayer = jest.fn(async () => true as const);
+    render(<PlayerSelectionSection {...baseProps} addPlayerNicknamePlaceholder="Nickname" onAddPlayer={onAddPlayer} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add to club roster' }));
+    fireEvent.change(screen.getByPlaceholderText('New player name'), { target: { value: 'Nguyen, Linh;' } });
+    fireEvent.change(screen.getByPlaceholderText('Nickname'), { target: { value: 'Linh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to club roster' }));
+    await waitFor(() => expect(onAddPlayer).toHaveBeenCalledWith('Nguyen, Linh', 'Linh'));
   });
 });

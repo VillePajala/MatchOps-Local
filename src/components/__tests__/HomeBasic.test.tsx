@@ -612,6 +612,24 @@ describe('HomeBasic card priorities (R2, R5, R12)', () => {
     expect(onAddPlayers).toHaveBeenCalledWith(['Onni', 'Toivo', 'Aatos']);
   });
 
+  it('names typed with commas are separate players, also with a line break after them', async () => {
+    const onAddPlayers = jest.fn().mockResolvedValue(3);
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: null, counts: { players: 0, teams: 1, personnel: 0, seasons: 0, tournaments: 0 } })}
+        {...handlers()}
+        onAddPlayers={onAddPlayers}
+        locale="en"
+        t={t}
+      />,
+    );
+    fireEvent.change(screen.getByTestId('basic-add-players-input'), { target: { value: 'Aino, Eeli, Hilla\n' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('basic-add-players-submit'));
+    });
+    expect(onAddPlayers).toHaveBeenCalledWith(['Aino', 'Eeli', 'Hilla']);
+  });
+
   it('after a partial failure only the names not yet created stay', async () => {
     const onAddPlayers = jest.fn().mockResolvedValue(1);
     render(

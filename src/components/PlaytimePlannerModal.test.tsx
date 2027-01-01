@@ -615,6 +615,20 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getAllByRole('button', { name: /Saved Cup/ }).length).toBeGreaterThan(0);
   });
 
+  /** Robot coach "returning": every row read "Our team –..." @critical */
+  it('the list names the opponent and the day, and marks a copy', async () => {
+    const auto = { ...existingPlan, name: 'Our Team – Lake Rovers', games: [{ ...existingPlan.games[0], label: 'Lake Rovers' }] };
+    mockGetPlans.mockResolvedValue({ existing: auto, copy: { ...auto, id: 'copy', name: 'Our Team – Lake Rovers (copy)' } });
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'Our Team' }]);
+    mockGetAllPlanLinks.mockResolvedValueOnce({ game_1: { planId: 'existing', planGameId: 'g1' } });
+    mockGetSavedGames.mockResolvedValueOnce({ game_1: { teamName: 'Our Team', opponentName: 'Lake Rovers', gameDate: '2027-01-09' } } as never);
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    const rows = () => screen.getAllByRole('button', { name: /Lake Rovers/ }).filter((b) => !b.getAttribute('aria-label'));
+    await waitFor(() => expect(rows()[0]).toHaveTextContent(/^Lake Rovers.*9/));
+    expect(rows()[1]).toHaveTextContent('Lake Rovers(copy) ·');
+    expect(screen.queryByText(/Our Team/)).not.toBeInTheDocument();
+  });
+
   it('bulk re-applies the plan to linked unplayed games (Phase 3.4)', async () => {
     const onLinkedGamesUpdated = jest.fn();
     mockGetPlans.mockResolvedValue({ existing: existingPlan });

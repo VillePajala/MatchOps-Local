@@ -338,6 +338,77 @@ describe('PlayerDetailsModal', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    it('several names separated by commas become several players; a taken one stays in the field', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const onClose = jest.fn();
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined, onClose });
+      });
+      const nameInput = screen.getByPlaceholderText('Enter player name');
+      await user.type(nameInput, 'Aino, John Doe, Hilla');
+      await user.click(screen.getByRole('button', { name: /^Add$/i }));
+      await waitFor(() => expect(nameInput).toHaveValue('John Doe'));
+      expect(onAddPlayer.mock.calls.map(([p]) => p.name)).toEqual(['Aino', 'Hilla']);
+      expect(screen.getByText('A player with this name already exists')).toBeInTheDocument();
+      expect(screen.getByTestId('player-added-status')).toHaveTextContent('Aino, Hilla');
+      expect(onClose).not.toHaveBeenCalled();
+
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Eeli, Onni');
+      await user.click(screen.getByRole('button', { name: /^Add$/i }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(onAddPlayer).toHaveBeenCalledTimes(4);
+    });
+
+    it('names with a comma in them stay whole in the field when they were not added', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(false);
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined });
+      });
+      const nameInput = screen.getByPlaceholderText('Enter player name');
+      await user.type(nameInput, 'Virtanen, Aino; Eeli');
+      await user.click(screen.getByRole('button', { name: /^Add$/i }));
+      await waitFor(() => expect(onAddPlayer).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(nameInput).toHaveValue('Virtanen, Aino; Eeli'));
+    });
+
+    it('the separator around one name is not saved into it, and a taken name is still noticed', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined });
+      });
+      const nameInput = screen.getByPlaceholderText('Enter player name');
+      await user.type(nameInput, 'John Doe;');
+      await user.click(screen.getByTestId('player-add-next'));
+      expect(await screen.findByText('A player with this name already exists')).toBeInTheDocument();
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Nguyen, Linh;');
+      await user.type(screen.getByPlaceholderText('e.g., 10'), '9');
+      await user.click(screen.getByTestId('player-add-next'));
+      await waitFor(() => expect(onAddPlayer).toHaveBeenCalledTimes(1));
+      expect(onAddPlayer.mock.calls[0][0].name).toBe('Nguyen, Linh');
+    });
+
+    it('a comma with a shirt number, or a surname first, is one player', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined });
+      });
+      const nameInput = screen.getByPlaceholderText('Enter player name');
+      await user.type(nameInput, 'Virtanen, Aino');
+      await user.click(screen.getByTestId('player-add-next'));
+      await waitFor(() => expect(nameInput).toHaveValue(''));
+      await user.type(nameInput, 'Oja, Sami');
+      await user.type(screen.getByPlaceholderText('e.g., 10'), '9');
+      await user.click(screen.getByTestId('player-add-next'));
+      await waitFor(() => expect(onAddPlayer).toHaveBeenCalledTimes(2));
+      expect(onAddPlayer.mock.calls.map(([p]) => p.name)).toEqual(['Virtanen, Aino', 'Oja, Sami']);
+    });
+
     it('"Add next" keeps what was typed when the save fails', async () => {
       const onAddPlayer = jest.fn().mockResolvedValue(false);
       const user = userEvent.setup();

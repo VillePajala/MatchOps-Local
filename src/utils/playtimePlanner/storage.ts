@@ -164,6 +164,25 @@ export const duplicatePlan = (plan: PlaytimePlan, copySuffix = ' (copy)'): Playt
 };
 
 /**
+ * A plan of its own for a new match that starts from another match's plan: only
+ * that planned game, named for the new match (does not save). Sharing the plan
+ * instead would carry every later edit into the other match too.
+ */
+export const copyPlanForMatch = (
+  plan: PlaytimePlan,
+  planGameId: string,
+  match: { teamName: string; opponentName: string; competition: PlanCompetition },
+): PlaytimePlan | null => {
+  const game = plan.games.find((g) => g.id === planGameId);
+  if (!game) return null;
+  return {
+    ...duplicatePlan({ ...plan, games: [{ ...game, label: match.opponentName, included: true }] }),
+    name: `${match.teamName} – ${match.opponentName}`,
+    competition: match.competition,
+  };
+};
+
+/**
  * Import a plan from exported JSON: validate, give it a fresh id (so it never
  * overwrites an existing plan), and save it. Returns the saved plan or null.
  */

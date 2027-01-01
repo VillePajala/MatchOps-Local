@@ -18,7 +18,7 @@ import { useToast } from '@/contexts/ToastProvider';
 import { deleteGameWithCleanup } from '@/services/deleteGame';
 import { getGame, getLatestGameId, getSavedGames, saveGame } from '@/utils/savedGames';
 import { getCurrentGameIdSetting, saveCurrentGameIdSetting } from '@/utils/appSettings';
-import { deletePlanLink, getPlanLink, setPlanLink } from '@/utils/playtimePlanner/planLinks';
+import { deletePlanLink, getAllPlanLinks, getPlanLink, setPlanLink, type PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import { deletePlan, getPlan, getPlans, savePlan } from '@/utils/playtimePlanner/storage';
 import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { reapplyPlanToGame } from '@/utils/playtimePlanner/reapply';
@@ -167,15 +167,21 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
   const deleteGame = useCallback(
     async (gameId: string): Promise<boolean> => {
       try {
-        // Read before the game goes: its plan link is removed with it.
-        const link = await getPlanLink(gameId).catch(() => null);
+        // One read, before the game goes (its plan link is removed with it). A
+        // failed read gives no links at all, and then no plan is deleted.
+        const links: PlanLinksCollection = await getAllPlanLinks().catch(() => ({}));
+        const link = links[gameId];
         const deleted = await deleteGameWithCleanup(gameId, userId);
         if (!deleted) throw new Error('game not found');
-        // The one-game plan made for this game has nothing else to plan for.
+        // The one-game plan made for this game has nothing else to plan for,
+        // unless another match is linked to it too.
         if (link) {
           try {
             const plan = await getPlan(link.planId);
-            if (plan && plan.games.length === 1) await deletePlan(plan.id);
+            const usedElsewhere = Object.entries(links).some(
+              ([id, other]) => id !== gameId && other.planId === link.planId,
+            );
+            if (plan && plan.games.length === 1 && !usedElsewhere) await deletePlan(plan.id);
           } catch (planError) {
             logger.warn('[useBasicHomeActions] plan cleanup after delete failed (non-fatal):', planError);
           }
