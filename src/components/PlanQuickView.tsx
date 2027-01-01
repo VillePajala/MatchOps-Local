@@ -6,8 +6,8 @@
  *
  * The coach lands here right after naming the next game. It is the planner
  * reduced to one game: no Pelit / Tasapaino / Asetukset tabs, just the facts,
- * the planned minutes, the pitch with tap-to-swap (PlanFieldView, the same
- * pitch the full planner uses), the keeper line, how the changes are made
+ * the pitch first, as in the full planner, with tap-to-swap (PlanFieldView, the same
+ * pitch), the planned minutes, the keeper line, how the changes are made
  * (even minutes, or half time only), "Sekoita uudelleen", and
  * "muuta" for the date and the length. "Tarkempi muokkaus" opens the FULL
  * planner for the same plan as a layer; closing it returns here with the
@@ -782,6 +782,24 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           </div>
         </header>
 
+        <div className="space-y-2">
+        <PlanFieldView
+          game={planGame}
+          comingOnStrip={false}
+          players={plan.players}
+          minutesByPlayer={minutesByPlayer}
+          onAssign={handleAssign}
+          onSwapPlayers={handleSwap}
+          onSetSubPlayer={handleSetSubPlayer}
+          onMoveSub={handleMoveSub}
+          onPromoteSub={handlePromoteSub}
+          selectionResetKey={[editing, rotationSheetOpen, fullPlannerOpen, lineupVersion].join()}
+        />
+          <p className={`${subtextStyle} px-1`}>
+            {t('firstPlan.swapHint', 'Swap two players\' places: tap one and then the other.')}
+          </p>
+        </div>
+
         <section aria-labelledby="plan-quick-minutes-heading" className={groupedListStyle}>
           <h2 id="plan-quick-minutes-heading" className={`${sectionLabelStyle} px-[18px] pb-2.5 pt-3.5`}>
             {t('firstPlan.plannedMinutes', 'Planned playing time')}
@@ -810,24 +828,6 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             </div>
           )}
         </section>
-
-        <div className="space-y-2">
-        <PlanFieldView
-          game={planGame}
-          comingOnStrip={false}
-          players={plan.players}
-          minutesByPlayer={minutesByPlayer}
-          onAssign={handleAssign}
-          onSwapPlayers={handleSwap}
-          onSetSubPlayer={handleSetSubPlayer}
-          onMoveSub={handleMoveSub}
-          onPromoteSub={handlePromoteSub}
-          selectionResetKey={[editing, rotationSheetOpen, fullPlannerOpen, lineupVersion].join()}
-        />
-          <p className={`${subtextStyle} px-1`}>
-            {t('firstPlan.swapHint', 'Swap two players\' places: tap one and then the other.')}
-          </p>
-        </div>
 
         <div className={groupedListStyle}>
           <ul>
