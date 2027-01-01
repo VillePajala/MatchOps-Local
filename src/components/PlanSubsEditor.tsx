@@ -99,7 +99,7 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit, 
                     <span className="flex min-w-0 items-baseline gap-3 py-2">
                       <span className="w-[2.25em] shrink-0 text-base font-semibold tabular-nums text-action">{names.minute}&#39;</span>
                       <span className="min-w-0 break-words">
-                        <span className="block leading-snug text-ink">
+                        <span className="block text-base leading-snug text-ink">
                           {t('playtimePlanner.subs.comesOn', '{{player}} on', { player: inName })}
                           {inGoal && ` (${gkLabel})`}
                         </span>

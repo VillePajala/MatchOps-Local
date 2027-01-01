@@ -1020,7 +1020,8 @@ describe('Translation File Validation', () => {
       // Kept practices: +training.session.discardNewTitle, discardNewBody. 5701.
       // Adding a player from a team, with the same-player question: +5 samePlayer.*, +teamRosterModal.notInTeam. 5707.
       // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
-      expect(enKeys.length).toBe(5707);
+      // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
+      expect(enKeys.length).toBe(5726);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1359,7 +1360,8 @@ describe('Translation File Validation', () => {
       // Kept practices: +2 (see EN above). 5701.
       // Same-player question and team line: +6 (see EN above). 5707.
       // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
-      expect(fiKeys.length).toBe(5707);
+      // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
+      expect(fiKeys.length).toBe(5726);
     });
   });
 });

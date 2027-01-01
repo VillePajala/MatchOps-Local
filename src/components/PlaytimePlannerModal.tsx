@@ -17,7 +17,6 @@ import {
   HiChevronDown,
   HiChevronRight,
   HiOutlineArchiveBox,
-  HiOutlineChevronLeft,
   HiOutlineArrowDownTray,
   HiOutlineArrowUpTray,
   HiOutlineDocumentDuplicate,
@@ -194,20 +193,6 @@ interface PlaytimePlannerModalProps {
    * the planner opened as a layer over the compact plan screen).
    */
   onCreateGame?: (plan: PlaytimePlan, planGameId: string) => void;
-  /**
-   * Reports the open plan after every change (Onboarding v3's compact plan
-   * screen opens this planner as a layer and must see the edits the moment it
-   * closes - its debounced save may still be in flight then). Optional; the
-   * planner behaves exactly the same without it.
-   */
-  onActivePlanChange?: (plan: PlaytimePlan) => void;
-  /**
-   * Opened as a layer over ONE plan (the compact plan screen's "Tarkempi
-   * muokkaus"): back / Escape from the plan closes the planner straight back
-   * to the caller instead of stepping out to the plan list first. Default
-   * false = the usual plan -> manager -> close ladder.
-   */
-  singlePlanLayer?: boolean;
 }
 
 const DEFAULT_FORMATION = '8v8-2-1-2-1-1';
@@ -284,8 +269,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   onTargetConsumed,
   onOpenGame,
   onCreateGame,
-  onActivePlanChange,
-  singlePlanLayer = false,
 }) => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -298,11 +281,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // stays in use to show players already in a plan.
   const pickableRoster = useMemo(() => activePlayers(roster), [roster]);
   const [activePlan, setActivePlan] = useState<PlaytimePlan | null>(null);
-  const onActivePlanChangeRef = useRef(onActivePlanChange);
-  onActivePlanChangeRef.current = onActivePlanChange;
-  useEffect(() => {
-    if (activePlan) onActivePlanChangeRef.current?.(activePlan);
-  }, [activePlan]);
   const [editingGameId, setEditingGameId] = useState<string | null>(null);
   const [planList, setPlanList] = useState<PlaytimePlan[]>([]);
   /** The matches made from the plans: the list names their opponents and days. */
@@ -2155,7 +2133,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Whether the current view is a sub-level that a hardware back should STEP up
   // from (rather than close): a plan's tabs, or the setup form when there are
   // saved plans to return to.
-  const atSubLevel = (isPlanTab(view) && !singlePlanLayer) || (view === 'setup' && planList.length > 0);
+  const atSubLevel = isPlanTab(view) || (view === 'setup' && planList.length > 0);
 
   // Step up one internal level to the manager (from a plan or the setup form).
   const stepToManager = useCallback(() => {
@@ -2220,16 +2198,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // gesture back (the sub-level guard above). Hidden on phones that have
   // gesture/hardware back (desktop pointer / iOS standalone only).
   const showClose = useModalCloseVisible();
-  // Opened as a layer over the compact plan screen (Onboarding v3): where the X
-  // is hidden, a visible "Back" returns there - hardware back must not be the
-  // only way out of a screen a brand-new coach was sent into.
-  const showBack = singlePlanLayer && !showClose;
   // An open plan always has a visible way out, on every device: its Games tab
   // has no Close button at the bottom any more (owner 2026-12-29, the pitch
   // needs the room). It gets the compact header too.
   const compactHeader = activePlan !== null && isPlanTab(view);
   const showHeaderClose = showClose || compactHeader;
-  const headerSideSlot = showBack ? 'w-24' : showHeaderClose ? 'min-w-11' : 'w-0';
+  const headerSideSlot = showHeaderClose ? 'min-w-11' : 'w-0';
 
   // Open a plan from the manager (re-opening the already-loaded plan is instant).
   const handleOpenPlan = useCallback(
@@ -2278,7 +2252,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         if (!creatingAllRef.current) setShowCreateAll(false);
         return;
       }
-      if (isPlanTab(view) && !singlePlanLayer) {
+      if (isPlanTab(view)) {
         void handleBackToManager();
       } else {
         handleClose();
@@ -2286,7 +2260,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [isOpen, view, handleClose, deleteTarget, removeTarget, bulkReapplyTarget, trimConfirm, showSuggestConfirm, showClearAllGamesConfirm, subSheetTarget, showCreateAll, actionsMenuId, handleBackToManager, singlePlanLayer, dayReportGames]);
+  }, [isOpen, view, handleClose, deleteTarget, removeTarget, bulkReapplyTarget, trimConfirm, showSuggestConfirm, showClearAllGamesConfirm, subSheetTarget, showCreateAll, actionsMenuId, handleBackToManager, dayReportGames]);
 
   const startNewPlan = () => {
     resetSetupForm(pickableRoster);
@@ -2428,27 +2402,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         data-testid="planner-header"
       >
         <div className={`flex items-center justify-start ${headerSideSlot} shrink-0`}>
-          {showBack ? (
-            <button
-              type="button"
-              onClick={handleClose}
-              data-testid="planner-layer-back"
-              className="inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-ink-2 hover:text-ink transition-colors font-ui text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            >
-              <HiOutlineChevronLeft className="w-5 h-5" aria-hidden="true" />
-              {t('common.back', 'Back')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleClose}
-              aria-label={t('common.close', 'Close')}
-              title={t('common.close', 'Close')}
-              className={`${showHeaderClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle}`}
-            >
-              <HiOutlineXMark className="w-5 h-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label={t('common.close', 'Close')}
+            title={t('common.close', 'Close')}
+            className={`${showHeaderClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle}`}
+          >
+            <HiOutlineXMark className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Header names what's on screen: tool name outside a plan; the ACTIVE
@@ -2510,7 +2472,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           // Empty on the plan's other tabs: there it only balances the left side,
           // and a long title takes its room before being shortened.
           className={`relative flex items-center justify-end ${
-            compactHeader && view !== 'plan' ? `${showBack ? 'w-24' : 'w-11'} min-w-0 shrink-[9999]` : `${headerSideSlot} shrink-0`
+            compactHeader && view !== 'plan' ? 'w-11 min-w-0 shrink-[9999]' : `${headerSideSlot} shrink-0`
           }`}
           ref={activePlan && view === 'plan' && actionsMenuId === PLAN_MENU_ID ? actionsMenuRef : null}
         >
