@@ -58,6 +58,7 @@ jest.mock('../useTrainingSessions', () => ({
 }));
 jest.mock('../useDrills', () => ({ useCoachSports: () => ({ main: 'soccer' }), useDrills: () => ({ drills: [], isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }) }));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
+jest.mock('../usePracticeTeams', () => ({ usePracticeTeams: () => [] }));
 jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [] }) }));
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));

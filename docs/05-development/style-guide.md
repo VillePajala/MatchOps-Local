@@ -58,6 +58,7 @@ Rules:
 - **Errors:** `text-loss` for a red word, icon or delete row; `errorBoxStyle` for a box, with white text in it.
 - **Corners:** card 22, sheet 24, inner box and menu 16 (`rounded-2xl`), field and small tile 14; buttons, chips, bars and dots fully round. The radius of a focus ring on bare text does not count.
 - **Large text:** everything must work at 360 px width and at 150 % text size. Button labels grow with the text size, so two buttons side by side need narrow side padding (`px-[12px]!`) or room for two lines. Touch targets are at least 44 px.
+- **Phones enlarge in two ways:** larger text only (150 % at 360 px), or the whole page zoomed (about 300 px wide at normal text). Both must work. `--spacing` is set in px (`globals.css`), so margins, gaps and icon boxes keep their size and the text gets the room. For the same reason give a line height to `text-xs`...`text-xl` as a ratio (`leading-tight`, `leading-[1.333]`), not as `leading-4`. A one-line text that may be cut takes a second line with the `tight:` variant, which is on only when room is short.
 
 ## 3. Icons
 

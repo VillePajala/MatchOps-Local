@@ -205,7 +205,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
           {drill.isFavorite && FAVORITE_MARK}
         </span>
         <span className="flex min-w-0 flex-col px-3 pt-2 pb-3">
-          <span className="block truncate font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-card-name">{drill.name}</span>
+          <span className="block truncate tight:whitespace-normal tight:overflow-visible tight:hyphens-auto tight:break-words font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-card-name">{drill.name}</span>
           {/* T25 (owner 2026-12-18): two lines reserved for the details on every card (the same height
               with or without them); "…" only past two lines. */}
           <span className="mt-0.5 line-clamp-2 min-h-[2.6em] break-words text-[13px] leading-[1.3] text-ink-3" data-testid="drill-card-meta">{meta}</span>
@@ -233,7 +233,7 @@ function DrillRow({ drill, starter, onOpen }: { drill: Drill; starter: boolean; 
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="block min-w-0 truncate font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-row-name">{drill.name}</span>
+            <span className="block min-w-0 truncate tight:whitespace-normal tight:overflow-visible tight:hyphens-auto tight:break-words font-display text-[18px] font-extrabold leading-[1.15] text-ink" data-testid="drill-row-name">{drill.name}</span>
             {drill.isFavorite && <HiStar className="h-4 w-4 flex-shrink-0 text-action" role="img" aria-label={t('training.drills.favorite', 'Favourite')} data-testid="drill-card-star" />}
           </span>
           {meta && <span className="mt-0.5 line-clamp-2 break-words text-[13px] leading-[1.3] text-ink-3" data-testid="drill-row-meta">{meta}</span>}

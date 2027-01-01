@@ -169,6 +169,36 @@ describe('SeasonDetailsModal', () => {
     expect(screen.getByDisplayValue('Updated Season Name')).toBeInTheDocument();
   });
 
+  /**
+   * Finnish shows P12 / T12 by the gender chosen in the form; what is saved is
+   * always "U12" (validation and sync accept nothing else).
+   * @critical
+   */
+  it('Finnish: the age group options follow the gender, the saved value stays U12', async () => {
+    const user = userEvent.setup();
+    const updateSeasonMutation = mockMutation();
+    await act(async () => { await i18n.changeLanguage('fi'); });
+    try {
+      await act(async () => {
+        renderWithProviders({ updateSeasonMutation: updateSeasonMutation as unknown as typeof defaultProps.updateSeasonMutation });
+      });
+      const select = screen.getByLabelText('Ikäluokka') as HTMLSelectElement;
+      const shown = () => select.options[select.selectedIndex].text;
+      await user.selectOptions(select, 'U12');
+      expect(shown()).toBe('U12');
+      await user.click(screen.getByRole('button', { name: 'Pojat' }));
+      expect(shown()).toBe('P12');
+      await user.click(screen.getByRole('button', { name: 'Tytöt' }));
+      expect(shown()).toBe('T12');
+      expect(select.value).toBe('U12');
+      await user.click(screen.getByRole('button', { name: 'Tallenna' }));
+      await waitFor(() => expect(updateSeasonMutation.mutate).toHaveBeenCalled());
+      expect(updateSeasonMutation.mutate.mock.calls[0][0]).toMatchObject({ ageGroup: 'U12', gender: 'girls' });
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en'); });
+    }
+  });
+
   it('allows editing all season fields', async () => {
     const user = userEvent.setup();
 

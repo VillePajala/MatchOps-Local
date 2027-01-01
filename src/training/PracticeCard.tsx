@@ -38,7 +38,7 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useToast } from '@/contexts/ToastProvider';
 import { useWakeLock } from '@/hooks/useWakeLock';
-import { useTeamsQuery } from '@/hooks/useTeamQueries';
+import { usePracticeTeams } from './usePracticeTeams';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import DrillPicture from './DrillPicture';
 import { fitBoard, useLandscape } from './DiagramFullscreen';
@@ -72,7 +72,7 @@ import {
   type AdvanceResult,
   type RunFinish,
 } from './practiceRun';
-import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibraryLogic';
+import { practiceAgeGroup, practiceAgeLabel, practiceGroupLabel, practiceTeamName } from './drillLibraryLogic';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -298,16 +298,16 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
   const [vibrationSupported] = useState(canVibrate);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { data: teams = [] } = useTeamsQuery();
+  const teams = usePracticeTeams();
   // The whole age group (#2): the master roster.
   const roster = useTrainingRoster();
   const { attendanceEnabled, levels, runs, saveRun } = useTrainingSettings();
   const { data: personnel = [] } = usePersonnel();
   const [viewerId, setViewer] = useViewer();
-  // The age group for the shared header: the session's team, else the one age group all teams share.
+  // The session's team's age group, else the one all teams share (stored with a measurement, so never its label).
   const ageGroup = useMemo(() => practiceAgeGroup(teams, session.teamId), [teams, session.teamId]);
   // The header names who the practice is for, as the PDF does (U11): "Whole age group" only when nothing tells.
-  const forWhom = useMemo(() => practiceGroupLabel(teams, session.teamId), [teams, session.teamId]);
+  const forWhom = useMemo(() => practiceGroupLabel(teams, session.teamId, i18n?.language), [teams, session.teamId, i18n?.language]);
   // The shared files' header (#8): the practice's team, else the coach's only team.
   const teamName = useMemo(() => practiceTeamName(teams, session.teamId), [teams, session.teamId]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
@@ -666,7 +666,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
       {view?.kind === 'share' && (
         <PracticeShareSheet
           session={session}
-          ageGroup={ageGroup}
+          ageGroup={practiceAgeLabel(teams, session.teamId, i18n?.language)}
           teamName={teamName}
           playerName={playerName}
           coachName={coachName}

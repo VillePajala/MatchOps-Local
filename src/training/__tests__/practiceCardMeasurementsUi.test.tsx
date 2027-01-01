@@ -22,6 +22,7 @@ const mockT = (key: string, fallback?: string | Record<string, unknown>, options
 };
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }) }));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
+jest.mock('../usePracticeTeams', () => ({ usePracticeTeams: () => [] }));
 jest.mock('../useTrainingSettings', () => ({
   useTrainingRoster: () => [],
   useTrainingSettings: () => ({ attendanceEnabled: false, levels: [], playerLevels: {}, runs: {}, update: jest.fn(), saveRun: jest.fn().mockResolvedValue(true) }),

@@ -13,6 +13,7 @@ import {
   exportPlayerExcel,
 } from './exportExcel';
 import type { AppState, Player, Season, Tournament, PlayerStatRow, SavedGamesCollection, PlayerStatAdjustment } from '@/types';
+import i18n from '@/i18n';
 import { BLOB_URL_REVOKE_DELAY_MS } from '@/utils/downloadBlob';
 
 // Mock dependencies
@@ -610,6 +611,23 @@ describe('Excel Export Utilities', () => {
       expect(external).toBeDefined();
       expect(external?.[0]).toEqual(expect.objectContaining({ Positions: 'LM, ST', Sport: 'Futsal', Gender: 'Girls', 'Age Group': 'U12' }));
       expect(external?.[1]).toEqual(expect.objectContaining({ Positions: '', Sport: '', Gender: '', 'Age Group': '' }));
+    });
+
+    it('Finnish: the age group reads P12 / T12 when the gender is known', async () => {
+      await i18n.changeLanguage('fi');
+      try {
+        const adjustments = [
+          { id: 'adj_1', playerId: 'p_1', gamesPlayedDelta: 1, goalsDelta: 0, assistsDelta: 0, appliedAt: '2024-03-01T00:00:00Z', gender: 'girls', ageGroup: 'U12' },
+        ] as PlayerStatAdjustment[];
+        const game = { homeOrAway: 'home', homeScore: 1, awayScore: 0, ageGroup: 'U12', seasonId: 's1', gameEvents: [] } as unknown as AppState;
+        exportAggregateExcel({ g1: game }, [], [{ id: 's1', name: 'Sarja', gender: 'boys' } as Season], [], adjustments);
+        const ages = (XLSX.utils.json_to_sheet as jest.Mock).mock.calls
+          .map(c => (c[0] as Array<Record<string, unknown>>)[0]?.['Age Group'])
+          .filter(Boolean);
+        expect(ages).toEqual(['P12', 'T12']);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
     });
 
     it('should preserve error context when aggregate export fails', () => {

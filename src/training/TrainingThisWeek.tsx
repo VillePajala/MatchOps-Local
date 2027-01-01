@@ -337,7 +337,7 @@ export function TrainingWeekStrip({
           ) : (
             <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${state.kind === 'session' ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
           )}
-          <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>
+          <span className={`min-w-0 flex-1 truncate whitespace-nowrap tight:whitespace-normal tight:overflow-visible tight:break-words text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>
             {short ? (
               <>
                 {short.when}
@@ -382,7 +382,7 @@ function NextGameRow({
       data-testid="week-next-game"
     >
       <HiOutlineFlag className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold text-ink">
+      <span className="min-w-0 flex-1 truncate whitespace-nowrap tight:whitespace-normal tight:overflow-visible tight:break-words text-[15px] font-semibold text-ink">
         {[
           capitalized([dayLabel(t, game.date, today, locale), game.time || null].filter(Boolean).join(' ')),
           t('training.week.vs', 'vs {{opponent}}', { opponent: game.opponent }),

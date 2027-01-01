@@ -248,3 +248,67 @@ export async function expectNoColor(target: Page | Locator, range: ColorRange, m
   const fraction = await colorFraction(target, range);
   expect(fraction, `${(fraction * 100).toFixed(1)} % of the pixels are ${range.name}`).toBeLessThanOrEqual(maxFraction);
 }
+
+/**
+ * Fails when a text in view is cut: clipped by its box (an ellipsis too), broken inside a word, or
+ * wider than its own box so that it runs over the next one.
+ * For the enlarged projects (large-text, zoomed): a name that no longer fits must take a second
+ * line. Names are allowed one way out: a text the app hyphenates itself. `<select>` values are not
+ * checked (the browser draws them), nor anything that can be scrolled into view.
+ */
+export async function expectNoCutText(page: Page): Promise<void> {
+  const cut = await page.evaluate(() => {
+    const found = new Set<string>();
+    const dialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"]')].filter((d) => d.checkVisibility());
+    const root: HTMLElement = dialogs.at(-1) ?? document.body;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const raw = node.textContent ?? '';
+      const text = raw.trim();
+      const host = node.parentElement;
+      if (!text || !host || !host.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      if (host.closest('[aria-hidden="true"], [inert], option, .sr-only')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width < 1) continue;
+
+      for (const word of raw.matchAll(/[^\s\-–\u00AD/]+/g)) {
+        // After a soft hyphen the drawn hyphen counts as a second line of the word.
+        if (raw[word.index - 1] === '\u00AD') continue;
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+        if (lines.size > 1) found.add(`"${word[0]}" is broken in the middle`);
+      }
+
+      // Out of its own box without being clipped: it runs over its neighbour.
+      let block: HTMLElement = host;
+      while (getComputedStyle(block).display === 'inline' && block.parentElement) block = block.parentElement;
+      const own = block.getBoundingClientRect();
+      // A name on a player disc may be a little wider than the disc: that is its look.
+      const onDisc = !!block.closest('.rounded-full') && own.width <= 50;
+      if (!onDisc && (box.right > own.right + 2 || box.left < own.left - 2)) found.add(`"${text.slice(0, 45)}" runs out of its box`);
+
+      for (let parent: HTMLElement | null = host; parent && parent !== root; parent = parent.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(parent);
+        if (/auto|scroll/.test(overflowX + overflowY)) break;
+        if (overflowX === 'visible' && overflowY === 'visible') continue;
+        const clip = parent.getBoundingClientRect();
+        if (box.right > clip.right + 1.5 || box.left < clip.left - 1.5) {
+          found.add(`"${text.slice(0, 45)}" is cut (${Math.round(box.width)} px of text in ${Math.round(clip.width)} px)`);
+          break;
+        }
+        // The glyph box is a little taller than a tight line; lost dots, tails or a whole line are more.
+        const slack = parseFloat(getComputedStyle(host).fontSize) * 0.16 + 1;
+        const inView = box.top < clip.bottom && box.bottom > clip.top; // not a folded-away part
+        if (inView && (box.bottom > clip.bottom + slack || box.top < clip.top - slack)) {
+          found.add(`"${text.slice(0, 45)}" is cut at the top or bottom`);
+          break;
+        }
+      }
+    }
+    return [...found];
+  });
+  expect(cut, 'Every text must fit at this text size').toEqual([]);
+}

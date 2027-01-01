@@ -627,6 +627,8 @@ describe('the equipment summary', () => {
   it("the band's team line: the team's name, with the age group when the name lacks it", () => {
     expect(teamLabel('FC Esimerkki', 'P10')).toBe('FC Esimerkki P10');
     expect(teamLabel('FC Esimerkki P10', 'P10')).toBe('FC Esimerkki P10');
+    // The same age under its other name is not said twice.
+    expect(teamLabel('FC Esimerkki P10', 'U10')).toBe('FC Esimerkki P10');
     expect(teamLabel(undefined, 'P10')).toBe('P10');
     expect(teamLabel(' ', undefined)).toBeNull();
   });

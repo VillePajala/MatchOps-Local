@@ -10,6 +10,7 @@ import { queryKeys } from '@/config/queryKeys';
 import { getAppSettings, DEFAULT_CLUB_SEASON_START_DATE, DEFAULT_CLUB_SEASON_END_DATE } from '@/utils/appSettings';
 import { useDataStore } from '@/hooks/useDataStore';
 import { AGE_GROUPS } from '@/config/gameOptions';
+import { ageGroupLabel } from '@/utils/ageGroupLabel';
 import OpponentListEditor from '@/components/OpponentListEditor';
 import { useOpponentSuggestions } from '@/hooks/useOpponentSuggestions';
 import {
@@ -481,7 +482,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
                 >
                   <option value="">{t('common.selectAgeGroup', 'Select Age Group')}</option>
                   {AGE_GROUPS.map(group => (
-                    <option key={group} value={group}>{group}</option>
+                    <option key={group} value={group}>{ageGroupLabel(group, gender)}</option>
                   ))}
                 </select>
               </div>

@@ -146,8 +146,8 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
         : '0 5px 9px -5px rgb(2 6 23 / 0.9)';
   const shadow = [innerRing, outer].filter(Boolean).join(', ') || undefined;
   const displayName = nickname || fullName;
-  // Short names (5 letters or fewer) get a size up; longer ones keep 15px.
-  const nameSizeClass = isInBar ? (Array.from(displayName).length <= 5 ? 'text-base' : 'text-[15px]') : 'text-base';
+  // Short names (5 letters or fewer) get a size up; longer ones keep 15px. In px: the disc does not grow with the text.
+  const nameSizeClass = isInBar ? (Array.from(displayName).length <= 5 ? 'text-[16px]' : 'text-[15px]') : 'text-base';
 
   return (
     <div

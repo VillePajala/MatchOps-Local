@@ -37,6 +37,7 @@ import PlayerPositionsEditor from './PlayerPositionsEditor';
 import type { AiMeta, GameNoteInput } from '@/types/game';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import GameRecapModal from './GameRecapModal';
+import ShirtNumbersSheet from './ShirtNumbersSheet';
 import { ScoreHero } from './ReportHero';
 import PlanDayReportLauncher from './PlanDayReportLauncher';
 import { useLastDayGamePlan } from '@/hooks/useDayReportPrompt';
@@ -184,8 +185,8 @@ interface GameStatsModalProps {
   onGameClick?: (gameId: string) => void;
   masterRoster?: Player[];
   onOpenSettings?: () => void;
-  /** Opens the roster (where shirt numbers are edited) from the match-sheet hint. */
-  onOpenRoster?: () => void;
+  /** Shirt numbers of players deleted from the player list: kept in this match only. */
+  onSetMatchNumbers?: (numbers: Record<string, string>) => void;
   /** W6/W7: the wrap-up rows open GAME settings (Ottelun tiedot), NOT app
    *  settings - tapping a row lands where the item can be completed. */
   onOpenGameSettings?: (section: 'roster' | 'competition') => void;
@@ -268,7 +269,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   currentGameOnly = false,
   masterRoster = [],
   onOpenSettings,
-  onOpenRoster,
+  onSetMatchNumbers,
   onOpenGameSettings,
   onPlayerPositionsChange,
   gameType,
@@ -348,6 +349,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   isEditingNotesRef.current = isEditingNotes;
   const [showRecap, setShowRecap] = useState(false);
   const [showTaso, setShowTaso] = useState(false);
+  const [showNumbers, setShowNumbers] = useState(false);
   const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [sortColumn, setSortColumn] = useState<SortableColumn>('totalScore');
   // Finish view: the player-stats table is folded away until asked for.
@@ -1074,13 +1076,13 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't close while a goal sheet is open: it handles its own Escape.
       // So do the share views and the day report above this screen.
-      if (e.key === 'Escape' && !isEditingNotes && !goalSheetOpen && !showRecap && !showTaso && dayReportPlanId === null) {
+      if (e.key === 'Escape' && !isEditingNotes && !goalSheetOpen && !showRecap && !showTaso && !showNumbers && dayReportPlanId === null) {
         onClose();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, isEditingNotes, goalSheetOpen, showRecap, showTaso, dayReportPlanId]);
+  }, [isOpen, onClose, isEditingNotes, goalSheetOpen, showRecap, showTaso, showNumbers, dayReportPlanId]);
 
   if (!isOpen) return null;
 
@@ -1209,16 +1211,14 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 defaultValue_other: '{{count}} players are missing a shirt number – Taso needs the numbers',
               })}
             </span>
-            {onOpenRoster && (
-              <button
-                type="button"
-                onClick={onOpenRoster}
-                data-testid="spine-taso-missing-numbers-fix"
-                className={`${linkStyle} min-h-11 px-2`}
-              >
-                {t('taso.missingNumbersFix', 'Add numbers')}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowNumbers(true)}
+              data-testid="spine-taso-missing-numbers-fix"
+              className={`${linkStyle} min-h-11 px-2`}
+            >
+              {t('taso.missingNumbersFix', 'Add numbers')}
+            </button>
           </p>
         )}
         </>
@@ -1932,6 +1932,13 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
           cue={t('taso.subtitle', 'The match details for the match sheet. Only this text is copied.')}
           hero={reportHero}
         />
+        {showNumbers && (
+          <ShirtNumbersSheet
+            players={availablePlayers.filter((p) => selectedPlayerIds.includes(p.id))}
+            onSetMatchNumbers={onSetMatchNumbers}
+            onClose={() => setShowNumbers(false)}
+          />
+        )}
         {/* Rendered here as well as from the competitions manager: the tool is
             self-contained, and the point of the banner above is that a coach
             should not have to go looking for it. */}

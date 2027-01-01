@@ -26,7 +26,7 @@ import { useToast } from '@/contexts/ToastProvider';
 import BottomSheet from '@/components/BottomSheet';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { useTeamsQuery } from '@/hooks/useTeamQueries';
+import { usePracticeTeams } from './usePracticeTeams';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
 import DrillEditor, { categoryLabel } from './DrillEditor';
@@ -84,7 +84,7 @@ import {
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
-import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamName, starterDrillsFor } from './drillLibraryLogic';
+import { newDrill, practiceAgeLabel, practiceAgeOf, practiceSport, practiceTeamName, starterDrillsFor } from './drillLibraryLogic';
 import { useCoachSports, useDrills } from './useDrills';
 import type { GameType } from '@/types/game';
 import { useDragReorder } from './useDragReorder';
@@ -282,9 +282,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, resu
     const c = b.type === 'activity' && b.drillId ? categoryOf.get(b.drillId) : undefined;
     return c && c !== 'other' ? categoryLabel(t, c) : undefined;
   };
-  const { data: teams = [] } = useTeamsQuery();
+  const teams = usePracticeTeams();
   // The practice's age group (#31): the age filters of the picker and the theme list start on it.
-  const practiceAge = useMemo(() => practiceAgeOf(teams, draft.teamId), [teams, draft.teamId]);
+  const practiceAge = useMemo(() => practiceAgeOf(teams, draft.teamId, i18n?.language), [teams, draft.teamId, i18n?.language]);
   // The whole age group (#2): the master roster.
   const roster = useTrainingRoster();
   const { attendanceEnabled, levels, playerLevels, schedule, update: updateTrainingSettings } = useTrainingSettings();
@@ -1460,7 +1460,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, resu
       {sharing && (
         <PracticeShareSheet
           session={draft}
-          ageGroup={practiceAgeGroup(teams, draft.teamId)}
+          ageGroup={practiceAgeLabel(teams, draft.teamId, i18n?.language)}
           teamName={teamName}
           playerName={playerName}
           coachName={coachName}

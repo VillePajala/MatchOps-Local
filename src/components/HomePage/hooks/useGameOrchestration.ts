@@ -2280,6 +2280,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
 
   // --- END Roster Management Handlers ---
 
+  // Shirt numbers of players deleted from the player list: only this match still has
+  // them. Autosave persists its copy (availablePlayers). Everyone else's number goes to
+  // the player list (ShirtNumbersSheet) and comes back through the roster sync.
+  const handleSetMatchNumbers = useCallback((numbers: Record<string, string>) => {
+    setAvailablePlayers((players) =>
+      players.map((p) => (numbers[p.id] === undefined ? p : { ...p, jerseyNumber: numbers[p.id] })));
+  }, [setAvailablePlayers]);
+
   // --- NEW: Handler to Award Fair Play Card ---
   const handleAwardFairPlayCard = useCallback(async (playerId: string | null) => {
     if (!currentGameId || currentGameId === DEFAULT_GAME_ID) {
@@ -2985,6 +2993,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       handleGameTimeChange,
       handleGameNotesChange,
       handlePlayerPositionsChange,
+      handleSetMatchNumbers,
       handleAgeGroupChange,
       handleTournamentLevelChange,
       handleTournamentSeriesIdChange,

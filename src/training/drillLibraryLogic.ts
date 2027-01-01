@@ -5,7 +5,8 @@
  */
 
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, withCourt, type Drill, type DrillCategory, type DrillDiagram, type GridSize } from './types';
-import type { GameType } from '@/types/game';
+import type { GameType, Gender } from '@/types/game';
+import { ageGroupLabel } from '@/utils/ageGroupLabel';
 import { INDOOR_STARTER_IDS, getStarterDrills } from './starterDrills';
 import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, QUARTER_LENGTH_M, QUARTER_WIDTH_M } from './diagram';
 
@@ -243,16 +244,34 @@ export function practiceAgeGroup(
 }
 
 /**
+ * practiceAgeGroup as it is shown: "P10" / "T10" in Finnish when the team's
+ * gender is known (without a team of its own: when all the teams with that age
+ * group share one). What is stored stays practiceAgeGroup's "U10".
+ */
+export function practiceAgeLabel(
+  teams: readonly { id: string; ageGroup?: string; gender?: Gender }[],
+  teamId: string | undefined,
+  language?: string,
+): string | undefined {
+  const age = practiceAgeGroup(teams, teamId);
+  if (!age) return undefined;
+  const own = teams.find((x) => x.id === teamId && x.ageGroup?.trim());
+  const genders = new Set((own ? [own] : teams.filter((x) => x.ageGroup?.trim())).map((x) => x.gender));
+  return ageGroupLabel(age, genders.size === 1 ? [...genders][0] : undefined, language);
+}
+
+/**
  * Who the practice is for, in the Practice Card's header (U11): the practice's
  * own team, else the coach's only team, else the one age group all teams share
  * (as the PDF shows). Undefined (the caller says "Whole age group") only when
  * there are several teams with different or no age groups.
  */
 export function practiceGroupLabel(
-  teams: readonly { id: string; name?: string; ageGroup?: string }[],
+  teams: readonly { id: string; name?: string; ageGroup?: string; gender?: Gender }[],
   teamId: string | undefined,
+  language?: string,
 ): string | undefined {
-  return practiceTeamName(teams, teamId) || practiceAgeGroup(teams, teamId);
+  return practiceTeamName(teams, teamId) || practiceAgeLabel(teams, teamId, language);
 }
 
 /**
@@ -268,10 +287,11 @@ export function practiceTeamName(teams: readonly { id: string; name?: string }[]
 
 /** The practice's age group and the ages it means (#31), or null when unknown or not an age ("U10" -> 9-10). */
 export function practiceAgeOf(
-  teams: readonly { id: string; ageGroup?: string }[],
+  teams: readonly { id: string; ageGroup?: string; gender?: Gender }[],
   teamId: string | undefined,
+  language?: string,
 ): { label: string; range: Required<AgeRange> } | null {
-  const label = practiceAgeGroup(teams, teamId);
+  const label = practiceAgeLabel(teams, teamId, language);
   const range = teamAgeRange(label);
   return label && range ? { label, range } : null;
 }

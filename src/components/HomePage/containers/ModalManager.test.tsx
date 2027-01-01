@@ -109,6 +109,7 @@ const createProps = (): ModalManagerProps => ({
     gameTimeChange: noop,
     gameNotesChange: noop,
     playerPositionsChange: noop,
+    setMatchNumbers: noop,
     ageGroupChange: noop,
     tournamentLevelChange: noop,
     tournamentSeriesIdChange: noop,

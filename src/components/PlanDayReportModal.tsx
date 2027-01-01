@@ -371,7 +371,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                         {g.opponentName || t('planDayReport.unknownOpponent', 'Opponent')}
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className={`block font-display font-bold text-lg leading-5 tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}>
+                        <span className={`block font-display font-bold text-lg leading-[1.111] tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}>
                           {formatDayScore(g, tr)}
                         </span>
                         <HomeAwayMark homeOrAway={g.homeOrAway} />
@@ -453,7 +453,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                   {g.played ? (
                     <span className="shrink-0 text-right">
                       <span
-                        className={`block font-display font-bold text-xl leading-5 tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}
+                        className={`block font-display font-bold text-xl leading-none tabular-nums ${RESULT_CLASSES[g.result ?? 'N/A'].numeral}`}
                       >
                         {formatDayScore(g, tr)}
                       </span>

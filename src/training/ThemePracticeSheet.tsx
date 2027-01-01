@@ -49,7 +49,7 @@ import { FOCUS_TAGS_SHOWN, ageKey, parseAgeKey, practiceAgeOf } from './drillLib
 import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
 import type { ThemePicks, ThemePracticeValues } from './keptThemePractice';
-import { useTeamsQuery } from '@/hooks/useTeamQueries';
+import { usePracticeTeams } from './usePracticeTeams';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 whitespace-nowrap`;
@@ -516,7 +516,7 @@ export function ThemePracticeFromLibrary({
   const { drills } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
   // The new practice's team, else the one age group all the coach's teams share (#31).
-  const { data: teams = [] } = useTeamsQuery();
-  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
+  const teams = usePracticeTeams();
+  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId, locale), [teams, teamId, locale]);
   return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
 }

@@ -17,7 +17,17 @@
  *   on-action  - text on an action fill
  *   win/loss/draw - result colours (badges, scores)
  */
+/*
+ * `tight:` - little room for the text: a larger text size (a media query's rem follows it, so 150 %
+ * text on a 360px phone counts) or a zoomed / very narrow page. Use it to let a one-line text take
+ * two lines there; a 360px phone with normal text is never `tight`.
+ */
+@custom-variant tight (@media (width < 22.4rem));
+
 @theme {
+  /* Margins, gaps and icon boxes stay the same size when the coach's own text size is larger: only the
+     text grows, and it gets the room. In rem they grew with the text and squeezed it (names cut). */
+  --spacing: 4px;
   --color-carbon: #0f172a;   /* = the body/edge navy (slate-900), so the app's edges and the home screen are one surface */
   --color-surface: #162036;
   --color-surface-2: #1e293b;   /* slate-800, as the popups */

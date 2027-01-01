@@ -532,7 +532,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                       tooltip. Green/red mean results only. */}
                   {(dateLine || competitionLine) && (
                     <div
-                      className="mt-[3px] truncate text-[13px] leading-snug text-ink-3"
+                      className="mt-[3px] truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-[13px] leading-snug text-ink-3"
                       title={[dateLine, competitionLine].filter(Boolean).join(' · ')}
                     >
                       {dateLine}
@@ -692,7 +692,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
           </div>
           {/* Sort and opponent side by side (one column when there is no
               opponent choice to make). */}
-          <div className={`mt-2.5 grid gap-2 ${opponentOptions.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <div className={`mt-2.5 grid gap-2 ${opponentOptions.length > 1 ? 'grid-cols-2 tight:grid-cols-1' : 'grid-cols-1'}`}>
             <div>
               <label htmlFor="savedGamesSortSelect" className="sr-only">
                 {t('loadGameModal.sortLabel', 'Sort by')}

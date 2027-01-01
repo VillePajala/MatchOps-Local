@@ -1022,7 +1022,8 @@ describe('Translation File Validation', () => {
       // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
-      expect(enKeys.length).toBe(5732);
+      // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
+      expect(enKeys.length).toBe(5735);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1363,7 +1364,8 @@ describe('Translation File Validation', () => {
       // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
-      expect(fiKeys.length).toBe(5732);
+      // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
+      expect(fiKeys.length).toBe(5735);
     });
   });
 });

@@ -21,6 +21,7 @@ import {
   fitsAge,
   parseAgeKey,
   practiceAgeGroup,
+  practiceAgeLabel,
   practiceGroupLabel,
   practiceTeamName,
   practiceAgeOf,
@@ -252,6 +253,22 @@ describe('ages (#31)', () => {
     expect(practiceAgeGroup([{ id: 'a', ageGroup: 'U9' }, { id: 'b', ageGroup: ' U9' }, { id: 'c' }], undefined)).toBe('U9');
     expect(practiceAgeOf(teams, 't1')).toEqual({ label: 'U10', range: { min: 9, max: 10 } });
     expect(practiceAgeOf([{ id: 'x', ageGroup: 'Edustus' }], 'x')).toBeNull();
+  });
+
+  it('the age group as shown: P10 / T10 in Finnish when the gender is known; the stored one stays U10', () => {
+    const teams = [
+      { id: 't1', ageGroup: 'U10', gender: 'boys' as const },
+      { id: 't2', ageGroup: 'U10', gender: 'girls' as const },
+    ];
+    expect(practiceAgeLabel(teams, 't1', 'fi')).toBe('P10');
+    expect(practiceAgeLabel(teams, 't2', 'fi')).toBe('T10');
+    expect(practiceAgeLabel(teams, 't1', 'en')).toBe('U10');
+    // No team chosen: only a gender every team shares is known.
+    expect(practiceAgeLabel(teams, undefined, 'fi')).toBe('U10');
+    expect(practiceAgeLabel([teams[0], { ...teams[0], id: 't3' }], undefined, 'fi')).toBe('P10');
+    expect(practiceAgeLabel([], undefined, 'fi')).toBeUndefined();
+    expect(practiceAgeOf(teams, 't1', 'fi')).toEqual({ label: 'P10', range: { min: 9, max: 10 } });
+    expect(practiceAgeGroup(teams, 't1')).toBe('U10');
   });
 
   it("the card header's group: the practice's team, else the only team, else the shared age group (U11)", () => {

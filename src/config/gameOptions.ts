@@ -1,3 +1,4 @@
+/** The STORED age groups. Show one with utils/ageGroupLabel (P12 / T12 in Finnish when the gender is known). */
 export const AGE_GROUPS = Array.from({ length: 15 }, (_, i) => `U${i + 7}`);
 export const LEVELS = ['Elite', 'Kilpa', 'Haaste', 'Harraste'];
 

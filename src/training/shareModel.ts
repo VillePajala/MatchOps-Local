@@ -21,6 +21,7 @@ import { equipmentNoun, kindName, kindOfNoun, type EquipmentKind } from './equip
 import { pointListsOf, type ActivityBlock, type Drill, type DrillCopy, type DrillDiagram, type DrillEquipment, type GroupsBlock, type TrainingSession } from './types';
 import { rastiSections, setMinutes, setName, setRoundsLine } from './rasti';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import { nameTellsAgeGroup } from '@/utils/ageGroupLabel';
 
 /** One harjoite as shared. */
 export interface ShareItem {
@@ -205,7 +206,7 @@ export function teamLabel(teamName: string | undefined, ageGroup: string | undef
   const name = teamName?.trim();
   const age = ageGroup?.trim();
   if (!name) return age || null;
-  if (!age || name.toLocaleLowerCase().includes(age.toLocaleLowerCase())) return name;
+  if (!age || nameTellsAgeGroup(name, age)) return name;
   return `${name} ${age}`;
 }
 

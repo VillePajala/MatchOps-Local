@@ -60,13 +60,13 @@ const WarmupSectionView: React.FC<{ title: string; content: string }> = ({ title
   const [open, setOpen] = useState<Record<number, boolean>>({});
   return (
     <div data-testid="warmup-section">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 tight:flex-wrap">
         {head.index !== undefined && (
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[18px] font-bold text-carbon" aria-hidden="true">
             {head.index}
           </span>
         )}
-        <h3 className="min-w-0 flex-1 font-display text-[24px] font-bold leading-tight text-ink" data-testid="warmup-section-name">
+        <h3 className="min-w-0 flex-1 tight:basis-[145px] hyphens-auto break-words font-display text-[24px] font-bold leading-tight text-ink" data-testid="warmup-section-name">
           {head.index !== undefined && <span className="sr-only">{`${head.index}. `}</span>}
           {head.name}
         </h3>
