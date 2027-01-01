@@ -188,6 +188,7 @@ async function ourGoal(page: Page, scorer: string, assist: string): Promise<numb
   await expect(sheet).toContainText('Kuka teki?');
   const time = seconds(await sheet.getByText(/^Maali kirjattu/).innerText());
   await tapUntil(sheet.getByRole('button', { name: scorer, exact: true }), () => expect(sheet).toContainText('Kuka syötti?', { timeout: 500 }));
+  await expect(sheet).toContainText(`Maalintekijä: ${scorer}`);
   await tapUntil(sheet.getByRole('button', { name: assist, exact: true }), () => expect(sheet).toBeHidden({ timeout: 500 }));
   return time;
 }
@@ -444,6 +445,13 @@ test('M2 play: goals, planned changes, half-time, full time; result, events and 
     expect.stringMatching(/^\d+s Vastustajan maali$/),
     goalLine(second, 'Roope Salo', 'Niilo Oja'),
   ]);
+  // The report to share opens on top: back closes only it.
+  await finishPage(page).getByRole('button', { name: 'Jaa otteluraportti' }).tap();
+  const report = page.getByRole('dialog', { name: 'Jaa otteluraportti' });
+  await expect(report.getByRole('textbox')).toHaveValue(/Leevi/);
+  await page.goBack();
+  await expect(report).toBeHidden();
+  await expect(finishPage(page).getByText('2–1', { exact: true })).toBeVisible();
   await finishPage(page).getByRole('button', { name: 'Valmis', exact: true }).tap();
   await expect(home(page)).toBeVisible();
   const players: Parameters<typeof expectStats>[2] = {

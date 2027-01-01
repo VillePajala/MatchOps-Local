@@ -94,6 +94,7 @@ describe('QuickGoalSheet', () => {
       />,
     );
     expect(screen.getByRole('dialog', { name: 'Who assisted?' })).toBeInTheDocument();
+    expect(screen.getByText('Scorer: Toivo')).toBeInTheDocument();
     expect(names()).toHaveLength(squad.length - 1);
     expect(screen.queryByRole('button', { name: 'Toivo Korhonen' })).not.toBeInTheDocument();
 
