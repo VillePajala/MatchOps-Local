@@ -25,6 +25,7 @@ import { getDataStore } from '@/datastore';
 import { setMigrationCompleted } from '@/config/backendConfig';
 import logger from '@/utils/logger';
 import { reloadApp } from '@/utils/reloadApp';
+import { forgetPracticeDrafts } from '@/training/practiceDraft';
 
 /**
  * Delete everything this account keeps on this device (data, sync queue, audio clips,
@@ -233,6 +234,8 @@ export function useAppSettingsController(): UseAppSettingsControllerReturn {
 
       // 2. Close the storage adapter to ensure clean state
       await utilResetUserAppSettings(userId, { clearMigrationFlag: false });
+      // Practices left half-made are kept outside the storage cleared above.
+      forgetPracticeDrafts(userId);
 
       // 3. Set migration flag to skip cloud check (both local and cloud are empty now)
       setMigrationCompleted(userId);
