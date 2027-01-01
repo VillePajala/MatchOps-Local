@@ -71,8 +71,13 @@ function headlineNames(low: PlannedMinutesRow[], list: TeamPlannedMinutes, playe
 
 const PlayerRow: React.FC<{ row: PlannedMinutesRow; name: string; average: number | null }> = ({ row, name, average }) => {
   const { t } = useTranslation();
-  // Why a player is outside the comparison.
-  const notes = [
+  // The average answers "is it fair when they are there", the total "how much altogether";
+  // then why a player is outside the comparison.
+  const details = [
+    t('plannedMinutes.games', '{{count}} games', { count: row.matchCount }),
+    row.matchCount > 1
+      ? t('plannedMinutes.total', '{{minutes}}′ in total', { minutes: Math.round(row.seconds / 60) })
+      : null,
     row.keeper ? t('plannedMinutes.keeper', 'goalkeeper') : null,
     row.inTeam ? null : t('plannedMinutes.notInTeam', 'not in the team'),
   ].filter(Boolean);
@@ -85,16 +90,16 @@ const PlayerRow: React.FC<{ row: PlannedMinutesRow; name: string; average: numbe
       {/* With large text the name takes the first line alone: names must not break mid-word. */}
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="min-w-0 flex-1 basis-36 break-words text-base font-semibold leading-snug text-ink">{name}</span>
-        <span className={`${subtextStyle} ml-auto text-right`}>
-          {t('plannedMinutes.games', '{{count}} games', { count: row.matchCount })}
-        </span>
-        <span className="min-w-[3.4rem] flex-none pr-[2px] text-right font-display text-2xl font-bold italic leading-none tabular-nums text-ink">
-          {Math.round(row.seconds / 60)}
+        <span className="ml-auto min-w-[3.4rem] flex-none pr-[2px] text-right font-display text-2xl font-bold italic leading-none tabular-nums text-ink">
+          {row.matchCount > 1 && (
+            <span className={`${subtextStyle} mr-1.5 font-ui font-normal not-italic`}>{t('plannedMinutes.avg', 'avg.')}</span>
+          )}
+          {Math.round(row.seconds / row.matchCount / 60)}
           <span className="text-base" aria-hidden="true">&prime;</span>
           <span className="sr-only"> min</span>
         </span>
       </div>
-      {notes.length > 0 && <p className={subtextStyle}>{notes.join(' · ')}</p>}
+      <p className={subtextStyle}>{details.join(' · ')}</p>
       <div className="relative mt-2 h-2 rounded-full bg-white/[0.07]" aria-hidden="true">
         <span
           className={`absolute inset-y-0 left-0 rounded-full ${row.low ? 'min-w-2 bg-action' : 'bg-ink-3'}`}
@@ -126,8 +131,6 @@ const TeamList: React.FC<{ list: TeamPlannedMinutes; players: PlannedMinutesData
       <section className="s1-hero s1-hero-quiet px-[18px] pb-[18px] pt-4" data-testid="planned-minutes-summary">
         <p className={sectionLabelStyle}>
           {t('plannedMinutes.season', 'Season {{season}}', { season: list.season.label })}
-          {' · '}
-          {t('plannedMinutes.plannedGames', 'plans of {{count}} games', { count: list.matchCount })}
         </p>
         <h3 className="mt-2 break-words font-display text-[28px] font-bold leading-[1.1] text-ink" data-testid="planned-minutes-headline">
           {!list.comparing
@@ -136,10 +139,13 @@ const TeamList: React.FC<{ list: TeamPlannedMinutes; players: PlannedMinutesData
               ? t('plannedMinutes.below', 'Clearly below the average: {{names}}', { names: sentence })
               : t('plannedMinutes.noneLow', 'Nobody is clearly below the average')}
         </h3>
+        <p className="mt-2 text-sm leading-snug text-ink">
+          {t('plannedMinutes.basis', 'Average planned playing time per game. From the earlier plans of the season ({{count}} games).', { count: list.matchCount })}
+        </p>
         <p className={`${subtextStyle} mt-2`}>
           {t(
             'plannedMinutes.note',
-            "Changes made during a game and the players' games in other teams are not included.",
+            "This is a rough guide: changes made during a game and the players' games in other teams are not included.",
           )}
         </p>
       </section>
@@ -149,12 +155,11 @@ const TeamList: React.FC<{ list: TeamPlannedMinutes; players: PlannedMinutesData
           {list.averageShare !== null && (
             <span className={`${subtextStyle} flex items-center gap-1.5`}>
               <span aria-hidden="true" className="h-3 w-0.5 rounded-full bg-ink" />
-              {t('plannedMinutes.average', 'average')}
+              {t('plannedMinutes.average', 'team average')}
               <span className="sr-only"> {percent(list.averageShare)} %</span>
             </span>
           )}
         </div>
-        <p className={`${subtextStyle} px-4 pb-1`}>{t('plannedMinutes.barMeaning', 'Bar: share of the length of the games')}</p>
         <ul data-testid="planned-minutes-list">
           {list.rows.map((row) => (
             <PlayerRow key={row.playerId} row={row} name={players[row.playerId].name} average={list.averageShare} />

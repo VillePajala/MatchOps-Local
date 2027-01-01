@@ -110,19 +110,20 @@ describe('PlannedMinutesModal', () => {
     useStore(threeMatches());
     open('sin');
     const rows = within(await screen.findByTestId('planned-minutes-list')).getAllByRole('listitem');
-    // p5: 5 + 10 + 10 min, p1: 15 + 10 + 10 min, the rest 20 each.
+    // Per match: p5 (5 + 10 + 10) / 3 = 8 min, p1 (15 + 10 + 10) / 3 = 12 min, the rest 20.
     expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
       'planned-minutes-p5', 'planned-minutes-p1', 'planned-minutes-p0', 'planned-minutes-p2', 'planned-minutes-p3', 'planned-minutes-p4',
     ]);
-    expect(rows[0]).toHaveTextContent(/Onni Ranta.*3 games.*25/);
-    expect(rows[1]).toHaveTextContent(/Onni Koivu.*3 games.*35/);
-    expect(rows.map((r) => r.hasAttribute('data-low'))).toEqual([true, true, false, false, false, false]);
+    expect(rows[0]).toHaveTextContent(/Onni Ranta\s*avg\.\s*8\D.*3 games · 25′ in total/);
+    expect(rows[1]).toHaveTextContent(/Onni Koivu\s*avg\.\s*12\D.*3 games · 35′ in total/);
+    expect(rows.map((r) => r.hasAttribute('data-low'))).toEqual([true, false, false, false, false, false]);
     expect(screen.getByTestId('planned-minutes-p0')).toHaveTextContent('goalkeeper');
-    // Two players called Onni: the headline needs the full names.
-    expect(screen.getByTestId('planned-minutes-headline')).toHaveTextContent('Clearly below the average: Onni Ranta and Onni Koivu');
+    // Two players called Onni: the headline needs the full name.
+    expect(screen.getByTestId('planned-minutes-headline')).toHaveTextContent('Clearly below the average: Onni Ranta');
     const summary = screen.getByTestId('planned-minutes-summary');
-    expect(summary).toHaveTextContent('Season 26/27 · plans of 3 games');
-    expect(summary).toHaveTextContent("Changes made during a game and the players' games in other teams are not included.");
+    expect(summary).toHaveTextContent('Season 26/27');
+    expect(summary).toHaveTextContent('Average planned playing time per game. From the earlier plans of the season (3 games).');
+    expect(summary).toHaveTextContent("This is a rough guide: changes made during a game and the players' games in other teams are not included.");
     expect(screen.getByTestId('planned-minutes')).not.toHaveTextContent(/\bplayed\b|actual/i);
   });
 
@@ -152,7 +153,7 @@ describe('PlannedMinutesModal', () => {
     ]));
     open();
     expect(await screen.findByRole('combobox')).toHaveValue('pun');
-    expect(screen.getByTestId('planned-minutes-summary')).toHaveTextContent('plans of 1 games');
+    expect(screen.getByTestId('planned-minutes-summary')).toHaveTextContent('earlier plans of the season (1 games)');
   });
 
   it('leaves last season out once this one has a match', async () => {
@@ -161,7 +162,7 @@ describe('PlannedMinutesModal', () => {
       { id: 'g2', teamId: 'sin', date: '2026-12-08', plan: planWithSub('plan2', 10) },
     ]));
     open('sin');
-    expect(await screen.findByTestId('planned-minutes-summary')).toHaveTextContent('Season 26/27 · plans of 1 games');
+    expect(await screen.findByTestId('planned-minutes-summary')).toHaveTextContent(/Season 26\/27.*earlier plans of the season \(1 games\)/);
   });
 
   it('says a failed read failed, and reads again', async () => {

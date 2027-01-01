@@ -28,7 +28,7 @@ import { countsAsPlayed, hasTimerProgress } from '@/utils/matchPlayedDefault';
 import { getPositionLabel, isSidelinePosition } from '@/utils/positionLabels';
 import { toEngineGame } from './adapter';
 import type { GameSubsCollection, PlannedGameSub } from './gameSubs';
-import { computeSlotSegments, fairnessBand, type PlannedGame, type PlannedSlot } from './minutes';
+import { computeSlotSegments, type PlannedGame, type PlannedSlot } from './minutes';
 import type { PlanLinksCollection } from './planLinks';
 import { buildPrefillFromPlan } from './prefill';
 import { isGamePlayed } from './reapply';
@@ -39,6 +39,14 @@ const GOAL_SLOT = 'gk';
 
 /** Players are compared from this many matches on: one plan alone marks half a team. */
 export const MIN_MATCHES_TO_COMPARE = 3;
+
+/**
+ * Marked as low: under this part of the team's average. Looser than the planner's
+ * own fairness limit on purpose: the sums miss changes made during matches and
+ * matches in other teams, so the mark is for the player who was clearly left short
+ * by accident, not for every difference.
+ */
+export const LOW_SHARE_OF_AVERAGE = 0.7;
 
 /** The bucket for matches that name no team (Home's own word for it). */
 export const NO_TEAM = 'legacy';
@@ -249,7 +257,7 @@ export interface PlannedMinutesRow {
   keeper: boolean;
   /** On the team's player list now. Others are outside the comparison too. */
   inTeam: boolean;
-  /** Under FAIR_SHARE_LOWER of the team's average share; never before MIN_MATCHES_TO_COMPARE matches. */
+  /** Under LOW_SHARE_OF_AVERAGE of the team's average share; never before MIN_MATCHES_TO_COMPARE matches. */
   low: boolean;
 }
 
@@ -306,7 +314,7 @@ export function plannedMinutes(
     rows: rows
       .map((r) => ({
         ...r,
-        low: comparing && !r.keeper && r.inTeam && !!averageShare && fairnessBand(r.share / averageShare) === 'under',
+        low: comparing && !r.keeper && r.inTeam && !!averageShare && r.share < averageShare * LOW_SHARE_OF_AVERAGE - 1e-9,
       }))
       .sort((a, b) => Number(b.inTeam) - Number(a.inTeam) || a.share - b.share || a.seconds - b.seconds),
   };

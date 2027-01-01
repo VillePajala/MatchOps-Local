@@ -272,9 +272,9 @@ describe('plannedMinutes', () => {
     expect(averageShare).toBeCloseTo(70 / 150);
   });
 
-  it('marks those under 85 % of the average, and nobody exactly at it', () => {
-    // Average 20/50; 85 % of it is 17.
-    const matches = ['a', 'b', 'c'].map((id) => match(id, { low: 16, edge: 17, c: 23, d: 24 }));
+  it('marks those under 70 % of the average, and nobody exactly at it', () => {
+    // Average 20/50; 70 % of it is 14.
+    const matches = ['a', 'b', 'c'].map((id) => match(id, { low: 13, edge: 14, c: 26, d: 27 }));
     const { rows } = plannedMinutes(matches, everyone(matches), null);
     expect(rows.filter((r) => r.low).map((r) => r.playerId)).toEqual(['low']);
   });
