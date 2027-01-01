@@ -3,9 +3,10 @@
  * with plans, links and matches.
  */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PlannedMinutesModal from '../PlannedMinutesModal';
+import { usePlannedMinutesCount } from '@/hooks/usePlannedMinutes';
 import { getDataStore } from '@/datastore/factory';
 import { createPlan } from '@/utils/playtimePlanner/storage';
 import { ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
@@ -154,6 +155,32 @@ describe('PlannedMinutesModal', () => {
     open();
     expect(await screen.findByRole('combobox')).toHaveValue('pun');
     expect(screen.getByTestId('planned-minutes-summary')).toHaveTextContent('earlier plans of the season (1 games)');
+  });
+
+  /** @edge-case the match of a deleted team still has its list, never another team's. */
+  it("counts a deleted team's matches as those without a team", async () => {
+    const count = async (asked: string) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { result, unmount } = renderHook(() => usePlannedMinutesCount('u1', asked), {
+        wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+      });
+      await waitFor(() => expect(result.current).not.toBeNull());
+      const value = result.current;
+      unmount();
+      return value;
+    };
+    useStore(
+      makeStore([
+        { id: 'g1', teamId: 'deleted', date: '2026-12-01', plan: planWithSub('plan1', 15) },
+        { id: 'g2', teamId: 'sin', date: '2026-12-08', plan: planWithSub('plan2', 10) },
+      ]),
+    );
+    expect(await count('deleted')).toMatchObject({ isAsked: true, matchCount: 1 });
+    expect(await count('sin')).toMatchObject({ teamId: 'sin', isAsked: true, matchCount: 1 });
+
+    // Nothing filed without a team: the newest match's team answers, and says it is not the asked one.
+    useStore(twoMatches());
+    expect(await count('deleted')).toMatchObject({ teamId: 'sin', isAsked: false });
   });
 
   it('leaves last season out once this one has a match', async () => {

@@ -102,7 +102,7 @@ jest.mock('@/utils/masterRosterManager', () => ({
 jest.mock('@/hooks/usePlayerTeamNames', () => ({ usePlayerTeamNames: () => new Map([['r1', 'MePa P11']]) }));
 
 // The season's planned playing times have their own suites (plannedMinutes, PlannedMinutesModal).
-const mockPlannedCount = jest.fn((): { teamId: string; matchCount: number; season: { label: string; current: boolean } } | null => null);
+const mockPlannedCount = jest.fn((): { teamId: string; isAsked: boolean; matchCount: number; season: { label: string; current: boolean } } | null => null);
 jest.mock('@/hooks/usePlannedMinutes', () => ({ usePlannedMinutesCount: () => mockPlannedCount() }));
 jest.mock('@/components/PlannedMinutesModal', () => ({
   __esModule: true,
@@ -198,14 +198,14 @@ describe('PlanQuickView (compact planner)', () => {
   it("opens the team's planned playing times, and has no row without matches to count", async () => {
     const season = { label: '26/27', current: true };
     mockGameStore['game-1'] = { ...mockGameStore['game-1'], teamId: 'team-1' };
-    for (const none of [null, { teamId: 'team-1', matchCount: 0, season }, { teamId: 'other', matchCount: 2, season }]) {
+    for (const none of [null, { teamId: 'team-1', isAsked: true, matchCount: 0, season }, { teamId: 'other', isAsked: false, matchCount: 2, season }]) {
       mockPlannedCount.mockReturnValue(none);
       const { unmount } = renderView();
       await screen.findByTestId('plan-quick-view');
       expect(screen.queryByTestId('plan-quick-planned-minutes')).not.toBeInTheDocument();
       unmount();
     }
-    mockPlannedCount.mockReturnValue({ teamId: 'team-1', matchCount: 3, season });
+    mockPlannedCount.mockReturnValue({ teamId: 'team-1', isAsked: true, matchCount: 3, season });
     renderView();
     const row = await screen.findByTestId('plan-quick-planned-minutes');
     expect(row).toHaveTextContent('3 games this season');

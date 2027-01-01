@@ -33,6 +33,8 @@ export interface PlannedMinutesData {
   datesByTeam: Record<string, string[]>;
   /** The teams in use, and archived ones that have a match in `matches`. */
   teams: Team[];
+  /** Every team that exists, archived ones too: any other id is a deleted team. */
+  teamIds: string[];
   seasons: Season[];
   tournaments: Tournament[];
   /** Existing players: the name for the list and the short one for the headline. */
@@ -75,6 +77,7 @@ export async function loadPlannedMinutes(userId: string | undefined): Promise<Pl
     matches,
     datesByTeam,
     teams: allTeams.filter((team) => !team.archived || withMatches.has(team.id)),
+    teamIds: [...teamIds],
     seasons,
     tournaments,
     players: Object.fromEntries(
@@ -89,8 +92,13 @@ export async function loadPlannedMinutes(userId: string | undefined): Promise<Pl
   };
 }
 
+/** The asked team as the matches are filed: a deleted team's read like those that name none. */
+const askedTeam = (data: PlannedMinutesData, asked: string | undefined): string | undefined =>
+  asked && !data.teamIds.includes(asked) ? NO_TEAM : asked;
+
 /** The team to open on: the asked one if it can be chosen, else that of the newest match that counts. */
-export function startingTeam(data: PlannedMinutesData, asked: string | undefined): string {
+export function startingTeam(data: PlannedMinutesData, askedId: string | undefined): string {
+  const asked = askedTeam(data, askedId);
   const canChoose = (id: string) => data.teams.some((team) => team.id === id) || data.matches.some((m) => m.teamId === id);
   if (asked && canChoose(asked)) return asked;
   return data.matches.at(-1)?.teamId ?? data.teams[0]?.id ?? NO_TEAM;
@@ -140,6 +148,6 @@ export function usePlannedMinutesCount(userId: string | undefined, asked: string
     if (!data) return null;
     const teamId = startingTeam(data, asked);
     const { matchCount, season } = teamPlannedMinutes(data, teamId);
-    return { teamId, matchCount, season };
+    return { teamId, isAsked: teamId === askedTeam(data, asked), matchCount, season };
   }, [data, asked]);
 }
