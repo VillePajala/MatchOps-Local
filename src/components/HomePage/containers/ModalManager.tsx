@@ -9,6 +9,7 @@ import ModalPortal from '@/components/ModalPortal';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import type { GoalCardActions } from '@/components/GameStatsModal/components/GoalsCard';
 import QuickGoalSheet from '@/components/QuickGoalSheet';
+import ClockGoalsSheet from '@/components/ClockGoalsSheet';
 const GameSettingsModal = lazyModal(() => import('@/components/GameSettingsModal'));
 import PlayerAssessmentModal from '@/components/PlayerAssessmentModal';
 import { useAssessmentsEnabled } from '@/hooks/useAssessmentsEnabled';
@@ -41,6 +42,8 @@ const TEAM_CHOICE = `${secondaryButtonStyle} w-full justify-start! text-left`;
 interface ModalManagerState {
   /** The goal the quick "Who scored?" sheet is naming (D16), or null/absent when closed. */
   quickGoalEventId?: string | null;
+  /** The match's goals, opened from the score on the clock. */
+  isClockGoalsOpen?: boolean;
   isGameStatsModalOpen: boolean;
   isGameSettingsModalOpen: boolean;
   /** R3: wrap-up rows land scrolled to their section. */
@@ -75,6 +78,7 @@ interface ModalManagerData {
 interface ModalManagerHandlers {
   /** Closes the quick "Who scored?" sheet; the goal stays as logged. */
   closeQuickGoal?: () => void;
+  closeClockGoals?: () => void;
   /** Names the quick goal's scorer/assister as part of the goal's own undo step. */
   nameQuickGoal?: (event: GameEvent) => void;
   /** The finish screen's Goals card. */
@@ -177,6 +181,9 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
   const closeQuickGoal = handlers.closeQuickGoal;
   const quickGoalOpen = Boolean(state.quickGoalEventId && closeQuickGoal);
   useHardwareBackSubLevel(quickGoalOpen, () => closeQuickGoal?.());
+  const closeClockGoals = handlers.closeClockGoals;
+  const clockGoalsOpen = Boolean(state.isClockGoalsOpen && closeClockGoals);
+  useHardwareBackSubLevel(clockGoalsOpen, () => closeClockGoals?.());
   useHardwareBackSubLevel(state.isGameStatsModalOpen, handlers.toggleGameStatsModal);
   useHardwareBackSubLevel(state.isGameSettingsModalOpen, handlers.closeGameSettingsModal);
   useHardwareBackSubLevel(state.isPlayerAssessmentModalOpen, handlers.closePlayerAssessmentModal);
@@ -205,6 +212,21 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
             awayScore={data.gameSessionState.awayScore}
             onUpdateGameEvent={handlers.nameQuickGoal ?? handlers.updateGameEvent}
             onClose={closeQuickGoal}
+          />
+        )}
+
+        {state.isClockGoalsOpen && closeClockGoals && (
+          <ClockGoalsSheet
+            gameEvents={data.gameSessionState.gameEvents}
+            players={data.playersForCurrentGame}
+            masterRoster={data.masterRoster}
+            homeScore={data.gameSessionState.homeScore}
+            awayScore={data.gameSessionState.awayScore}
+            homeOrAway={data.gameSessionState.homeOrAway}
+            actions={handlers.goalCardActions}
+            onUpdateGoal={handlers.updateGameEvent}
+            onDeleteGoal={handlers.deleteGameEvent}
+            onClose={closeClockGoals}
           />
         )}
 

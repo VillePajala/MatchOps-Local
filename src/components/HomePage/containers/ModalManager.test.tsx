@@ -1,4 +1,4 @@
-import { render, screen, renderHook, act } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ModalManager } from './ModalManager';
 import { useModalHardwareBack, __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -14,6 +14,7 @@ function StatsModalMock() {
   return <div data-testid="stats-modal" />;
 }
 
+jest.mock('@/hooks/useStatsNameStyle', () => ({ useStatsNameStyle: () => 'full' }));
 jest.mock('@/components/GameStatsModal', () => ({
   __esModule: true,
   default: StatsModalMock,
@@ -290,5 +291,66 @@ describe('ModalManager', () => {
     });
     expect(close).toHaveBeenCalledTimes(1);
     expect(goHome).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The goals opened from the clock's score: a wrong scorer is corrected during play, and the phone's
+   * back goes one step at a time - the edit sheet, the list, and only then the match.
+   * @critical
+   */
+  describe('the goals behind the clock\'s score', () => {
+    const goal = { id: 'g1', type: 'goal' as const, time: 60, scorerId: 'p1' };
+    const open = () => {
+      const props = createProps();
+      props.state.isClockGoalsOpen = true;
+      props.handlers.closeClockGoals = jest.fn();
+      props.handlers.updateGameEvent = jest.fn();
+      props.data.gameSessionState = { ...initialGameSessionStatePlaceholder, gameEvents: [goal], homeScore: 1 };
+      props.data.playersForCurrentGame = [{ id: 'p1', name: 'Onni' }, { id: 'p2', name: 'Toivo' }];
+      renderWithProvider(<ModalManager {...props} />);
+      return props;
+    };
+    /** Each tap half a second after the one before: not the rest of a double tap. */
+    const tapper = () => {
+      let now = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      return { tap: (el: HTMLElement) => act(() => { now += 500; el.click(); }), end: () => clock.mockRestore() };
+    };
+
+    it('changes the scorer', () => {
+      const props = open();
+      const sheet = screen.getByTestId('clock-goals-sheet');
+      expect(within(sheet).queryByTestId('goals-add')).not.toBeInTheDocument();
+      const { tap, end } = tapper();
+      tap(within(screen.getByTestId('goal-row')).getAllByRole('button')[0]);
+      tap(screen.getByTestId('goal-pick-scorer'));
+      tap(screen.getByRole('button', { name: 'Toivo' }));
+      tap(screen.getByTestId('goal-save'));
+      end();
+      expect(props.handlers.updateGameEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1', time: 60, scorerId: 'p2' }));
+      expect(screen.getByTestId('clock-goals-sheet')).toBeInTheDocument();
+      expect(props.handlers.closeClockGoals).not.toHaveBeenCalled();
+    });
+
+    it('Escape closes the edit sheet first, then the list', () => {
+      const props = open();
+      const { tap, end } = tapper();
+      tap(within(screen.getByTestId('goal-row')).getAllByRole('button')[0]);
+      end();
+      act(() => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); });
+      expect(screen.queryByTestId('goal-pick-scorer')).not.toBeInTheDocument();
+      expect(props.handlers.closeClockGoals).not.toHaveBeenCalled();
+      act(() => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); });
+      expect(props.handlers.closeClockGoals).toHaveBeenCalledTimes(1);
+    });
+
+    it('the phone\'s back closes the list INSTEAD of exiting the match', async () => {
+      const goHome = jest.fn();
+      renderHook(() => useModalHardwareBack(true, goHome));
+      const props = open();
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+      expect(props.handlers.closeClockGoals).toHaveBeenCalledTimes(1);
+      expect(goHome).not.toHaveBeenCalled();
+    });
   });
 });

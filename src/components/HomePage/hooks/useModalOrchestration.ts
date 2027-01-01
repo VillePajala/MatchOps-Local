@@ -378,6 +378,7 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
   const modalManagerProps: ModalManagerProps = {
     state: {
       quickGoalEventId: timerManagement.quickGoalEventId,
+      isClockGoalsOpen: timerManagement.isClockGoalsOpen,
       isGameStatsModalOpen,
       isGameSettingsModalOpen,
       gameSettingsInitialSection,
@@ -407,6 +408,7 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
     },
     handlers: {
       closeQuickGoal: timerManagement.handleCloseQuickGoal,
+      closeClockGoals: timerManagement.handleCloseClockGoals,
       nameQuickGoal: timerManagement.handleNameQuickGoal,
       goalCardActions: timerManagement.goalCardActions,
       updateGameEvent: handleUpdateGameEvent,

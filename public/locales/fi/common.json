@@ -5078,6 +5078,8 @@
       "deleteFailed": "Harjoitustapahtumaa ei saatu poistettua. Yritä uudelleen.",
       "deleteTitle": "Poistetaanko harjoitustapahtuma?",
       "discardBody": "Harjoitustapahtuman muutoksia ei ole tallennettu.",
+      "discardNewTitle": "Hylätäänkö harjoitustapahtuma?",
+      "discardNewBody": "Keskeneräistä harjoitustapahtumaa ei ole tallennettu.",
       "editGroups": "Muodosta ryhmät",
       "emptyGroup": "Ei pelaajia",
       "freeTitle": "Harjoitteen nimi",

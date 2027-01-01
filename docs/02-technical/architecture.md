@@ -278,6 +278,7 @@ The match clock is the core of match day. This section states the rules it must 
 | Killed through the period end | Opens at the break, saved | bench "4.26" scenarios |
 | Two remounts in a row | Both recover (the anchor is not consumed on read) | bench "4.22" |
 | Another game opened mid-match | The running game keeps its anchor and is saved on leaving | bench "4.22/4.29" |
+| Home while the clock runs | The match's card shows the running time from the anchor; a paused clock stands | `RunningPeriodClock.test` |
 | Boot before data settles | Waits for the refetch, opens the persisted game | bench "4.32" |
 | Undo at any phase | Clock, period and status untouched | `useGameSessionCoordination.test`, `useGameSessionWithHistory.behaviour.test` |
 

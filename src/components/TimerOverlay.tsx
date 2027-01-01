@@ -7,6 +7,7 @@ import { IntervalLog, SubAlertLevel } from '@/types'; // Import types
 import { mostUrgentAlert, type PlannedSubGroup } from '@/utils/playtimePlanner/planPrompt';
 import { formatTime } from '@/utils/time';
 import SteadyDigits from '@/components/SteadyDigits';
+import ScoreButton from '@/components/ScoreButton';
 import { OPPONENT_GOAL_DOUBLE_TAP_MS } from '@/config/constants';
 import logger from '@/utils/logger';
 import ConfirmationModal from './ConfirmationModal';
@@ -46,6 +47,8 @@ interface TimerOverlayProps {
    * the goal is logged at once, then "Who scored?"); the name is historical.
    */
   onQuickGoal?: () => void;
+  /** A tap on the score: the match's goals, to correct or delete one. Absent: the score is plain text. */
+  onOpenGoals?: () => void;
   onOpenPlayerAssessmentModal?: () => void;
   /** Phase 1b (7c): the one CTA at game end - closes the overlay and opens the
    *  Finish this game spine. When wired, it replaces the assess-players button
@@ -156,6 +159,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   onResetTimer,
   onEndPeriod,
   onQuickGoal = () => { logger.warn('onQuickGoal handler not provided'); },
+  onOpenGoals,
   onOpenPlayerAssessmentModal,
   onFinishGame,
   onRecordOpponentGoal = () => { logger.warn('onRecordOpponentGoal handler not provided'); },
@@ -503,7 +507,15 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         <div className="mb-[min(1rem,var(--gap))] w-full">
           <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 text-[clamp(13px,3.9vw,17px)] font-semibold">
             <span className="text-ink text-right leading-tight line-clamp-2 break-words text-balance" title={displayHomeTeamName}>{displayHomeTeamName}</span>
-            <span className="flex items-center justify-center gap-2.5 whitespace-nowrap">
+            {/* The score opens the match's goals: a wrong scorer is corrected here, without leaving the clock. */}
+            <ScoreButton
+              homeScore={homeScore}
+              awayScore={awayScore}
+              onClick={onOpenGoals}
+              className="flex items-center justify-center gap-2.5 whitespace-nowrap"
+              buttonClassName="-my-1 min-h-[48px] rounded-2xl"
+              testId="timer-score"
+            >
               {/* NUMBERS LEAD (owner, 2026-09-16). The team names stay at
                   text-xl; only the score grows, because the score is what is
                   glanced at from the touchline and the names are already
@@ -517,7 +529,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
               <SteadyDigits className={`font-display italic font-extrabold text-[40px] leading-none pr-[3px] ${scoreNumeralClass}`}>
                 {String(awayScore)}
               </SteadyDigits>
-            </span>
+            </ScoreButton>
             {/* --- Opponent Name Display/Edit --- */}
             {isEditingOpponentName ? (
                 <input

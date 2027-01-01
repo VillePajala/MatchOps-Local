@@ -5,7 +5,7 @@
  * wrong side is theirs, at a glance, for ninety minutes.
  */
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import GameInfoBar from './GameInfoBar';
 
 jest.mock('react-i18next', () => ({
@@ -37,4 +37,13 @@ describe('GameInfoBar marks neither side', () => {
       expect(screen.getByTitle(name).getAttribute('style') ?? '').not.toContain('inset');
     }
   });
+});
+
+/** The score opens the match's goals, as on the clock. */
+it('a tap on the score opens the goals', () => {
+  const onOpenGoals = jest.fn();
+  render(<GameInfoBar {...props({ homeScore: 2, awayScore: 1, onOpenGoals })} />);
+  fireEvent.click(screen.getByTestId('match-score'));
+  expect(onOpenGoals).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('match-score')).toHaveAccessibleName(/2–1$/);
 });

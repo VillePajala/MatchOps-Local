@@ -18,6 +18,8 @@ export interface TrainingSessionsState {
   save: (session: TrainingSession) => Promise<TrainingSession | null>;
   /** Resolves false when the delete failed. */
   remove: (id: string) => Promise<boolean>;
+  /** Whose sessions these are (null: nobody signed in). */
+  userId: string | null | undefined;
   /** Read the list again (after a load error). */
   refetch: () => void;
 }
@@ -95,5 +97,5 @@ export function useTrainingSessions(): TrainingSessionsState {
     void refetchQuery();
   }, [refetchQuery]);
 
-  return { sessions: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove, refetch };
+  return { userId, sessions: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove, refetch };
 }

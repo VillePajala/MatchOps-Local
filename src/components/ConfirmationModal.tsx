@@ -137,7 +137,9 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     >
       <div className={dialogContainerStyle}>
         {/* Title */}
-        <h3 id={titleId} className={`${dialogTitleStyle} mb-3`}>
+        {/* With large text the title stops growing at 8.5 % of the screen width (24 px as normal), so a
+            long Finnish word ("harjoitustapahtuma?") stays whole inside the card. */}
+        <h3 id={titleId} className={`${dialogTitleStyle} mb-3 break-words`} style={{ fontSize: 'min(1.5rem, 8.5vw)' }}>
           {title}
         </h3>
 

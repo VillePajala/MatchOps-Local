@@ -5078,6 +5078,8 @@
       "deleteFailed": "Could not delete the practice session. Try again.",
       "deleteTitle": "Delete practice session?",
       "discardBody": "Your changes to this practice session are not saved.",
+      "discardNewTitle": "Discard this practice session?",
+      "discardNewBody": "The unfinished practice session is not saved.",
       "editGroups": "Make groups",
       "emptyGroup": "No players",
       "freeTitle": "Drill name",

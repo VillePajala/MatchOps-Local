@@ -3,6 +3,58 @@
   "releases": [
     {
       "date": "2027-01-01",
+      "fi": [
+        "Suunnitelma: kenttä näkyy heti ylimpänä, ja muodostelman voi vaihtaa.",
+        "Suunnitellut peliajat: näet, kenelle on tällä kaudella suunniteltu vähiten peliaikaa."
+      ],
+      "en": [
+        "Plan: the pitch comes first, and you can change the formation.",
+        "Planned playing time: see who has been planned the least this season."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "en": ["Home: the clock of a match in progress now keeps running on the Home screen too."],
+      "fi": ["Ottelukello: käynnissä olevan ottelun aika juoksee nyt myös kotinäkymässä."]
+    },
+    {
+      "date": "2027-01-01",
+      "fi": [
+        "Maalit: väärän maalintekijän voi korjata jo ottelun aikana. Napauta tulosta."
+      ],
+      "en": [
+        "Goals: tap the score to correct a wrong scorer during the match."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "fi": [
+        "Treenit: keskeneräinen harjoitustapahtuma säilyy, vaikka sovellus sulkeutuu."
+      ],
+      "en": [
+        "Training: an unfinished practice session is kept even if the app closes."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "fi": [
+        "Pieniä korjauksia ja parannuksia."
+      ],
+      "en": [
+        "Small fixes and improvements."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "en": [
+        "Updates: what changed stays on screen until you have read it."
+      ],
+      "fi": [
+        "Päivitykset: näet aina, mikä muuttui. Tieto pysyy näkyvissä, kunnes painat Selvä."
+      ]
+    },
+    {
+      "date": "2027-01-01",
       "en": [
         "Next match: add the kick-off time and home or away.",
         "Repeat last match: what you typed stays.",
