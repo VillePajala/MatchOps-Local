@@ -927,11 +927,17 @@ export function HomeTeamScopeSelect({
   teams,
   scope,
   onChange,
+  allTeams = true,
+  label,
   t,
 }: {
   teams: Array<{ id: string; label: string }>;
   scope: string;
   onChange: (scope: string) => void;
+  /** Offer "All teams" (a list that only makes sense for one team does not). */
+  allTeams?: boolean;
+  /** The field's accessible name, when it is not Home's numbers. */
+  label?: string;
   t: TFunction;
 }) {
   if (teams.length < 2) return null;
@@ -946,10 +952,10 @@ export function HomeTeamScopeSelect({
       <select
         value={scope}
         onChange={(e) => onChange(e.target.value)}
-        aria-label={t('startScreen.dashTeamScope', 'Which team these numbers are about')}
+        aria-label={label ?? t('startScreen.dashTeamScope', 'Which team these numbers are about')}
         className="min-h-11 min-w-0 flex-1 appearance-none truncate bg-transparent pr-7 text-base font-semibold text-ink focus:outline-none [&>option]:bg-surface"
       >
-        <option value="all">{t('startScreen.dashAllTeams', 'All teams')}</option>
+        {allTeams && <option value="all">{t('startScreen.dashAllTeams', 'All teams')}</option>}
         {teams.map((team) => (
           <option key={team.id} value={team.id}>{team.label}</option>
         ))}

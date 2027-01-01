@@ -62,6 +62,15 @@ describe('resolveNextGameContext', () => {
     expect(resolveNextGameContext(base({ storedFormat: '5v5' }))!.fieldSize).toBe('5v5');
   });
 
+  it("the latest plan's formation is offered again; without a plan there is none to offer", () => {
+    const plan = createPlan({
+      name: 'p', players: [], gameCount: 1, formationId: '8v8-3-3-1', numberOfPeriods: 2, periodMinutes: 25, teamId: 't1',
+    });
+    const ctx = resolveNextGameContext(base({ plans: [plan] }))!;
+    expect([ctx.fieldSize, ctx.formationId]).toEqual(['8v8', '8v8-3-3-1']);
+    expect(resolveNextGameContext(base())!.formationId).toBeUndefined();
+  });
+
   it("the team's latest game sets the length; its latest plan sets the format", () => {
     const plan = createPlan({
       name: 'p',

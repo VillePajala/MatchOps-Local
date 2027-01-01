@@ -15,8 +15,9 @@
 
 import type { AppState, GameType, Player } from '@/types';
 import type { StartNewGameRequest } from '@/components/HomePage/utils/newGameHandlers';
-import { getDefaultPresetIdForSize, type FieldSize } from '@/config/formationPresets';
+import { getDefaultPresetIdForSize, getPresetById, type FieldSize } from '@/config/formationPresets';
 import { createPlan } from '@/utils/playtimePlanner/storage';
+import { changeGameFormation } from '@/utils/playtimePlanner/lineup';
 import { suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
 import { isGamePlayed, reapplyPlanToGame, type ReapplyBlockedReason } from '@/utils/playtimePlanner/reapply';
@@ -33,6 +34,8 @@ export interface NextGamePairInput {
   /** The squad, in the order the coach entered it. */
   players: Player[];
   fieldSize: FieldSize;
+  /** The formation the coach used last in this format; missing = the format's usual one. */
+  formationId?: string;
   gameType: GameType;
   /** '' when the coach did not give one. */
   ageGroup: string;
@@ -67,7 +70,7 @@ export function buildFirstPlan(input: NextGamePairInput): PlaytimePlan {
     name: `${input.team.name} – ${input.opponentName}`,
     players: input.players.map((p) => ({ id: p.id, name: p.name })),
     gameCount: 1,
-    formationId: getDefaultPresetIdForSize(input.fieldSize),
+    formationId: input.formationId ?? getDefaultPresetIdForSize(input.fieldSize),
     numberOfPeriods: input.numberOfPeriods,
     periodMinutes: input.periodMinutes,
     teamId: input.team.id,
@@ -288,6 +291,20 @@ export function changePlanGameLength(
   });
   const updated = { ...plan, games };
   return needsSuggest ? suggestFairShareLineup(updated) : updated;
+}
+
+/**
+ * Another formation for the planned game. In the same format everybody keeps
+ * their place by number, their minutes and their changes; another format has
+ * another number of players, so the lineup is suggested again (around a
+ * keeper the coach picked).
+ */
+export function changePlanFormation(plan: PlaytimePlan, planGameId: string, formationId: string): PlaytimePlan {
+  const game = plan.games.find((g) => g.id === planGameId);
+  if (!game || game.formationId === formationId) return plan;
+  const games = plan.games.map((g) => (g.id === planGameId ? changeGameFormation(g, formationId) : g));
+  const sameFormat = getPresetById(game.formationId)?.fieldSize === getPresetById(formationId)?.fieldSize;
+  return sameFormat ? { ...plan, games } : suggestFairShareLineup({ ...plan, games });
 }
 
 export interface SyncPairedGameDeps {

@@ -157,6 +157,11 @@ interface PlanFieldViewProps {
    * tap would swap two players by surprise.
    */
   selectionResetKey?: string;
+  /**
+   * false = no strip of the players who come on later: on a screen that lists
+   * everybody's minutes they already stand in their pill and in that list.
+   */
+  comingOnStrip?: boolean;
   /** A placement was selected (again) on this pitch, or its selection ended. */
   onSelectionActiveChange?: (active: boolean) => void;
 }
@@ -201,6 +206,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   game,
   players,
   onAssign,
+  comingOnStrip = true,
   minutesByPlayer,
   highlightPlayerIds = [],
   onRequestSub,
@@ -939,7 +945,9 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                     aria-label={starterLabel}
                     aria-pressed={slotSelected}
                     className={[
-                      'flex min-w-0 items-center justify-center overflow-hidden px-2 text-[10px] font-bold text-white whitespace-nowrap',
+                      'flex items-center justify-center overflow-hidden px-2 text-[10px] font-bold text-white whitespace-nowrap',
+                      // A short name beside a long one stays whole; the long one is cut.
+                      shownSubs.length === 1 && shortName(name ?? '').length <= 6 ? 'shrink-0' : 'min-w-0',
                       stacked ? 'py-1' : grid ? 'h-10' : '',
                       segmentFocus,
                       slotSelected ? 'z-10' : '',
@@ -1170,7 +1178,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
               </p>
             )}
           </div>
-        ) : bench.length === 0 && comingOn.length === 0 ? (
+        ) : !comingOnStrip && bench.length === 0 && comingOn.length > 0 ? null : bench.length === 0 && comingOn.length === 0 ? (
           <p className={subtextStyle}>
             {absentSet.size > 0
               ? t('playtimePlanner.lineup.benchEmptyAbsent', 'Everyone is placed or absent.')
@@ -1191,7 +1199,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
               </>
             )}
             {/* Players due on as a sub: not free to fill a kickoff spot. */}
-            {comingOn.length > 0 && (
+            {comingOnStrip && comingOn.length > 0 && (
               <div className={bench.length > 0 ? 'mt-4' : ''}>
                 <p className={`${sectionLabelStyle} px-2 mb-2.5`}>
                   {t('playtimePlanner.lineup.comingOnLabel', 'Coming on as a sub')}

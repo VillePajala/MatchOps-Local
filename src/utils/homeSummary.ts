@@ -935,7 +935,7 @@ export function featuredCompetition(
 }
 
 /** The same calendar day a year earlier (29 February clamps to the 28th). */
-function oneYearBefore(iso: string): string {
+export function oneYearBefore(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
   return `${String(y - 1).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(Math.min(d, 28)).padStart(2, '0')}`;

@@ -6,8 +6,8 @@
  *
  * The coach lands here right after naming the next game. It is the planner
  * reduced to one game: no Pelit / Tasapaino / Asetukset tabs, just the facts,
- * the planned minutes, the pitch with tap-to-swap (PlanFieldView, the same
- * pitch the full planner uses), the keeper line, how the changes are made
+ * the pitch first, as in the full planner, with tap-to-swap (PlanFieldView, the same
+ * pitch), the planned minutes, the keeper line, how the changes are made
  * (even minutes, or half time only), "Sekoita uudelleen", and
  * "muuta" for the date and the length. "Tarkempi muokkaus" opens the FULL
  * planner for the same plan as a layer; closing it returns here with the
@@ -29,7 +29,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { useQueryClient } from '@tanstack/react-query';
-import { HiCheck } from 'react-icons/hi2';
+import { HiCheck, HiOutlineChevronDown, HiOutlineChevronRight } from 'react-icons/hi2';
 import { queryKeys } from '@/config/queryKeys';
 import { useToast } from '@/contexts/ToastProvider';
 import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
@@ -47,11 +47,13 @@ import { toEnginePlan } from '@/utils/playtimePlanner/adapter';
 import { ensureStartingSlots, gameKeepers, keepersAreSuggested, noteKeeperPick } from '@/utils/playtimePlanner/lineup';
 import { planSpread, subMoments } from '@/utils/playtimePlanner/spread';
 import { defaultSubTimeSeconds } from '@/utils/playtimePlanner/subs';
+import { NO_TEAM } from '@/utils/playtimePlanner/plannedMinutes';
 import type { PlaytimePlan, PlanGame, PlanRotation } from '@/utils/playtimePlanner/types';
 import { getGame, saveGame, updateGameDetails } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getPresetById } from '@/config/formationPresets';
 import {
+  changePlanFormation,
   changePlanGameLength,
   changePlanKeepers,
   changePlanRotation,
@@ -63,12 +65,15 @@ import {
 } from '@/services/nextGamePair';
 import { formatShortGameDay } from '@/utils/nextGameDates';
 import { formatTeams, gameSide, type GameSide } from '@/utils/gameResult';
+import PlanFormationFields from '@/components/PlanFormationFields';
 import KickoffAndSideFields from '@/components/KickoffAndSideFields';
 import type { AppState } from '@/types';
 import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldView';
 import { fairnessCell } from '@/utils/playtimePlanner/colors';
 import BottomSheet from '@/components/BottomSheet';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import PlannedMinutesModal, { plannedGamesText } from '@/components/PlannedMinutesModal';
+import { usePlannedMinutesCount } from '@/hooks/usePlannedMinutes';
 import { lineupMatchesPlan } from '@/services/attendance';
 import {
   giveRefusal,
@@ -106,6 +111,51 @@ const changeLinkStyle =
 /** A secondary action drawn as a quiet underlined link (44px target). */
 const quietActionStyle =
   'inline-flex min-h-11 items-center px-2 font-ui text-sm font-semibold text-ink-2 hover:text-ink underline decoration-ink-3/70 underline-offset-[3px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
+
+/** One row of the plan's lists: what it is, what it is now, and the way to change it. */
+const PlanRow: React.FC<{
+  label: string;
+  value: string;
+  /** Omit where there is nothing to choose: the row then only tells. */
+  onClick?: () => void;
+  /** The row folds its editor out under itself; omit when it opens another view. */
+  open?: boolean;
+  opensDialog?: boolean;
+  /** The value always under the label: for a longer text. */
+  stacked?: boolean;
+  ariaLabel?: string;
+  testId?: string;
+}> = ({ label, value, onClick, open, opensDialog, stacked, ariaLabel, testId }) => {
+  const Chevron = open === undefined ? HiOutlineChevronRight : HiOutlineChevronDown;
+  const content = (
+    <>
+      {/* Side by side; a value that does not fit goes under its label (large text). */}
+      <span className={`min-w-0 flex-1 ${stacked ? '' : 'flex flex-wrap items-center justify-between gap-x-3'}`}>
+        <span className="block text-base font-semibold leading-snug text-ink">{label}</span>
+        <span className={stacked ? `${subtextStyle} block` : 'text-base leading-snug text-ink-2 tabular-nums'}>{value}</span>
+      </span>
+      {onClick && (
+        <Chevron className={`h-4 w-4 flex-none text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      )}
+    </>
+  );
+  const rowStyle = 'flex min-h-14 w-full items-center gap-3 py-2.5 pl-[18px] pr-4 text-left';
+  return onClick ? (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={onClick}
+      aria-expanded={open}
+      aria-haspopup={opensDialog ? 'dialog' : undefined}
+      aria-label={ariaLabel && `${ariaLabel}: ${value}`}
+      className={`${rowStyle} focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={rowStyle} data-testid={testId}>{content}</div>
+  );
+};
 
 /** How long "Kumoa" stays after the whole lineup was made again (as in the full planner). */
 const UNDO_TOAST_MS = 10_000;
@@ -167,15 +217,22 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const [plan, setPlan] = useState<PlaytimePlan | null>(null);
   const [game, setGame] = useState<AppState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [editing, setEditing] = useState<null | 'date' | 'length' | 'keeper'>(null);
+  const [editing, setEditing] = useState<null | 'date' | 'length' | 'formation' | 'keeper'>(null);
   // The keeper picker's second row ("who takes over at half time").
   const [secondKeeperOpen, setSecondKeeperOpen] = useState(false);
   const [rotationSheetOpen, setRotationSheetOpen] = useState(false);
   const [fullPlannerOpen, setFullPlannerOpen] = useState(false);
+  // "Suunnitellut peliajat": the team's earlier matches, for who has had the least.
+  const [plannedMinutesOpen, setPlannedMinutesOpen] = useState(false);
+  const gameTeamId = game?.teamId || NO_TEAM;
+  const teamCount = usePlannedMinutesCount(userId, gameTeamId);
+  // This match's own team only: without matches to count there is no row.
+  const earlier = teamCount?.isAsked && teamCount.matchCount > 0 ? teamCount : null;
   // Draft values for the inline editors.
   const [whenDraft, setWhenDraft] = useState<MatchWhen>({ gameDate: '', gameTime: '', homeOrAway: 'home' });
   const [periodsDraft, setPeriodsDraft] = useState<1 | 2>(2);
   const [minutesDraft, setMinutesDraft] = useState(15);
+  const [formationDraft, setFormationDraft] = useState('');
   // The coach moved players on the game's pitch by hand since the plan was
   // applied (the attendance sheet's same check). A plan edit re-applies the
   // plan to the pitch, so the first one asks first (review R13).
@@ -390,7 +447,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const undoOfferRef = useRef<{ after: PlaytimePlan; toastId: string | undefined } | null>(null);
   const [lineupVersion, setLineupVersion] = useState(0);
   const applyNewLineup = useCallback(
-    (next: PlaytimePlan) => {
+    (next: PlaytimePlan, message = t('firstPlan.newLineup', 'New lineup made')) => {
       if (!plan || next === plan) return;
       const before = plan;
       const wasHandEdited = handEditedRef.current;
@@ -411,7 +468,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         const replaced = undoOfferRef.current;
         if (replaced?.toastId) dismissToast(replaced.toastId);
         undoOfferRef.current = offer;
-        offer.toastId = showToast(t('firstPlan.newLineup', 'New lineup made'), 'success', {
+        offer.toastId = showToast(message, 'success', {
           durationMs: UNDO_TOAST_MS,
           action: {
             label: t('controlBar.undo', 'Undo'),
@@ -509,7 +566,10 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         id: m.playerId,
         name: nameById.get(m.playerId) ?? m.playerId,
         ...byPlayer[m.playerId],
-      }));
+      }))
+      // Fewest minutes first, like the season list and Tasapaino: who gets too
+      // little is the first thing seen (owner 2027-01-01).
+      .sort((a, b) => a.minutes - b.minutes || a.name.localeCompare(b.name, 'fi'));
     return { minutesRows: rows, minutesByPlayer: byPlayer };
   }, [plan, planGame, nameById]);
 
@@ -567,6 +627,20 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         );
       }
     });
+  };
+  const openFormationEditor = () => {
+    if (!planGame) return;
+    setFormationDraft(planGame.formationId);
+    setEditing((e) => (e === 'formation' ? null : 'formation'));
+  };
+  const applyFormation = () => {
+    setEditing(null);
+    if (!plan || !planGame) return;
+    const sameFormat = getPresetById(formationDraft)?.fieldSize === getPresetById(planGame.formationId)?.fieldSize;
+    applyNewLineup(
+      changePlanFormation(plan, planGame.id, formationDraft),
+      sameFormat ? t('firstPlan.formationChanged', 'Formation changed') : undefined,
+    );
   };
   const openKeeperEditor = () => {
     setSecondKeeperOpen(secondKeeperId !== null);
@@ -658,12 +732,11 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   }
 
   const fieldSize = getPresetById(planGame.formationId)?.fieldSize ?? '';
-  const playerCount = plan.players.length - (planGame.absentIds?.length ?? 0);
   const comingPlayers = plan.players.filter((p) => !(planGame.absentIds ?? []).includes(p.id));
   const halfTime = planGame.numberOfPeriods === 2 ? defaultSubTimeSeconds(planGame) : null;
   const keeperLine = keeperId
     ? [
-        t('firstPlan.keeper', 'In goal: {{name}}', { name: nameById.get(keeperId) ?? '' }),
+        nameById.get(keeperId) ?? '',
         ...laterKeepers.map((s) => {
           const name = nameById.get(s.inPlayerId ?? '') ?? '';
           return s.timeSeconds === halfTime
@@ -672,6 +745,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         }),
       ].join(', ')
     : t('firstPlan.noKeeper', 'No keeper yet');
+  const whenText = [formatShortGameDay(game.gameDate, language), game.gameTime].filter(Boolean).join(' · ');
   const rotationLabel = (rotation: PlanRotation, moments: number): string => {
     if (rotation === 'even') return t('firstPlan.rotationEven', 'Even minutes');
     // A bench too big for one round needs more moments: then it is not "half time only".
@@ -687,57 +761,79 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
       className="s1-canvas relative h-screen h-[100dvh] overflow-y-auto font-ui text-ink"
     >
       <div className="w-full max-w-md mx-auto px-4 pt-[env(safe-area-inset-top)] pb-[max(2rem,env(safe-area-inset-bottom))] space-y-4">
-        <header className="space-y-2">
+        <header>
           <div className="-mx-4">
             <CollapsibleModalHeader title={t('firstPlan.title', 'Plan')} headingLevel={1} />
           </div>
-          {/* The dot stands in the teams' left padding: when they wrap to their own
-              line it falls outside the paragraph and is clipped away. */}
-          <p className="text-[15px] text-ink-2 overflow-x-clip">
-            <span className="-ml-4 flex flex-wrap items-center">
-            <span className="pl-4 pr-1.5" data-testid="plan-quick-date">
-              {[formatShortGameDay(game.gameDate, language), game.gameTime].filter(Boolean).join(' · ')}
-            </span>
-            <button
-              type="button"
-              onClick={openDateEditor}
-              aria-expanded={editing === 'date'}
-              aria-label={t('firstPlan.changeDateAria', 'Change the date, time or home/away')}
-              className={changeLinkStyle}
-            >
-              {t('firstPlan.change', 'change')}
-            </button>
-            <span className="relative pl-4">
-              <span aria-hidden="true" className="absolute left-1.5">·</span>
-              <span className="font-semibold text-ink" data-testid="plan-quick-teams">
-                {formatTeams(game.teamName, game.opponentName, game.homeOrAway)}
-              </span>
-            </span>
-            </span>
-          </p>
-          <p className="text-[15px] text-ink-2 flex flex-wrap items-center gap-x-1.5" data-testid="plan-quick-facts">
-            <span>
-              {t('firstPlan.facts', '{{players}} players · {{format}} · {{periods}} × {{minutes}} min', {
-                players: playerCount,
-                format: fieldSize,
-                periods: planGame.numberOfPeriods,
-                minutes: planGame.periodMinutes,
-              })}
-            </span>
-            <button
-              type="button"
-              onClick={openLengthEditor}
-              aria-expanded={editing === 'length'}
-              aria-label={t('firstPlan.changeLengthAria', 'Change the length')}
-              className={changeLinkStyle}
-            >
-              {t('firstPlan.change', 'change')}
-            </button>
-          </p>
+          {/* Two small lines, no card: the pitch is what the coach came for, and the
+              length and format are in the rows below (owner 2027-01-01). */}
+          <div className="-mt-1 text-center">
+            <h2 className="break-words text-base font-semibold leading-snug text-ink" data-testid="plan-quick-teams">
+              {formatTeams(game.teamName, game.opponentName, game.homeOrAway)}
+            </h2>
+            <p className={`${subtextStyle} mt-0.5 tabular-nums`} data-testid="plan-quick-date">{whenText}</p>
+          </div>
         </header>
 
+        <div className="space-y-2">
+        <PlanFieldView
+          game={planGame}
+          comingOnStrip={false}
+          players={plan.players}
+          minutesByPlayer={minutesByPlayer}
+          onAssign={handleAssign}
+          onSwapPlayers={handleSwap}
+          onSetSubPlayer={handleSetSubPlayer}
+          onMoveSub={handleMoveSub}
+          onPromoteSub={handlePromoteSub}
+          selectionResetKey={[editing, rotationSheetOpen, fullPlannerOpen, lineupVersion].join()}
+        />
+          <p className={`${subtextStyle} px-1`}>
+            {t('firstPlan.swapHint', 'Swap two players\' places: tap one and then the other.')}
+          </p>
+        </div>
+
+        <section aria-labelledby="plan-quick-minutes-heading" className={groupedListStyle}>
+          <h2 id="plan-quick-minutes-heading" className={`${sectionLabelStyle} px-[18px] pb-2.5 pt-3.5`}>
+            {t('firstPlan.plannedMinutes', 'Planned playing time')}
+          </h2>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 px-3 pb-3" data-testid="plan-quick-minutes">
+            {minutesRows.map((row) => (
+              <li
+                key={row.id}
+                className="flex items-center justify-between gap-1 px-2.5 min-h-10 rounded-[14px] text-[13px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
+                style={{ backgroundColor: fairnessCell(row.ratio), textShadow: '0 1px 2px rgba(0,0,0,0.45)' }}
+              >
+                <span className="truncate font-semibold">{row.name}</span>
+                <span className="shrink-0 tabular-nums text-white/90">{row.minutes}&#39;</span>
+              </li>
+            ))}
+          </ul>
+          {earlier && (
+            <div className="border-t border-hairline">
+              <PlanRow
+                testId="plan-quick-planned-minutes"
+                label={t('firstPlan.seasonMinutes', 'Planned playing time this season')}
+                value={plannedGamesText(earlier, t)}
+                stacked
+                onClick={() => setPlannedMinutesOpen(true)}
+              />
+            </div>
+          )}
+        </section>
+
+        <div className={groupedListStyle}>
+          <ul>
+            <li className={`${listRowStyle} block! p-0!`}>
+              <PlanRow
+                label={t('firstPlan.rowWhen', 'Time')}
+                value={whenText}
+                onClick={openDateEditor}
+                open={editing === 'date'}
+                ariaLabel={t('firstPlan.changeDateAria', 'Change the date, time or home/away')}
+              />
         {editing === 'date' && (
-          <div className="s1-list p-4 space-y-3">
+          <div className="space-y-3 px-4 pb-4 pt-1">
             <label htmlFor="plan-quick-date-input" className={labelStyle}>
               {t('nextGameStep.dateLabel', 'Date')}
             </label>
@@ -769,9 +865,20 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             </div>
           </div>
         )}
-
+            </li>
+            <li className={`${listRowStyle} block! p-0!`}>
+              <PlanRow
+                label={t('firstPlan.rowLength', 'Length')}
+                value={t('firstPlan.lengthValue', '{{periods}} × {{minutes}} min', {
+                  periods: planGame.numberOfPeriods,
+                  minutes: planGame.periodMinutes,
+                })}
+                onClick={openLengthEditor}
+                open={editing === 'length'}
+                ariaLabel={t('firstPlan.changeLengthAria', 'Change the length')}
+              />
         {editing === 'length' && (
-          <div className="s1-list p-4 space-y-3" data-testid="plan-quick-length-editor">
+          <div className="space-y-3 px-4 pb-4 pt-1" data-testid="plan-quick-length-editor">
             <div className={segmentTrackStyle} role="group" aria-label={t('firstPlan.periodsLabel', 'Periods')}>
               {([1, 2] as const).map((n) => (
                 <button
@@ -812,56 +919,39 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             </div>
           </div>
         )}
-
-        <section aria-labelledby="plan-quick-minutes-heading">
-          <h2 id="plan-quick-minutes-heading" className={`${sectionLabelStyle} mb-2`}>
-            {t('firstPlan.plannedMinutes', 'Planned playing time')}
-          </h2>
-          <ul className="grid grid-cols-3 gap-1.5" data-testid="plan-quick-minutes">
-            {minutesRows.map((row) => (
-              <li
-                key={row.id}
-                className="flex items-center justify-between gap-1 px-2.5 min-h-10 rounded-[14px] text-[13px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
-                style={{ backgroundColor: fairnessCell(row.ratio), textShadow: '0 1px 2px rgba(0,0,0,0.45)' }}
-              >
-                <span className="truncate font-semibold">{row.name}</span>
-                <span className="shrink-0 tabular-nums text-white/90">{row.minutes}&#39;</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <PlanFieldView
-          game={planGame}
-          players={plan.players}
-          minutesByPlayer={minutesByPlayer}
-          onAssign={handleAssign}
-          onSwapPlayers={handleSwap}
-          onSetSubPlayer={handleSetSubPlayer}
-          onMoveSub={handleMoveSub}
-          onPromoteSub={handlePromoteSub}
-          selectionResetKey={[editing, rotationSheetOpen, fullPlannerOpen, lineupVersion].join()}
-        />
-
-        <div className="space-y-1">
-          <p className="text-[15px] text-ink flex flex-wrap items-center gap-x-1.5" data-testid="plan-quick-keeper">
-            <span>{keeperLine}</span>
-            {keeperId && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={openKeeperEditor}
-                  aria-expanded={editing === 'keeper'}
-                  className={changeLinkStyle}
-                >
-                  {t('firstPlan.changeKeeper', 'change')}
-                </button>
-              </>
-            )}
-          </p>
+            </li>
+            <li className={`${listRowStyle} block! p-0!`}>
+              <PlanRow
+                testId="plan-quick-formation"
+                label={t('newGameSetupModal.formationLabel', 'Formation')}
+                value={`${fieldSize} · ${getPresetById(planGame.formationId)?.name ?? ''}`}
+                onClick={openFormationEditor}
+                open={editing === 'formation'}
+                ariaLabel={t('firstPlan.changeFormationAria', 'Change the formation')}
+              />
+              {editing === 'formation' && (
+                <div className="space-y-3 px-4 pb-4 pt-1" data-testid="plan-quick-formation-editor">
+                  <PlanFormationFields value={formationDraft} onChange={setFormationDraft} />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setEditing(null)} className={`${secondaryButtonStyle} flex-1`}>
+                      {t('common.cancel', 'Cancel')}
+                    </button>
+                    <button type="button" onClick={applyFormation} className={`${primaryButtonStyle} flex-1`}>
+                      {t('common.save', 'Save')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+            <li className={`${listRowStyle} block! p-0!`} data-testid="plan-quick-keeper">
+              <PlanRow
+                label={t('firstPlan.rowKeeper', 'In goal')}
+                value={keeperLine}
+                onClick={keeperId ? openKeeperEditor : undefined}
+                open={editing === 'keeper'}
+              />
           {editing === 'keeper' && keeperId && (
-            <div className="space-y-3 pt-1 pb-2">
+            <div className="space-y-3 px-4 pb-4 pt-1">
               <div role="group" aria-label={t('firstPlan.pickKeeper', 'Who goes in goal?')} className="flex flex-wrap gap-2">
                 {comingPlayers.map((p) => (
                   <button
@@ -909,37 +999,22 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
               )}
             </div>
           )}
-          <p className={subtextStyle}>
-            {t('firstPlan.swapHint', 'Swap two players\' places: tap one and then the other.')}
-          </p>
-          {subTimes.length > 0 && (
-            <p className={`${subtextStyle} flex flex-wrap items-center gap-x-1.5`} data-testid="plan-quick-subs">
-              <span>
-                {t('firstPlan.subsLine', 'Changes: {{times}}', {
-                  times: subTimes
-                    .map(([sec, count]) =>
-                      t('firstPlan.subsAt', '{{time}} ({{n}})', { time: formatMoment(sec), n: count }),
-                    )
-                    .join(', '),
-                })}
-              </span>
-              {/* Both ways give the same minutes and stops: nothing to choose. */}
-              {rotations?.differ && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => setRotationSheetOpen(true)}
-                    aria-haspopup="dialog"
-                    aria-label={t('firstPlan.changeRotationAria', 'Choose how the changes are made')}
-                    className={changeLinkStyle}
-                  >
-                    {t('firstPlan.change', 'change')}
-                  </button>
-                </>
-              )}
-            </p>
-          )}
+            </li>
+            {subTimes.length > 0 && (
+              <li className={`${listRowStyle} block! p-0!`} data-testid="plan-quick-subs">
+                {/* Both ways give the same minutes and stops: nothing to choose. */}
+                <PlanRow
+                  label={t('firstPlan.rotationTitle', 'Changes')}
+                  value={subTimes
+                    .map(([sec, count]) => t('firstPlan.subsAt', '{{time}} ({{n}})', { time: formatMoment(sec), n: count }))
+                    .join(', ')}
+                  onClick={rotations?.differ ? () => setRotationSheetOpen(true) : undefined}
+                  opensDialog
+                  ariaLabel={t('firstPlan.changeRotationAria', 'Choose how the changes are made')}
+                />
+              </li>
+            )}
+          </ul>
         </div>
 
         <div className="space-y-2 pt-2">
@@ -1037,6 +1112,10 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         onCancel={() => setPendingEdit(null)}
         variant="primary"
       />
+
+      {plannedMinutesOpen && (
+        <PlannedMinutesModal userId={userId} teamId={gameTeamId} onClose={() => setPlannedMinutesOpen(false)} />
+      )}
 
       {fullPlannerOpen && (
         <PlaytimePlannerModal

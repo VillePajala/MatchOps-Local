@@ -8,6 +8,7 @@
 import {
   buildFirstPlan,
   buildNextGameRequest,
+  changePlanFormation,
   changePlanGameLength,
   changePlanKeepers,
   changePlanRotation,
@@ -60,6 +61,10 @@ const minutesOf = (plan: PlaytimePlan): number => {
 };
 
 describe('buildFirstPlan', () => {
+  it("starts from the coach's own formation when one is given", () => {
+    expect(buildFirstPlan(input({ formationId: '8v8-3-3-1' })).games[0].formationId).toBe('8v8-3-3-1');
+  });
+
   it('is one game, in the chosen format and length, filled by the suggestion', () => {
     const plan = buildFirstPlan(input());
     expect(plan.games).toHaveLength(1);
@@ -322,6 +327,42 @@ describe('changePlanGameLength', () => {
     // Half time stays half time; the others keep their share of the game.
     expect(times(g)).toEqual([9, 15, 21]);
     expect(g.subs.every((s) => s.timeSeconds > 0 && s.timeSeconds < gameTotalSeconds(g))).toBe(true);
+  });
+});
+
+describe('changePlanFormation', () => {
+  const filled = (plan: PlaytimePlan) => ensureStartingSlots(plan.games[0]).map((s) => s.playerId);
+
+  it('keeps every player, their minutes and the changes inside the same format', () => {
+    const plan = buildFirstPlan(input());
+    const next = changePlanFormation(plan, plan.games[0].id, '8v8-3-3-1');
+    expect(next.games[0].formationId).toBe('8v8-3-3-1');
+    expect(ensureStartingSlots(next.games[0])).toEqual(ensureStartingSlots(plan.games[0]));
+    expect(next.games[0].subs).toEqual(plan.games[0].subs);
+  });
+
+  it.each([['5v5-1-2-1', 5], ['11v11-4-3-3', 11]])('suggests a full lineup again for %s', (formationId, size) => {
+    const plan = buildFirstPlan(input());
+    const next = changePlanFormation(plan, plan.games[0].id, formationId);
+    const starters = filled(next);
+    expect(starters).toHaveLength(size);
+    expect(starters).not.toContain(null);
+    expect(new Set(starters).size).toBe(size);
+    const slots = new Set(ensureStartingSlots(next.games[0]).map((s) => s.slotId));
+    expect(next.games[0].subs.length).toBeGreaterThan(0);
+    expect(next.games[0].subs.every((sub) => slots.has(sub.slotId))).toBe(true);
+  });
+
+  it('a keeper picked by hand stays in goal in another format', () => {
+    const plan = buildFirstPlan(input());
+    const picked = changePlanKeepers(plan, plan.games[0].id, ['p9']);
+    const next = changePlanFormation(picked, plan.games[0].id, '5v5-1-2-1');
+    expect(gameKeepers(next.games[0])[0]).toBe('p9');
+  });
+
+  it('is the same plan when nothing changes', () => {
+    const plan = buildFirstPlan(input());
+    expect(changePlanFormation(plan, plan.games[0].id, plan.games[0].formationId)).toBe(plan);
   });
 });
 
