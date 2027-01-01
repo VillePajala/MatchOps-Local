@@ -227,7 +227,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const gameTeamId = game?.teamId || NO_TEAM;
   const teamCount = usePlannedMinutesCount(userId, gameTeamId);
   // This match's own team only: without matches to count there is no row.
-  const earlier = teamCount?.teamId === gameTeamId && teamCount.matchCount > 0 ? teamCount : null;
+  const earlier = teamCount?.isAsked && teamCount.matchCount > 0 ? teamCount : null;
   // Draft values for the inline editors.
   const [whenDraft, setWhenDraft] = useState<MatchWhen>({ gameDate: '', gameTime: '', homeOrAway: 'home' });
   const [periodsDraft, setPeriodsDraft] = useState<1 | 2>(2);
