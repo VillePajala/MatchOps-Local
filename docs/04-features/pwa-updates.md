@@ -4,7 +4,7 @@ This document details how MatchOps-Local handles PWA updates, service worker man
 
 ## Overview
 
-MatchOps-Local is a Progressive Web App that can be installed on devices and run offline. A new version downloads in the background and the app **asks before applying it**: a "Päivitys saatavilla" card with what changed and the buttons "Päivitä nyt" / "Myöhemmin" (owner decision, 2026-12-17). **Nothing reloads by itself.** From 2026-12-02 to 2026-12-17 the app applied updates by itself at a "safe moment"; the owner saw it reload while browsing a list, so the prompt came back (keeping the 2026-12-02 fix for repeated prompts, see below). A coach whose card never came up gets the news once afterwards, as a "Päivitetty" note (owner, 2026-12-29).
+MatchOps-Local is a Progressive Web App that can be installed on devices and run offline. A new version downloads in the background and the app **asks before applying it**: a "Päivitys saatavilla" card with what changed and the buttons "Päivitä nyt" / "Myöhemmin" (owner decision, 2026-12-17). **An update never reloads the app by itself** (the one automatic reload, after an hour in the background, is under "Background Resume Handling"). From 2026-12-02 to 2026-12-17 the app applied updates by itself at a "safe moment"; the owner saw it reload while browsing a list, so the prompt came back (keeping the 2026-12-02 fix for repeated prompts, see below). A coach who never answered a card gets the news once afterwards, as a "Päivitetty" note (owner, 2026-12-29).
 
 ## How an update reaches the coach (2026-12-17)
 
@@ -18,8 +18,8 @@ MatchOps-Local is a Progressive Web App that can be installed on devices and run
 6. **"Myöhemmin".** Hides the card for the rest of this session, also for newer deploys. It asks again at the next launch, or when the app returns after at least 30 minutes in the background (`LATER_REARM_MS`); a quick switch to another app keeps it hidden.
 7. **Another tab activated the new version.** The page is not reloaded; the card shows (at a calm moment) and "Päivitä nyt" only reloads.
 8. **"Päivitetty" - once, only for missed news (2026-12-29).** The card only comes up while the OLD version is open on Home. A launch online loads the newest pages straight from the network (`sw.js` is network-first for navigation), so a coach who opens the app after a deploy is already on the new version and gets no card; a card still waiting for its calm moment is lost the same way. At launch, if the running release is newer than `localStorage.matchops_update_notes_seen`, the visible notes in between (never newer than the running release) show once on Home at the same calm moment, with "Selvä". Several updates combine into one note; internal releases add nothing.
-   - **Seen = on screen.** The marker moves when a card or the note is on screen with the app in front, whatever the answer: a card marks everything up to the newest deploy. A card that only waited does not count.
-   - Closed before a calm moment, or `changelog.json` unreadable: nothing is marked and the next launch tries again. There is never an empty note.
+   - **Seen = answered** (owner, 2027-01-01). The marker moves when the coach taps "Päivitä nyt", "Myöhemmin" or "Selvä": a card marks everything up to the newest deploy. Being on screen is not enough: after an hour in the background the card came up for a second, the app reloaded into the new version, and the news was lost. No card comes up in the moment before that reload (`isReloadPending`).
+   - Closed without an answer or before a calm moment, or `changelog.json` unreadable: nothing is marked and the next launch tries again. There is never an empty note.
    - A missing marker (fresh install, or the first launch of the version that added it) starts from the running release without a note: earlier versions did not record whether the card was seen.
    - **One at a time:** the note, then a waiting card, then the "Uutta: Treenit" intro. The release that brings the intro also brings the marker, so its news comes only in the intro.
    - `matchops_update_seen_release` is separate: the last release the device has run. It advances at every launch and the Treenit intro reads it.
@@ -191,11 +191,11 @@ Service worker file caching:
 
 ### Force Reload Threshold
 
-When the PWA has been in the background for an extended period (5+ minutes by default), the app forces a full page reload on resume. This addresses potential state corruption issues that can occur on Android TWA and iOS Safari when the app is restored from background/bfcache.
+When the PWA has been in the background for an extended period (60+ minutes), the app forces a full page reload on resume. This addresses potential state corruption issues that can occur on Android TWA and iOS Safari when the app is restored from background/bfcache.
 
 **Thresholds (configurable in `useAppResume` hook):**
 - **30 seconds** (`minBackgroundTime`): Triggers soft recovery (React Query cache invalidation, custom resume event)
-- **5 minutes** (`forceReloadTime`): Forces full page reload
+- **60 minutes** (`FORCE_RELOAD_AFTER_BACKGROUND_MS`): Forces full page reload. It opens a waiting new version too; its news then shows as "Päivitetty"
 
 **User Notification:**
 Before a force reload, users see an info toast: "Refreshing app after extended background period..." with a brief delay (800ms) to allow them to see the notification.

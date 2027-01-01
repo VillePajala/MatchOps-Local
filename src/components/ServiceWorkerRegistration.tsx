@@ -12,6 +12,7 @@ import { isHomeShowing, useHomeShowing } from './setupWizardActive';
 import { useNoticeTurn, useUpdateSlot } from './noticeStore';
 import { isMatchLive } from '@/utils/matchTimerSignal';
 import { isRecordingSessionActive } from '@/utils/recordingSessionSignal';
+import { isReloadPending } from '@/utils/reloadPendingSignal';
 import { liftedSurfaceCount } from '@/hooks/useModalHardwareBack';
 import {
   buildUpdateNotes,
@@ -60,13 +61,17 @@ import {
  * 4. "Myöhemmin" hides the card for the rest of this session; it asks again
  *    at the next launch or when the app returns after at least LATER_REARM_MS
  *    in the background (a quick app switch keeps it hidden).
- * 5. Nothing reloads by itself. Not even when another tab activated the new
- *    version: the card then offers the reload.
+ * 5. Nothing here reloads by itself. Not even when another tab activated the new
+ *    version: the card then offers the reload. Elsewhere one thing does: a return
+ *    after an hour in the background (useAppResume), and that opens the new version.
+ *    No card comes up in the moment before it (isReloadPending).
  * 6. "Päivitetty" (owner, 2026-12-29): the card only comes up while the OLD
  *    version is open. An online launch loads the newest pages straight away
  *    (sw.js is network-first), so many coaches never got it. Then the running release's notes the coach has NOT seen show once on
- *    Home, at the same calm moment, with "Selvä". Notes count as seen when they
- *    are on screen (NOTES_SEEN_KEY), on the card or in this note. The note goes
+ *    Home, at the same calm moment, with "Selvä". Notes count as seen when the
+ *    coach ANSWERS the card or this note (NOTES_SEEN_KEY; owner, 2027-01-01).
+ *    Being on screen is not enough: a card could be up for a second before the
+ *    reload after a long time in the background, and its news was then lost. The note goes
  *    before a waiting card and before the Treenit intro; never two at once.
  */
 
@@ -74,7 +79,7 @@ import {
 export const SEEN_RELEASE_KEY = 'matchops_update_seen_release';
 
 /**
- * The newest release whose notes have been on screen on this device. Missing (a
+ * The newest release whose notes the coach has answered on this device. Missing (a
  * fresh install, or the first launch of the version that added it): starts from
  * the running release without a note. The versions before it did not record
  * whether the card was seen, so a note there could repeat what the card said.
@@ -189,7 +194,7 @@ function typing(): boolean {
   return editable && isVisible(el);
 }
 
-export type UpdateBlocker = 'not-home' | 'match-live' | 'recording' | 'dialog-open' | 'typing';
+export type UpdateBlocker = 'not-home' | 'match-live' | 'recording' | 'dialog-open' | 'typing' | 'reloading';
 
 /** Why an update cannot apply right now (empty = safe). Also the debug aid. */
 export function updateBlockers(): UpdateBlocker[] {
@@ -199,6 +204,7 @@ export function updateBlockers(): UpdateBlocker[] {
   if (isRecordingSessionActive()) blockers.push('recording');
   if (dialogOpen()) blockers.push('dialog-open');
   if (typing()) blockers.push('typing');
+  if (isReloadPending()) blockers.push('reloading');
   return blockers;
 }
 
@@ -232,7 +238,7 @@ function writeSeq(key: string, seq: number): void {
   }
 }
 
-/** Notes up to release `seq` have been on screen. Never moves backwards. */
+/** The coach has answered the notes up to release `seq`. Never moves backwards. */
 function markNotesSeen(seq: number): void {
   if (seq > (readSeq(NOTES_SEEN_KEY) ?? 0)) writeSeq(NOTES_SEEN_KEY, seq);
 }
@@ -299,7 +305,7 @@ function waitForInstall(worker: ServiceWorker, timeoutMs: number): Promise<void>
 type Offer = {
   /** What changed; undefined = the generic message. */
   notes?: string[];
-  /** The newest release the notes cover: seen once the card has been on screen. */
+  /** The newest release the notes cover: seen once the coach has answered the card. */
   upTo?: number;
   /** A preview build with nothing listed: say it is a new test version. */
   testVersion?: boolean;
@@ -548,7 +554,7 @@ export default function ServiceWorkerRegistration() {
       const token = ++offerToken;
       const releases = await fetchReleases();
       if (disposed || token !== offerToken) return;
-      // Missed notes first: the card, once on screen, marks everything up to its newest seen.
+      // Missed notes first: the card's answer marks everything up to its newest seen.
       decideUpdatedNote(releases);
       const result = buildOffer(releases);
       if (wasReloadedForUpdate() && !result?.notes) {
@@ -799,19 +805,7 @@ export default function ServiceWorkerRegistration() {
     };
   }, [waiting, homeShowing, updatedNote]);
 
-  // Notes on screen in front of the coach count as seen. The app may be in the
-  // background when the card comes up: then only once it is back in front.
   const onScreen = waiting && shown && homeShowing;
-  const seenUpTo = updatedNote ? currentReleaseSeq() : offer?.upTo;
-  useEffect(() => {
-    if (!onScreen || !seenUpTo) return;
-    const mark = () => {
-      if (document.visibilityState === 'visible') markNotesSeen(seenUpTo);
-    };
-    mark();
-    document.addEventListener('visibilitychange', mark);
-    return () => document.removeEventListener('visibilitychange', mark);
-  }, [onScreen, seenUpTo]);
 
   // The card on screen, for the install prompt (isUpdateCardOnScreen).
   const cardOnScreen = onScreen || (phase === 'updating' && !!offer && !dismissed);
@@ -831,13 +825,20 @@ export default function ServiceWorkerRegistration() {
   const docked = slot !== null && homeShowing && !windowOver;
   const place = (card: ReactElement) => (docked ? createPortal(card, slot) : card);
 
+  // Every answer also marks the notes seen; without one they come back as "Päivitetty".
+  const offerUpTo = offer?.upTo;
   const later = useCallback(() => {
     logger.log('[PWA] Update postponed for this session');
+    if (offerUpTo) markNotesSeen(offerUpTo);
     setDismissed(true);
     setShown(false);
-  }, []);
-  const updateNow = useCallback(() => applyRef.current(), []);
+  }, [offerUpTo]);
+  const updateNow = useCallback(() => {
+    if (offerUpTo) markNotesSeen(offerUpTo);
+    applyRef.current();
+  }, [offerUpTo]);
   const acknowledge = useCallback(() => {
+    markNotesSeen(currentReleaseSeq());
     setUpdatedNote(null);
     setShown(false); // A waiting card finds its own calm moment.
   }, []);

@@ -4,6 +4,15 @@
     {
       "date": "2027-01-01",
       "en": [
+        "Updates: what changed stays on screen until you have read it."
+      ],
+      "fi": [
+        "Päivitykset: näet aina, mikä muuttui. Tieto pysyy näkyvissä, kunnes painat Selvä."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "en": [
         "Next match: add the kick-off time and home or away.",
         "Repeat last match: what you typed stays.",
         "Players: type many names at once, separated by commas."
