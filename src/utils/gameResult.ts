@@ -86,6 +86,25 @@ export const formatTeams = (
 ): string => (gameSide(homeOrAway) === 'away' ? [opponentName, ownName] : [ownName, opponentName]).join(separator);
 
 /**
+ * The dash of a score in running text. The invisible word joiner after it keeps the
+ * score on one line: "3–2" may otherwise break after the dash.
+ */
+export const TEXT_SCORE_DASH = '–\u2060';
+
+/** A score for running text (shared reports, sentences): home first, never split over two lines. */
+export const formatTextScore = (ours: number, theirs: number, homeOrAway: string | null | undefined): string =>
+  formatScore(ours, theirs, homeOrAway, TEXT_SCORE_DASH);
+
+/** The one way a shared text names a match and its score: "MePa–Rantakylän FC 3–2", home team first. */
+export const formatMatchLine = (
+  ownName: string,
+  opponentName: string,
+  ours: number,
+  theirs: number,
+  homeOrAway: string | null | undefined,
+): string => `${formatTeams(ownName, opponentName, homeOrAway, '–')} ${formatTextScore(ours, theirs, homeOrAway)}`;
+
+/**
  * A game's result as the lists show it: W/L/D, or 'N/A' for a game with no
  * result to show (not played yet, or an external game logged without a score).
  */

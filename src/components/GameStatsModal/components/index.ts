@@ -4,7 +4,7 @@
 
 export { PlayerStatsTable } from './PlayerStatsTable';
 export { GameInfoCard } from './GameInfoCard';
-export { GoalEventList } from './GoalEventList';
+export { GoalsCard } from './GoalsCard';
 export { GameNotesEditor } from './GameNotesEditor';
 export { FilterControls } from './FilterControls';
 export { TeamPerformanceCard } from './TeamPerformanceCard';

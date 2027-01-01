@@ -146,6 +146,14 @@ export function getPositionLabelForFormationPosition(
   );
 }
 
+/** Labels without a playing position of their own take the nearest one. */
+const NEAREST_POSITION_ID: Record<string, string> = { LDM: 'cdm', RDM: 'cdm', LAM: 'cam', RAM: 'cam' };
+
+/** The playing position (config/positions.ts id) of a pitch label; for SUB there is none ("sub"). */
+export function positionIdOfLabel(label: string): string {
+  return NEAREST_POSITION_ID[label] ?? label.toLowerCase();
+}
+
 /**
  * Relative running load of a position, for rotation planning (higher = more
  * running). Wingers and the striker cover the most ground, wide midfielders

@@ -61,6 +61,14 @@ describe('matchStructure', () => {
 });
 
 describe('extraTimeGoals (review 11.1)', () => {
+  /** @critical a goal without a minute may belong to extra time: no score is better than a wrong one */
+  it('gives no extra-time score when a goal has no minute', () => {
+    const structure = { numberOfPeriods: 2, periodDurationMinutes: 25, extraTimePeriods: 2, extraTimeMinutes: 15 };
+    const late = { type: 'goal', time: 3300 };
+    expect(extraTimeGoals(structure, [late])).toEqual({ us: 1, them: 0 });
+    expect(extraTimeGoals(structure, [late, { type: 'goal', time: 0 }])).toBeNull();
+  });
+
   const events = [
     { type: 'goal', time: 600 },
     { type: 'opponentGoal', time: 2900 },

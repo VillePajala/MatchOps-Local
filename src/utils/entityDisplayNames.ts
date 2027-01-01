@@ -67,6 +67,16 @@ const DEFAULT_OPTIONS: Required<DisplayNameOptions> = {
 };
 
 /**
+ * The name with its period after it, unless the name already says it: a league
+ * called "P12 Harrastesarja 2026" stays as it is.
+ */
+function withPeriod(name: string, period: string, label: string): string {
+  const numbers = period.replace(/[^\d/]/g, '');
+  const says = numbers !== '' && new RegExp(`(^|[^\\d/])(20)?${numbers}($|[^\\d/])`).test(name);
+  return says ? name : `${name} ${label}`;
+}
+
+/**
  * Generates a display name for a season including club season label.
  *
  * Display logic:
@@ -101,14 +111,14 @@ export function getSeasonDisplayName(
 
   // Case 1: Valid club season (not off-season)
   if (season.clubSeason && season.clubSeason !== CLUB_SEASON_OFF_SEASON) {
-    return `${season.name} ${season.clubSeason}`;
+    return withPeriod(season.name, season.clubSeason, season.clubSeason);
   }
 
   // Case 2: Off-season or no clubSeason, but has startDate - show year
   const year = extractYearFromDate(season.startDate);
   if (year) {
     const yearDisplay = opts.yearFormat.replace('{year}', year);
-    return `${season.name} ${yearDisplay}`;
+    return withPeriod(season.name, year, yearDisplay);
   }
 
   // Case 3: No date information - just the name
@@ -145,14 +155,14 @@ export function getTournamentDisplayName(
 
   // Case 1: Valid club season (not off-season)
   if (tournament.clubSeason && tournament.clubSeason !== CLUB_SEASON_OFF_SEASON) {
-    return `${tournament.name} ${tournament.clubSeason}`;
+    return withPeriod(tournament.name, tournament.clubSeason, tournament.clubSeason);
   }
 
   // Case 2: Off-season or no clubSeason, but has startDate - show year
   const year = extractYearFromDate(tournament.startDate);
   if (year) {
     const yearDisplay = opts.yearFormat.replace('{year}', year);
-    return `${tournament.name} ${yearDisplay}`;
+    return withPeriod(tournament.name, year, yearDisplay);
   }
 
   // Case 3: No date information - just the name

@@ -156,6 +156,12 @@ export type GameSessionAction =
   | { type: 'SET_TEAM_ID'; payload: string | undefined }
   | { type: 'SET_DEMAND_FACTOR'; payload: number }
   | { type: 'ADD_GAME_EVENT'; payload: GameEvent }
+  /**
+   * A goal from the finish screen's Goals card: the event and the score in one step.
+   * `raiseScore` false = the score already counts this goal (a missing goal is filled
+   * in). `index` puts a deleted goal back to its old place; without it the goal goes last.
+   */
+  | { type: 'ADD_GOAL_EVENT'; payload: { event: GameEvent; raiseScore: boolean; index?: number } }
   | { type: 'UPDATE_GAME_EVENT'; payload: GameEvent }
   /** Name the scorer/assister of the goal just logged by quick goal entry (D16).
    *  Same change as UPDATE_GAME_EVENT, but it joins the undo step that logged the
@@ -565,6 +571,21 @@ export const gameSessionReducer = (state: GameSessionState, action: GameSessionA
       return { ...state, demandFactor: action.payload };
     case 'ADD_GAME_EVENT':
       return { ...state, gameEvents: [...state.gameEvents, action.payload] };
+    case 'ADD_GOAL_EVENT': {
+      const { event, raiseScore, index } = action.payload;
+      if (state.gameEvents.some(e => e.id === event.id)) return state; // already there (Undo tapped twice)
+      const gameEvents = [...state.gameEvents];
+      gameEvents.splice(index ?? gameEvents.length, 0, event);
+      if (!raiseScore) return { ...state, gameEvents };
+      // Home and away are positions: our goal moves our side's number.
+      const homeSide = (event.type === 'goal') === (state.homeOrAway === 'home');
+      return {
+        ...state,
+        gameEvents,
+        homeScore: state.homeScore + (homeSide ? 1 : 0),
+        awayScore: state.awayScore + (homeSide ? 0 : 1),
+      };
+    }
     case 'UPDATE_GAME_EVENT':
     case 'AMEND_GAME_EVENT': {
       const index = state.gameEvents.findIndex(e => e.id === action.payload.id);

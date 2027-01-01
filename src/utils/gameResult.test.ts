@@ -1,4 +1,4 @@
-import { formatScore, formatTeams, resolveGameResult, RESULT_CLASSES, liveScoreNumeralClass, withGameSide } from './gameResult';
+import { formatScore, formatMatchLine, formatTeams, resolveGameResult, RESULT_CLASSES, liveScoreNumeralClass, withGameSide } from './gameResult';
 import { getShootoutTally, getShootoutWinner, hasDecidedShootout } from './shootout';
 import type { ShootoutKick } from '@/types/game';
 
@@ -157,6 +157,11 @@ describe('formatScore / formatTeams', () => {
   ])('%s', (_name, ours, theirs, side, score, teams) => {
     expect(formatScore(ours, theirs, side)).toBe(score);
     expect(formatTeams('Kotkat', 'Haukat', side)).toBe(teams);
+  });
+
+  it('names a match one way in every shared text: home first, the score never split', () => {
+    expect(formatMatchLine('MePa', 'Rantakylän FC', 3, 2, 'home')).toBe('MePa–Rantakylän FC 3–\u20602');
+    expect(formatMatchLine('MePa', 'Rantakylän FC', 3, 2, 'away')).toBe('Rantakylän FC–MePa 2–\u20603');
   });
 
   it('always gives back the stored home-away order, and the result stays ours', () => {

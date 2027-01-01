@@ -96,6 +96,20 @@ describe('entityDisplayNames', () => {
         expect(getSeasonDisplayName(season)).toBe('EKK Kortteli 24/25');
       });
 
+      it('does not repeat a period the name already has', () => {
+        expect(getSeasonDisplayName({ name: 'P12 Harrastesarja 2026', clubSeason: '2026' })).toBe('P12 Harrastesarja 2026');
+        expect(getSeasonDisplayName({ name: 'Sarja 2026 syksy', clubSeason: 'off-season', startDate: '2026-09-01' })).toBe('Sarja 2026 syksy');
+        expect(getSeasonDisplayName({ name: 'Talvisarja 2025/26', clubSeason: '25/26' })).toBe('Talvisarja 2025/26');
+        expect(getTournamentDisplayName({ name: 'Joulucup 25/26', clubSeason: '25/26' })).toBe('Joulucup 25/26');
+        expect(getTournamentDisplayName({ name: 'Cup 2026', startDate: '2026-07-01' })).toBe('Cup 2026');
+      });
+
+      it('still adds the period when the name has another number', () => {
+        expect(getSeasonDisplayName({ name: 'Sarja 2025', clubSeason: '2026' })).toBe('Sarja 2025 2026');
+        expect(getSeasonDisplayName({ name: 'Sarja 120261', clubSeason: '2026' })).toBe('Sarja 120261 2026');
+        expect(getTournamentDisplayName({ name: 'Cup 24/25', clubSeason: '25/26' })).toBe('Cup 24/25 25/26');
+      });
+
       it('should handle different clubSeason formats', () => {
         expect(getSeasonDisplayName({ name: 'Test', clubSeason: '23/24' })).toBe('Test 23/24');
         expect(getSeasonDisplayName({ name: 'Test', clubSeason: '2024' })).toBe('Test 2024');
@@ -171,6 +185,20 @@ describe('entityDisplayNames', () => {
       it('should append clubSeason to name', () => {
         const tournament = { name: 'Helsinki Cup', clubSeason: '24/25', startDate: '2024-11-01' };
         expect(getTournamentDisplayName(tournament)).toBe('Helsinki Cup 24/25');
+      });
+
+      it('does not repeat a period the name already has', () => {
+        expect(getSeasonDisplayName({ name: 'P12 Harrastesarja 2026', clubSeason: '2026' })).toBe('P12 Harrastesarja 2026');
+        expect(getSeasonDisplayName({ name: 'Sarja 2026 syksy', clubSeason: 'off-season', startDate: '2026-09-01' })).toBe('Sarja 2026 syksy');
+        expect(getSeasonDisplayName({ name: 'Talvisarja 2025/26', clubSeason: '25/26' })).toBe('Talvisarja 2025/26');
+        expect(getTournamentDisplayName({ name: 'Joulucup 25/26', clubSeason: '25/26' })).toBe('Joulucup 25/26');
+        expect(getTournamentDisplayName({ name: 'Cup 2026', startDate: '2026-07-01' })).toBe('Cup 2026');
+      });
+
+      it('still adds the period when the name has another number', () => {
+        expect(getSeasonDisplayName({ name: 'Sarja 2025', clubSeason: '2026' })).toBe('Sarja 2025 2026');
+        expect(getSeasonDisplayName({ name: 'Sarja 120261', clubSeason: '2026' })).toBe('Sarja 120261 2026');
+        expect(getTournamentDisplayName({ name: 'Cup 24/25', clubSeason: '25/26' })).toBe('Cup 24/25 25/26');
       });
 
       it('should handle different clubSeason formats', () => {

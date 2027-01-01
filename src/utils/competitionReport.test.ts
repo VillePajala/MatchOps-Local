@@ -14,12 +14,13 @@ import {
   isCompetitionGamePlayed,
   orderCompetitionGames,
 } from './competitionReport';
+import { scoreText } from '../../tests/utils/scoreText';
 
 const FI: Record<string, string> = {
   'export.winShort': 'V',
   'export.tieShort': 'T',
   'export.lossShort': 'H',
-  'competitionReport.goalsLine': 'maalit {{for}}–{{against}}',
+  'competitionReport.goalsLine': 'maalit {{score}}',
   'competitionReport.sharePlayersHeading': 'Pelaajat (pelit · maalit+syötöt · pelipaikat):',
 };
 const t: DayReportTranslate = (key, fallback, options) =>
@@ -137,7 +138,7 @@ describe('buildSeriesReport (league totals)', () => {
   /** @critical position counts, GK label, bench not counted as a position */
   it('counts games, goals, assists and positions per player', () => {
     expect(report.players).toEqual([
-      { playerId: 'eeli', name: 'Eeli', games: 3, goals: 1, assists: 1, positions: [{ label: 'GK', count: 2 }] },
+      { playerId: 'eeli', name: 'Eeli', games: 3, goals: 1, assists: 1, positions: [{ label: 'GK', count: 2 }], positionNames: [{ label: 'Goalkeeper', count: 2 }] },
       {
         playerId: 'onni',
         name: 'Onni',
@@ -148,6 +149,10 @@ describe('buildSeriesReport (league totals)', () => {
           { label: 'ST', count: 2 },
           { label: 'LB', count: 1 },
         ],
+        positionNames: [
+          { label: 'Striker', count: 2 },
+          { label: 'Left back', count: 1 },
+        ],
       },
     ]);
     expect(formatPositionCounts(report.players[1].positions)).toBe('ST ×2, LB ×1');
@@ -157,23 +162,38 @@ describe('buildSeriesReport (league totals)', () => {
     expect(buildSeriesReportShareText(report, '  Hyvä syksy.  ', t)).toBe(
       [
         '⚽ Kotkat P11 · Harrastesarja syksy',
-        '1V 1T 1H · maalit 3–4',
+        scoreText('1V 1T 1H · maalit 3–4'),
         '',
-        '✅ 20.9. Kotkat P11 – Kallion Kiri 2–1',
-        '❌ 27.9. Harjun Haukat – Kotkat P11 2–0',
-        '➖ 4.10. Kotkat P11 – Rantakylän FC 1–1',
+        scoreText('✅ 20.9. Kotkat P11–Kallion Kiri 2–1'),
+        scoreText('❌ 27.9. Harjun Haukat–Kotkat P11 2–0'),
+        scoreText('➖ 4.10. Kotkat P11–Rantakylän FC 1–1'),
         '',
         'Pelaajat (pelit · maalit+syötöt · pelipaikat):',
-        'Eeli: 3 · 1+1 · GK ×2',
-        'Onni: 2 · 2+0 · ST ×2, LB ×1',
+        'Eeli: 3 · 1+1 · Goalkeeper ×2',
+        'Onni: 2 · 2+0 · Striker ×2, Left back ×1',
         '',
         'Hyvä syksy.',
       ].join('\n'),
     );
   });
 
+  /** LDM and CDM are two labels on the pitch but one position in words: counted together. */
+  it('counts pitch labels that share a name as one position, and a bench start as none', () => {
+    const at = (id: string, relX?: number) => game({
+      gameDate: `2026-09-0${id}`,
+      selectedPlayerIds: ['eeli'],
+      playersOnField: relX === undefined ? [] : [{ ...EELI, relX, relY: 0.6 }],
+    });
+    const series = buildSeriesReport('Sarja', orderCompetitionGames({ a: at('1', 0.2), b: at('2', 0.5), c: at('3') }, 'season', 'season1'), roster, t);
+    expect(series.players[0]).toMatchObject({
+      games: 3,
+      positions: [{ label: 'CDM', count: 1 }, { label: 'LDM', count: 1 }],
+      positionNames: [{ label: 'Defensive mid', count: 2 }],
+    });
+  });
+
   it('leaves out an empty coach text', () => {
-    expect(buildSeriesReportShareText(report, '', t).endsWith('Onni: 2 · 2+0 · ST ×2, LB ×1')).toBe(true);
+    expect(buildSeriesReportShareText(report, '', t).endsWith('Onni: 2 · 2+0 · Striker ×2, Left back ×1')).toBe(true);
   });
 
   it('formats dates as d.m.', () => {

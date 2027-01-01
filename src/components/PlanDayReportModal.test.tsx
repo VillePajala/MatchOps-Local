@@ -13,6 +13,7 @@ import type { DayReportGameInput } from '@/utils/playtimePlanner/dayReport';
 import { TestFixtures } from '../../tests/fixtures';
 import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+import { scoreText } from '../../tests/utils/scoreText';
 
 const interpolate = (template: string, options?: Record<string, unknown>): string =>
   options
@@ -245,18 +246,22 @@ describe('PlanDayReportModal', () => {
       await act(async () => {
         fireEvent.click(screen.getByTestId('day-report-share'));
       });
+      const hero = screen.getByTestId('report-hero');
+      expect(hero).toHaveTextContent('Joulufutis 12.12.');
+      expect(hero).toHaveTextContent('Kotkat P11 · Hakalan halli');
+      expect(within(hero).getByTestId('report-hero-record')).toHaveTextContent('1–1–0W–D–L');
       const box = screen.getByRole('textbox', { name: 'Share report' }) as HTMLTextAreaElement;
       expect(box.value).toBe(
         [
           '⚽ Kotkat P11 · Joulufutis 12.12. (Hakalan halli)',
           '1W 1D 0L',
           '',
-          '✅ Kotkat P11 – Kallion Kiri 2–1',
-          '➖ Kotkat P11 – Harjun Haukat 1–1',
+          scoreText('✅ Kotkat P11–Kallion Kiri 2–1'),
+          scoreText('➖ Kotkat P11–Harjun Haukat 1–1'),
           '',
           'Players (position in game 1/2 · goals+assists):',
-          'Eeli: GK / LB · 0+1',
-          'Onni: ST / – · 1+0',
+          'Eeli: Goalkeeper / Left back · 0+1',
+          'Onni: Striker / – · 1+0',
           '',
           'Hyvä päivä.',
         ].join('\n'),
@@ -328,14 +333,14 @@ describe('PlanDayReportModal', () => {
       expect(box.value).toBe(
         [
           '⚽ Kotkat P11 · Harrastesarja',
-          '1W 1D 0L · goals 3–2',
+          scoreText('1W 1D 0L · goals 3–2'),
           '',
-          '✅ 20.9. Kotkat P11 – Kallion Kiri 2–1',
-          '➖ 21.9. Kotkat P11 – Harjun Haukat 1–1',
+          scoreText('✅ 20.9. Kotkat P11–Kallion Kiri 2–1'),
+          scoreText('➖ 21.9. Kotkat P11–Harjun Haukat 1–1'),
           '',
           'Players (games · goals+assists · positions):',
-          'Eeli: 2 · 0+1 · GK ×1, LB ×1',
-          'Onni: 1 · 1+0 · ST ×1',
+          'Eeli: 2 · 0+1 · Goalkeeper ×1, Left back ×1',
+          'Onni: 1 · 1+0 · Striker ×1',
           '',
           'Hyvä syksy.',
         ].join('\n'),

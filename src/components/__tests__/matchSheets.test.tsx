@@ -13,7 +13,7 @@ import type { TFunction } from 'i18next';
 import AttendanceSheet from '../AttendanceSheet';
 import DepartureSheet from '../DepartureSheet';
 import QuickGoalSheet from '../QuickGoalSheet';
-import GoalLogModal from '../GoalLogModal';
+import { GoalsCard } from '../GameStatsModal/components/GoalsCard';
 import PlanSubSheet from '../PlanSubSheet';
 import PlanCreateGamesSheet from '../PlanCreateGamesSheet';
 import AfterRecordModal from '../AfterRecordModal';
@@ -42,8 +42,9 @@ jest.mock('@/utils/logger', () => {
   const log = { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), info: jest.fn() };
   return { __esModule: true, default: log, createLogger: () => log };
 });
+const mockToast = { showToast: jest.fn(), dismissToast: jest.fn() };
 jest.mock('@/datastore/factory', () => ({ getDataStore: jest.fn() }));
-jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => mockToast }));
 jest.mock('@/utils/savedGames', () => ({ updateGameEvent: jest.fn() }));
 const mockT = (key: string, fallback?: string | Record<string, unknown>, more?: Record<string, unknown>) => {
   const options = (typeof fallback === 'object' ? fallback : more) ?? {};
@@ -95,6 +96,14 @@ const finishing = async (button: string) => {
   render(<AfterRecordModal gameId="g" userId="u" onClose={jest.fn()} deps={deps as unknown as React.ComponentProps<typeof AfterRecordModal>['deps']} />);
   return screen.findByTestId(button);
 };
+/** The Goals card of the finish screen: its sheets open from its buttons and rows. */
+const goalActions = {
+  clock: () => ({ seconds: 90, ended: false }), add: jest.fn(), amend: jest.fn(), undoAdd: jest.fn(), restore: jest.fn(), recalculateScore: jest.fn(),
+};
+const goalsCard = (opener: string) => {
+  render(<GoalsCard gameEvents={[goal]} players={squad} homeScore={2} awayScore={0} homeOrAway="home" actions={goalActions} onUpdateGoal={jest.fn()} onDeleteGoal={jest.fn()} />);
+  return opener === 'goals-add' ? screen.getByTestId(opener) : screen.getByRole('button', { name: new RegExp(opener) });
+};
 const home = () => {
   const summary = {
     resume: null, lastPlayed: null, vuosi: null, recent: [], upcoming: null, upcomingList: [], countsReady: true, playedCount: 0,
@@ -142,13 +151,8 @@ const SHEETS: Record<string, Row> = {
     page: () => page((close) => <QuickGoalSheet eventId="g1" gameEvents={[{ ...goal, scorerId: undefined }]} players={squad} homeScore={1} awayScore={0} onUpdateGameEvent={jest.fn()} onClose={close} />),
     name: 'Who scored?', outside: true, escape: true, back: false, focus: 'opener',
   },
-  'goal log': {
-    page: () =>
-      page((close) => (
-        <GoalLogModal isOpen onClose={close} onLogGoal={jest.fn()} onLogOpponentGoal={jest.fn()} availablePlayers={squad} currentTime={90} currentGameId="g" gameEvents={[goal]} homeScore={2} awayScore={0} homeOrAway="home" onUpdateGameEvent={jest.fn()} onDeleteGameEvent={jest.fn()} onRecalculateScore={jest.fn()} />
-      )),
-    name: 'Match events', outside: false, escape: true, back: false, x: 'Done', focus: 'opener',
-  },
+  'goals card: scorer': { page: () => goalsCard('goals-add'), name: 'Who scored?', outside: true, escape: true, back: true, x: 'Close', focus: 'sheet', focusReturns: true },
+  'goals card: edit': { page: () => goalsCard('Lumi'), name: 'Edit goal', outside: true, escape: true, back: true, x: 'Close', focus: 'sheet', focusReturns: true },
   'planned change': {
     page: () => page((close) => <PlanSubSheet game={planGame} slotId="gk" players={squad} onAdd={jest.fn()} onClose={close} />),
     name: 'Substitution · GK (Lumi)', outside: true, escape: false, back: false, focus: 'sheet', focusReturns: true,
@@ -181,6 +185,9 @@ const open = async (row: Row) => {
   opener.focus();
   await h.tap(opener);
   const dialog = await screen.findByRole('dialog', { name: row.name });
+  // A moment later: the goal sheets ignore the rest of a double tap (useDoubleTapGuard).
+  const shownAt = Date.now();
+  jest.spyOn(Date, 'now').mockReturnValue(shownAt + 1000);
   return { opener, dialog, isOpen: () => screen.queryByRole('dialog', { name: row.name }) !== null };
 };
 
@@ -269,16 +276,6 @@ describe('what closing keeps', () => {
 });
 
 describe('while something else owns the way out', () => {
-  it('goal log: Escape belongs to the question over it', async () => {
-    mockCloseRule = 'asToday';
-    const { isOpen } = await open(SHEETS['goal log']);
-    fireEvent.click(screen.getByRole('button', { name: /count the score|recalculate/i }));
-    await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
-    expect(isOpen()).toBe(true);
-    await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
-    expect(isOpen()).toBe(false);
-  });
-
   it('create matches: while they are being created, neither a tap outside nor the X closes it', async () => {
     mockCloseRule = 'always';
     let finish: (v: unknown) => void = () => {};

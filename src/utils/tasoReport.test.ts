@@ -2,9 +2,10 @@
  * @critical - what the coach copies into Palloliitto's official match report.
  * A wrong minute or a wrong shirt number here becomes a wrong official record.
  */
-import { TASO_NO_NUMBER, hasTasoNumber, buildTasoReport, tasoMinute, tasoPeriod, type TasoGame } from './tasoReport';
+import { TASO_UNKNOWN, hasTasoNumber, buildTasoReport, tasoMinute, tasoPeriod, type TasoGame } from './tasoReport';
 import type { Player } from '@/types';
 import type { GameEvent } from '@/types/game';
+import { scoreText } from '../../tests/utils/scoreText';
 
 const t = (_key: string, fallback: string) => fallback;
 
@@ -49,7 +50,7 @@ describe('buildTasoReport', () => {
     expect(hasTasoNumber({ id: 'c', name: 'C', jerseyNumber: '7b' })).toBe(false);
     expect(hasTasoNumber({ id: 'd', name: 'D' })).toBe(false);
     const { lineup } = buildTasoReport(base, players, t);
-    expect(lineup).toContain(`${TASO_NO_NUMBER} Ada Lovelace`);
+    expect(lineup).toContain(`${TASO_UNKNOWN} Ada Lovelace`);
   });
 
   /**
@@ -66,52 +67,33 @@ describe('buildTasoReport', () => {
     expect(buildTasoReport(base, players, t).lineup).not.toContain('(C)');
   });
 
-  describe('positions in the line-up', () => {
+  /**
+   * @critical - the official record asks for the keeper (and the captain), not for
+   * outfield positions, so those are never on the sheet.
+   */
+  describe('the keeper mark', () => {
     const onField = (id: string, relX: number, relY: number) => ({ id, relX, relY });
 
-    /**
-     * @critical - the recorded positions win; the pitch is only the fallback,
-     * and a player with neither gets no position at all.
-     */
-    it('adds the recorded position, else the starting spot on the pitch, else nothing', () => {
+    it('is the only position on the sheet, whatever was recorded or is on the pitch', () => {
       const { lineup } = buildTasoReport({
         ...base,
         captainId: 'p2',
-        playerPositions: { p1: ['st', 'cb'], p2: ['gk'] },
-        // p1's pitch spot is ignored (recorded wins); p3 has only a pitch spot.
+        playerPositions: { p1: ['st', 'cb'], p2: ['gk', 'lb'] },
         playersOnField: [onField('p1', 0.5, 0.2), onField('p3', 0.5, 0.8)],
       }, players, t);
-      expect(lineup.split('\n')).toEqual([
-        'Squad',
-        // The keeper mark already says GK: not repeated as a position.
-        '1 Emma Jones (GK, C)',
-        '7 Noah Brown · CB',
-        // Back-to-front order, whatever order they were recorded in.
-        '10 Liam Smith · CB/ST',
-        '– Ada Lovelace',
-      ]);
+      expect(lineup.split('\n')).toEqual(['Squad', '1 Emma Jones (GK, C)', '7 Noah Brown', '10 Liam Smith', '– Ada Lovelace']);
     });
 
-    it('reads the position abbreviations through the translations', () => {
-      const tr = (key: string, fallback: string) =>
-        ({ 'playingPositions.cb.abbrev': 'TP', 'positions.ST': 'HY' } as Record<string, string>)[key] ?? fallback;
-      const { lineup } = buildTasoReport({
-        ...base,
-        playerPositions: { p1: ['cb'] },
-        playersOnField: [onField('p3', 0.5, 0.2)],
-      }, players, tr);
-      expect(lineup).toContain('10 Liam Smith · TP');
-      expect(lineup).toContain('7 Noah Brown · HY');
+    it('also marks a player the coach recorded in goal', () => {
+      const { lineup } = buildTasoReport({ ...base, playerPositions: { p3: ['gk', 'st'] } }, players, t);
+      expect(lineup).toContain('1 Emma Jones (GK)\n7 Noah Brown (GK)\n');
     });
 
-    it('gives no position to a player standing on the sideline', () => {
-      const { lineup } = buildTasoReport({ ...base, playersOnField: [onField('p3', 0.97, 0.5)] }, players, t);
-      expect(lineup).toContain('\n7 Noah Brown\n');
-    });
-
-    it('keeps a keeper\'s outfield spell as their position', () => {
-      const { lineup } = buildTasoReport({ ...base, playerPositions: { p2: ['gk', 'lb'] } }, players, t);
-      expect(lineup).toContain('1 Emma Jones (GK) · LB');
+    it('takes the goal on the saved pitch only when no keeper is known otherwise', () => {
+      const pitch = { ...base, playersOnField: [onField('p3', 0.5, 0.95), onField('p1', 0.97, 0.95)] };
+      expect(buildTasoReport(pitch, players, t).lineup).toContain('\n7 Noah Brown\n');
+      const noKeeper = players.map((p) => ({ ...p, isGoalie: false }));
+      expect(buildTasoReport(pitch, noKeeper, t).lineup).toContain('\n1 Emma Jones\n7 Noah Brown (GK)\n10 Liam Smith\n');
     });
   });
 
@@ -128,7 +110,7 @@ describe('buildTasoReport', () => {
     const { report } = buildTasoReport(game, players, t);
     expect(report.split('\n')).toEqual([
       'Match sheet',
-      'Tigers - Lions 2-1 (half-time 1-1)',
+      scoreText('Tigers–Lions 2–1 (half-time 1–1)'),
       'Goals (minute, scorer, assist):',
       "13' 10 Liam Smith (assist 7 Noah Brown)",
       "25' opponent goal",
@@ -147,10 +129,10 @@ describe('buildTasoReport', () => {
       ],
     };
     const { report } = buildTasoReport(game, players, t);
-    expect(report.split('\n')[1]).toBe('Lions - Tigers 1-2 (half-time 1-0, extra time 0-1)');
+    expect(report.split('\n')[1]).toBe(scoreText('Lions–Tigers 1–2 (half-time 1–0, extra time 0–1)'));
     // The goal log missing a goal: neither half-time nor extra-time score.
     const partial = buildTasoReport({ ...game, gameEvents: game.gameEvents.slice(1) }, players, t);
-    expect(partial.report.split('\n')[1]).toBe('Lions - Tigers 1-2');
+    expect(partial.report.split('\n')[1]).toBe(scoreText('Lions–Tigers 1–2'));
   });
 
   /**
@@ -173,22 +155,22 @@ describe('buildTasoReport', () => {
     const { report, text } = buildTasoReport(game, players, t);
     expect(report.split('\n').slice(0, 3)).toEqual([
       'Match sheet',
-      'Lions - Tigers 1-1 (half-time 1-0, extra time 0-0)',
-      'Penalty shoot-out 2-3',
+      scoreText('Lions–Tigers 1–1 (half-time 1–0, extra time 0–0)'),
+      scoreText('Penalty shoot-out 2–3'),
     ]);
-    expect(text.split('\n\n')[0]).toBe('Match sheet\nLions - Tigers 1-1 (half-time 1-0, extra time 0-0)\nPenalty shoot-out 2-3');
+    expect(text.split('\n\n')[0]).toBe(scoreText('Match sheet\nLions–Tigers 1–1 (half-time 1–0, extra time 0–0)\nPenalty shoot-out 2–3'));
     // No kicks logged: no shootout line.
     expect(buildTasoReport({ ...game, shootoutKicks: [] }, players, t).report).not.toContain('Penalty shoot-out');
   });
 
   it('puts the opponent first when we were away', () => {
     const { report } = buildTasoReport({ ...base, homeOrAway: 'away', homeScore: 1, awayScore: 2 }, players, t);
-    expect(report.split('\n')[1]).toBe('Lions - Tigers 1-2');
+    expect(report.split('\n')[1]).toBe(scoreText('Lions–Tigers 1–2'));
   });
 
   it('omits the half-time score when the goal log does not account for the whole score', () => {
     const game: TasoGame = { ...base, gameEvents: [ev('goal', 5 * 60, { scorerId: 'p1' })] }; // score says 2-1
-    expect(buildTasoReport(game, players, t).report.split('\n')[1]).toBe('Tigers - Lions 2-1');
+    expect(buildTasoReport(game, players, t).report.split('\n')[1]).toBe(scoreText('Tigers–Lions 2–1'));
   });
 
   it('marks an unnumbered scorer the same way as in the squad list', () => {
@@ -239,7 +221,7 @@ describe('tasoMinute and tasoPeriod', () => {
     const goals = [ev('goal', 5 * 60, { scorerId: 'p1' }), ev('goal', 30 * 60, { scorerId: 'p3' }), ev('opponentGoal', 40 * 60)];
     const { text, lineup } = buildTasoReport({ ...base, gameEvents: goals }, players, t);
     const blocks = text.split('\n\n');
-    expect(blocks[0].split('\n')).toEqual(['Match sheet', 'Tigers - Lions 2-1 (half-time 1-0)']);
+    expect(blocks[0].split('\n')).toEqual(['Match sheet', scoreText('Tigers–Lions 2–1 (half-time 1–0)')]);
     expect(blocks[1]).toBe(lineup);
     expect(blocks[2].startsWith('Goals (minute, scorer, assist):')).toBe(true);
     expect(blocks).toHaveLength(3);
@@ -247,8 +229,8 @@ describe('tasoMinute and tasoPeriod', () => {
 });
 
 describe('buildTasoReport – untimed goals', () => {
-  /** @critical an untimed goal would land in period 1: no half-time score, no minute column */
-  it('leaves out the half-time score and the minutes when any goal has no time', () => {
+  /** @critical the minutes that are known are shown; the half-time score would be a guess */
+  it('shows the known minutes, a dash for the others, and no half-time score', () => {
     const { report } = buildTasoReport(
       {
         ...base,
@@ -262,13 +244,21 @@ describe('buildTasoReport – untimed goals', () => {
       t,
     );
     expect(report).not.toContain('half-time');
-    expect(report).not.toMatch(/\d+'/);
     expect(report.split('\n').slice(2)).toEqual([
-      'Goals (scorer, assist):',
-      '10 Liam Smith',
-      '7 Noah Brown (assist 10 Liam Smith)',
-      'opponent goal',
+      'Goals (minute, scorer, assist):',
+      "5' 10 Liam Smith",
+      '– 7 Noah Brown (assist 10 Liam Smith)',
+      '– opponent goal',
     ]);
+  });
+
+  it('has no minute column at all when no minute is known', () => {
+    const { report } = buildTasoReport(
+      { ...base, homeScore: 1, awayScore: 0, gameEvents: [{ id: 'u1', type: 'goal', time: 0, timeUnknown: true, scorerId: 'p3' }] },
+      players,
+      t,
+    );
+    expect(report.split('\n').slice(2)).toEqual(['Goals (scorer, assist):', '7 Noah Brown']);
   });
 
   it('keeps the half-time score and minutes when every goal is timed', () => {
@@ -277,7 +267,7 @@ describe('buildTasoReport – untimed goals', () => {
       players,
       t,
     );
-    expect(report).toContain('half-time 1-0');
+    expect(report).toContain(scoreText('half-time 1–0'));
     expect(report).toContain("5' 10 Liam Smith");
   });
 });

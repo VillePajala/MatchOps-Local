@@ -19,8 +19,8 @@ interface GameWrapUpCardProps {
   onOpenAssessments?: () => void;
   /** Kirjuri: recorded clips not yet turned into notes (0 = banner hidden). */
   voiceClipCount?: number;
-  /** Opens the goal log, for the two goal rows. */
-  onAddGoal?: () => void;
+  /** Goes to the Goals card, for the two goal rows. */
+  onOpenGoals?: () => void;
   /** Opens the notes step, for the notes-coverage row. */
   onOpenNotes?: () => void;
   onOpenVoiceNotes?: () => void;
@@ -39,7 +39,7 @@ type RowStatus = CompletenessRowStatus;
  * (where it applies) taps into Game Settings. Reads the shared completeness
  * model, so it never disagrees with the badges.
  */
-const GameWrapUpCard: React.FC<GameWrapUpCardProps> = ({ onAddGoal, onOpenNotes, completeness, onOpenSettings, onOpenReport, onOpenPositions, onOpenAssessments, voiceClipCount = 0, onOpenVoiceNotes, showCompetition = true }) => {
+const GameWrapUpCard: React.FC<GameWrapUpCardProps> = ({ onOpenGoals, onOpenNotes, completeness, onOpenSettings, onOpenReport, onOpenPositions, onOpenAssessments, voiceClipCount = 0, onOpenVoiceNotes, showCompetition = true }) => {
   const { t } = useTranslation();
   // The counter is the D2 core only (squad + goal log), so it reaches its end
   // exactly when the badge says "Complete" (review R7). The other rows are
@@ -85,7 +85,7 @@ const GameWrapUpCard: React.FC<GameWrapUpCardProps> = ({ onAddGoal, onOpenNotes,
     label: t('gameStatsModal.wrapUpGoals', 'Goals logged'),
     status: goalLogStatus(completeness.goalsLogged),
     count: completeness.goalsLogged,
-    onClick: onAddGoal,
+    onClick: onOpenGoals,
   });
   if (completeness.goalsAttributed.total > 0) {
     rows.push({
@@ -93,7 +93,7 @@ const GameWrapUpCard: React.FC<GameWrapUpCardProps> = ({ onAddGoal, onOpenNotes,
       label: t('gameStatsModal.wrapUpScorers', 'Goal scorers named'),
       status: countRowStatus(completeness.goalsAttributed) === 'done' ? 'done' : 'partial',
       count: completeness.goalsAttributed,
-      onClick: onAddGoal,
+      onClick: onOpenGoals,
     });
   }
   rows.push({
@@ -135,7 +135,7 @@ const GameWrapUpCard: React.FC<GameWrapUpCardProps> = ({ onAddGoal, onOpenNotes,
 
   return (
     <div className="s1-list p-4 font-ui">
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 className="text-base font-semibold text-ink">{t('gameStatsModal.wrapUpTitle', 'Checklist')}</h3>
         <span className="ml-auto text-sm font-semibold text-ink-2 tabular-nums">
           <span data-testid="wrap-up-progress-count">{progress.done}/{progress.total}</span>

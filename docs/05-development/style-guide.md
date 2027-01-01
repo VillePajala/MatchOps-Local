@@ -44,6 +44,7 @@ Rules:
 | Empty or failed view | `EmptyCard`, `FailedCard` (`components/StateCards.tsx`), see below |
 | Notice on Home (update, backup...) | `NoticeCard` through `HomeNotices` (`noticeStore.ts`): in the page flow, one card at a time. No new floating notices |
 | Match score | `formatScore`, `formatTeams` (`utils/gameResult.ts`), `HomeAwayMark`: home team first, always |
+| Match in a shared text | `formatMatchLine`, `formatTextScore` (`utils/gameResult.ts`): "MePa–Rantakylän FC 3–2", the score never splits over two lines. Positions in full names, never codes |
 | Full page with one message (crash, reloading) | `MessagePage` + `messageButtonClass`, `MessageSpinner` (`components/MessagePage.tsx`): wordmark, title, text, full-width buttons. `global-error.tsx` and `public/offline.*` draw the same layout themselves: they must work without the app's files |
 | Bottom sheet | `BottomSheet` (`src/components/BottomSheet.tsx`), for every new sheet (the club and playbook sheets, switched off, still draw their own). No grab handle (nothing can be dragged). `phoneBack` says what answers the phone's back; what else closes it is set per sheet and tested in `matchSheets.test.tsx`. X on every sheet or only where there was one: `SHEET_CLOSE_BUTTON`. Only the install question (`InstallPrompt`) draws its own box: it is an `alertdialog` that a tap outside must not close |
 | Backdrop and stacking | `MODAL_BACKDROP`, `MODAL_BACKDROP_BLOCKING` (on top of another view), `Z_LAYER` |

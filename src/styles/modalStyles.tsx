@@ -394,6 +394,19 @@ export const secondaryButtonStyle =
 export const dangerButtonStyle =
   `${buttonBaseStyle} bg-loss/[0.12] text-loss shadow-[inset_0_0_0_1px_rgb(255_107_107/0.35)] hover:bg-loss/20`;
 
+const goalButtonBase =
+  `min-h-12 min-w-0 px-3 rounded-full flex items-center justify-center font-ui font-bold leading-tight text-center transition-[background-color] active:scale-[0.98] ${focusRing}`;
+
+/**
+ * "Goal for us" and "Opponent +1" on a page: the clock's two goal buttons
+ * (TimerOverlay), one step smaller. White for ours, a red outline for a goal
+ * against us - not amber: neither is the page's main action.
+ */
+export const teamGoalButtonStyle =
+  `${goalButtonBase} text-[clamp(15px,4.5vw,17px)] bg-[#e6e9ee] text-carbon shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] hover:bg-white`;
+export const opponentGoalButtonStyle =
+  `${goalButtonBase} px-1! text-[clamp(14px,4.2vw,16px)] text-loss bg-[rgb(255_107_107/0.07)] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.5)] hover:bg-[rgb(255_107_107/0.12)]`;
+
 /**
  * The final confirm button of a destructive confirm dialog: solid, toned red.
  * Only there - every other destructive action uses `dangerButtonStyle`.

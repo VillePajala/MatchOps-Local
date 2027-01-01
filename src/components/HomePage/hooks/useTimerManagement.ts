@@ -7,7 +7,6 @@
  * - Timer state management (elapsed time, running state, substitution alerts)
  * - Timer controls (start/pause, reset, substitution acknowledgment)
  * - Large timer overlay toggle
- * - Goal log modal toggle
  * - Goal event creation (own goals and opponent goals)
  * - Timer interactions object for UI components
  *
@@ -25,8 +24,9 @@
 import { useState, useCallback, useMemo, useRef, useEffect, Dispatch } from 'react';
 import { useGameTimer } from '@/hooks/useGameTimer';
 import type { GameSessionState, GameSessionAction } from '@/hooks/useGameSessionReducer';
-import type { GameEvent, Player, SubAlertLevel } from '@/types';
-import { computeScoreFromEvents } from '@/datastore/gameEventScore';
+import type { GameEvent, SubAlertLevel } from '@/types';
+import { computeScoreFromEvents, isGoalMissingFromLog } from '@/datastore/gameEventScore';
+import type { GoalCardActions } from '@/components/GameStatsModal/components/GoalsCard';
 import type { TimerInteractions } from '@/components/HomePage/containers/FieldContainer';
 import logger from '@/utils/logger';
 
@@ -40,12 +40,6 @@ export interface UseTimerManagementProps {
   dispatchGameSession: Dispatch<GameSessionAction>;
   /** Current game ID (for timer persistence) */
   currentGameId: string | null;
-  /** Available players for goal scorer lookup */
-  availablePlayers: Player[];
-  /** Fallback master roster if available players empty */
-  masterRoster: Player[];
-  /** Setter for goal log modal state (uses functional update pattern) */
-  setIsGoalLogModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   /** Setter for the stats modal - 'Peli ohi' hands off into the Finish this game spine (7c). */
   setIsGameStatsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   /** Setter for the player assessment modal (opened from the game-end overlay) */
@@ -83,13 +77,8 @@ export interface UseTimerManagementReturn {
 
   // Timer UI controls
   handleToggleLargeTimerOverlay: () => void;
-  handleToggleGoalLogModal: () => void;
-  /** Explicit open for hand-offs that must never accidentally close it. */
-  handleOpenGoalLogModal: () => void;
 
   // Goal event handlers
-  /** Logs our goal; returns the new event's id, or null when the scorer is unknown to the roster. */
-  handleAddGoalEvent: (scorerId: string | undefined, assisterId?: string) => string | null;
   /**
    * Quick goal entry (D16): logs our goal at once with no scorer (the score
    * moves) and opens the "Who scored?" sheet for that goal.
@@ -104,8 +93,8 @@ export interface UseTimerManagementReturn {
    */
   handleNameQuickGoal: (event: GameEvent) => void;
   handleLogOpponentGoal: (time: number) => void;
-  /** Recalculate the score from the goal log (events are the source of truth) */
-  handleRecalculateScoreFromEvents: () => void;
+  /** The finish screen's Goals card: add, name, take back and put back a goal. */
+  goalCardActions: GoalCardActions;
 
   // Timer interactions object
   timerInteractions: TimerInteractions;
@@ -124,9 +113,6 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
     gameSessionState,
     dispatchGameSession,
     currentGameId,
-    availablePlayers,
-    masterRoster,
-    setIsGoalLogModalOpen,
     setIsGameStatsModalOpen,
     setIsPlayerAssessmentModalOpen,
     onActionLogged,
@@ -175,12 +161,6 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
     setShowLargeTimerOverlay((prev) => !prev);
   }, []);
 
-  const handleToggleGoalLogModal = useCallback(() => {
-    setIsGoalLogModalOpen((prev) => !prev);
-  }, [setIsGoalLogModalOpen]);
-  const handleOpenGoalLogModal = useCallback(() => {
-    setIsGoalLogModalOpen(true);
-  }, [setIsGoalLogModalOpen]);
   const handleFinishGame = useCallback(() => {
     setIsGameStatsModalOpen(true);
   }, [setIsGameStatsModalOpen]);
@@ -191,61 +171,22 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
 
   // --- Goal Event Handlers ---
 
-  /**
-   * Add a goal event for own team
-   *
-   * @param scorerId - Player ID who scored
-   * @param assisterId - Optional player ID who assisted
-   */
-  const handleAddGoalEvent = useCallback((scorerId: string | undefined, assisterId?: string): string | null => {
-    // Prefer current game's availablePlayers; fall back to master roster if empty
-    const playerPool = (availablePlayers && availablePlayers.length > 0)
-      ? availablePlayers
-      : (masterRoster || []);
-
-    // scorerId undefined = "Unknown" goal: it counts toward the team score but
-    // is not attributed to any player. Only resolve/validate when a scorer is given.
-    let resolvedScorerId: string | undefined;
-    if (scorerId) {
-      const scorer = playerPool.find(p => p.id === scorerId);
-      if (!scorer) {
-        logger.error("Scorer not found!");
-        return null;
-      }
-      resolvedScorerId = scorer.id;
-    }
-
-    const assister = assisterId ? playerPool.find(p => p.id === assisterId) : undefined;
-
-    const newEvent: GameEvent = {
-      id: `goal-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      type: 'goal',
-      time: Math.round(elapsedRef.current * 100) / 100, // Round to 2 decimal places
-      scorerId: resolvedScorerId,
-      assisterId: assister?.id,
-    };
-
-    // Dispatch actions to update game state via reducer
-    dispatchGameSession({ type: 'ADD_GAME_EVENT', payload: newEvent });
-    dispatchGameSession({ type: 'ADJUST_SCORE_FOR_EVENT', payload: { eventType: 'goal', action: 'add' } });
-    onActionLogged?.('goal');
-    return newEvent.id;
-  }, [
-    availablePlayers,
-    masterRoster,
-    dispatchGameSession,
-    onActionLogged,
-  ]);
-
   // --- Quick goal entry (D16) ---
   // The goal is logged first, with no scorer (the existing "Unknown" goal), so
   // the score moves on the first tap; the sheet then names the scorer and the
   // assister on that same event. Skipping leaves it a team goal.
   const [quickGoalEventId, setQuickGoalEventId] = useState<string | null>(null);
   const handleQuickGoal = useCallback(() => {
-    const id = handleAddGoalEvent(undefined);
-    if (id) setQuickGoalEventId(id);
-  }, [handleAddGoalEvent]);
+    const event: GameEvent = {
+      id: `goal-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      type: 'goal',
+      time: Math.round(elapsedRef.current * 100) / 100, // Round to 2 decimal places
+    };
+    dispatchGameSession({ type: 'ADD_GAME_EVENT', payload: event });
+    dispatchGameSession({ type: 'ADJUST_SCORE_FOR_EVENT', payload: { eventType: 'goal', action: 'add' } });
+    onActionLogged?.('goal');
+    setQuickGoalEventId(event.id);
+  }, [dispatchGameSession, onActionLogged]);
   const handleCloseQuickGoal = useCallback(() => {
     setQuickGoalEventId(null);
   }, []);
@@ -269,9 +210,8 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
 
     dispatchGameSession({ type: 'ADD_GAME_EVENT', payload: newEvent });
     dispatchGameSession({ type: 'ADJUST_SCORE_FOR_EVENT', payload: { eventType: 'opponentGoal', action: 'add' } });
-    setIsGoalLogModalOpen(false);
     onActionLogged?.('opponentGoal');
-  }, [dispatchGameSession, setIsGoalLogModalOpen, onActionLogged]);
+  }, [dispatchGameSession, onActionLogged]);
 
   // Recalculate the score from the goal log. Events are the source of truth, so
   // this snaps homeScore/awayScore to the goal tally and persists via the normal
@@ -286,12 +226,47 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
     dispatchGameSession({ type: 'SET_AWAY_SCORE', payload: awayScore });
   }, [homeOrAway, gameEvents, dispatchGameSession]);
 
+  // --- The finish screen's Goals card ---
+  // Its goals are logged when the scorer is tapped, and its own toast undoes exactly
+  // that goal, so they never raise the clock's undo toast (onActionLogged).
+  const { homeScore: liveHomeScore, awayScore: liveAwayScore } = gameSessionState;
+  const addCardGoal = useCallback<GoalCardActions['add']>(({ type, time, scorerId }) => {
+    const event: GameEvent = {
+      id: `${type === 'goal' ? 'goal' : 'oppGoal'}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      type,
+      ...(time === null ? { time: 0, timeUnknown: true } : { time: Math.round(time * 100) / 100 }),
+      scorerId: type === 'goal' ? scorerId : 'opponent',
+    };
+    // The score already counts a goal nobody has logged: this one fills the gap.
+    const raisedScore = !isGoalMissingFromLog(
+      { homeOrAway, gameEvents, homeScore: liveHomeScore, awayScore: liveAwayScore }, type,
+    );
+    dispatchGameSession({ type: 'ADD_GOAL_EVENT', payload: { event, raiseScore: raisedScore } });
+    return { event, raisedScore };
+  }, [homeOrAway, gameEvents, liveHomeScore, liveAwayScore, dispatchGameSession]);
+  const goalCardActions = useMemo<GoalCardActions>(() => ({
+    clock: () => {
+      // After the final whistle the clock no longer says when a goal was scored, and
+      // under a second it reads as 00:00: the coach gives the time, or leaves it out.
+      const ended = gameStatus === 'gameEnd';
+      return { seconds: !ended && elapsedRef.current >= 1 ? elapsedRef.current : null, ended };
+    },
+    add: addCardGoal,
+    amend: handleNameQuickGoal,
+    undoAdd: ({ event, raisedScore }) => dispatchGameSession(raisedScore
+      ? { type: 'DELETE_GAME_EVENT_WITH_SCORE', payload: event }
+      : { type: 'DELETE_GAME_EVENT', payload: event.id }),
+    restore: ({ event, index, raiseScore }) =>
+      dispatchGameSession({ type: 'ADD_GOAL_EVENT', payload: { event, index, raiseScore } }),
+    recalculateScore: handleRecalculateScoreFromEvents,
+  }), [addCardGoal, handleNameQuickGoal, handleRecalculateScoreFromEvents, gameStatus, dispatchGameSession]);
+
   // --- Timer Interactions Object ---
   const timerInteractions = useMemo<TimerInteractions>(() => ({
     toggleLargeOverlay: handleToggleLargeTimerOverlay,
     // The timer's "Goal for us" button: it logs the goal at once and asks who
-    // scored (D16). The full goal form (editing, deleting, score repair) stays
-    // one tap away: Finish this game -> Add goal.
+    // scored (D16). Editing, deleting and repairing the score live in the
+    // Goals card of "Finish this game".
     quickGoal: handleQuickGoal,
     onOpenPlayerAssessmentModal: handleOpenPlayerAssessmentModal,
     onFinishGame: handleFinishGame,
@@ -334,17 +309,14 @@ export function useTimerManagement(props: UseTimerManagementProps): UseTimerMana
 
     // Timer UI controls
     handleToggleLargeTimerOverlay,
-    handleToggleGoalLogModal,
-    handleOpenGoalLogModal,
 
     // Goal event handlers
-    handleAddGoalEvent,
     handleQuickGoal,
     quickGoalEventId,
     handleCloseQuickGoal,
     handleNameQuickGoal,
     handleLogOpponentGoal,
-    handleRecalculateScoreFromEvents,
+    goalCardActions,
 
     // Timer interactions object
     timerInteractions,

@@ -97,8 +97,6 @@ interface ModalContextValue {
    *  game tree - in-flight timers/autosaves must not touch storage mid-wipe. */
   isAppResetting: boolean;
   setIsAppResetting: React.Dispatch<React.SetStateAction<boolean>>;
-  isGoalLogModalOpen: boolean;
-  setIsGoalLogModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isGameStatsModalOpen: boolean;
   setIsGameStatsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isNewGameSetupModalOpen: boolean;
@@ -246,7 +244,6 @@ export const ModalProvider = ({ children, currentUserId }: {
     if (!currentUserId && isPlaytimePlannerOpen) setIsPlaytimePlannerOpen(false);
   }
   const [isAppResetting, setIsAppResetting] = useState(false);
-  const [isGoalLogModalOpen, setIsGoalLogModalOpen] = useState(false);
   // Reducer-backed in L2 2.3
   const [isPlayerAssessmentModalOpen, setIsPlayerAssessmentModalOpen] = useState(false);
 
@@ -448,7 +445,6 @@ export const ModalProvider = ({ children, currentUserId }: {
     effectPrevUserRef.current = currentUserId;
     // Match-scope
     setIsGameSettingsModalOpen(false);
-    setIsGoalLogModalOpen(false);
     setIsPlayerAssessmentModalOpen(false);
     setIsGameStatsModalOpen(false);
     setPlayerIdsForNewGame(null);
@@ -516,8 +512,6 @@ export const ModalProvider = ({ children, currentUserId }: {
     setSelectedPlayerForStats,
     isAppResetting,
     setIsAppResetting,
-    isGoalLogModalOpen,
-    setIsGoalLogModalOpen,
     isGameStatsModalOpen: modalState.gameStats,
     setIsGameStatsModalOpen,
     isNewGameSetupModalOpen: modalState.newGameSetup,
@@ -562,7 +556,6 @@ export const ModalProvider = ({ children, currentUserId }: {
     isExternalGamesOpen, externalGamesPlayerId,
     selectedPlayerForStats, setSelectedPlayerForStats,
     isAppResetting, setIsAppResetting,
-    isGoalLogModalOpen, setIsGoalLogModalOpen,
     modalState.gameStats, setIsGameStatsModalOpen,
     modalState.newGameSetup, setIsNewGameSetupModalOpen,
     playerIdsForNewGame, setPlayerIdsForNewGame,

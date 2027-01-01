@@ -33,6 +33,7 @@ import MetricTrendChart from './MetricTrendChart';
 import PlayerDevelopmentRadar, { type RadarAxis } from './PlayerDevelopmentRadar';
 import { exportPlayerDevelopmentCard, isCardExportSupported } from '@/utils/export/exportPlayerDevelopmentCard';
 import { buildPlayerEvidence, DEFAULT_EVIDENCE_SECTIONS, type EvidenceSections } from '@/utils/playerEvidence';
+import { PlayerHero } from '@/components/ReportHero';
 import GameRecapModal from '@/components/GameRecapModal';
 import MetricAreaChart from './MetricAreaChart';
 import { computePositionDiversity } from '@/utils/positionDiversity';
@@ -400,6 +401,14 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
     );
   }, [player, filteredGamesByClubSeason, externalPositionGames]);
 
+  /** What the player summary covers, in its text and on its card: the team and the period. */
+  const periodLabel = [
+    teamId && teamId !== 'legacy' ? teams.find((x) => x.id === teamId)?.name : undefined,
+    selectedClubSeason !== 'all'
+      ? `${t('playerStats.periodLabel', 'Period')} ${selectedClubSeason}`
+      : t('evidence.allTime', 'All time'),
+  ].filter(Boolean).join(' · ');
+
   /**
    * The match evidence text: this player, this scope, all fact. Built from the
    * same stats and the same filtered games the view shows, so the page a coach
@@ -430,13 +439,6 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           gameType: g.gameType,
         };
       });
-    const teamName = teamId && teamId !== 'legacy' ? teams.find((x) => x.id === teamId)?.name : undefined;
-    const periodLabel = [
-      teamName,
-      selectedClubSeason !== 'all'
-        ? `${t('playerStats.periodLabel', 'Period')} ${selectedClubSeason}`
-        : t('playerStats.allPeriods', 'All Periods'),
-    ].filter(Boolean).join(' · ');
     // Which leagues and tournaments this was, and what he did in each: the
     // question a head coach asks straight after "how many games".
     const competitions = [
@@ -462,7 +464,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
       },
       (key, fallback, options) => t(key as TranslationKey, fallback, options ?? {}) as string,
     );
-  }, [player, playerStats, filteredGamesByClubSeason, includeFriendlies, teamId, teams, selectedClubSeason, playerNotes, sections, t]);
+  }, [player, playerStats, filteredGamesByClubSeason, includeFriendlies, teamId, periodLabel, playerNotes, sections, t]);
 
   // Calculate unfiltered stats to detect if empty state is due to filtering
   const unfilteredPlayerStats: PlayerStatsData | null = useMemo(() => {
@@ -559,8 +561,15 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           onClose={() => setShowEvidence(false)}
           recap={evidenceText}
           title={t('evidence.title', 'Player summary')}
-          // The text says what it is; a paragraph above it only repeats itself.
-          subtitle={null}
+          hero={
+            <PlayerHero
+              name={player.name}
+              period={periodLabel}
+              games={playerStats.totalGames}
+              goals={playerStats.totalGoals}
+              assists={playerStats.totalAssists}
+            />
+          }
           sections={[
             { key: 'totals', label: t('evidence.sectionTotals', 'Totals'), checked: sections.totals },
             { key: 'competitions', label: t('evidence.competitions', 'Leagues and tournaments'), checked: sections.competitions },

@@ -14,7 +14,7 @@ describe('TimerOverlay', () => {
     isTimerRunning: false,
     onStartPauseTimer: jest.fn(),
     onResetTimer: jest.fn(),
-    onToggleGoalLogModal: jest.fn(),
+    onQuickGoal: jest.fn(),
     onRecordOpponentGoal: jest.fn(),
     teamName: 'Home',
     opponentName: 'Away',
@@ -698,7 +698,7 @@ describe('TimerOverlay', () => {
     it('"Goal for us" calls the goal handler in one tap', () => {
       render(<TimerOverlay {...baseProps} gameStatus="inProgress" />);
       fireEvent.click(screen.getByRole('button', { name: 'Goal for us' }));
-      expect(baseProps.onToggleGoalLogModal).toHaveBeenCalledTimes(1);
+      expect(baseProps.onQuickGoal).toHaveBeenCalledTimes(1);
     });
   });
 

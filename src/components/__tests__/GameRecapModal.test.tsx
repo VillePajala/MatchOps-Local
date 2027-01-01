@@ -4,8 +4,13 @@
  * never take it away without asking.
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import GameRecapModal from '../GameRecapModal';
+import { useModalHardwareBack, __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+import { AndroidBackHistory } from '../../../tests/utils/androidBackHistory';
+
+const mockShowToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (_k: string, fallback?: string) => fallback ?? _k }),
@@ -75,10 +80,84 @@ describe('GameRecapModal', () => {
     expect(onToggleSection).toHaveBeenCalledWith('games');
   });
 
-  it('says nothing above the text when the caller asks for no subtitle', () => {
+  it('says what gets copied above the text, in the words of the caller', () => {
     const { rerender } = render(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" />);
-    expect(screen.getByText(/Ready to paste into the team chat/)).toBeInTheDocument();
-    rerender(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" subtitle={null} />);
-    expect(screen.queryByText(/Ready to paste into the team chat/)).not.toBeInTheDocument();
+    expect(box()).toHaveAccessibleDescription(/Only this text goes into the message/);
+    rerender(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" cue="Only this text is copied." />);
+    expect(box()).toHaveAccessibleDescription('Only this text is copied.');
+  });
+
+  it('shows the card above the text and keeps it out of the message', () => {
+    render(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" hero={<p>MePa 3-2 FC Koivu</p>} />);
+    const card = screen.getByText('MePa 3-2 FC Koivu');
+    expect(card.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box().value).toBe('Text');
+  });
+
+  describe('copy and share', () => {
+    const original = { clipboard: navigator.clipboard, share: navigator.share };
+    const set = (key: 'clipboard' | 'share', value: unknown) =>
+      Object.defineProperty(navigator, key, { value, configurable: true });
+    afterEach(() => {
+      set('clipboard', original.clipboard);
+      set('share', original.share);
+      mockShowToast.mockClear();
+    });
+
+    it('copies the text as edited and says so', async () => {
+      const writeText = jest.fn().mockResolvedValue(undefined);
+      set('clipboard', { writeText });
+      render(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" />);
+      fireEvent.change(box(), { target: { value: 'My text' } });
+      await act(async () => { fireEvent.click(screen.getByTestId('recap-copy')); });
+      expect(writeText).toHaveBeenCalledWith('My text');
+      expect(await screen.findByText('Copied')).toBeInTheDocument();
+      expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    /** @critical - a copy that failed used to look like nothing at all. */
+    it('says so when copying fails, and does not claim it was copied', async () => {
+      set('clipboard', { writeText: jest.fn().mockRejectedValue(new Error('denied')) });
+      render(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" />);
+      await act(async () => { fireEvent.click(screen.getByTestId('recap-copy')); });
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.stringMatching(/Could not copy/), 'error'));
+      expect(screen.queryByText('Copied')).not.toBeInTheDocument();
+    });
+
+    it('offers Share only where the phone has a share sheet', () => {
+      set('share', undefined);
+      const { unmount } = render(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" />);
+      expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+      unmount();
+      set('share', jest.fn());
+      render(<GameRecapModal isOpen onClose={jest.fn()} recap="Text" />);
+      expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+    });
+  });
+
+  /** @critical - a phone shows no X: back must close this view, not the screen behind it. */
+  it("the phone's back closes the view and leaves the screen behind open", async () => {
+    __resetModalHardwareBackForTests();
+    const h = new AndroidBackHistory().install();
+    const closeHost = jest.fn();
+    const Host = () => {
+      const [shown, setShown] = React.useState(false);
+      useModalHardwareBack(true, closeHost);
+      return (
+        <>
+          <button type="button" onClick={() => setShown(true)}>Open it</button>
+          <GameRecapModal isOpen={shown} onClose={() => setShown(false)} recap="Text" />
+        </>
+      );
+    };
+    const { unmount } = render(<Host />);
+    await h.tap(screen.getByRole('button', { name: 'Open it' }));
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    await h.userBack();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(closeHost).not.toHaveBeenCalled();
+    unmount();
+    h.uninstall();
+    __resetModalHardwareBackForTests();
   });
 });

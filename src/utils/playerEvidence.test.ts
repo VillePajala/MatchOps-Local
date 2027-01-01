@@ -8,13 +8,12 @@ import {
   type EvidenceInput,
   type EvidenceSections,
 } from './playerEvidence';
+import { scoreText } from '../../tests/utils/scoreText';
 
 // Mirrors i18next: a counted key resolves its own plural, so the fallback here
 // is whichever form the caller asked for, with {{count}} filled in.
 const t = (_key: string, fallback: string, options?: Record<string, unknown>) =>
-  options && typeof options.count === 'number'
-    ? fallback.replace('{{count}}', String(options.count))
-    : fallback;
+  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(options?.[name] ?? ''));
 
 const all: EvidenceSections = { totals: true, competitions: true, notes: true, games: true };
 
@@ -46,12 +45,12 @@ const input: EvidenceInput = {
 describe('buildPlayerEvidence', () => {
   it('states totals, competitions, dated notes and the game list, oldest first', () => {
     expect(buildPlayerEvidence(input, t).split('\n')).toEqual([
-      'Onni Virtanen - Player summary',
+      'Onni Virtanen – player summary',
       'Seurakausi 25/26',
       '',
       'Games: 3',
       'Goals 3, assists 1, points 4',
-      'Positions: CM 2, RB 1',
+      'Positions: Central mid 2, Right back 1',
       '',
       'Leagues and tournaments:',
       'Aluesarja U10 25/26: 2 games, 2 goals, 1 assist',
@@ -62,8 +61,8 @@ describe('buildPlayerEvidence', () => {
       '21.9. MP: Organised the back line himself.',
       '',
       'Games:',
-      '14.9. Kotkat – PaU 1-6 L | CM | 2 g',
-      '21.9. MP – Kotkat 2-1 L | CM/RB | 1 a',
+      scoreText('14.9. Kotkat–PaU 1–6 L | Central mid | 2 g'),
+      scoreText('21.9. MP–Kotkat 2–1 L | Central mid/Right back | 1 a'),
       '28.9. Kultsu W | 1 g',
     ]);
   });
@@ -78,10 +77,18 @@ describe('buildPlayerEvidence', () => {
     expect(text).not.toContain('external');
   });
 
+  it("writes each game's result in the app's own letters", () => {
+    const fi = (key: string, fallback: string, options?: Record<string, unknown>) =>
+      ({ 'export.winShort': 'V', 'export.lossShort': 'H' } as Record<string, string>)[key] ?? t(key, fallback, options);
+    const text = buildPlayerEvidence(input, fi);
+    expect(text).toContain(scoreText('MP–Kotkat 2–1 H |'));
+    expect(text).toContain('28.9. Kultsu V |');
+  });
+
   it('writes only the blocks the coach asked for', () => {
     const short = buildPlayerEvidence({ ...input, sections: DEFAULT_EVIDENCE_SECTIONS }, t);
     // The game list is the long one, and it is off to begin with.
-    expect(short).not.toContain('PaU 1-6 L');
+    expect(short).not.toContain('Kotkat–PaU');
     expect(short).toContain('Leagues and tournaments:');
     expect(short).toContain('Coach notes from the games:');
 
@@ -89,7 +96,7 @@ describe('buildPlayerEvidence', () => {
       { ...input, sections: { totals: true, competitions: false, notes: false, games: false } },
       t,
     );
-    expect(bare).toBe('Onni Virtanen - Player summary\nSeurakausi 25/26\n\nGames: 3\nGoals 3, assists 1, points 4\nPositions: CM 2, RB 1');
+    expect(bare).toBe('Onni Virtanen – player summary\nSeurakausi 25/26\n\nGames: 3\nGoals 3, assists 1, points 4\nPositions: Central mid 2, Right back 1');
   });
 
   /**
@@ -117,6 +124,6 @@ describe('buildPlayerEvidence', () => {
       { ...input, gamesPlayed: 0, notes: [], stats: [], games: [], competitions: [], sections: all },
       t,
     );
-    expect(text).toBe('Onni Virtanen - Player summary\nSeurakausi 25/26\n\nGames: 0\nGoals 0, assists 0, points 0');
+    expect(text).toBe('Onni Virtanen – player summary\nSeurakausi 25/26\n\nGames: 0\nGoals 0, assists 0, points 0');
   });
 });

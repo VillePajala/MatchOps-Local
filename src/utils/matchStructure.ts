@@ -98,6 +98,8 @@ export function extraTimeGoals(
     const logged = (type: string) => events.filter((e) => e.type === type).length;
     if (logged('goal') !== total.us || logged('opponentGoal') !== total.them) return null;
   }
+  // A goal without a minute may have been scored in extra time: no score is better than a wrong one.
+  if (events.some((e) => (e.type === 'goal' || e.type === 'opponentGoal') && !(e.time > 0))) return null;
   const end = regulationEndSeconds(s);
   const late = events.filter((e) => e.time > end);
   return {

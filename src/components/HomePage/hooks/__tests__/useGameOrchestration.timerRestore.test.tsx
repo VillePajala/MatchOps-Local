@@ -120,14 +120,15 @@ jest.mock('@/contexts/ToastProvider', () => ({
   useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }),
 }));
 
+let mockFinishScreenOpen = false;
 jest.mock('@/contexts/ModalProvider', () => ({
   useModalContext: () => ({
+    isGameStatsModalOpen: mockFinishScreenOpen,
     openGameSettings: jest.fn(),
     closeGameSettings: jest.fn(),
     isGameSettingsOpen: false,
     // L.3c: the match registers its planner live-game hooks on mount.
     setPlannerLiveGameHooks: jest.fn(),
-    setIsGoalLogModalOpen: jest.fn(),
   }),
 }));
 
@@ -881,6 +882,32 @@ describe('"Make the sub" restarts the time since the last sub', () => {
     await act(async () => { timer().logOpponentGoal(600); });
     expect(mockDismissToast).toHaveBeenCalledWith('toast:Goal logged');
     mockShowToast.mockReset();
+    view.unmount();
+  });
+
+  /** The finish screen edits goals itself: the clock's undo could take back another one. */
+  it('the goal notice goes when the finish screen opens', async () => {
+    const { view } = await mountMatch();
+    mockShowToast.mockImplementation((message: string) => `toast:${message}`);
+    await act(async () => { view.result.current.gameContainerProps.fieldProps.timerInteractions.logOpponentGoal(600); });
+    expect(mockDismissToast).not.toHaveBeenCalledWith('toast:Opponent goal logged');
+    mockFinishScreenOpen = true;
+    view.rerender();
+    expect(mockDismissToast).toHaveBeenCalledWith('toast:Opponent goal logged');
+    mockFinishScreenOpen = false;
+    mockShowToast.mockReset();
+    view.unmount();
+  });
+
+  /** @critical the edit used to drop the flag: a goal whose minute is not known */
+  it('an edited goal keeps "minute not known"', async () => {
+    const { view } = await mountMatch();
+    const events = () => view.result.current.gameContainerProps.fieldProps.gameSessionState.gameEvents;
+    await act(async () => { view.result.current.gameContainerProps.fieldProps.timerInteractions.logOpponentGoal(600); });
+    await act(async () => {
+      view.result.current.modalManagerProps.handlers.updateGameEvent({ ...events().at(-1)!, time: 0, timeUnknown: true });
+    });
+    expect(events().at(-1)).toMatchObject({ type: 'opponentGoal', time: 0, timeUnknown: true });
     view.unmount();
   });
 

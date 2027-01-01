@@ -10,7 +10,8 @@
  *   position was played ("ST ×6, LB ×4").
  *
  * Same position source and labels as the day report (positionsForGame: the
- * recorded positions, else the pitch label; GK for the goalkeeper). No
+ * recorded positions, else the pitch label; codes on screen, full names in the
+ * shared text). No
  * minutes anywhere - the app does not measure playing time.
  *
  * Pure: the caller supplies the games, the roster and `t`.
@@ -18,13 +19,13 @@
 
 import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
-import type { GameResult } from '@/utils/gameResult';
+import { formatTextScore, type GameResult } from '@/utils/gameResult';
 import { countsAsPlayed } from '@/utils/matchPlayedDefault';
 import {
+  benchName,
   buildDayReport,
+  formatDayMatch,
   formatDayRecord,
-  formatDayScore,
-  formatDayTeams,
   positionsForGame,
   type DayReport,
   type DayReportGameInput,
@@ -86,6 +87,8 @@ export interface SeriesReportPlayerRow {
   assists: number;
   /** Positions played, most played first ("ST" ×6 before "LB" ×4). */
   positions: SeriesPositionCount[];
+  /** The same in words, for the shared text. */
+  positionNames: SeriesPositionCount[];
 }
 
 export interface SeriesReport {
@@ -122,22 +125,30 @@ export function buildSeriesReport(
     .filter((g) => g.played)
     .map((g) => ({ ...g, dayMonth: dayMonth(byId.get(g.gameId)?.gameDate) }));
 
-  const sub = t('positions.SUB', 'SUB');
   const gamesPlayed = new Map<string, number>();
-  const positionCounts = new Map<string, Map<string, number>>();
-  for (const g of games) {
-    const game = byId.get(g.gameId);
-    if (!game) continue;
-    positionsForGame(game, t).forEach((labels, playerId) => {
-      gamesPlayed.set(playerId, (gamesPlayed.get(playerId) ?? 0) + 1);
-      const counts = positionCounts.get(playerId) ?? new Map<string, number>();
-      for (const label of labels.split(', ')) {
-        if (!label || label === sub) continue;
-        counts.set(label, (counts.get(label) ?? 0) + 1);
-      }
-      positionCounts.set(playerId, counts);
-    });
-  }
+  const countPositions = (as: 'code' | 'name') => {
+    const bench = as === 'name' ? benchName(t) : t('positions.SUB', 'SUB');
+    const perPlayer = new Map<string, Map<string, number>>();
+    for (const g of games) {
+      const game = byId.get(g.gameId);
+      if (!game) continue;
+      positionsForGame(game, t, as).forEach((labels, playerId) => {
+        if (as === 'code') gamesPlayed.set(playerId, (gamesPlayed.get(playerId) ?? 0) + 1);
+        const counts = perPlayer.get(playerId) ?? new Map<string, number>();
+        for (const label of labels.split(', ')) {
+          if (!label || label === bench) continue;
+          counts.set(label, (counts.get(label) ?? 0) + 1);
+        }
+        perPlayer.set(playerId, counts);
+      });
+    }
+    return (playerId: string): SeriesPositionCount[] =>
+      [...(perPlayer.get(playerId) ?? new Map<string, number>())]
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  };
+  const codesOf = countPositions('code');
+  const namesOf = countPositions('name');
 
   const players: SeriesReportPlayerRow[] = day.players.map((p) => ({
     playerId: p.playerId,
@@ -145,9 +156,8 @@ export function buildSeriesReport(
     games: gamesPlayed.get(p.playerId) ?? 0,
     goals: p.goals,
     assists: p.assists,
-    positions: [...(positionCounts.get(p.playerId) ?? new Map<string, number>())]
-      .map(([label, count]) => ({ label, count }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+    positions: codesOf(p.playerId),
+    positionNames: namesOf(p.playerId),
   }));
 
   let goalsFor = 0;
@@ -181,11 +191,11 @@ const RESULT_EMOJI: Record<GameResult, string> = { W: '✅', D: '➖', L: '❌' 
  *   ⚽ Kotkat P11 · Harrastesarja syksy
  *   5V 2T 3H · maalit 24–15
  *
- *   ✅ 20.9. Kallion Kiri 2–1
- *   ❌ 27.9. Harjun Haukat 0–2
+ *   ✅ 20.9. Kotkat P11–Kallion Kiri 2–1
+ *   ❌ 27.9. Harjun Haukat–Kotkat P11 2–0
  *
  *   Pelaajat (pelit · maalit+syötöt · pelipaikat):
- *   Eeli: 8 · 1+0 · GK ×6, LB ×2
+ *   Eeli: 8 · 1+0 · Maalivahti ×6, Hyökkääjä ×2
  *
  *   <the coach's own text>
  */
@@ -195,9 +205,8 @@ export function buildSeriesReportShareText(report: SeriesReport, coachText: stri
   const header = `⚽ ${title}`;
   blocks.push(
     report.games.length > 0
-      ? `${header}\n${formatDayRecord(report.record, t)} · ${t('competitionReport.goalsLine', 'goals {{for}}–{{against}}', {
-          for: report.goalsFor,
-          against: report.goalsAgainst,
+      ? `${header}\n${formatDayRecord(report.record, t)} · ${t('competitionReport.goalsLine', 'goals {{score}}', {
+          score: formatTextScore(report.goalsFor, report.goalsAgainst, 'home'),
         })}`
       : header,
   );
@@ -207,7 +216,7 @@ export function buildSeriesReportShareText(report: SeriesReport, coachText: stri
       report.games
         .map((g) => {
           const date = g.dayMonth ? `${g.dayMonth} ` : '';
-          return `${RESULT_EMOJI[g.result ?? 'D']} ${date}${formatDayTeams(g, t)} ${formatDayScore(g, t)}`;
+          return `${RESULT_EMOJI[g.result ?? 'D']} ${date}${formatDayMatch(g, t)}`;
         })
         .join('\n'),
     );
@@ -218,7 +227,7 @@ export function buildSeriesReportShareText(report: SeriesReport, coachText: stri
       [
         t('competitionReport.sharePlayersHeading', 'Players (games · goals+assists · positions):'),
         ...report.players.map((p) => {
-          const positions = formatPositionCounts(p.positions);
+          const positions = formatPositionCounts(p.positionNames);
           return `${p.name}: ${p.games} · ${p.goals}+${p.assists}${positions ? ` · ${positions}` : ''}`;
         }),
       ].join('\n'),

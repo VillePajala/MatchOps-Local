@@ -7,7 +7,8 @@
  * two blocks of plain text, each matching a Taso screen.
  *
  * Before the match, Taso wants the squad with shirt numbers and the keeper
- * marked; each line also carries the player's position when one is known. After it: the final and half-time score, and every goal as minute,
+ * (and the captain) marked. Outfield positions are not on that screen, so they are
+ * not here either. After it: the final and half-time score, and every goal as minute,
  * scorer's number, assist's number - which is exactly the "Maalit" table.
  *
  * The app never records a periodEnd event (prod has none; the reducer emits
@@ -15,30 +16,27 @@
  * and the timer stops at the nominal end, so there is no added time.
  *
  * A game decided on penalties gets the shootout result on its own line under
- * the final score ("Penalty shoot-out 3-2", home team first).
+ * the final score ("Penalty shoot-out 3–2", home team first).
  *
  * What the app does not record is left out rather than guessed: cards, who
  * came on for whom, added time, attendance. The modal says so once. A match
- * recorded afterwards has goals with no minute; if any goal has none, the
- * half-time score and the minute column are left out too (every such goal
- * would otherwise read as period 1, minute 1).
+ * recorded afterwards has goals with no minute, and a goal added after the
+ * final whistle may have none: such a goal gets a dash in the minute column,
+ * and the half-time score is left out (the goal could belong to either half).
  *
  * Pure and i18n-agnostic, like gameRecap.ts.
  */
 
-import type { GameEvent, GameType, ShootoutKick } from '@/types/game';
+import type { GameEvent, ShootoutKick } from '@/types/game';
 import type { Player } from '@/types';
-import { formatScore, formatTeams } from './gameResult';
+import { formatMatchLine, formatTextScore } from './gameResult';
 import { extraTimeGoals } from './matchStructure';
 import { getShootoutTally } from './shootout';
-import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
-import { getPositionLabel, isSidelinePosition } from './positionLabels';
-import { hasUntimedGoal, orderEventsByTime } from './goalTiming';
+import { getPositionLabel } from './positionLabels';
+import { hasUntimedGoal, isUntimedEvent, orderEventsByTime } from './goalTiming';
 
 export interface TasoGame {
   teamName: string;
-  /** The sport: futsal's positions have their own short codes (T35). */
-  gameType?: GameType;
   opponentName: string;
   homeOrAway: 'home' | 'away';
   homeScore: number;
@@ -60,8 +58,7 @@ export interface TasoGame {
   /** Where each player actually played (post-game record), as gameRecap.ts reads it. */
   playerPositions?: Record<string, string[]>;
   /**
-   * The pitch as saved. Used only for a player with no recorded position: their
-   * spot on the field gives the label the field itself shows (CB, ST, ...).
+   * The pitch as saved: who stood in goal, when no keeper is known otherwise.
    */
   playersOnField?: Array<Pick<Player, 'id' | 'relX' | 'relY'>>;
 }
@@ -90,10 +87,10 @@ const numberOf = (p: Player | undefined): number | undefined => {
 export const hasTasoNumber = (p: Player): boolean => numberOf(p) !== undefined;
 
 /**
- * What stands in the number column for a player without a number, so every
- * line-up row still starts "number name" and the names line up.
+ * What stands for a missing shirt number or goal minute, so every row of the
+ * list keeps one shape.
  */
-export const TASO_NO_NUMBER = '–';
+export const TASO_UNKNOWN = '–';
 
 /**
  * Taso's minute on the app's clock.
@@ -117,25 +114,19 @@ export function tasoPeriod(seconds: number, numberOfPeriods: number, periodDurat
 }
 
 /**
- * A player's position for the line-up: the recorded positions when there are
- * any (in back-to-front order, joined with "/"), otherwise the label of their
- * spot on the pitch. A keeper already carries the keeper mark, so GK is not
- * repeated as their position. Undefined = nothing to show.
+ * Who gets the keeper mark: the squad's goalkeeper, and anyone the coach recorded in
+ * goal afterwards. With neither, the player who stood in goal on the saved pitch.
  */
-function lineupPosition(p: Player, game: TasoGame, t: TasoTranslate): string | undefined {
-  const recorded = orderPositionIds(game.playerPositions?.[p.id] ?? []).filter(id => !(p.isGoalie && id === 'gk'));
-  if ((game.playerPositions?.[p.id]?.length ?? 0) > 0) {
-    if (recorded.length === 0) return undefined;
-    return recorded
-      .map(id => { const { key, fallback } = positionAbbrevKey(id, game.gameType); return t(key, fallback); })
-      .join('/');
-  }
-  if (p.isGoalie) return undefined;
-  const onField = game.playersOnField?.find(f => f.id === p.id);
-  if (!onField || typeof onField.relX !== 'number' || typeof onField.relY !== 'number') return undefined;
-  if (isSidelinePosition(onField.relX)) return undefined;
-  const { label } = getPositionLabel(onField.relX, onField.relY);
-  return t(`positions.${label}`, label);
+function keeperIds(game: TasoGame, squad: Player[]): Set<string> {
+  const keepers = squad.filter((p) => p.isGoalie || game.playerPositions?.[p.id]?.includes('gk'));
+  if (keepers.length) return new Set(keepers.map((p) => p.id));
+  const ids = new Set(squad.map((p) => p.id));
+  return new Set(
+    (game.playersOnField ?? [])
+      .filter((p) => ids.has(p.id) && typeof p.relX === 'number' && typeof p.relY === 'number'
+        && getPositionLabel(p.relX, p.relY).label === 'GK')
+      .map((p) => p.id),
+  );
 }
 
 export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTranslate): TasoReport {
@@ -154,24 +145,23 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
 
   // Marks in Taso's own order: keeper first, then the armband. A player can be
   // both, and Taso's lineup screen has a box for each.
+  const keepers = keeperIds(game, squad);
   const lineupLines = squad.map((p) => {
     const n = numberOf(p);
     // No number: a dash in its place, so the rows keep one shape (Taso needs
     // the number - the finish screen says how many are missing).
-    const num = `${n === undefined ? TASO_NO_NUMBER : n} `;
+    const num = `${n === undefined ? TASO_UNKNOWN : n} `;
     const marks = [
-      p.isGoalie ? t('taso.goalie', 'GK') : undefined,
+      keepers.has(p.id) ? t('taso.goalie', 'GK') : undefined,
       p.id === game.captainId ? t('taso.captain', 'C') : undefined,
     ].filter(Boolean);
-    // Position last, after a separator, so the line still pastes as
-    // "number name" first: "7 Onni Virtanen (Mv, C) · CB".
-    const position = lineupPosition(p, game, t);
-    return `${num}${p.name.trim()}${marks.length ? ` (${marks.join(', ')})` : ''}${position ? ` · ${position}` : ''}`;
+    return `${num}${p.name.trim()}${marks.length ? ` (${marks.join(', ')})` : ''}`;
   });
   const lineup = [t('taso.lineupTitle', 'Squad'), ...lineupLines].join('\n');
 
   const goals = orderEventsByTime(game.gameEvents.filter((e) => e.type === 'goal' || e.type === 'opponentGoal'));
-  const minutesKnown = !hasUntimedGoal(goals);
+  const allMinutesKnown = !hasUntimedGoal(goals);
+  const someMinutesKnown = goals.some((e) => !isUntimedEvent(e));
 
   // Half-time = everything in period 1. Only meaningful with two halves; Taso
   // asks for it only then.
@@ -181,7 +171,7 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
   const usGoalsTotal = game.homeOrAway === 'home' ? game.homeScore : game.awayScore;
   const themGoalsTotal = game.homeOrAway === 'home' ? game.awayScore : game.homeScore;
   const logComplete = goals.length === usGoalsTotal + themGoalsTotal;
-  const atHalf = game.numberOfPeriods === 2 && game.periodDurationMinutes > 0 && logComplete && minutesKnown
+  const atHalf = game.numberOfPeriods === 2 && game.periodDurationMinutes > 0 && logComplete && allMinutesKnown
     ? goals.filter((e) => tasoPeriod(e.time, 2, game.periodDurationMinutes) === 1)
     : undefined;
   const ours = (list: GameEvent[]) => list.filter((e) => e.type === 'goal').length;
@@ -189,8 +179,7 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
 
   // Taso writes the home team first.
   const home = game.homeOrAway === 'home';
-  const score = (us: number, them: number) => formatScore(us, them, game.homeOrAway, '-');
-  const teams = formatTeams(game.teamName, game.opponentName, game.homeOrAway, ' - ');
+  const score = (us: number, them: number) => formatTextScore(us, them, game.homeOrAway);
   const usGoals = home ? game.homeScore : game.awayScore;
   const themGoals = home ? game.awayScore : game.homeScore;
   // Extra-time score beside the final one (review 11.1, owner 2026-11-17), from the
@@ -202,13 +191,13 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
     extra ? `${t('taso.extraTime', 'extra time')} ${score(extra.us, extra.them)}` : '',
   ].filter(Boolean);
   const halfPart = headerParts.length ? ` (${headerParts.join(', ')})` : '';
-  const resultLine = `${teams} ${score(usGoals, themGoals)}${halfPart}`;
+  const resultLine = `${formatMatchLine(game.teamName, game.opponentName, usGoals, themGoals, game.homeOrAway)}${halfPart}`;
   // A penalty shootout, as a match report states it: the final score stays the
   // score after play (and extra time), the shootout result is a line of its
   // own. Kick sides are the game's home/away, so the tally is home-first as is.
   const shootout = game.shootoutKicks?.length ? getShootoutTally(game.shootoutKicks) : undefined;
   const header = shootout
-    ? `${resultLine}\n${t('taso.shootout', 'Penalty shoot-out')} ${shootout.home}-${shootout.away}`
+    ? `${resultLine}\n${t('taso.shootout', 'Penalty shoot-out')} ${formatTextScore(shootout.home, shootout.away, 'home')}`
     : resultLine;
 
   const ref = (id?: string) => {
@@ -218,14 +207,15 @@ export function buildTasoReport(game: TasoGame, players: Player[], t: TasoTransl
     return `${n === undefined ? '' : `${n} `}${p.name.trim()}`;
   };
   const goalLines = goals.map((e) => {
-    const min = minutesKnown ? `${tasoMinute(e.time)}' ` : '';
+    // No minute known at all: no column. Some known: a dash where one is missing.
+    const min = !someMinutesKnown ? '' : isUntimedEvent(e) ? `${TASO_UNKNOWN} ` : `${tasoMinute(e.time)}' `;
     if (e.type === 'opponentGoal') return `${min}${t('taso.opponentGoal', 'opponent goal')}`;
     const assist = e.assisterId ? ` (${t('taso.assist', 'assist')} ${ref(e.assisterId)})` : '';
     return `${min}${ref(e.scorerId)}${assist}`;
   });
 
   const title = t('taso.reportTitle', 'Match sheet');
-  const goalsHeading = minutesKnown
+  const goalsHeading = someMinutesKnown
     ? t('taso.goals', 'Goals (minute, scorer, assist)')
     : t('taso.goalsNoMinute', 'Goals (scorer, assist)');
   const goalsBlock = (goalLines.length
