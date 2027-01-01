@@ -22,6 +22,7 @@ import { AGE_GROUPS, LEVELS } from '@/config/gameOptions';
 import { CUSTOM_LEAGUE_ID } from '@/config/leagues';
 import type { TranslationKey } from '@/i18n-types';
 import ConfirmationModal from './ConfirmationModal';
+import { useSamePlayerQuestion } from './SamePlayerQuestion';
 import {
   CollapsibleModalHeader,
   secondaryButtonStyle,
@@ -308,6 +309,11 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
     const removed = availablePlayers.filter((p) => !clubIds.has(p.id)).map((p) => p.id);
     return removed.length > 0 ? new Set(removed) : undefined;
   }, [masterRoster, availablePlayers]);
+  // Near-same names are compared with the club's current players; players who left
+  // the club are only this game's record.
+  const { askSamePlayer, samePlayerDialog } = useSamePlayerQuestion(
+    masterRoster && masterRoster.length > 0 ? masterRoster : availablePlayers,
+  );
 
   // R3: land scrolled to the wrap-up section the coach tapped.
   useEffect(() => {
@@ -591,16 +597,17 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
   useFocusTrap(modalRef, isOpen && isClient);
 
   // Modal-level Escape key handler (guarded against child state)
+  const samePlayerAsked = !!samePlayerDialog;
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isShootoutModalOpen) {
+      if (e.key === 'Escape' && !isShootoutModalOpen && !samePlayerAsked) {
         onClose();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, isShootoutModalOpen]);
+  }, [isOpen, onClose, isShootoutModalOpen, samePlayerAsked]);
 
   // The kick-off field's own value ("HH:MM" from the native time picker, or
   // ''), committed to the game on blur / close - not on every change.
@@ -1399,10 +1406,24 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                         const clubIds = masterRoster && masterRoster.length > 0
                           ? new Set(masterRoster.map((p) => p.id))
                           : null;
-                        const existing = availablePlayers.find(
+                        let existing = availablePlayers.find(
                           (p) => p.name.trim().toLowerCase() === name.trim().toLowerCase()
                             && (!clubIds || clubIds.has(p.id)),
                         );
+                        // An archived club player is not on this game's list (archived players
+                        // are not offered), but her name must not create a second player.
+                        let archivedMatch = existing ? undefined : masterRoster?.find(
+                          (p) => p.archived && p.name.trim().toLowerCase() === name.trim().toLowerCase(),
+                        );
+                        // A near-same name ("Emmi" when there is an "Emmi K."): ask first.
+                        if (!existing && !archivedMatch) {
+                          const same = await askSamePlayer(name);
+                          if (same === 'dismissed') return '';
+                          if (same !== 'different') {
+                            existing = availablePlayers.find((p) => p.id === same.id) ?? (same.archived ? undefined : same);
+                            if (!existing) archivedMatch = same;
+                          }
+                        }
                         if (existing) {
                           if (selectedIdsRef.current.includes(existing.id)) {
                             return t('gameSettingsModal.playerAlreadyInGame', '{{name}} is already in this game.', { name: existing.name });
@@ -1410,11 +1431,6 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                           selectIntoGame(existing.id);
                           return true as const;
                         }
-                        // An archived club player is not on this game's list (archived players
-                        // are not offered), but her name must not create a second player.
-                        const archivedMatch = masterRoster?.find(
-                          (p) => p.archived && p.name.trim().toLowerCase() === name.trim().toLowerCase(),
-                        );
                         if (archivedMatch) {
                           return t('gameSettingsModal.playerIsArchived', '{{name}} is archived - restore them in the player list first.', { name: archivedMatch.name });
                         }
@@ -2195,6 +2211,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
           mutateGameDetails(updates, { source: 'stateSync' });
         }}
       />
+      {samePlayerDialog}
     </div>
   );
 };

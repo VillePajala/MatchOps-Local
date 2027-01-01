@@ -14,12 +14,16 @@ import { getAppSettings, updateAppSettings } from '@/utils/appSettings';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '@/types/settings';
 import { checkForUpdateNow, type UpdateCheckOutcome } from './ServiceWorkerRegistration';
 
-// Real settings storage, with the writes observable (the arrival-buffer tests).
+// Reads give the default settings; writes are the real ones, observable (the
+// arrival-buffer tests). A real read needs storage, which jsdom has not: every render
+// failed once more, and on a slow machine the third failure logged an error into
+// whichever test was running.
 jest.mock('@/utils/appSettings', () => {
   const actual = jest.requireActual('@/utils/appSettings');
+  const { DEFAULT_APP_SETTINGS: defaults } = jest.requireActual('@/types/settings');
   return {
     ...actual,
-    getAppSettings: jest.fn(actual.getAppSettings),
+    getAppSettings: jest.fn(async () => defaults),
     updateAppSettings: jest.fn(actual.updateAppSettings),
   };
 });
@@ -41,6 +45,12 @@ allowConsoleMessagesInThisFile(['Failed to save']);
 jest.mock('@/utils/backupSnapshots', () => ({
   listSnapshots: jest.fn().mockResolvedValue([]),
   getSnapshotJson: jest.fn().mockResolvedValue(null),
+}));
+
+// The same for the backup built ahead of time when the modal opens.
+jest.mock('@/utils/fullBackup', () => ({
+  ...jest.requireActual('@/utils/fullBackup'),
+  prewarmBackup: jest.fn(),
 }));
 
 // Create test query client

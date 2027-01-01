@@ -6,6 +6,7 @@ import { CollapsibleModalHeader, ModalStickyPrimary, modalStickyBarStyle, primar
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
+import { useSamePlayerQuestion } from './SamePlayerQuestion';
 import logger from '@/utils/logger';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -39,7 +40,9 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
   useHoldUnsavedInput(isOpen);
 
   // Form state
-  useEscapeToClose(isOpen, onClose);
+  const { askSamePlayer, samePlayerDialog } = useSamePlayerQuestion(players);
+  // The question over this form owns Escape while it is open.
+  useEscapeToClose(isOpen, onClose, !samePlayerDialog);
   const modalTitleId = useId();
   const [name, setName] = useState('');
   const [nickname, setNickname] = useState('');
@@ -110,11 +113,22 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
     const added: string[] = [];
     const duplicates: string[] = [];
     const failed: string[] = [];
-    for (const one of names) {
+    let calledOff: string[] = [];
+    let archivedName: string | null = null;
+    for (const [index, one] of names.entries()) {
       const key = one.toLowerCase();
       if (taken.has(key)) {
         duplicates.push(one);
         continue;
+      }
+      const same = await askSamePlayer(one);
+      if (same === 'dismissed') {
+        calledOff = names.slice(index);
+        break;
+      }
+      if (same !== 'different') {
+        if (same.archived) archivedName = same.name;
+        continue; // already in the list: nobody to add
       }
       try {
         if ((await onAddPlayer({ name: one, nickname: '', jerseyNumber: '', notes: '' })) === false) {
@@ -129,17 +143,36 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
       taken.add(key);
       added.push(one);
     }
-    const left = [...duplicates, ...failed];
-    if (left.length === 0 && !addNext) {
+    const left = [...duplicates, ...failed, ...calledOff];
+    if (left.length === 0 && !addNext && !archivedName) {
       onClose();
       return;
     }
     setName(joinTypedNames(left));
-    setNameError(duplicates.length > 0 ? t('playerDetailsModal.duplicateNameError', 'A player with this name already exists') : null);
+    setNameError(
+      duplicates.length > 0
+        ? t('playerDetailsModal.duplicateNameError', 'A player with this name already exists')
+        : archivedName && archivedMessage(archivedName),
+    );
     if (failed.length > 0) {
       setSaveError(t('rosterSettingsModal.errors.addFailed', 'Error adding player {{playerName}}. Please try again.', { playerName: failed.join(', ') }));
     }
     setLastAddedName(added.length > 0 ? added.join(', ') : null);
+    nameInputRef.current?.focus();
+  };
+
+  const archivedMessage = (playerName: string) =>
+    t('gameSettingsModal.playerIsArchived', '{{name}} is archived - restore them in the player list first.', { name: playerName });
+
+  const clearForNext = (addedName: string | null) => {
+    // Keep the form open, empty, with the cursor back in the name field.
+    setName('');
+    setNickname('');
+    setJerseyNumber('');
+    setNotes('');
+    setNameError(null);
+    setNumberError(null);
+    setLastAddedName(addedName);
     nameInputRef.current?.focus();
   };
 
@@ -186,6 +219,16 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
         // Create new player
         if (!onAddPlayer) return;
 
+        const same = await askSamePlayer(trimmedName);
+        if (same === 'dismissed') return;
+        if (same !== 'different') {
+          // Already in the list: nobody is added.
+          if (same.archived) setNameError(archivedMessage(same.name));
+          else if (addNext) clearForNext(null);
+          else onClose();
+          return;
+        }
+
         const added = await onAddPlayer({
           name: trimmedName,
           nickname: trimmedNickname,
@@ -198,15 +241,7 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
           return;
         }
         if (addNext) {
-          // Keep the form open, empty, with the cursor back in the name field.
-          setName('');
-          setNickname('');
-          setJerseyNumber('');
-          setNotes('');
-          setNameError(null);
-          setNumberError(null);
-          setLastAddedName(trimmedName);
-          nameInputRef.current?.focus();
+          clearForNext(trimmedName);
           return;
         }
       } else {
@@ -405,6 +440,7 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
           </ModalStickyPrimary>
         )}
       </div>
+      {samePlayerDialog}
     </div>
   );
 };

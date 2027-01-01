@@ -22,6 +22,8 @@ import SeasonDetailsModal from './SeasonDetailsModal';
 import TournamentDetailsModal from './TournamentDetailsModal';
 import { getSavedGames } from '@/utils/savedGames';
 import PlayerSelectionSection from './PlayerSelectionSection';
+import { useSamePlayerQuestion } from './SamePlayerQuestion';
+import { usePlayerTeamNames } from '@/hooks/usePlayerTeamNames';
 import logger from '@/utils/logger';
 import { AGE_GROUPS } from '@/config/gameOptions';
 import { useToast } from '@/contexts/ToastProvider';
@@ -38,6 +40,8 @@ interface UnifiedTeamModalProps {
   team?: Team | null;
   teams: Team[]; // For duplicate validation
   masterRoster: Player[];
+  /** Adds a player to the shared player list; the picker then ticks them. */
+  onAddPlayerToRoster?: (name: string, nickname?: string) => Promise<Player | null>;
 }
 
 /**
@@ -54,6 +58,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
   team,
   teams,
   masterRoster,
+  onAddPlayerToRoster,
 }) => {
   const { t } = useTranslation();
   const { userId } = useDataStore();
@@ -88,7 +93,11 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
   const { showToast } = useToast();
 
   // Query for existing roster (edit mode only)
-  const { data: existingRoster = [] } = useTeamRosterQuery(teamId || null);
+  const { data: existingRoster = [], isSuccess: rosterLoaded, isError: rosterFailed } = useTeamRosterQuery(teamId || null);
+  // Until the saved players are here (and the club roster they are ticked from),
+  // the ticks say nothing about the team: no choosing, and a save leaves the
+  // team's players alone instead of writing an empty or partial list over them.
+  const rosterReady = mode === 'create' || (rosterLoaded && (existingRoster.length === 0 || masterRoster.length > 0));
   // The team's saved members. An archived member stays listed (and re-tickable) in the
   // picker even after an accidental untick; other archived players are not offered.
   const savedMemberIds = React.useMemo(() => new Set(existingRoster.map(p => p.id)), [existingRoster]);
@@ -164,11 +173,45 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
 
   // Pre-select existing roster players when in edit mode: by id, with a name
   // fallback for old team rosters whose ids never matched the club roster (teamMemberIds)
+  // - until the coach changes the choice: adding a player here refreshes the club
+  // roster, which must not put the ticks back to what was saved.
+  const choiceTouchedRef = React.useRef(false);
   React.useLayoutEffect(() => {
+    choiceTouchedRef.current = false;
+    // Never the team opened before this one.
+    if (isOpen) setSelectedPlayerIds([]);
+  }, [isOpen, mode, teamId]);
+  React.useLayoutEffect(() => {
+    if (!isOpen || choiceTouchedRef.current) return;
     if (mode === 'edit' && existingRoster.length > 0 && masterRoster.length > 0) {
       setSelectedPlayerIds(teamMemberIds(existingRoster, masterRoster));
     }
-  }, [mode, existingRoster, masterRoster]);
+  }, [isOpen, mode, teamId, existingRoster, masterRoster]);
+  const changeSelectedPlayers = (next: React.SetStateAction<string[]>) => {
+    choiceTouchedRef.current = true;
+    setSelectedPlayerIds(next);
+  };
+
+  const { askSamePlayer, samePlayerDialog } = useSamePlayerQuestion(masterRoster);
+  const teamNamesByPlayer = usePlayerTeamNames(isOpen && isEditingRoster);
+
+  /** A new player from the picker: into the shared player list, and ticked here. */
+  const addPlayerToTeam = async (playerName: string, nickname?: string): Promise<true | string> => {
+    if (!onAddPlayerToRoster) return '';
+    const key = playerName.trim().toLowerCase();
+    if (masterRoster.some((p) => p.name.trim().toLowerCase() === key)) {
+      return t('playerDetailsModal.duplicateNameError', 'A player with this name already exists');
+    }
+    const same = await askSamePlayer(playerName);
+    if (same === 'dismissed') return '';
+    if (same !== 'different' && same.archived && !savedMemberIds.has(same.id)) {
+      return t('gameSettingsModal.playerIsArchived', '{{name}} is archived - restore them in the player list first.', { name: same.name });
+    }
+    const player = same === 'different' ? await onAddPlayerToRoster(playerName, nickname) : same;
+    if (!player) return t('gameSettingsModal.addToClubRosterFailed', 'Adding the player failed. Please try again.');
+    changeSelectedPlayers((prev) => (prev.includes(player.id) ? prev : [...prev, player.id]));
+    return true;
+  };
 
   // Clear duplicate error when name or context changes
   React.useLayoutEffect(() => {
@@ -517,11 +560,13 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
         });
 
         // Update roster
-        const rosterPlayers = masterRoster.filter(p => selectedPlayerIds.includes(p.id));
-        await setTeamRosterMutation.mutateAsync({
-          teamId: team.id,
-          roster: rosterPlayers,
-        });
+        if (rosterReady) {
+          const rosterPlayers = masterRoster.filter(p => selectedPlayerIds.includes(p.id));
+          await setTeamRosterMutation.mutateAsync({
+            teamId: team.id,
+            roster: rosterPlayers,
+          });
+        }
       }
 
       onClose();
@@ -563,8 +608,8 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
 
   const modalTitleId = useId();
 
-  // The create form over this one owns Escape while it is open.
-  useEscapeToClose(isOpen, onClose, createCompetitionKind === null);
+  // The create form or the question over this one owns Escape while it is open.
+  useEscapeToClose(isOpen, onClose, createCompetitionKind === null && !samePlayerDialog);
 
 
   if (!isOpen) return null;
@@ -919,11 +964,12 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       {/* Roster Header */}
                       <div className="flex items-center justify-between mb-2">
                         <span className={`${sectionLabelStyle} whitespace-nowrap`}>
-                          {t('unifiedTeamModal.roster', 'Players')} ({selectedPlayerIds.length})
+                          {t('unifiedTeamModal.roster', 'Players')}{rosterReady && ` (${selectedPlayerIds.length})`}
                         </span>
                         <button
                           type="button"
                           onClick={() => setIsEditingRoster(true)}
+                          disabled={!rosterReady}
                           aria-label={t('unifiedTeamModal.editRoster', 'Edit players')}
                           className={`${secondaryButtonStyle} shrink-0`}
                         >
@@ -935,7 +981,11 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       <div className={selectedPlayerIds.length === 0 ? '' : `${innerListStyle}`}>
                         {selectedPlayerIds.length === 0 ? (
                           <div className={`text-center py-4 ${subtextStyle}`}>
-                            {t('unifiedTeamModal.noPlayersSelected', 'No players selected. Add players under "Edit players".')}
+                            {rosterReady
+                              ? t('unifiedTeamModal.noPlayersSelected', 'No players selected. Add players under "Edit players".')
+                              : rosterFailed
+                                ? t('common.errorOccurred', 'Something went wrong. Please try again.')
+                                : t('common.loading', 'Loading...')}
                           </div>
                         ) : (
                           sortPlayersByLastName(masterRoster.filter(p => selectedPlayerIds.includes(p.id)))
@@ -964,6 +1014,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsEditingRoster(true)}
+                        disabled={!rosterReady}
                         data-testid="team-add-players"
                         className={`${secondaryButtonStyle} w-full mt-3`}
                       >
@@ -977,11 +1028,23 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                         <PlayerSelectionSection
                           availablePlayers={masterRoster.filter(p => !p.archived || savedMemberIds.has(p.id))}
                           selectedPlayerIds={selectedPlayerIds}
-                          onSelectedPlayersChange={setSelectedPlayerIds}
+                          onSelectedPlayersChange={changeSelectedPlayers}
                           title={t('unifiedTeamModal.selectPlayers', 'Select Players for Team')}
                           playersSelectedText={t('teamRosterModal.selected', 'selected')}
                           selectAllText={t('teamRosterModal.selectAll', 'Select All')}
-                          noPlayersText={t('teamRosterModal.noAvailablePlayers', 'All players are already in the team.')}
+                          noPlayersText={
+                            onAddPlayerToRoster
+                              ? t('newGameSetupModal.noPlayersAddInline', 'Add players here. First names are enough.')
+                              : t('teamRosterModal.noAvailablePlayers', 'All players are already in the team.')
+                          }
+                          emptyTitle={t('newGameSetupModal.noPlayersTitle', 'No players in the team yet')}
+                          emptyAddLabel={t('newGameSetupModal.addPlayersButton', 'Add players')}
+                          teamNamesByPlayer={teamNamesByPlayer}
+                          onAddPlayer={onAddPlayerToRoster ? addPlayerToTeam : undefined}
+                          addPlayerLabel={t('gameSettingsModal.addToClubRoster', 'Add new player')}
+                          addPlayerConfirmLabel={t('common.add', 'Add')}
+                          addPlayerPlaceholder={t('gameSettingsModal.addToClubRosterPlaceholder', 'New player name')}
+                          addPlayerNicknamePlaceholder={t('gameSettingsModal.addToClubRosterNickname', 'Nickname (shown on the disc)')}
                           disabled={isPending}
                           useFlexHeight={true}
                         />
@@ -1008,6 +1071,8 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
           </ModalStickyPrimary>
         )}
       </div>
+
+      {samePlayerDialog}
 
       {/* "Luo uusi": the competition's create form, over this one. */}
       {createCompetitionKind === 'season' && (

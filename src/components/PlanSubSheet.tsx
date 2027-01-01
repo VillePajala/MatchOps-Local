@@ -56,6 +56,8 @@ interface PlanSubSheetProps {
   /** Remove the edited change. */
   onRemove?: (subId: string) => void;
   onClose: () => void;
+  /** True outside the full planner, which otherwise owns back and Escape for this sheet. */
+  ownsBack?: boolean;
 }
 
 const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
@@ -70,6 +72,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
   onSave,
   onRemove,
   onClose,
+  ownsBack = false,
 }) => {
   const { t } = useTranslation();
 
@@ -352,9 +355,9 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
       }
       onClose={onClose}
       layer="modal"
-      // The planner owns back and Escape for everything over a plan.
-      phoneBack="host"
-      closeOnEscape={false}
+      // The full planner owns back and Escape for everything over a plan.
+      phoneBack={ownsBack ? 'modal' : 'host'}
+      closeOnEscape={ownsBack}
       noCloseToday
       initialFocus="sheet"
       returnFocus

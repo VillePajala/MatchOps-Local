@@ -11,6 +11,16 @@ Full-screen modal interface for managing the master player roster with basic sea
 - Authentication requirements (if user identity affects roster access)
 - Performance considerations for large rosters and search functionality
 
+## One list, each player once
+
+Every player lives in the one shared list; a team is a selection from it. The app cannot join two entries afterwards, so every place that adds a player guards the list (owner, 2027-01-01):
+
+- **Equal name** (case-insensitive): refused. Match details picks the existing player instead.
+- **Near-same name** (`src/utils/similarPlayers.ts`: "Emmi" and "Emmi K.", "Korhonen, Emmi", one letter off, a nickname): the question "Is this the same player?" (`useSamePlayerQuestion` in `src/components/SamePlayerQuestion.tsx`). "Same player" picks the existing one and adds nobody; "Different player" adds; back and Escape add nobody and keep what was typed.
+- Places: the player list, a team's player picker, New match, Match details. First setup and the basic Home's "Add players" only show while the list is empty, so there is nothing to compare with.
+
+A team's player picker can add a new player: they go to the shared list and are ticked in the team. They stay in the list even if the team is then left unsaved. Each player's own team shows under the name.
+
 ## Business Logic
 
 ### Modal State Management

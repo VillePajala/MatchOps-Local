@@ -60,7 +60,8 @@ export interface PlayerSelectionSectionProps {
    * CLUB roster and (at the call site) selects the new player in the game.
    * The ONLY club-write from match scope. Resolve `true` on success (clears
    * + closes the row) or a ready-to-display error message (duplicate name,
-   * failed write) shown inline under the row.
+   * failed write) shown inline under the row. An empty string means the coach
+   * called it off: the names stay in the field, with no message.
    */
   onAddPlayer?: (name: string, nickname?: string) => Promise<true | string>;
   /** Label for the inline-add trigger (e.g. "Lisää uusi pelaaja"). */
@@ -80,6 +81,12 @@ export interface PlayerSelectionSectionProps {
   emptyTitle?: string;
   /** The empty card's button label (e.g. "Lisää pelaajat"). */
   emptyAddLabel?: string;
+  /**
+   * The team(s) of each player by id, shown under the name ("no team" for
+   * the rest), so a coach picking for a second team sees who comes from where.
+   * Leave undefined to show no such line.
+   */
+  teamNamesByPlayer?: ReadonlyMap<string, string>;
 
   /**
    * Additional CSS classes to apply to the wrapper div.
@@ -114,6 +121,7 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
   addPlayerNicknamePlaceholder,
   emptyTitle,
   emptyAddLabel,
+  teamNamesByPlayer,
 }) => {
   const { t } = useTranslation();
   // Same order as the club roster list: by last name.
@@ -151,12 +159,17 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
       const left: string[] = [];
       const seen = new Set<string>();
       let result: true | string = true;
-      for (const one of names) {
+      for (const [index, one] of names.entries()) {
         const added = seen.has(one.toLowerCase())
           ? t('playerDetailsModal.duplicateNameError', 'A player with this name already exists')
           : await onAddPlayer(one, nickname);
         seen.add(one.toLowerCase());
         if (added === true) continue;
+        if (added === '') {
+          left.push(...names.slice(index));
+          if (result === true) result = '';
+          break;
+        }
         left.push(one);
         result = added;
       }
@@ -165,6 +178,7 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
         setNewPlayerName('');
         setNewPlayerNickname('');
         setIsAddingOpen(false);
+        setQuery(''); // a search would hide the player just added
       } else {
         // Keep the input open for retry AND say why nothing happened
         // (duplicate name / failed write - the caller words it).
@@ -187,7 +201,7 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
           {playersSelectedText}
         </div>
       </div>
-      <div className={`s1-list overflow-hidden flex flex-col ${useFlexHeight ? 'flex-1 min-h-0' : ''}`}>
+      <div className={`s1-list flex flex-col ${useFlexHeight ? 'flex-1 min-h-0 overflow-y-auto' : 'overflow-hidden'}`}>
       {availablePlayers.length > 0 ? (
         <>
           <div className="flex-shrink-0 border-b border-hairline">
@@ -227,7 +241,9 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
             </div>
           )}
           <div
-            className={`overflow-y-auto ${useFlexHeight ? 'flex-1 min-h-0' : 'max-h-[336px]'}`}
+            // In a fixed height the list keeps a few rows (9rem) even with the add
+            // form open or large text; the whole surface scrolls when that is too much.
+            className={`overflow-y-auto ${useFlexHeight ? 'flex-1 shrink-0 min-h-36' : 'max-h-[336px]'}`}
           >
             {showSearch && query.trim() && visiblePlayers.length === 0 && (
               <p className="px-4 py-4 text-sm text-ink-3" data-testid="player-picker-no-results">
@@ -266,6 +282,11 @@ const PlayerSelectionSection: React.FC<PlayerSelectionSectionProps> = ({
                     {player.archived && (
                       <span className={`ml-2 align-middle ${badgeArchivedStyle}`}>
                         {t('rosterSettingsModal.archivedBadge', 'archived')}
+                      </span>
+                    )}
+                    {teamNamesByPlayer && (
+                      <span className="block text-sm font-normal leading-snug text-ink-3">
+                        {teamNamesByPlayer.get(player.id) ?? t('teamRosterModal.notInTeam', 'No team')}
                       </span>
                     )}
                   </span>

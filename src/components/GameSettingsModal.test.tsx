@@ -120,6 +120,8 @@ jest.mock('@/utils/savedGames', () => ({
 }));
 jest.mock('@/utils/masterRoster', () => ({ getMasterRoster: jest.fn() }));
 
+jest.mock('@/hooks/usePlayerTeamNames', () => ({ usePlayerTeamNames: () => undefined }));
+
 const mockPlayers: Player[] = [
   { id: 'p1', name: 'Player One', isGoalie: false },
   { id: 'p2', name: 'Player Two', isGoalie: true },
@@ -980,6 +982,23 @@ describe('<GameSettingsModal />', () => {
         t('gameSettingsModal.playerIsArchived', { name: 'Aino Arkistoitu' }),
       );
       expect(onAddPlayerToRoster).not.toHaveBeenCalled();
+    });
+
+    /** A near-same name asks first (owner 2027-01-01). @critical */
+    it.each([
+      ['same', ['p1', 'p2', 'p3'], 0],
+      ['different', ['p1', 'p2', 'new'], 1],
+    ])('near-same name, "%s"', async (answer, selected, clubWrites) => {
+      const user = userEvent.setup();
+      const onAddPlayerToRoster = jest.fn().mockResolvedValue({ id: 'new', name: 'Player Thre' });
+      const onSelectedPlayersChange = jest.fn();
+      renderModal({ ...defaultProps, masterRoster: mockPlayers, onAddPlayerToRoster, onSelectedPlayersChange });
+      await user.click(await screen.findByRole('button', { name: `+ ${t('gameSettingsModal.addToClubRoster')}` }));
+      await user.type(screen.getByPlaceholderText(t('gameSettingsModal.addToClubRosterPlaceholder')), 'Player Thre');
+      await user.click(screen.getByRole('button', { name: t('common.add') }));
+      await user.click(await screen.findByRole('button', { name: t(`samePlayer.${answer}`) }));
+      await waitFor(() => expect(onSelectedPlayersChange).toHaveBeenCalledWith(selected));
+      expect(onAddPlayerToRoster).toHaveBeenCalledTimes(clubWrites);
     });
 
     it('renders no add affordance without the bridge handler', async () => {

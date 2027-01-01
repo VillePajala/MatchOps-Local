@@ -762,6 +762,7 @@ export default function ClubModalsHost({
           isLoadingTeams={isLoadingAllTeams}
           teamsLoadFailed={allTeamsLoadFailed}
           masterRoster={rosterSettings.availablePlayers}
+          onAddPlayerToRoster={(name, nickname) => rosterSettings.handleAddPlayerReturning({ name, nickname })}
         />
       )}
       {isPersonnelManagerOpen && (

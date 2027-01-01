@@ -36,6 +36,7 @@ import {
   type NewGameFormValues,
 } from '@/utils/keptNewGameForm';
 import PlayerSelectionSection from './PlayerSelectionSection';
+import { useSamePlayerQuestion } from './SamePlayerQuestion';
 import PersonnelSelectionSection from './PersonnelSelectionSection';
 import TeamOpponentInputs from './TeamOpponentInputs';
 import { AGE_GROUPS, LEVELS } from '@/config/gameOptions';
@@ -361,6 +362,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   // everywhere this form lists or pre-selects players; the duplicate-name check below
   // still uses the full roster (an archived player's name is taken).
   const pickableRoster = useMemo(() => activePlayers(masterRoster), [masterRoster]);
+  const { askSamePlayer, samePlayerDialog } = useSamePlayerQuestion(masterRoster);
 
   // Player selection state - start with empty selection (no players pre-selected)
   const [availablePlayersForSetup, setAvailablePlayersForSetup] = useState<Player[]>(pickableRoster);
@@ -1939,7 +1941,12 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                         if (isDuplicate) {
                           return t('playerDetailsModal.duplicateNameError', 'A player with this name already exists');
                         }
-                        const saved = await onAddPlayerToRoster(name, nickname);
+                        const same = await askSamePlayer(name);
+                        if (same === 'dismissed') return '';
+                        if (same !== 'different' && same.archived) {
+                          return t('gameSettingsModal.playerIsArchived', '{{name}} is archived - restore them in the player list first.', { name: same.name });
+                        }
+                        const saved = same === 'different' ? await onAddPlayerToRoster(name, nickname) : same;
                         if (!saved) {
                           return t('gameSettingsModal.addToClubRosterFailed', 'Adding the player failed. Please try again.');
                         }
@@ -1952,7 +1959,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                         playersTouchedRef.current = true;
                         teamPlayersMissingRef.current = false;
                         setPlayersTouched(true);
-                        setSelectedPlayerIds((prev) => [...prev, saved.id]);
+                        setSelectedPlayerIds((prev) => (prev.includes(saved.id) ? prev : [...prev, saved.id]));
                         return true as const;
                       }
                     : undefined
@@ -2494,6 +2501,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
         cancelLabel={t('newGameSetupModal.continueWithoutPlayers', 'Continue Without Players')}
         variant="primary"
       />
+      {samePlayerDialog}
     </div>
   );
 }

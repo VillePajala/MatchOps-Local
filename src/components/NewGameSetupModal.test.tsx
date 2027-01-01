@@ -11,6 +11,7 @@ import { setOnboardingUserId } from '@/components/setupWizardActive';
 import type { KeptNewGameForm } from '@/utils/keptNewGameForm';
 
 // Mock the utility functions
+jest.mock('@/hooks/usePlayerTeamNames', () => ({ usePlayerTeamNames: () => undefined }));
 jest.mock('@/utils/appSettings', () => ({
   getLastHomeTeamName: jest.fn(),
   saveLastHomeTeamName: jest.fn(),
@@ -221,6 +222,25 @@ describe('NewGameSetupModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(onAddPlayerToRoster).not.toHaveBeenCalled();
+  });
+
+  /** A near-same name asks first (owner 2027-01-01). @critical */
+  test('a near-same name that is the same player ticks that player, no club write', async () => {
+    const onAddPlayerToRoster = jest.fn();
+    render(
+      <ToastProvider>
+        <NewGameSetupModal {...defaultProps} initialPlayerSelection={['player2']} onAddPlayerToRoster={onAddPlayerToRoster} />
+      </ToastProvider>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Add new player/ }));
+    const john = () => screen.getByText('John Doe').closest('label')!.querySelector('input')!;
+    if (john().checked) fireEvent.click(john());
+    fireEvent.change(screen.getByPlaceholderText('New player name'), { target: { value: 'John' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Same player' }));
+    await waitFor(() => expect(john()).toBeChecked());
+    expect(onAddPlayerToRoster).not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText('New player name')).not.toBeInTheDocument();
   });
 
   test('loads the last home team name from appSettings utility and populates input', async () => {
