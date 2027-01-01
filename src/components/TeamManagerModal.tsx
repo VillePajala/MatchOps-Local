@@ -67,6 +67,8 @@ interface TeamManagerModalProps {
   isLoadingTeams?: boolean;
   teamsLoadFailed?: boolean;
   onManageOrphanedGames?: () => void;
+  /** Adds a player to the shared player list, from a team's player picker. */
+  onAddPlayerToRoster?: (name: string, nickname?: string) => Promise<Player | null>;
 }
 
 const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
@@ -77,6 +79,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
   isLoadingTeams = false,
   teamsLoadFailed = false,
   onManageOrphanedGames,
+  onAddPlayerToRoster,
 }) => {
   const { t } = useTranslation();
   const headerCollapse = useCollapsingHeader();
@@ -623,6 +626,7 @@ const TeamManagerModal: React.FC<TeamManagerModalProps> = ({
           team={teams.find(t => t.id === selectedTeamId) || null}
           teams={teams}
           masterRoster={masterRoster}
+          onAddPlayerToRoster={onAddPlayerToRoster}
         />
 
         {/* Delete Blocked Dialog */}

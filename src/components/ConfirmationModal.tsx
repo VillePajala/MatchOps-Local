@@ -29,6 +29,11 @@ export interface ConfirmationModalProps {
   cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /**
+   * Escape and the device back button, when they must not mean the cancel
+   * button's answer (a question whose both buttons do something).
+   */
+  onDismiss?: () => void;
   isConfirming?: boolean;
   confirmDisabled?: boolean;
   variant?: 'danger' | 'primary';
@@ -64,6 +69,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   cancelLabel,
   onConfirm,
   onCancel,
+  onDismiss,
   isConfirming = false,
   confirmDisabled = false,
   variant = 'primary',
@@ -75,11 +81,12 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
-  // Ref to avoid effect churn when parent re-renders with new onCancel reference
-  const onCancelRef = useRef(onCancel);
-  useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
+  // Ref to avoid effect churn when parent re-renders with new callback references
+  const dismiss = onDismiss ?? onCancel;
+  const dismissRef = useRef(dismiss);
+  useEffect(() => { dismissRef.current = dismiss; }, [dismiss]);
 
-  useHardwareBackSubLevel(isOpen && hardwareBack, () => onCancelRef.current());
+  useHardwareBackSubLevel(isOpen && hardwareBack, () => dismissRef.current());
 
   // Focus trap: keeps Tab cycling within modal
   useFocusTrap(modalRef, isOpen);
@@ -104,7 +111,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       const handleEscape = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
           event.stopImmediatePropagation();
-          onCancelRef.current();
+          dismissRef.current();
         }
       };
 

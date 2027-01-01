@@ -6,6 +6,8 @@ import { Player } from '@/types';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '@/i18n';
 
+jest.mock('@/hooks/usePlayerTeamNames', () => ({ usePlayerTeamNames: () => undefined }));
+
 type PlayerDetailsModalProps = React.ComponentProps<typeof PlayerDetailsModal>;
 
 const mockPlayers: Player[] = [
@@ -865,6 +867,67 @@ describe('PlayerDetailsModal', () => {
       expect(screen.getByDisplayValue('John Doe')).toBeInTheDocument();
       expect(screen.getByDisplayValue('JD')).toBeInTheDocument();
       expect(screen.getByDisplayValue('10')).toBeInTheDocument();
+    });
+  });
+
+  /** The shared player list holds each child once (owner 2027-01-01). */
+  describe('A near-same name', () => {
+    const open = async (onAddPlayer: jest.Mock, onClose: jest.Mock, typed: string, players = mockPlayers) => {
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, players, onAddPlayer, onUpdatePlayer: undefined, onClose });
+      });
+      await user.type(screen.getByPlaceholderText('Enter player name'), typed);
+      await user.click(screen.getByTestId('tour-save-player'));
+      return user;
+    };
+
+    /** @critical */
+    it('adds nobody when it is the same player', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const onClose = jest.fn();
+      const user = await open(onAddPlayer, onClose, 'John');
+      await user.click(await screen.findByRole('button', { name: 'Same player' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(onAddPlayer).not.toHaveBeenCalled();
+    });
+
+    it('adds the player when it is a different one', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const onClose = jest.fn();
+      const user = await open(onAddPlayer, onClose, 'John');
+      await user.click(await screen.findByRole('button', { name: 'Different player' }));
+      await waitFor(() => expect(onAddPlayer).toHaveBeenCalledWith(expect.objectContaining({ name: 'John' })));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+    });
+
+    it('asks only about the near-same one of several names, and adds the rest', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const onClose = jest.fn();
+      const user = await open(onAddPlayer, onClose, 'Aino, John, Eeli');
+      await user.click(await screen.findByRole('button', { name: 'Same player' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(onAddPlayer.mock.calls.map(([data]) => data.name)).toEqual(['Aino', 'Eeli']);
+    });
+
+    it('keeps the names not yet added when the coach backs out of the question', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const onClose = jest.fn();
+      const user = await open(onAddPlayer, onClose, 'Aino, John, Eeli');
+      await screen.findByRole('button', { name: 'Same player' });
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.getByPlaceholderText('Enter player name')).toHaveValue('John, Eeli'));
+      expect(onAddPlayer).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('says so when the same player is archived', async () => {
+      const onAddPlayer = jest.fn();
+      const onClose = jest.fn();
+      const user = await open(onAddPlayer, onClose, 'John', [{ ...mockPlayers[0], archived: true }]);
+      await user.click(await screen.findByRole('button', { name: 'Same player' }));
+      expect(await screen.findByText(/John Doe is archived/)).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 });

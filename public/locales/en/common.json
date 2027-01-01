@@ -1592,6 +1592,13 @@
     "selectSeries": "Select level",
     "inheritedFromAssociation": "from association"
   },
+  "samePlayer": {
+    "title": "Is this the same player?",
+    "message": "You typed {{typed}}. Already on the list: {{name}} ({{team}}).",
+    "messageNoTeam": "You typed {{typed}}. Already on the list: {{name}}.",
+    "same": "Same player",
+    "different": "Different player"
+  },
   "playerDetailsModal": {
     "addNext": "Add next",
     "addedStatus": "Added: {{name}}",
@@ -1925,6 +1932,7 @@
     "loadFailed": "Could not load the staff"
   },
   "teamRosterModal": {
+    "notInTeam": "No team",
     "title": "Team players",
     "players": "players",
     "addPlayer": "Add Player",
