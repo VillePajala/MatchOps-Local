@@ -336,7 +336,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
       onOpenSettings();
     } else {
       // Otherwise, show a toast message
-      const message = t('playerStats.periodNotConfiguredMessage', 'To filter statistics by period, first configure your season period (e.g., October to May) in Settings.');
+      const message = t('playerStats.periodNotConfiguredMessage', 'Set the season start date first: Settings → General. Then you can filter the statistics by season.');
       showToast(message, 'info');
     }
   }, [onOpenSettings, showToast, t]);
@@ -1752,7 +1752,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                           selectedTeamIdFilter === 'all'
                             ? t('loadGameModal.allTeamsFilter', 'All Teams')
                             : selectedTeamIdFilter === 'legacy'
-                            ? t('loadGameModal.legacyGamesFilter', 'Legacy Games')
+                            ? t('loadGameModal.legacyGamesFilter', 'Games without a team')
                             : teams.find(team => team.id === selectedTeamIdFilter)?.name || t('gameStatsModal.overallSummary', 'Overall Summary')
                         }
                         gamesPlayed={overallTeamStats.gamesPlayed}

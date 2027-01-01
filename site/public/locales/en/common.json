@@ -899,7 +899,7 @@
     "dataOnlyTitle": "Delete your data but keep your account",
     "dataOnlyIntro": "If you want to keep using the same account but delete all the data you have saved:",
     "dataOnlyStep1": "Open MatchOps and sign in to your account.",
-    "dataOnlyStep2": "Go to Settings → Data → Danger Zone → Delete All Data.",
+    "dataOnlyStep2": "Go to Settings → Data → Delete data → Delete All Data.",
     "dataOnlyStep3": "Type FACTORY RESET and confirm.",
     "dataOnlyDeleted": "What is deleted: players, teams, games (with their events, line-ups and assessments), seasons, tournaments, added player statistics, playing-time plans, staff, the warm-up plan and settings - both in the cloud and on that device.",
     "dataOnlyKept": "What is kept: your account (email address and sign-in) and your consent records (when you accepted the Terms of Service and Privacy Policy, and your marketing choice), which are needed as proof of consent for as long as the account exists. Technical deletion markers (only the deleted item's identifier and the deletion time, no content) are also kept so that another of your devices cannot bring deleted data back; they are removed after 180 days. The app leaves an automatic restore point on that device so a mistaken deletion can be undone; it never leaves the device. Everything tied to the account is deleted when you delete the account.",

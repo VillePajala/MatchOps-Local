@@ -5471,6 +5471,7 @@ export type TranslationKey =
   | 'training.suggest.chosenTheme'
   | 'training.suggest.clearTheme'
   | 'training.suggest.countQuestion'
+  | 'training.suggest.create'
   | 'training.suggest.fromTheme'
   | 'training.suggest.inPractice'
   | 'training.suggest.matching'

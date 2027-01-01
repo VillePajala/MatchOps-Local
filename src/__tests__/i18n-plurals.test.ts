@@ -12,12 +12,12 @@ const cases: Array<[string, string, string]> = [
   ['dictation.clipCount', '1 voice note', '1 äänimuistiinpano'],
   ['dictation.transcribe', 'Transcribe 1 clip (about $0.01)', 'Litteroi 1 klippi (noin $0.01)'],
   // Demo prep 2026-11-25: the planner said "1 peliä" for a one-game plan.
-  ['playtimePlanner.overview.formatSummary', '1 game · 2×10 min', '1 peli · 2×10 min'],
-  ['playtimePlanner.manager.games', '1 game', '1 peli'],
+  ['playtimePlanner.overview.formatSummary', '1 game · 2×10 min', '1 ottelu · 2×10 min'],
+  ['playtimePlanner.manager.games', '1 game', '1 ottelu'],
   ['playtimePlanner.manager.players', '1 player', '1 pelaaja'],
   ['playtimePlanner.overview.reapplyDoneNoRoster',
     'Updated 1 game; 1 had no players in their roster and were left unchanged.',
-    'Päivitettiin 1 peli; 1 pelissä ei ollut pelaajia listalla, joten ne jätettiin ennalleen.'],
+    'Päivitettiin 1 ottelu. Ennalleen jätettiin ottelut, joissa ei ole pelaajia (1).'],
 ];
 
 const vars = { cost: '0.01', periods: 2, minutes: 10, skipped: 1 };
@@ -35,10 +35,10 @@ describe('count messages use the singular for one', () => {
   });
 });
 
-/** The planner's plural forms in Finnish: "1 peli", "2 peliä". */
-it('writes the planner game count as 2 peliä in Finnish', async () => {
+/** The planner's plural forms in Finnish: "1 ottelu", "2 ottelua". */
+it('writes the planner game count as 2 ottelua in Finnish', async () => {
   await act(async () => { await i18n.changeLanguage('fi'); });
-  expect(i18n.t('playtimePlanner.manager.games', { count: 2 })).toBe('2 peliä');
-  expect(i18n.t('playtimePlanner.overview.formatSummary', { ...vars, count: 3 })).toBe('3 peliä · 2×10 min');
+  expect(i18n.t('playtimePlanner.manager.games', { count: 2 })).toBe('2 ottelua');
+  expect(i18n.t('playtimePlanner.overview.formatSummary', { ...vars, count: 3 })).toBe('3 ottelua · 2×10 min');
   await act(async () => { await i18n.changeLanguage('en'); });
 });

@@ -135,7 +135,7 @@ export function FilterControls({
           className={`${selectStyle} min-h-11! py-2! text-[15px]!`}
         >
           <option value="all">{t('loadGameModal.allTeamsFilter', 'All Teams')}</option>
-          <option value="legacy">{t('loadGameModal.legacyGamesFilter', 'Legacy Games')}</option>
+          <option value="legacy">{t('loadGameModal.legacyGamesFilter', 'Games without a team')}</option>
           {teams.map((team) => (
             <option key={team.id} value={team.id}>
               {getTeamDisplayName(team, seasons, tournaments, { futsalLabel: t('common.gameTypeFutsal', 'Futsal') })}

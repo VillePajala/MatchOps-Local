@@ -524,7 +524,7 @@ describe('LoginScreen', () => {
       fireEvent.change(screen.getByPlaceholderText('Email'), {
         target: { value: 'forgot@example.com' },
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Send Reset Email' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
 
       await waitFor(() => {
         expect(mockResetPassword).toHaveBeenCalledWith('forgot@example.com');
@@ -538,7 +538,7 @@ describe('LoginScreen', () => {
       fireEvent.change(screen.getByPlaceholderText('Email'), {
         target: { value: 'forgot@example.com' },
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Send Reset Email' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
 
       await waitFor(() => {
         expect(screen.getByRole('heading', { name: 'Enter Reset Code' })).toBeInTheDocument();
@@ -786,7 +786,7 @@ describe('LoginScreen', () => {
       render(<LoginScreen initialMode="signIn" />);
       fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
       fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'coach@example.com' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Send Reset Email' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
       await screen.findByRole('heading', { name: 'Enter Reset Code' });
       expect(pushSpy).toHaveBeenCalledTimes(1);
 

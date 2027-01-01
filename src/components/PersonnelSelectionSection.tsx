@@ -96,7 +96,7 @@ const PersonnelSelectionSection: React.FC<PersonnelSelectionSectionProps> = ({
         </>
       ) : (
         <div className="text-center px-4 py-5 text-sm text-ink-3">
-          {t('personnel.noPersonnel', 'No personnel available. Add personnel in Personnel Manager.')}
+          {t('personnel.noPersonnel', 'No staff yet. Add them in Club → Personnel.')}
         </div>
       )}
       </div>

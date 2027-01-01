@@ -119,7 +119,7 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
       {/* Center Content: Teams and Score */}
       <div className="relative flex-1 min-w-0 flex items-center justify-center gap-2.5 font-semibold z-10 max-w-full">
         {/* Left Team Name */}
-        <div className="flex-1 basis-0 min-w-0 text-right overflow-hidden" title={editingField !== 'left' ? "Double-click to edit" : undefined}>
+        <div className="flex-1 basis-0 min-w-0 text-right overflow-hidden">
           {editingField === 'left' ? (
             <input
               ref={teamInputRef}
@@ -172,7 +172,7 @@ const GameInfoBar: React.FC<GameInfoBarProps> = React.memo(({
         </ScoreButton>
 
         {/* Right Team Name */}
-        <div className="flex-1 basis-0 min-w-0 text-left overflow-hidden" title={editingField !== 'right' ? "Double-click to edit" : undefined}>
+        <div className="flex-1 basis-0 min-w-0 text-left overflow-hidden">
           {editingField === 'right' ? (
             <input
               ref={opponentInputRef}

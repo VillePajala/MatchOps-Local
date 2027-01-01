@@ -113,7 +113,7 @@ describe('PersonnelSelectionSection', () => {
         />
       );
 
-      expect(screen.getByText('No personnel available. Add personnel in Personnel Manager.')).toBeInTheDocument();
+      expect(screen.getByText('No staff yet. Add them in Club → Personnel.')).toBeInTheDocument();
     });
   });
 

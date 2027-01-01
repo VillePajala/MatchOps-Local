@@ -274,7 +274,7 @@ describe('FilterControls', () => {
       expect(teamSelect).toBeInTheDocument();
       expect(screen.getByText('Team Alpha')).toBeInTheDocument();
       expect(screen.getByText('Team Beta')).toBeInTheDocument();
-      expect(screen.getByText('Legacy Games')).toBeInTheDocument();
+      expect(screen.getByText('Games without a team')).toBeInTheDocument();
     });
 
     it('does not show team filter when teams array is empty', () => {

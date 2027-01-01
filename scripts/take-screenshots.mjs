@@ -88,7 +88,7 @@ async function main() {
   console.log('3. Entering app...');
   if (await clickText(page, 'Aloita tästä')) {
     await page.waitForTimeout(2000);
-  } else if (await clickText(page, 'Uusi peli')) {
+  } else if (await clickText(page, 'Uusi ottelu')) {
     await page.waitForTimeout(2000);
   }
 

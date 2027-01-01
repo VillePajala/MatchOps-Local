@@ -40,7 +40,7 @@ export interface UseTimerManagementProps {
   dispatchGameSession: Dispatch<GameSessionAction>;
   /** Current game ID (for timer persistence) */
   currentGameId: string | null;
-  /** Setter for the stats modal - 'Peli ohi' hands off into the Finish this game spine (7c). */
+  /** Setter for the stats modal - 'Ottelu ohi' hands off into the Finish this game spine (7c). */
   setIsGameStatsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   /** Setter for the player assessment modal (opened from the game-end overlay) */
   setIsPlayerAssessmentModalOpen: React.Dispatch<React.SetStateAction<boolean>>;

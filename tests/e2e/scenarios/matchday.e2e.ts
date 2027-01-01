@@ -232,7 +232,7 @@ async function makePlan(page: Page): Promise<void> {
   await p.getByRole('checkbox', { name: 'Topi Vuori' }).uncheck();
   // These labels are not tied to their fields, so the field is found next to its label.
   const field = (label: string) => p.getByText(label, { exact: true }).locator('..');
-  await field('Pelien määrä').getByRole('textbox').fill('1');
+  await field('Otteluiden määrä').getByRole('textbox').fill('1');
   await field('Muodostelma').getByRole('combobox').selectOption({ label: '2-2' });
   await field('Minuuttia per jakso').getByRole('textbox').fill('10');
   await p.getByRole('button', { name: 'Luo suunnitelma' }).tap();
@@ -431,7 +431,7 @@ test('M2 play: goals, planned changes, half-time, full time; result, events and 
   const second = await ourGoal(page, 'Roope Salo', 'Niilo Oja');
   expect(second).toBeGreaterThanOrEqual(600);
   await endPeriod(page, 'Päätä ottelu');
-  await expect(startPause(page)).toHaveText('Peli ohi');
+  await expect(startPause(page)).toHaveText('Ottelu ohi');
   await expect(startPause(page)).toBeDisabled();
   expect(await clock(page)).toBe(1200);
   await expectScore(page, 2, 1);
@@ -642,12 +642,12 @@ test('M5 backup: a deleted match comes back from the backup file with its result
   await expect(settings).toBeHidden();
 
   // Delete it: gone from the phone and from the cloud.
-  await page.getByRole('button', { name: 'Tallennetut pelit' }).tap();
-  const saves = page.getByRole('dialog', { name: 'Tallennetut pelit' });
+  await page.getByRole('button', { name: 'Tallennetut ottelut' }).tap();
+  const saves = page.getByRole('dialog', { name: 'Tallennetut ottelut' });
   const item = saves.getByTestId(`game-item-${saved.id}`);
-  await item.getByRole('button', { name: 'Pelitoiminnot' }).tap();
+  await item.getByRole('button', { name: 'Ottelun toiminnot' }).tap();
   await page.getByRole('menuitem', { name: 'Poista' }).tap();
-  await page.getByRole('dialog', { name: 'Poista peli' }).getByRole('button', { name: 'Poista', exact: true }).tap();
+  await page.getByRole('dialog', { name: 'Poistetaanko ottelu?' }).getByRole('button', { name: 'Poista', exact: true }).tap();
   await expect(item).toHaveCount(0);
   await expect.poll(() => cloudMatch(acc, opponent), { timeout: 60_000 }).toBeNull();
   await page.goBack();
