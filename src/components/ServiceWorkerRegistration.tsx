@@ -431,9 +431,13 @@ export async function checkForUpdateNow(): Promise<UpdateCheckOutcome> {
   }
   if (versionTakenOver) return 'update-ready';
   if (!reg.waiting) return 'up-to-date';
-  const offer = buildOffer(await fetchReleases());
-  // The waiting worker is the version this page already runs.
-  if (wasReloadedForUpdate() && !offer?.notes) return 'up-to-date';
+  const releases = await fetchReleases();
+  const offer = buildOffer(releases);
+  // The waiting worker is the version this page already runs: reloaded for it, or
+  // (the page reloaded by itself after a long pause) no release newer than this one.
+  const running = currentReleaseSeq();
+  const noneNewer = !!running && !!releases && releases.length > 0 && releases.every((r) => r.seq <= running);
+  if (!offer?.notes && (wasReloadedForUpdate() || (!offer && noneNewer))) return 'up-to-date';
   return offer ? 'update-ready' : 'internal-update';
 }
 

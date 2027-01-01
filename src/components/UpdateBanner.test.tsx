@@ -31,6 +31,15 @@ describe('UpdateBanner', () => {
     expect(screen.getByText('Another fix')).toBeInTheDocument();
   });
 
+  it('starts every line at the left edge, with the label in bold and no bullets', () => {
+    renderBanner({ notes: ['Maalivahti: voit vaihtaa: kahdesti.', 'Pieniä korjauksia.'] });
+    expect(screen.getByText('Maalivahti:')).toHaveClass('font-semibold');
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Maalivahti: voit vaihtaa: kahdesti.',
+      'Pieniä korjauksia.',
+    ]);
+  });
+
   it('shows the generic message when there are no notes', () => {
     renderBanner();
     expect(screen.getByText(/Uusia ominaisuuksia|New features/)).toBeInTheDocument();

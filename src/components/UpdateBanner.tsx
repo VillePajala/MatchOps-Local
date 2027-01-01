@@ -41,6 +41,12 @@ const FLOATING: React.CSSProperties = {
   animation: 'fadeSlideIn 0.3s ease-out',
 };
 
+/** "Maalivahti: voit vaihtaa..." with the label in bold. */
+const Note: React.FC<{ text: string }> = ({ text }) => {
+  const label = /^[^:]{1,40}:(?= )/.exec(text)?.[0];
+  return label ? <><span className="font-semibold text-ink">{label}</span>{text.slice(label.length)}</> : <>{text}</>;
+};
+
 /**
  * The "update available" prompt (see ServiceWorkerRegistration): what changed,
  * then "Päivitä nyt" or "Myöhemmin". Nothing reloads unless the coach taps
@@ -82,12 +88,11 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onL
       }
     >
       {hasNotes ? (
-        <ul className="min-h-0 space-y-0.5 overflow-y-auto text-[0.8125rem] leading-snug text-ink-2">
+        // No bullets: every line starts at the title's left edge, and the bold
+        // first word ("Maalivahti:") tells the changes apart.
+        <ul className="min-h-0 space-y-1.5 overflow-y-auto text-sm leading-snug text-ink-2">
           {notes.map((note, i) => (
-            <li key={i} className="flex gap-1.5">
-              <span aria-hidden="true" className="text-ink-3">•</span>
-              <span>{note}</span>
-            </li>
+            <li key={i}><Note text={note} /></li>
           ))}
         </ul>
       ) : (
