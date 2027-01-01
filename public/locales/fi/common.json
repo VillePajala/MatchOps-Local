@@ -1464,6 +1464,13 @@
     "selectSeries": "Valitse taso",
     "inheritedFromAssociation": "peritty sidonnasta"
   },
+  "samePlayer": {
+    "title": "Onko tämä sama pelaaja?",
+    "message": "Kirjoitit nimeksi {{typed}}. Listalla on jo {{name}} ({{team}}).",
+    "messageNoTeam": "Kirjoitit nimeksi {{typed}}. Listalla on jo {{name}}.",
+    "same": "Sama pelaaja",
+    "different": "Eri pelaaja"
+  },
   "playerDetailsModal": {
     "addNext": "Lisää seuraava",
     "addedStatus": "Lisätty: {{name}}",
@@ -1797,6 +1804,7 @@
     "loadFailed": "Taustahenkilöitä ei saatu ladattua"
   },
   "teamRosterModal": {
+    "notInTeam": "Ei joukkuetta",
     "title": "Joukkueen pelaajat",
     "players": "pelaajaa",
     "addPlayer": "Lisää pelaaja",
