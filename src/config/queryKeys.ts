@@ -19,6 +19,9 @@ export const queryKeys = {
     detail: () => ['settings', 'detail'] as const,
   },
 
+  // Planned playing time per player (derived from plans, links and matches; key + userId)
+  plannedMinutes: ['plannedMinutes'] as const,
+
   // Warm-up plan
   warmupPlan: ['warmupPlan'] as const,
 

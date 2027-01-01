@@ -6434,5 +6434,33 @@
     "delete": "Delete goal",
     "deleted": "Goal deleted",
     "deleteFailed": "The goal could not be deleted. Try again."
+  },
+  "plannedMinutes": {
+    "title": "Planned playing time",
+    "rowThisSeason_one": "{{count}} game this season",
+    "rowThisSeason_other": "{{count}} games this season",
+    "rowSeason_one": "{{count}} game in season {{season}}",
+    "rowSeason_other": "{{count}} games in season {{season}}",
+    "season": "Season {{season}}",
+    "plannedGames_one": "plan of {{count}} game",
+    "plannedGames_other": "plans of {{count}} games",
+    "below": "Clearly below the average: {{names}}",
+    "tooFew": "Players are compared from the third game on",
+    "more_one": "{{count}} more",
+    "more_other": "{{count}} more",
+    "noneLow": "Nobody is clearly below the average",
+    "note": "Changes made during a game and the players' games in other teams are not included.",
+    "players": "Players",
+    "barMeaning": "Bar: share of the length of the games",
+    "average": "average",
+    "games_one": "{{count}} game",
+    "games_other": "{{count}} games",
+    "keeper": "goalkeeper",
+    "notInTeam": "not in the team",
+    "shareAria": "{{share}} % of the length of the games",
+    "pickTeam": "Which team's playing times are shown",
+    "empty": "No planned playing time yet",
+    "emptyHint": "Make a plan for a game. Its planned playing times appear here after the game.",
+    "loadFailed": "Could not load the playing times"
   }
 }

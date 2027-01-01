@@ -126,6 +126,17 @@ jest.mock('@/components/lazyModal', () => ({
     },
 }));
 
+// The season's planned playing times have their own suites (plannedMinutes, PlannedMinutesModal).
+const mockPlannedCount = jest.fn((): { teamId: string; matchCount: number; season: { label: string; current: boolean } } | null => null);
+jest.mock('@/hooks/usePlannedMinutes', () => ({ usePlannedMinutesCount: () => mockPlannedCount() }));
+jest.mock('@/components/PlannedMinutesModal', () => ({
+  __esModule: true,
+  plannedGamesText: ({ matchCount }: { matchCount: number }) => `${matchCount} games this season`,
+  default: ({ teamId, onClose }: { teamId?: string; onClose: () => void }) => (
+    <button type="button" data-testid="planned-minutes-page" onClick={onClose}>{teamId}</button>
+  ),
+}));
+
 const NAMES = ['Onni', 'Toivo', 'Aatos', 'Otso', 'Aapo', 'Elias', 'Leevi', 'Eeli', 'Eino', 'Niilo'];
 const squad: Player[] = NAMES.map((name, i) => ({ id: `p${i + 1}`, name }));
 
@@ -193,6 +204,27 @@ describe('PlanQuickView (compact planner)', () => {
     expect(screen.getByTestId('plan-quick-minutes').querySelectorAll('li')).toHaveLength(10);
     // No fairness claims anywhere on the screen.
     expect(document.body.textContent).not.toMatch(/fair|everyone plays|all play/i);
+  });
+
+  it("opens the team's planned playing times, and has no row without matches to count", async () => {
+    const season = { label: '26/27', current: true };
+    mockGameStore['game-1'] = { ...mockGameStore['game-1'], teamId: 'team-1' };
+    for (const none of [null, { teamId: 'team-1', matchCount: 0, season }, { teamId: 'other', matchCount: 2, season }]) {
+      mockPlannedCount.mockReturnValue(none);
+      const { unmount } = renderView();
+      await screen.findByTestId('plan-quick-view');
+      expect(screen.queryByTestId('plan-quick-planned-minutes')).not.toBeInTheDocument();
+      unmount();
+    }
+    mockPlannedCount.mockReturnValue({ teamId: 'team-1', matchCount: 3, season });
+    renderView();
+    const row = await screen.findByTestId('plan-quick-planned-minutes');
+    expect(row).toHaveTextContent('3 games this season');
+    fireEvent.click(row);
+    expect(screen.getByTestId('planned-minutes-page')).toHaveTextContent('team-1');
+    fireEvent.click(screen.getByTestId('planned-minutes-page'));
+    expect(screen.queryByTestId('planned-minutes-page')).not.toBeInTheDocument();
+    mockPlannedCount.mockReturnValue(null);
   });
 
   it('names the keeper and lets the coach put someone else in goal', async () => {

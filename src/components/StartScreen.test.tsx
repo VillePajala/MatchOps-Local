@@ -100,6 +100,16 @@ jest.mock('@/components/PlanDayReportLauncher', () => ({
   __esModule: true,
   default: ({ planId }: { planId: string }) => <div data-testid="day-report-launcher">{planId}</div>,
 }));
+// The season's planned playing times have their own suites (plannedMinutes, PlannedMinutesModal).
+const mockPlannedCount = jest.fn((): { teamId: string; matchCount: number; season: { label: string; current: boolean } } | null => null);
+jest.mock('@/hooks/usePlannedMinutes', () => ({ usePlannedMinutesCount: () => mockPlannedCount() }));
+jest.mock('@/components/PlannedMinutesModal', () => ({
+  __esModule: true,
+  plannedGamesText: ({ matchCount }: { matchCount: number }) => `${matchCount} games this season`,
+  default: ({ teamId, onClose }: { teamId?: string; onClose: () => void }) => (
+    <button type="button" data-testid="planned-minutes-page" onClick={onClose}>{teamId ?? 'any team'}</button>
+  ),
+}));
 jest.mock('@/utils/playtimePlanner/storage', () => ({
   ...jest.requireActual('@/utils/playtimePlanner/storage'),
   getPlan: jest.fn().mockResolvedValue(null),
@@ -1708,7 +1718,7 @@ describe('Home dashboard view (opt-in)', () => {
     const first = screen.getByTestId('home-stats-season');
     const group = first.parentElement as HTMLElement;
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'League stats', 'Tournament stats', 'Overall stats', 'Player stats', 'Add to player stats',
+      'League stats', 'Tournament stats', 'Overall stats', 'Player stats', 'Planned playing time', 'Add to player stats',
     ]);
     expect(screen.queryByTestId('home-stats-grid')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('home-stats-tournament'));
@@ -1717,6 +1727,23 @@ describe('Home dashboard view (opt-in)', () => {
     expect(props.onAddExternalGame).toHaveBeenCalledTimes(1);
     // Layer order: hero, scorers (when any), links.
     expect(screen.getByTestId('stats-hero').compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  /** Coaches looked for playing time on Tilastot first. */
+  it('opens the planned playing times from Tilastot, for the chosen team', () => {
+    mockPlannedCount.mockReturnValue({ teamId: 't2', matchCount: 3, season: { label: '26/27', current: true } });
+    const teams = [{ id: 't1', label: 'Sininen' }, { id: 't2', label: 'Punainen' }];
+    const { rerender } = render(<StartScreen {...dashProps()} teamScopeOptions={teams} teamScope="t2" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
+    expect(screen.getByTestId('home-planned-minutes')).toHaveTextContent(/^Planned playing time3 games this season$/);
+    fireEvent.click(screen.getByTestId('home-planned-minutes'));
+    expect(screen.getByTestId('planned-minutes-page')).toHaveTextContent('t2');
+    fireEvent.click(screen.getByTestId('planned-minutes-page'));
+    expect(screen.queryByTestId('planned-minutes-page')).not.toBeInTheDocument();
+    // "All teams" opens on one team, so the row says which.
+    rerender(<StartScreen {...dashProps()} teamScopeOptions={teams} teamScope="all" />);
+    expect(screen.getByTestId('home-planned-minutes')).toHaveTextContent('Punainen · 3 games this season');
+    mockPlannedCount.mockReturnValue(null);
   });
 
   const competitions = {

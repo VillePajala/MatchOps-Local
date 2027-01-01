@@ -6434,5 +6434,33 @@
     "delete": "Poista maali",
     "deleted": "Maali poistettu",
     "deleteFailed": "Maalin poisto ei onnistunut. Yritä uudelleen."
+  },
+  "plannedMinutes": {
+    "title": "Suunnitellut peliajat",
+    "rowThisSeason_one": "{{count}} ottelu tällä kaudella",
+    "rowThisSeason_other": "{{count}} ottelua tällä kaudella",
+    "rowSeason_one": "{{count}} ottelu kaudella {{season}}",
+    "rowSeason_other": "{{count}} ottelua kaudella {{season}}",
+    "season": "Kausi {{season}}",
+    "plannedGames_one": "{{count}} ottelun suunnitelma",
+    "plannedGames_other": "{{count}} ottelun suunnitelmat",
+    "below": "Selvästi alle keskiarvon: {{names}}",
+    "tooFew": "Pelaajia verrataan kolmannesta ottelusta alkaen",
+    "more_one": "{{count}} muu",
+    "more_other": "{{count}} muuta",
+    "noneLow": "Kukaan ei ole selvästi alle keskiarvon",
+    "note": "Ottelun aikana tehdyt muutokset ja pelaajien ottelut muissa joukkueissa eivät ole mukana.",
+    "players": "Pelaajat",
+    "barMeaning": "Palkki: osuus otteluiden kestosta",
+    "average": "keskiarvo",
+    "games_one": "{{count}} ottelu",
+    "games_other": "{{count}} ottelua",
+    "keeper": "maalivahti",
+    "notInTeam": "ei joukkueessa",
+    "shareAria": "{{share}} % otteluiden kestosta",
+    "pickTeam": "Minkä joukkueen peliajat näytetään",
+    "empty": "Ei vielä suunniteltuja peliaikoja",
+    "emptyHint": "Tee ottelulle suunnitelma. Suunnitellut peliajat näkyvät tässä ottelun jälkeen.",
+    "loadFailed": "Peliaikoja ei saatu ladattua"
   }
 }

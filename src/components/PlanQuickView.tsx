@@ -29,7 +29,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { useQueryClient } from '@tanstack/react-query';
-import { HiCheck } from 'react-icons/hi2';
+import { HiCheck, HiOutlineChartBar, HiOutlineChevronRight } from 'react-icons/hi2';
 import { queryKeys } from '@/config/queryKeys';
 import { useToast } from '@/contexts/ToastProvider';
 import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
@@ -47,6 +47,7 @@ import { toEnginePlan } from '@/utils/playtimePlanner/adapter';
 import { ensureStartingSlots, gameKeepers, keepersAreSuggested, noteKeeperPick } from '@/utils/playtimePlanner/lineup';
 import { planSpread, subMoments } from '@/utils/playtimePlanner/spread';
 import { defaultSubTimeSeconds } from '@/utils/playtimePlanner/subs';
+import { NO_TEAM } from '@/utils/playtimePlanner/plannedMinutes';
 import type { PlaytimePlan, PlanGame, PlanRotation } from '@/utils/playtimePlanner/types';
 import { getGame, saveGame, updateGameDetails } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
@@ -69,6 +70,8 @@ import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldVie
 import { fairnessCell } from '@/utils/playtimePlanner/colors';
 import BottomSheet from '@/components/BottomSheet';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import PlannedMinutesModal, { plannedGamesText } from '@/components/PlannedMinutesModal';
+import { usePlannedMinutesCount } from '@/hooks/usePlannedMinutes';
 import { lineupMatchesPlan } from '@/services/attendance';
 import {
   giveRefusal,
@@ -172,6 +175,12 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const [secondKeeperOpen, setSecondKeeperOpen] = useState(false);
   const [rotationSheetOpen, setRotationSheetOpen] = useState(false);
   const [fullPlannerOpen, setFullPlannerOpen] = useState(false);
+  // "Suunnitellut peliajat": the team's earlier matches, for who has had the least.
+  const [plannedMinutesOpen, setPlannedMinutesOpen] = useState(false);
+  const gameTeamId = game?.teamId || NO_TEAM;
+  const teamCount = usePlannedMinutesCount(userId, gameTeamId);
+  // This match's own team only: without matches to count there is no row.
+  const earlier = teamCount?.teamId === gameTeamId && teamCount.matchCount > 0 ? teamCount : null;
   // Draft values for the inline editors.
   const [whenDraft, setWhenDraft] = useState<MatchWhen>({ gameDate: '', gameTime: '', homeOrAway: 'home' });
   const [periodsDraft, setPeriodsDraft] = useState<1 | 2>(2);
@@ -831,6 +840,28 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           </ul>
         </section>
 
+        {earlier && (
+          <div className={groupedListStyle}>
+            <button
+              type="button"
+              data-testid="plan-quick-planned-minutes"
+              onClick={() => setPlannedMinutesOpen(true)}
+              className="flex min-h-14 w-full items-center gap-3 py-2.5 pl-3.5 pr-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+            >
+              <span className="grid h-10 w-10 flex-none place-items-center rounded-full s1-raised">
+                <HiOutlineChartBar className="h-5 w-5 text-ink-2" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-base font-semibold leading-snug text-ink">
+                  {t('plannedMinutes.title', 'Planned playing time')}
+                </span>
+                <span className={`${subtextStyle} block`}>{plannedGamesText(earlier, t)}</span>
+              </span>
+              <HiOutlineChevronRight className="h-4 w-4 flex-none text-ink-3" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         <PlanFieldView
           game={planGame}
           players={plan.players}
@@ -1037,6 +1068,10 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         onCancel={() => setPendingEdit(null)}
         variant="primary"
       />
+
+      {plannedMinutesOpen && (
+        <PlannedMinutesModal userId={userId} teamId={gameTeamId} onClose={() => setPlannedMinutesOpen(false)} />
+      )}
 
       {fullPlannerOpen && (
         <PlaytimePlannerModal

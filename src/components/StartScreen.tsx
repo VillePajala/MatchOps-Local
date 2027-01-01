@@ -1,5 +1,6 @@
 'use client';
 
+import type { TFunction } from 'i18next';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
@@ -15,6 +16,9 @@ import { useDayReportPrompt } from '@/hooks/useDayReportPrompt';
 import { useHomePlanPrompt } from '@/hooks/useHomePlanPrompt';
 import { HomePlanCard, HomePlanRow } from '@/components/HomePlanPrompt';
 import PlanDayReportLauncher from '@/components/PlanDayReportLauncher';
+import PlannedMinutesModal, { plannedGamesText } from '@/components/PlannedMinutesModal';
+import { usePlannedMinutesCount } from '@/hooks/usePlannedMinutes';
+import { useDataStore } from '@/hooks/useDataStore';
 import type { HomeCompetition } from '@/utils/homeSummary';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { APP_VERSION } from '@/config/constants';
@@ -36,6 +40,7 @@ import {
   HiOutlineBookOpen,
   HiOutlineAcademicCap,
   HiOutlineCalendarDays,
+  HiOutlineClock,
   HiOutlineTrophy,
   HiOutlineChartBar,
   HiOutlineUserCircle,
@@ -177,6 +182,39 @@ const HomeLinkRow: React.FC<{ icon: RowIcon; label: string; subtitle?: string; h
     </span>
   </a>
 );
+
+/**
+ * Tilastot's row to "Suunnitellut peliajat". Its own component: the plans are
+ * read only while the tab is open. Always there, also with nothing to count
+ * yet (the page then says how the list fills).
+ */
+const PlannedMinutesHomeRow: React.FC<{
+  /** The tab's team choice: a team id, 'legacy' or 'all'. */
+  teamScope: string;
+  teams: ReadonlyArray<{ id: string; label: string }>;
+  refreshKey: unknown;
+  onOpen: (teamId: string | undefined) => void;
+  t: TFunction;
+}> = ({ teamScope, teams, refreshKey, onOpen, t }) => {
+  const { userId } = useDataStore();
+  const asked = teamScope === 'all' ? undefined : teamScope;
+  const counted = usePlannedMinutesCount(userId, asked, refreshKey);
+  // "All teams" opens on one team: say which.
+  const team = !asked && teams.length > 1 ? teams.find((option) => option.id === counted?.teamId)?.label : undefined;
+  return (
+    <HomeRow
+      icon={HiOutlineClock}
+      label={t('plannedMinutes.title', 'Planned playing time')}
+      subtitle={
+        counted && counted.matchCount > 0
+          ? [team, plannedGamesText(counted, t)].filter(Boolean).join(' · ')
+          : undefined
+      }
+      onClick={() => onOpen(asked)}
+      testId="home-planned-minutes"
+    />
+  );
+};
 
 /** The amber primary pill (the one "press this" on a screen). */
 const PRIMARY_BTN = `${primaryButtonLargeStyle} w-full`;
@@ -511,6 +549,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const dayReportRefreshKey = useMemo(() => ({ homeSummary, dayReportRefresh }), [homeSummary, dayReportRefresh]);
   const dayReportPrompt = useDayReportPrompt(layoutKnown, dayReportRefreshKey);
   const [dayReportPlanId, setDayReportPlanId] = useState<string | null>(null);
+  /** "Suunnitellut peliajat", opened from Tilastot. */
+  const [plannedMinutes, setPlannedMinutes] = useState<{ teamId?: string } | null>(null);
+  const { userId } = useDataStore();
   // A recent plan whose counted games are not all matches yet (both layouts).
   const homePlan = useHomePlanPrompt(layoutKnown && !!onCreatePlanMatches, homeSummary);
   const homePlanPrompt = homePlan.prompt;
@@ -1061,6 +1102,15 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     testId={`home-stats-${tab}`}
                   />
                 ))}
+                {hasSavedGames && (
+                  <PlannedMinutesHomeRow
+                    teamScope={teamScope ?? 'all'}
+                    teams={teamScopeOptions ?? []}
+                    refreshKey={statsSummary}
+                    onOpen={(teamId) => setPlannedMinutes({ teamId })}
+                    t={t}
+                  />
+                )}
                 {externalGameRow}
               </HomeGroup>}
             </>
@@ -1545,6 +1595,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
           onClose={() => setDayReportPlanId(null)}
           onSaved={() => setDayReportRefresh((n) => n + 1)}
         />
+      )}
+
+      {plannedMinutes && (
+        <PlannedMinutesModal userId={userId} teamId={plannedMinutes.teamId} onClose={() => setPlannedMinutes(null)} />
       )}
 
       {playbookOn && playbookOpen && (
