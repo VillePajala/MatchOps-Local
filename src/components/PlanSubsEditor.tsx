@@ -21,9 +21,11 @@ interface PlanSubsEditorProps {
   players: PlanPlayer[];
   /** Open one planned change for editing (minute, player, remove). */
   onEdit: (subId: string) => void;
+  /** Rows only, without the heading and the card: for a list inside another card. */
+  bare?: boolean;
 }
 
-const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit }) => {
+const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit, bare = false }) => {
   const { t } = useTranslation();
 
   const slots = useMemo(() => getGameSlots(game.formationId), [game.formationId]);
@@ -54,13 +56,15 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit }
   }, [game.subs, starting, nameById]);
 
   return (
-    <div className="max-w-sm mx-auto font-ui">
-      <h4 className={`${sectionLabelStyle} px-1 mb-2.5`}>{t('playtimePlanner.subs.heading', 'Substitutions')}</h4>
+    <div className={bare ? 'font-ui' : 'max-w-sm mx-auto font-ui'}>
+      {!bare && (
+        <h4 className={`${sectionLabelStyle} px-1 mb-2.5`}>{t('playtimePlanner.subs.heading', 'Substitutions')}</h4>
+      )}
 
       {sortedSubs.length === 0 ? (
-        <p className={`${subtextStyle} px-1`}>{t('playtimePlanner.subs.none', 'No substitutions yet.')}</p>
+        <p className={`${subtextStyle} ${bare ? 'px-[18px] pb-2' : 'px-1'}`}>{t('playtimePlanner.subs.none', 'No substitutions yet.')}</p>
       ) : (
-        <ul className={groupedListStyle}>
+        <ul className={bare ? undefined : groupedListStyle}>
           {sortedSubs.map((sub) => {
             const inName = nameById.get(sub.inPlayerId ?? '') ?? '-';
             const outName = outNameBySubId.get(sub.id) ?? null;
@@ -91,7 +95,24 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit }
                   aria-label={`${t('playtimePlanner.lineup.editSubAction', 'Edit sub')}: ${text}`}
                   className="w-full min-h-14 flex items-center justify-between gap-3 pl-[18px] pr-3.5 text-left font-ui text-[15px] text-ink-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
                 >
-                  <span className="min-w-0 py-2">{text}</span>
+                  {bare ? (
+                    <span className="flex min-w-0 items-baseline gap-3 py-2">
+                      <span className="w-[2.25em] shrink-0 text-base font-semibold tabular-nums text-action">{names.minute}&#39;</span>
+                      <span className="min-w-0 break-words">
+                        <span className="block leading-snug text-ink">
+                          {t('playtimePlanner.subs.comesOn', '{{player}} on', { player: inName })}
+                          {inGoal && ` (${gkLabel})`}
+                        </span>
+                        {outName && (
+                          <span className={`${subtextStyle} block`}>
+                            {t('playtimePlanner.subs.goesOff', '{{player}} off', { player: outName })}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="min-w-0 py-2">{text}</span>
+                  )}
                   <HiChevronRight aria-hidden="true" className="w-5 h-5 shrink-0 text-ink-3" />
                 </button>
               </li>

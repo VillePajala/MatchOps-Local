@@ -23,7 +23,7 @@
  */
 
 import type { AppState, Player } from '@/types';
-import type { PlaytimePlan, PlanGame } from '@/utils/playtimePlanner/types';
+import type { PlaytimePlan, PlanGame, PlanPlayer } from '@/utils/playtimePlanner/types';
 import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { buildReapplyPatch, isGamePlayed } from '@/utils/playtimePlanner/reapply';
@@ -31,6 +31,7 @@ import { carryKeeperChoice, ensureStartingSlots, getGameSlots } from '@/utils/pl
 import { toEngineGame } from '@/utils/playtimePlanner/adapter';
 import { computeSlotSegments, type SlotSegment } from '@/utils/playtimePlanner/minutes';
 import { generateSubId } from '@/utils/playtimePlanner/subs';
+import { addPlayerToPlan } from '@/utils/playtimePlanner/roster';
 import { gameTotalSeconds } from '@/utils/playtimePlanner/types';
 import { syncPairedGame } from '@/services/nextGamePair';
 
@@ -325,6 +326,22 @@ export function planWithAbsences(plan: PlaytimePlan, planGameId: string, absentI
       return carryKeeperChoice(g, game);
     }),
   };
+}
+
+/**
+ * One more player for a planned game: into the plan's players, and into the game
+ * with a share of it, the same way a player marked present again gets one.
+ */
+export function planWithNewPlayer(plan: PlaytimePlan, planGameId: string, player: PlanPlayer): PlaytimePlan {
+  const game = plan.games.find((g) => g.id === planGameId);
+  if (!game || plan.players.some((p) => p.id === player.id)) return plan;
+  const absentIds = game.absentIds ?? [];
+  const joined = addPlayerToPlan(plan, player);
+  const waiting: PlaytimePlan = {
+    ...joined,
+    games: joined.games.map((g) => (g.id === planGameId ? { ...g, absentIds: [...absentIds, player.id] } : g)),
+  };
+  return planWithAbsences(waiting, planGameId, absentIds);
 }
 
 /**
