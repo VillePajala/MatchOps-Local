@@ -2375,6 +2375,11 @@ describe('DrillLibrary: the row (A2) and "Suodattimet" (B)', () => {
 
 /** r5 design 5: "+ Lisää harjoitustapahtumaan" - an upcoming planned session, or a new one. @critical */
 describe('DrillLibrary: add a drill to a practice session', () => {
+  // The sheet is its own chunk: loading it here keeps a busy machine's slow first import out of the tests' waits.
+  beforeAll(async () => {
+    await import('../AddToSessionSheet');
+  });
+
   const upcoming = (o: Partial<TrainingSession>) => session({ blocks: [], date: '2099-01-12', status: 'planned', ...o });
 
   it('lists the upcoming planned sessions; one that has the drill says so; a tap adds a copy', async () => {
