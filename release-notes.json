@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2027-01-01",
+      "fi": ["Pieniä korjauksia ja parannuksia."],
+      "en": ["Small fixes and improvements."]
+    },
+    {
+      "date": "2027-01-01",
       "fi": [
         "Suunnitelma: merkitse poissaolijat, lisää pelaaja ja muuta yksittäisiä vaihtoja samassa näkymässä.",
         "Joukkue: voit lisätä joukkueeseen myös kokonaan uuden pelaajan."

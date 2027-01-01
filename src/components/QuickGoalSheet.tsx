@@ -67,6 +67,8 @@ const QuickGoalSheet: React.FC<QuickGoalSheetProps> = ({
     onClose();
   };
 
+  // "Who assisted?" names the scorer: a wrong tap on the first step shows before it is forgotten.
+  const scorer = step === 'assister' ? players.find((p) => p.id === event.scorerId) : undefined;
   const title = step === 'scorer'
     ? t('goalQuick.who', 'Who scored?')
     : t('goalQuick.assistWho', 'Who assisted?');
@@ -75,11 +77,13 @@ const QuickGoalSheet: React.FC<QuickGoalSheetProps> = ({
     <BottomSheet
       title={title}
       eyebrow={
-        <p className={`${subtextStyle} mb-1 text-ink-2!`}>
-          {t('goalQuick.logged', 'Goal logged · {{time}} · {{score}}', {
-            time: formatTime(event.time),
-            score: `${homeScore}–${awayScore}`,
-          })}
+        <p className={`${subtextStyle} mb-1 break-words text-ink-2!`}>
+          {scorer
+            ? t('goalsCard.scorerLine', 'Scorer: {{name}}', { name: scorer.nickname?.trim() || scorer.name })
+            : t('goalQuick.logged', 'Goal logged · {{time}} · {{score}}', {
+                time: formatTime(event.time),
+                score: `${homeScore}–${awayScore}`,
+              })}
         </p>
       }
       onClose={onClose}
