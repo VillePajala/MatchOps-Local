@@ -535,7 +535,7 @@ export function buildHomeSummary(
       venueMapUrl: mapsSearchUrl(c.gameLocation, c.locationLat, c.locationLng),
       currentPeriod: c.currentPeriod,
       timeElapsedSeconds: c.timeElapsedInSeconds,
-      periodEndSeconds: periodEndSeconds(c, c.currentPeriod),
+      periodEndSeconds: periodEndSeconds(c, c.currentPeriod || 1),
       inProgress: isUnderWay(c),
       started: !isNeverStarted(c),
     };
@@ -745,7 +745,7 @@ export function buildHomeSummary(
     mapsUrl: null,
     currentPeriod: g.currentPeriod,
     timeElapsedSeconds: g.timeElapsedInSeconds,
-    periodEndSeconds: periodEndSeconds(g, g.currentPeriod),
+    periodEndSeconds: periodEndSeconds(g, g.currentPeriod || 1),
     inProgress: isUnderWay(g),
     started: !isNeverStarted(g),
   });

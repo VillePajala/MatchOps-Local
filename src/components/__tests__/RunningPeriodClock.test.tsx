@@ -56,6 +56,19 @@ describe('RunningPeriodClock', () => {
     expect(clock()).toBe('Period 1 · 00:17');
   });
 
+  it('an old match without a known period end still shows a time', () => {
+    writeTimerAnchor('g1', 60);
+    render(<RunningPeriodClock game={{ ...game, currentPeriod: undefined, periodEndSeconds: NaN }} t={t} />);
+    expect(clock()).toBe('Period 1 · 01:00');
+  });
+
+  it('follows another match when the card changes', () => {
+    writeTimerAnchor('g2', 90);
+    const { rerender } = render(<RunningPeriodClock game={game} t={t} />);
+    rerender(<RunningPeriodClock game={{ ...game, id: 'g2' }} t={t} />);
+    expect(clock()).toBe('Period 1 · 01:30');
+  });
+
   it('leaves no timer behind', () => {
     const { unmount } = render(<RunningPeriodClock game={game} t={t} />);
     unmount();
