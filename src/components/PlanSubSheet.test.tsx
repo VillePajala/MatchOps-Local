@@ -72,6 +72,23 @@ describe('PlanSubSheet', () => {
     expect(screen.getByText('half-time')).toBeInTheDocument();
   });
 
+  /** "#1 (Alex)" was read as shirt number 1. @edge-case */
+  it('an outfield position is named by its player, never by a number', () => {
+    const game: PlanGame = {
+      ...makeGame([{ id: 'x1', slotId: 's0', inPlayerId: 'p3', timeSeconds: 6 * 60 }]),
+      startingSlots: [{ slotId: 's0', playerId: 'p1' }],
+    };
+    const props = { game, players, onAdd: jest.fn(), onSave: jest.fn(), onRemove: jest.fn(), onClose: jest.fn() };
+    const { rerender } = render(<PlanSubSheet {...props} slotId="s0" />);
+    expect(screen.getByRole('dialog', { name: 'Substitution · Alex' })).toBeInTheDocument();
+    rerender(<PlanSubSheet {...props} slotId="s1" />);
+    expect(screen.getByRole('dialog', { name: 'Substitution' })).toBeInTheDocument();
+    cleanup();
+    render(<PlanSubSheet {...props} slotId="s0" editSubId="x1" />);
+    expect(screen.getByRole('dialog', { name: 'Edit sub · Jo' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/#\d/);
+  });
+
   it('creates the sub with the stepped minute on a single bench tap, then closes', () => {
     const onAdd = jest.fn();
     const onClose = jest.fn();

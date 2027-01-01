@@ -5,12 +5,13 @@
  * @critical
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PlanQuickView from '../PlanQuickView';
-import { buildFirstPlan } from '@/services/nextGamePair';
+import { buildFirstPlan, changePlanKeepers } from '@/services/nextGamePair';
 import { buildReapplyPatch } from '@/utils/playtimePlanner/reapply';
-import { ensureStartingSlots, getGameSlots } from '@/utils/playtimePlanner/lineup';
+import { ensureStartingSlots, gameKeepers, getGameSlots } from '@/utils/playtimePlanner/lineup';
+import { subMoments } from '@/utils/playtimePlanner/spread';
 import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import type { AppState, Player } from '@/types';
 import { TestFixtures } from '../../../tests/fixtures';
@@ -38,8 +39,9 @@ jest.mock('@/utils/logger', () => {
 });
 
 const mockShowToast = jest.fn();
+const mockDismissToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({
-  useToast: () => ({ showToast: mockShowToast }),
+  useToast: () => ({ showToast: mockShowToast, dismissToast: mockDismissToast }),
 }));
 
 // Storage: an in-memory plan + game, so the save/re-apply round trip is real.
@@ -61,9 +63,14 @@ jest.mock('@/utils/savedGames', () => ({
     return g;
   }),
 }));
-const mockSetGameSubs = jest.fn(async () => true);
+let mockGameSubs: unknown[] = [];
+const mockSetGameSubs = jest.fn(async (_id: string, subs: unknown[]) => {
+  mockGameSubs = subs;
+  return true;
+});
 jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
-  setGameSubs: (...args: unknown[]) => mockSetGameSubs(...(args as [])),
+  getGameSubs: jest.fn(async () => mockGameSubs),
+  setGameSubs: (...args: unknown[]) => mockSetGameSubs(...(args as [string, unknown[]])),
 }));
 let mockLink: { planId: string; planGameId: string } | null = null;
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({
@@ -120,12 +127,12 @@ const keeperOf = (p: PlaytimePlan): string | null => {
 const renderView = () => {
   const onDone = jest.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <PlanQuickView planId={plan.id} gameId="game-1" userId="user-1" onDone={onDone} />
     </QueryClientProvider>,
   );
-  return { onDone };
+  return { onDone, unmount };
 };
 
 beforeEach(() => {
@@ -156,6 +163,8 @@ beforeEach(() => {
   // Lined up from the plan, exactly as creating the game does.
   mockGameStore = { 'game-1': { ...fresh, ...buildReapplyPatch(fresh, plan, plan.games[0], squad).patch! } };
   mockLink = { planId: plan.id, planGameId: plan.games[0].id };
+  mockGameSubs = [{ id: 'kept-as-it-was' }];
+  mockShowToast.mockReturnValue('toast-1');
 });
 
 describe('PlanQuickView (compact planner)', () => {
@@ -181,7 +190,7 @@ describe('PlanQuickView (compact planner)', () => {
     expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${keeperName}`);
 
     const other = squad.find((p) => p.id !== keeper)!;
-    fireEvent.click(screen.getByRole('button', { name: 'change' }));
+    fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: 'change' }));
     fireEvent.click(screen.getByRole('button', { name: other.name, pressed: false }));
 
     await waitFor(() =>
@@ -280,6 +289,247 @@ describe('PlanQuickView (compact planner)', () => {
     await waitFor(() =>
       expect(mockShowToast).toHaveBeenCalledWith('Could not save the change. Please try again.', 'error'),
     );
+  });
+
+  /** The coach chooses how the changes are made; the sheet tells each result in numbers. @critical */
+  describe('how the changes are made', () => {
+    const openSheet = async () => {
+      // The link comes once both ways have been counted and they differ.
+      fireEvent.click(await screen.findByRole('button', { name: 'Choose how the changes are made' }));
+      return screen.findByRole('dialog', { name: 'Changes' });
+    };
+
+    it('even minutes from the start; "At half time only" makes the lineup again and is stored on the plan', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const sheet = await openSheet();
+      const even = within(sheet).getByRole('button', { name: /Even minutes/ });
+      const half = within(sheet).getByRole('button', { name: /At half time only/ });
+      expect(even).toHaveAttribute('aria-pressed', 'true');
+      expect(even).toHaveTextContent('3 moments · 35–50 min');
+      expect(half).toHaveAttribute('aria-pressed', 'false');
+      expect(half).toHaveTextContent('1 moments · 25–50 min');
+
+      fireEvent.click(half);
+      expect(screen.queryByRole('dialog', { name: 'Changes' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes: 25' (2)");
+      await waitFor(() => expect(mockPlanStore[plan.id].rotation).toBe('halfTime'));
+      expect(subMoments(mockPlanStore[plan.id].games[0])).toEqual([25 * 60]);
+      // The shuffle follows the choice.
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes: 25' (2)");
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('New lineup made', 'success', expect.anything()));
+    });
+
+    it('choosing what is already chosen changes nothing', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const sheet = await openSheet();
+      fireEvent.click(within(sheet).getByRole('button', { name: /Even minutes/ }));
+      await act(async () => {});
+      expect(mockPlanStore[plan.id]).toBe(plan);
+      expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it('the sheet opens at once after an edit, the numbers follow', async () => {
+      renderView();
+      const link = await screen.findByRole('button', { name: 'Choose how the changes are made' });
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      fireEvent.click(link);
+      const sheet = screen.getByRole('dialog', { name: 'Changes' });
+      expect(within(sheet).getByRole('status')).toHaveTextContent('Loading...');
+      expect(await within(sheet).findByRole('button', { name: /Even minutes/ })).toBeInTheDocument();
+      expect(within(sheet).queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('no choice is offered when both ways give the same minutes and moments', async () => {
+      jest.useFakeTimers();
+      try {
+        // Nine in 5v5: one round at half time already gives everybody the same.
+        plan = buildFirstPlan({
+          team: { id: 'team-1', name: 'MePa P12' },
+          players: squad.slice(0, 9),
+          fieldSize: '5v5',
+          gameType: 'soccer',
+          ageGroup: 'U12',
+          numberOfPeriods: 2,
+          periodMinutes: 20,
+          gameDate: '2026-11-22',
+          opponentName: 'Rantakylän FC',
+        });
+        mockPlanStore = { [plan.id]: plan };
+        mockLink = { planId: plan.id, planGameId: plan.games[0].id };
+        renderView();
+        await screen.findByTestId('plan-quick-view');
+        act(() => {
+          jest.runOnlyPendingTimers();
+        });
+        expect(screen.getByTestId('plan-quick-subs')).toHaveTextContent("Changes: 20' (4)");
+        expect(screen.queryByRole('button', { name: 'Choose how the changes are made' })).not.toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
+  /** One or two goalkeepers. @critical */
+  describe('goalkeepers', () => {
+    const openPicker = () =>
+      fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: 'change' }));
+    const nameOf = (id: string) => squad.find((p) => p.id === id)!.name;
+
+    it('the keeper can change at half time; the line names both, and "No change" takes it back', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const first = keeperOf(plan)!;
+      const second = squad.find((p) => p.id !== first)!;
+      openPicker();
+      fireEvent.click(screen.getByRole('button', { name: 'Change the keeper at half time' }));
+      fireEvent.click(within(screen.getByTestId('plan-quick-second-keeper')).getByRole('button', { name: second.name }));
+      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(
+        `In goal: ${nameOf(first)}, from half time ${second.name}`,
+      );
+      await waitFor(() => expect(gameKeepers(mockPlanStore[plan.id].games[0])).toEqual([first, second.id]));
+
+      openPicker();
+      fireEvent.click(screen.getByRole('button', { name: 'No change' }));
+      expect(screen.getByTestId('plan-quick-keeper')).not.toHaveTextContent('from half time');
+      await waitFor(() => expect(gameKeepers(mockPlanStore[plan.id].games[0])).toEqual([first]));
+    });
+
+    it('shows both keepers of a plan made in the full planner, and a shuffle keeps them', async () => {
+      const two = changePlanKeepers(plan, plan.games[0].id, ['p4', 'p7']);
+      mockPlanStore = { [plan.id]: two };
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const line = `In goal: ${nameOf('p4')}, from half time ${nameOf('p7')}`;
+      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(line);
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(line);
+    });
+
+    it('a keeper picked by hand stays through "Shuffle again"', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const other = squad.find((p) => p.id !== keeperOf(plan))!;
+      openPicker();
+      fireEvent.click(screen.getByRole('button', { name: other.name, pressed: false }));
+      for (let i = 0; i < 3; i++) {
+        fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${other.name}`);
+      }
+      await waitFor(() => expect(keeperOf(mockPlanStore[plan.id])).toBe(other.id));
+    });
+
+    it('the keeper the suggestion had chosen stays too, once the coach picks them', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const keeper = keeperOf(plan)!;
+      const gameBefore = mockGameStore['game-1'];
+      openPicker();
+      fireEvent.click(screen.getByRole('button', { name: nameOf(keeper), pressed: true }));
+      await waitFor(() => expect(mockPlanStore[plan.id].games[0].suggestedKeepers).toEqual([]));
+      expect(mockGameStore['game-1']).toBe(gameBefore); // nobody moved: the game is left alone
+      for (let i = 0; i < 6; i++) {
+        fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${nameOf(keeper)}`);
+      }
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('New lineup made', 'success', expect.anything()));
+    });
+
+    it('so does the suggested keeper when the coach goes to another one and back', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      const keeper = keeperOf(plan)!;
+      const other = squad.find((p) => p.id !== keeper)!;
+      for (const name of [other.name, nameOf(keeper)]) {
+        openPicker();
+        fireEvent.click(screen.getByRole('button', { name, pressed: false }));
+      }
+      for (let i = 0; i < 6; i++) {
+        fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+        expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${nameOf(keeper)}`);
+      }
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('New lineup made', 'success', expect.anything()));
+    });
+  });
+
+  /** "Shuffle again" was saved at once with no way back. @critical */
+  describe('"Undo" after a new lineup', () => {
+    const lastUndo = () => {
+      const calls = mockShowToast.mock.calls.filter((c) => c[0] === 'New lineup made');
+      return calls[calls.length - 1][2].action.onClick as () => void;
+    };
+
+    it('puts back the plan, the players moved by hand and the planned subs exactly', async () => {
+      const game = mockGameStore['game-1'];
+      const [first, ...rest] = game.playersOnField;
+      mockGameStore['game-1'] = { ...game, playersOnField: [{ ...first, relX: 0.111, relY: 0.222 }, ...rest] };
+      const before = { plan, game: mockGameStore['game-1'], subs: mockGameSubs };
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Use the plan' }));
+      await waitFor(() => expect(mockGameSubs).not.toBe(before.subs));
+      expect(mockGameStore['game-1'].playersOnField).not.toEqual(before.game.playersOnField);
+
+      await act(async () => lastUndo()());
+      await waitFor(() => expect(mockGameSubs).toEqual(before.subs));
+      expect(mockPlanStore[plan.id]).toEqual(before.plan);
+      expect(mockGameStore['game-1']).toEqual(before.game);
+      // The pitch is hand-made again, so the next edit asks again.
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      expect(await screen.findByText('Moved by hand')).toBeInTheDocument();
+    });
+
+    it('the next edit withdraws it: an old "Undo" can no longer overwrite newer work', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      const undo = lastUndo();
+      const keeper = screen.getByTestId('plan-quick-keeper').textContent;
+      fireEvent.click(within(screen.getByTestId('plan-quick-keeper')).getByRole('button', { name: 'change' }));
+      const other = squad.find((p) => !keeper!.includes(p.name))!;
+      fireEvent.click(screen.getByRole('button', { name: other.name, pressed: false }));
+      expect(mockDismissToast).toHaveBeenCalledWith('toast-1');
+      await act(async () => undo());
+      expect(screen.getByTestId('plan-quick-keeper')).toHaveTextContent(`In goal: ${other.name}`);
+      await waitFor(() => expect(keeperOf(mockPlanStore[plan.id])).toBe(other.id));
+    });
+
+    it('opening the full planner takes it down: that one edits the plan itself', async () => {
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      const undo = lastUndo();
+      fireEvent.click(screen.getByTestId('plan-quick-full'));
+      expect(await screen.findByTestId('full-planner')).toBeInTheDocument();
+      expect(mockDismissToast).toHaveBeenCalledWith('toast-1');
+      await act(async () => undo());
+      await act(async () => {});
+      expect(mockPlanStore[plan.id]).not.toEqual(plan);
+    });
+
+    it('leaving the view takes the offer down', async () => {
+      const { unmount } = renderView();
+      await screen.findByTestId('plan-quick-view');
+      fireEvent.click(screen.getByTestId('plan-quick-reshuffle'));
+      unmount();
+      expect(mockDismissToast).toHaveBeenCalledWith('toast-1');
+      await act(async () => {});
+    });
+  });
+
+  /** A player left selected behind a sheet: the next tap would swap two players. @critical */
+  it('opening and closing a sheet ends the selection on the pitch', async () => {
+    renderView();
+    await screen.findByTestId('plan-quick-view');
+    const starter = screen.getAllByRole('button', { name: /^#\d+: / })[0];
+    fireEvent.click(starter);
+    expect(starter).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose how the changes are made' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Changes' })).getByRole('button', { name: 'Close' }));
+    expect(screen.getAllByRole('button', { name: /^#\d+: / })[0]).toHaveAttribute('aria-pressed', 'false');
   });
 
   /**

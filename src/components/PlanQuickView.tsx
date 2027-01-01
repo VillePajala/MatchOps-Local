@@ -7,11 +7,15 @@
  * The coach lands here right after naming the next game. It is the planner
  * reduced to one game: no Pelit / Tasapaino / Asetukset tabs, just the facts,
  * the planned minutes, the pitch with tap-to-swap (PlanFieldView, the same
- * pitch the full planner uses), the keeper line, "Sekoita uudelleen", and
+ * pitch the full planner uses), the keeper line, how the changes are made
+ * (even minutes, or half time only), "Sekoita uudelleen", and
  * "muuta" for the date and the length. "Tarkempi muokkaus" opens the FULL
  * planner for the same plan as a layer; closing it returns here with the
  * changes. Every edit is saved to the plan and re-applied to its (unplayed)
  * game straight away, so leaving at any moment leaves the two in step.
+ *
+ * Whatever makes the whole lineup again (a shuffle, the style of the changes,
+ * the second keeper) offers "Kumoa", which puts back exactly what was there.
  *
  * Copy rule: facts only (who starts, minutes, changes) - never a claim about
  * fairness or that everyone plays. The totals chips and the pitch carry the
@@ -25,11 +29,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 import { useQueryClient } from '@tanstack/react-query';
+import { HiCheck } from 'react-icons/hi2';
 import { queryKeys } from '@/config/queryKeys';
 import { useToast } from '@/contexts/ToastProvider';
 import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
 import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
-import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
+import { getGameSubs, setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import {
   moveStintToSlot,
   placePlayerInSlot,
@@ -37,18 +42,30 @@ import {
   swapPlayersInGame,
   tryGiveStintToPlayer,
 } from '@/utils/playtimePlanner/swap';
-import { ensureStartingSlots, getGameSlots } from '@/utils/playtimePlanner/lineup';
 import { computePlanMinutes } from '@/utils/playtimePlanner/minutes';
 import { toEnginePlan } from '@/utils/playtimePlanner/adapter';
-import type { PlaytimePlan, PlanGame } from '@/utils/playtimePlanner/types';
+import { ensureStartingSlots, gameKeepers, keepersAreSuggested, noteKeeperPick } from '@/utils/playtimePlanner/lineup';
+import { planSpread, subMoments } from '@/utils/playtimePlanner/spread';
+import { defaultSubTimeSeconds } from '@/utils/playtimePlanner/subs';
+import type { PlaytimePlan, PlanGame, PlanRotation } from '@/utils/playtimePlanner/types';
 import { getGame, saveGame } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { getPresetById } from '@/config/formationPresets';
-import { changePlanGameLength, reshufflePlan, syncPairedGame } from '@/services/nextGamePair';
+import {
+  changePlanGameLength,
+  changePlanKeepers,
+  changePlanRotation,
+  readPairedGameLineup,
+  reshufflePlan,
+  restorePairedGame,
+  syncPairedGame,
+  type PairedGameLineup,
+} from '@/services/nextGamePair';
 import { formatShortGameDay } from '@/utils/nextGameDates';
 import type { AppState } from '@/types';
 import PlanFieldView, { type PlanPlayerMinutes } from '@/components/PlanFieldView';
 import { fairnessCell } from '@/utils/playtimePlanner/colors';
+import BottomSheet from '@/components/BottomSheet';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { lineupMatchesPlan } from '@/services/attendance';
 import {
@@ -74,6 +91,8 @@ import {
   chipStyle,
   chipSelectedStyle,
   labelStyle,
+  groupedListStyle,
+  listRowStyle,
 } from '@/styles/modalStyles';
 
 const PlaytimePlannerModal = lazyModal(() => import('@/components/PlaytimePlannerModal'));
@@ -85,6 +104,44 @@ const changeLinkStyle =
 /** A secondary action drawn as a quiet underlined link (44px target). */
 const quietActionStyle =
   'inline-flex min-h-11 items-center px-2 font-ui text-sm font-semibold text-ink-2 hover:text-ink underline decoration-ink-3/70 underline-offset-[3px] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
+
+/** How long "Kumoa" stays after the whole lineup was made again (as in the full planner). */
+const UNDO_TOAST_MS = 10_000;
+
+/** The two ways to make the changes, in the order the sheet shows them. */
+const ROTATIONS: readonly PlanRotation[] = ['even', 'halfTime'];
+
+/** One game's plan in numbers: how many sub moments, and the outfield players' minutes. */
+const planNumbers = (plan: PlaytimePlan, game: PlanGame) => {
+  const { outfield } = planSpread({ players: plan.players, games: [{ ...game, included: true }] });
+  return {
+    moments: subMoments(game).length,
+    min: Math.round((outfield?.minSeconds ?? 0) / 60),
+    max: Math.round((outfield?.maxSeconds ?? 0) / 60),
+  };
+};
+
+/** Every stop and everybody's minutes in the plan, names aside: equal = the same choice for the coach. */
+const planShape = (plan: PlaytimePlan): string =>
+  JSON.stringify([
+    plan.games.filter((g) => g.included).map(subMoments),
+    computePlanMinutes(toEnginePlan(plan)).players.map((p) => p.totalSeconds).sort((a, b) => a - b),
+  ]);
+
+interface RotationChoice {
+  rotation: PlanRotation;
+  suggested: PlaytimePlan;
+  numbers: ReturnType<typeof planNumbers>;
+}
+
+/** What each way of making the changes would give; `differ` is false when there is nothing to choose. */
+const rotationChoicesFor = (plan: PlaytimePlan): { plan: PlaytimePlan; list: RotationChoice[]; differ: boolean } => {
+  const list = ROTATIONS.map((rotation) => {
+    const suggested = changePlanRotation(plan, rotation);
+    return { rotation, suggested, numbers: planNumbers(suggested, suggested.games[0]) };
+  });
+  return { plan, list, differ: new Set(list.map((c) => planShape(c.suggested))).size > 1 };
+};
 
 const MINUTE_OPTIONS = [5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45];
 
@@ -99,13 +156,16 @@ export interface PlanQuickViewProps {
 const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, onDone }) => {
   const { t } = useTranslation();
   const [language] = useAppLanguage();
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
   const queryClient = useQueryClient();
 
   const [plan, setPlan] = useState<PlaytimePlan | null>(null);
   const [game, setGame] = useState<AppState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<null | 'date' | 'length' | 'keeper'>(null);
+  // The keeper picker's second row ("who takes over at half time").
+  const [secondKeeperOpen, setSecondKeeperOpen] = useState(false);
+  const [rotationSheetOpen, setRotationSheetOpen] = useState(false);
   const [fullPlannerOpen, setFullPlannerOpen] = useState(false);
   // Draft values for the inline editors.
   const [dateDraft, setDateDraft] = useState('');
@@ -209,6 +269,22 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     [gameId, userId, queryClient, showToast, t],
   );
 
+  /** A change the game's line-up does not show: only the plan is stored. */
+  const persistPlanOnly = useCallback(
+    (next: PlaytimePlan) => {
+      setPlan(next);
+      chainRef.current = chainRef.current.then(async () => {
+        try {
+          if (!(await savePlan(next))) throw new Error('plan not saved');
+        } catch (error) {
+          logger.error('[PlanQuickView] plan save failed:', error);
+          showToast(t('firstPlan.saveError', 'Could not save the change. Please try again.'), 'error');
+        }
+      });
+    },
+    [showToast, t],
+  );
+
   const planGame: PlanGame | null = plan?.games[0] ?? null;
 
   const updatePlanGame = useCallback(
@@ -216,7 +292,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
       if (!plan || !planGame) return;
       const next: PlaytimePlan = {
         ...plan,
-        games: plan.games.map((g) => (g.id === planGame.id ? mutate(g) : g)),
+        // A keeper the coach puts in goal is theirs from then on.
+        games: plan.games.map((g) => (g.id === planGame.id ? noteKeeperPick(g, mutate(g)) : g)),
       };
       guardedEdit(() => {
         setPlan(next);
@@ -287,23 +364,117 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     [updatePlanGame],
   );
 
+  // ── A whole new lineup, with "Kumoa" ────────────────────────────────────
+  // The undo puts back the plan AND the game's own line-up (players moved by
+  // hand, planned changes) as they were. It is offered only while the plan is
+  // still what the suggestion left: the next edit, opening the full planner
+  // (it edits and stores the plan itself) or leaving takes it down.
+  const undoOfferRef = useRef<{ after: PlaytimePlan; toastId: string | undefined } | null>(null);
+  const [lineupVersion, setLineupVersion] = useState(0);
+  const applyNewLineup = useCallback(
+    (next: PlaytimePlan) => {
+      if (!plan || next === plan) return;
+      const before = plan;
+      const wasHandEdited = handEditedRef.current;
+      guardedEdit(() => {
+        const read: { lineup: PairedGameLineup | null } = { lineup: null };
+        chainRef.current = chainRef.current.then(async () => {
+          try {
+            read.lineup = await readPairedGameLineup({ getGame: (id) => getGame(id, userId), getGameSubs }, gameId);
+          } catch (error) {
+            logger.warn('[PlanQuickView] line-up not read before the edit:', error);
+          }
+        });
+        setPlan(next);
+        setLineupVersion((v) => v + 1);
+        void persist(next);
+
+        const offer: { after: PlaytimePlan; toastId: string | undefined } = { after: next, toastId: undefined };
+        const replaced = undoOfferRef.current;
+        if (replaced?.toastId) dismissToast(replaced.toastId);
+        undoOfferRef.current = offer;
+        offer.toastId = showToast(t('firstPlan.newLineup', 'New lineup made'), 'success', {
+          durationMs: UNDO_TOAST_MS,
+          action: {
+            label: t('controlBar.undo', 'Undo'),
+            onClick: () => {
+              if (undoOfferRef.current !== offer) return;
+              undoOfferRef.current = null;
+              handEditedRef.current = wasHandEdited;
+              setPlan(before);
+              setLineupVersion((v) => v + 1);
+              chainRef.current = chainRef.current.then(async () => {
+                try {
+                  if (!read.lineup) throw new Error('no line-up to put back');
+                  await restorePairedGame(
+                    { savePlan, getGame: (id) => getGame(id, userId), saveGame: (id, g) => saveGame(id, g, userId), setGameSubs },
+                    before,
+                    gameId,
+                    read.lineup,
+                  );
+                  await queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, userId] });
+                } catch (error) {
+                  logger.error('[PlanQuickView] undo failed:', error);
+                  showToast(t('firstPlan.saveError', 'Could not save the change. Please try again.'), 'error');
+                }
+              });
+            },
+          },
+        });
+      });
+    },
+    [plan, guardedEdit, persist, showToast, dismissToast, t, gameId, userId, queryClient],
+  );
+  useEffect(() => {
+    const offer = undoOfferRef.current;
+    if (!offer || (plan === offer.after && !fullPlannerOpen)) return;
+    undoOfferRef.current = null;
+    if (offer.toastId) dismissToast(offer.toastId);
+  }, [plan, fullPlannerOpen, dismissToast]);
+  useEffect(
+    () => () => {
+      const offer = undoOfferRef.current;
+      undoOfferRef.current = null;
+      if (offer?.toastId) dismissToast(offer.toastId);
+    },
+    [dismissToast],
+  );
+
   const handleReshuffle = useCallback(() => {
-    if (!plan) return;
-    const next = reshufflePlan(plan);
-    guardedEdit(() => {
-      setPlan(next);
-      void persist(next);
-    });
-  }, [plan, persist, guardedEdit]);
+    if (plan) applyNewLineup(reshufflePlan(plan));
+  }, [plan, applyNewLineup]);
+
+  // What each way of making the changes would give. Counted after the screen has
+  // been drawn (a big squad takes a moment on a phone), so neither the plan nor
+  // the sheet waits for it. The coach gets exactly the one whose numbers they read.
+  const [rotations, setRotations] = useState<ReturnType<typeof rotationChoicesFor> | null>(null);
+  useEffect(() => {
+    if (!plan || fullPlannerOpen) return;
+    const timer = setTimeout(() => setRotations(rotationChoicesFor(plan)), 0);
+    return () => clearTimeout(timer);
+  }, [plan, fullPlannerOpen]);
+  const rotationChoices = rotations?.plan === plan ? rotations?.list ?? [] : [];
+  const pickRotation = (choice: RotationChoice) => {
+    setRotationSheetOpen(false);
+    if (!plan || !planGame) return;
+    // Already so, in numbers too: nothing to make again.
+    const now = planNumbers(plan, planGame);
+    const same = now.moments === choice.numbers.moments && now.min === choice.numbers.min && now.max === choice.numbers.max;
+    if (plan.rotation === choice.rotation && same) return;
+    applyNewLineup(choice.suggested);
+  };
 
   // ── Derived facts ───────────────────────────────────────────────────────
   const nameById = useMemo(() => new Map((plan?.players ?? []).map((p) => [p.id, p.name])), [plan]);
-  const keeperId = useMemo(() => {
-    if (!planGame) return null;
-    const gkSlot = getGameSlots(planGame.formationId).find((s) => s.isGoalie);
-    if (!gkSlot) return null;
-    return ensureStartingSlots(planGame).find((s) => s.slotId === gkSlot.slotId)?.playerId ?? null;
+  // Who is in goal: the starter, then everybody who takes over, with the moment.
+  const { keeperId, laterKeepers } = useMemo(() => {
+    const starter = planGame ? ensureStartingSlots(planGame).find((s) => s.slotId === 'gk')?.playerId ?? null : null;
+    const later = (planGame?.subs ?? [])
+      .filter((s) => s.slotId === 'gk' && s.inPlayerId !== null)
+      .sort((a, b) => a.timeSeconds - b.timeSeconds);
+    return { keeperId: starter, laterKeepers: later };
   }, [planGame]);
+  const secondKeeperId = planGame ? gameKeepers(planGame).find((id) => id !== keeperId) ?? null : null;
 
   // The planner's own fairness read (cumulative planned minutes across the
   // whole plan + fair-share ratio): one engine run colours both the totals
@@ -334,8 +505,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
     return [...counts.entries()].sort((a, b) => a[0] - b[0]);
   }, [planGame]);
 
-  const formatClock = (seconds: number): string =>
-    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  /** A planned moment, as the pitch writes it ("20'"). */
+  const formatMoment = (seconds: number): string => `${Math.round(seconds / 60)}'`;
 
   // ── Inline editors ──────────────────────────────────────────────────────
   const openDateEditor = () => {
@@ -375,9 +546,32 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
       }
     });
   };
+  const openKeeperEditor = () => {
+    setSecondKeeperOpen(secondKeeperId !== null);
+    setEditing((e) => (e === 'keeper' ? null : 'keeper'));
+  };
   const pickKeeper = (playerId: string) => {
-    if (keeperId && playerId !== keeperId) handleSwap(keeperId, playerId);
     setEditing(null);
+    if (!plan || !planGame || !keeperId) return;
+    if (playerId === keeperId) {
+      // The suggestion's own keeper picked by the coach: nothing moves, but the
+      // next suggestion must keep them. Only the plan is stored.
+      if (keepersAreSuggested(planGame)) persistPlanOnly({
+        ...plan,
+        games: plan.games.map((g) => (g.id === planGame.id ? { ...g, suggestedKeepers: [] } : g)),
+      });
+      return;
+    }
+    // One keeper: the two trade their whole games, nobody else's minutes change.
+    if (!secondKeeperId) handleSwap(keeperId, playerId);
+    // The second keeper to start: the two change halves.
+    else applyNewLineup(changePlanKeepers(plan, planGame.id, [playerId, playerId === secondKeeperId ? keeperId : secondKeeperId]));
+  };
+  /** Who takes over at half time; null = the same keeper the whole game. */
+  const pickSecondKeeper = (playerId: string | null) => {
+    setEditing(null);
+    if (!plan || !planGame || !keeperId || playerId === secondKeeperId) return;
+    applyNewLineup(changePlanKeepers(plan, planGame.id, playerId ? [keeperId, playerId] : [keeperId]));
   };
 
   // ── Full planner as a layer ─────────────────────────────────────────────
@@ -443,6 +637,27 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
 
   const fieldSize = getPresetById(planGame.formationId)?.fieldSize ?? '';
   const playerCount = plan.players.length - (planGame.absentIds?.length ?? 0);
+  const comingPlayers = plan.players.filter((p) => !(planGame.absentIds ?? []).includes(p.id));
+  const halfTime = planGame.numberOfPeriods === 2 ? defaultSubTimeSeconds(planGame) : null;
+  const keeperLine = keeperId
+    ? [
+        t('firstPlan.keeper', 'In goal: {{name}}', { name: nameById.get(keeperId) ?? '' }),
+        ...laterKeepers.map((s) => {
+          const name = nameById.get(s.inPlayerId ?? '') ?? '';
+          return s.timeSeconds === halfTime
+            ? t('firstPlan.keeperFromHalfTime', 'from half time {{name}}', { name })
+            : t('firstPlan.keeperFrom', 'from {{time}} {{name}}', { time: formatMoment(s.timeSeconds), name });
+        }),
+      ].join(', ')
+    : t('firstPlan.noKeeper', 'No keeper yet');
+  const rotationLabel = (rotation: PlanRotation, moments: number): string => {
+    if (rotation === 'even') return t('firstPlan.rotationEven', 'Even minutes');
+    // A bench too big for one round needs more moments: then it is not "half time only".
+    if (moments > 1) return t('firstPlan.rotationFewest', 'As few changes as possible');
+    return halfTime !== null
+      ? t('firstPlan.rotationHalfTime', 'At half time only')
+      : t('firstPlan.rotationMiddle', 'Once, in the middle of the match');
+  };
 
   return (
     <div
@@ -589,21 +804,18 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           onSetSubPlayer={handleSetSubPlayer}
           onMoveSub={handleMoveSub}
           onPromoteSub={handlePromoteSub}
+          selectionResetKey={[editing, rotationSheetOpen, fullPlannerOpen, lineupVersion].join()}
         />
 
         <div className="space-y-1">
           <p className="text-[15px] text-ink flex flex-wrap items-center gap-x-1.5" data-testid="plan-quick-keeper">
-            <span>
-              {keeperId
-                ? t('firstPlan.keeper', 'In goal: {{name}}', { name: nameById.get(keeperId) ?? '' })
-                : t('firstPlan.noKeeper', 'No keeper yet')}
-            </span>
+            <span>{keeperLine}</span>
             {keeperId && (
               <>
                 <span aria-hidden="true">·</span>
                 <button
                   type="button"
-                  onClick={() => setEditing((e) => (e === 'keeper' ? null : 'keeper'))}
+                  onClick={openKeeperEditor}
                   aria-expanded={editing === 'keeper'}
                   className={changeLinkStyle}
                 >
@@ -613,10 +825,9 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             )}
           </p>
           {editing === 'keeper' && keeperId && (
-            <div role="group" aria-label={t('firstPlan.pickKeeper', 'Who goes in goal?')} className="flex flex-wrap gap-2 pt-1">
-              {plan.players
-                .filter((p) => !(planGame.absentIds ?? []).includes(p.id))
-                .map((p) => (
+            <div className="space-y-3 pt-1 pb-2">
+              <div role="group" aria-label={t('firstPlan.pickKeeper', 'Who goes in goal?')} className="flex flex-wrap gap-2">
+                {comingPlayers.map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -627,20 +838,70 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
                     {p.name}
                   </button>
                 ))}
+              </div>
+              {halfTime !== null && comingPlayers.length > 1 && !secondKeeperOpen && (
+                <button type="button" onClick={() => setSecondKeeperOpen(true)} className={changeLinkStyle}>
+                  {t('firstPlan.changeKeeperAtHalfTime', 'Change the keeper at half time')}
+                </button>
+              )}
+              {halfTime !== null && secondKeeperOpen && (
+                <div role="group" aria-labelledby="plan-quick-second-keeper" data-testid="plan-quick-second-keeper">
+                  <p id="plan-quick-second-keeper" className={`${labelStyle} mb-2`}>
+                    {t('firstPlan.pickSecondKeeper', 'Who goes in goal at half time?')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {secondKeeperId && (
+                      <button type="button" onClick={() => pickSecondKeeper(null)} className={chipStyle}>
+                        {t('firstPlan.noKeeperChange', 'No change')}
+                      </button>
+                    )}
+                    {comingPlayers
+                      .filter((p) => p.id !== keeperId)
+                      .map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          aria-pressed={p.id === secondKeeperId}
+                          onClick={() => pickSecondKeeper(p.id)}
+                          className={p.id === secondKeeperId ? chipSelectedStyle : chipStyle}
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           <p className={subtextStyle}>
-            {t('firstPlan.swapHint', 'To swap two players, tap one and then the other.')}
+            {t('firstPlan.swapHint', 'Swap two players\' places: tap one and then the other.')}
           </p>
           {subTimes.length > 0 && (
-            <p className={subtextStyle} data-testid="plan-quick-subs">
-              {t('firstPlan.subsLine', 'Changes: {{times}}', {
-                times: subTimes
-                  .map(([sec, count]) =>
-                    t('firstPlan.subsAt', '{{time}} ({{n}})', { time: formatClock(sec), n: count }),
-                  )
-                  .join(', '),
-              })}
+            <p className={`${subtextStyle} flex flex-wrap items-center gap-x-1.5`} data-testid="plan-quick-subs">
+              <span>
+                {t('firstPlan.subsLine', 'Changes: {{times}}', {
+                  times: subTimes
+                    .map(([sec, count]) =>
+                      t('firstPlan.subsAt', '{{time}} ({{n}})', { time: formatMoment(sec), n: count }),
+                    )
+                    .join(', '),
+                })}
+              </span>
+              {/* Both ways give the same minutes and stops: nothing to choose. */}
+              {rotations?.differ && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setRotationSheetOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-label={t('firstPlan.changeRotationAria', 'Choose how the changes are made')}
+                    className={changeLinkStyle}
+                  >
+                    {t('firstPlan.change', 'change')}
+                  </button>
+                </>
+              )}
             </p>
           )}
         </div>
@@ -675,6 +936,60 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           </div>
         </div>
       </div>
+
+      {rotationSheetOpen && (
+        <BottomSheet
+          title={t('firstPlan.rotationTitle', 'Changes')}
+          subtitle={
+            <p className={subtextStyle}>{t('firstPlan.rotationHint', 'The lineup is made again when you choose. Playing times without the goalkeeper.')}</p>
+          }
+          onClose={() => setRotationSheetOpen(false)}
+          layer="modal"
+          phoneBack="modal"
+          initialFocus="sheet"
+          returnFocus
+          trapFocus
+          testId="plan-quick-rotation"
+        >
+          {rotationChoices.length === 0 && (
+            <p className={`${subtextStyle} py-4`} role="status">
+              {t('common.loading', 'Loading...')}
+            </p>
+          )}
+          <ul className={`${groupedListStyle} mb-2`}>
+            {rotationChoices.map((choice) => {
+              const { moments, min, max } = choice.numbers;
+              const chosen = plan.rotation === choice.rotation;
+              return (
+                <li key={choice.rotation} className={`${listRowStyle} p-0!`}>
+                  <button
+                    type="button"
+                    aria-pressed={chosen}
+                    onClick={() => pickRotation(choice)}
+                    className="flex min-h-14 w-full items-center gap-3 py-2.5 pl-[18px] pr-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-base font-semibold text-ink">
+                        {rotationLabel(choice.rotation, moments)}
+                      </span>
+                      <span className={`${subtextStyle} block tabular-nums`}>
+                        {t('firstPlan.rotationMoments', '{{count}} moments', { count: moments })}
+                        {' · '}
+                        <span className="whitespace-nowrap">
+                          {min === max
+                            ? t('firstPlan.minutesOption', '{{m}} min', { m: min })
+                            : t('firstPlan.rotationRange', '{{min}}–{{max}} min', { min, max })}
+                        </span>
+                      </span>
+                    </span>
+                    {chosen && <HiCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-action" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </BottomSheet>
+      )}
 
       <ConfirmationModal
         isOpen={pendingEdit !== null}

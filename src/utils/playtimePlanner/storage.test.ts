@@ -207,6 +207,28 @@ describe('save / get / delete round-trip', () => {
     expect(minutesOf(read!)).toEqual(minutesOf(plan));
   });
 
+  it('keeps how the changes are made and which keepers the suggestion chose', async () => {
+    const roster = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
+    const base = createPlan({ ...baseOpts, players: roster, gameCount: 1, formationId: '8v8-3-3-1', periodMinutes: 25 });
+    const plan = suggestFairShareLineup({ ...base, rotation: 'halfTime' });
+    await savePlan(plan);
+    const read = await getPlan(plan.id);
+    expect(read!.rotation).toBe('halfTime');
+    expect(read!.games[0].suggestedKeepers).toEqual(plan.games[0].suggestedKeepers);
+    expect(read!.games[0].suggestedKeepers).toHaveLength(1);
+  });
+
+  /** @edge-case a backup from another version must not lose the whole plan over these */
+  it('reads a plan without them, or with null, and refuses only a shape that would crash', () => {
+    const base = createPlan(baseOpts);
+    const withGame = (extra: object) => JSON.stringify({ ...base, games: [{ ...base.games[0], ...extra }] });
+    expect(parsePlanExport(JSON.stringify({ ...base, rotation: null }))).not.toBeNull();
+    expect(parsePlanExport(JSON.stringify({ ...base, rotation: 'some later style' }))).not.toBeNull();
+    expect(parsePlanExport(JSON.stringify({ ...base, rotation: 3 }))).toBeNull();
+    expect(parsePlanExport(withGame({ suggestedKeepers: null }))).not.toBeNull();
+    expect(parsePlanExport(withGame({ suggestedKeepers: 'p1' }))).toBeNull();
+  });
+
   it('keeps the day report text with the plan', async () => {
     const plan = { ...createPlan(baseOpts), dayReport: 'Hyvä päivä.' };
     await savePlan(plan);

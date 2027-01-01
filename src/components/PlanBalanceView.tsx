@@ -4,7 +4,7 @@
  * Playing-Time Planner — fair-minutes balance (Phase 1, PR 1.5; rebuilt to the
  * standalone planner's Minutes-tab design).
  *
- * Top to bottom: actionable warnings (0-minute players, big spread, lone GK) →
+ * Top to bottom: actionable warnings (0-minute players, big spread, the full-time keeper beside the outfield gap) →
  * a grid of calm navy tiles, each with a stripe on its left edge in the player's
  * (muted) fairness colour, sorted least-played first → a
  * focus stack: one rich card per highlighted player (worst-off by default) with
@@ -17,6 +17,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { computePlanMinutes } from '@/utils/playtimePlanner/minutes';
 import { toEnginePlan } from '@/utils/playtimePlanner/adapter';
+import { planSpread } from '@/utils/playtimePlanner/spread';
 import { computePlanPositions, PLAN_ZONES, zoneOfLabel, type PlanZone } from '@/utils/playtimePlanner/positions';
 import { gameTotalSeconds, type PlaytimePlan, type PlanGame } from '@/utils/playtimePlanner/types';
 import { getGameSlots } from '@/utils/playtimePlanner/lineup';
@@ -85,7 +86,7 @@ const warningTone: Record<Warning['kind'], string> = {
   zero: `${errorBoxStyle} text-ink`,
   sitout: `${infoBoxStyle} text-ink`,
   spread: `${infoBoxStyle} text-ink`,
-  // A suggestion, not a problem: the quiet info box.
+  // A fact, not a problem: the quiet info box.
   gk: `${infoBoxStyle} text-ink-2`,
 };
 
@@ -242,50 +243,57 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
       });
     }
 
-    // 2. Spread between least- and most-played beyond 15 minutes - among
-    // players actually participating (fully-absent players are excluded).
-    const participating = rows.filter((r) => !fullyAbsentIds.has(r.playerId));
+    // 2. Spread between least- and most-played beyond 15 minutes - among the
+    // OUTFIELD players actually participating (fully-absent players are
+    // excluded). Somebody in goal the whole time plays every minute because of
+    // the position: they are named beside the spread, never counted in it.
+    const { fullTimeKeepers } = planSpread(plan);
+    const keeperIds = new Set(fullTimeKeepers.map((k) => k.playerId));
+    const participating = rows.filter((r) => !fullyAbsentIds.has(r.playerId) && !keeperIds.has(r.playerId));
+    const keeperLine = fullTimeKeepers
+      .map((k) =>
+        t('playtimePlanner.balance.gkMinutes', 'Goalkeeper {{name}} {{minutes}} min', {
+          name: name(k.playerId),
+          minutes: toMin(k.seconds),
+        }),
+      )
+      .join(', ');
     if (participating.length > 1 && minutes.includedGameCount > 0) {
       const least = participating[0];
       const most = participating[participating.length - 1];
-      const spread = toMin(most.totalSeconds - least.totalSeconds);
+      const range = { min: toMin(least.totalSeconds), max: toMin(most.totalSeconds) };
+      const spread = range.max - range.min;
+      const fieldRange = t('playtimePlanner.balance.fieldRange', "Outfield players {{min}}'–{{max}}', {{spread}} min apart", {
+        spread,
+        ...range,
+      });
       if (spread > 15) {
         out.push({
           kind: 'spread',
-          label: t('playtimePlanner.balance.spreadLabel', "{{spread}} min spread ({{min}}' - {{max}}')", {
-            spread,
-            min: toMin(least.totalSeconds),
-            max: toMin(most.totalSeconds),
-          }),
-          detail: t('playtimePlanner.balance.spreadDetail', 'Least: {{least}} · Most: {{most}}', {
-            least: name(least.playerId),
-            most: name(most.playerId),
-          }),
+          label: keeperLine
+            ? fieldRange
+            : t('playtimePlanner.balance.spreadLabel', "{{spread}} min spread ({{min}}' - {{max}}')", { spread, ...range }),
+          detail: [
+            t('playtimePlanner.balance.spreadDetail', 'Least: {{least}} · Most: {{most}}', {
+              least: name(least.playerId),
+              most: name(most.playerId),
+            }),
+            ...(keeperLine ? [keeperLine] : []),
+          ].join(' · '),
           players: [least.playerId, most.playerId],
         });
+      } else if (keeperLine) {
+        // 3. The keeper's minutes beside the others', as a plain fact.
+        out.push({
+          kind: 'gk',
+          label: keeperLine,
+          detail:
+            spread === 0
+              ? t('playtimePlanner.balance.fieldSame', "Outfield players {{min}}' each", range)
+              : fieldRange,
+          players: [...keeperIds],
+        });
       }
-    }
-
-    // 3. A single goalkeeper across every included game.
-    const keepers = new Set<string>();
-    for (const g of plan.games) {
-      if (!g.included) continue;
-      const gkSlot = getGameSlots(g.formationId).find((s) => s.isGoalie)?.slotId;
-      if (!gkSlot) continue;
-      const starter = g.startingSlots.find((a) => a.slotId === gkSlot)?.playerId;
-      if (starter) keepers.add(starter);
-      for (const sub of g.subs) if (sub.slotId === gkSlot && sub.inPlayerId) keepers.add(sub.inPlayerId);
-    }
-    if (keepers.size === 1) {
-      const sole = [...keepers][0];
-      out.push({
-        kind: 'gk',
-        label: t('playtimePlanner.balance.gkLabel', 'Only {{name}} plays goalkeeper', {
-          name: name(sole),
-        }),
-        detail: t('playtimePlanner.balance.gkDetail', 'Consider rotating goalkeepers'),
-        players: [sole],
-      });
     }
     return out;
     // gameShort/positionsFor are stable per render; the memo keys on the data.
@@ -344,9 +352,9 @@ const PlanBalanceView: React.FC<PlanBalanceViewProps> = ({
             ? plan.players.length === 0
               ? t('playtimePlanner.lineup.noPlayers', 'No players in this plan - add them on the Plan tab.')
               : t('playtimePlanner.balance.noGames', 'No games counted yet. Mark games as included.')
-            : `${t('playtimePlanner.balance.fairShare', "Share {{minutes}}' each", {
+            : `${t('playtimePlanner.balance.fairShare', "Shared evenly {{minutes}}' / player", {
                 minutes: fairMin,
-              })} · ${t('playtimePlanner.balance.gamesCounted', '{{count}} games counted', {
+              })} · ${t('playtimePlanner.balance.gamesCounted', '{{count}} games', {
                 count: minutes.includedGameCount,
               })}`}
         </p>

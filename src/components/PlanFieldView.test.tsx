@@ -251,6 +251,24 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
     expect(onSwapPlayers).toHaveBeenCalledWith('p1', 'p2');
   });
 
+  /** @critical */
+  it('a changed reset key ends the selection: the next tap selects instead of swapping', () => {
+    const onSwapPlayers = jest.fn();
+    const game = makeGame([
+      { slotId: 's0', playerId: 'p1' },
+      { slotId: 's1', playerId: 'p2' },
+    ]);
+    const props = { game, players, onAssign: jest.fn(), onSwapPlayers };
+    const { rerender } = render(<PlanFieldView {...props} selectionResetKey="open" />);
+    fireEvent.click(screen.getByRole('button', { name: '#1: Alex' }));
+    rerender(<PlanFieldView {...props} selectionResetKey="open" />);
+    expect(screen.getByRole('button', { name: '#1: Alex' })).toHaveAttribute('aria-pressed', 'true');
+    rerender(<PlanFieldView {...props} selectionResetKey="closed" />);
+    fireEvent.click(screen.getByRole('button', { name: '#2: Sam' }));
+    expect(onSwapPlayers).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '#2: Sam' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('tap a pill STINT, tap a disc with no stint handler wired: falls back to the whole-game swap', () => {
     const onSwapPlayers = jest.fn();
     const game = {
@@ -604,7 +622,7 @@ describe('PlanFieldView conflict banner (simultaneity flags)', () => {
     render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
     const banner = screen.getByTestId('plan-conflict-banner');
     expect(banner).toHaveTextContent('Alex');
-    expect(banner).toHaveTextContent('at the same time');
+    expect(banner).toHaveTextContent("Alex is in two positions at the same time (12'-24')");
   });
 
   it('stays silent for a legal rotation (two players trading one slot)', () => {

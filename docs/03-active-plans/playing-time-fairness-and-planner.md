@@ -174,7 +174,19 @@ local-only (like `playerPositions`); cloud is deferred (2.4).
 - **How much is auto-solved vs coach-adjusted?** ANSWERED: coach places lineups
   with live fairness feedback (ramp discs, totals strip, Minutes tab); "Suggest
   fair lineups" (greedy fair-share generator) is the one-tap starting point.
-  A variance-minimising optimizer stays a later option; no current need.
+  Since 2027-01 the suggestion is as even as it can be with FEW stops: 1-3 sub
+  moments per game, half time always one of them, players may come back on.
+  "Even enough" (`isEvenEnough` in `evenRotation.ts`) = at most 10 min between the
+  outfield players AND the least played gets at least 60 % of the most played.
+  A plan that is even enough takes the fewest moments, then the fewest
+  substitutions; one that cannot be takes the smallest gap. One game is searched
+  exactly (`evenRotation.ts`); a day of several games is shared out again game by
+  game with everybody's minutes in the other games in mind (`dayRotation.ts`), so
+  whoever keeps goal a whole match plays less outfield in the others. The work is
+  bounded by a count of tried sharings, never by a clock.
+  The coach can choose "half time only" instead (`plan.rotation`), and one or two
+  goalkeepers; keepers picked by hand stay (`game.suggestedKeepers` marks the
+  suggestion's own). All of it is inside the plan JSON: no migration.
 - **Availability entry** — DONE: per-game "absent" fold-out on the field view
   (`absentIds` on PlanGame); absent players are skipped by Suggest and drop out
   of that game's fair-share math (`normalizePlanAbsences` self-heals on load).

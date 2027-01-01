@@ -13,6 +13,7 @@
  * explicitly re-applies (per-game or bulk), and played games are never touched.
  */
 
+import { carryKeeperChoice } from './lineup';
 import type { PlaytimePlan, PlanPlayer } from './types';
 
 /** What removing (or replacing) a player would affect - drives the confirm copy. */
@@ -84,6 +85,10 @@ export function replacePlayerInPlan(
         s.playerId === oldId ? { ...s, playerId: replacement.id } : s,
       ),
       subs: g.subs.map((s) => (s.inPlayerId === oldId ? { ...s, inPlayerId: replacement.id } : s)),
+      // Who chose the keepers does not change: the newcomer takes the same place.
+      ...(g.suggestedKeepers?.includes(oldId)
+        ? { suggestedKeepers: g.suggestedKeepers.map((id) => (id === oldId ? replacement.id : id)) }
+        : {}),
       // Absence is about the PERSON, so it does not transfer to the
       // replacement - but the leaver's id must not linger (a stale id shows a
       // phantom red count and silently re-absents them if they ever rejoin).
@@ -104,7 +109,7 @@ export function removePlayerFromPlan(plan: PlaytimePlan, playerId: string): Play
   return {
     ...plan,
     players: plan.players.filter((p) => p.id !== playerId),
-    games: plan.games.map((g) => ({
+    games: plan.games.map((g) => carryKeeperChoice(g, {
       ...g,
       startingSlots: g.startingSlots.map((s) =>
         s.playerId === playerId ? { ...s, playerId: null } : s,

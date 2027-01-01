@@ -66,8 +66,8 @@ const noop = () => {};
 describe('PlanBalanceView', () => {
   it('shows the fair share and counted games', () => {
     render(<PlanBalanceView plan={plan([game()])} onToggleHighlight={noop} onReplaceHighlights={noop} />);
-    expect(screen.getByText(/Share 24' each/)).toBeInTheDocument();
-    expect(screen.getByText(/1 games counted/)).toBeInTheDocument();
+    expect(screen.getByText(/Shared evenly 24' \/ player/)).toBeInTheDocument();
+    expect(screen.getByText(/· 1 games/)).toBeInTheDocument();
   });
 
   it('Positions read: shows each player’s zone breakdown and flags single-position players', () => {
@@ -134,9 +134,58 @@ describe('PlanBalanceView', () => {
     expect(onReplaceHighlights).toHaveBeenCalledWith(expect.arrayContaining(['p2', 'p3', 'p4', 'p5']));
   });
 
-  it('warns when a single player keeps goal in every included game', () => {
-    render(<PlanBalanceView plan={plan([game()])} onToggleHighlight={noop} onReplaceHighlights={noop} />);
-    expect(screen.getByRole('button', { name: /Only Alex plays goalkeeper/ })).toBeInTheDocument();
+  /**
+   * The keeper plays every minute because of the position: counted in, the
+   * view called an even lineup uneven and advised rotating keepers.
+   * @critical
+   */
+  describe('the keeper beside the outfield players', () => {
+    const show = (games: PlanGame[]) =>
+      render(<PlanBalanceView plan={plan(games)} onToggleHighlight={noop} onReplaceHighlights={noop} />);
+    const field = (...ids: string[]) => ids.map((playerId, i) => ({ slotId: `s${i}`, playerId }));
+    const keeper = { slotId: 'gk', playerId: 'p1' };
+
+    it('an even outfield: the keeper minutes and the outfield minutes as two plain facts', () => {
+      show([game({ startingSlots: [keeper, ...field('p2', 'p3', 'p4', 'p5')] })]);
+      const note = screen.getByRole('button', { name: /Goalkeeper Alex 24 min/ });
+      expect(note).toHaveTextContent("Outfield players 24' each");
+      expect(screen.queryByText(/rotat/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/min spread/)).not.toBeInTheDocument();
+    });
+
+    it('a small outfield gap is shown without the keeper in it', () => {
+      const half = game({
+        periodMinutes: 15,
+        startingSlots: [keeper, ...field('p2', 'p3', 'p4')],
+        subs: [{ id: 'x', slotId: 's0', timeSeconds: 15 * 60, inPlayerId: 'p5' }, { id: 'y', slotId: 's1', timeSeconds: 20 * 60, inPlayerId: 'p2' }],
+      });
+      // Sam 15+10, Jo 20, Max 30, Kai 15: 15 between Max and Kai; Alex's 30 is apart.
+      show([half]);
+      expect(screen.getByRole('button', { name: /Goalkeeper Alex 30 min/ })).toHaveTextContent(
+        "Outfield players 15'–30', 15 min apart",
+      );
+    });
+
+    it('a big outfield gap names outfield players only, the keeper minutes after them', () => {
+      show([game({ startingSlots: [keeper, ...field('p2', 'p3', 'p4')] })]);
+      const note = screen.getByRole('button', { name: /Outfield players 0'–24', 24 min apart/ });
+      expect(note).toHaveTextContent('Least: Kai');
+      expect(note).not.toHaveTextContent('Most: Alex');
+      expect(note).toHaveTextContent('Goalkeeper Alex 24 min');
+    });
+
+    it('two keepers who share the game count as everybody else', () => {
+      show([
+        game({
+          startingSlots: [keeper, ...field('p2', 'p3', 'p4', 'p5')],
+          subs: [
+            { id: 'x', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p2' },
+            { id: 'y', slotId: 's0', timeSeconds: 12 * 60, inPlayerId: 'p1' },
+          ],
+        }),
+      ]);
+      expect(screen.queryByText(/Goalkeeper/)).not.toBeInTheDocument();
+    });
   });
 
   it('shows the worst-off focus card by default with per-game tiles (position + minutes)', () => {

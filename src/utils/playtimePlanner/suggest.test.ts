@@ -1,4 +1,8 @@
 import { suggestFairShareLineup } from './suggest';
+import { gameKeepers, noteKeeperPick } from './lineup';
+import { isEvenEnough } from './evenRotation';
+import { planSpread, spreadGapSeconds, subMoments } from './spread';
+import { swapPlayersInGame } from './swap';
 import { computePlanMinutes } from './minutes';
 import { toEnginePlan } from './adapter';
 import type { PlaytimePlan, PlanGame } from './types';
@@ -28,9 +32,12 @@ const plan = (games: PlanGame[], playerCount = 8): PlaytimePlan => ({
   games,
 });
 
+/** The quiet style ("Vain tauolla"): one round of changes, more only when the bench needs them. */
+const quiet = (p: PlaytimePlan): PlaytimePlan => ({ ...p, rotation: 'halfTime' });
+
 describe('suggestFairShareLineup', () => {
-  it('fills every slot and pairs every possible bench player as a half-time sub', () => {
-    const result = suggestFairShareLineup(plan([game('g1')]));
+  it('half time only: fills every slot and pairs every bench player as a half-time sub', () => {
+    const result = suggestFairShareLineup(quiet(plan([game('g1')])));
     const g = result.games[0];
     // 5 slots filled, 3 bench players (8 - 5) all come on at half-time (12').
     expect(g.startingSlots).toHaveLength(5);
@@ -59,13 +66,13 @@ describe('suggestFairShareLineup', () => {
 
     // 11 players against 8 slots leaves a bench of 3 - enough to see all three.
     const three = suggestFairShareLineup(
-      plan([game('g1', { formationId: '8v8-2-1-2-1-1' })], 11),
+      quiet(plan([game('g1', { formationId: '8v8-2-1-2-1-1' })], 11)),
     ).games[0];
     expect(three.subs.map((s) => labelBySlot.get(s.slotId))).toEqual(['RM', 'LM', 'ST']);
 
     // Two subs must take the first two, not the striker.
     const two = suggestFairShareLineup(
-      plan([game('g2', { formationId: '8v8-2-1-2-1-1' })], 10),
+      quiet(plan([game('g2', { formationId: '8v8-2-1-2-1-1' })], 10)),
     ).games[0];
     expect(two.subs.map((s) => labelBySlot.get(s.slotId))).toEqual(['RM', 'LM']);
   });
@@ -74,7 +81,7 @@ describe('suggestFairShareLineup', () => {
     // 8v8-3-3-1 (GK + 3 def + 3 mid + 1 att) with 2 bench players: the two
     // half-time changes must land on the two highest-running outfield slots -
     // never on the defence while attack/midfield roles exist.
-    const result = suggestFairShareLineup(plan([game('g1', { formationId: '8v8-3-3-1' })], 10));
+    const result = suggestFairShareLineup(quiet(plan([game('g1', { formationId: '8v8-3-3-1' })], 10)));
     const g = result.games[0];
     const intensityBySlot = new Map(
       getGameSlots('8v8-3-3-1').map((s) => [
@@ -96,7 +103,7 @@ describe('suggestFairShareLineup', () => {
   it('gives the least-played starters the LOW-running slots (they stay the full game)', () => {
     // First game from a cold accumulator: roster order breaks ties, so p1
     // (least-played after GK p0) must land in the lowest-running slot.
-    const result = suggestFairShareLineup(plan([game('g1', { formationId: '8v8-3-3-1' })], 10));
+    const result = suggestFairShareLineup(quiet(plan([game('g1', { formationId: '8v8-3-3-1' })], 10)));
     const g = result.games[0];
     const intensityBySlot = new Map(
       getGameSlots('8v8-3-3-1').map((s) => [
@@ -194,7 +201,7 @@ describe('suggestFairShareLineup with absences', () => {
   });
 });
 
-describe('suggestFairShareLineup with a bench bigger than one round of subs', () => {
+describe('half time only, with a bench bigger than one round of subs', () => {
   /** Planned seconds per player for a one-game plan. */
   const minutesOf = (p: PlaytimePlan): Map<string, number> =>
     new Map(computePlanMinutes(toEnginePlan(p)).players.map((x) => [x.playerId, x.totalSeconds]));
@@ -214,7 +221,7 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
    */
   it.each(cases)('$name: every player gets time, GK stays, at most k sub moments incl. half time', ({ formationId, players, k }) => {
     const result = suggestFairShareLineup(
-      plan([game('g1', { formationId, numberOfPeriods: 2, periodMinutes: 25 })], players),
+      quiet(plan([game('g1', { formationId, numberOfPeriods: 2, periodMinutes: 25 })], players)),
     );
     const g = result.games[0];
     const mins = minutesOf(result);
@@ -238,7 +245,7 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
   it('16 in 8v8: subs at 10:00 and 25:00, outfield minutes 10:00 to 25:00', () => {
     const formationId = '8v8-2-1-2-1-1';
     const result = suggestFairShareLineup(
-      plan([game('g1', { formationId, numberOfPeriods: 2, periodMinutes: 25 })], 16),
+      quiet(plan([game('g1', { formationId, numberOfPeriods: 2, periodMinutes: 25 })], 16)),
     );
     const g = result.games[0];
     expect(subTimes(g)).toEqual([600, 1500]);
@@ -268,7 +275,7 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
     // Period breaks stay put in a three-period game.
     { name: '3 x 12, k = 2', numberOfPeriods: 3, periodMinutes: 12, players: 12, expected: [720, 1440] },
   ])('round sub moments: $name', ({ numberOfPeriods, periodMinutes, players, expected }) => {
-    const result = suggestFairShareLineup(plan([game('g1', { numberOfPeriods, periodMinutes })], players));
+    const result = suggestFairShareLineup(quiet(plan([game('g1', { numberOfPeriods, periodMinutes })], players)));
     expect(subTimes(result.games[0])).toEqual(expected);
     expect([...minutesOf(result).values()].every((s) => s > 0)).toBe(true);
   });
@@ -277,8 +284,8 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
   it('every realistic game length gives whole-minute moments, half time included', () => {
     for (const numberOfPeriods of [1, 2, 3]) {
       for (let periodMinutes = 4; periodMinutes <= 45; periodMinutes++) {
-        for (const players of [10, 12, 14, 17]) {
-          const result = suggestFairShareLineup(plan([game('g1', { numberOfPeriods, periodMinutes })], players));
+        for (const [players, style] of [10, 12, 14, 17].flatMap((n) => [[n, quiet], [n, (p: PlaytimePlan) => p]] as const)) {
+          const result = suggestFairShareLineup(style(plan([game('g1', { numberOfPeriods, periodMinutes })], players)));
           const times = subTimes(result.games[0]);
           const total = numberOfPeriods * periodMinutes * 60;
           expect(times.every((t) => t % 60 === 0 && t > 0 && t < total)).toBe(true);
@@ -291,7 +298,7 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
 
   it('14 in 8v8 still fits one round: all subs at half time, as before', () => {
     const result = suggestFairShareLineup(
-      plan([game('g1', { formationId: '8v8-2-1-2-1-1', numberOfPeriods: 2, periodMinutes: 25 })], 14),
+      quiet(plan([game('g1', { formationId: '8v8-2-1-2-1-1', numberOfPeriods: 2, periodMinutes: 25 })], 14)),
     );
     expect(subTimes(result.games[0])).toEqual([1500]);
     expect(result.games[0].subs).toHaveLength(6);
@@ -300,7 +307,7 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
   it('spreads moments evenly in a one-period game', () => {
     // 1 x 30, 12 in 5v5: bench 7 over 4 outfield slots -> k = 2 -> 10:00 and 20:00.
     const result = suggestFairShareLineup(
-      plan([game('g1', { numberOfPeriods: 1, periodMinutes: 30 })], 12),
+      quiet(plan([game('g1', { numberOfPeriods: 1, periodMinutes: 30 })], 12)),
     );
     expect(subTimes(result.games[0])).toEqual([600, 1200]);
     expect([...minutesOf(result).values()].every((s) => s > 0)).toBe(true);
@@ -345,5 +352,261 @@ describe('suggestFairShareLineup with a bench bigger than one round of subs', ()
     );
     expect(subTimes(result.games[0])).toEqual([30, 60]);
     expect([...minutesOf(result).values()].every((s) => s > 0)).toBe(true);
+  });
+});
+
+/**
+ * The default style: as even as it can be with few stops (owner, 2027-01-01).
+ * @critical
+ */
+describe('even playing times', () => {
+  const suggest = (formationId: string, players: number, periodMinutes: number, games = 1, numberOfPeriods = 2) =>
+    suggestFairShareLineup(
+      plan(Array.from({ length: games }, (_, i) => game(`g${i}`, { formationId, numberOfPeriods, periodMinutes })), players),
+    );
+  const moments = (g: PlanGame) => subMoments(g).map((t) => t / 60);
+  /** Outfield minutes as "how many players x how many minutes". */
+  const shared = (p: PlaytimePlan) => {
+    const keepers = new Set(planSpread(p).fullTimeKeepers.map((k) => k.playerId));
+    const out: Record<number, number> = {};
+    computePlanMinutes(toEnginePlan(p)).players.forEach((x) => {
+      if (!keepers.has(x.playerId)) out[x.totalSeconds / 60] = (out[x.totalSeconds / 60] ?? 0) + 1;
+    });
+    return out;
+  };
+
+  it.each([
+    // The three teams the test coaches complained about.
+    { formationId: '5v5-2-2', players: 10, half: 20, at: [10, 20, 25], minutes: { 15: 4, 20: 5 }, subs: 6 },
+    { formationId: '8v8-3-3-1', players: 12, half: 25, at: [15, 25, 35], minutes: { 25: 2, 30: 3, 35: 6 }, subs: 7 },
+    { formationId: '8v8-3-3-1', players: 14, half: 30, at: [20, 30, 40], minutes: { 30: 10, 40: 3 }, subs: 7 },
+    // Two moments are enough: no third.
+    { formationId: '5v5-2-2', players: 8, half: 20, at: [10, 20], minutes: { 20: 5, 30: 2 }, subs: 4 },
+    // Half time alone is even: nothing is added.
+    { formationId: '5v5-2-2', players: 9, half: 20, at: [20], minutes: { 20: 8 }, subs: 4 },
+    // Once it is even enough, fewer substitutions win over a smaller gap (15 would give 50 and 55).
+    { formationId: '11v11-4-3-3', players: 16, half: 40, at: [20, 40, 50], minutes: { 50: 10, 60: 5 }, subs: 11 },
+    // Ten minutes is out of reach with three moments: the smallest gap there is.
+    { formationId: '8v8-3-3-1', players: 10, half: 30, at: [15, 30, 45], minutes: { 45: 8, 60: 1 }, subs: 6 },
+  ])('$players players, $formationId, 2 x $half', ({ formationId, players, half, at, minutes, subs }) => {
+    const result = suggest(formationId, players, half);
+    expect(moments(result.games[0])).toEqual(at);
+    expect(shared(result)).toEqual(minutes);
+    expect(result.games[0].subs).toHaveLength(subs);
+    expect(result.rotation).toBe('even');
+  });
+
+  it('a tournament day that evens out by itself gets no extra stops', () => {
+    const day = suggest('5v5-2-2', 9, 15, 4, 1);
+    expect(day.games.map((g) => subMoments(g))).toEqual([[450], [450], [450], [450]]);
+    expect(spreadGapSeconds(planSpread(day))).toBeLessThanOrEqual(10 * 60);
+    const quietDay = suggestFairShareLineup(quiet(day));
+    expect(quietDay.games.map((g) => g.subs.length)).toEqual(day.games.map((g) => g.subs.length));
+  });
+
+  it('a day that stays uneven gets a stop only in the games where it helps', () => {
+    // 2 games x 2 x 30, 8v8, 12 players: one round each leaves 30 minutes between the ends.
+    const quietDay = suggestFairShareLineup(quiet(suggest('8v8-3-3-1', 10, 30, 2)));
+    const day = suggest('8v8-3-3-1', 10, 30, 2);
+    const stops = (p: PlaytimePlan) => p.games.reduce((n, g) => n + subMoments(g).length, 0);
+    expect(spreadGapSeconds(planSpread(quietDay))).toBe(30 * 60);
+    expect(spreadGapSeconds(planSpread(day))).toBeLessThan(30 * 60);
+    expect(stops(day)).toBeLessThan(6);
+  });
+
+  it('the positions to relieve first change most, and a player who stays on keeps the position', () => {
+    const labels = new Map(
+      getGameSlots('8v8-2-1-2-1-1').map((s) => [s.slotId, getPositionLabelForFormationPosition(s.relX, s.relY).label]),
+    );
+    const g = suggest('8v8-2-1-2-1-1', 14, 30).games[0];
+    const changes = (label: string) => g.subs.filter((s) => labels.get(s.slotId) === label).length;
+    expect(changes('RM')).toBe(Math.max(...[...labels.values()].map(changes)));
+    expect(changes('RM')).toBeGreaterThanOrEqual(changes('LM'));
+    expect(changes('LM')).toBeGreaterThanOrEqual(changes('ST'));
+    const last = new Map(g.startingSlots.map((s) => [s.slotId, s.playerId]));
+    [...g.subs].sort((a, b) => a.timeSeconds - b.timeSeconds).forEach((s) => {
+      expect([...last.values()]).not.toContain(s.inPlayerId); // comes from the bench, not from another position
+      last.set(s.slotId, s.inPlayerId);
+    });
+  });
+
+  it('gives the longest turns to those who have played least so far', () => {
+    const two = suggest('8v8-3-3-1', 12, 25, 2);
+    const first = computePlanMinutes(toEnginePlan({ ...two, games: [two.games[0]] })).players;
+    const second = computePlanMinutes(toEnginePlan({ ...two, games: [two.games[1]] })).players;
+    const least = first.reduce((a, b) => (b.totalSeconds < a.totalSeconds ? b : a)).playerId;
+    const keeper = two.games[1].startingSlots.find((s) => s.slotId === 'gk')!.playerId;
+    expect(second.find((p) => p.playerId === least)!.totalSeconds).toBeGreaterThan(25 * 60 - 1);
+    expect(first.find((p) => p.playerId === keeper)!.totalSeconds).toBeLessThan(50 * 60);
+  });
+});
+
+/**
+ * Several matches: each match's keeper plays a whole match, so the day is even
+ * only when they play less outfield in the other matches.
+ * @critical
+ */
+describe('a day of several matches', () => {
+  const dayOf = (matches: number, over: Partial<PlanGame> = {}, players = 14) =>
+    plan(
+      Array.from({ length: matches }, (_, i) => game(`g${i}`, { formationId: '8v8-3-3-1', periodMinutes: 30, ...over })),
+      players,
+    );
+  const range = (p: PlaytimePlan) => {
+    const { outfield } = planSpread(p, 'fullAttendance');
+    return outfield!;
+  };
+
+  it.each([2, 3])('%i matches, 14 players, 8v8, 2 x 30: 30 minutes apart becomes 10', (matches) => {
+    const before = range(suggestFairShareLineup(quiet(dayOf(matches))));
+    expect(before.maxSeconds - before.minSeconds).toBe(30 * 60);
+    const day = suggestFairShareLineup(dayOf(matches));
+    const after = range(day);
+    expect(isEvenEnough(after.minSeconds, after.maxSeconds)).toBe(true);
+
+    const rows = computePlanMinutes(toEnginePlan(day)).players;
+    const keepers = day.games.map((g) => gameKeepers(g)[0]);
+    expect(new Set(keepers).size).toBe(matches);
+    rows.forEach((p) => {
+      // Everybody plays a fifth of every match at least.
+      p.perGameSeconds.forEach((s) => expect(s).toBeGreaterThanOrEqual(12 * 60));
+    });
+    // The first match's keeper plays less than the others in the second one.
+    const inSecond = rows.map((p) => p.perGameSeconds[1]).sort((a, b) => a - b);
+    expect(rows.find((p) => p.playerId === keepers[0])!.perGameSeconds[1]).toBeLessThanOrEqual(inSecond[3]);
+  });
+
+  it('a long tournament is planned in a moment, and always the same', () => {
+    const tournament = dayOf(20, { formationId: '11v11-4-3-3', periodMinutes: 45 }, 18);
+    const started = performance.now();
+    const first = suggestFairShareLineup(tournament);
+    // About 50 ms on a laptop; 4 seconds before. Room for a slow test machine.
+    expect(performance.now() - started).toBeLessThan(1500);
+    const who = (p: PlaytimePlan) => p.games.map((g) => [g.startingSlots, g.subs.map((s) => [s.slotId, s.timeSeconds, s.inPlayerId])]);
+    expect(who(suggestFairShareLineup(tournament))).toEqual(who(first));
+    const { minSeconds, maxSeconds } = range(first);
+    expect(maxSeconds - minSeconds).toBeLessThanOrEqual(45 * 60);
+  });
+});
+
+describe('even enough', () => {
+  it.each([
+    [20, 30, true], // ten minutes, two thirds
+    [10, 20, false], // ten minutes, but half of the others
+    [15, 25, true], // exactly 60 %
+    [14, 24, false],
+    [30, 41, false], // more than ten minutes
+  ])('%i and %i minutes: %s', (min, max, expected) => {
+    expect(isEvenEnough(min * 60, max * 60)).toBe(expected);
+  });
+});
+
+describe('planSpread', () => {
+  it('a keeper who misses another match is still a keeper, not an outfield player', () => {
+    const lineup = ['gk', 's0', 's1', 's2', 's3'].map((slotId, i) => ({ slotId, playerId: `p${i}` }));
+    const day = plan(
+      [
+        game('g1', { startingSlots: lineup }),
+        game('g2', {
+          startingSlots: lineup.map((s, i) => ({ ...s, playerId: `p${i + 1}` })),
+          absentIds: ['p0'],
+        }),
+      ],
+      6,
+    );
+    expect(planSpread(day).fullTimeKeepers).toEqual([{ playerId: 'p0', seconds: 24 * 60 }]);
+  });
+});
+
+/** Who is in goal: the coach's choice stays, the suggestion's own may change. */
+describe('goalkeepers in a new suggestion', () => {
+  const start = () => suggestFairShareLineup(plan([game('g1', { formationId: '8v8-3-3-1', periodMinutes: 30 })], 12));
+  const putInGoal = (p: PlaytimePlan, first: string, second?: string): PlaytimePlan => ({
+    ...p,
+    games: p.games.map((g) => ({
+      ...swapPlayersInGame(g, g.startingSlots.find((s) => s.slotId === 'gk')!.playerId!, first),
+    })).map((g) => (second ? { ...g, subs: [...g.subs, { id: 'k', slotId: 'gk', timeSeconds: 1800, inPlayerId: second }] } : g)),
+  });
+
+  it('marks its own keeper, and may choose another one later', () => {
+    const first = start();
+    expect(first.games[0].suggestedKeepers).toEqual(gameKeepers(first.games[0]));
+    const reversed = suggestFairShareLineup({ ...first, players: [...first.players].reverse() });
+    expect(gameKeepers(reversed.games[0])).not.toEqual(gameKeepers(first.games[0]));
+  });
+
+  it('keeps a keeper chosen by hand, again and again and in both styles', () => {
+    const once = suggestFairShareLineup(putInGoal(start(), 'p7'));
+    expect(gameKeepers(once.games[0])).toEqual(['p7']);
+    expect(gameKeepers(suggestFairShareLineup(once).games[0])).toEqual(['p7']);
+    expect(gameKeepers(suggestFairShareLineup(quiet(once)).games[0])).toEqual(['p7']);
+  });
+
+  it('two keepers swap at half time, both play outfield too, and everybody is even', () => {
+    const result = suggestFairShareLineup(putInGoal(start(), 'p7', 'p3'));
+    const g = result.games[0];
+    expect(gameKeepers(g)).toEqual(['p7', 'p3']);
+    expect(g.subs.filter((s) => s.slotId === 'gk').map((s) => s.timeSeconds)).toEqual([1800]);
+    const mins = new Map(computePlanMinutes(toEnginePlan(result)).players.map((p) => [p.playerId, p.totalSeconds / 60]));
+    expect([...new Set(mins.values())]).toEqual([40]); // 12 players share 8 places for an hour
+  });
+
+  it.each([
+    { name: '1 x 25', numberOfPeriods: 1, periodMinutes: 25, half: 750 },
+    { name: '3 x 12', numberOfPeriods: 3, periodMinutes: 12, half: 1080 },
+    { name: '3 x 15', numberOfPeriods: 3, periodMinutes: 15, half: 1350 },
+  ])('two keepers and a big bench, $name: everybody plays', ({ numberOfPeriods, periodMinutes, half }) => {
+    for (const players of [11, 12]) {
+      for (const style of [quiet, (p: PlaytimePlan) => p]) {
+        const result = suggestFairShareLineup(
+          style(
+            plan(
+              [
+                game('g1', {
+                  numberOfPeriods,
+                  periodMinutes,
+                  startingSlots: [{ slotId: 'gk', playerId: 'p7' }],
+                  subs: [{ id: 'k', slotId: 'gk', timeSeconds: half, inPlayerId: 'p3' }],
+                }),
+              ],
+              players,
+            ),
+          ),
+        );
+        expect(gameKeepers(result.games[0])).toEqual(['p7', 'p3']);
+        // Nobody is left out, and nobody comes on for a couple of minutes only.
+        const least = Math.min(...computePlanMinutes(toEnginePlan(result)).players.map((p) => p.totalSeconds));
+        expect(least).toBeGreaterThanOrEqual(5 * 60);
+      }
+    }
+  });
+
+  it('a keeper picked by hand stays hand-picked when it is the one the suggestion had chosen', () => {
+    const first = start();
+    const keeper = gameKeepers(first.games[0])[0];
+    const away = noteKeeperPick(first.games[0], swapPlayersInGame(first.games[0], keeper, 'p7'));
+    const back = noteKeeperPick(away, swapPlayersInGame(away, 'p7', keeper));
+    expect(gameKeepers(back)).toEqual([keeper]);
+    const reversed = { ...first, players: [...first.players].reverse(), games: [back] };
+    expect(gameKeepers(suggestFairShareLineup(reversed).games[0])).toEqual([keeper]);
+  });
+
+  it('two keepers in the quiet style: changes at half time only', () => {
+    const g = suggestFairShareLineup(quiet(putInGoal(start(), 'p7', 'p3'))).games[0];
+    expect(gameKeepers(g)).toEqual(['p7', 'p3']);
+    expect(subMoments(g)).toEqual([1800]);
+  });
+
+  it('a keeper who is not coming is not kept', () => {
+    const p = putInGoal(start(), 'p7');
+    const result = suggestFairShareLineup({ ...p, games: p.games.map((g) => ({ ...g, absentIds: ['p7'] })) });
+    expect(gameKeepers(result.games[0])).not.toContain('p7');
+    expect(gameKeepers(result.games[0])).toHaveLength(1);
+  });
+
+  it('a plan that does not say who chose the keeper keeps them', () => {
+    const p = putInGoal(start(), 'p7');
+    const old: PlaytimePlan = { ...p, games: p.games.map(({ suggestedKeepers: _own, ...g }) => g) };
+    expect(gameKeepers(suggestFairShareLineup(old).games[0])).toEqual(['p7']);
   });
 });

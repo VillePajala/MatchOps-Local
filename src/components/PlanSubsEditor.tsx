@@ -32,11 +32,7 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit }
 
   // Localized goalkeeper shorthand (fi coaches read "MV", not "GK").
   const gkLabel = t('playtimePlanner.gkShort', 'GK');
-  const positionLabel = useMemo(() => {
-    const m = new Map<string, string>();
-    slots.forEach((s, i) => m.set(s.slotId, s.isGoalie ? gkLabel : `#${i}`));
-    return m;
-  }, [slots, gkLabel]);
+  const goalSlotId = slots.find((s) => s.isGoalie)?.slotId;
   const sortedSubs = useMemo(
     () => [...game.subs].sort((a, b) => a.timeSeconds - b.timeSeconds),
     [game.subs],
@@ -67,20 +63,22 @@ const PlanSubsEditor: React.FC<PlanSubsEditorProps> = ({ game, players, onEdit }
         <ul className={groupedListStyle}>
           {sortedSubs.map((sub) => {
             const inName = nameById.get(sub.inPlayerId ?? '') ?? '-';
-            const pos = positionLabel.get(sub.slotId) ?? sub.slotId;
             const outName = outNameBySubId.get(sub.id) ?? null;
+            // Players, not position numbers (read as shirt numbers); only the
+            // goal is worth naming.
+            const names = { minute: Math.round(sub.timeSeconds / 60), player: inName };
+            const inGoal = sub.slotId === goalSlotId;
             const text = outName
-              ? t('playtimePlanner.subs.rowInOut', "{{minute}}' {{player}} in for {{out}} ({{position}})", {
-                  minute: Math.round(sub.timeSeconds / 60),
-                  player: inName,
-                  out: outName,
-                  position: pos,
-                })
-              : t('playtimePlanner.subs.row', "{{minute}}' {{player}} in ({{position}})", {
-                  minute: Math.round(sub.timeSeconds / 60),
-                  player: inName,
-                  position: pos,
-                });
+              ? inGoal
+                ? t('playtimePlanner.subs.rowInOut', "{{minute}}' {{player}} in for {{out}} ({{position}})", {
+                    ...names,
+                    out: outName,
+                    position: gkLabel,
+                  })
+                : t('playtimePlanner.subs.rowInOutField', "{{minute}}' {{player}} in for {{out}}", { ...names, out: outName })
+              : inGoal
+                ? t('playtimePlanner.subs.row', "{{minute}}' {{player}} in ({{position}})", { ...names, position: gkLabel })
+                : t('playtimePlanner.subs.rowField', "{{minute}}' {{player}} in", names);
             return (
               <li
                 key={sub.id}

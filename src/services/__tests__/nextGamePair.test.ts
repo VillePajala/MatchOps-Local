@@ -9,15 +9,23 @@ import {
   buildFirstPlan,
   buildNextGameRequest,
   changePlanGameLength,
+  changePlanKeepers,
+  changePlanRotation,
   createNextGamePair,
   createPlanForGame,
+  readPairedGameLineup,
   reshufflePlan,
+  restorePairedGame,
   type CreatePlanForGameDeps,
   syncPairedGame,
   type NextGamePairInput,
 } from '../nextGamePair';
 import { TestFixtures } from '../../../tests/fixtures';
 import { ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
+import { gameKeepers } from '@/utils/playtimePlanner/lineup';
+import { planSpread, spreadGapSeconds, subMoments } from '@/utils/playtimePlanner/spread';
+import { swapPlayersInGame } from '@/utils/playtimePlanner/swap';
+import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { gameTotalSeconds, type PlaytimePlan } from '@/utils/playtimePlanner/types';
 import type { AppState, Player } from '@/types';
 import type { StartNewGameRequest } from '@/components/HomePage/utils/newGameHandlers';
@@ -60,9 +68,14 @@ describe('buildFirstPlan', () => {
     const g = plan.games[0];
     expect(g.formationId).toBe('8v8-2-1-2-1-1');
     expect(g).toMatchObject({ numberOfPeriods: 2, periodMinutes: 25, label: 'Rantakylän FC' });
-    // 8 starters placed, and the six on the bench come on.
+    // 8 starters placed, and the six on the bench come on. One starter comes
+    // back on, so the changes are seven: 50 min is otherwise 25 or 50 each.
     expect(minutesOf(plan)).toBe(8);
-    expect(g.subs.filter((s) => s.inPlayerId)).toHaveLength(6);
+    const starters = new Set(g.startingSlots.map((s) => s.playerId));
+    const bench = squad.map((p) => p.id).filter((id) => !starters.has(id));
+    expect(bench).toHaveLength(6);
+    expect(g.subs.map((s) => s.inPlayerId)).toEqual(expect.arrayContaining(bench));
+    expect(g.subs).toHaveLength(7);
   });
 });
 
@@ -88,7 +101,7 @@ describe('buildNextGameRequest', () => {
     expect(req.prefill?.sourcePlanGameId).toBe(plan.games[0].id);
     // Starters + the six waiting subs on the sideline.
     expect(req.prefill?.playersOnField).toHaveLength(14);
-    expect(req.prefill?.plannedSubs).toHaveLength(6);
+    expect(req.prefill?.plannedSubs).toHaveLength(7); // one starter comes back on
     expect(new Set(req.initialSelectedPlayerIds)).toEqual(new Set(squad.map((p) => p.id)));
   });
 });
@@ -178,18 +191,128 @@ describe('reshufflePlan', () => {
   });
 });
 
+/**
+ * "Sekoita uudelleen" used to throw the coach's own keeper away.
+ * @critical
+ */
+describe('the coach decides who is in goal and how the changes are made', () => {
+  const seeds = [0, 0.3, 0.6, 0.9];
+  const gameOf = (p: PlaytimePlan) => p.games[0];
+
+  it('a shuffle keeps the keeper picked by hand, every time', () => {
+    const plan = buildFirstPlan(input());
+    const [keeper] = gameKeepers(gameOf(plan));
+    const mine = squad.find((p) => p.id !== keeper)!.id;
+    const picked = { ...plan, games: [swapPlayersInGame(gameOf(plan), keeper, mine)] };
+    let next = picked;
+    for (const seed of seeds) {
+      next = reshufflePlan(next, () => seed);
+      expect(gameKeepers(gameOf(next))).toEqual([mine]);
+    }
+  });
+
+  it('a shuffle may change the keeper the suggestion itself put there', () => {
+    const plan = buildFirstPlan(input());
+    const keepers = new Set(seeds.map((seed) => gameKeepers(gameOf(reshufflePlan(plan, () => seed)))[0]));
+    expect(keepers.size).toBeGreaterThan(1);
+  });
+
+  it('two keepers change at half time, both play outfield too, and a shuffle keeps them', () => {
+    const first = buildFirstPlan(input());
+    const two = changePlanKeepers(first, first.games[0].id, ['p3', 'p9']);
+    for (const p of [two, reshufflePlan(two, () => 0.4)]) {
+      expect(gameKeepers(gameOf(p))).toEqual(['p3', 'p9']);
+      expect(gameOf(p).subs.filter((s) => s.slotId === 'gk').map((s) => s.timeSeconds)).toEqual([25 * 60]);
+      // Nobody is in goal the whole game, so all 14 share the minutes: gap 10 at most.
+      expect(planSpread(p).fullTimeKeepers).toEqual([]);
+      expect(spreadGapSeconds(planSpread(p))).toBeLessThanOrEqual(600);
+    }
+    // Back to one: only the first stays in goal.
+    expect(gameKeepers(gameOf(changePlanKeepers(two, two.games[0].id, ['p3'])))).toEqual(['p3']);
+  });
+
+  it('the style of the changes is stored on the plan and a shuffle uses it', () => {
+    const plan = buildFirstPlan(input());
+    expect(plan.rotation).toBe('even');
+    expect(subMoments(gameOf(plan))).toHaveLength(3);
+    const quiet = changePlanRotation(plan, 'halfTime');
+    expect(quiet.rotation).toBe('halfTime');
+    expect(subMoments(gameOf(quiet))).toEqual([25 * 60]);
+    const shuffledQuiet = reshufflePlan(quiet, () => 0.5);
+    expect(shuffledQuiet.rotation).toBe('halfTime');
+    expect(subMoments(gameOf(shuffledQuiet))).toEqual([25 * 60]);
+  });
+});
+
+/** "Kumoa" after a new lineup. @critical */
+describe('the game line-up read before an edit and put back', () => {
+  const subs: PlannedGameSub[] = [{ id: 'old', timeSeconds: 900, slotId: 's0', inPlayerId: 'p9', outPlayerId: 'p2' }];
+  const setUp = (game: AppState) => {
+    const store = { game, subs };
+    return {
+      store,
+      deps: {
+        savePlan: jest.fn(async (p: PlaytimePlan): Promise<PlaytimePlan | null> => p),
+        getGame: jest.fn(async () => store.game as AppState | null),
+        saveGame: jest.fn(async (_id: string, g: AppState) => (store.game = g)),
+        getGameSubs: jest.fn(async () => store.subs),
+        setGameSubs: jest.fn(async (_id: string, s: PlannedGameSub[]) => {
+          store.subs = s;
+          return true;
+        }),
+      },
+    };
+  };
+  const handMoved = () =>
+    TestFixtures.games.newGame({
+      availablePlayers: squad,
+      selectedPlayerIds: ['p1', 'p2'],
+      playersOnField: [{ ...squad[0], relX: 0.123, relY: 0.456 }],
+    }) as AppState;
+
+  it('puts back exactly the pitch, the squad and the planned subs; the rest of the game stays as it is now', async () => {
+    const original = handMoved();
+    const { store, deps } = setUp(original);
+    const plan = buildFirstPlan(input());
+    const lineup = await readPairedGameLineup(deps, 'game-1');
+    store.game = { ...original, playersOnField: [], selectedPlayerIds: ['p5'], gameDate: '2026-12-24' };
+    store.subs = [];
+    await restorePairedGame(deps, plan, 'game-1', lineup!);
+    expect(store.game).toEqual({ ...original, gameDate: '2026-12-24' });
+    expect(store.subs).toEqual(subs);
+    expect(deps.savePlan).toHaveBeenCalledWith(plan);
+  });
+
+  it('a game that has started is left alone', async () => {
+    const { deps } = setUp(handMoved());
+    const lineup = await readPairedGameLineup(deps, 'game-1');
+    deps.getGame.mockResolvedValue(TestFixtures.games.inProgress({ availablePlayers: squad }) as AppState);
+    await restorePairedGame(deps, buildFirstPlan(input()), 'game-1', lineup!);
+    expect(deps.saveGame).not.toHaveBeenCalled();
+    expect(deps.setGameSubs).not.toHaveBeenCalled();
+  });
+
+  it('a failed write is not silent', async () => {
+    const { deps } = setUp(handMoved());
+    const lineup = await readPairedGameLineup(deps, 'game-1');
+    deps.savePlan.mockResolvedValue(null);
+    await expect(restorePairedGame(deps, buildFirstPlan(input()), 'game-1', lineup!)).rejects.toThrow();
+  });
+});
+
 describe('changePlanGameLength', () => {
   it('keeps the lineup and moves each change to the same relative moment', () => {
     const plan = buildFirstPlan(input({ periodMinutes: 25 }));
     const gameId = plan.games[0].id;
-    const halfBefore = plan.games[0].subs.map((s) => s.timeSeconds);
-    expect(new Set(halfBefore)).toEqual(new Set([25 * 60]));
+    const times = (g: PlaytimePlan['games'][number]) => [...new Set(g.subs.map((s) => s.timeSeconds / 60))].sort((a, b) => a - b);
+    expect(times(plan.games[0])).toEqual([15, 25, 35]);
 
     const next = changePlanGameLength(plan, gameId, 2, 15);
     const g = next.games[0];
     expect(g).toMatchObject({ numberOfPeriods: 2, periodMinutes: 15 });
     expect(g.startingSlots).toEqual(plan.games[0].startingSlots);
-    expect(new Set(g.subs.map((s) => s.timeSeconds))).toEqual(new Set([15 * 60]));
+    // Half time stays half time; the others keep their share of the game.
+    expect(times(g)).toEqual([9, 15, 21]);
     expect(g.subs.every((s) => s.timeSeconds > 0 && s.timeSeconds < gameTotalSeconds(g))).toBe(true);
   });
 });

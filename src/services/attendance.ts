@@ -27,7 +27,7 @@ import type { PlaytimePlan, PlanGame } from '@/utils/playtimePlanner/types';
 import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { buildReapplyPatch, isGamePlayed } from '@/utils/playtimePlanner/reapply';
-import { ensureStartingSlots, getGameSlots } from '@/utils/playtimePlanner/lineup';
+import { carryKeeperChoice, ensureStartingSlots, getGameSlots } from '@/utils/playtimePlanner/lineup';
 import { toEngineGame } from '@/utils/playtimePlanner/adapter';
 import { computeSlotSegments, type SlotSegment } from '@/utils/playtimePlanner/minutes';
 import { generateSubId } from '@/utils/playtimePlanner/subs';
@@ -322,7 +322,7 @@ export function planWithAbsences(plan: PlaytimePlan, planGameId: string, absentI
       for (const id of attending) {
         if (wasAbsent.has(id)) game = giveTimeTo(game, id, order);
       }
-      return game;
+      return carryKeeperChoice(g, game);
     }),
   };
 }

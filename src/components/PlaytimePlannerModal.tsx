@@ -86,6 +86,7 @@ import {
   clearAllPlacements,
   changeGameFormation,
   autoFillPlacements,
+  noteKeeperPicks,
 } from '@/utils/playtimePlanner/lineup';
 import { addOrReplaceSub, fitSubsToLength } from '@/utils/playtimePlanner/subs';
 import {
@@ -905,7 +906,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const updateActivePlan = useCallback(
     (mutate: (plan: PlaytimePlan) => PlaytimePlan, opts?: { coalesceKey?: string }) => {
       pendingEditRef.current = { coalesceKey: opts?.coalesceKey ?? null };
-      setActivePlan((prev) => (prev ? mutate(prev) : prev));
+      // A keeper the coach puts in goal is theirs from then on (noteKeeperPicks).
+      setActivePlan((prev) => (prev ? noteKeeperPicks(prev, mutate(prev)) : prev));
     },
     [],
   );
@@ -959,7 +961,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     (mutate: (plan: PlaytimePlan) => PlaytimePlan, message: string, durationMs: number, onUndone?: () => void) => {
       const before = activePlanRef.current;
       if (!before) return;
-      const after = mutate(before);
+      const after = noteKeeperPicks(before, mutate(before));
       if (after === before) return;
       const offer: { after: PlaytimePlan; toastId: string | undefined } = { after, toastId: undefined };
       updateActivePlan((plan) => (plan === before ? after : mutate(plan)));
@@ -3436,6 +3438,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 onToggleAbsenceOpen={() => setAbsenceOpen((v) => !v)}
                 actionsHost={selectionGameId === editingGame.id ? selectionActionsHost : null}
                 autoFillInRow={showRowFill}
+                selectionResetKey={[
+                  subSheetTarget !== null,
+                  showSuggestConfirm,
+                  showCreateAll,
+                  dayReportGames !== null,
+                ].join()}
                 onSelectionActiveChange={(active) => handleSelectionActive(editingGame.id, active)}
               />
             </div>
@@ -3615,9 +3623,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       <ConfirmationModal
         isOpen={showSuggestConfirm}
         title={t('playtimePlanner.overview.suggestConfirmTitle', 'Suggest lineups?')}
-        message={t(
+        message={activePlan?.rotation === 'halfTime' ? t(
+          'playtimePlanner.overview.suggestConfirmMessageFew',
+          'Every included game gets a starting lineup and substitutions. There are as few changes as possible, and everyone gets on the pitch. Goalkeepers you picked yourself stay in goal.',
+        ) : t(
           'playtimePlanner.overview.suggestConfirmMessage',
-          'Builds lineups and substitutions for every included game so playing time comes out as even as possible and every player gets on the pitch. The goalkeeper is never subbed mid-game.',
+          'Every included game gets a starting lineup and substitutions. Playing time is shared as evenly as possible, and everyone gets on the pitch. Goalkeepers you picked yourself stay in goal.',
         )}
         warningMessage={t(
           'playtimePlanner.overview.suggestConfirmWarning',
@@ -3632,7 +3643,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           }
           editWithUndo(
             (plan) => suggestFairShareLineup(plan),
-            t('playtimePlanner.overview.suggestDone', 'Lineups suggested - check the balance view.'),
+            t('playtimePlanner.overview.suggestDone', 'Lineups and substitutions are ready. See the minutes on the Balance tab.'),
             PLAN_UNDO_TOAST_MS,
           );
         }}

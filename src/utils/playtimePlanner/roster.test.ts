@@ -58,6 +58,23 @@ describe('addPlayerToPlan', () => {
   });
 });
 
+describe('who chose the keeper, after a roster change', () => {
+  it('a replaced keeper: the newcomer is as little hand-picked as the one before', () => {
+    const own = plan([game({ suggestedKeepers: ['a'] })]);
+    expect(replacePlayerInPlan(own, 'a', { id: 'e', name: 'Eino' }).games[0].suggestedKeepers).toEqual(['e']);
+    const byHand = plan([game({ suggestedKeepers: [] })]);
+    expect(replacePlayerInPlan(byHand, 'a', { id: 'e', name: 'Eino' }).games[0].suggestedKeepers).toEqual([]);
+  });
+
+  it('a removed player who was not in goal leaves a hand-picked keeper as they were', () => {
+    const byHand = plan([game({ suggestedKeepers: [] })]);
+    expect(removePlayerFromPlan(byHand, 'b').games[0].suggestedKeepers).toEqual([]);
+    const own = plan([game({ suggestedKeepers: ['a'] })]);
+    expect(removePlayerFromPlan(own, 'b').games[0].suggestedKeepers).toEqual(['a']);
+    expect(removePlayerFromPlan(own, 'a').games[0].suggestedKeepers).toEqual([]);
+  });
+});
+
 describe('replacePlayerInPlan', () => {
   it('swaps the roster entry in place and inherits every slot and sub (injury flow)', () => {
     const p = plan([

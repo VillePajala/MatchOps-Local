@@ -81,7 +81,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
 
   const slotIndex = slots.findIndex((s) => s.slotId === slotId);
   const slot = slotIndex >= 0 ? slots[slotIndex] : null;
-  const positionLabel = slot?.isGoalie ? t('playtimePlanner.gkShort', 'GK') : `#${slotIndex}`;
+  const isGoal = slot?.isGoalie ?? false;
   const occupantId = starting.find((a) => a.slotId === slotId)?.playerId ?? null;
   const occupantName = occupantId ? nameById.get(occupantId) ?? occupantId : '';
 
@@ -278,12 +278,25 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
       .map((sub) => ({ id: sub.id, text: changeText(sub) })),
   ];
 
-  const title = editing
-    ? t('playtimePlanner.subSheet.editTitle', 'Edit sub · {{position}}', { position: positionLabel })
-    : t('playtimePlanner.subSheet.title', 'Substitution · {{position}} ({{player}})', {
-        position: positionLabel,
+  // Named by the player, not by a position number (read as a shirt number).
+  const gkLabel = t('playtimePlanner.gkShort', 'GK');
+  const title = (() => {
+    if (editing) {
+      const about = isGoal ? gkLabel : editing.inPlayerId ? nameOf(editing.inPlayerId) : null;
+      return about
+        ? t('playtimePlanner.subSheet.editTitle', 'Edit sub · {{about}}', { about })
+        : t('playtimePlanner.lineup.editSubAction', 'Edit sub');
+    }
+    if (isGoal) {
+      return t('playtimePlanner.subSheet.title', 'Substitution · {{position}} ({{player}})', {
+        position: gkLabel,
         player: occupantName,
       });
+    }
+    return occupantName
+      ? t('playtimePlanner.subSheet.titlePlayer', 'Substitution · {{player}}', { player: occupantName })
+      : t('playtimePlanner.subSheet.titleOpen', 'Substitution');
+  })();
 
   const save = () => {
     if (!editing || !result || result.block) return;
