@@ -1018,6 +1018,7 @@ describe('Translation File Validation', () => {
       // Planned playing time over the season: +27 plannedMinutes.*. 5697.
       // The formation row of the plan: +2 firstPlan.*. 5699.
       // Kept practices: +training.session.discardNewTitle, discardNewBody. 5701.
+      // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
       expect(enKeys.length).toBe(5701);
     });
 
@@ -1355,6 +1356,7 @@ describe('Translation File Validation', () => {
       // rows and sheet titles by name, outfield gap and keeper apart) -3 (one-keeper advice, second wording of the gap). 5666.
       // Next-match batch: +4 (see EN above). 5670.
       // Kept practices: +2 (see EN above). 5701.
+      // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
       expect(fiKeys.length).toBe(5701);
     });
   });
