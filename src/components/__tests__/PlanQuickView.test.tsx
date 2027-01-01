@@ -206,6 +206,18 @@ describe('PlanQuickView (compact planner)', () => {
     expect(document.body.textContent).not.toMatch(/fair|everyone plays|all play/i);
   });
 
+  it('lists the planned minutes fewest first, by name when equal', async () => {
+    renderView();
+    await screen.findByTestId('plan-quick-view');
+    const rows = [...screen.getByTestId('plan-quick-minutes').querySelectorAll('li')].map((li) => {
+      const [name, minutes] = [...li.querySelectorAll('span')].map((s) => s.textContent ?? '');
+      return { name, minutes: parseInt(minutes, 10) };
+    });
+    const sorted = [...rows].sort((a, b) => a.minutes - b.minutes || a.name.localeCompare(b.name, 'fi'));
+    expect(rows).toEqual(sorted);
+    expect(rows[0].minutes).toBeLessThan(rows[rows.length - 1].minutes);
+  });
+
   it("opens the team's planned playing times, and has no row without matches to count", async () => {
     const season = { label: '26/27', current: true };
     mockGameStore['game-1'] = { ...mockGameStore['game-1'], teamId: 'team-1' };

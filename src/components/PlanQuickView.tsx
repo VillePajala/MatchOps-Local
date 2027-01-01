@@ -566,7 +566,10 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         id: m.playerId,
         name: nameById.get(m.playerId) ?? m.playerId,
         ...byPlayer[m.playerId],
-      }));
+      }))
+      // Fewest minutes first, like the season list and Tasapaino: who gets too
+      // little is the first thing seen (owner 2027-01-01).
+      .sort((a, b) => a.minutes - b.minutes || a.name.localeCompare(b.name, 'fi'));
     return { minutesRows: rows, minutesByPlayer: byPlayer };
   }, [plan, planGame, nameById]);
 
