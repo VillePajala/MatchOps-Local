@@ -183,10 +183,13 @@ jest.mock('@/hooks/useLoadGameController', () => ({
 
 jest.mock('@/components/NewGameSetupModal', () => ({
   __esModule: true,
-  default: ({ onStart, onCancel, onAddOpponentToSeason, onRenameOpponent, knownOpponents, playedOpponentsByCompetition, planSource }: {
+  default: ({ onStart, onCancel, onAddOpponentToSeason, onRenameOpponent, knownOpponents, playedOpponentsByCompetition, planSource, keptFormRef, onStartOver, onManageTeamRoster }: {
     onStart: (...args: unknown[]) => void;
     onCancel: () => void;
     planSource?: { plan: { id: string }; planGameId: string } | null;
+    keptFormRef?: { current: unknown };
+    onStartOver?: () => void;
+    onManageTeamRoster?: () => void;
     onAddOpponentToSeason?: (seasonId: string, name: string) => Promise<void>;
     onRenameOpponent?: (from: string, to: string) => Promise<unknown>;
     knownOpponents?: string[];
@@ -198,6 +201,9 @@ jest.mock('@/components/NewGameSetupModal', () => ({
       <span data-testid="played-by-competition">
         {JSON.stringify(playedOpponentsByCompetition ?? {})}
       </span>
+      <input aria-label="kept-form" defaultValue={String(keptFormRef?.current ?? '')} onChange={(e) => { keptFormRef!.current = e.target.value; }} />
+      <button onClick={onStartOver}>start-over</button>
+      <button onClick={onManageTeamRoster}>add-players</button>
       <button onClick={() => onStart(['p1'], 'Home', 'Away')}>confirm-new-game</button>
       <button onClick={onCancel}>cancel-new-game</button>
       <button onClick={() => onAddOpponentToSeason?.('s1', 'KuPS')}>add-opponent</button>
@@ -215,6 +221,7 @@ const mockNewGameSetupController = {
   handleStartNewGameWithSetup: jest.fn(),
   handleCancelNewGameSetup: jest.fn(),
 };
+let capturedNewGameArgs: { onGameCreated: (gameId: string) => void } | undefined;
 // The rename hook reaches for auth + the query cache, which this suite does not
 // stand up. Its own behaviour is covered by the sweep tool and the game form;
 // here we only care that the host hands the callback down.
@@ -226,7 +233,10 @@ jest.mock('@/hooks/useOpponentRename', () => ({
 
 jest.mock('@/hooks/useNewGameSetupController', () => ({
   __esModule: true,
-  useNewGameSetupController: () => mockNewGameSetupController,
+  useNewGameSetupController: (args: { onGameCreated: (gameId: string) => void }) => {
+    capturedNewGameArgs = args;
+    return mockNewGameSetupController;
+  },
 }));
 
 jest.mock('@/components/GameStatsModal', () => ({
@@ -625,6 +635,101 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
     // A plain new game afterwards carries no plan.
     fireEvent.click(screen.getByText('open-new-game'));
     await waitFor(() => expect(screen.getByTestId('plan-source')).toHaveTextContent('none'));
+  });
+
+  /**
+   * "Keskeneräinen ottelu": the form left unfinished is handed to the next
+   * opening, until the match is created, the coach starts over or the account
+   * changes. (What the form does with it: NewGameSetupModal.test.tsx.)
+   * @critical
+   */
+  describe('the new-game form left unfinished', () => {
+    const tree = (userId?: string) => (
+      <ModalProvider currentUserId={userId}>
+        <Opener />
+        <ClubModalsHost />
+      </ModalProvider>
+    );
+    const keptForm = () => screen.getByLabelText('kept-form');
+    const openForm = async () => {
+      fireEvent.click(screen.getByText('open-new-game'));
+      await waitFor(() => expect(keptForm()).toBeInTheDocument());
+    };
+    const phoneBack = async () => {
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await waitFor(() => expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument());
+    };
+    /** Past the provider's 200ms anti-flash close guard (see above). */
+    const pastAntiFlash = async (run: () => void) => {
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
+      try {
+        act(run);
+        await waitFor(() => expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument());
+      } finally {
+        nowSpy.mockRestore();
+      }
+    };
+
+    it('survives the phone\'s back, Cancel and leaving to add players', async () => {
+      render(tree('coach-a'));
+      await openForm();
+      fireEvent.change(keptForm(), { target: { value: 'Rival' } });
+      await phoneBack();
+      await openForm();
+      expect(keptForm()).toHaveValue('Rival');
+      await pastAntiFlash(() => { fireEvent.click(screen.getByText('cancel-new-game')); });
+      await openForm();
+      expect(keptForm()).toHaveValue('Rival');
+      await pastAntiFlash(() => { fireEvent.click(screen.getByText('add-players')); });
+      expect(await screen.findByTestId('team-manager-modal')).toBeInTheDocument();
+      await openForm();
+      expect(keptForm()).toHaveValue('Rival');
+    });
+
+    it('is gone once the match is created', async () => {
+      render(tree('coach-a'));
+      await openForm();
+      fireEvent.change(keptForm(), { target: { value: 'Rival' } });
+      await pastAntiFlash(() => { capturedNewGameArgs!.onGameCreated('g-new'); });
+      await openForm();
+      expect(keptForm()).toHaveValue('');
+    });
+
+    it('a creation that was blocked or failed keeps it', async () => {
+      render(tree('coach-a'));
+      await openForm();
+      fireEvent.change(keptForm(), { target: { value: 'Rival' } });
+      fireEvent.click(screen.getByText('confirm-new-game')); // the controller never reports a created game
+      await phoneBack();
+      await openForm();
+      expect(keptForm()).toHaveValue('Rival');
+    });
+
+    it('"Start over" mounts a new form with nothing kept and the difficulty reset', async () => {
+      render(tree('coach-a'));
+      await openForm();
+      fireEvent.change(keptForm(), { target: { value: 'Rival' } });
+      mockNewGameSetupController.handleCancelNewGameSetup.mockClear();
+      fireEvent.click(screen.getByText('start-over'));
+      expect(keptForm()).toHaveValue('');
+      expect(mockNewGameSetupController.handleCancelNewGameSetup).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['another account', 'coach-b'],
+      ['a sign-out and back in', undefined],
+    ])('is never shown after %s', async (_what, nextUser) => {
+      const view = render(tree('coach-a'));
+      await openForm();
+      fireEvent.change(keptForm(), { target: { value: 'Rival' } });
+      await phoneBack();
+      view.rerender(tree(nextUser));
+      if (!nextUser) view.rerender(tree('coach-a'));
+      await openForm();
+      expect(keptForm()).toHaveValue('');
+    });
   });
 
   it('renders Settings and Instructions at host level (L.0b)', async () => {

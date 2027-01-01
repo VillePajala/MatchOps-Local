@@ -29,7 +29,7 @@ import TournamentDetailsModal from './TournamentDetailsModal';
 import ConfirmationModal from './ConfirmationModal';
 import DeleteBlockedDialog from './DeleteBlockedDialog';
 import { useResourceLimit } from '@/hooks/usePremium';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from './RowMenu';
 import { useDataStore } from '@/hooks/useDataStore';
 import CompetitionCard from '@/components/CompetitionCard';
 import { computeCompetitionRecord, type TeamRecord } from '@/utils/teamRecord';
@@ -174,8 +174,6 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
 
     const [actionsMenuId, setActionsMenuId] = useState<string | null>(null);
     const actionsMenuRef = React.useRef<HTMLDivElement>(null);
-    const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-    const { calculatePosition } = useDropdownPosition();
 
     React.useEffect(() => {
         let cancelled = false;
@@ -218,9 +216,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         };
     }, [actionsMenuId]);
 
-    const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, itemId: string) => {
-        const shouldOpenUpward = calculatePosition(e.currentTarget);
-        setMenuPositions(prev => ({ ...prev, [itemId]: shouldOpenUpward }));
+    const handleActionsMenuToggle = (itemId: string) => {
         setActionsMenuId(actionsMenuId === itemId ? null : itemId);
     };
 
@@ -446,7 +442,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
                             </button>
                             <div className="relative flex-shrink-0 self-start" ref={actionsMenuId === item.id ? actionsMenuRef : null}>
                                 <button
-                                    onClick={(e) => handleActionsMenuToggle(e, item.id)}
+                                    onClick={() => handleActionsMenuToggle(item.id)}
                                     className={iconButtonEditStyle}
                                     aria-label={t('seasonTournamentModal.itemActions', 'Actions for {{name}}', { name: item.name })}
                                 >
@@ -454,7 +450,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
                                 </button>
 
                                 {actionsMenuId === item.id && (
-                                    <div className={`${popoverMenuStyle} ${menuPositions[item.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                                    <RowMenu>
                                         <button
                                             onClick={() => handleEditClick(item, type)}
                                             className={popoverItemStyle}
@@ -488,7 +484,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
                                             <HiOutlineTrash className="w-4 h-4" />
                                             {t('common.delete', 'Delete')}
                                         </button>
-                                    </div>
+                                    </RowMenu>
                                 )}
                             </div>
                         </div>

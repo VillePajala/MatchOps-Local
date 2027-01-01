@@ -113,6 +113,28 @@ beforeEach(() => {
   mockGetPlan.mockResolvedValue(plan);
 });
 
+/** @critical a read that failed is not "no games yet" */
+describe('HomeBasic when the data could not be read', () => {
+  const failedCard = <p>Could not load your data</p>;
+
+  it.each([
+    ['no summary', null],
+    ['no players', summary({ upcoming: null, counts: { players: 0, teams: 0, personnel: 0, seasons: 0, tournaments: 0 } })],
+  ])('%s: the failed card in place of "New game" and adding players', (_name, data) => {
+    render(<HomeBasic summary={data} {...handlers()} failedCard={failedCard} locale="en" t={t} />);
+    expect(screen.getByText('Could not load your data')).toBeInTheDocument();
+    expect(screen.queryByTestId('basic-add-players')).not.toBeInTheDocument();
+    expect(screen.queryByText('No games yet.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New game' })).not.toBeInTheDocument();
+  });
+
+  it('a match already on screen stays', async () => {
+    render(<HomeBasic summary={summary()} {...handlers()} failedCard={failedCard} locale="en" t={t} />);
+    await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+    expect(screen.queryByText('Could not load your data')).not.toBeInTheDocument();
+  });
+});
+
 describe('HomeBasic next-game card', () => {
   it('a game made from a plan: "Lineup and subs ready · 14 players", Show rotation and Share', async () => {
     const h = handlers();

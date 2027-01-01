@@ -768,4 +768,59 @@ describe('planner: back and Escape over a sheet', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(h.exited).toBe(false);
   });
+
+  /**
+   * The sheet is the only place that says what was made and what failed, so it
+   * stays until the creation is over - and then never holds the coach.
+   * @critical
+   */
+  it.each([
+    ['back', 'made'],
+    ['Escape', 'made'],
+    ['back', 'failed'],
+    ['Escape', 'failed'],
+  ] as const)('while the matches are being created %s keeps the sheet; matches %s', async (way, outcome) => {
+    const onClose = jest.fn();
+    const real = mockPersist.getMockImplementation()!;
+    let finish: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    mockPersist.mockImplementation(async (...args: unknown[]) => {
+      await gate;
+      return outcome === 'made' ? real(...args) : null;
+    });
+    await openPlanSettings({ onClose, onCreateGame: jest.fn() });
+    fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+    await h.tap(await screen.findByTestId('planner-footer-create'));
+    const sheet = () => screen.queryByRole('dialog', { name: 'Create matches' });
+    await h.tap(within(sheet()!).getByTestId('plan-create-toggle-g3'));
+    fireEvent.change(within(sheet()!).getAllByLabelText('Opponent')[1], { target: { value: 'PK-35' } });
+    await h.tap(within(sheet()!).getByRole('button', { name: 'Create 2 matches' }));
+    expect(within(sheet()!).getByRole('button', { name: 'Creating…' })).toBeDisabled();
+
+    const leave = () => (way === 'back' ? h.userBack() : escape());
+    for (let i = 0; i < 3; i += 1) await leave();
+    expect(sheet()).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(h.exited).toBe(false);
+
+    await act(async () => finish());
+    if (outcome === 'failed') {
+      await waitFor(() => expect(within(sheet()!).getByRole('alert')).toHaveTextContent('could not be created'));
+      await h.settle();
+      await leave();
+      await h.settle();
+    } else {
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('2 matches created.', 'success'));
+      await h.settle();
+    }
+    expect(sheet()).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Games' })).toBeInTheDocument();
+    // The steps under the sheet are as they were: the plan, then the planner's own way out.
+    await h.userBack();
+    expect(screen.queryByRole('tab', { name: 'Games' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await h.userBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(h.exited).toBe(false);
+  });
 });

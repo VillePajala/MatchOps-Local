@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import LoadGameModal from '../LoadGameModal';
 import { SavedGamesCollection } from '@/types';
 
@@ -58,181 +58,85 @@ const defaultProps = {
   teams: [],
 };
 
+/**
+ * The ⋮ menu of a saved match measures itself (RowMenu): it opens where it fits and never runs out of
+ * the list, so "Record result" and "Delete" can always be reached (large text on a small phone).
+ * @critical
+ */
 describe('LoadGameModal dropdown positioning', () => {
   const originalInnerHeight = window.innerHeight;
+  let menuHeight: number;
+
+  const rect = (top: number, bottom: number): DOMRect =>
+    ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    // Set consistent viewport height
-    Object.defineProperty(window, 'innerHeight', {
-      writable: true,
-      configurable: true,
-      value: 800,
+    menuHeight = 190;
+    Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: 800 });
+    // jsdom has no layout: the menu's own height is what the test says.
+    jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' ? menuHeight : 0;
     });
   });
 
   afterEach(() => {
-    Object.defineProperty(window, 'innerHeight', {
-      writable: true,
-      configurable: true,
-      value: originalInnerHeight,
-    });
+    jest.restoreAllMocks();
+    Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: originalInnerHeight });
   });
 
-  /**
-   * Tests dropdown positioning in scrollable list
-   * @integration
-   */
-  it('should open menu downward when item is near top of viewport', async () => {
+  /** Opens the menu of the row whose button is at top..bottom; `list` = the scrolling list's own edges. */
+  const openAt = (row: number, top: number, bottom: number, list: [number, number] = [0, 800]) => {
+    const item = screen.getAllByTestId(/^game-item-/)[row];
+    const button = item.querySelector('button[aria-label="Game actions"]') as HTMLElement;
+    jest.spyOn(button.parentElement as HTMLElement, 'getBoundingClientRect').mockReturnValue(rect(top, bottom));
+    const scroller = item.closest('.overflow-y-auto') as HTMLElement;
+    scroller.style.overflowY = 'auto';
+    jest.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(...list));
+    fireEvent.click(button);
+    return screen.getByRole('menu');
+  };
+
+  it('opens under the button when it fits there', () => {
     render(<LoadGameModal {...defaultProps} />);
-
-    // Find first game's actions button
-    const gameItems = screen.getAllByTestId(/^game-item-/);
-    expect(gameItems.length).toBeGreaterThan(0);
-
-    const firstGameItem = gameItems[0];
-    const actionsButton = firstGameItem.querySelector('button[aria-label="Game actions"]');
-    expect(actionsButton).toBeInTheDocument();
-
-    // Mock getBoundingClientRect to simulate button near top of viewport
-    const mockRect = {
-      bottom: 100, // Near top, plenty of space below
-      top: 80,
-      left: 0,
-      right: 100,
-      width: 100,
-      height: 20,
-      x: 0,
-      y: 80,
-      toJSON: () => ({}),
-    };
-    jest.spyOn(actionsButton as Element, 'getBoundingClientRect').mockReturnValue(mockRect);
-
-    // Click to open menu
-    fireEvent.click(actionsButton!);
-
-    // Wait for menu to appear
-    await waitFor(() => {
-      expect(screen.getByText('Export JSON')).toBeInTheDocument();
-    });
-
-    // Find the dropdown menu
-    const menuContainer = screen.getByText('Export JSON').closest('div');
-    expect(menuContainer).toHaveClass('top-full'); // Opens downward
-    expect(menuContainer).not.toHaveClass('bottom-full');
-  });
-
-  /**
-   * Tests dropdown positioning when item is near bottom
-   * @integration
-   */
-  it('should open menu upward when item is near bottom of viewport', async () => {
-    render(<LoadGameModal {...defaultProps} />);
-
-    // Find last game's actions button
-    const gameItems = screen.getAllByTestId(/^game-item-/);
-    const lastGameItem = gameItems[gameItems.length - 1];
-    const actionsButton = lastGameItem.querySelector('button[aria-label="Game actions"]');
-    expect(actionsButton).toBeInTheDocument();
-
-    // Mock getBoundingClientRect to simulate button near bottom of viewport
-    const mockRect = {
-      bottom: 750, // Near bottom (viewport is 800), little space below
-      top: 730,
-      left: 0,
-      right: 100,
-      width: 100,
-      height: 20,
-      x: 0,
-      y: 730,
-      toJSON: () => ({}),
-    };
-    jest.spyOn(actionsButton as Element, 'getBoundingClientRect').mockReturnValue(mockRect);
-
-    // Click to open menu
-    fireEvent.click(actionsButton!);
-
-    // Wait for menu to appear
-    await waitFor(() => {
-      expect(screen.getByText('Export JSON')).toBeInTheDocument();
-    });
-
-    // Find the dropdown menu
-    const menuContainer = screen.getByText('Export JSON').closest('div');
-    expect(menuContainer).toHaveClass('bottom-full'); // Opens upward
-    expect(menuContainer).not.toHaveClass('top-full');
-  });
-
-  /**
-   * Tests that menu position is recalculated for different items
-   * @integration
-   */
-  it('should calculate position independently for different game items', async () => {
-    render(<LoadGameModal {...defaultProps} />);
-
-    const gameItems = screen.getAllByTestId(/^game-item-/);
-    const firstButton = gameItems[0].querySelector('button[aria-label="Game actions"]');
-    const lastButton = gameItems[gameItems.length - 1].querySelector('button[aria-label="Game actions"]');
-
-    // Mock first button near top
-    jest.spyOn(firstButton as Element, 'getBoundingClientRect').mockReturnValue({
-      bottom: 100, top: 80, left: 0, right: 100, width: 100, height: 20, x: 0, y: 80,
-      toJSON: () => ({}),
-    });
-
-    // Mock last button near bottom
-    jest.spyOn(lastButton as Element, 'getBoundingClientRect').mockReturnValue({
-      bottom: 750, top: 730, left: 0, right: 100, width: 100, height: 20, x: 0, y: 730,
-      toJSON: () => ({}),
-    });
-
-    // Open first menu (should open downward)
-    fireEvent.click(firstButton!);
-    await waitFor(() => {
-      expect(screen.getByText('Export JSON')).toBeInTheDocument();
-    });
-    let menu = screen.getByText('Export JSON').closest('div');
+    const menu = openAt(0, 80, 100);
     expect(menu).toHaveClass('top-full');
-
-    // Close menu by clicking button again
-    fireEvent.click(firstButton!);
-    await waitFor(() => {
-      expect(screen.queryByText('Export JSON')).not.toBeInTheDocument();
-    });
-
-    // Open last menu (should open upward)
-    fireEvent.click(lastButton!);
-    await waitFor(() => {
-      expect(screen.getByText('Export JSON')).toBeInTheDocument();
-    });
-    menu = screen.getByText('Export JSON').closest('div');
-    expect(menu).toHaveClass('bottom-full');
+    expect(menu).not.toHaveClass('bottom-full');
   });
 
-  /**
-   * Tests menu positioning at exact threshold boundary
-   * @integration
-   * @edge-case
-   */
-  it('should handle exact threshold boundary correctly', async () => {
+  it('opens above the button when it does not fit under it', () => {
     render(<LoadGameModal {...defaultProps} />);
+    const menu = openAt(9, 730, 750);
+    expect(menu).toHaveClass('bottom-full');
+    expect(menu).not.toHaveClass('top-full');
+  });
 
-    const gameItems = screen.getAllByTestId(/^game-item-/);
-    const actionsButton = gameItems[0].querySelector('button[aria-label="Game actions"]');
+  /** The reported fault: 160 px under the row took a fixed guess of 150, not this menu. */
+  it('goes by the real height of the menu, which grows with the text', () => {
+    render(<LoadGameModal {...defaultProps} />);
+    expect(openAt(0, 620, 640)).toHaveClass('bottom-full');
+  });
 
-    // Mock position exactly at threshold (150px space below = default menuHeight)
-    // Viewport: 800, bottom: 650 → space below: 150 → should open downward
-    jest.spyOn(actionsButton as Element, 'getBoundingClientRect').mockReturnValue({
-      bottom: 650, top: 630, left: 0, right: 100, width: 100, height: 20, x: 0, y: 630,
-      toJSON: () => ({}),
-    });
+  it('is never taller than the room it has: then it scrolls inside', () => {
+    menuHeight = 290;
+    render(<LoadGameModal {...defaultProps} />);
+    // 340 px of list, the row in its middle: 152 px above and 148 under it, less the gap.
+    const menu = openAt(4, 352, 392, [200, 540]);
+    expect(menu).toHaveClass('bottom-full', 'overflow-y-auto!');
+    expect(menu).toHaveStyle({ maxHeight: '144px' });
+  });
 
-    fireEvent.click(actionsButton!);
-    await waitFor(() => {
-      expect(screen.getByText('Export JSON')).toBeInTheDocument();
-    });
+  it('counts only the part of the screen the list shows, not what lies under its edge', () => {
+    render(<LoadGameModal {...defaultProps} />);
+    // 300 px to the end of the screen, 100 to the end of the list.
+    expect(openAt(4, 480, 500, [100, 600])).toHaveClass('bottom-full');
+  });
 
-    const menu = screen.getByText('Export JSON').closest('div');
-    expect(menu).toHaveClass('top-full'); // Exactly at threshold opens downward
+  it('is measured anew for each row', () => {
+    render(<LoadGameModal {...defaultProps} />);
+    expect(openAt(0, 80, 100)).toHaveClass('top-full');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Game actions' })[0]);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(openAt(9, 730, 750)).toHaveClass('bottom-full');
   });
 });

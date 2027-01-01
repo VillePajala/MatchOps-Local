@@ -8,6 +8,7 @@ import { getPlans } from '@/utils/playtimePlanner/storage';
 import { ToastProvider } from '@/contexts/ToastProvider';
 import { FIELD_SIZES } from '@/config/formationPresets';
 import { setOnboardingUserId } from '@/components/setupWizardActive';
+import type { KeptNewGameForm } from '@/utils/keptNewGameForm';
 
 // Mock the utility functions
 jest.mock('@/utils/appSettings', () => ({
@@ -2786,6 +2787,429 @@ describe('NewGameSetupModal', () => {
       expect(await startAndGetVenue()).toEqual({
         gameLocation: 'Oma kenttä', fieldNumber: 'TN 3', locationLat: undefined, locationLng: undefined, locationAddress: undefined,
       });
+    });
+  });
+
+  /**
+   * "Keskeneräinen ottelu": a form left without creating the match (X, Escape,
+   * the phone's back) opens again as it was left.
+   * @critical
+   */
+  describe('a form left unfinished', () => {
+    const { getTeamRoster } = jest.requireMock('@/utils/teams') as { getTeamRoster: jest.Mock };
+    const roster = [
+      { id: 'player1', name: 'John Doe' },
+      { id: 'player2', name: 'Jane Smith' },
+      { id: 'player3', name: 'Sam Third' },
+    ];
+    const team = (id: string, name: string) => ({ id, name, createdAt: '2024-01-01T00:00:00.000Z', updatedAt: '2024-01-01T00:00:00.000Z' });
+    const teams = [team('team1', 'Team Alpha'), team('team2', 'Team Beta')];
+    const cup = {
+      id: 'cup', name: 'Level Cup', gameType: 'soccer' as const,
+      series: [{ id: 'cup-elite', level: 'Elite' }, { id: 'cup-kilpa', level: 'Kilpa' }],
+    };
+    const homeGame = {
+      teamId: 'team1', opponentName: 'Old Foe', homeOrAway: 'home', numberOfPeriods: 2, periodDurationMinutes: 25,
+      gameLocation: 'Kimpisen kenttä', gameType: 'soccer', selectedPlayerIds: ['player1'], createdAt: '2026-11-01T10:00:00.000Z',
+    };
+    const plan = {
+      id: 'plan1', name: 'My Plan', version: 1, createdAt: 'x', updatedAt: 'x',
+      players: [{ id: 'player1', name: 'John Doe' }, { id: 'player2', name: 'Jane Smith' }],
+      games: ['pg1', 'pg2'].map((id) => ({
+        id, label: 'Purppura', formationId: '5v5-2-2', numberOfPeriods: 2 as const, periodMinutes: 12, included: true,
+        startingSlots: [{ slotId: 'gk', playerId: 'player1' }, { slotId: 's0', playerId: 'player2' }], subs: [],
+      })),
+    };
+    type ModalProps = React.ComponentProps<typeof NewGameSetupModal>;
+
+    /** What ClubModalsHost does: mounts the form only while open, and keeps what it left. */
+    function Host(props: Partial<ModalProps>) {
+      const [open, setOpen] = React.useState(true);
+      const [formKey, setFormKey] = React.useState(0);
+      const [demandFactor, setDemandFactor] = React.useState(1);
+      const keptFormRef = React.useRef<KeptNewGameForm | null>(null);
+      const close = () => {
+        setOpen(false);
+        setDemandFactor(1);
+      };
+      return (
+        <ToastProvider>
+          <button onClick={() => setOpen(true)}>open-form</button>
+          <button onClick={close}>phone-back</button>
+          {open && (
+            <NewGameSetupModal
+              {...defaultProps}
+              key={formKey}
+              initialPlayerSelection={null}
+              masterRoster={roster}
+              teams={teams}
+              tournaments={[...mockTournamentsData, cup]}
+              {...props}
+              demandFactor={demandFactor}
+              onDemandFactorChange={setDemandFactor}
+              onCancel={close}
+              onManageTeamRoster={close}
+              keptFormRef={keptFormRef}
+              onStartOver={() => {
+                keptFormRef.current = null;
+                setDemandFactor(1);
+                setFormKey((k) => k + 1);
+              }}
+            />
+          )}
+        </ToastProvider>
+      );
+    }
+    const openHost = async (props: Partial<ModalProps> = {}) => {
+      const view = render(<Host {...props} />);
+      await waitFor(() => expect(homeName()).not.toHaveValue(''));
+      return { change: (next: Partial<ModalProps>) => view.rerender(<Host {...props} {...next} />) };
+    };
+    const homeName = () => screen.getByRole('textbox', { name: /Your Team Name/i });
+    const opponent = () => screen.getByRole('textbox', { name: /Opponent Name/i });
+    const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } });
+    const pick = async (id: string, value: string) => {
+      await act(async () => { type(field(id), value); });
+    };
+    const tap = async (name: string | RegExp) => {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+    };
+    const leaveAndReturn = async () => {
+      await tap('phone-back');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await tap('open-form');
+    };
+    const notice = () => screen.queryByTestId('kept-form-notice');
+    const ticked = () =>
+      roster.filter((p) => screen.getByText(p.name).closest('label')?.querySelector('input')?.checked).map((p) => p.id);
+    const create = async (): Promise<unknown[]> => {
+      mockOnStart.mockClear();
+      await tap(/Create Game/i);
+      await waitFor(() => expect(mockOnStart).toHaveBeenCalled());
+      return mockOnStart.mock.calls[0];
+    };
+
+    beforeEach(() => {
+      getTeamRoster.mockResolvedValue(roster.slice(0, 2));
+      (getPlans as jest.Mock).mockResolvedValue({});
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      mockPlaybookOn = false;
+      (getPlans as jest.Mock).mockResolvedValue({});
+    });
+
+    it.each([
+      ['the phone\'s back', () => fireEvent.click(screen.getByText('phone-back'))],
+      ['Escape', () => fireEvent.keyDown(opponent(), { key: 'Escape' })],
+      ['the X', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ])('%s: the form opens again as it was left', async (_way, leave) => {
+      await openHost();
+      expect(notice()).not.toBeInTheDocument();
+      type(opponent(), 'Rival');
+      await act(async () => { leave(); });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await tap('open-form');
+      expect(opponent()).toHaveValue('Rival');
+      expect(notice()).toHaveTextContent('Unfinished match');
+    });
+
+    /** The match created after a return is the one that would have been created before it. */
+    it('restores every value', async () => {
+      mockPlaybookOn = true;
+      await openHost({
+        personnel: [{ id: 'coach1', name: 'Coach One', roles: ['head_coach'] } as never],
+        savedGames: { g1: { ...homeGame, demandFactor: 1.3, locationLat: 61.8, locationLng: 28.8, locationAddress: 'Katu 1' } } as never,
+      });
+      await tap(/Repeat last game/i); // the difficulty and the venue's map pin
+      await pick('teamSelectTop', 'team2');
+      type(homeName(), 'Beta Blue');
+      type(opponent(), 'Rival');
+      await act(async () => { fireEvent.click(screen.getByText('Sam Third')); });
+      await act(async () => { fireEvent.click(screen.getByText('Coach One')); });
+      await tap('Tournament');
+      await pick('tournamentSelect', 'cup');
+      await pick('tournamentLevelInput', 'cup-kilpa');
+      await pick('ageGroupSelect', 'U12');
+      await tap('Futsal');
+      await tap('Girls');
+      await pick('formationSelect', '5v5-2-2');
+      await pick('gameDateInput', '2031-05-06');
+      await pick('gameTimeInput', '17:45');
+      await tap('Away');
+      type(field('fieldNumberInput'), 'TN 2');
+      await pick('numPeriodsSelect', '1');
+      type(field('periodDurationInput'), '33');
+      for (const name of [/Not played yet/, /Friendly match/]) {
+        await act(async () => { fireEvent.click(screen.getByRole('switch', { name })); });
+      }
+      fireEvent.click(screen.getByTestId('stub-theme-field'));
+      const before = await create();
+      expect(before).toEqual(expect.arrayContaining(['Beta Blue', 'Rival', '2031-05-06', 'TN 2', '17:45', 'cup', 'cup-kilpa', 33, 1.3]));
+
+      await leaveAndReturn();
+      expect(await create()).toEqual(before);
+    });
+
+    it('keeps the pin of a venue, and a side flip still leaves a venue set by hand alone', async () => {
+      await openHost({ savedGames: { g1: homeGame } as never });
+      type(field('gameLocationInput'), 'Oma kenttä');
+      await leaveAndReturn();
+      expect(field('gameLocationInput')).toHaveValue('Oma kenttä');
+      await tap('Away');
+      expect(field('gameLocationInput')).toHaveValue('Oma kenttä');
+      // Nor does a league picked now replace it (venueByHandRef came back too).
+      await tap('League');
+      await pick('seasonSelect', 'season1');
+      expect(field('gameLocationInput')).toHaveValue('Oma kenttä');
+    });
+
+    it('keeps the form through a second look without changes', async () => {
+      await openHost();
+      type(opponent(), 'Rival');
+      await leaveAndReturn();
+      await leaveAndReturn();
+      expect(opponent()).toHaveValue('Rival');
+      expect(notice()).toBeInTheDocument();
+    });
+
+    it('"Start over" gives a fresh form and forgets the old one', async () => {
+      await openHost({ savedGames: { g1: homeGame } as never });
+      type(opponent(), 'Rival');
+      type(field('fieldNumberInput'), 'TN 9');
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: /Friendly match/ })); });
+      await leaveAndReturn();
+      await tap('Start over');
+      expect(notice()).not.toBeInTheDocument();
+      expect(opponent()).toHaveValue('');
+      expect(field('fieldNumberInput')).toHaveValue('');
+      expect(screen.getByRole('switch', { name: /Friendly match/ })).not.toBeChecked();
+      expect(field('teamSelectTop')).toHaveValue('team1');
+      expect(homeName()).toHaveValue('Team Alpha');
+      expect(field('gameLocationInput')).toHaveValue('Kimpisen kenttä');
+      await waitFor(() => expect(ticked()).toEqual(['player1', 'player2']));
+      await leaveAndReturn();
+      expect(notice()).not.toBeInTheDocument();
+      expect(opponent()).toHaveValue('');
+    });
+
+    it('an untouched form keeps nothing, however late its defaults arrive', async () => {
+      let resolveName: (v: string) => void = () => {};
+      let resolveRoster: (v: typeof roster) => void = () => {};
+      (getLastHomeTeamName as jest.Mock).mockReturnValue(new Promise<string>((r) => { resolveName = r; }));
+      getTeamRoster.mockReturnValue(new Promise((r) => { resolveRoster = r; }));
+      await openHost({ teams: [teams[0]] });
+      await act(async () => { resolveName('Last Team'); resolveRoster(roster); });
+      expect(ticked()).toHaveLength(3);
+      await leaveAndReturn();
+      expect(notice()).not.toBeInTheDocument();
+    });
+
+    it('the auto-filled last team name is not a change either', async () => {
+      await openHost({ teams: [] });
+      expect(homeName()).toHaveValue('Last Team');
+      await leaveAndReturn();
+      expect(notice()).not.toBeInTheDocument();
+    });
+
+    it('a change taken back keeps nothing', async () => {
+      await openHost();
+      type(opponent(), 'Rival');
+      type(opponent(), '');
+      await leaveAndReturn();
+      expect(notice()).not.toBeInTheDocument();
+    });
+
+    it('a late team name or team roster does not overwrite what came back', async () => {
+      await openHost({ teams: [teams[0]] });
+      await waitFor(() => expect(ticked()).toHaveLength(2));
+      type(homeName(), 'My Own Name');
+      await act(async () => { fireEvent.click(screen.getByText('Jane Smith')); });
+      await tap('phone-back');
+
+      let resolveName: (v: string) => void = () => {};
+      (getLastHomeTeamName as jest.Mock).mockReturnValue(new Promise<string>((r) => { resolveName = r; }));
+      getTeamRoster.mockResolvedValue(roster);
+      await tap('open-form');
+      await act(async () => { resolveName('Some Old Name'); });
+      expect(homeName()).toHaveValue('My Own Name');
+      expect(ticked()).toEqual(['player1']);
+    });
+
+    it('drops the form when the day has changed', async () => {
+      jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'nextTick'] });
+      jest.setSystemTime(new Date(2027, 0, 4, 21, 0));
+      await openHost();
+      type(opponent(), 'Rival');
+      await tap('phone-back');
+      jest.setSystemTime(new Date(2027, 0, 5, 7, 0));
+      await tap('open-form');
+      expect(notice()).not.toBeInTheDocument();
+      expect(opponent()).toHaveValue('');
+      expect(field('gameDateInput')).toHaveValue('2027-01-05');
+    });
+
+    describe('things deleted meanwhile', () => {
+      it('a player and a staff member are left out', async () => {
+        const host = await openHost({ personnel: [{ id: 'coach1', name: 'Coach One', roles: ['head_coach'] } as never] });
+        type(opponent(), 'Rival');
+        await act(async () => { fireEvent.click(screen.getByText('John Doe')); });
+        await act(async () => { fireEvent.click(screen.getByText('Sam Third')); });
+        await act(async () => { fireEvent.click(screen.getByText('Coach One')); });
+        await tap('phone-back');
+        host.change({ masterRoster: roster.slice(0, 2), personnel: [] });
+        await tap('open-form');
+        expect(screen.queryByText('Sam Third')).not.toBeInTheDocument();
+        const args = await create();
+        expect(args[0]).toEqual(['player1']);
+        expect(args[22]).toEqual([]);
+      });
+
+      it('a team goes with its automatic name; the rest stays', async () => {
+        const host = await openHost();
+        await pick('teamSelectTop', 'team2');
+        type(opponent(), 'Rival');
+        await tap('phone-back');
+        host.change({ teams: [teams[0]] });
+        await tap('open-form');
+        expect(field('teamSelectTop')).toHaveValue('');
+        await waitFor(() => expect(homeName()).toHaveValue('Last Team'));
+        expect(opponent()).toHaveValue('Rival');
+      });
+
+      it('a league goes with its official league', async () => {
+        const host = await openHost();
+        await tap('League');
+        await pick('seasonSelect', 'season2');
+        type(opponent(), 'Rival');
+        await act(async () => { fireEvent.click(screen.getByText('John Doe')); });
+        await tap('phone-back');
+        host.change({ seasons: mockSeasonsData.slice(0, 1) });
+        await tap('open-form');
+        expect(screen.getByRole('button', { name: 'None' })).toHaveAttribute('aria-pressed', 'true');
+        const args = await create();
+        expect([args[10], args[23], args[24]]).toEqual([null, '', '']);
+      });
+
+      it('a tournament level goes alone, a tournament with its level', async () => {
+        const host = await openHost();
+        await tap('Tournament');
+        await pick('tournamentSelect', 'cup');
+        await pick('tournamentLevelInput', 'cup-kilpa');
+        type(opponent(), 'Rival');
+        await act(async () => { fireEvent.click(screen.getByText('John Doe')); });
+        await tap('phone-back');
+        host.change({ tournaments: [{ ...cup, series: cup.series.slice(0, 1) }] });
+        await tap('open-form');
+        expect(field('tournamentSelect')).toHaveValue('cup');
+        let args = await create();
+        expect([args[11], args[17], args[18]]).toEqual(['cup', '', null]);
+        await tap('phone-back');
+        host.change({ tournaments: [] });
+        await tap('open-form');
+        args = await create();
+        expect([args[11], args[17], args[18]]).toEqual([null, '', null]);
+      });
+
+      it('a plan picked in the form goes with its line-up', async () => {
+        (getPlans as jest.Mock).mockResolvedValue({ plan1: plan });
+        await openHost();
+        await screen.findByLabelText('Prefill from plan (optional)');
+        await pick('prefillPlanSelect', 'plan1');
+        await act(async () => { type(screen.getByLabelText('Plan game'), 'pg1'); });
+        type(opponent(), 'Rival');
+        await leaveAndReturn();
+        await waitFor(() => expect(field('prefillPlanSelect')).toHaveValue('plan1'));
+        const prefillOf = (args: unknown[]) => args[27] as { sourcePlanId: string } | undefined;
+        expect(prefillOf(await create())?.sourcePlanId).toBe('plan1');
+
+        await tap('phone-back');
+        (getPlans as jest.Mock).mockResolvedValue({ other: { ...plan, id: 'other' } });
+        await tap('open-form');
+        await waitFor(() => expect(field('prefillPlanSelect')).toHaveValue(''));
+        expect(prefillOf(await create())).toBeUndefined();
+      });
+    });
+
+    describe('opened from a plan', () => {
+      it('restores only for the same planned game', async () => {
+        const host = await openHost({ planSource: { plan, planGameId: 'pg1' } });
+        type(field('fieldNumberInput'), 'TN 2');
+        await tap('phone-back');
+
+        host.change({ planSource: { plan, planGameId: 'pg2' } });
+        await tap('open-form');
+        expect(notice()).not.toBeInTheDocument();
+        expect(field('fieldNumberInput')).toHaveValue('');
+        await tap('phone-back');
+
+        host.change({ planSource: null });
+        await tap('open-form');
+        expect(notice()).not.toBeInTheDocument();
+        expect(opponent()).toHaveValue('');
+        await tap('phone-back');
+
+        // Looking elsewhere did not cost the kept one.
+        host.change({ planSource: { plan, planGameId: 'pg1' } });
+        await tap('open-form');
+        expect(notice()).toBeInTheDocument();
+        expect(field('fieldNumberInput')).toHaveValue('TN 2');
+      });
+
+      it('brings the line-up and period length of the plan as it is now, and keeps the rest', async () => {
+        const host = await openHost({ planSource: { plan, planGameId: 'pg1' } });
+        type(opponent(), 'Rival');
+        await tap('phone-back');
+        const edited = {
+          ...plan,
+          games: [{ ...plan.games[0], periodMinutes: 20, startingSlots: [{ slotId: 'gk', playerId: 'player2' }] }],
+          players: [{ id: 'player2', name: 'Jane Smith' }],
+        };
+        host.change({ planSource: { plan: edited, planGameId: 'pg1' } });
+        await tap('open-form');
+        expect(opponent()).toHaveValue('Rival');
+        const args = await create();
+        expect(args[0]).toEqual(['player2']);
+        expect(args[13]).toBe(20);
+        expect((args[27] as { playersOnField: { id: string }[] }).playersOnField.map((p) => p.id)).toEqual(['player2']);
+      });
+
+      it('keeps a period length and squad changed by hand', async () => {
+        await openHost({ planSource: { plan, planGameId: 'pg1' } });
+        type(opponent(), 'Rival');
+        type(field('periodDurationInput'), '15');
+        await act(async () => { fireEvent.click(screen.getByText('Sam Third')); });
+        await leaveAndReturn();
+        const args = await create();
+        expect(args[13]).toBe(15);
+        expect(args[0]).toEqual(['player1', 'player2', 'player3']);
+      });
+    });
+
+    it('a given squad (new match from a live one) is its own way in', async () => {
+      const host = await openHost();
+      type(opponent(), 'Rival');
+      await tap('phone-back');
+      host.change({ initialPlayerSelection: ['player3'] });
+      await tap('open-form');
+      expect(notice()).not.toBeInTheDocument();
+      expect(ticked()).toEqual(['player3']);
+    });
+
+    /** "Lisää pelaajat" leaves for the team manager; the players added there are ticked on return. */
+    it('leaving to add players to an empty team keeps the form and then ticks them', async () => {
+      await openHost();
+      type(opponent(), 'Rival');
+      getTeamRoster.mockResolvedValue([]);
+      await pick('teamSelectTop', 'team2');
+      await tap('Add players');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      getTeamRoster.mockResolvedValue([roster[2]]);
+      await tap('open-form');
+      expect(opponent()).toHaveValue('Rival');
+      expect(field('teamSelectTop')).toHaveValue('team2');
+      await waitFor(() => expect(ticked()).toEqual(['player3']));
     });
   });
 });

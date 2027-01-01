@@ -13,7 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/contexts/ToastProvider';
 import logger from '@/utils/logger';
-import { useDropdownPosition } from '@/hooks/useDropdownPosition';
+import RowMenu from './RowMenu';
 import { getRoleLabelKey } from '@/utils/personnelRoles';
 import { getGamesWithPersonnel } from '@/utils/personnelManager';
 import { getSafeTelHref, getSafeMailtoHref } from '@/utils/contactValidation';
@@ -31,7 +31,6 @@ import {
   primaryButtonStyle,
   iconButtonEditStyle,
   searchInputStyle,
-  popoverMenuStyle,
   popoverItemStyle,
   subtextStyle,
 } from '@/styles/modalStyles';
@@ -71,8 +70,6 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
   const [searchText, setSearchText] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const [menuPositions, setMenuPositions] = useState<Record<string, boolean>>({});
-  const { calculatePosition } = useDropdownPosition();
 
   // Confirmation modal state
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
@@ -106,9 +103,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
     }
   }, [openMenuId]);
 
-  const handleActionsMenuToggle = (e: React.MouseEvent<HTMLButtonElement>, personId: string) => {
-    const shouldOpenUpward = calculatePosition(e.currentTarget);
-    setMenuPositions(prev => ({ ...prev, [personId]: shouldOpenUpward }));
+  const handleActionsMenuToggle = (personId: string) => {
     setOpenMenuId(openMenuId === personId ? null : personId);
   };
 
@@ -353,7 +348,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                         </div>
                         <div className="relative ml-2" ref={openMenuId === person.id ? menuRef : null}>
                           <button
-                            onClick={(e) => handleActionsMenuToggle(e, person.id)}
+                            onClick={() => handleActionsMenuToggle(person.id)}
                             className={iconButtonEditStyle}
                             disabled={isUpdating}
                             aria-label={t('common.moreOptions', 'More options')}
@@ -361,7 +356,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                             <HiOutlineEllipsisVertical className="h-5 w-5" />
                           </button>
                           {openMenuId === person.id && (
-                            <div className={`${popoverMenuStyle} ${menuPositions[person.id] ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                            <RowMenu>
                               <button
                                 onClick={() => handleEditPersonnel(person.id)}
                                 className={popoverItemStyle}
@@ -379,7 +374,7 @@ const PersonnelManagerModal: React.FC<PersonnelManagerModalProps> = ({
                                 <HiOutlineTrash className="h-4 w-4" />
                                 {t('common.delete', 'Delete')}
                               </button>
-                            </div>
+                            </RowMenu>
                           )}
                         </div>
                       </div>

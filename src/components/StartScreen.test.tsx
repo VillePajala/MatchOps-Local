@@ -621,6 +621,28 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       expect(props.onNewGame).toHaveBeenCalledTimes(1);
     });
 
+    /** @critical a read that failed is not an empty account: no first steps, no new game */
+    it('the read failed: the Games tab says so instead of the first steps; the side rows stay', () => {
+      const props = composeProps({ players: false, team: false });
+      const { rerender } = render(<StartScreen {...props} onOpenPlanner={jest.fn()} homeDataStatus="failed" />);
+      expect(screen.getByTestId('home-load-error')).toHaveTextContent('Could not load your data');
+      for (const id of ['hero-add-players', 'onboarding-steps', 'onboarding-optional-steps', 'tour-new-game']) {
+        expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+      }
+      expect(screen.getByTestId('home-planner-row')).toBeInTheDocument();
+      // Read again, and really empty: a new coach gets the steps.
+      rerender(<StartScreen {...props} onOpenPlanner={jest.fn()} homeDataStatus="ready" />);
+      expect(screen.queryByTestId('home-load-error')).not.toBeInTheDocument();
+      expect(screen.getByTestId('hero-add-players')).toBeInTheDocument();
+    });
+
+    /** @edge-case games already on screen are kept */
+    it('a failed status never covers games that are known', () => {
+      render(<StartScreen {...composeProps({ players: true, team: true })} hasSavedGames canResume homeDataStatus="failed" />);
+      expect(screen.queryByTestId('home-load-error')).not.toBeInTheDocument();
+      expect(screen.getByTestId('tour-new-game')).toBeInTheDocument();
+    });
+
     it('players done: Create your team is the hero, players row shows a check', () => {
       const props = composeProps({ players: true, team: false });
       render(<StartScreen {...props} />);

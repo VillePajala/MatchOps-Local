@@ -3854,18 +3854,18 @@ describe('arrow ends on players and the ball', () => {
     const d = two({ players: players(26), arrows: [{ kind: 'run', from: [22, 30], to: [20, 80] }] });
     expect(dragged(d, P(1), 5, 0).diagram.arrows).toEqual(d.arrows);
     expect(dragged(d, P(0), 0, -5).diagram.arrows[0].from).toEqual([22, 25]);
-    // On the ball's middle, beside a player: the ball's.
+    // On the ball's middle, beside a player: the ball's, so it goes where the ball goes.
     const onBall = two({ objects: [{ id: 'ball', type: 'ball', x: 23, y: 30 }], arrows: [{ kind: 'pass', from: [23, 30], to: [20, 80] }] });
-    expect(dragged(onBall, P(0), 0, -5).diagram.arrows).toEqual(onBall.arrows);
+    expect(dragged(onBall, P(0), 0, -5).diagram.arrows[0].from).toEqual([23, 25]);
     expect(dragged(onBall, O(0), 5, 0).diagram.arrows[0].from).toEqual([28, 30]);
   });
 
-  it('a dribble drawn from the ball at a player\'s feet is the player\'s (the ball itself stays); one from a lone ball is the ball\'s', () => {
+  it('a dribble drawn from the ball at a player\'s feet is the player\'s; one from a lone ball is the ball\'s', () => {
     // The start is out of the player's own reach (6 units off) but on the ball at their feet.
     const feet = two({ objects: [{ id: 'ball', type: 'ball', x: 24.5, y: 30 }], arrows: [{ kind: 'drib', from: [26, 30], to: [20, 90] }] });
     const s = dragged(feet, P(0), 0, -5).diagram;
     expect(s.arrows[0]).toMatchObject({ from: [26, 25], to: [20, 90] });
-    expect(s.objects[0]).toMatchObject({ x: 24.5, y: 30 });
+    expect(s.objects[0]).toMatchObject({ x: 24.5, y: 25 });
     expect(dragged(feet, O(0), 5, 0).diagram.arrows).toEqual(feet.arrows);
     const lone = two({ arrows: [{ kind: 'drib', from: [56.5, 20], to: [20, 90] }] });
     expect(dragged(lone, O(0), -5, 0).diagram.arrows[0].from).toEqual([51.5, 20]);
@@ -3934,6 +3934,106 @@ describe('arrow ends on players and the ball', () => {
     expect(near([5, 5])).toBeNull();
     expect(near([40, 63])).toBeNull();
     expect(near([40, 61], [40, 60])).toBeNull();
+  });
+
+  /** Owner 2027-01-01: the ball comes along with the player who has it - the nearest one at whose feet it lies. */
+  describe('the ball at a player\'s feet', () => {
+    const ballAt = (x: number, y: number, over: Partial<DrillDiagram> = {}) => two({ objects: [{ id: 'ball', type: 'ball', x, y }], ...over });
+    const at = (d: DrillDiagram) => [d.objects[0].x, d.objects[0].y];
+
+    /** @critical */
+    it('comes along with the player and their pass; one undo brings all back', () => {
+      const d = ballAt(23.2, 31);
+      const s = dragged(d, P(0), 5, -10);
+      expect(s.diagram.players[0]).toMatchObject({ x: 25, y: 20 });
+      expect(at(s.diagram)).toEqual([28.2, 21]);
+      expect(s.diagram.arrows[0]).toMatchObject({ from: [25, 20], to: [40, 60] });
+      expect(s.past).toHaveLength(1);
+      expect(run(s, { type: 'undo' }).diagram).toEqual(d);
+      expect(run(start(d), { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 5, dy: 5 }, { type: 'dragCancel' }).diagram).toEqual(d);
+    });
+
+    it('moves alone when it is the one dragged, and is then left where it was put', () => {
+      const d = ballAt(23.2, 31);
+      const s = dragged(d, O(0), 10, 10);
+      expect(at(s.diagram)).toEqual([33.2, 41]);
+      expect(s.diagram.players).toEqual(d.players);
+      expect(s.diagram.arrows).toEqual(d.arrows);
+      const later = run(s, { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 5, dy: 0 }, { type: 'dragEnd' });
+      expect(at(later.diagram)).toEqual([33.2, 41]);
+    });
+
+    it('among several players it is the nearest one\'s only, and the top one\'s when as near', () => {
+      const between = (bx: number) =>
+        ballAt(23, 30, {
+          players: [
+            { id: 'a', x: 20, y: 30, side: 'A' },
+            { id: 'b', x: bx, y: 30, side: 'B' },
+          ],
+        });
+      expect(at(dragged(between(27), P(1), 5, 5).diagram)).toEqual([23, 30]);
+      expect(at(dragged(between(27), P(0), 0, 5).diagram)).toEqual([23, 35]);
+      expect(at(dragged(between(26), P(0), 0, 5).diagram)).toEqual([23, 30]);
+      expect(at(dragged(between(26), P(1), 0, 5).diagram)).toEqual([23, 35]);
+    });
+
+    it('a ball passed on the way is never picked up, by a drag or by arrow keys', () => {
+      const d = ballAt(30, 30);
+      const s = run(start(d), { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 8, dy: 0 }, { type: 'dragMove', dx: 20, dy: 0 }, { type: 'dragEnd' });
+      expect(at(s.diagram)).toEqual([30, 30]);
+      const step = { type: 'nudge', dx: 4, dy: 0 } as const;
+      expect(at(run(start(d), { type: 'select', refs: [P(0)] }, step, step, step, step).diagram)).toEqual([30, 30]);
+    });
+
+    it('arrow keys and lining up take it along, as one undo step', () => {
+      const d = ballAt(23.2, 31);
+      const step = { type: 'nudge', dx: 1, dy: 0 } as const;
+      const keys = run(start(d), { type: 'select', refs: [P(0)] }, step, step, step);
+      expect(at(keys.diagram)).toEqual([26.2, 31]);
+      expect(run(keys, { type: 'undo' }).diagram).toEqual(d);
+      const row = run(start(d), { type: 'select', refs: [P(0), P(1)] }, { type: 'align', how: 'row' });
+      const a = row.diagram.players[0];
+      expect(a.y).not.toBe(30);
+      expect(at(row.diagram)[1] - a.y).toBeCloseTo(1, 5);
+      expect(run(row, { type: 'undo' }).diagram).toEqual(d);
+    });
+
+    it('stays when locked, when out of reach, and when wholly under the disc (so that it is found)', () => {
+      const locked = ballAt(23.2, 31);
+      locked.objects[0].locked = true;
+      expect(at(dragged(locked, P(0), 5, 5).diagram)).toEqual([23.2, 31]);
+      expect(at(dragged(ballAt(25.5, 30), P(0), 5, 5).diagram)).toEqual([25.5, 30]);
+      expect(at(dragged(ballAt(20, 30), P(0), 5, 5).diagram)).toEqual([20, 30]);
+      const cone = two({ objects: [{ id: 'c', type: 'cone', x: 23.2, y: 31 }] });
+      expect(at(dragged(cone, P(0), 5, 5).diagram)).toEqual([23.2, 31]);
+    });
+
+    it('selected with its player it moves once; at the edge the player still reaches it and the ball stays on the board', () => {
+      const d = ballAt(17, 30);
+      const s = run(start(d), { type: 'select', refs: [P(0), O(0)] }, { type: 'dragStart', hit: P(0) }, { type: 'dragMove', dx: 4, dy: 2 }, { type: 'dragEnd' });
+      expect(at(s.diagram)).toEqual([21, 32]);
+      const edge = dragged(d, P(0), -50, 0).diagram;
+      expect(edge.players[0].x).toBe(0);
+      expect(at(edge)).toEqual([0, 30]);
+    });
+
+    it('is no guide line for its own player', () => {
+      const d = ballAt(23.2, 31, { arrows: [] });
+      const s = run(start(d, 'guides'), { type: 'dragStart', hit: P(0), align: { landmarks: { xs: [], ys: [] }, tol: [2, 2] } }, { type: 'dragMove', dx: 3, dy: 0 }, { type: 'dragEnd' });
+      expect(s.diagram.players[0].x).toBe(23);
+      expect(at(s.diagram)).toEqual([26.2, 31]);
+    });
+
+    it('a pass that carries the ball to the next phase starts where its player now stands', () => {
+      const d = ballAt(23.2, 31, {
+        arrows: [{ kind: 'pass', from: [20, 30], to: [40, 60], bend: 0.3 }],
+        phases: [{ at: { a: { x: 20, y: 30 }, b: { x: 40, y: 60 }, ball: { x: 38, y: 58 } }, arrows: [] }],
+      });
+      const s = dragged(d, P(0), -6, 4).doc;
+      expect(s.arrows[0]).toMatchObject({ from: [14, 34], to: [40, 60] });
+      expect([s.objects[0].x, s.objects[0].y]).toEqual([17.2, 35]);
+      expect(s.phases?.[0].at.ball).toMatchObject({ x: 38, y: 58 });
+    });
   });
 
   it('copying and deleting a player leave the arrows as they are', () => {

@@ -2156,6 +2156,9 @@ const isOnMiddle = (p: DiagramPoint, i: { x: number; y: number }): boolean => Ma
  */
 const BALL_TOUCH_REACH = 0.8;
 
+/** The ball's own radius as drawn, in disc radii. */
+const BALL_R = 0.37;
+
 /** The player or ball whose middle is `p`: a player before a ball, the one on top first. */
 export function itemOnMiddle(d: DrillDiagram, p: DiagramPoint): { list: 'players' | 'objects'; index: number } | null {
   for (let index = d.players.length - 1; index >= 0; index--) if (isOnMiddle(p, d.players[index])) return { list: 'players', index };
@@ -2180,23 +2183,69 @@ export interface ArrowEndLink {
 function endOwner(d: DrillDiagram, p: DiagramPoint): Pick<ArrowEndLink, 'list' | 'index'> | null {
   const middle = itemOnMiddle(d, p);
   if (middle) return middle;
-  const k = evenK(d);
-  const disc = PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d);
-  const nearest = <I extends { x: number; y: number; scale?: number }>(items: readonly I[], at: DiagramPoint, reach: number, ok?: (i: I) => boolean): number => {
-    let best = -1;
-    let bestD = Infinity;
-    items.forEach((i, index) => {
-      const far = evenDist(at, [i.x, i.y], k);
-      if (far <= disc * ownScale(i) * reach && far < bestD && (!ok || ok(i))) [best, bestD] = [index, far];
-    });
-    return best;
-  };
-  const player = nearest(d.players, p, ATTACH_REACH);
+  const player = nearestItem(d, d.players, p, ATTACH_REACH);
   if (player >= 0) return { list: 'players', index: player };
-  const ball = nearest(d.objects, p, BALL_TOUCH_REACH, (o) => o.type === 'ball');
+  const ball = nearestItem(d, d.objects, p, BALL_TOUCH_REACH, (o) => o.type === 'ball');
   if (ball < 0) return null;
-  const feet = nearest(d.players, [d.objects[ball].x, d.objects[ball].y], ATTACH_REACH);
+  const feet = playerWithBall(d, d.objects[ball]);
   return feet >= 0 ? { list: 'players', index: feet } : { list: 'objects', index: ball };
+}
+
+/** The item nearest to `at`, at most `reach` of its own disc radii away (-1: none); of two as near, the one on top. */
+function nearestItem<I extends { x: number; y: number; scale?: number }>(d: DrillDiagram, items: readonly I[], at: DiagramPoint, reach: number, ok?: (i: I) => boolean): number {
+  const k = evenK(d);
+  const disc = discUnits(d);
+  let best = -1;
+  let bestD = Infinity;
+  items.forEach((i, index) => {
+    const far = evenDist(at, [i.x, i.y], k);
+    if (far <= disc * ownScale(i) * reach && far <= bestD && (!ok || ok(i))) [best, bestD] = [index, far];
+  });
+  return best;
+}
+
+/** A disc's radius at its normal size, in even units. */
+const discUnits = (d: DrillDiagram): number => PITCH_WIDTH * (DISC_SHARE[d.area] ?? DISC_SHARE.half) * itemScaleOf(d);
+
+/** Who has the ball: the nearest player at whose feet it lies (-1: nobody). */
+const playerWithBall = (d: DrillDiagram, ball: DrillDiagramObject): number => nearestItem(d, d.players, [ball.x, ball.y], ATTACH_REACH);
+
+/** A ball and the player it goes along with (indexes into `objects` and `players`). */
+export interface BallAtFeet {
+  ball: number;
+  player: number;
+}
+
+/**
+ * The balls that go along when `moving` moves: each one at the feet of a moving player who has it.
+ * Nothing is stored about who has a ball; like the arrow ends it is worked out once, before the move, so
+ * a ball passed on the way is never picked up. Not a ball that moves itself, a locked one, or one wholly
+ * under the disc: players are drawn and pressed before things, so moving the player is the only way to find it.
+ */
+export function ballsAtFeet(d: DrillDiagram, moving: readonly DiagramItemRef[]): BallAtFeet[] {
+  const out: BallAtFeet[] = [];
+  d.objects.forEach((o, ball) => {
+    if (o.type !== 'ball' || o.locked || hasRef(moving, { list: 'objects', index: ball })) return;
+    const player = playerWithBall(d, o);
+    if (player < 0 || !hasRef(moving, { list: 'players', index: player })) return;
+    const p = d.players[player];
+    const shows = evenDist([o.x, o.y], [p.x, p.y], evenK(d)) + discUnits(d) * ownScale(o) * BALL_R > discUnits(d) * ownScale(p);
+    if (shows) out.push({ ball, player });
+  });
+  return out;
+}
+
+/** `moved` (made from `base` by moving items) with each ball brought along by as much as its player moved; it stays on the board. */
+function followBalls(base: DrillDiagram, moved: DrillDiagram, balls: readonly BallAtFeet[]): DrillDiagram {
+  if (moved === base || balls.length === 0) return moved;
+  const objects = moved.objects.map((o, index) => {
+    const at = balls.find((b) => b.ball === index);
+    if (!at) return o;
+    const [was, now] = [base.players[at.player], moved.players[at.player]];
+    const [x, y] = clampPoint([o.x + now.x - was.x, o.y + now.y - was.y]);
+    return { ...o, x, y };
+  });
+  return { ...moved, objects };
 }
 
 /**
@@ -2206,7 +2255,8 @@ function endOwner(d: DrillDiagram, p: DiagramPoint): Pick<ArrowEndLink, 'list' |
  *
  * An arrow that carries someone to the next phase (see carriedBy) keeps its end: that end is where
  * they stand in the next phase, not the player who happens to be there now, and moving it would lose
- * the curve in the playback. Its start goes along with the one it carries.
+ * the curve in the playback. Its start goes along with the one it carries (the ball, when its player
+ * moves and takes it along).
  */
 export function arrowEndLinks(d: DrillDiagram, moving: readonly DiagramItemRef[], doc: DrillDiagram = d, frame = 0): ArrowEndLink[] {
   const carried = frame + 1 < frameCount(doc) ? carriedBy(d, diagramAtFrame(doc, frame + 1)) : null;
@@ -2216,7 +2266,7 @@ export function arrowEndLinks(d: DrillDiagram, moving: readonly DiagramItemRef[]
     for (const end of ['from', 'to'] as const) {
       const owner = endOwner(d, a[end]);
       if (!owner || !hasRef(moving, owner)) continue;
-      if (carries && (end === 'to' || !hasRef(carries, owner))) continue;
+      if (carries && (end === 'to' || !carries.some((c) => hasRef(moving, c)))) continue;
       links.push({ arrow, end, ...owner });
     }
   });
@@ -3013,6 +3063,8 @@ export interface DiagramEditorState {
   dragBase: DrillDiagram | null;
   /** The arrow ends that go along with what is moving: set when a drag, or a run of arrow-key steps, begins. */
   links: readonly ArrowEndLink[];
+  /** The balls that go along with their player: set at the same moment. */
+  balls: readonly BallAtFeet[];
   /** Consecutive edits with the same key (typing a label) are one undo step. */
   mergeKey: string | null;
   /** The pen's colour and width for the next stroke ("Kynä"). */
@@ -3091,11 +3143,12 @@ const sortedUnique = (v: number[]): number[] => {
  * The alignment candidates for dragging `selected` in `d`: the centres of every other player, thing,
  * text and area (arrows are left out: their ends sit on players already, and their many points would
  * make the guides jump about), and the area's landmarks. The moving centre is one item's point, or a
- * group's box centre.
+ * group's box centre. `along`: what goes along with them (a ball at the feet) is no candidate either.
  */
-export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input: AlignInput): AlignTargets | null {
+export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input: AlignInput, along: readonly DiagramItemRef[] = []): AlignTargets | null {
   const refs = validRefs(d, selected);
   if (refs.length === 0) return null;
+  const going = [...refs, ...along];
   const pts = refs.map((r) => itemAnchor(d, r));
   const xs0 = pts.map((p) => p[0]);
   const ys0 = pts.map((p) => p[1]);
@@ -3105,7 +3158,7 @@ export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input:
   const take = (list: DiagramItemRef['list'], n: number) => {
     for (let index = 0; index < n; index++) {
       const ref = { list, index } as DiagramItemRef;
-      if (hasRef(refs, ref)) continue;
+      if (hasRef(going, ref)) continue;
       const [x, y] = itemAnchor(d, ref);
       xs.push(x);
       ys.push(y);
@@ -3132,7 +3185,7 @@ export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input:
     points = [];
     for (const list of POINT_LISTS) {
       const n = (d[list] ?? []).length;
-      for (let index = 0; index < n; index++) if (!hasRef(refs, { list, index })) points.push(itemAnchor(d, { list, index }));
+      for (let index = 0; index < n; index++) if (!hasRef(going, { list, index })) points.push(itemAnchor(d, { list, index }));
     }
   }
   const edges = {
@@ -3415,6 +3468,7 @@ export const initialEditorState = (diagram: DrillDiagram | null | undefined, cou
     colors: {},
     dragBase: null,
     links: [],
+    balls: [],
     mergeKey: null,
     pen: { color: 'white', w: 1 },
   };
@@ -3473,8 +3527,16 @@ const snapArrowEnd = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint 
   return state.diagram.players.some(on) || state.diagram.objects.some((o) => o.type === 'ball' && on(o)) ? p : snapIf(state, p);
 };
 
-/** The arrow ends that go along when `moving` moves in the frame being edited. */
-const linksOf = (state: DiagramEditorState, moving: readonly DiagramItemRef[]): ArrowEndLink[] => arrowEndLinks(state.diagram, moving, state.doc, state.frame);
+/** What goes along when `moving` moves in the frame being edited: the balls at the players' feet, and the arrow ends on any of these. */
+const followersOf = (state: DiagramEditorState, moving: readonly DiagramItemRef[]): Pick<DiagramEditorState, 'links' | 'balls'> => {
+  const balls = ballsAtFeet(state.diagram, moving);
+  return { balls, links: arrowEndLinks(state.diagram, [...moving, ...ballRefs(balls)], state.doc, state.frame) };
+};
+const ballRefs = (balls: readonly BallAtFeet[]): DiagramItemRef[] => balls.map((b) => ({ list: 'objects', index: b.ball }));
+
+/** `moved` (made from `base`) with what goes along brought along. `whole`: see followArrowEnds. */
+const bringAlong = (base: DrillDiagram, moved: DrillDiagram, f: Pick<DiagramEditorState, 'links' | 'balls'>, whole?: readonly DiagramItemRef[]): DrillDiagram =>
+  followArrowEnds(base, followBalls(base, moved, f.balls), f.links, whole);
 
 /** The one selected item, if exactly one is selected. */
 const single = (state: DiagramEditorState): DiagramItemRef | null => (state.selected.length === 1 ? state.selected[0] : null);
@@ -3617,10 +3679,12 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const boxHandle = !action.hit && one?.list === 'zones' && state.diagram.zones[one.index]?.kind === 'rect';
       // What moves (owner r14): the selected items that are not locked.
       const moving = unlockedRefs(state.diagram, selected);
+      const followers = action.hit ? followersOf(state, moving) : { links: [], balls: [] };
       const align =
-        state.snapMode === 'guides' && action.align && (action.hit || boxHandle) && moving.length > 0 ? alignTargets(state.diagram, moving, action.align) : null;
-      const links = action.hit ? linksOf(state, moving) : [];
-      return { ...state, selected, dragBase: state.diagram, links, arrowStart: null, full: false, mergeKey: null, align, guides: null };
+        state.snapMode === 'guides' && action.align && (action.hit || boxHandle) && moving.length > 0
+          ? alignTargets(state.diagram, moving, action.align, ballRefs(followers.balls))
+          : null;
+      return { ...state, selected, dragBase: state.diagram, ...followers, arrowStart: null, full: false, mergeKey: null, align, guides: null };
     }
     case 'dragMove': {
       const base = state.dragBase;
@@ -3644,7 +3708,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const goals = moving
         .filter((r) => r.list === 'objects' && base.objects[r.index] && (moving.length === 1 || goalOnLine(base.objects[r.index], base.area)))
         .map((r) => r.index);
-      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), followArrowEnds(base, moved, state.links, moving)), guides };
+      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), bringAlong(base, moved, state, moving)), guides };
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
@@ -3744,16 +3808,16 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'align': {
       // (Lining up moves players, things and texts, never a selected arrow: its ends follow like any other's.)
       const moving = unlockedRefs(state.diagram, state.selected);
-      return commit(state, followArrowEnds(state.diagram, alignItems(state.diagram, moving, action.how), linksOf(state, moving)));
+      return commit(state, bringAlong(state.diagram, alignItems(state.diagram, moving, action.how), followersOf(state, moving)));
     }
     case 'numberPlayers':
       return commit(state, numberPlayers(state.diagram, state.selected));
     case 'nudge': {
       const moving = unlockedRefs(state.diagram, state.selected);
       // One run of steps is one move (one undo step): what goes along is decided at its first step.
-      const links = state.mergeKey === 'nudge' ? state.links : linksOf(state, moving);
+      const followers = state.mergeKey === 'nudge' ? { links: state.links, balls: state.balls } : followersOf(state, moving);
       const moved = translateItems(state.diagram, moving, action.dx, action.dy);
-      return { ...commit(state, followArrowEnds(state.diagram, moved, links, moving), { mergeKey: 'nudge' }), links };
+      return { ...commit(state, bringAlong(state.diagram, moved, followers, moving), { mergeKey: 'nudge' }), ...followers };
     }
     case 'lock':
       return commit(state, setLocked(state.diagram, state.selected, action.on));

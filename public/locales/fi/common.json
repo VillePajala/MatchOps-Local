@@ -610,7 +610,7 @@
     "confirmEndPeriod": "Päätetäänkö jakso {{period}} nyt? Kello siirtyy aikaan {{time}}, jakson loppuun.",
     "confirmEndMatch": "Päätetäänkö ottelu nyt? Kello siirtyy aikaan {{time}}, ottelun loppuun.",
     "confirmResetTitle": "Nollaa ajastin",
-    "confirmReset": "Nollataan ottelu kello?",
+    "confirmReset": "Nollataanko ottelukello?",
     "goalSuffix": "maali",
     "teamGoalButton": "Maali meille",
     "opponentGoalButton": "Vastustaja +1",
@@ -1110,6 +1110,8 @@
     "playerDropFailed": "Pelaajan sijoittaminen kentälle epäonnistui"
   },
   "newGameSetupModal": {
+    "unfinishedMatch": "Keskeneräinen ottelu",
+    "startOver": "Aloita alusta",
     "formatNudge": "{{ageGroup}} pelaa virallisesti muotoa {{official}}. Voit silti valita toisen – sarja voi poiketa.",
     "formationLabel": "Muodostelma",
     "formationAuto": "Automaattinen",

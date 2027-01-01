@@ -584,8 +584,8 @@ export default function Home() {
       // Deep-review fix: the scratch workspace (unsaved_game) is not a saved
       // game - counting it enabled stats rows and flipped first-time mode
       // on a phantom.
-      setHasSavedGames(Object.keys(games).filter(id => id !== 'unsaved_game').length > 0);
-      setHomeReadFailed(false);
+      const anyGames = Object.keys(games).some((id) => id !== 'unsaved_game');
+      setHasSavedGames(anyGames);
       // Milestones (D17): first and second game at full time. A no-op for
       // accounts that predate milestone tracking (see recordGameFinished).
       void recordGameFinished(
@@ -639,12 +639,18 @@ export default function Home() {
       // A failed roster read must not fall into the outer catch, which would
       // also hide "Resume" and every other start-screen signal.
       let roster: Player[] = [];
+      let rosterRead = true;
       try {
         roster = await getMasterRoster(userId);
       } catch (rosterErr) {
+        rosterRead = false;
         logger.warn('Failed to read roster for start screen', { error: rosterErr });
       }
-      setHasPlayers(roster.length > 0);
+      // No games and the players unreadable: not known to be a new coach, so Home says the read failed
+      // (a background re-check keeps what is shown, as in the outer catch).
+      if (rosterRead || anyGames) setHomeReadFailed(false);
+      else if (!inBackground) setHomeReadFailed(true);
+      if (rosterRead || !inBackground) setHasPlayers(roster.length > 0);
 
       // Recommended-setup signals for the Start Screen card.
       // teamLinkedGame uses the already-loaded games (synchronous). The extra reads
@@ -710,7 +716,8 @@ export default function Home() {
           logger.warn('Failed to compute recommended-setup signals', { error: setupErr });
           return false;
         });
-      return { signals };
+      // An unread roster never opens the setup wizard on a guess.
+      return { signals: rosterRead ? signals : signals.then(() => false) };
     } catch (error) {
       logger.warn('Failed to check initial game state', { error });
       // A background re-check (app resume) that fails - a transient IndexedDB error
@@ -772,8 +779,9 @@ export default function Home() {
       if (roster) setHasPlayers(roster.length > 0);
       // Also refreshed here so a cloud pull that brought or removed games updates
       // first-time mode and the stats rows (the scratch workspace is not a game).
-      setHasSavedGames(Object.keys(games).filter((id) => id !== 'unsaved_game').length > 0);
-      setHomeReadFailed(false);
+      const anyGames = Object.keys(games).some((id) => id !== 'unsaved_game');
+      setHasSavedGames(anyGames);
+      if (roster || anyGames) setHomeReadFailed(false);
       // The venue book learns here, and only here: every match that exists
       // adds or refreshes an entry, and a deleted match takes nothing away.
       // Written only when something moved, then the settings query is

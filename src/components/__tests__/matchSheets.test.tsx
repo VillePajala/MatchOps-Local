@@ -159,7 +159,7 @@ const SHEETS: Record<string, Row> = {
   },
   'finish a match: scorer': { page: () => finishing('after-record-add-goal'), name: 'Who scored?', outside: true, escape: false, back: true, focus: 'opener' },
   'finish a match: squad': { page: () => finishing('after-record-squad-change'), name: 'Select Players', outside: true, escape: false, back: true, focus: 'opener' },
-  'iPhone guide': { page: () => page((close) => <IosInstallGuideSheet onClose={close} />), name: 'Add MatchOps to the Home Screen', outside: true, escape: true, back: false, focus: 'opener' },
+  'iPhone guide': { page: () => page((close) => <IosInstallGuideSheet onClose={close} />), name: 'Add MatchOps to the Home Screen', outside: true, escape: true, back: true, focus: 'opener' },
   'all features': { page: home, name: 'All features', outside: true, escape: true, back: true, x: 'Close', focus: 'opener' },
 };
 
