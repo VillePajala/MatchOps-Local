@@ -39,18 +39,18 @@ npm run e2e:report
 
 ## The match day and the other staging scenarios
 
-`tests/e2e/scenarios/` drives the real app against the **staging** Supabase project, with throwaway accounts made for the run and deleted after it. Config: `playwright.staging.config.ts`. They run on demand only, not in CI, and refuse to start if anything points elsewhere than staging. They need `~/.supabase/access-token` (or `SUPABASE_ACCESS_TOKEN`) and Playwright's Chromium.
+`tests/e2e/scenarios/` drives the real app against the **staging** Supabase project, with throwaway accounts made for the run and deleted after it. Config: `playwright.staging.config.ts`; the match day has its own, `tests/e2e/matchday.config.ts`. They run on demand only, not in CI, and refuse to start if anything points elsewhere than staging. They need `~/.supabase/access-token` (or `SUPABASE_ACCESS_TOKEN`) and Playwright's Chromium.
 
 ```bash
-npm run e2e:matchday                      # build, then the match day (about 3 min; about 1 min of it is the tests)
-E2E_SKIP_BUILD=1 npm run e2e:matchday     # run against the build already in .next
-npm run e2e:matchday -- -g "M4"           # one test; extra Playwright args pass through
+bash tests/e2e/matchday.sh               # build, then the match day (about 3 min; about 1 min of it is the tests)
+E2E_SKIP_BUILD=1 bash tests/e2e/matchday.sh  # run against the build already in .next
+bash tests/e2e/matchday.sh -g "M4"       # one test; extra Playwright args pass through
 npm run e2e:scenarios:staging             # club and training scenarios, dev server, one worker
 npm run e2e:scenarios:cleanup             # only after an interrupted run: remove leftover e2e- accounts
 npx playwright show-report playwright-report-scenarios   # screenshots and traces of a failure
 ```
 
-**The match day** (`matchday.scenario.ts`) replaces the owner's hand check before a release. Phone screen 360×694, touch, Finnish. Each test has its own account, so they run two at a time and a failure names the part that broke:
+**The match day** (`matchday.e2e.ts`) replaces the owner's hand check before a release. Phone screen 360×694, touch, Finnish. Each test has its own account, so they run two at a time and a failure names the part that broke:
 
 | Test | Checks |
 |---|---|
@@ -60,7 +60,7 @@ npx playwright show-report playwright-report-scenarios   # screenshots and trace
 | M4 no network | goals logged offline survive an offline reload and reach the cloud when the network is back |
 | M5 backup | a goal added in the Goals card after the final whistle moves the result, deleting it puts it back; download a backup, delete the match, restore it: result, events, line-up and statistics are back, also in the cloud |
 
-It runs against a **production build**: opening the app offline relies on the service worker's copy of the built files. `scripts/e2e-matchday.sh` makes the build and refuses one that names any other Supabase project. `npm run e2e:scenarios:staging` leaves the match day out for the same reason. Requests to other Supabase projects, OpenAI, Sentry, Taso and Komoot are blocked in the browser.
+It runs against a **production build**: opening the app offline relies on the service worker's copy of the built files. `tests/e2e/matchday.sh` makes the build and refuses one that names any other Supabase project. `npm run e2e:scenarios:staging` leaves the match day out for the same reason. That check is the real guard; as a second net, the page's own requests to other Supabase projects, OpenAI, Sentry, Taso and Komoot are blocked in the browser (the service worker's are not seen there).
 
 No waiting for real minutes: "Päätä jakso" and "Päätä ottelu" move the clock to the end of the period. The pitch is a canvas, so who stands where is read from staging as the coach.
 

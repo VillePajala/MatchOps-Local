@@ -26,6 +26,8 @@ export interface Device {
 /**
  * Hosts a scenario never talks to, whatever the build was given: any Supabase
  * project but staging, the AI provider, error reporting, Taso, venue search.
+ * A second net: it sees the page's requests, not the service worker's own. What
+ * the app talks to is settled by its build (tests/e2e/matchday.sh checks it).
  */
 const OFF_LIMITS = new RegExp(
   `^https://(?!${STAGING_REF}\\.)[a-z0-9-]+\\.supabase\\.co/|^https://([a-z0-9.-]+\\.)?(openai\\.com|sentry\\.io|palloliitto\\.fi|torneopal\\.[a-z]+|komoot\\.io)/`,

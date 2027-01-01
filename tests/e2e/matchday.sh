@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # The whole match day in a phone browser, against a PRODUCTION BUILD of this
 # checkout that talks to the STAGING Supabase project
-# (tests/e2e/scenarios/matchday.scenario.ts, docs/06-testing/e2e-guide.md).
+# (tests/e2e/scenarios/matchday.e2e.ts, docs/06-testing/e2e-guide.md).
 #
-#   npm run e2e:matchday                          # build, then run
-#   E2E_SKIP_BUILD=1 npm run e2e:matchday         # run against the build already in .next
-#   npm run e2e:matchday -- -g "offline"          # extra Playwright args pass through
-#   E2E_CHROME=/usr/bin/google-chrome npm run e2e:matchday   # your own Chrome
+#   bash tests/e2e/matchday.sh                          # build, then run
+#   E2E_SKIP_BUILD=1 bash tests/e2e/matchday.sh         # run against the build already in .next
+#   bash tests/e2e/matchday.sh -g "M4"       # extra Playwright args pass through
+#   E2E_CHROME=/usr/bin/google-chrome bash tests/e2e/matchday.sh   # your own Chrome
 #
 # The addresses come from .env.development (staging). A build that names any
 # other Supabase project is refused, so an old production build left in .next
 # can never be tested by accident.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 STAGING_REF="uncyxrffqrloypgjalzz"
 # Variables set in the process win over .env files. Sentry stays empty: nothing is reported.
@@ -36,4 +36,4 @@ projects=$(grep -rhoE '[a-z0-9]{20}\.supabase\.co' .next/static | sort -u || tru
   echo "Refusing: the build in .next does not talk to staging only." >&2; exit 2; }
 
 E2E_SERVER=build E2E_WORKERS="${E2E_WORKERS:-2}" E2E_PORT="${E2E_PORT:-3008}" \
-  npx playwright test -c playwright.staging.config.ts scenarios/matchday "$@"
+  npx playwright test -c tests/e2e/matchday.config.ts "$@"

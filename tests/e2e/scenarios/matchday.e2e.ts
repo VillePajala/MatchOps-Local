@@ -2,7 +2,7 @@
  * The whole match day on STAGING, on a phone screen (360x694, touch, Finnish):
  * what the owner used to click through by hand before every release.
  *
- *   npm run e2e:matchday        (docs/06-testing/e2e-guide.md, "The match day")
+ *   bash tests/e2e/matchday.sh   (docs/06-testing/e2e-guide.md, "The match day")
  *
  * Same harness as the club and training scenarios: throwaway accounts, one
  * browser context per device, removed after the run. Every test has its own
