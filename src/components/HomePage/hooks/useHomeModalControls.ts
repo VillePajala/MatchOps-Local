@@ -38,8 +38,6 @@ export function useHomeModalControls({
     setIsSeasonTournamentModalOpen,
     isTrainingResourcesOpen,
     setIsTrainingResourcesOpen,
-    isGoalLogModalOpen,
-    setIsGoalLogModalOpen,
     isGameStatsModalOpen,
     setIsGameStatsModalOpen,
     isNewGameSetupModalOpen,
@@ -106,7 +104,6 @@ export function useHomeModalControls({
     setIsRosterModalOpen(false);
     setIsSeasonTournamentModalOpen(false);
     setIsTrainingResourcesOpen(false);
-    setIsGoalLogModalOpen(false);
     setIsGameStatsModalOpen(false);
     setIsNewGameSetupModalOpen(false);
     setIsSettingsModalOpen(false);
@@ -154,8 +151,6 @@ export function useHomeModalControls({
       setIsSeasonTournamentModalOpen,
       isTrainingResourcesOpen,
       setIsTrainingResourcesOpen,
-      isGoalLogModalOpen,
-      setIsGoalLogModalOpen,
       isGameStatsModalOpen,
       setIsGameStatsModalOpen,
       isNewGameSetupModalOpen,

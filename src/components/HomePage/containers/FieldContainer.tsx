@@ -517,7 +517,7 @@ export function FieldContainer({
           plannedAlertLevel={planPrompt.alertLevel}
           onPlannedSubSkip={plannedSubGroup ? skipPlannedSub : undefined}
           onPlannedSubMake={plannedSubGroup && applyPlannedSubs ? makePlannedSub : undefined}
-          onToggleGoalLogModal={quickGoal}
+          onQuickGoal={quickGoal}
           showSubTimer={showSubTimer}
           hasPlan={hasPlan === true}
           onShowSubTimerChange={liveGameId ? setShowSubTimer : undefined}

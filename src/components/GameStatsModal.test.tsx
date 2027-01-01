@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import GameStatsModal from './GameStatsModal';
 import { Player, Season, Tournament } from '@/types';
+import type { GoalCardActions } from './GameStatsModal/components/GoalsCard';
 import { GameEvent, SavedGamesCollection, AppState } from '@/types';
 import * as seasonsUtils from '@/utils/seasons';
 import * as tournamentsUtils from '@/utils/tournaments';
@@ -188,7 +189,7 @@ interface TestProps {
   onGameNotesChange: jest.Mock;
   onAddGameNote?: jest.Mock;
   onPlayerPositionsChange?: jest.Mock;
-  onAddGoal?: jest.Mock;
+  goalActions?: GoalCardActions;
   onOpenAssessments?: jest.Mock;
   onExportOneExcel?: jest.Mock;
   onOpenGameSettings?: jest.Mock;
@@ -233,6 +234,15 @@ const getDefaultProps = (): TestProps => ({
   onDeleteGameEvent: jest.fn(),
   onExportAggregateJson: jest.fn(),
   onExportAggregateCsv: jest.fn(),
+});
+
+const goalActions = (): GoalCardActions => ({
+  clock: () => ({ seconds: 90, ended: false }),
+  add: jest.fn(),
+  amend: jest.fn(),
+  undoAdd: jest.fn(),
+  restore: jest.fn(),
+  recalculateScore: jest.fn(),
 });
 
 // Helper to render with mocked context/providers
@@ -447,164 +457,35 @@ describe('GameStatsModal', () => {
     expect(cells[5]).toHaveTextContent('1,0'); // average points - this suite runs in Finnish: decimal comma (review 8.4)
   });
 
-  test('displays game event log correctly', async () => {
+  test('lists the goals with time, scorer and assister', async () => {
     await act(async () => {
       renderComponent(getDefaultProps());
     });
-    const goalLogSection = await screen.findByRole('heading', { name: i18n.t('gameStatsModal.goalLogTitle', 'Match events') });
-    const goalLogContainer = goalLogSection.parentElement as HTMLElement;
-
-    // Check for the first goal (Alice from Bob)
-    const firstGoalCard = within(goalLogContainer).getByText('02:00').closest('div.p-3');
-    expect(firstGoalCard).not.toBeNull();
-    if (firstGoalCard) {
-      expect(within(firstGoalCard as HTMLElement).getByText('Alice')).toBeInTheDocument();
-      expect(within(firstGoalCard as HTMLElement).getByText(new RegExp(i18n.t('common.assist', 'Assist') + '.*Bob'))).toBeInTheDocument();
-    }
-
-    // Check for the opponent goal
-    const opponentGoalCard = within(goalLogContainer).getByText('05:00').closest('div.p-3');
-    expect(opponentGoalCard).not.toBeNull();
-    if (opponentGoalCard) {
-      expect(within(opponentGoalCard as HTMLElement).getByText('Rivals')).toBeInTheDocument();
-    }
-
-    // Check for the third goal (Bob, unassisted)
-    const thirdGoalCard = within(goalLogContainer).getByText('08:20').closest('div.p-3');
-    expect(thirdGoalCard).not.toBeNull();
-    if (thirdGoalCard) {
-      expect(within(thirdGoalCard as HTMLElement).getByText('Bob')).toBeInTheDocument();
-      // Ensure no assister text is present
-      expect(within(thirdGoalCard as HTMLElement).queryByText(new RegExp(i18n.t('common.assist', 'Assist')))).not.toBeInTheDocument();
-    }
+    const rows = within(await screen.findByTestId('goals-card')).getAllByTestId('goal-row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^02:00Alice.*Bob/),
+      expect.stringMatching(new RegExp(`^05:00${i18n.t('goalsCard.opponentGoal', "Opponent's goal")}$`)),
+      expect.stringMatching(/^08:20Bob$/), // no assist, no assist line
+    ]);
   });
 
-  test('calls onDeleteGameEvent when delete button on an event is clicked and confirmed', async () => {
-    const mockProps = getDefaultProps();
+  /** @critical - deleting happens at once; the undo is the way back. */
+  test('a goal is edited and deleted from its row, without a question', async () => {
+    const mockProps = { ...getDefaultProps(), goalActions: goalActions() };
     await act(async () => {
       renderComponent(mockProps);
     });
-
-    const goalLogSection = await screen.findByRole('heading', { name: i18n.t('gameStatsModal.goalLogTitle', 'Match events') });
-    const goalLogContainer = goalLogSection.parentElement as HTMLElement;
-
-    const firstGoalCard = within(goalLogContainer).getByText('02:00').closest('div.p-3');
-    expect(firstGoalCard).not.toBeNull();
-
-    if (firstGoalCard) {
-      // Click the actions menu button (3-dot menu)
-      const actionsButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.actions', 'Actions') });
-      await act(async () => {
-        fireEvent.click(actionsButton);
-      });
-
-      // Wait for dropdown menu to appear, then click delete
-      await waitFor(() => {
-        const deleteButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.delete', 'Delete') });
-        expect(deleteButton).toBeInTheDocument();
-      });
-
-      const deleteButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.delete', 'Delete') });
-      await act(async () => {
-        fireEvent.click(deleteButton);
-      });
-    }
-
-    // Wait for confirmation modal to appear
-    await waitFor(() => {
-      expect(screen.getByText(i18n.t('gameStatsModal.confirmDeleteEvent'))).toBeInTheDocument();
-    });
-
-    // Click confirm button in modal (find the Delete button inside the dialog)
-    const allDeleteButtons = screen.getAllByRole('button', { name: i18n.t('common.delete', 'Delete') });
-    const modalConfirmButton = allDeleteButtons.find(btn => btn.closest('[role="dialog"]'));
-    await act(async () => {
-      fireEvent.click(modalConfirmButton!);
-    });
-
-    expect(mockProps.onDeleteGameEvent).toHaveBeenCalledWith('g1');
-  });
-
-  test('does not call onDeleteGameEvent if delete is cancelled', async () => {
-    const mockProps = getDefaultProps();
-    await act(async () => {
-      renderComponent(mockProps);
-    });
-
-    const goalLogSection = await screen.findByRole('heading', { name: i18n.t('gameStatsModal.goalLogTitle', 'Match events') });
-    const goalLogContainer = goalLogSection.parentElement as HTMLElement;
-
-    const firstGoalCard = within(goalLogContainer).getByText('02:00').closest('div.p-3');
-    expect(firstGoalCard).not.toBeNull();
-
-    if (firstGoalCard) {
-      // Click the actions menu button (3-dot menu)
-      const actionsButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.actions', 'Actions') });
-      await act(async () => {
-        fireEvent.click(actionsButton);
-      });
-
-      // Wait for dropdown menu to appear, then click delete
-      await waitFor(() => {
-        const deleteButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.delete', 'Delete') });
-        expect(deleteButton).toBeInTheDocument();
-      });
-
-      const deleteButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.delete', 'Delete') });
-      await act(async () => {
-        fireEvent.click(deleteButton);
-      });
-    }
-
-    // Wait for confirmation modal to appear
-    await waitFor(() => {
-      expect(screen.getByText(i18n.t('gameStatsModal.confirmDeleteEvent'))).toBeInTheDocument();
-    });
-
-    // Click cancel button in modal
-    const cancelButton = screen.getByRole('button', { name: i18n.t('common.cancel', 'Cancel') });
-    await act(async () => {
-      fireEvent.click(cancelButton);
-    });
-
-    expect(mockProps.onDeleteGameEvent).not.toHaveBeenCalled();
-  });
-
-  test('enters edit mode when edit button on an event is clicked', async () => {
-    const mockProps = getDefaultProps();
-    await act(async () => {
-      renderComponent(mockProps);
-    });
-
-    const goalLogSection = await screen.findByRole('heading', { name: i18n.t('gameStatsModal.goalLogTitle', 'Match events') });
-    const goalLogContainer = goalLogSection.parentElement as HTMLElement;
-
-    const firstGoalCard = within(goalLogContainer).getByText('02:00').closest('div.p-3');
-    expect(firstGoalCard).not.toBeNull();
-
-    if (firstGoalCard) {
-      // Click the actions menu button (3-dot menu)
-      const actionsButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.actions', 'Actions') });
-      await act(async () => {
-        fireEvent.click(actionsButton);
-      });
-
-      // Wait for dropdown menu to appear, then click edit
-      await waitFor(() => {
-        const editButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.edit', 'Edit') });
-        expect(editButton).toBeInTheDocument();
-      });
-
-      const editButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.edit', 'Edit') });
-      fireEvent.click(editButton);
-
-      // Check that edit mode is entered by looking for save/cancel buttons within the same card
-      expect(await within(firstGoalCard as HTMLElement).findByRole('button', { name: i18n.t('common.save', 'Save Changes') })).toBeInTheDocument();
-      expect(within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.cancel', 'Cancel') })).toBeInTheDocument();
-    }
-
-    // onUpdateGameEvent should NOT be called until save is clicked
+    fireEvent.click(await screen.findByRole('button', { name: /^02:00 Alice/ }));
+    const sheet = screen.getByTestId('goal-edit-sheet');
     expect(mockProps.onUpdateGameEvent).not.toHaveBeenCalled();
+    // A moment later: the sheet ignores the rest of a double tap (useDoubleTapGuard).
+    const shownAt = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(shownAt + 1000);
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('goal-delete'));
+    });
+    expect(mockProps.onDeleteGameEvent).toHaveBeenCalledWith('g1');
+    expect(screen.queryByTestId('goal-edit-sheet')).not.toBeInTheDocument();
   });
 
   test('displays correct data when switching tabs', async () => {
@@ -639,56 +520,6 @@ describe('GameStatsModal', () => {
       const allTournaments = screen.getAllByText('All Tournaments');
       expect(allTournaments.length).toBeGreaterThan(0);
     });
-  });
-
-  test('deletes a goal when delete is confirmed', async () => {
-    const mockProps = getDefaultProps();
-
-    await act(async () => {
-      renderComponent(mockProps);
-    });
-
-    // Find the goal log section
-    const goalLogSection = await screen.findByRole('heading', { name: i18n.t('gameStatsModal.goalLogTitle', 'Match events') });
-    const goalLogContainer = goalLogSection.parentElement as HTMLElement;
-
-    // Find the first goal card
-    const firstGoalCard = within(goalLogContainer).getByText('02:00').closest('div.p-3');
-    expect(firstGoalCard).not.toBeNull();
-
-    if (firstGoalCard) {
-      // Click the actions menu button (3-dot menu)
-      const actionsButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.actions', 'Actions') });
-      await act(async () => {
-        fireEvent.click(actionsButton);
-      });
-
-      // Wait for dropdown menu to appear, then click delete
-      await waitFor(() => {
-        const deleteButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.delete', 'Delete') });
-        expect(deleteButton).toBeInTheDocument();
-      });
-
-      const deleteButton = within(firstGoalCard as HTMLElement).getByRole('button', { name: i18n.t('common.delete', 'Delete') });
-      await act(async () => {
-        fireEvent.click(deleteButton);
-      });
-    }
-
-    // Wait for confirmation modal to appear
-    await waitFor(() => {
-      expect(screen.getByText(i18n.t('gameStatsModal.confirmDeleteEvent'))).toBeInTheDocument();
-    });
-
-    // Click confirm button in modal (find by role to get the specific delete button in modal)
-    const confirmButtons = screen.getAllByRole('button', { name: i18n.t('common.delete', 'Delete') });
-    const modalConfirmButton = confirmButtons.find(btn => btn.closest('[role="dialog"]'));
-    await act(async () => {
-      fireEvent.click(modalConfirmButton!);
-    });
-
-    // Check that onDeleteGameEvent was called with the correct goal ID
-    expect(mockProps.onDeleteGameEvent).toHaveBeenCalledWith('g1');
   });
 
   test('filters player list and selects with mouse', async () => {
@@ -1341,7 +1172,7 @@ describe('GameStatsModal', () => {
         ...getDefaultProps(),
         onPlayerPositionsChange: jest.fn(),
         onOpenAssessments: jest.fn(),
-        onAddGoal: jest.fn(),
+        goalActions: goalActions(),
         onExportOneExcel: jest.fn(),
       });
       await tabReady();
@@ -1507,6 +1338,21 @@ describe('GameStatsModal', () => {
       expect(screen.getByTestId('note-composer')).toBeInTheDocument();
     });
 
+    /** @critical Escape takes one layer at a time: a goal sheet or a share view, never the screen with it. */
+    it.each(['goals-add', 'spine-share-report', 'spine-taso-helper'])('Escape over %s closes only that', async (opener) => {
+      const onClose = jest.fn();
+      renderComponent({ ...getDefaultProps(), goalActions: goalActions(), onClose });
+      await tabReady();
+      fireEvent.click(screen.getByTestId(opener));
+      const top = opener === 'goals-add' ? 'goal-scorer-sheet' : 'report-hero';
+      expect(screen.getByTestId(top)).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId(top)).not.toBeInTheDocument());
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('omits the positions, assessments and export sections when their handlers are absent', async () => {
       renderComponent(getDefaultProps());
       await tabReady();
@@ -1514,19 +1360,16 @@ describe('GameStatsModal', () => {
       expect(stepKeys()).not.toContain('spine-assessments');
       expect(stepKeys()).not.toContain('spine-export');
       expect(stepKeys().slice(0, 3)).toEqual(['spine-goals', 'spine-taso', 'spine-report']);
-      expect(screen.queryByTestId('spine-add-goal')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('goals-add')).not.toBeInTheDocument();
       expect(screen.queryByTestId('spine-export-excel')).not.toBeInTheDocument();
     });
 
-    it('the Goals step hands off to the goal log and the Share step exports the current game', async () => {
-      const onAddGoal = jest.fn();
+    it('the Share step exports the current game', async () => {
       const onExportOneExcel = jest.fn();
       const onOpenAssessments = jest.fn();
-      renderComponent({ ...getDefaultProps(), onAddGoal, onExportOneExcel, onOpenAssessments });
+      renderComponent({ ...getDefaultProps(), onExportOneExcel, onOpenAssessments });
       await tabReady();
-      fireEvent.click(screen.getByTestId('spine-add-goal'));
       fireEvent.click(screen.getByTestId('spine-export-excel'));
-      expect(onAddGoal).toHaveBeenCalledTimes(1);
       expect(onExportOneExcel).toHaveBeenCalledWith('game1');
       // Assessments are removed for now: no hand-off even when wired.
       expect(screen.queryByTestId('spine-open-assessments')).not.toBeInTheDocument();

@@ -39,6 +39,14 @@ function setup(events: GameEvent[] = [goal]) {
   return { ...utils, onUpdateGameEvent, onClose };
 }
 
+let clock = 0;
+beforeEach(() => {
+  clock = new Date(2026, 11, 12, 12).getTime();
+  jest.spyOn(Date, 'now').mockImplementation(() => clock);
+});
+/** A deliberate tap: half a second after the one before. `after` for a double tap. */
+const tap = (el: Element, after = 500) => { clock += after; fireEvent.click(el); };
+
 const names = () =>
   within(screen.getByTestId('quick-goal-names')).getAllByRole('button').map((b) => b.textContent);
 
@@ -60,7 +68,7 @@ describe('QuickGoalSheet', () => {
   /** @critical Skip stores no scorer: the goal stays a team goal. */
   it('Skip closes without touching the goal', () => {
     const { onUpdateGameEvent, onClose } = setup();
-    fireEvent.click(screen.getByTestId('quick-goal-skip'));
+    tap(screen.getByTestId('quick-goal-skip'));
     expect(onUpdateGameEvent).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -68,7 +76,7 @@ describe('QuickGoalSheet', () => {
   /** @critical Scorer, then the optional assister step, on the same goal. */
   it('names the scorer, then offers the assister step without the scorer', () => {
     const { onUpdateGameEvent, onClose, rerender } = setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Toivo Korhonen' }));
+    tap(screen.getByRole('button', { name: 'Toivo Korhonen' }));
     expect(onUpdateGameEvent).toHaveBeenCalledWith({ ...goal, scorerId: 'p2' });
     expect(onClose).not.toHaveBeenCalled();
 
@@ -89,17 +97,37 @@ describe('QuickGoalSheet', () => {
     expect(names()).toHaveLength(squad.length - 1);
     expect(screen.queryByRole('button', { name: 'Toivo Korhonen' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Leo Nieminen' }));
+    tap(screen.getByRole('button', { name: 'Leo Nieminen' }));
     expect(onUpdateGameEvent).toHaveBeenLastCalledWith({ ...named, assisterId: 'p4' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('Skip on the assister step keeps the scorer and stores no assist', () => {
     const { onUpdateGameEvent, onClose } = setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Onni Virtanen' }));
-    fireEvent.click(screen.getByTestId('quick-goal-skip'));
+    tap(screen.getByRole('button', { name: 'Onni Virtanen' }));
+    tap(screen.getByTestId('quick-goal-skip'));
     expect(onUpdateGameEvent).toHaveBeenCalledTimes(1);
     expect(onUpdateGameEvent).toHaveBeenCalledWith({ ...goal, scorerId: 'p1' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /** @critical One grid stays on screen for both questions: each one starts the guard anew. */
+  it('a double tap answers one question only', () => {
+    const { onUpdateGameEvent, onClose } = setup();
+    // The second half of the double tap on "Goal for us".
+    tap(screen.getByRole('button', { name: 'Toivo Korhonen' }), 250);
+    tap(screen.getByTestId('quick-goal-skip'), 0);
+    expect(onUpdateGameEvent).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    tap(screen.getByRole('button', { name: 'Toivo Korhonen' }));
+    tap(screen.getByRole('button', { name: 'Leo Nieminen' }), 250);
+    tap(screen.getByTestId('quick-goal-skip'), 0);
+    expect(onUpdateGameEvent).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    tap(screen.getByRole('button', { name: 'Leo Nieminen' }));
+    expect(onUpdateGameEvent).toHaveBeenCalledTimes(2);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

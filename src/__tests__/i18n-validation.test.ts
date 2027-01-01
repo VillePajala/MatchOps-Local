@@ -1010,7 +1010,9 @@ describe('Translation File Validation', () => {
       // Opponent goal logged at once (owner 2026-12-31): -timerOverlay.confirmOpponentGoal / confirmOpponentGoalTitle. 5642.
       // Empty and failed views (visual step 6): +23 card titles, lines and buttons, -3 lines the cards replace. 5662.
       // The unfinished new-match form: +newGameSetupModal.unfinishedMatch, startOver. 5664.
-      expect(enKeys.length).toBe(5664);
+      // Goals edited in the finish screen's Goals card: the goal log's keys out, goalsCard.* in; recap.subtitle -> recap.cue, +recap.alsoInSquad.
+      // Shared texts in words: +evidence.textTitle, evidence.allTime, planDayReport.onBench. 5644.
+      expect(enKeys.length).toBe(5644);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1341,7 +1343,9 @@ describe('Translation File Validation', () => {
       // Planner's side-by-side view removed: -lineup.viewSingle, viewGrid, -overview.editLineup. 5644.
       // Empty and failed views (visual step 6): +23 card titles, lines and buttons, -3 lines the cards replace. 5662.
       // The unfinished new-match form: +2 (see EN above). 5664.
-      expect(fiKeys.length).toBe(5664);
+      // Goals card in place of the goal log, recap.cue + alsoInSquad (see EN).
+      // Shared texts in words: +3, see EN above. 5644.
+      expect(fiKeys.length).toBe(5644);
     });
   });
 });

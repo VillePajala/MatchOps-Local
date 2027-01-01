@@ -23,8 +23,8 @@
 
 import type { GameStats } from '@/utils/playerStats';
 import type { GameType } from '@/types/game';
-import { formatTeams } from '@/utils/gameResult';
-import { positionAbbrevKey, positionSportOf } from '@/config/positions';
+import { formatMatchLine } from '@/utils/gameResult';
+import { positionLabelKey, positionSportOf } from '@/config/positions';
 
 export interface EvidenceNote {
   gameDate: string;
@@ -43,7 +43,7 @@ export interface EvidenceGame {
   awayScore: number;
   /** Position ids this player was recorded at in that game. */
   positions: string[];
-  /** The game's sport: futsal's positions have their own short codes (T35). */
+  /** The game's sport: futsal's positions have their own names (T35). */
   gameType?: GameType;
 }
 
@@ -122,14 +122,18 @@ export function buildPlayerEvidence(input: EvidenceInput, t: EvidenceTranslate):
   const positionLine = [...positionCounts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([id, n]) => {
-      const text = positionAbbrevKey(id, countSport);
+      const text = positionLabelKey(id, countSport);
       return `${t(text.key, text.fallback)} ${n}`;
     })
     .join(', ');
 
-  // Stored home score first is already home team first; both names say whose is whose.
-  const matchOf = (g: EvidenceGame) =>
-    `${formatTeams(g.teamName?.trim() || t('newGameSetupModal.defaultTeamName', 'My Team'), g.opponentName, g.homeOrAway)} ${g.homeScore}-${g.awayScore}`;
+  const matchOf = (g: EvidenceGame) => {
+    const [ours, theirs] = g.homeOrAway === 'away' ? [g.awayScore, g.homeScore] : [g.homeScore, g.awayScore];
+    return formatMatchLine(g.teamName?.trim() || t('newGameSetupModal.defaultTeamName', 'My Team'), g.opponentName, ours, theirs, g.homeOrAway);
+  };
+  const resultLetter: Record<string, string> = {
+    W: t('export.winShort', 'W'), D: t('export.tieShort', 'D'), L: t('export.lossShort', 'L'),
+  };
   const byId = new Map(input.games.map((g) => [g.gameId, g]));
 
   const gameLines = input.stats
@@ -138,9 +142,9 @@ export function buildPlayerEvidence(input: EvidenceInput, t: EvidenceTranslate):
     .map((s) => {
       const g = byId.get(s.gameId);
       const parts = [
-        `${dayMonth(s.date)} ${g ? matchOf(g) : s.opponentName}${s.result === 'N/A' ? '' : ` ${s.result}`}`,
+        `${dayMonth(s.date)} ${g ? matchOf(g) : s.opponentName}${resultLetter[s.result] ? ` ${resultLetter[s.result]}` : ''}`,
       ];
-      if (g && g.positions.length) parts.push(g.positions.map((p) => { const text = positionAbbrevKey(p, g.gameType); return t(text.key, text.fallback); }).join('/'));
+      if (g && g.positions.length) parts.push(g.positions.map((p) => { const text = positionLabelKey(p, g.gameType); return t(text.key, text.fallback); }).join('/'));
       const tally: string[] = [];
       if (s.goals) tally.push(`${s.goals} ${t('evidence.goalsShort', 'g')}`);
       if (s.assists) tally.push(`${s.assists} ${t('evidence.assistsShort', 'a')}`);
@@ -165,7 +169,7 @@ export function buildPlayerEvidence(input: EvidenceInput, t: EvidenceTranslate):
   });
 
   const blocks: string[] = [];
-  blocks.push([`${input.playerName} - ${t('evidence.title', 'Player summary')}`, input.periodLabel].join('\n'));
+  blocks.push([t('evidence.textTitle', '{{name}} – player summary', { name: input.playerName }), input.periodLabel].join('\n'));
   if (input.sections.totals) {
     blocks.push([
       `${t('evidence.games', 'Games')}: ${input.gamesPlayed}`,

@@ -249,8 +249,6 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
     // isLoadGameModalOpen lifted to ClubModalsHost (L.3a)
     // isRosterModalOpen lifted to ClubModalsHost (L.2)
     // isSeasonTournamentModalOpen lifted to ClubModalsHost (L.1)
-    isGoalLogModalOpen,
-    // setIsGoalLogModalOpen not used - modal controlled by timer management
     isGameStatsModalOpen,
     setIsGameStatsModalOpen,
     // isSettingsModalOpen/settingsInitialTab not needed - SettingsModal renders
@@ -379,7 +377,6 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
 
   const modalManagerProps: ModalManagerProps = {
     state: {
-      isGoalLogModalOpen,
       quickGoalEventId: timerManagement.quickGoalEventId,
       isGameStatsModalOpen,
       isGameSettingsModalOpen,
@@ -409,12 +406,9 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
       updateGameDetailsMutation,
     },
     handlers: {
-      toggleGoalLogModal: timerManagement.handleToggleGoalLogModal,
       closeQuickGoal: timerManagement.handleCloseQuickGoal,
       nameQuickGoal: timerManagement.handleNameQuickGoal,
-      addGoalEvent: timerManagement.handleAddGoalEvent,
-      logOpponentGoal: timerManagement.handleLogOpponentGoal,
-      recalculateScore: timerManagement.handleRecalculateScoreFromEvents,
+      goalCardActions: timerManagement.goalCardActions,
       updateGameEvent: handleUpdateGameEvent,
       addGameNote: handleAddGameNote,
       applyReportDraft: handleApplyReportDraft,
@@ -487,10 +481,6 @@ export function useModalOrchestration(props: UseModalOrchestrationProps): UseMod
       wrapUpToAssessments: () => {
         setIsGameStatsModalOpen(false);
         setIsPlayerAssessmentModalOpen(true);
-      },
-      wrapUpToGoalLog: () => {
-        setIsGameStatsModalOpen(false);
-        timerManagement.handleOpenGoalLogModal();
       },
       // App settings sits at the same layer as the stats modal, so opening it
       // from inside that modal put it UNDERNEATH and looked like a dead button.

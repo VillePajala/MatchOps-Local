@@ -18,10 +18,10 @@
 
 import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
-import { formatScore, formatTeams, resolveGameResult, withGameSide, type GameResult, type GameSide } from '@/utils/gameResult';
+import { formatScore, formatTeams, resolveGameResult, TEXT_SCORE_DASH, withGameSide, type GameResult, type GameSide } from '@/utils/gameResult';
 import { getShootoutTally } from '@/utils/shootout';
-import { orderPositionIds, positionAbbrevKey, POSITION_IDS } from '@/config/positions';
-import { getPositionLabel, isSidelinePosition } from '@/utils/positionLabels';
+import { orderPositionIds, positionAbbrevKey, positionLabelKey, POSITION_IDS } from '@/config/positions';
+import { getPositionLabel, isSidelinePosition, positionIdOfLabel } from '@/utils/positionLabels';
 import { hasPlayEvents } from './reapply';
 import type { PlaytimePlan } from './types';
 
@@ -78,6 +78,8 @@ export interface DayReportPlayerRow {
    * shows for that game ("GK", "LB, ST"), or NOT_IN_GAME.
    */
   positions: string[];
+  /** The same in words, for the shared text ("Goalkeeper", "on the bench"). */
+  positionNames: string[];
   goals: number;
   assists: number;
 }
@@ -176,9 +178,6 @@ function startingPitchLabels(game: PositionSourceGame): Map<string, string> {
   return out;
 }
 
-/** Pitch labels without a position id of their own fold into the nearest one. */
-const PITCH_LABEL_TO_POSITION_ID: Record<string, string> = { LDM: 'cdm', RDM: 'cdm', LAM: 'cam', RAM: 'cam' };
-
 /**
  * Position ids per player for one game, from the SAME source as
  * `positionsForGame` (and so the competition report): the recorded positions,
@@ -190,11 +189,14 @@ export function positionIdsForGame(game: PositionSourceGame): Record<string, str
   if (recorded.length > 0) return Object.fromEntries(recorded);
   const out: Record<string, string[]> = {};
   startingPitchLabels(game).forEach((label, playerId) => {
-    const id = PITCH_LABEL_TO_POSITION_ID[label] ?? label.toLowerCase();
+    const id = positionIdOfLabel(label);
     if (POSITION_IDS.includes(id)) out[playerId] = [id];
   });
   return out;
 }
+
+/** SUB in words. */
+export const benchName = (t: DayReportTranslate): string => t('planDayReport.onBench', 'on the bench');
 
 /**
  * Position label(s) per player for one game, using the SAME source and labels
@@ -208,24 +210,30 @@ export function positionIdsForGame(game: PositionSourceGame): Record<string, str
  * A squad member with no position from that source sat on the bench at the
  * start (or was not recorded): shown as SUB, the pitch's own label for the
  * sideline. Players outside the squad get no entry.
+ *
+ * `as` 'name' gives the same in words, for the shared texts parents read: the
+ * position's full name, and "on the bench" for SUB.
  */
-export function positionsForGame(game: AppState, t: DayReportTranslate): Map<string, string> {
+export function positionsForGame(game: AppState, t: DayReportTranslate, as: 'code' | 'name' = 'code'): Map<string, string> {
   const out = new Map<string, string>();
   const recorded = Object.entries(game.playerPositions ?? {}).filter(([, ids]) => (ids ?? []).length > 0);
 
   if (recorded.length > 0) {
     for (const [playerId, ids] of recorded) {
       const labels = orderPositionIds(ids).map((id) => {
-        const { key, fallback } = positionAbbrevKey(id, game.gameType);
+        const { key, fallback } = (as === 'name' ? positionLabelKey : positionAbbrevKey)(id, game.gameType);
         return t(key, fallback);
       });
       out.set(playerId, labels.join(', '));
     }
   } else {
-    startingPitchLabels(game).forEach((label, playerId) => out.set(playerId, t(`positions.${label}`, label)));
+    startingPitchLabels(game).forEach((label, playerId) => {
+      const name = positionLabelKey(positionIdOfLabel(label), game.gameType);
+      out.set(playerId, as === 'name' ? t(name.key, name.fallback) : t(`positions.${label}`, label));
+    });
   }
 
-  const sub = t('positions.SUB', 'SUB');
+  const sub = as === 'name' ? benchName(t) : t('positions.SUB', 'SUB');
   for (const id of game.selectedPlayerIds ?? []) {
     if (!out.has(id)) out.set(id, sub);
   }
@@ -281,6 +289,7 @@ export function buildDayReport(
 
   // Per played game: positions, and the goals/assists of our own goals.
   const perGame = playedInputs.map(({ game }) => positionsForGame(game, t));
+  const namesPerGame = playedInputs.map(({ game }) => positionsForGame(game, t, 'name'));
   const goals = new Map<string, number>();
   const assists = new Map<string, number>();
   const bump = (map: Map<string, number>, id: string | undefined) => {
@@ -316,6 +325,7 @@ export function buildDayReport(
         playerId,
         name: person ? shortName(person) || person.name : t('recap.unknownPlayer', 'Unknown'),
         positions: perGame.map((m) => m.get(playerId) ?? NOT_IN_GAME),
+        positionNames: namesPerGame.map((m) => m.get(playerId) ?? NOT_IN_GAME),
         goals: goals.get(playerId) ?? 0,
         assists: assists.get(playerId) ?? 0,
       };
@@ -352,7 +362,7 @@ export function formatDayRecord(record: DayReport['record'], t: DayReportTransla
 }
 
 /**
- * "Kotkat – Kallion Kiri", home team first; the generic own-team name when the
+ * "Kotkat–Kallion Kiri", home team first; the generic own-team name when the
  * game has none, so the order of the score is never left open.
  */
 export function formatDayTeams(row: DayReportGameRow, t: DayReportTranslate): string {
@@ -360,15 +370,21 @@ export function formatDayTeams(row: DayReportGameRow, t: DayReportTranslate): st
     row.teamName || t('newGameSetupModal.defaultTeamName', 'My Team'),
     row.opponentName || t('planDayReport.unknownOpponent', 'Opponent'),
     row.homeOrAway,
+    '–',
   );
 }
 
 /** "2–1" home team first, plus the shootout when it decided a level game: "1–1 (rp. 4–3)". */
-export function formatDayScore(row: DayReportGameRow, t: DayReportTranslate): string {
-  const score = formatScore(row.ourScore, row.theirScore, row.homeOrAway);
+export function formatDayScore(row: DayReportGameRow, t: DayReportTranslate, dash?: string): string {
+  const score = formatScore(row.ourScore, row.theirScore, row.homeOrAway, dash);
   return row.shootout
-    ? `${score} (${t('planDayReport.penaltiesShort', 'pens')} ${formatScore(row.shootout.us, row.shootout.them, row.homeOrAway)})`
+    ? `${score} (${t('planDayReport.penaltiesShort', 'pens')} ${formatScore(row.shootout.us, row.shootout.them, row.homeOrAway, dash)})`
     : score;
+}
+
+/** A played game in the shared text: "Kotkat–Kallion Kiri 2–1". */
+export function formatDayMatch(row: DayReportGameRow, t: DayReportTranslate): string {
+  return `${formatDayTeams(row, t)} ${formatDayScore(row, t, TEXT_SCORE_DASH)}`;
 }
 
 const RESULT_EMOJI: Record<GameResult, string> = { W: '✅', D: '➖', L: '❌' };
@@ -379,12 +395,12 @@ const RESULT_EMOJI: Record<GameResult, string> = { W: '✅', D: '➖', L: '❌' 
  *   ⚽ Kotkat P11 · Joulufutis 12.12. (Hakalan halli)
  *   1V 1T 1H
  *
- *   ✅ Kotkat P11 – Kallion Kiri 2–1
- *   ➖ Harjun Haukat – Kotkat P11 1–1
- *   ❌ Rantakylän FC – Kotkat P11 2–0
+ *   ✅ Kotkat P11–Kallion Kiri 2–1
+ *   ➖ Harjun Haukat–Kotkat P11 1–1
+ *   ❌ Rantakylän FC–Kotkat P11 2–0
  *
- *   Pelaajat (pelipaikka 1./2./3. pelissä · maalit+syötöt):
- *   Eeli: GK / GK / LB · 1+0
+ *   Pelaajat (pelipaikka 1./2./3. ottelussa · maalit+syötöt):
+ *   Eeli: Maalivahti / Maalivahti / Hyökkääjä · 1+0
  *
  *   <the coach's own day text>
  *
@@ -400,12 +416,11 @@ export function buildDayReportShareText(report: DayReport, coachText: string, t:
   if (report.games.length > 0) {
     blocks.push(
       report.games
-        .map((g) => {
-          const teams = formatDayTeams(g, t);
-          return g.played && g.result
-            ? `${RESULT_EMOJI[g.result]} ${teams} ${formatDayScore(g, t)}`
-            : `⏳ ${teams} (${t('planDayReport.notPlayedYet', 'not played yet')})`;
-        })
+        .map((g) =>
+          g.played && g.result
+            ? `${RESULT_EMOJI[g.result]} ${formatDayMatch(g, t)}`
+            : `⏳ ${formatDayTeams(g, t)} (${t('planDayReport.notPlayedYet', 'not played yet')})`,
+        )
         .join('\n'),
     );
   }
@@ -420,7 +435,7 @@ export function buildDayReportShareText(report: DayReport, coachText: string, t:
     blocks.push(
       [
         heading,
-        ...report.players.map((p) => `${p.name}: ${p.positions.join(' / ')} · ${p.goals}+${p.assists}`),
+        ...report.players.map((p) => `${p.name}: ${p.positionNames.join(' / ')} · ${p.goals}+${p.assists}`),
       ].join('\n'),
     );
   }

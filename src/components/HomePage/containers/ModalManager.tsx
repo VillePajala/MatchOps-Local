@@ -7,7 +7,7 @@ import { lazyModal } from '@/components/lazyModal';
 import { useTranslation } from 'react-i18next';
 import ModalPortal from '@/components/ModalPortal';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
-import GoalLogModal from '@/components/GoalLogModal';
+import type { GoalCardActions } from '@/components/GameStatsModal/components/GoalsCard';
 import QuickGoalSheet from '@/components/QuickGoalSheet';
 const GameSettingsModal = lazyModal(() => import('@/components/GameSettingsModal'));
 import PlayerAssessmentModal from '@/components/PlayerAssessmentModal';
@@ -39,7 +39,6 @@ import { MODAL_BACKDROP, Z_LAYER, dialogBodyStyle, dialogContainerStyle, dialogT
 const TEAM_CHOICE = `${secondaryButtonStyle} w-full justify-start! text-left`;
 
 interface ModalManagerState {
-  isGoalLogModalOpen: boolean;
   /** The goal the quick "Who scored?" sheet is naming (D16), or null/absent when closed. */
   quickGoalEventId?: string | null;
   isGameStatsModalOpen: boolean;
@@ -74,14 +73,12 @@ interface ModalManagerData {
 }
 
 interface ModalManagerHandlers {
-  toggleGoalLogModal: () => void;
   /** Closes the quick "Who scored?" sheet; the goal stays as logged. */
   closeQuickGoal?: () => void;
   /** Names the quick goal's scorer/assister as part of the goal's own undo step. */
   nameQuickGoal?: (event: GameEvent) => void;
-  addGoalEvent: (playerId: string | undefined, assistId?: string) => void;
-  logOpponentGoal: (timeSeconds: number) => void;
-  recalculateScore: () => void;
+  /** The finish screen's Goals card. */
+  goalCardActions: GoalCardActions;
   updateGameEvent: (event: GameEvent) => void;
   /** Returns true when the note was dispatched; the inbox deletes the audio only then. */
   addGameNote?: (note: GameNoteInput) => boolean;
@@ -140,8 +137,6 @@ interface ModalManagerHandlers {
   /** W6: wrap-up rows navigate to where the item is completed. */
   wrapUpToGameSettings: (section: 'roster' | 'competition') => void;
   wrapUpToAssessments: () => void;
-  /** Phase 1b: the Goals step's add button - leave the stats view, open the goal log. */
-  wrapUpToGoalLog: () => void;
   /** Leave the stats view, then open app settings (same layer, so order matters). */
   wrapUpToAppSettings: () => void;
   wrapUpToRoster?: () => void;
@@ -179,7 +174,6 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
   // intact so back#2 reaches Home. useModalHardwareBack would instead re-push
   // the sentinel via setTimeout AFTER back#1 - a re-arm that fails on Android
   // WebViews, so back#2 exited the app (device bug).
-  useHardwareBackSubLevel(state.isGoalLogModalOpen, handlers.toggleGoalLogModal);
   const closeQuickGoal = handlers.closeQuickGoal;
   const quickGoalOpen = Boolean(state.quickGoalEventId && closeQuickGoal);
   useHardwareBackSubLevel(quickGoalOpen, () => closeQuickGoal?.());
@@ -199,23 +193,6 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
         {/* PersonnelManagerModal + SeasonTournamentManagementModal LIFTED to
             ClubModalsHost (L.1); RosterSettingsModal + TeamManagerModal LIFTED
             there too (L.2) - never render them here again (dual-render guard). */}
-        <GoalLogModal
-          isOpen={state.isGoalLogModalOpen}
-          onClose={handlers.toggleGoalLogModal}
-          onLogGoal={handlers.addGoalEvent}
-          onLogOpponentGoal={handlers.logOpponentGoal}
-          availablePlayers={data.playersForCurrentGame}
-          currentTime={data.gameSessionState.timeElapsedInSeconds}
-          currentGameId={data.currentGameId}
-          gameEvents={data.gameSessionState.gameEvents}
-          homeScore={data.gameSessionState.homeScore}
-          awayScore={data.gameSessionState.awayScore}
-          homeOrAway={data.gameSessionState.homeOrAway}
-          onUpdateGameEvent={handlers.updateGameEvent}
-          onDeleteGameEvent={handlers.deleteGameEvent}
-          onRecalculateScore={handlers.recalculateScore}
-        />
-
         {/* Quick goal entry (D16): the goal is already logged; this only names
             the scorer and assister, from the whole squad. */}
         {state.quickGoalEventId && closeQuickGoal && (
@@ -277,7 +254,7 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
           onOpenRoster={handlers.wrapUpToRoster}
           onOpenGameSettings={handlers.wrapUpToGameSettings}
           onOpenAssessments={assessmentsEnabled ? handlers.wrapUpToAssessments : undefined}
-          onAddGoal={handlers.wrapUpToGoalLog}
+          goalActions={handlers.goalCardActions}
           onFinishDone={handlers.finishDone}
         />
       )}

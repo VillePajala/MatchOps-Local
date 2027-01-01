@@ -1,6 +1,12 @@
 // Default game ID for unsaved/temporary games
 export const DEFAULT_GAME_ID = 'unsaved_game';
 
+/** A second tap on "Opponent +1" within this time is a double tap, not another goal. */
+export const OPPONENT_GOAL_DOUBLE_TAP_MS = 1000;
+
+/** A tap this soon after a goal sheet appeared is the second half of the double tap that opened it. */
+export const SHEET_DOUBLE_TAP_MS = 400;
+
 /**
  * Premium enforcement feature flag
  *

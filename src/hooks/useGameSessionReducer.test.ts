@@ -1287,6 +1287,30 @@ describe('gameSessionReducer', () => {
   /**
    * @critical Game events are core data (goals, cards, substitutions)
    */
+  /** @critical the Goals card: event and score in one step */
+  describe('ADD_GOAL_EVENT', () => {
+    const g = (id: string, type: GameEvent['type'] = 'goal'): GameEvent => ({ id, type, time: 60 });
+    const at = (over: Partial<GameSessionState>): GameSessionState => ({ ...initialGameSessionStatePlaceholder, ...over });
+
+    it.each([
+      ['home', 'goal', 1, 0], ['home', 'opponentGoal', 0, 1], ['away', 'goal', 0, 1], ['away', 'opponentGoal', 1, 0],
+    ] as const)('%s game, %s: raises the right side', (homeOrAway, type, homeScore, awayScore) => {
+      const next = gameSessionReducer(at({ homeOrAway, homeScore: 0, awayScore: 0, gameEvents: [] }), {
+        type: 'ADD_GOAL_EVENT', payload: { event: g('a', type), raiseScore: true },
+      });
+      expect(next).toMatchObject({ homeScore, awayScore, gameEvents: [{ id: 'a' }] });
+    });
+
+    it('fills a gap without raising the score, and puts a deleted goal back to its place once', () => {
+      const state = at({ homeScore: 3, awayScore: 0, gameEvents: [g('a'), g('c')] });
+      const action: GameSessionAction = { type: 'ADD_GOAL_EVENT', payload: { event: g('b'), raiseScore: false, index: 1 } };
+      const next = gameSessionReducer(state, action);
+      expect(next.gameEvents.map((e) => e.id)).toEqual(['a', 'b', 'c']);
+      expect(next.homeScore).toBe(3);
+      expect(gameSessionReducer(next, action)).toBe(next); // Undo tapped twice
+    });
+  });
+
   describe('ADD_GAME_EVENT', () => {
     it('should add event to gameEvents array', () => {
       const state = createBaseState({ gameEvents: [] });

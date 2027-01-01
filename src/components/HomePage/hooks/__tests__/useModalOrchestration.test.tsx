@@ -144,15 +144,12 @@ const createMockProps = (overrides?: DeepPartial<UseModalOrchestrationProps>): U
     handleSubstitutionMade: jest.fn(),
     handleSetSubInterval: jest.fn(),
     handleToggleLargeTimerOverlay: jest.fn(),
-    handleToggleGoalLogModal: jest.fn(),
-    handleOpenGoalLogModal: jest.fn(),
-    handleAddGoalEvent: jest.fn(),
     handleQuickGoal: jest.fn(),
     quickGoalEventId: null,
     handleCloseQuickGoal: jest.fn(),
     handleNameQuickGoal: jest.fn(),
     handleLogOpponentGoal: jest.fn(),
-    handleRecalculateScoreFromEvents: jest.fn(),
+    goalCardActions: { clock: jest.fn(), add: jest.fn(), amend: jest.fn(), undoAdd: jest.fn(), restore: jest.fn(), recalculateScore: jest.fn() },
     timerInteractions: {
       toggleLargeOverlay: jest.fn(),
       quickGoal: jest.fn(),
@@ -310,7 +307,6 @@ describe('useModalOrchestration', () => {
       // isInstructionsModalOpen/isSettingsModalOpen LIFTED too (L.0b);
       // isPersonnelManagerOpen/isSeasonTournamentModalOpen LIFTED too (L.1);
       // isTeamManagerOpen/isRosterModalOpen LIFTED too (L.2)
-      expect(state).toHaveProperty('isGoalLogModalOpen');
       expect(state).toHaveProperty('isGameStatsModalOpen');
       // isLoadGameModalOpen lifted to ClubModalsHost (L.3a);
       // isNewGameSetupModalOpen lifted to ClubModalsHost (L.3b)
@@ -358,7 +354,6 @@ describe('useModalOrchestration', () => {
       // isLoadGameModalOpen lifted to ClubModalsHost (L.3a);
       // isRosterModalOpen lifted to ClubModalsHost (L.2);
       // isSeasonTournamentModalOpen lifted to ClubModalsHost (L.1)
-      expect(state.isGoalLogModalOpen).toBe(false);
       expect(state.isGameStatsModalOpen).toBe(false);
       // isNewGameSetupModalOpen lifted to ClubModalsHost (L.3b)
       // isSettingsModalOpen lifted to ClubModalsHost (L.0b) - not in ModalManager state
@@ -677,15 +672,12 @@ describe('useModalOrchestration', () => {
         handleSubstitutionMade: jest.fn(),
         handleSetSubInterval: jest.fn(),
         handleToggleLargeTimerOverlay: jest.fn(),
-        handleToggleGoalLogModal: jest.fn(),
-        handleOpenGoalLogModal: jest.fn(),
-        handleAddGoalEvent: jest.fn(),
         handleQuickGoal: jest.fn(),
         quickGoalEventId: null,
         handleCloseQuickGoal: jest.fn(),
         handleNameQuickGoal: jest.fn(),
         handleLogOpponentGoal: jest.fn(),
-        handleRecalculateScoreFromEvents: jest.fn(),
+        goalCardActions: { clock: jest.fn(), add: jest.fn(), amend: jest.fn(), undoAdd: jest.fn(), restore: jest.fn(), recalculateScore: jest.fn() },
         timerInteractions: {
           toggleLargeOverlay: jest.fn(),
           quickGoal: jest.fn(),
@@ -710,9 +702,7 @@ describe('useModalOrchestration', () => {
 
       const { handlers } = result.current.modalManagerProps;
 
-      expect(handlers.toggleGoalLogModal).toBe(mockTimerManagement.handleToggleGoalLogModal);
-      expect(handlers.addGoalEvent).toBe(mockTimerManagement.handleAddGoalEvent);
-      expect(handlers.logOpponentGoal).toBe(mockTimerManagement.handleLogOpponentGoal);
+      expect(handlers.goalCardActions).toBe(mockTimerManagement.goalCardActions);
     });
   });
 
@@ -739,23 +729,5 @@ describe('useModalOrchestration', () => {
       // second one is invisible.
       expect(result.current.modalManagerProps.state.isGameStatsModalOpen).toBe(false);
     });
-
-  it('wrapUpToGoalLog closes the stats modal and opens the goal log explicitly', () => {
-    const handleOpenGoalLogModal = jest.fn();
-    const props = createMockProps();
-    props.hooks.timerManagement = { ...props.hooks.timerManagement, handleOpenGoalLogModal };
-    const { result } = renderHook(() => useModalOrchestration(props), { wrapper: createWrapper() });
-
-    act(() => {
-      result.current.modalManagerProps.handlers.toggleGameStatsModal();
-    });
-    expect(result.current.modalManagerProps.state.isGameStatsModalOpen).toBe(true);
-
-    act(() => {
-      result.current.modalManagerProps.handlers.wrapUpToGoalLog();
-    });
-    expect(result.current.modalManagerProps.state.isGameStatsModalOpen).toBe(false);
-    expect(handleOpenGoalLogModal).toHaveBeenCalledTimes(1);
-  });
 });
 });

@@ -10,10 +10,10 @@
 
 import type { GameEvent, GameType, ShootoutKick } from '@/types/game';
 import type { Player } from '@/types';
-import { formatScore, formatTeams, resolveGameResult, withGameSide } from '@/utils/gameResult';
-import { orderPositionIds, positionAbbrevKey } from '@/config/positions';
+import { formatMatchLine, formatTextScore, resolveGameResult, withGameSide } from '@/utils/gameResult';
+import { orderPositionIds, positionLabelKey } from '@/config/positions';
 import { extraTimeGoals } from './matchStructure';
-import { getPositionLabel, isSidelinePosition } from './positionLabels';
+import { getPositionLabel, isSidelinePosition, positionIdOfLabel } from './positionLabels';
 
 /** Minimal shape needed to build a recap (a subset of AppState). */
 export interface RecapGame {
@@ -29,15 +29,16 @@ export interface RecapGame {
   shootoutKicks?: ShootoutKick[];
   /** Position id(s) each player was assigned, keyed by player id. */
   playerPositions?: Record<string, string[]>;
-  /** The sport: futsal's keeper has its own short code (FI "MV", T35). */
+  /** The sport: futsal's positions have their own names (T35). */
   gameType?: GameType;
   /**
-   * The pitch as saved (the starting line-up). The line-up falls back to it
-   * when no actual positions were recorded - the same source the match sheet
-   * (tasoReport.ts) falls back to.
+   * The pitch as saved: after a match, who stood on it at the END. The line-up
+   * falls back to it when no actual positions were recorded - the same source the
+   * match sheet (tasoReport.ts) falls back to. The app does not record who came on
+   * for whom, so the rest of the squad is listed under it (see buildSquad).
    */
   playersOnField?: Array<Pick<Player, 'id' | 'relX' | 'relY'>>;
-  /** The game's squad; limits the starting-position fallback to it when given. */
+  /** The game's squad: everyone in it is in the line-up block. */
   selectedPlayerIds?: string[];
   /** Match structure, for the extra-time score (review 11.1). */
   numberOfPeriods?: number;
@@ -61,7 +62,7 @@ const displayName = (id: string, players: Player[], t: RecapTranslate): string =
 };
 
 /** "d.M.yyyy" from an ISO date; returns the raw string if unparseable. */
-const formatRecapDate = (iso: string): string => {
+export const formatRecapDate = (iso: string): string => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return iso;
   return `${Number(m[3])}.${Number(m[2])}.${m[1]}`;
@@ -88,8 +89,8 @@ const goalsAssistsLines = (scorerIds: string[], assisterIds: string[], players: 
 
 /**
  * The line-up, keyed by position (formation-style): invert the per-player
- * position map into position -> players and render "ABBR: Nick1, Nick2" per
- * position, in back-to-front order. A player in two positions appears under
+ * position map into position -> players and render "Goalkeeper: Nick1, Nick2" per
+ * position (full names: parents read this text), in back-to-front order. A player in two positions appears under
  * both; a position with two players lists both. Positions with no players are
  * skipped. Returns [] when nothing is assigned.
  */
@@ -109,39 +110,94 @@ const buildLineupLines = (
     });
   });
   return orderPositionIds([...byPosition.keys()]).map(posId => {
-    const { key, fallback } = positionAbbrevKey(posId, sport);
-    const abbrev = t(key, fallback);
+    const { key, fallback } = positionLabelKey(posId, sport);
     const names = (byPosition.get(posId) ?? []).slice().sort((a, b) => a.localeCompare(b));
-    return `${abbrev}: ${names.join(', ')}`;
+    return `${t(key, fallback)}: ${names.join(', ')}`;
   });
 };
 
 /**
- * The line-up from the starting positions on the pitch, for a game where no
- * actual positions were recorded: "ABBR: Nick1, Nick2" per position label the
- * pitch itself shows (GK, CB, ST ...), back to front. Players parked on the
- * sideline are substitutes, not a position, and are left out.
+ * The line-up from the positions on the saved pitch, for a game where no
+ * actual positions were recorded: "Goalkeeper: Nick1, Nick2" per position, back to
+ * front. The pitch's own labels (GK, LDM, CDM ...) become position names, and those
+ * that share a name share a line. Players parked on the sideline are substitutes,
+ * not a position, and are left out.
  */
-const buildStartingLineupLines = (game: RecapGame, players: Player[], t: RecapTranslate): string[] => {
+const buildPitchLineup = (game: RecapGame, players: Player[], t: RecapTranslate): { lines: string[]; ids: string[] } => {
+  const ids: string[] = [];
   const squad = game.selectedPlayerIds ? new Set(game.selectedPlayerIds) : null;
-  const byLabel = new Map<string, { names: string[]; relY: number; relX: number }>();
+  const byPosition = new Map<string, { names: string[]; relY: number; relX: number }>();
   for (const p of game.playersOnField ?? []) {
     if (squad && !squad.has(p.id)) continue;
     if (typeof p.relX !== 'number' || typeof p.relY !== 'number' || isSidelinePosition(p.relX)) continue;
-    const { label } = getPositionLabel(p.relX, p.relY);
-    const entry = byLabel.get(label) ?? { names: [], relY: p.relY, relX: p.relX };
+    ids.push(p.id);
+    const posId = positionIdOfLabel(getPositionLabel(p.relX, p.relY).label);
+    const entry = byPosition.get(posId) ?? { names: [], relY: p.relY, relX: p.relX };
     entry.names.push(displayName(p.id, players, t));
-    // The deepest, leftmost disc of a label decides where its line sorts.
+    // The deepest, leftmost disc of a position decides where its line sorts.
     if (p.relY > entry.relY || (p.relY === entry.relY && p.relX < entry.relX)) {
       entry.relY = p.relY;
       entry.relX = p.relX;
     }
-    byLabel.set(label, entry);
+    byPosition.set(posId, entry);
   }
-  return [...byLabel.entries()]
+  const lines = [...byPosition.entries()]
     .sort(([, a], [, b]) => b.relY - a.relY || a.relX - b.relX)
-    .map(([label, { names }]) => `${t(`positions.${label}`, label)}: ${names.slice().sort((a, b) => a.localeCompare(b)).join(', ')}`);
+    .map(([posId, { names }]) => {
+      const { key, fallback } = positionLabelKey(posId, game.gameType);
+      return `${t(key, fallback)}: ${names.slice().sort((a, b) => a.localeCompare(b)).join(', ')}`;
+    });
+  return { lines, ids };
 };
+
+/**
+ * The whole match squad: those with a position as before, then everyone else in
+ * the squad on one line of their own. The app knows who was in the squad and who
+ * stood on the pitch when it was last saved, not who played when - so the second
+ * line says only that they were there too, never that they were on the bench.
+ */
+const buildSquad = (game: RecapGame, players: Player[], t: RecapTranslate): string[] => {
+  const heading = t('recap.lineup', 'Lineup');
+  // Actual positions when any were recorded; otherwise the pitch (review R13), so a
+  // coach who never filled positions still shares a line-up.
+  const recorded = buildLineupLines(game.playerPositions, players, t, game.gameType);
+  const placed = recorded.length
+    ? { lines: recorded, ids: Object.entries(game.playerPositions ?? {}).filter(([, ids]) => ids?.length).map(([id]) => id) }
+    : buildPitchLineup(game, players, t);
+  const shown = new Set(placed.ids);
+  const others = (game.selectedPlayerIds ?? [])
+    .filter((id) => !shown.has(id) && players.some((p) => p.id === id))
+    .map((id) => displayName(id, players, t))
+    .sort((a, b) => a.localeCompare(b))
+    .join(', ');
+  if (!placed.lines.length) return others ? [`${heading}:`, others] : [];
+  return [`${heading}:`, ...placed.lines, ...(others ? [`${t('recap.alsoInSquad', 'Also in the squad')}: ${others}`] : [])];
+};
+
+/**
+ * The report template's headings in both languages, with the two Finnish ones it had
+ * before 2026-11-25 (see reportSections.ts). A test keeps them in step with the locales.
+ */
+export const REPORT_TEMPLATE_HEADINGS: readonly string[] = [
+  'Yleiskuva', 'Pelin kulku', 'Missä onnistuttiin', 'Mikä toimi hyvin', 'Mitä kehitetään', 'Kehityskohteet',
+  'Joukkuehenki ja asenne', 'Erityismaininnat', 'Seuraava askel',
+  'Overview', 'How the game unfolded', 'What went well', 'What to improve', 'Team spirit & effort', 'Highlights', 'Next step',
+];
+
+/** The report without the template headings the coach wrote nothing under. The saved report keeps them. */
+export function dropEmptyHeadings(notes: string): string {
+  const isHeading = (line: string) => REPORT_TEMPLATE_HEADINGS.some((h) => line.trim() === `${h}:`);
+  const lines = notes.split('\n');
+  return lines
+    .filter((line, i) => {
+      if (!isHeading(line)) return true;
+      const next = lines.slice(i + 1).find((l) => l.trim());
+      return next !== undefined && !isHeading(next);
+    })
+    .join('\n')
+    .replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
+    .trim();
+}
 
 /**
  * Build the recap text for one game. Sections with no data (no goals, no
@@ -150,7 +206,7 @@ const buildStartingLineupLines = (game: RecapGame, players: Player[], t: RecapTr
 export function buildGameRecap(storedGame: RecapGame, players: Player[], t: RecapTranslate): string {
   const game = withGameSide(storedGame);
   // Home team first, in the names and in every score on the line.
-  const score = (us: number, them: number) => formatScore(us, them, game.homeOrAway, '-');
+  const score = (us: number, them: number) => formatTextScore(us, them, game.homeOrAway);
   const teamGoals = game.homeOrAway === 'home' ? game.homeScore : game.awayScore;
   const oppGoals = game.homeOrAway === 'home' ? game.awayScore : game.homeScore;
 
@@ -180,7 +236,7 @@ export function buildGameRecap(storedGame: RecapGame, players: Player[], t: Reca
   // Header block: teams + score on one line, then date and location each on
   // their own line (location omitted when empty).
   const headerLines = [
-    `${formatTeams(game.teamName, game.opponentName, game.homeOrAway, ` ${score(teamGoals, oppGoals)} `)}${resultSuffix}`,
+    `${formatMatchLine(game.teamName, game.opponentName, teamGoals, oppGoals, game.homeOrAway)}${resultSuffix}`,
     formatRecapDate(game.gameDate),
     game.gameLocation?.trim(),
   ].filter(Boolean);
@@ -199,15 +255,12 @@ export function buildGameRecap(storedGame: RecapGame, players: Player[], t: Reca
       defaultValue_other: other,
     }));
   }
-  if (gaLines.length) blocks.push([`${t('recap.goalsAssists', 'Goals + assists')}:`, ...gaLines].join('\n'));
+  if (gaLines.length) blocks.push([`${t('recap.goalsAssists', 'Goals and assists')}:`, ...gaLines].join('\n'));
 
-  // Actual positions when any were recorded; otherwise the starting line-up
-  // (review R13), so a coach who never filled positions still shares one.
-  const recordedLines = buildLineupLines(game.playerPositions, players, t, game.gameType);
-  const lineupLines = recordedLines.length ? recordedLines : buildStartingLineupLines(game, players, t);
-  if (lineupLines.length) blocks.push([`${t('recap.lineup', 'Lineup')}:`, ...lineupLines].join('\n'));
+  const squadLines = buildSquad(game, players, t);
+  if (squadLines.length) blocks.push(squadLines.join('\n'));
 
-  const notes = game.gameNotes?.trim();
+  const notes = dropEmptyHeadings(game.gameNotes ?? '');
   if (notes) blocks.push(`${t('recap.coachNotes', 'Match report')}:\n${notes}`);
 
   return blocks.join('\n\n');

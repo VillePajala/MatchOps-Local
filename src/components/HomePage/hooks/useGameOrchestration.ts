@@ -702,10 +702,6 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     setIsTrainingResourcesOpen,
     isRulesDirectoryOpen: _isRulesDirectoryOpen,
     setIsRulesDirectoryOpen,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Used in reducerDrivenModals
-    isGoalLogModalOpen,
-    setIsGoalLogModalOpen,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- State managed by useModalOrchestration, setter used here
     isGameStatsModalOpen,
     setIsGameStatsModalOpen,
     openClubStatsToTab,
@@ -733,6 +729,14 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     setPlannerTarget,
     setAttendanceRequest,
   } = useModalContext();
+
+  // The finish screen edits, deletes and undoes goals itself. The clock's undo takes back
+  // the newest step, which there could be another goal than its toast names.
+  useEffect(() => {
+    if (!isGameStatsModalOpen || !goalToastRef.current) return;
+    dismissToast?.(goalToastRef.current);
+    goalToastRef.current = undefined;
+  }, [isGameStatsModalOpen, dismissToast]);
 
   /**
    * The plan this game was created from, if any.
@@ -832,9 +836,6 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
     gameSessionState,
     dispatchGameSession,
     currentGameId,
-    availablePlayers,
-    masterRoster: gameDataManagement.masterRoster || [],
-    setIsGoalLogModalOpen,
     setIsGameStatsModalOpen,
     setIsPlayerAssessmentModalOpen,
     onActionLogged: notifyUndoableAction,
@@ -1868,6 +1869,7 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
       id: updatedEvent.id,
       type: updatedEvent.type,
       time: updatedEvent.time,
+      timeUnknown: updatedEvent.timeUnknown,
       scorerId: updatedEvent.scorerId,
       assisterId: updatedEvent.assisterId,
       entityId: updatedEvent.entityId,

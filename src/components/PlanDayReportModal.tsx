@@ -39,6 +39,7 @@ import {
   subtextStyle,
 } from '@/styles/modalStyles';
 import GameRecapModal from '@/components/GameRecapModal';
+import { CompetitionHero } from '@/components/ReportHero';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import WorkingIndicator from '@/components/WorkingIndicator';
 import { useToast } from '@/contexts/ToastProvider';
@@ -49,7 +50,7 @@ import { resolveRefsInText } from '@/utils/applyReportDraft';
 import { dayReportSectionHeadings, dayReportSectionLabel } from '@/utils/reportSections';
 import { useHardwareBackReserve, useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import HomeAwayMark from '@/components/HomeAwayMark';
-import { RESULT_CLASSES } from '@/utils/gameResult';
+import { formatTextScore, RESULT_CLASSES } from '@/utils/gameResult';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import {
   NOT_IN_GAME,
@@ -57,7 +58,7 @@ import {
   buildDayReportShareText,
   formatDayRecord,
   formatDayScore,
-  formatDayTeams,
+  formatDayMatch,
   type DayReportGameInput,
   type DayReportSubject,
   type DayReportTranslate,
@@ -300,7 +301,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
     t('planDayReport.gameCount', '{{count}} games', { count: report.games.length }),
     playedCount > 0 ? formatDayRecord(report.record, tr) : null,
     series && playedCount > 0
-      ? tr('competitionReport.goalsLine', 'goals {{for}}–{{against}}', { for: series.goalsFor, against: series.goalsAgainst })
+      ? tr('competitionReport.goalsLine', 'goals {{score}}', { score: formatTextScore(series.goalsFor, series.goalsAgainst, 'home') })
       : null,
   ]
     .filter(Boolean)
@@ -615,7 +616,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                       .map(({ g, n }) => (
                         <details key={g.gameId} className="py-2" data-testid={`day-report-game-report-${n}`}>
                           <summary className="cursor-pointer min-h-11 flex items-center text-[15px] font-semibold text-ink">
-                            {n}. {formatDayTeams(g, tr)} {formatDayScore(g, tr)}
+                            {n}. {formatDayMatch(g, tr)}
                           </summary>
                           <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink-2 pb-1">
                             {g.gameNotes || (
@@ -665,6 +666,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
         isOpen={showShare}
         onClose={() => setShowShare(false)}
         recap={shareText}
+        hostAnswersBack
         title={
           kind === 'season'
             ? t('competitionReport.shareTitleSeason', 'Share league report')
@@ -672,7 +674,13 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
               ? t('competitionReport.shareTitleTournament', 'Share tournament report')
               : t('planDayReport.shareTitle', 'Share report')
         }
-        subtitle={t('recap.subtitle', 'Ready to paste into the team chat. Edit if you like.')}
+        hero={
+          <CompetitionHero
+            name={report.planName}
+            line={[report.teamName, series ? null : report.venue].filter(Boolean).join(' · ')}
+            record={playedCount > 0 ? report.record : undefined}
+          />
+        }
       />
       <ConfirmationModal
         isOpen={confirmDiscard}

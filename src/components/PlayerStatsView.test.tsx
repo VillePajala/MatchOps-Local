@@ -31,9 +31,9 @@ jest.mock('./RatingBar', () => {
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, defaultValueOrOptions?: string | { defaultValue?: string }) =>
+    t: (_key: string, defaultValueOrOptions?: string | { defaultValue?: string }, options?: { name?: string }) =>
       typeof defaultValueOrOptions === 'string'
-        ? defaultValueOrOptions
+        ? defaultValueOrOptions.replace('{{name}}', options?.name ?? '{{name}}')
         : defaultValueOrOptions?.defaultValue || '',
     i18n: { language: 'en', changeLanguage: jest.fn() },
   }),
@@ -224,7 +224,9 @@ describe('PlayerStatsView game type filtering', () => {
     await waitFor(() => expect(screen.getByTestId('player-evidence')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('player-evidence'));
     const box = await screen.findByRole('textbox', { name: 'Player summary' });
-    expect((box as HTMLTextAreaElement).value).toContain(`${player.name} - Player summary`);
+    expect((box as HTMLTextAreaElement).value).toContain(`${player.name} – player summary\nAll time`);
+    // The card over it: the same player and the same totals.
+    expect(screen.getByTestId('report-hero')).toHaveTextContent(new RegExp(`${player.name}.*All time.*Games Played.*Goals.*Assists`));
     expect((box as HTMLTextAreaElement).value).toContain('Games:');
   });
 
@@ -383,7 +385,7 @@ describe('External game cards styling', () => {
     expect(purpleDot).toBeInTheDocument();
 
     // Find season badge with blue dot
-    const seasonBadge = screen.getByText('Spring 2024 (2024)').closest('span');
+    const seasonBadge = screen.getByText('Spring 2024').closest('span');
     expect(seasonBadge).toHaveClass('bg-white/[0.06]');
     const blueDot = seasonBadge?.querySelector('.bg-sky-400');
     expect(blueDot).toBeInTheDocument();
@@ -1307,7 +1309,7 @@ describe('PlayerStatsView - name style', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Lexi' })).toBeInTheDocument();
     fireEvent.click(await screen.findByTestId('player-evidence'));
     const box = await screen.findByRole('textbox', { name: 'Player summary' });
-    expect((box as HTMLTextAreaElement).value).toContain('Alex Striker - Player summary');
+    expect((box as HTMLTextAreaElement).value).toContain('Alex Striker – player summary');
   });
 
   it('falls back to the full name for a player without a nickname', async () => {

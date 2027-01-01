@@ -14,7 +14,6 @@
 
 import { renderHook, act } from '@testing-library/react';
 import { useTimerManagement } from '../useTimerManagement';
-import type { Player } from '@/types';
 import type { GameSessionState, GameSessionAction } from '@/hooks/useGameSessionReducer';
 
 // Mock dependencies
@@ -27,30 +26,6 @@ const mockUseGameTimer = useGameTimer as jest.MockedFunction<typeof useGameTimer
 
 describe('useTimerManagement', () => {
   // Setup common test data
-  const mockPlayers: Player[] = [
-    {
-      id: 'player1',
-      name: 'John Doe',
-      jerseyNumber: '10',
-      nickname: 'Johnny',
-      isGoalie: false,
-    },
-    {
-      id: 'player2',
-      name: 'Jane Smith',
-      jerseyNumber: '7',
-      nickname: 'Janey',
-      isGoalie: false,
-    },
-    {
-      id: 'player3',
-      name: 'Bob Keeper',
-      jerseyNumber: '1',
-      nickname: 'Bobby',
-      isGoalie: true,
-    },
-  ];
-
   const mockGameSessionState: GameSessionState = {
     teamName: 'My Team',
     opponentName: 'Opponent Team',
@@ -81,7 +56,6 @@ describe('useTimerManagement', () => {
   };
 
   const mockDispatch = jest.fn<void, [GameSessionAction]>();
-  const mockSetIsGoalLogModalOpen = jest.fn();
   const mockSetIsGameStatsModalOpen = jest.fn();
 
   // Mock useGameTimer return value
@@ -103,9 +77,6 @@ describe('useTimerManagement', () => {
     gameSessionState: mockGameSessionState,
     dispatchGameSession: mockDispatch,
     currentGameId: 'game1',
-    availablePlayers: mockPlayers,
-    masterRoster: mockPlayers,
-    setIsGoalLogModalOpen: mockSetIsGoalLogModalOpen,
     setIsGameStatsModalOpen: mockSetIsGameStatsModalOpen,
     setIsPlayerAssessmentModalOpen: jest.fn(),
   };
@@ -147,7 +118,7 @@ describe('useTimerManagement', () => {
       const onActionLogged = jest.fn();
       const { result } = renderHook(() => useTimerManagement({ ...defaultProps, onActionLogged }));
 
-      act(() => { result.current.handleAddGoalEvent('player1'); });
+      act(() => { result.current.handleQuickGoal(); });
       act(() => { result.current.handleLogOpponentGoal(10); });
       act(() => { result.current.handleSubstitutionMade(); });
 
@@ -208,7 +179,7 @@ describe('useTimerManagement', () => {
       const { result } = renderHook(() => useTimerManagement(defaultProps));
 
       act(() => {
-        result.current.handleAddGoalEvent('player1');
+        result.current.handleQuickGoal();
       });
 
       expect(mockDispatch).toHaveBeenCalledWith({
@@ -280,25 +251,6 @@ describe('useTimerManagement', () => {
       });
     });
 
-    it('should create own goal event with correct structure', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleAddGoalEvent('player1', 'player2');
-      });
-
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          id: expect.stringContaining('goal-'),
-          type: 'goal',
-          time: 725.46,
-          scorerId: 'player1',
-          assisterId: 'player2',
-        }),
-      });
-    });
-
     it('should generate unique event IDs', () => {
       const { result } = renderHook(() => useTimerManagement(defaultProps));
 
@@ -320,22 +272,6 @@ describe('useTimerManagement', () => {
       expect(eventIds[0]).not.toBe(eventIds[1]);
       expect(new Set(eventIds).size).toBe(2);
     });
-
-    it('should log an Unknown-scorer goal with an undefined scorerId', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleAddGoalEvent(undefined);
-      });
-
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          type: 'goal',
-          scorerId: undefined,
-        }),
-      });
-    });
   });
 
   /**
@@ -355,7 +291,7 @@ describe('useTimerManagement', () => {
       const added = mockDispatch.mock.calls
         .map(([action]) => action)
         .find((action): action is Extract<GameSessionAction, { type: 'ADD_GAME_EVENT' }> => action.type === 'ADD_GAME_EVENT');
-      expect(added?.payload).toEqual(expect.objectContaining({ type: 'goal', scorerId: undefined, assisterId: undefined }));
+      expect(added?.payload).toEqual({ id: expect.stringMatching(/^goal-/), type: 'goal', time: 725.46 });
       expect(mockDispatch).toHaveBeenCalledWith({
         type: 'ADJUST_SCORE_FOR_EVENT',
         payload: { eventType: 'goal', action: 'add' },
@@ -363,7 +299,6 @@ describe('useTimerManagement', () => {
       // The undo toast is offered exactly as for any logged goal.
       expect(onActionLogged).toHaveBeenCalledWith('goal');
       expect(result.current.quickGoalEventId).toBe(added?.payload.id);
-      expect(mockSetIsGoalLogModalOpen).not.toHaveBeenCalled();
 
       act(() => {
         result.current.handleCloseQuickGoal();
@@ -458,7 +393,7 @@ describe('useTimerManagement', () => {
       const { result } = renderHook(() => useTimerManagement(props));
 
       act(() => {
-        result.current.handleRecalculateScoreFromEvents();
+        result.current.goalCardActions.recalculateScore();
       });
 
       // 2 own goals → home, 1 opponent goal → away
@@ -484,7 +419,7 @@ describe('useTimerManagement', () => {
       const { result } = renderHook(() => useTimerManagement(props));
 
       act(() => {
-        result.current.handleRecalculateScoreFromEvents();
+        result.current.goalCardActions.recalculateScore();
       });
 
       // our 1 → away, opponent 2 → home
@@ -494,42 +429,70 @@ describe('useTimerManagement', () => {
   });
 
   /**
+   * The finish screen's Goals card, with the real score rule.
+   * @critical
+   */
+  describe('Goals card actions', () => {
+    const withGame = (over: Partial<GameSessionState>) =>
+      renderHook(() => useTimerManagement({ ...defaultProps, gameSessionState: { ...mockGameSessionState, ...over } })).result;
+    const ourGoal = { id: 'g1', type: 'goal' as const, time: 60 };
+    const theirGoal = { id: 'o1', type: 'opponentGoal' as const, time: 90 };
+
+    it.each([
+      // [side, our goals, their goals, what is logged, added, raises the score]
+      ['home', 2, 0, [ourGoal], 'goal', false],
+      ['home', 1, 0, [ourGoal], 'goal', true],
+      ['away', 2, 0, [ourGoal], 'goal', false],
+      ['away', 1, 1, [ourGoal], 'opponentGoal', false],
+      ['home', 1, 1, [ourGoal, theirGoal], 'opponentGoal', true],
+      // A gap on the other side is not this goal's gap.
+      ['home', 1, 2, [ourGoal], 'goal', true],
+    ] as const)('%s game %i-%i: a goal fills the gap of its own side and only then keeps the score', (side, us, them, logged, type, raiseScore) => {
+      const result = withGame({
+        homeOrAway: side, homeScore: side === 'home' ? us : them, awayScore: side === 'home' ? them : us, gameEvents: [...logged],
+      });
+      act(() => { result.current.goalCardActions.add({ type, time: 120.456, scorerId: 'player1' }); });
+      expect(mockDispatch).toHaveBeenCalledTimes(1);
+      expect(mockDispatch).toHaveBeenCalledWith({
+        type: 'ADD_GOAL_EVENT',
+        payload: {
+          event: { id: expect.any(String), type, time: 120.46, scorerId: type === 'goal' ? 'player1' : 'opponent' },
+          raiseScore,
+        },
+      });
+    });
+
+    it('a goal without a minute is saved the way the whole app already reads one', () => {
+      const result = withGame({ homeScore: 0, awayScore: 0, gameEvents: [] });
+      act(() => { result.current.goalCardActions.add({ type: 'goal', time: null }); });
+      expect(mockDispatch.mock.calls[0][0]).toMatchObject({ payload: { event: { time: 0, timeUnknown: true } } });
+    });
+
+    it('the clock times a goal only while the match is on', () => {
+      expect(withGame({ gameStatus: 'inProgress', timeElapsedInSeconds: 300 }).current.goalCardActions.clock()).toEqual({ seconds: 300, ended: false });
+      expect(withGame({ gameStatus: 'gameEnd', timeElapsedInSeconds: 3000 }).current.goalCardActions.clock()).toEqual({ seconds: null, ended: true });
+      expect(withGame({ gameStatus: 'notStarted', timeElapsedInSeconds: 0 }).current.goalCardActions.clock()).toEqual({ seconds: null, ended: false });
+    });
+
+    it('its goals never raise the clock\'s own undo toast', () => {
+      const onActionLogged = jest.fn();
+      const { result } = renderHook(() => useTimerManagement({ ...defaultProps, onActionLogged }));
+      act(() => { result.current.goalCardActions.add({ type: 'opponentGoal', time: 5 }); });
+      expect(onActionLogged).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
    * @critical - Modal state management with functional updates
    * Verifies functional update pattern works correctly
    */
   describe('Modal State Management', () => {
-    it('opens the goal log explicitly for hand-offs (never toggles it closed)', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-      act(() => {
-        result.current.handleOpenGoalLogModal();
-      });
-      expect(mockSetIsGoalLogModalOpen).toHaveBeenCalledWith(true);
-      expect(mockSetIsGameStatsModalOpen).not.toHaveBeenCalled();
-    });
-
-    it('finish-game hand-off opens the stats modal, not the goal log', () => {
+    it('finish-game hand-off opens the finish screen', () => {
       const { result } = renderHook(() => useTimerManagement(defaultProps));
       act(() => {
         result.current.timerInteractions.onFinishGame?.();
       });
       expect(mockSetIsGameStatsModalOpen).toHaveBeenCalledWith(true);
-      expect(mockSetIsGoalLogModalOpen).not.toHaveBeenCalled();
-    });
-
-    it('should toggle goal log modal correctly', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleToggleGoalLogModal();
-      });
-
-      // Verify functional update pattern (callback with previous state)
-      expect(mockSetIsGoalLogModalOpen).toHaveBeenCalledWith(expect.any(Function));
-
-      // Test the callback function
-      const callback = mockSetIsGoalLogModalOpen.mock.calls[0][0];
-      expect(callback(false)).toBe(true);
-      expect(callback(true)).toBe(false);
     });
 
     it('should toggle large timer overlay correctly', () => {
@@ -548,28 +511,6 @@ describe('useTimerManagement', () => {
       });
 
       expect(result.current.showLargeTimerOverlay).toBe(false);
-    });
-
-    it('should not cause re-renders when modal state handler reference is stable', () => {
-      const { result, rerender } = renderHook(
-        (props) => useTimerManagement(props),
-        { initialProps: defaultProps }
-      );
-
-      const firstToggle = result.current.handleToggleGoalLogModal;
-
-      // Re-render with different timer state
-      mockUseGameTimer.mockReturnValue({
-        ...mockGameTimerReturn,
-        timeElapsedInSeconds: 800,
-      });
-
-      rerender(defaultProps);
-
-      const secondToggle = result.current.handleToggleGoalLogModal;
-
-      // Handler should be stable (memoized) since setIsGoalLogModalOpen hasn't changed
-      expect(firstToggle).toBe(secondToggle);
     });
   });
 
@@ -601,35 +542,6 @@ describe('useTimerManagement', () => {
         type: 'ADJUST_SCORE_FOR_EVENT',
         payload: { eventType: 'opponentGoal', action: 'add' },
       });
-
-      // Verify modal was closed
-      expect(mockSetIsGoalLogModalOpen).toHaveBeenCalledWith(false);
-    });
-
-    it('should log own goal and adjust score', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleAddGoalEvent('player1');
-      });
-
-      // Verify dispatch was called twice (event + score adjustment)
-      expect(mockDispatch).toHaveBeenCalledTimes(2);
-
-      // Verify event was added
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          type: 'goal',
-          scorerId: 'player1',
-        }),
-      });
-
-      // Verify score was adjusted
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADJUST_SCORE_FOR_EVENT',
-        payload: { eventType: 'goal', action: 'add' },
-      });
     });
 
     it('should handle rapid goal logging', () => {
@@ -644,7 +556,6 @@ describe('useTimerManagement', () => {
 
       // Verify all goals were dispatched (2 dispatches per goal)
       expect(mockDispatch).toHaveBeenCalledTimes(6);
-      expect(mockSetIsGoalLogModalOpen).toHaveBeenCalledTimes(3);
     });
 
     it('should maintain correct timestamps for sequential goals', () => {
@@ -665,153 +576,6 @@ describe('useTimerManagement', () => {
 
       const secondAction = mockDispatch.mock.calls[2][0] as Extract<GameSessionAction, { type: 'ADD_GAME_EVENT' }>;
       expect(secondAction.payload.time).toBe(800.12);
-    });
-  });
-
-  /**
-   * @edge-case - Player pool fallback
-   * Verifies fallback to master roster when availablePlayers is empty
-   */
-  describe('Player Pool Fallback', () => {
-    it('should fall back to master roster when availablePlayers is empty', () => {
-      const { result } = renderHook(() =>
-        useTimerManagement({
-          ...defaultProps,
-          availablePlayers: [], // Empty available players
-          masterRoster: mockPlayers, // But master roster has players
-        })
-      );
-
-      act(() => {
-        result.current.handleAddGoalEvent('player1');
-      });
-
-      // Should still be able to log goals using master roster
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          scorerId: 'player1',
-        }),
-      });
-    });
-
-    it('should prefer availablePlayers over master roster when both exist', () => {
-      const limitedPlayers: Player[] = [{
-        id: 'limited1',
-        name: 'Limited Player',
-        jerseyNumber: '99',
-        isGoalie: false,
-      }];
-
-      const { result } = renderHook(() =>
-        useTimerManagement({
-          ...defaultProps,
-          availablePlayers: limitedPlayers,
-          masterRoster: mockPlayers, // Has different players
-        })
-      );
-
-      act(() => {
-        result.current.handleAddGoalEvent('limited1');
-      });
-
-      // Should use available players (not master roster)
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          scorerId: 'limited1',
-        }),
-      });
-    });
-
-    it('should handle empty player pools gracefully for opponent goals', () => {
-      const { result } = renderHook(() =>
-        useTimerManagement({
-          ...defaultProps,
-          availablePlayers: [],
-          masterRoster: [],
-        })
-      );
-
-      // Opponent goals don't require players
-      act(() => {
-        result.current.handleLogOpponentGoal(100);
-      });
-
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          type: 'opponentGoal',
-          scorerId: 'opponent',
-        }),
-      });
-    });
-  });
-
-  /**
-   * @edge-case - Invalid scorer handling
-   * Verifies graceful handling of missing or invalid scorer
-   */
-  describe('Invalid Scorer Handling', () => {
-    it('should handle missing scorer gracefully', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      // Try to add goal for non-existent player
-      act(() => {
-        result.current.handleAddGoalEvent('nonexistent-player');
-      });
-
-      // Should NOT dispatch (scorer not found)
-      expect(mockDispatch).not.toHaveBeenCalled();
-    });
-
-    it('should add goal with valid scorer', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleAddGoalEvent('player1');
-      });
-
-      // Should dispatch event
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          scorerId: 'player1',
-        }),
-      });
-    });
-
-    it('should handle missing assister gracefully', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleAddGoalEvent('player1', 'nonexistent-assister');
-      });
-
-      // Should dispatch with undefined assisterId
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          scorerId: 'player1',
-          assisterId: undefined,
-        }),
-      });
-    });
-
-    it('should add goal with both scorer and assister', () => {
-      const { result } = renderHook(() => useTimerManagement(defaultProps));
-
-      act(() => {
-        result.current.handleAddGoalEvent('player1', 'player2');
-      });
-
-      expect(mockDispatch).toHaveBeenCalledWith({
-        type: 'ADD_GAME_EVENT',
-        payload: expect.objectContaining({
-          scorerId: 'player1',
-          assisterId: 'player2',
-        }),
-      });
     });
   });
 
@@ -857,7 +621,6 @@ describe('useTimerManagement', () => {
       act(() => {
         result.current.timerInteractions.quickGoal();
       });
-      expect(mockSetIsGoalLogModalOpen).not.toHaveBeenCalled();
       expect(result.current.quickGoalEventId).not.toBeNull();
 
       // Test logOpponentGoal
@@ -930,7 +693,7 @@ describe('useTimerManagement', () => {
       );
 
       act(() => {
-        result.current.handleAddGoalEvent('player1');
+        result.current.handleQuickGoal();
       });
 
       expect(mockDispatch).toHaveBeenCalledWith({
@@ -953,7 +716,7 @@ describe('useTimerManagement', () => {
       );
 
       act(() => {
-        result.current.handleAddGoalEvent('player1');
+        result.current.handleQuickGoal();
       });
 
       expect(mockDispatch).toHaveBeenCalledWith({
@@ -976,7 +739,7 @@ describe('useTimerManagement', () => {
       );
 
       act(() => {
-        result.current.handleAddGoalEvent('player1');
+        result.current.handleQuickGoal();
       });
 
       expect(mockDispatch).toHaveBeenCalledWith({

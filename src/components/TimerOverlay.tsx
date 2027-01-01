@@ -7,6 +7,7 @@ import { IntervalLog, SubAlertLevel } from '@/types'; // Import types
 import { mostUrgentAlert, type PlannedSubGroup } from '@/utils/playtimePlanner/planPrompt';
 import { formatTime } from '@/utils/time';
 import SteadyDigits from '@/components/SteadyDigits';
+import { OPPONENT_GOAL_DOUBLE_TAP_MS } from '@/config/constants';
 import logger from '@/utils/logger';
 import ConfirmationModal from './ConfirmationModal';
 import { HiOutlineMicrophone, HiOutlineChevronDown, HiOutlineMinus, HiOutlinePlus } from 'react-icons/hi2';
@@ -44,7 +45,7 @@ interface TimerOverlayProps {
    * The "Goal for us" button. The match host wires quick goal entry here (D16:
    * the goal is logged at once, then "Who scored?"); the name is historical.
    */
-  onToggleGoalLogModal?: () => void;
+  onQuickGoal?: () => void;
   onOpenPlayerAssessmentModal?: () => void;
   /** Phase 1b (7c): the one CTA at game end - closes the overlay and opens the
    *  Finish this game spine. When wired, it replaces the assess-players button
@@ -141,9 +142,6 @@ const clockWidthEm = (text: string): number => {
   return Math.round(em * 100) / 100;
 };
 
-/** A second tap on "Opponent +1" within this time is a double tap, not another goal. */
-const OPPONENT_GOAL_DOUBLE_TAP_MS = 1000;
-
 const TimerOverlay: React.FC<TimerOverlayProps> = ({
   timeElapsedInSeconds,
   subAlertLevel,
@@ -157,7 +155,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   offlineLine = false,
   onResetTimer,
   onEndPeriod,
-  onToggleGoalLogModal = () => { logger.warn('onToggleGoalLogModal handler not provided'); },
+  onQuickGoal = () => { logger.warn('onQuickGoal handler not provided'); },
   onOpenPlayerAssessmentModal,
   onFinishGame,
   onRecordOpponentGoal = () => { logger.warn('onRecordOpponentGoal handler not provided'); },
@@ -753,7 +751,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
         <div className="grid w-full grid-cols-[7fr_5fr] gap-2.5 mb-[min(1.25rem,var(--gap))]" data-testid="timer-goal-buttons">
           <button
             type="button"
-            onClick={onToggleGoalLogModal}
+            onClick={onQuickGoal}
             data-testid="tour-log-goal"
             className={`${lightActionStyle} min-w-0 px-3 whitespace-nowrap`}
             title={`${displayHomeTeamName} ${t('timerOverlay.goalSuffix', 'goal')}`}

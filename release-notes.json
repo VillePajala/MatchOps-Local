@@ -4,6 +4,17 @@
     {
       "date": "2027-01-01",
       "en": [
+        "Goals: add, edit and delete them in Finish this game.",
+        "Match reports: the result is on top, and positions are in words."
+      ],
+      "fi": [
+        "Maalit: voit lisätä, muokata ja poistaa maaleja, kun viimeistelet ottelun.",
+        "Raportit: tulos näkyy ylhäällä, ja pelipaikat ovat suomeksi."
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "en": [
         "Bug fixes."
       ],
       "fi": [

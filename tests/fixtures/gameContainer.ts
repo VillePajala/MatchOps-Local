@@ -70,7 +70,7 @@ export function createGameContainerProps(
       onResetField: jest.fn(),
       onClearDrawingsForView: jest.fn(),
       onPlaceAllPlayers: jest.fn(),
-      onToggleGoalLogModal: jest.fn(),
+      onQuickGoal: jest.fn(),
       onLogOpponentGoal: jest.fn(),
       timerProps: {
         timeElapsedInSeconds: initialGameSessionStatePlaceholder.timeElapsedInSeconds ?? 0,

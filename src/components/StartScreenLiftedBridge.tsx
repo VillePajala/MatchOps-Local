@@ -31,6 +31,7 @@ import MarketingConsentPrompt from '@/components/MarketingConsentPrompt';
 import type { LayoutNoticeFacts } from '@/utils/layoutNotice';
 import { getGame } from '@/utils/savedGames';
 import { buildGameRecap } from '@/utils/gameRecap';
+import { ScoreHero, type ScoreHeroGame } from '@/components/ReportHero';
 import logger from '@/utils/logger';
 
 /** "Milloin seuraava peli?" + the plan screen (basic Home's "Uusi ottelu", R1). */
@@ -154,12 +155,16 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
     setPlanQuickViewTarget({ planId: pair.planId, gameId: pair.gameId });
   };
 
-  const [recapText, setRecapText] = React.useState<string | null>(null);
+  const [report, setReport] = React.useState<{ text: string; game: ScoreHeroGame } | null>(null);
   const shareReport = async (gameId: string) => {
     try {
       const game = await getGame(gameId, accountId ?? undefined);
       if (!game) throw new Error('game not found');
-      setRecapText(buildGameRecap(game, game.availablePlayers ?? [], (key, fallback) => t(key, fallback)));
+      setReport({
+        text: buildGameRecap(game, game.availablePlayers ?? [], (key, fallback, options) =>
+          (options ? t(key, { defaultValue: fallback, ...options }) : t(key, fallback)) as string),
+        game,
+      });
     } catch (error) {
       logger.error('[StartScreenLiftedBridge] match report failed:', error);
       showToast(t('basicHome.reportError', 'Could not open the match report. Please try again.'), 'error');
@@ -324,8 +329,8 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
         </div>,
         document.body,
       )}
-    {recapText !== null && (
-      <GameRecapModal isOpen onClose={() => setRecapText(null)} recap={recapText} />
+    {report && (
+      <GameRecapModal isOpen onClose={() => setReport(null)} recap={report.text} hero={<ScoreHero game={report.game} />} />
     )}
     </>
   );

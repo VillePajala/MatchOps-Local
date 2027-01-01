@@ -157,13 +157,13 @@ describe('consistency rows', () => {
       teamId: 't', playerPositions: {}, assessments: {}, homeScore: 0, awayScore: 0, gameEvents: [], ...over,
     }, { assessmentsEnabled: false });
 
-  it('shows the goal log against the score and routes to the goal log', () => {
-    const onAddGoal = jest.fn();
-    render(<GameWrapUpCard completeness={game({ homeScore: 2, awayScore: 1, gameEvents: [{ type: 'goal' }] })} onAddGoal={onAddGoal} />);
+  it('shows the goal log against the score and routes to the goals', () => {
+    const onOpenGoals = jest.fn();
+    render(<GameWrapUpCard completeness={game({ homeScore: 2, awayScore: 1, gameEvents: [{ type: 'goal' }] })} onOpenGoals={onOpenGoals} />);
     expect(screen.getByText('Goals logged')).toBeInTheDocument();
     expect(screen.getByTestId('wrap-up-status-goals-partial')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Goals logged'));
-    expect(onAddGoal).toHaveBeenCalled();
+    expect(onOpenGoals).toHaveBeenCalled();
   });
 
   it('asks for a scorer only when we scored', () => {

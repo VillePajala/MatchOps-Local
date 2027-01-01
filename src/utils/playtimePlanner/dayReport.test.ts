@@ -17,6 +17,7 @@ import {
   type DayReportTranslate,
 } from './dayReport';
 import type { PlaytimePlan } from './types';
+import { scoreText } from '../../../tests/utils/scoreText';
 
 /** Finnish strings the report uses, so the share text is checked as the coach sees it. */
 const FI: Record<string, string> = {
@@ -24,9 +25,15 @@ const FI: Record<string, string> = {
   'export.tieShort': 'T',
   'export.lossShort': 'H',
   'planDayReport.gameOrdinal': '{{n}}.',
-  'planDayReport.sharePlayersHeading': 'Pelaajat (pelipaikka {{games}} pelissä · maalit+syötöt):',
+  'planDayReport.sharePlayersHeading': 'Pelaajat (pelipaikka {{games}} ottelussa · maalit+syötöt):',
   'planDayReport.notPlayedYet': 'ei vielä pelattu',
   'planDayReport.penaltiesShort': 'rp.',
+  'planDayReport.onBench': 'vaihdossa',
+  'playingPositions.gk.label': 'Maalivahti',
+  'playingPositions.lb.label': 'Vasen laitapuolustaja',
+  'playingPositions.rb.label': 'Oikea laitapuolustaja',
+  'playingPositions.cam.label': 'Hyökkäävä keskikenttä',
+  'playingPositions.st.label': 'Hyökkääjä',
 };
 const t: DayReportTranslate = (key, fallback, options) => {
   const template = FI[key] ?? fallback;
@@ -166,9 +173,9 @@ describe('buildDayReport', () => {
     ]);
     expect(report.playedGameNumbers).toEqual([1, 2, 3]);
     expect(report.players).toEqual([
-      { playerId: 'eeli', name: 'Eeli', positions: ['GK', 'GK', 'LB'], goals: 1, assists: 0 },
-      { playerId: 'onni', name: 'Onni', positions: ['LB', 'ST', 'ST'], goals: 1, assists: 1 },
-      { playerId: 'aapo', name: 'Aapo', positions: ['RB', 'RB', NOT_IN_GAME], goals: 0, assists: 1 },
+      { playerId: 'eeli', name: 'Eeli', positions: ['GK', 'GK', 'LB'], positionNames: ['Maalivahti', 'Maalivahti', 'Vasen laitapuolustaja'], goals: 1, assists: 0 },
+      { playerId: 'onni', name: 'Onni', positions: ['LB', 'ST', 'ST'], positionNames: ['Vasen laitapuolustaja', 'Hyökkääjä', 'Hyökkääjä'], goals: 1, assists: 1 },
+      { playerId: 'aapo', name: 'Aapo', positions: ['RB', 'RB', NOT_IN_GAME], positionNames: ['Oikea laitapuolustaja', 'Oikea laitapuolustaja', NOT_IN_GAME], goals: 0, assists: 1 },
     ]);
   });
 
@@ -185,7 +192,7 @@ describe('buildDayReport', () => {
             selectedPlayerIds: ['eeli', 'onni', 'aapo'],
             playersOnField: [
               { ...EELI, relX: 0.5, relY: 0.95 },
-              { ...ONNI, relX: 0.5, relY: 0.2 },
+              { ...ONNI, relX: 0.2, relY: 0.4 },
             ],
           }),
         },
@@ -193,11 +200,12 @@ describe('buildDayReport', () => {
       roster,
       t,
     );
-    // GK and ST from the pitch; Aapo was in the squad but not on it: SUB.
-    expect(report.players.map((p) => [p.name, p.positions[0]])).toEqual([
-      ['Eeli', 'GK'],
-      ['Onni', 'ST'],
-      ['Aapo', 'SUB'],
+    // GK and LAM from the pitch; Aapo was in the squad but not on it: SUB. In words, LAM is
+    // the nearest position the app has a name for.
+    expect(report.players.map((p) => [p.name, p.positions[0], p.positionNames[0]])).toEqual([
+      ['Eeli', 'GK', 'Maalivahti'],
+      ['Onni', 'LAM', 'Hyökkäävä keskikenttä'],
+      ['Aapo', 'SUB', 'vaihdossa'],
     ]);
   });
 
@@ -220,7 +228,7 @@ describe('buildDayReport', () => {
       t,
     );
     expect(report.players).toEqual([
-      { playerId: 'eeli', name: 'Eppu', positions: ['GK, ST'], goals: 0, assists: 0 },
+      { playerId: 'eeli', name: 'Eppu', positions: ['GK, ST'], positionNames: ['Maalivahti, Hyökkääjä'], goals: 0, assists: 0 },
     ]);
   });
 
@@ -306,15 +314,15 @@ describe('buildDayReportShareText', () => {
         '⚽ Kotkat P11 · Joulufutis 12.12. (Hakalan halli)',
         '1V 1T 1H',
         '',
-        '✅ Kotkat P11 – Kallion Kiri 2–1',
-        '➖ Kotkat P11 – Harjun Haukat 1–1',
+        scoreText('✅ Kotkat P11–Kallion Kiri 2–1'),
+        scoreText('➖ Kotkat P11–Harjun Haukat 1–1'),
         // Away: the home team first, still a loss.
-        '❌ Rantakylän FC – Kotkat P11 2–0',
+        scoreText('❌ Rantakylän FC–Kotkat P11 2–0'),
         '',
-        'Pelaajat (pelipaikka 1./2./3. pelissä · maalit+syötöt):',
-        'Eeli: GK / GK / LB · 1+0',
-        'Onni: LB / ST / ST · 1+1',
-        'Aapo: RB / RB / – · 0+1',
+        'Pelaajat (pelipaikka 1./2./3. ottelussa · maalit+syötöt):',
+        'Eeli: Maalivahti / Maalivahti / Vasen laitapuolustaja · 1+0',
+        'Onni: Vasen laitapuolustaja / Hyökkääjä / Hyökkääjä · 1+1',
+        'Aapo: Oikea laitapuolustaja / Oikea laitapuolustaja / – · 0+1',
         '',
         'Yleiskuva:\nHyvä päivä.',
       ].join('\n'),
@@ -336,9 +344,9 @@ describe('buildDayReportShareText', () => {
     const report = buildDayReport(plan, inputs, roster, t);
     expect(report.record).toEqual({ wins: 3, draws: 0, losses: 0 });
     const text = buildDayReportShareText(report, '', t);
-    expect(text).toContain('✅ Kallion Kiri – Kotkat P11 1–3');
-    expect(text).toContain('✅ Kallion Kiri – Kotkat P11 1–1 (rp. 0–1)');
-    expect(text).toContain('✅ Kotkat P11 – Kallion Kiri 2–1');
+    expect(text).toContain(scoreText('✅ Kallion Kiri–Kotkat P11 1–3'));
+    expect(text).toContain(scoreText('✅ Kallion Kiri–Kotkat P11 1–1 (rp. 0–1)'));
+    expect(text).toContain(scoreText('✅ Kotkat P11–Kallion Kiri 2–1'));
   });
 
   it('marks an unplayed game, numbers only played games, and shows a shootout', () => {
@@ -357,12 +365,12 @@ describe('buildDayReportShareText', () => {
       },
     };
     const text = buildDayReportShareText(buildDayReport(plan, day, roster, t), '', t);
-    expect(text).toContain('✅ Kotkat P11 – Kallion Kiri 1–1 (rp. 1–0)');
-    expect(text).toMatch(/⏳ .+ – Harjun Haukat \(ei vielä pelattu\)/);
-    expect(text).toContain('Pelaajat (pelipaikka 1./3. pelissä · maalit+syötöt):');
-    expect(text).toContain('Aapo: RB / – · 0+1');
+    expect(text).toContain(scoreText('✅ Kotkat P11–Kallion Kiri 1–1 (rp. 1–0)'));
+    expect(text).toMatch(/⏳ .+–Harjun Haukat \(ei vielä pelattu\)/);
+    expect(text).toContain('Pelaajat (pelipaikka 1./3. ottelussa · maalit+syötöt):');
+    expect(text).toContain('Aapo: Oikea laitapuolustaja / – · 0+1');
     // No coach text: the text ends with the players block.
-    expect(text.endsWith('Onni: LB / ST · 1+0\nAapo: RB / – · 0+1')).toBe(true);
+    expect(text.endsWith('Onni: Vasen laitapuolustaja / Hyökkääjä · 1+0\nAapo: Oikea laitapuolustaja / – · 0+1')).toBe(true);
   });
 
   it('leaves out the venue and the team when they are not common', () => {

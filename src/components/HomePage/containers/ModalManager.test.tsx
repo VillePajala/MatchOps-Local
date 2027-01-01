@@ -31,13 +31,11 @@ jest.mock('react-i18next', () => ({
 
 jest.mock('@/contexts/ModalProvider', () => ({
   useModalContext: () => ({
-    isGoalLogModalOpen: false,
     isGameStatsModalOpen: false,
     isNewGameSetupModalOpen: false,
     isGameSettingsModalOpen: false,
     isSettingsModalOpen: false,
     isPlayerAssessmentModalOpen: false,
-    setIsGoalLogModalOpen: jest.fn(),
     setIsGameStatsModalOpen: jest.fn(),
     setIsTrainingResourcesOpen: jest.fn(),
     setIsLoadGameModalOpen: jest.fn(),
@@ -69,7 +67,6 @@ const noop = () => {};
 
 const createProps = (): ModalManagerProps => ({
   state: {
-    isGoalLogModalOpen: false,
     isGameStatsModalOpen: false,
     isGameSettingsModalOpen: false,
     isPlayerAssessmentModalOpen: false,
@@ -97,10 +94,7 @@ const createProps = (): ModalManagerProps => ({
   handlers: {
     fieldNumberChange: noop,
     locationCoordsChange: noop,
-    toggleGoalLogModal: noop,
-    addGoalEvent: noop,
-    logOpponentGoal: noop,
-    recalculateScore: noop,
+    goalCardActions: { clock: () => ({ seconds: null, ended: false }), add: jest.fn(), amend: noop, undoAdd: noop, restore: noop, recalculateScore: noop },
     updateGameEvent: noop,
     deleteGameEvent: async () => true,
     toggleGameStatsModal: noop,
@@ -137,7 +131,6 @@ const createProps = (): ModalManagerProps => ({
     addPlayerToClubRoster: async () => null,
     wrapUpToGameSettings: noop,
     wrapUpToAssessments: noop,
-    wrapUpToGoalLog: jest.fn(),
     wrapUpToAppSettings: jest.fn(),
     reapplyPlan: noop,
     setGamePersonnel: noop,
@@ -228,9 +221,12 @@ describe('ModalManager', () => {
 
     expect(screen.getByTestId('quick-goal-sheet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Leo' })).toBeInTheDocument();
+    // Half a second later: a tap right after the sheet opened is the rest of a double tap.
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 500);
     act(() => {
       screen.getByRole('button', { name: 'Toivo' }).click();
     });
+    now.mockRestore();
     expect(nameQuickGoal).toHaveBeenCalledWith({ ...goal, scorerId: 'p2' });
     expect(updateGameEvent).not.toHaveBeenCalled();
   });
@@ -279,20 +275,15 @@ describe('ModalManager', () => {
    * registers their back. It must close the sheet, never the match under it.
    * @critical
    */
-  it.each(['goal log', 'quick goal'] as const)('hardware back closes the %s sheet INSTEAD of exiting the match', async (which) => {
+  it('hardware back closes the quick goal sheet INSTEAD of exiting the match', async () => {
     const goHome = jest.fn();
     renderHook(() => useModalHardwareBack(true, goHome));
     const props = createProps();
     const close = jest.fn();
-    if (which === 'goal log') {
-      props.state.isGoalLogModalOpen = true;
-      props.handlers.toggleGoalLogModal = close;
-    } else {
-      props.state.quickGoalEventId = 'g1';
-      props.data.gameSessionState = { ...initialGameSessionStatePlaceholder, gameEvents: [{ id: 'g1', type: 'goal' as const, time: 60 }] };
-      props.data.playersForCurrentGame = [{ id: 'p1', name: 'Onni' }];
-      props.handlers.closeQuickGoal = close;
-    }
+    props.state.quickGoalEventId = 'g1';
+    props.data.gameSessionState = { ...initialGameSessionStatePlaceholder, gameEvents: [{ id: 'g1', type: 'goal' as const, time: 60 }] };
+    props.data.playersForCurrentGame = [{ id: 'p1', name: 'Onni' }];
+    props.handlers.closeQuickGoal = close;
     renderWithProvider(<ModalManager {...props} />);
     await act(async () => {
       window.dispatchEvent(new PopStateEvent('popstate'));

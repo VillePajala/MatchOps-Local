@@ -235,4 +235,21 @@ describe('substitution time in the undo history', () => {
     expect(result.current[0].lastSubConfirmationTimeSeconds).toBe(0);
     expect(saveToHistory).not.toHaveBeenCalled();
   });
+
+  /** A goal of the Goals card and the names tapped after it are one undo step. @critical */
+  it('ADD_GOAL_EVENT saves one history entry, and its scorer joins it', () => {
+    const saveToHistory = jest.fn();
+    const patchCurrentHistory = jest.fn();
+    const buildHistorySlice = (s: GameSessionState) => ({ gameEvents: s.gameEvents, homeScore: s.homeScore });
+    const { result } = renderHook(() =>
+      useGameSessionWithHistory(initialGameSessionStatePlaceholder, { buildHistorySlice, saveToHistory, patchCurrentHistory }),
+    );
+    const event = { id: 'g1', type: 'goal' as const, time: 60 };
+    act(() => { result.current[1]({ type: 'ADD_GOAL_EVENT', payload: { event, raiseScore: true } }); });
+    expect(saveToHistory).toHaveBeenCalledTimes(1);
+    expect(saveToHistory.mock.calls[0][0]).toEqual({ gameEvents: [event], homeScore: 1 });
+    act(() => { result.current[1]({ type: 'AMEND_GAME_EVENT', payload: { ...event, scorerId: 'p1' } }); });
+    expect(saveToHistory).toHaveBeenCalledTimes(1);
+    expect(patchCurrentHistory).toHaveBeenCalledTimes(1);
+  });
 });

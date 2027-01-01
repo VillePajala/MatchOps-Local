@@ -38,14 +38,12 @@ jest.mock('@/contexts/ModalProvider', () => {
     __esModule: true,
     ...actual,
     useModalContext: () => ({
-      isGoalLogModalOpen: false,
       isGameStatsModalOpen: false,
       isNewGameSetupModalOpen: false,
       isSeasonTournamentModalOpen: true, // OPEN THIS MODAL
       isGameSettingsModalOpen: false,
       isSettingsModalOpen: false,
       isPlayerAssessmentModalOpen: false,
-      setIsGoalLogModalOpen: jest.fn(),
       setIsGameStatsModalOpen: jest.fn(),
       setIsTrainingResourcesOpen: jest.fn(),
       setIsLoadGameModalOpen: jest.fn(),
@@ -72,7 +70,6 @@ const createMutation = <T, V>(): UseMutationResult<T, Error, V, unknown> =>
 
 const createProps = (): ModalManagerProps => ({
   state: {
-    isGoalLogModalOpen: false,
     isGameStatsModalOpen: false,
     isGameSettingsModalOpen: false,
     isPlayerAssessmentModalOpen: false,
@@ -101,10 +98,7 @@ const createProps = (): ModalManagerProps => ({
   handlers: {
     fieldNumberChange: noop,
     locationCoordsChange: noop,
-    toggleGoalLogModal: noop,
-    addGoalEvent: noop,
-    logOpponentGoal: noop,
-    recalculateScore: noop,
+    goalCardActions: { clock: () => ({ seconds: null, ended: false }), add: jest.fn(), amend: noop, undoAdd: noop, restore: noop, recalculateScore: noop },
     updateGameEvent: noop,
     deleteGameEvent: async () => true,
     toggleGameStatsModal: noop,
@@ -138,7 +132,6 @@ const createProps = (): ModalManagerProps => ({
     addPlayerToClubRoster: async () => null,
     wrapUpToGameSettings: noop,
     wrapUpToAssessments: noop,
-    wrapUpToGoalLog: noop,
     wrapUpToAppSettings: noop,
     reapplyPlan: noop,
     setGamePersonnel: noop,

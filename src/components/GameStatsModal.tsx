@@ -29,7 +29,6 @@ import { extractClubSeasonsFromGames, getClubSeasonForDate } from '@/utils/clubS
 import { getAppSettings, DEFAULT_CLUB_SEASON_START_DATE, DEFAULT_CLUB_SEASON_END_DATE } from '@/utils/appSettings';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useToast } from '@/contexts/ToastProvider';
-import ConfirmationModal from './ConfirmationModal';
 import DictationInbox from './GameStatsModal/components/DictationInbox';
 import GameNotesList from './GameStatsModal/components/GameNotesList';
 import ReportDraftPanel from './GameStatsModal/components/ReportDraftPanel';
@@ -38,6 +37,7 @@ import PlayerPositionsEditor from './PlayerPositionsEditor';
 import type { AiMeta, GameNoteInput } from '@/types/game';
 import type { DictationControls } from '@/hooks/useDictationCapture';
 import GameRecapModal from './GameRecapModal';
+import { ScoreHero } from './ReportHero';
 import PlanDayReportLauncher from './PlanDayReportLauncher';
 import { useLastDayGamePlan } from '@/hooks/useDayReportPrompt';
 import GameNoteComposer from './GameStatsModal/components/GameNoteComposer';
@@ -46,7 +46,7 @@ import GameWrapUpCard from './GameWrapUpCard';
 import { buildGameRecap } from '@/utils/gameRecap';
 import { resolveStatsNameStyle, statsPlayerName } from '@/utils/playerDisplayName';
 import { extraTimeGoals } from '@/utils/matchStructure';
-import { orderEventsByTime } from '@/utils/goalTiming';
+import { isUntimedEvent } from '@/utils/goalTiming';
 import { competitionRowRelevant, computeGameCompleteness } from '@/utils/gameCompleteness';
 import { useAppLayout } from '@/hooks/useAppLayout';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
@@ -80,7 +80,6 @@ import { queryKeys } from '@/config/queryKeys';
 // Import extracted hooks
 import { useGameStats } from './GameStatsModal/hooks/useGameStats';
 import { useTournamentSeasonStats } from './GameStatsModal/hooks/useTournamentSeasonStats';
-import { useGoalEditor } from './GameStatsModal/hooks/useGoalEditor';
 import { useStatsFilters } from './GameStatsModal/hooks/useStatsFilters';
 
 // Import shared utilities
@@ -90,13 +89,13 @@ import { filterGameIds } from './GameStatsModal/utils/gameFilters';
 import {
   PlayerStatsTable,
   GameInfoCard,
-  GoalEventList,
   GameNotesEditor,
   FilterControls,
   TeamPerformanceCard,
   PersonnelSummaryCard,
   PositionBalanceSection,
 } from './GameStatsModal/components';
+import { GoalsCard, type GoalCardActions } from './GameStatsModal/components/GoalsCard';
 import { StatsFilterPanel } from './GameStatsModal/components/StatsFilterPanel';
 import { useAiProviderState } from '@/utils/aiProvider';
 import { useLabsEnabled } from '@/utils/labs';
@@ -196,9 +195,8 @@ interface GameStatsModalProps {
    *  cache can lag the session right after creation, so the host passes it directly. */
   gameType?: GameType;
   onOpenAssessments?: () => void;
-  /** Phase 1b: the Goals step offers one way to add a goal - the existing goal log
-   *  modal, reached by the same leave-and-land hand-off the wrap-up rows use. */
-  onAddGoal?: () => void;
+  /** The Goals card: add, name, undo and restore goals, and repair the score. */
+  goalActions?: GoalCardActions;
   /**
    * Club-level surface (L.4): hide the current-game tab entirely and land on
    * the aggregate side. The host renders this with NO live match behind it,
@@ -275,7 +273,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   onPlayerPositionsChange,
   gameType,
   onOpenAssessments,
-  onAddGoal,
+  goalActions,
   onFinishDone,
 }) => {
   const { t, i18n } = useTranslation();
@@ -367,7 +365,8 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   const [activeTab, setActiveTab] = useState<StatsTab>(
     initialTab ?? (initialSelectedPlayerId ? 'player' : aggregateOnly ? 'season' : 'currentGame'),
   );
-  const [localGameEvents, setLocalGameEvents] = useState<GameEvent[]>(gameEvents);
+  // A goal sheet is open: it owns Escape.
+  const [goalSheetOpen, setGoalSheetOpen] = useState(false);
   // Current-game tab plus the four aggregate tabs, each hidden by its own host.
   const visibleTabCount = (aggregateOnly ? 0 : 1) + (currentGameOnly ? 0 : 4);
 
@@ -519,11 +518,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     return () => { cancelled = true; };
   }, [isOpen, activeTab, getStore]);
 
-  // Sync local game events with props
-  useEffect(() => {
-    setLocalGameEvents(gameEvents);
-  }, [gameEvents]);
-
   // Sync notes with props
   useEffect(() => {
     // Never while the coach is typing. The spoken report and the AI draft both
@@ -562,7 +556,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     savedGames,
     availablePlayers,
     selectedPlayerIds,
-    localGameEvents,
+    localGameEvents: gameEvents,
     currentGameId,
     selectedSeasonIdFilter,
     selectedTournamentIdFilter,
@@ -624,16 +618,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     (activeTab === 'season' || activeTab === 'tournament' || activeTab === 'overall') &&
     processedGameIds.length === 0 &&
     !Array.isArray(tournamentSeasonStats);
-
-  const goalEditorHook = useGoalEditor({
-    gameEvents,
-    onUpdateGameEvent,
-    onDeleteGameEvent,
-    setLocalGameEvents,
-    setIsEditingNotes,
-    showToast,
-    t,
-  });
 
   // Calculate overall team stats (Overall tab).
   // Friendly-aware: Overall excludes friendlies unless the coach opts them in
@@ -746,20 +730,11 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     return calculateTeamAssessmentAverages(filteredGames);
   }, [activeTab, savedGames, includeFriendlies, selectedTeamIdFilter, selectedGameTypeFilter, selectedGenderFilter, selectedClubSeason, clubSeasonStartDate, clubSeasonEndDate, assessmentsEnabled]);
 
-  // Sorted goals for current game
-  const sortedGoals = useMemo(() => {
-    if (activeTab === 'currentGame') {
-      // The one goal order: timed by time, then goals recorded with no minute.
-      return orderEventsByTime(localGameEvents.filter(e => e.type === 'goal' || e.type === 'opponentGoal'));
-    }
-    return [];
-  }, [activeTab, localGameEvents]);
-
   // Kirjuri notes on the current game, clock order (their own card - never in the goal list)
   const noteEvents = useMemo(() => {
     if (activeTab !== 'currentGame') return [];
-    return localGameEvents.filter((e) => e.type === 'note').sort((a, b) => a.time - b.time);
-  }, [activeTab, localGameEvents]);
+    return gameEvents.filter((e) => e.type === 'note').sort((a, b) => a.time - b.time);
+  }, [activeTab, gameEvents]);
   // Clips awaiting review, reported by the inbox; drives the wrap-up row.
   const [voiceClipCount, setVoiceClipCount] = useState(0);
   const scrollToId = useCallback((id: string) => {
@@ -790,17 +765,18 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   const currentGame = useMemo(
     () =>
       savedGame
-        ? ({ ...savedGame, gameNotes, gameEvents: localGameEvents, playerPositions: playerPositions ?? savedGame.playerPositions } as AppState)
+        ? ({ ...savedGame, gameNotes, gameEvents, playerPositions: playerPositions ?? savedGame.playerPositions } as AppState)
         : undefined,
-    [savedGame, gameNotes, localGameEvents, playerPositions],
+    [savedGame, gameNotes, gameEvents, playerPositions],
   );
   // "Suunnitelman viimeinen peli pelattu · <plan> · Raportti": this game was
   // made from a plan and was the last of that plan's games to be played.
   const lastPlanGame = useLastDayGamePlan(currentGameId, currentGame, isOpen && activeTab === 'currentGame');
   const [dayReportPlanId, setDayReportPlanId] = useState<string | null>(null);
   const lastEvent = useMemo(
-    () => localGameEvents.reduce<GameEvent | undefined>((latest, e) => (!latest || e.time > latest.time ? e : latest), undefined),
-    [localGameEvents],
+    // A goal without a minute says nothing about when the match ended.
+    () => gameEvents.reduce<GameEvent | undefined>((latest, e) => (!isUntimedEvent(e) && (!latest || e.time > latest.time) ? e : latest), undefined),
+    [gameEvents],
   );
   /**
    * First names and nicknames, so the transcript keeps Finnish names intact.
@@ -962,14 +938,13 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
         extraTimeMinutes,
         shootoutKicks,
         playerPositions,
-        gameType: currentGameType,
         playersOnField: savedPlayersOnField,
       },
       availablePlayers,
       (key, fallback) => t(key, fallback) as string,
     );
     return r.text;
-  }, [teamName, opponentName, homeOrAway, homeScore, awayScore, gameEvents, selectedPlayerIds, captainId, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, shootoutKicks, playerPositions, currentGameType, savedPlayersOnField, availablePlayers, t]);
+  }, [teamName, opponentName, homeOrAway, homeScore, awayScore, gameEvents, selectedPlayerIds, captainId, numPeriods, periodDurationMinutes, extraTimePeriods, extraTimeMinutes, shootoutKicks, playerPositions, savedPlayersOnField, availablePlayers, t]);
 
   // Completeness for the current game: live-editable fields from props over the
   // saved snapshot (which carries competition/team/assessments).
@@ -1097,17 +1072,21 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't close if a child dialog (delete confirmation) is open or user is editing a goal
-      // The day report above this screen handles its own Escape.
-      if (e.key === 'Escape' && !isEditingNotes && !goalEditorHook.showDeleteConfirm && goalEditorHook.editingGoalId === null && dayReportPlanId === null) {
+      // Don't close while a goal sheet is open: it handles its own Escape.
+      // So do the share views and the day report above this screen.
+      if (e.key === 'Escape' && !isEditingNotes && !goalSheetOpen && !showRecap && !showTaso && dayReportPlanId === null) {
         onClose();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, isEditingNotes, goalEditorHook.showDeleteConfirm, goalEditorHook.editingGoalId, dayReportPlanId]);
+  }, [isOpen, onClose, isEditingNotes, goalSheetOpen, showRecap, showTaso, dayReportPlanId]);
 
   if (!isOpen) return null;
+
+  const reportHero = (
+    <ScoreHero game={{ teamName, opponentName, homeOrAway, homeScore, awayScore, gameDate, gameLocation, shootoutKicks }} />
+  );
 
   // Phase 1b (PR 7b-1): the current-game tab is the "Finish this game" spine -
   // a read-only header (score, player stats, personnel) followed by one numbered
@@ -1187,25 +1166,19 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               </button>
             )}
           </div>
-          <GoalEventList
-            goals={sortedGoals}
-            availablePlayers={availablePlayers}
-            opponentName={opponentName}
-            editingGoalId={goalEditorHook.editingGoalId}
-            editGoalTime={goalEditorHook.editGoalTime}
-            editGoalScorerId={goalEditorHook.editGoalScorerId}
-            editGoalAssisterId={goalEditorHook.editGoalAssisterId}
-            goalTimeInputRef={goalEditorHook.goalTimeInputRef}
-            onStartEditGoal={goalEditorHook.handleStartEditGoal}
-            onCancelEditGoal={goalEditorHook.handleCancelEditGoal}
-            onSaveEditGoal={goalEditorHook.handleSaveEditGoal}
-            onGoalEditKeyDown={goalEditorHook.handleGoalEditKeyDown}
-            onDeleteGoal={goalEditorHook.triggerDeleteEvent}
-            onEditGoalTimeChange={goalEditorHook.setEditGoalTime}
-            onEditGoalScorerChange={goalEditorHook.setEditGoalScorerId}
-            onEditGoalAssisterChange={goalEditorHook.setEditGoalAssisterId}
+          <GoalsCard
+            id="goals-card"
+            gameEvents={gameEvents}
+            players={availablePlayers}
+            masterRoster={masterRoster}
+            homeScore={homeScore}
+            awayScore={awayScore}
+            homeOrAway={homeOrAway}
             nameStyle={nameStyle}
-            onAddGoal={onAddGoal}
+            actions={goalActions}
+            onUpdateGoal={onUpdateGameEvent}
+            onDeleteGoal={onDeleteGameEvent}
+            onBusyChange={setGoalSheetOpen}
           />
         </>
       ),
@@ -1377,7 +1350,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
             onOpenAssessments={onOpenAssessments}
             voiceClipCount={voiceClipCount}
             onOpenVoiceNotes={scrollToInbox}
-            onAddGoal={onAddGoal}
+            onOpenGoals={() => scrollToId('goals-card')}
             onOpenNotes={() => scrollToId('game-notes-step')}
             onOpenReport={scrollToReport}
             onOpenPositions={onPlayerPositionsChange ? scrollToPositions : undefined}
@@ -1938,18 +1911,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
           </div>
         )}
 
-        {/* Confirmation Modal for Delete Event */}
-        <ConfirmationModal
-          isOpen={goalEditorHook.showDeleteConfirm}
-          title={t('gameStatsModal.confirmDeleteEventTitle', 'Delete Event')}
-          message={t('gameStatsModal.confirmDeleteEvent', 'Are you sure you want to delete this event? This cannot be undone.')}
-          warningMessage={t('gameStatsModal.deleteWarning', 'This action is permanent.')}
-          onConfirm={goalEditorHook.confirmDeleteEvent}
-          onCancel={() => goalEditorHook.setShowDeleteConfirm(false)}
-          confirmLabel={t('common.delete', 'Delete')}
-          variant="danger"
-          isConfirming={goalEditorHook.isDeletingEvent}
-        />
         {dayReportPlanId && (
           <PlanDayReportLauncher
             planId={dayReportPlanId}
@@ -1961,13 +1922,15 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
           isOpen={showRecap}
           onClose={() => setShowRecap(false)}
           recap={recapText}
+          hero={reportHero}
         />
         <GameRecapModal
           isOpen={showTaso}
           onClose={() => setShowTaso(false)}
           recap={tasoText}
           title={t('taso.title', 'Match sheet')}
-          subtitle={t('taso.subtitle', 'Match details ready for filling in the match sheet.')}
+          cue={t('taso.subtitle', 'The match details for the match sheet. Only this text is copied.')}
+          hero={reportHero}
         />
         {/* Rendered here as well as from the competitions manager: the tool is
             self-contained, and the point of the banner above is that a coach

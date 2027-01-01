@@ -74,6 +74,7 @@ const HISTORY_SAVING_ACTION_TYPES = [
   'SET_GAME_PERSONNEL',
   // Events
   'ADD_GAME_EVENT',
+  'ADD_GOAL_EVENT',
   'UPDATE_GAME_EVENT',
   'DELETE_GAME_EVENT',
   'DELETE_GAME_EVENT_WITH_SCORE',
@@ -223,6 +224,8 @@ export function useGameSessionWithHistory(
       if (gameSessionReducer(base, action) !== base) pendingHistoryRef.current = true;
       if (action.type === 'ADD_GAME_EVENT') {
         amendableEventIdRef.current = action.payload.id;
+      } else if (action.type === 'ADD_GOAL_EVENT') {
+        amendableEventIdRef.current = action.payload.event.id;
       } else if (action.type !== 'ADJUST_SCORE_FOR_EVENT') {
         // The goal's score adjustment is part of the same step; anything else
         // starts a new one.

@@ -27,6 +27,19 @@ export function computeScoreFromEvents(
     : { homeScore: opponentGoals, awayScore: ourGoals };
 }
 
+/**
+ * Whether a goal of this side is missing from the log: the score counts more goals
+ * than are logged. Logging one then fills the gap and the score stays as it is.
+ */
+export function isGoalMissingFromLog(
+  game: Pick<AppState, 'homeScore' | 'awayScore' | 'homeOrAway'> & { gameEvents?: GameEvent[] },
+  type: 'goal' | 'opponentGoal',
+): boolean {
+  const logged = (game.gameEvents ?? []).filter((e) => e.type === type).length;
+  const homeSide = (type === 'goal') === (game.homeOrAway === 'home');
+  return (homeSide ? game.homeScore : game.awayScore) > logged;
+}
+
 export function adjustScoreForRemovedEvent(
   game: Pick<AppState, 'homeScore' | 'awayScore' | 'homeOrAway'>,
   removed: GameEvent | undefined,

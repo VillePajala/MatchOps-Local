@@ -7,10 +7,11 @@
  * both from these keys means a renamed heading cannot leave a drafted report
  * filed under a heading the template no longer has.
  *
- * Renaming a heading is safe for reports already written: nothing in the app
- * reads a saved report back by its headings - the text is the coach's, shown
- * and shared as written. The one consumer that interprets them is the AI tidy
- * job, which is told the old names (aiDrafting.ts, the tidy rules):
+ * Renaming a heading is safe for reports already written: the text is the
+ * coach's, saved as written. Two places know the names: the shared report leaves
+ * out a heading with nothing under it (REPORT_TEMPLATE_HEADINGS in gameRecap.ts:
+ * add the new name there and keep the old one), and the AI tidy job is told the
+ * old names (aiDrafting.ts, the tidy rules):
  * "Mikä toimi hyvin" -> worked and "Kehityskohteet" -> improve (2026-11-25).
  */
 

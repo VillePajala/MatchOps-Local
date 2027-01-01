@@ -155,12 +155,12 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
           return (
             <div
               key={toast.id}
-              className={`font-ui text-ink ${long ? 'pl-3' : 'pl-4'} py-2 min-h-12 rounded-2xl animate-fade-in-out flex flex-wrap items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toast.action ? 'min-w-[min(18.5rem,calc(100vw-1rem))]' : ''} ${toastStyle[toast.type]}`}
+              className={`font-ui text-ink ${long ? 'pl-3' : 'pl-4'} py-2 min-h-12 rounded-2xl animate-fade-in-out flex ${toast.action ? 'flex-wrap' : ''} items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toast.action ? 'min-w-[min(18.5rem,calc(100vw-1rem))]' : ''} ${toastStyle[toast.type]}`}
               role={toast.type === 'error' ? 'alert' : 'status'}
               style={{ animationDuration: `${toast.durationMs}ms` }}
             >
               {/* One row whenever it can be: a toast lies over the score and the
-                  clock. With an action the words and the buttons share the row (the
+                  clock (an error's words wrap beside its X). With an action the words and the buttons share the row (the
                   icon gives way), the words wrapping beside the buttons if they must.
                   Only when that would leave them a narrow column (large text) do they
                   take the first row and the buttons wrap under it, right-aligned.
