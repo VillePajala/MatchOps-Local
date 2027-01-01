@@ -199,7 +199,8 @@ describe('PlanQuickView (compact planner)', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Plan' })).toBeInTheDocument();
     expect(screen.getByText('MePa P12 – Rantakylän FC')).toBeInTheDocument();
-    expect(screen.getByTestId('plan-quick-facts')).toHaveTextContent('10 players · 8v8 · 2 × 25 min');
+    expect(screen.getByRole('button', { name: /^Change the length/ })).toHaveTextContent('2 × 25 min');
+    expect(screen.getByTestId('plan-quick-formation')).toHaveTextContent('8v8');
     // Planned minutes for every player.
     expect(screen.getByTestId('plan-quick-minutes').querySelectorAll('li')).toHaveLength(10);
     // No fairness claims anywhere on the screen.
@@ -284,7 +285,7 @@ describe('PlanQuickView (compact planner)', () => {
     fireEvent.change(screen.getByLabelText('Minutes per period'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(screen.getByTestId('plan-quick-facts')).toHaveTextContent('2 × 20 min');
+    expect(screen.getByRole('button', { name: /^Change the length/ })).toHaveTextContent('2 × 20 min');
     await waitFor(() => expect(mockGameStore['game-1'].periodDurationMinutes).toBe(20));
     expect(mockPlanStore[plan.id].games[0].periodMinutes).toBe(20);
   });
@@ -364,7 +365,7 @@ describe('PlanQuickView (compact planner)', () => {
 
     fireEvent.click(screen.getByText('close-with-edit'));
     expect(screen.queryByTestId('full-planner')).not.toBeInTheDocument();
-    expect(screen.getByTestId('plan-quick-facts')).toHaveTextContent('2 × 30 min');
+    expect(screen.getByRole('button', { name: /^Change the length/ })).toHaveTextContent('2 × 30 min');
     await waitFor(() => expect(mockGameStore['game-1'].periodDurationMinutes).toBe(30));
   });
 

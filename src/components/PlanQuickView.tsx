@@ -732,7 +732,6 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   }
 
   const fieldSize = getPresetById(planGame.formationId)?.fieldSize ?? '';
-  const playerCount = plan.players.length - (planGame.absentIds?.length ?? 0);
   const comingPlayers = plan.players.filter((p) => !(planGame.absentIds ?? []).includes(p.id));
   const halfTime = planGame.numberOfPeriods === 2 ? defaultSubTimeSeconds(planGame) : null;
   const keeperLine = keeperId
@@ -766,19 +765,13 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           <div className="-mx-4">
             <CollapsibleModalHeader title={t('firstPlan.title', 'Plan')} headingLevel={1} />
           </div>
-          <div className="s1-hero s1-hero-quiet px-[18px] pb-4 pt-4">
-            <p className={sectionLabelStyle} data-testid="plan-quick-date">{whenText}</p>
-            <h2 className="mt-1.5 break-words font-display text-2xl font-bold leading-tight text-ink" data-testid="plan-quick-teams">
+          {/* Two small lines, no card: the pitch is what the coach came for, and the
+              length and format are in the rows below (owner 2027-01-01). */}
+          <div className="-mt-1 text-center">
+            <h2 className="break-words text-base font-semibold leading-snug text-ink" data-testid="plan-quick-teams">
               {formatTeams(game.teamName, game.opponentName, game.homeOrAway)}
             </h2>
-            <p className={`${subtextStyle} mt-1.5`} data-testid="plan-quick-facts">
-              {t('firstPlan.facts', '{{players}} players · {{format}} · {{periods}} × {{minutes}} min', {
-                players: playerCount,
-                format: fieldSize,
-                periods: planGame.numberOfPeriods,
-                minutes: planGame.periodMinutes,
-              })}
-            </p>
+            <p className={`${subtextStyle} mt-0.5 tabular-nums`} data-testid="plan-quick-date">{whenText}</p>
           </div>
         </header>
 
@@ -820,7 +813,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
             <div className="border-t border-hairline">
               <PlanRow
                 testId="plan-quick-planned-minutes"
-                label={t('plannedMinutes.title', 'Planned playing time')}
+                label={t('firstPlan.seasonMinutes', 'Planned playing time this season')}
                 value={plannedGamesText(earlier, t)}
                 stacked
                 onClick={() => setPlannedMinutesOpen(true)}

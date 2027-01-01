@@ -1019,6 +1019,7 @@ describe('Translation File Validation', () => {
       // The formation row of the plan: +2 firstPlan.*. 5699.
       // Kept practices: +training.session.discardNewTitle, discardNewBody. 5701.
       // Adding a player from a team, with the same-player question: +5 samePlayer.*, +teamRosterModal.notInTeam. 5707.
+      // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
       expect(enKeys.length).toBe(5707);
     });
 
@@ -1357,6 +1358,7 @@ describe('Translation File Validation', () => {
       // Next-match batch: +4 (see EN above). 5670.
       // Kept practices: +2 (see EN above). 5701.
       // Same-player question and team line: +6 (see EN above). 5707.
+      // The plan view's facts line removed: -firstPlan.facts, +firstPlan.seasonMinutes. 5701.
       expect(fiKeys.length).toBe(5707);
     });
   });
