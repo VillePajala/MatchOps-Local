@@ -481,7 +481,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
                   onClick={() => changeFilters({ ...filters, views: toggleView(filters.views, v) })}
                   // Suosikit is a star alone under 380 px: the name stays its accessible name.
                   aria-label={v === 'favorites' ? label : undefined}
-                  className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3! ${v === 'favorites' ? 'max-[379px]:w-10 max-[379px]:justify-center max-[379px]:px-0!' : ''}`}
+                  className={`${on ? chipSelectedStyle : chipStyle} min-h-11! flex-shrink-0 whitespace-nowrap px-3! ${v === 'favorites' ? 'max-[379px]:w-11 max-[379px]:justify-center max-[379px]:px-0!' : ''}`}
                   data-testid={`drill-view-${v}`}
                 >
                   {v === 'favorites' && <HiStar className="h-[18px] w-[18px] min-[380px]:hidden" aria-hidden="true" />}

@@ -43,6 +43,9 @@ import CompetitionSummaryModal from '@/components/CompetitionSummaryModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { isCompetitionGamePlayed, orderCompetitionGames } from '@/utils/competitionReport';
 import type { DayReportGameInput } from '@/utils/playtimePlanner/dayReport';
+import { getAllPlanLinks } from '@/utils/playtimePlanner/planLinks';
+import { clearMovedPlanTexts, tournamentDayText, type SharedDayText } from '@/utils/playtimePlanner/sharedDayText';
+import { getPlans } from '@/utils/playtimePlanner/storage';
 
 /** `actionsMenuId` of the list's own ⋮ menu by the search (row menus use item ids). */
 const LIST_MENU_ID = '__competitions-list-menu__';
@@ -140,7 +143,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     // the competition "Raportti" over one item's played games.
     // `text` is the item's saved reportText, updated at once on Save (the
     // lists refresh only after the store write).
-    const [report, setReport] = useState<{ id: string; name: string; inputs: DayReportGameInput[]; text?: string; share?: boolean } | null>(null);
+    const [report, setReport] = useState<{ id: string; name: string; inputs: DayReportGameInput[]; text?: string; share?: boolean; shared?: SharedDayText } | null>(null);
 
     const [searchText, setSearchText] = useState('');
     // Remembered on this device, per list (review 7.L10).
@@ -254,7 +257,14 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         try {
             const { getSavedGames } = await import('@/utils/savedGames');
             const games = await getSavedGames(userId);
-            setReport({ id: item.id, name: item.name, inputs: orderCompetitionGames(games, kind, item.id), text: item.reportText, share });
+            // A tournament shows its plans' day texts too: they are one text (sharedDayText.ts).
+            const shared = kind === 'tournament'
+                ? tournamentDayText(item, await getPlans(), await getAllPlanLinks(), games)
+                : undefined;
+            setReport({
+                id: item.id, name: item.name, inputs: orderCompetitionGames(games, kind, item.id),
+                text: shared ? shared.text : item.reportText, share, shared,
+            });
         } catch (error) {
             logger.error('[SeasonTournamentManagementModal] Failed to load games for the report:', error);
             showToast(t('planDayReport.loadError', 'Could not load the games. Try again.'), 'error');
@@ -267,7 +277,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         if (!report) return;
         const item = (kind === 'season' ? seasons : tournaments).find((d) => d.id === report.id);
         if (!item) {
-            showToast(t('competitionReport.saveError', 'Could not save the report. Try again.'), 'error');
+            showToast(t('competitionReport.saveError', 'Could not save the summary. Try again.'), 'error');
             return;
         }
         setReport((current) => (current && current.id === item.id ? { ...current, text: text || undefined } : current));
@@ -279,15 +289,16 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         write
             .then((saved) => {
                 if (!saved) throw new Error('update returned null');
+                return report.shared ? clearMovedPlanTexts(report.shared) : undefined;
             })
             .catch((error) => {
                 logger.error('[SeasonTournamentManagementModal] Failed to save the report text:', error);
-                showToast(t('competitionReport.saveError', 'Could not save the report. Try again.'), 'error');
+                showToast(t('competitionReport.saveError', 'Could not save the summary. Try again.'), 'error');
             });
     };
     const reportLabel = kind === 'season'
-        ? t('competitionReport.seasonTitle', 'Report')
-        : t('competitionReport.tournamentTitle', 'Report');
+        ? t('competitionReport.seasonTitle', 'League summary')
+        : t('competitionReport.tournamentTitle', 'Tournament summary');
 
     const handleEditClick = (item: Season | Tournament, type: 'season' | 'tournament') => {
         if (type === 'season') {

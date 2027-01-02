@@ -398,7 +398,7 @@ export default function DrillPicker({
               <div
                 role="group"
                 aria-label={t('training.picker.categories', 'Categories')}
-                className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+                className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 -mt-1 overflow-x-auto px-4 py-1"
                 data-testid="drill-picker-shelves"
               >
                 <button type="button" className={chip(!shelf)} aria-pressed={!shelf} onClick={() => setShelf(null)} data-testid="drill-picker-shelf-all">
@@ -430,7 +430,7 @@ export default function DrillPicker({
               </div>
 
               {/* The ages (#31), the player count and the focus tags */}
-              <div className="no-scrollbar scroll-fade-x -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
+              <div className="no-scrollbar scroll-fade-x -mx-4 flex items-center gap-2 -mt-1 overflow-x-auto px-4 py-1" data-testid="drill-picker-tags">
                 <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="drill-picker-age" />
                 {anyCount && (
                   <label className="relative flex-shrink-0">

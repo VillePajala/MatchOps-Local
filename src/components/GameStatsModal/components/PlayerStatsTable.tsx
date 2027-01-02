@@ -61,7 +61,7 @@ export function PlayerStatsTable({
   };
 
   const headerButton = (column: SortableColumn, align: 'left' | 'center') =>
-    `w-full min-h-10 flex items-center gap-0.5 tight:gap-0 ${align === 'left' ? 'justify-start' : 'justify-center'} rounded-lg px-0.5 tight:px-0 text-[min(12px,3.4vw)]/[1.333] font-semibold uppercase tracking-[0.06em] tight:tracking-normal transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+    `w-full min-h-11 flex items-center gap-0.5 tight:gap-0 ${align === 'left' ? 'justify-start' : 'justify-center'} rounded-lg px-0.5 tight:px-0 text-[min(12px,3.4vw)]/[1.333] font-semibold uppercase tracking-[0.06em] tight:tracking-normal transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
       sortColumn === column ? 'text-action' : 'text-ink-3'
     }`;
 

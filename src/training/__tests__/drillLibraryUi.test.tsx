@@ -2302,7 +2302,7 @@ describe('DrillLibrary: the row (A2) and "Suodattimet" (B)', () => {
     render(<DrillLibrary />);
     const fav = screen.getByTestId('drill-view-favorites');
     expect(fav).toHaveAccessibleName('Favourites');
-    expect(fav.className).toContain('max-[379px]:w-10');
+    expect(fav.className).toContain('max-[379px]:w-11');
     fireEvent.click(fav);
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     // Omat + Suosikit add up: every own drill.

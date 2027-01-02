@@ -128,7 +128,7 @@ export function GameInfoCard({
                     href={mapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded underline-offset-[3px] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    className="relative after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] rounded underline-offset-[3px] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                     title={t('gameStatsModal.openInMaps', 'Open in Maps')}
                   >
                     {gameLocation}

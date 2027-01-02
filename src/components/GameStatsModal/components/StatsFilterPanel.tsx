@@ -45,7 +45,6 @@ interface StatsFilterPanelProps {
   filters: StatsFiltersState;
   handlers: StatsFiltersHandlers;
   availableClubSeasons?: string[];
-  hasConfiguredSeasonDates?: boolean;
   /** Settings still in flight: keeps the club-season select disabled and the
       "not configured" nudge quiet until we actually know. */
   isLoadingClubSeasons?: boolean;
@@ -65,7 +64,6 @@ export function StatsFilterPanel({
   filters,
   handlers,
   availableClubSeasons = [],
-  hasConfiguredSeasonDates = false,
   isLoadingClubSeasons = false,
   onOpenSettings,
   children,
@@ -314,7 +312,6 @@ export function StatsFilterPanel({
                 selectedSeason={draft.selectedClubSeason}
                 onChange={(value) => set('selectedClubSeason', value)}
                 seasons={availableClubSeasons}
-                hasConfigured={hasConfiguredSeasonDates}
                 isLoading={isLoadingClubSeasons}
                 onOpenSettings={onOpenSettings ?? (() => {})}
               />

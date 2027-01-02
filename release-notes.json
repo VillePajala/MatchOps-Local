@@ -4,6 +4,17 @@
     {
       "date": "2027-01-02",
       "fi": [
+        "Turnauspäivä: suunnitelmalla ja turnauksella on nyt yksi yhteinen kooste.",
+        "Tilastot: voit rajata kauden mukaan heti, ilman asetusten muuttamista."
+      ],
+      "en": [
+        "Tournament day: the plan and the tournament now share one summary.",
+        "Stats: filter by season right away, without changing any settings."
+      ]
+    },
+    {
+      "date": "2027-01-02",
+      "fi": [
         "Tekstit: sovelluksen suomi on selkeämpää, ja Pelit-välilehden nimi on nyt Ottelut."
       ],
       "en": [

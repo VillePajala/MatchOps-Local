@@ -46,7 +46,7 @@ const CAT_STYLE: Record<PositionCategory, { dot: string; pill: string }> = {
 };
 
 // Shared button chrome matching GameSettings segmented controls.
-const CHIP_BASE = 'inline-flex min-h-9 items-center gap-[5px] px-[10px] rounded-full text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
+const CHIP_BASE = 'relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""] inline-flex min-h-9 items-center gap-[5px] px-[10px] rounded-full text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
 const CHIP_SEL = 'bg-white/[0.16] text-white shadow-[inset_0_0_0_2px_rgb(255_255_255/0.85)]';
 const CHIP_IDLE = 'bg-white/[0.04] text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] hover:bg-white/[0.08]';
 

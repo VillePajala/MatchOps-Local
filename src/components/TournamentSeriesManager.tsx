@@ -106,7 +106,7 @@ const TournamentSeriesManager: React.FC<TournamentSeriesManagerProps> = ({
                 type="button"
                 onClick={() => handleRemoveSeries(s.id)}
                 disabled={!usageReady}
-                className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-full text-lg leading-none text-ink-3 hover:text-loss hover:bg-loss/10 disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className="relative after:absolute after:-inset-1 after:content-[''] inline-flex items-center justify-center min-h-9 min-w-9 rounded-full text-lg leading-none text-ink-3 hover:text-loss hover:bg-loss/10 disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                 aria-label={`${t('tournamentDetailsModal.removeSeries', 'Remove level')}: ${t(`common.level${s.level}` as TranslationKey, s.level)}`}
               >
                 <HiXMark className="h-5 w-5" aria-hidden="true" />

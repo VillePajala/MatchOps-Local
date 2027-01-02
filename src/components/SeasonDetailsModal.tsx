@@ -393,7 +393,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
               className={`${secondaryButtonStyle} w-full mb-3`}
             >
               <HiOutlineDocumentText className="w-5 h-5" aria-hidden="true" />
-              {t('competitionReport.seasonTitle', 'Report')}
+              {t('competitionReport.seasonTitle', 'League summary')}
             </button>
           )}
           <div className={cardStyle}>

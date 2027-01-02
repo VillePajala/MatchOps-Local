@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDataStore } from '@/hooks/useDataStore';
 import { getSavedGames } from '@/utils/savedGames';
+import { getTournaments } from '@/utils/tournaments';
 import { getPlan, getPlans } from '@/utils/playtimePlanner/storage';
 import { getAllPlanLinks, getPlanLink } from '@/utils/playtimePlanner/planLinks';
 import { findDayReportPrompts, planDayStatus, promptsDayReport, type DayReportPrompt } from '@/utils/playtimePlanner/dayReportPrompts';
@@ -32,8 +33,11 @@ export function useDayReportPrompt(enabled: boolean, refreshKey: unknown): DayRe
     let cancelled = false;
     void (async () => {
       try {
-        const [plans, links, games] = await Promise.all([getPlans(), getAllPlanLinks(), getSavedGames(userId)]);
-        const found = findDayReportPrompts(Object.values(plans), links, games, todayIso());
+        const [plans, links, games, tournaments] = await Promise.all([
+          getPlans(), getAllPlanLinks(), getSavedGames(userId), getTournaments(userId, true),
+        ]);
+        const withText = new Set(tournaments.filter((tt) => tt.reportText?.trim()).map((tt) => tt.id));
+        const found = findDayReportPrompts(Object.values(plans), links, games, todayIso(), withText);
         if (!cancelled) setPrompt(found[0] ?? null);
       } catch (error) {
         // A missing prompt is harmless; Home must not fail over it.

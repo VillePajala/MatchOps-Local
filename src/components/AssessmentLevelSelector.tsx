@@ -72,7 +72,7 @@ const AssessmentLevelSelector: React.FC<AssessmentLevelSelectorProps> = ({
             aria-pressed={showDescription}
             aria-label={t('playerAssessmentModal.whatIsThis', 'What does this mean?')}
             title={t('playerAssessmentModal.whatIsThis', 'What does this mean?')}
-            className="inline-flex flex-none items-center justify-center min-h-9 min-w-9 -my-1.5 rounded-full text-ink-3 hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            className="relative after:absolute after:-inset-1 after:content-[''] inline-flex flex-none items-center justify-center min-h-9 min-w-9 -my-1.5 rounded-full text-ink-3 hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
           >
             <HiOutlineInformationCircle className="w-5 h-5" />
           </button>

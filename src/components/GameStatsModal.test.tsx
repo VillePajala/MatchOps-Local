@@ -1204,7 +1204,7 @@ describe('GameStatsModal', () => {
       expect(keys.indexOf('spine-dayReport')).toBe(keys.indexOf('spine-report') + 1);
       const button = screen.getByTestId('spine-day-report');
       expect(button).toHaveTextContent("The plan's last game is played");
-      expect(button).toHaveTextContent('Kevätturnaus · Report');
+      expect(button).toHaveTextContent('Kevätturnaus · Summary');
       await act(async () => {
         fireEvent.click(button);
       });

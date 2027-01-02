@@ -20,6 +20,7 @@ import { daysBetween } from '@/utils/todayIso';
 import { createdGameIdsForPlan } from './createFromPlan';
 import { isDayGameFinished, isDayGamePlayed } from './dayReport';
 import type { PlanLinksCollection } from './planLinks';
+import { planTournamentId } from './sharedDayText';
 import type { PlaytimePlan } from './types';
 
 /** Home offers the report for this many days after the day's last game (day 0 = that day). */
@@ -86,7 +87,8 @@ export interface DayReportPrompt {
 /**
  * The plans Home should offer a day report for, the most recent day first:
  * not archived, at least MIN_DAY_REPORT_GAMES games made from it and every one
- * of them finished, no report written yet, and the last game at most
+ * of them finished, no report written yet (on the plan, or on the tournament all
+ * its games are in), and the last game at most
  * DAY_REPORT_PROMPT_DAYS - 1 days ago. A day with no
  * game date is never offered (the week cannot be counted).
  */
@@ -95,10 +97,13 @@ export function findDayReportPrompts(
   links: PlanLinksCollection,
   games: Record<string, AppState>,
   today: string,
+  tournamentsWithText: ReadonlySet<string> = new Set(),
 ): DayReportPrompt[] {
   const out: DayReportPrompt[] = [];
   for (const plan of plans) {
     if (plan.archived || plan.dayReport?.trim()) continue;
+    const tournamentId = planTournamentId(plan.id, links, games);
+    if (tournamentId && tournamentsWithText.has(tournamentId)) continue;
     const status = planDayStatus(plan, links, games);
     if (!promptsDayReport(status) || !status.lastGameDate) continue;
     // A date ahead of today (a mis-dated game) is not a finished day.

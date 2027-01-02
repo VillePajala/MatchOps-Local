@@ -594,13 +594,14 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
               <span className="text-ink-3" aria-hidden="true">·</span>
             </>
           )}
+          {/* The touch area reaches up rather than down: the row below has its own button. */}
           <button
             type="button"
             data-testid="timer-sub-interval"
             onClick={() => setShowIntervalAdjuster((v) => !v)}
             aria-expanded={showIntervalAdjuster}
             title={t('timerOverlay.subIntervalLabel', 'Sub Interval:').replace(/:\s*$/, '')}
-            className={`inline-flex items-center gap-1 min-h-11 -my-2 px-2 rounded-full text-[15px] font-medium text-ink-2 whitespace-nowrap hover:text-ink hover:bg-white/[0.06] ${focusRingClass}`}
+            className={`inline-flex items-center gap-1 min-h-11 -mt-3 -mb-1 pt-2 relative z-[1] px-2 rounded-full text-[15px] font-medium text-ink-2 whitespace-nowrap hover:text-ink hover:bg-white/[0.06] ${focusRingClass}`}
           >
             {showSubTimer
               ? t('timerOverlay.subIntervalInline', 'sub {{minutes}} min', { minutes: intervalText })

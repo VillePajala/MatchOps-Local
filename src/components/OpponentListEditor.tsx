@@ -144,7 +144,7 @@ const OpponentListEditor: React.FC<OpponentListEditorProps> = ({
                 type="button"
                 onClick={() => remove(name)}
                 aria-label={t('opponentList.remove', 'Remove {{name}}', { name })}
-                className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className="relative after:absolute after:-inset-1 after:content-[''] inline-flex items-center justify-center min-h-9 min-w-9 rounded-full text-ink-3 hover:text-ink hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
               >
                 <HiOutlineXMark className="w-4 h-4" aria-hidden="true" />
               </button>
