@@ -39,13 +39,6 @@ const KNOWN_TEXT_OVERFLOW: ReadonlyArray<{ text: string; project: string; what: 
   { text: 'Competitions', project: 'phone-360', what: 'Home tab bar (EN): cut to "Competit..."' },
 ];
 
-/**
- * Seura tab: texts that wrap to two lines by design (owner-approved 12/2026). The
- * tile's label breaks at its soft hyphen; the season record is a sentence, not a label
- * (each number is tied to its word).
- */
-const CLUB_TWO_LINE_TEXTS = ['Tausta\u00ADhenkilöt', '2\u00A0ottelua · 1\u00A0voitto · 1\u00A0tasapeli · 0\u00A0tappiota'];
-
 /** Match planner: the row of matches cuts a long opponent name with "…" on purpose (the row scrolls sideways). */
 const PLANNER_CUT_TEXTS = ['Kuvitelman Haukat'];
 
@@ -91,7 +84,7 @@ test.describe('Home', () => {
       await page.getByRole('tab', { name: tab.label }).click();
       await expect(page.getByRole('tab', { name: tab.label })).toHaveAttribute('aria-selected', 'true');
       await settle(page);
-      await expectCleanLayout(page, tab.name === 'club' ? CLUB_TWO_LINE_TEXTS : []);
+      await expectCleanLayout(page);
       // Home is one screen: the tab content scrolls inside, the page never does.
       await expectNoVerticalScroll(page);
       await expect(page).toHaveScreenshot(`home-${tab.name}.png`);

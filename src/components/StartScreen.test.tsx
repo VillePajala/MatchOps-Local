@@ -1380,7 +1380,7 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
 describe('Home dashboard view (opt-in)', () => {
   const summary = {
     resume: { id: 'g1', teamName: 'Kotkat', opponent: 'FC Inter', ourScore: 2, theirScore: 1, homeOrAway: 'home' as const, isPlayed: false, mapsUrl: null },
-    vuosi: { label: '24/25', gamesPlayed: 8, wins: 5, ties: 2, losses: 1, goalsFor: 18, goalsAgainst: 9, goalDifference: 9 },
+    vuosi: { label: '24/25', gamesPlayed: 8, wins: 5, ties: 2, losses: 1, goalsFor: 18, goalsAgainst: 9, goalDifference: 9, form: ['W' as const, 'D' as const, 'W' as const, 'L' as const, 'W' as const] },
     recent: [
       { id: 'g2', opponent: 'HJK', ourScore: 3, theirScore: 1, homeOrAway: 'home' as const, result: 'W' as const, date: '2024-07-10', isFriendly: false },
     ],
@@ -1489,20 +1489,21 @@ describe('Home dashboard view (opt-in)', () => {
 
   /**
    * Owner, 2026-11-21: Home is about teams - no top scorer on the club card.
-   * r33 T11 (owner option B): a thin bar split by result in proportion (green / grey / red) and the
-   * record in words, "8 games · 5 wins · 2 draws · 1 loss" - no pills; labelled, read out in words.
+   * A bar split by result in proportion (green / grey / red), then each number over its word
+   * (owner, 2027-01-02); labelled, read out as one sentence.
    */
   it('Club card shows the season record as a bar and in words, and no top scorer', () => {
     render(<StartScreen {...dashProps()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     const season = screen.getByTestId('club-card-season');
     expect(season).toHaveTextContent('Season record · all teams');
-    expect(screen.getByTestId('club-record-text')).toHaveTextContent('8 games · 5 wins · 2 draws · 1 loss');
+    expect(['games', 'wins', 'draws', 'losses'].map((key) => screen.getByTestId(`club-record-${key}`).textContent)).toEqual([
+      '8 games', '5 wins', '2 draws', expect.stringMatching(/^1 loss/), // the i18n mock has no singular forms
+    ]);
     // The bar's parts grow by their share: 5 : 2 : 1.
     expect(screen.getByTestId('club-record-bar-wins')).toHaveStyle({ flexGrow: '5' });
     expect(screen.getByTestId('club-record-bar-draws')).toHaveStyle({ flexGrow: '2' });
     expect(screen.getByTestId('club-record-bar-losses')).toHaveStyle({ flexGrow: '1' });
-    expect(screen.queryByTestId('club-record-wins')).not.toBeInTheDocument();
     // Read out in words (the test's i18n mock skips plural forms; the locale test checks them).
     expect(season).toHaveAccessibleName(/^Season record · all teams: 8 games, 5 wins, 2 draws, 1 loss/);
     expect(season).not.toHaveTextContent(/scorer/i);
@@ -1545,6 +1546,21 @@ describe('Home dashboard view (opt-in)', () => {
     expect(screen.queryByTestId('club-record-bar-losses')).not.toBeInTheDocument();
   });
 
+  it('Club card wears the teams\' kit colours: each once, at most four, none without colours', () => {
+    const team = (id: string, color?: string) => ({ id, label: `Kotkat ${id}`, color });
+    const colored = [team('a', '#1d4ed8'), team('b'), team('c', '#1d4ed8'), team('d', '#ffffff'), team('e', '#dc2626'), team('f', '#16a34a'), team('g', '#facc15')];
+    const { unmount } = render(<StartScreen {...dashProps({ teamScopeOptions: colored })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    const stripes = screen.getByTestId('club-stripes').firstElementChild as HTMLElement;
+    expect(stripes.children).toHaveLength(4);
+    expect(stripes.children[0]).toHaveStyle({ backgroundColor: '#1d4ed8' });
+    expect(stripes.children[1]).toHaveStyle({ backgroundColor: '#ffffff' });
+    unmount();
+    render(<StartScreen {...dashProps({ teamScopeOptions: [team('a'), team('b')] })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    expect(screen.queryByTestId('club-stripes')).not.toBeInTheDocument();
+  });
+
   it('Club card title is the club name every team shares, otherwise the neutral "Club"', () => {
     const shared = [{ id: 'a', label: 'Kotkat P12 Musta' }, { id: 'b', label: 'Kotkat T11' }];
     const { unmount } = render(<StartScreen {...dashProps({ teamScopeOptions: shared })} />);
@@ -1571,13 +1587,13 @@ describe('Home dashboard view (opt-in)', () => {
     render(<StartScreen {...props} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Competitions' }));
     const hero = screen.getByTestId('competitions-hero');
-    expect(within(hero).getByText('24/25')).toBeInTheDocument();
+    expect(within(hero).getByText('Season 24/25')).toBeInTheDocument();
     // The full record lives here, each figure in its result colour.
     const record = within(hero).getByTitle('Wins - draws - losses');
     expect(record).toHaveTextContent('5-2-1');
-    expect(within(record).getByText('5')).toHaveClass('text-win');
-    expect(within(record).getByText('2')).toHaveClass('text-draw');
-    expect(within(record).getByText('1')).toHaveClass('text-loss');
+    expect(within(record).getByText('5')).toHaveClass('s1-numeral-win');
+    expect(within(record).getByText('2')).toHaveClass('s1-numeral-draw');
+    expect(within(record).getByText('1')).toHaveClass('s1-numeral-loss');
     // "8 games · 18–9" - played games and goals for and against.
     expect(screen.getByTestId('competitions-hero-line')).toHaveTextContent('8 games·18–9');
     expect(screen.getByTestId('home-seasons-row')).toHaveTextContent(/Leagues\s*3/);
@@ -1585,7 +1601,7 @@ describe('Home dashboard view (opt-in)', () => {
     // The card shows the club-season (Vuosi) record, so it must open OVERALL
     // stats - NOT the 'season' tab (a user Kausi). Guards the #688 fix.
     (props.onViewStatsTab as jest.Mock).mockClear();
-    fireEvent.click(screen.getByText('24/25'));
+    fireEvent.click(screen.getByText('Season 24/25'));
     expect(props.onViewStatsTab).toHaveBeenCalledWith('overall');
   });
 
@@ -1597,30 +1613,38 @@ describe('Home dashboard view (opt-in)', () => {
     expect(screen.queryByText('Goal diff')).not.toBeInTheDocument();
   });
 
-  /** Owner, 2026-11-19: two wide tiles, no scorer tile. */
-  it('Tilastot hero has two tiles, record and goal difference, and no scorer tile', () => {
+  /** Owner, 2027-01-02: the games as a ring split by result, beside the record and the goal difference. */
+  it('Tilastot hero shows the games as a ring, the record and the goal difference, and no scorer', () => {
     render(<StartScreen {...dashProps()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
     const hero = screen.getByTestId('stats-hero');
-    expect(within(hero).getAllByRole('button')).toHaveLength(2);
-    expect(hero.querySelector('.grid')).toHaveClass('grid-cols-2');
+    expect(screen.getByTestId('stats-games')).toHaveTextContent('8 games');
+    expect(['wins', 'draws', 'losses'].map((key) => screen.getByTestId(`stats-ring-${key}`).getAttribute('data-n'))).toEqual(['5', '2', '1']);
     expect(within(hero).getByText('W–D–L')).toBeInTheDocument();
-    expect(within(screen.getByTestId('stats-tile-record')).getByTitle('Wins - draws - losses')).toHaveTextContent('5-2-1');
+    expect(within(hero).getByTitle('Wins - draws - losses')).toHaveTextContent('5-2-1');
     expect(within(hero).getByText('Goal diff')).toBeInTheDocument();
-    expect(within(screen.getByTestId('stats-tile-goal-diff')).getByText('+9')).toBeInTheDocument();
+    expect(screen.getByTestId('stats-goal-diff')).toHaveTextContent('+9');
+    expect(screen.getByTestId('stats-goal-diff')).toHaveClass('text-win');
     expect(screen.queryByTestId('stats-tile-scorer')).not.toBeInTheDocument();
   });
 
-  /** @critical Both tiles are a way in to overall stats. */
-  it('Tilastot tiles open overall stats', () => {
+  it('Tilastot ring: one kind of result is a whole ring', () => {
+    const allWins = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 3, wins: 3, ties: 0, losses: 0 } };
+    render(<StartScreen {...dashProps({ homeSummary: allWins })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
+    const [length, whole] = screen.getByTestId('stats-ring-wins').getAttribute('stroke-dasharray')!.split(' ').map(Number);
+    expect(length).toBeCloseTo(whole);
+    expect(screen.queryByTestId('stats-ring-losses')).not.toBeInTheDocument();
+  });
+
+  /** @critical The hero is a way in to overall stats. */
+  it('Tilastot hero opens overall stats', () => {
     const props = dashProps();
     render(<StartScreen {...props} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-    fireEvent.click(screen.getByTestId('stats-tile-record'));
+    fireEvent.click(screen.getByTestId('stats-hero'));
     expect(props.onViewStatsTab).toHaveBeenLastCalledWith('overall');
-    fireEvent.click(screen.getByTestId('stats-tile-goal-diff'));
-    expect(props.onViewStatsTab).toHaveBeenLastCalledWith('overall');
-    expect(props.onViewStatsTab).toHaveBeenCalledTimes(2);
+    expect(props.onViewStatsTab).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -1710,23 +1734,23 @@ describe('Home dashboard view (opt-in)', () => {
     }
   });
 
-  /** Owner, 2026-11-19: three layers - hero, the team card, then ONE grouped list of links. */
-  it('Tilastot stats views are one grouped list, with the add-to-stats row last', () => {
+  /** Owner, 2027-01-02: hero, the team card, the four stats views two by two, then the other rows. */
+  it('Tilastot stats views are four tiles, with planned playing time and the add-to-stats row under them', () => {
     const props = { ...dashProps(), onAddExternalGame: jest.fn() };
     render(<StartScreen {...props} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-    const first = screen.getByTestId('home-stats-season');
-    const group = first.parentElement as HTMLElement;
-    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'League stats', 'Tournament stats', 'Overall stats', 'Player stats', 'Planned playing time', 'Add to player stats',
+    const grid = screen.getByTestId('home-stats-grid');
+    expect(within(grid).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'League stats', 'Tournament stats', 'Overall stats', 'Player stats',
     ]);
-    expect(screen.queryByTestId('home-stats-grid')).not.toBeInTheDocument();
+    const group = screen.getByTestId('home-add-external-game').parentElement as HTMLElement;
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Planned playing time', 'Add to player stats']);
     fireEvent.click(screen.getByTestId('home-stats-tournament'));
     expect(props.onViewStatsTab).toHaveBeenCalledWith('tournament');
     fireEvent.click(screen.getByTestId('home-add-external-game'));
     expect(props.onAddExternalGame).toHaveBeenCalledTimes(1);
-    // Layer order: hero, scorers (when any), links.
-    expect(screen.getByTestId('stats-hero').compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('stats-hero').compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(grid.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   /** Coaches looked for playing time on Tilastot first. */
@@ -1746,51 +1770,69 @@ describe('Home dashboard view (opt-in)', () => {
     mockPlannedCount.mockReturnValue(null);
   });
 
-  const competitions = {
-    seasons: [{ id: 's1', name: 'P12 Harrastesarja 2026', clubSeason: '25/26', gender: 'boys' as const, games: 7, goals: 13 }],
-    tournaments: [{ id: 't1', name: 'IPS Talviturnaus', startDate: '2027-02-28', series: [{ id: 'x', level: 'Elite' }], games: 3, goals: 5 }],
-  };
-  const withFeatured = {
-    ...competitions,
-    featuredSeason: competitions.seasons[0],
-    featuredTournament: competitions.tournaments[0],
+  const noGames = { gamesPlayed: 0, wins: 0, ties: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0 };
+  const league = { id: 's1', name: 'P12 Harrastesarja 2026', clubSeason: '25/26', gender: 'boys' as const, games: 7, goals: 13, ahead: true, record: { ...noGames, gamesPlayed: 6, wins: 3, ties: 2, losses: 1 } };
+  const nextCup = { id: 't1', name: 'IPS Talviturnaus', startDate: '2027-02-28', series: [{ id: 'x', level: 'Elite' }], games: 0, goals: 0, ahead: true, record: noGames };
+  const lastCup = { ...nextCup, id: 't2', name: 'Syyscup', startDate: '2026-09-12', ahead: false, record: { ...noGames, gamesPlayed: 2, wins: 1, losses: 1 } };
+  const undatedCup = { ...nextCup, id: 't3', name: 'Joskus-cup', startDate: undefined, ahead: false };
+  const shown = {
+    seasons: [league], tournaments: [nextCup, lastCup],
+    shownSeasons: [league, { ...league, id: 's2', name: 'T11 Syyssarja', record: noGames }],
+    shownTournaments: [nextCup, lastCup],
   };
 
   /**
-   * Owner, 2026-11-19: Kilpailut is a SHORT overview - one row each for
-   * leagues and tournaments naming the one that matters now, never a second
-   * list of cards. Each row opens its manager.
+   * Owner, 2027-01-02: a card each for leagues and tournaments. The header has
+   * how many there are and opens the manager; under it the few that matter now
+   * with their results, each opening its own stats.
    * @critical
    */
-  it('Kilpailut shows one row per kind with the featured one as subtitle; rows open the managers', () => {
-    const many = {
-      ...withFeatured,
-      seasons: Array.from({ length: 8 }, (_, i) => ({ ...competitions.seasons[0], id: `s${i}` })),
-    };
+  it('Kilpailut shows leagues and tournaments with their results; headers open the managers', () => {
     const props = {
-      ...dashProps({ homeSummary: { ...summary, competitions: many } }),
-      onManageSeasons: jest.fn(), onManageTournaments: jest.fn(), onAddCompetition: jest.fn(),
+      ...dashProps({ homeSummary: { ...summary, competitions: shown } }),
+      onManageSeasons: jest.fn(), onManageTournaments: jest.fn(), onAddCompetition: jest.fn(), onViewCompetitionStats: jest.fn(),
     };
     render(<StartScreen {...props} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Competitions' }));
-    const leagues = screen.getByTestId('home-seasons-row');
-    expect(leagues).toHaveTextContent('Leagues');
-    expect(leagues).toHaveTextContent('P12 Harrastesarja 2026');
-    expect(leagues).toHaveTextContent('3');
-    const tournaments = screen.getByTestId('home-tournaments-row');
-    expect(tournaments).toHaveTextContent('IPS Talviturnaus · 28.2.');
-    // Never a list: eight leagues still render as the one row.
-    expect(screen.getAllByText('P12 Harrastesarja 2026')).toHaveLength(1);
-    expect(screen.queryByTestId('home-season-card')).not.toBeInTheDocument();
-    fireEvent.click(leagues);
+    // All of them in the header's count, also those not shown.
+    expect(screen.getByTestId('home-seasons-row')).toHaveTextContent(/Leagues\s*3/);
+    const [played, unplayed] = screen.getAllByTestId('home-seasons-row-item');
+    expect(played).toHaveTextContent('P12 Harrastesarja 2026');
+    expect(within(played).getByTitle('Wins - draws - losses')).toHaveTextContent('3-2-1');
+    // Nothing played in it: no 0-0-0.
+    expect(within(unplayed).queryByTitle('Wins - draws - losses')).not.toBeInTheDocument();
+    const [next, last] = screen.getAllByTestId('home-tournaments-row-item');
+    expect(next).toHaveTextContent('IPS Talviturnaus');
+    expect(within(next).getByTestId('date-leaf')).toHaveTextContent('Feb 28');
+    expect(within(next).getByTestId('date-leaf')).toHaveAttribute('data-ahead', 'true');
+    expect(within(last).getByTestId('date-leaf')).toHaveAttribute('data-ahead', 'false');
+    expect(within(last).getByTitle('Wins - draws - losses')).toHaveTextContent('1-0-1');
+
+    fireEvent.click(played);
+    expect(props.onViewCompetitionStats).toHaveBeenLastCalledWith('season', 's1');
+    fireEvent.click(last);
+    expect(props.onViewCompetitionStats).toHaveBeenLastCalledWith('tournament', 't2');
+    expect(props.onManageSeasons).not.toHaveBeenCalled();
+    // No results yet: no stats to open, so the manager.
+    fireEvent.click(unplayed);
     expect(props.onManageSeasons).toHaveBeenCalledTimes(1);
-    fireEvent.click(tournaments);
+    fireEvent.click(screen.getByTestId('home-seasons-row'));
+    expect(props.onManageSeasons).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByTestId('home-tournaments-row'));
     expect(props.onManageTournaments).toHaveBeenCalledTimes(1);
+    expect(props.onViewCompetitionStats).toHaveBeenCalledTimes(2);
     expect(props.onAddCompetition).not.toHaveBeenCalled();
   });
 
+  it('Kilpailut: a tournament without a date has no calendar leaf', () => {
+    render(<StartScreen {...dashProps({ homeSummary: { ...summary, competitions: { ...shown, shownTournaments: [undatedCup] } } })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Competitions' }));
+    expect(screen.getByTestId('home-tournaments-row-item')).toHaveTextContent('Joskus-cup');
+    expect(screen.queryByTestId('date-leaf')).not.toBeInTheDocument();
+  });
+
   it('Kilpailut rows offer adding when there is none, instead of a dead zero', () => {
-    const none = { ...summary, counts: { ...summary.counts, seasons: 0, tournaments: 0 }, competitions: { seasons: [], tournaments: [], featuredSeason: null, featuredTournament: null } };
+    const none = { ...summary, counts: { ...summary.counts, seasons: 0, tournaments: 0 }, competitions: { seasons: [], tournaments: [], shownSeasons: [], shownTournaments: [] } };
     const props = {
       ...dashProps({ homeSummary: none }),
       onManageSeasons: jest.fn(), onAddCompetition: jest.fn(),
@@ -1809,24 +1851,23 @@ describe('Home dashboard view (opt-in)', () => {
     expect(props.onAddCompetition).toHaveBeenLastCalledWith('tournament');
   });
 
-  /** The last five results on the season hero, newest first like Pelit's list. */
-  it('Kilpailut hero shows the last five results, newest first, in result colours', () => {
-    const r = (id: string, result: 'W' | 'D' | 'L') => ({ id, opponent: id, ourScore: 1, theirScore: 0, result, date: '2024-07-10', isFriendly: false });
-    const recent = [r('a', 'L'), r('b', 'W'), r('c', 'D'), r('d', 'W'), r('e', 'W'), r('f', 'L')];
-    render(<StartScreen {...dashProps({ homeSummary: { ...summary, recent } })} />);
+  /** The record's own last five (friendlies and a match under way are in `recent`, not here), newest first. */
+  it('Kilpailut hero shows the season\'s last five results: wins above the line, losses under it', () => {
+    const withForm = { ...summary, vuosi: { ...summary.vuosi, form: ['L', 'W', 'D', 'W', 'W'] as const } };
+    render(<StartScreen {...dashProps({ homeSummary: withForm })} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Competitions' }));
     const form = screen.getByTestId('competitions-form');
-    const chips = Array.from(form.querySelectorAll('[data-result]'));
-    expect(chips.map((c) => c.getAttribute('data-result'))).toEqual(['L', 'W', 'D', 'W', 'W']);
-    expect(chips[0]).toHaveClass('text-loss');
-    expect(chips[1]).toHaveClass('text-win');
-    expect(chips[2]).toHaveClass('text-draw');
+    const blocks = Array.from(form.querySelectorAll<HTMLElement>('[data-result]'));
+    expect(blocks.map((c) => c.getAttribute('data-result'))).toEqual(['L', 'W', 'D', 'W', 'W']);
+    expect(blocks.slice(0, 3).map((c) => c.style.top)).toEqual(['42px', '0px', '28px']);
     expect(form).toHaveAccessibleName('Recent form: L W D W W');
   });
 
-  it('Kilpailut hero has no form strip before any result', () => {
-    render(<StartScreen {...dashProps({ homeSummary: { ...summary, recent: [] } })} />);
+  it('Kilpailut hero has no results strip before any result', () => {
+    const none = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 0, form: [] } };
+    render(<StartScreen {...dashProps({ homeSummary: none })} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Competitions' }));
+    expect(screen.getByTestId('competitions-hero-line')).toHaveTextContent('No games played yet');
     expect(screen.queryByTestId('competitions-form')).not.toBeInTheDocument();
   });
 

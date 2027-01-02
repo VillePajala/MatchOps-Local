@@ -442,10 +442,9 @@ describe('the top slot is never empty', () => {
  * exactly that: the new-game button and the competitions heading.
  */
 describe('every translation key on this screen exists', () => {
-  const source = require('fs').readFileSync(
-    require('path').join(process.cwd(), 'src/components/HomeDashboard.tsx'),
-    'utf8',
-  );
+  const source = ['HomeDashboard.tsx', 'HomeTabCards.tsx']
+    .map((file) => require('fs').readFileSync(require('path').join(process.cwd(), 'src/components', file), 'utf8'))
+    .join('\n');
   const en = require('../../../public/locales/en/common.json');
 
   const lookup = (key: string) =>

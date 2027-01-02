@@ -43,6 +43,7 @@ Rules:
 | Boxes | `warningBoxStyle`, `errorBoxStyle`, `successBoxStyle`, `infoBoxStyle` |
 | Empty or failed view | `EmptyCard`, `FailedCard` (`components/StateCards.tsx`), see below |
 | Notice on Home (update, backup...) | `NoticeCard` through `HomeNotices` (`noticeStore.ts`): in the page flow, one card at a time. No new floating notices |
+| Cards of Home's Seura, Kilpailut and Tilastot tabs | `components/HomeTabCards.tsx`. Results as `ResultBar` (wins, draws, losses in proportion), record figures in the result colours; the last five as blocks on a line. The hero glows green only when the season has more wins than losses, never red. A round icon plate is `s1-disc`, a tappable figure on a hero `s1-well`. An empty tab: `EmptyCard` with `hero` |
 | Goals and assists per match | `GoalsAssistsByGame`: one row of bars for each, on the same scale, never stacked |
 | Match score | `formatScore`, `formatTeams` (`utils/gameResult.ts`), `HomeAwayMark`: home team first, always |
 | Match in a shared text | `formatMatchLine`, `formatTextScore` (`utils/gameResult.ts`): "MePa–Rantakylän FC 3–2", the score never splits over two lines. Positions in full names, never codes |

@@ -1,4 +1,5 @@
-import { buildHomeSummary, featuredCompetition, type HomeCompetition } from './homeSummary';
+import { buildHomeSummary, featuredCompetition, shownCompetitions, type HomeCompetition } from './homeSummary';
+import { computeTeamRecord } from './teamRecord';
 import { getClubSeasonForDate } from './clubSeason';
 import type { SavedGamesCollection, AppState } from '@/types';
 
@@ -38,6 +39,22 @@ describe('buildHomeSummary — Vuosi record', () => {
     const { vuosi } = buildHomeSummary(games, opts);
     expect(vuosi!.gamesPlayed).toBe(1);
     expect(vuosi!.goalsFor).toBe(1);
+  });
+
+  /** The results strip sits under the record, so it must be the same games. */
+  it('the last five results are the record\'s own games: no friendly, other season or match under way', () => {
+    const games: SavedGamesCollection = {
+      oldest: g({ gameDate: '2024-01-05', homeScore: 0, awayScore: 1 }),
+      win: g({ gameDate: '2024-03-01', homeScore: 1, awayScore: 0 }),
+      draw: g({ gameDate: '2024-04-01', homeScore: 1, awayScore: 1 }),
+      loss: g({ gameDate: '2024-05-01', homeScore: 0, awayScore: 1 }),
+      friendly: g({ gameDate: '2024-06-10', isFriendly: true, homeScore: 5, awayScore: 0 }),
+      underWay: g({ gameDate: '2024-06-15', homeScore: 2, isPlayed: false, gameStatus: 'inProgress', timeElapsedInSeconds: 300 }),
+      lastYear: g({ gameDate: '2023-03-01', homeScore: 9, awayScore: 0 }),
+    };
+    expect(buildHomeSummary(games, opts).vuosi!.form).toEqual(['L', 'D', 'W', 'L']);
+    const many = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`g${i}`, g({ gameDate: `2024-03-0${i + 1}`, homeScore: i === 6 ? 0 : 1, awayScore: i === 6 ? 2 : 0 })]));
+    expect(buildHomeSummary(many, opts).vuosi!.form).toEqual(['L', 'W', 'W', 'W', 'W']);
   });
 
   it('excludes out-of-season and unplayed games from the record', () => {
@@ -351,14 +368,28 @@ describe('buildHomeSummary - competitions', () => {
     ]);
   });
 
+  it('gives each competition the record of its played games only', () => {
+    const games: SavedGamesCollection = {
+      won: g({ seasonId: 's1', homeScore: 2, awayScore: 0 }),
+      lostAway: g({ seasonId: 's1', homeOrAway: 'away', homeScore: 3, awayScore: 1 }),
+      ahead: g({ seasonId: 's1', gameDate: '2024-07-01', isPlayed: false, gameStatus: 'notStarted' }),
+      underWay: g({ seasonId: 's1', gameDate: '2024-06-15', homeScore: 4, isPlayed: false, gameStatus: 'inProgress', timeElapsedInSeconds: 300 }),
+    };
+    const { competitions } = buildHomeSummary(games, { ...opts, seasons: [{ id: 's1', name: 'Sarja' }], tournaments: [{ id: 't1', name: 'Cup', startDate: '2024-06-14' }] });
+    expect(competitions!.seasons[0].record).toMatchObject({ gamesPlayed: 2, wins: 1, ties: 0, losses: 1 });
+    expect(competitions!.tournaments[0]).toMatchObject({ ahead: false, record: { gamesPlayed: 0 } });
+  });
+
   it('leaves competitions unknown until the lists are supplied', () => {
     expect(buildHomeSummary({}, opts).competitions).toBeUndefined();
   });
 });
 
-describe('featuredCompetition (Kilpailut row subtitles)', () => {
+describe('featuredCompetition / shownCompetitions (Kilpailut cards)', () => {
   const c = (id: string, startDate?: string, endDate?: string): HomeCompetition =>
-    ({ id, name: id, startDate, endDate, games: 0, goals: 0 });
+    ({ id, name: id, startDate, endDate, games: 0, goals: 0, record: computeTeamRecord([]), ahead: false });
+  const withGames = (item: HomeCompetition): HomeCompetition => ({ ...item, record: computeTeamRecord([g({ homeScore: 1 })]) });
+  const ids = (items: HomeCompetition[]) => items.map((item) => item.id);
   const today = '2026-11-19';
 
   it('league: the one running today, else the latest started, else the first listed', () => {
@@ -388,7 +419,26 @@ describe('featuredCompetition (Kilpailut row subtitles)', () => {
       seasons: [{ id: 's1', name: 'Sarja', startDate: '2026-08-01' }],
       tournaments: [{ id: 't1', name: 'Cup', startDate: '2027-02-28' }],
     });
-    expect(summary.competitions!.featuredSeason?.id).toBe('s1');
-    expect(summary.competitions!.featuredTournament?.id).toBe('t1');
+    expect(ids(summary.competitions!.shownSeasons)).toEqual(['s1']);
+    expect(ids(summary.competitions!.shownTournaments)).toEqual(['t1']);
+    expect(summary.competitions!.shownTournaments[0].ahead).toBe(true);
+  });
+
+  it('leagues: the running one first, then those with results, at most three', () => {
+    const now = c('now', '2026-08-01', '2027-05-31');
+    const items = [c('next', '2027-01-01'), now, c('empty', '2026-02-01', '2026-05-31'), withGames(c('old', '2025-08-01', '2026-05-31')), withGames(c('older', '2024-08-01', '2025-05-31'))];
+    expect(ids(shownCompetitions(items, 'season', today))).toEqual(['now', 'old', 'older']);
+    expect(ids(shownCompetitions([c('next', '2027-01-01'), now], 'season', today))).toEqual(['now', 'next']);
+    expect(shownCompetitions([], 'season', today)).toEqual([]);
+  });
+
+  it('tournaments: the next one and the latest one behind, else the two nearest', () => {
+    const later = c('later', '2027-03-15');
+    const nearest = c('nearest', '2027-02-28');
+    const past = c('past', '2026-10-01');
+    const older = c('older', '2026-01-01');
+    expect(ids(shownCompetitions([later, nearest, past, older], 'tournament', today))).toEqual(['nearest', 'past']);
+    expect(ids(shownCompetitions([later, nearest], 'tournament', today))).toEqual(['nearest', 'later']);
+    expect(ids(shownCompetitions([past, older, c('undated')], 'tournament', today))).toEqual(['past', 'older']);
   });
 });
