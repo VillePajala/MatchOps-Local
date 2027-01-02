@@ -1025,7 +1025,8 @@ describe('Translation File Validation', () => {
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
-      expect(enKeys.length).toBe(5742);
+      // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
+      expect(enKeys.length).toBe(5739);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1369,7 +1370,8 @@ describe('Translation File Validation', () => {
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
-      expect(fiKeys.length).toBe(5742);
+      // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
+      expect(fiKeys.length).toBe(5739);
     });
   });
 });

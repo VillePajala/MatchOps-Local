@@ -5,21 +5,9 @@ import { render, screen, waitFor, fireEvent, act } from '../../tests/utils/test-
 import PlayerStatsView from './PlayerStatsView';
 import { AppState, Player, Season, Tournament } from '@/types';
 
-jest.mock('./SparklineChart', () => {
-  const Mock = () => <div data-testid="sparkline-chart" />;
-  Mock.displayName = 'MockSparklineChart';
-  return Mock;
-});
-
 jest.mock('./MetricTrendChart', () => {
   const Mock = () => <div data-testid="metric-trend-chart" />;
   Mock.displayName = 'MockMetricTrendChart';
-  return Mock;
-});
-
-jest.mock('./MetricAreaChart', () => {
-  const Mock = () => <div data-testid="metric-area-chart" />;
-  Mock.displayName = 'MockMetricAreaChart';
   return Mock;
 });
 
@@ -217,6 +205,34 @@ describe('PlayerStatsView game type filtering', () => {
     fireEvent.click(screen.getByTestId('player-evidence'));
     const box = await screen.findByRole('textbox', { name: 'Player summary' });
     expect((box as HTMLTextAreaElement).value).not.toMatch(/0[.,]5|\/game|per game/i);
+  });
+
+  /** Owner, 2027-01-02: goals and assists are two rows, never stacked on each other. */
+  it('draws goals and assists in rows of their own, the same games in both, oldest first', async () => {
+    const games = {
+      a: createGame({
+        gameDate: '2024-02-01',
+        gameEvents: [
+          { id: 'g1', type: 'goal', time: 60, scorerId: player.id },
+          { id: 'g2', type: 'goal', time: 90, scorerId: player.id },
+          { id: 'g3', type: 'goal', time: 95, scorerId: 'other', assisterId: player.id },
+        ],
+      }),
+      b: createGame({ gameDate: '2024-02-08' }),
+    };
+    render(<PlayerStatsView {...baseProps} savedGames={games} />);
+    const values = (row: string) =>
+      within(screen.getByTestId(`by-game-${row}`)).getAllByTestId('by-game-bar').map((b) => b.getAttribute('data-value'));
+    await screen.findByTestId('goals-assists-by-game');
+    expect(values('goals')).toEqual(['2', '0']);
+    expect(values('assists')).toEqual(['1', '0']);
+    expect(screen.getByRole('img', { name: 'Goals and assists by game: Goals 2, Assists 1' })).toBeInTheDocument();
+  });
+
+  it('leaves the bars out when there is no goal or assist to draw', async () => {
+    render(<PlayerStatsView {...baseProps} savedGames={{ a: createGame({}) }} />);
+    await screen.findByTestId('player-game-row-a');
+    expect(screen.queryByTestId('goals-assists-by-game')).not.toBeInTheDocument();
   });
 
   it('opens the match evidence text for the player from the summary card', async () => {
