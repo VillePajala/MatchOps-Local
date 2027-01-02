@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2027-01-02",
+      "fi": ["Treenit: ajanotto, lämmittely ja asetukset löytyvät nyt heti seuraavan treenin alta."],
+      "en": ["Training: active time, warm-up and settings are now right under the next practice."]
+    },
+    {
+      "date": "2027-01-02",
       "internal": true,
       "fi": ["Siivousta: käyttämättömät tekstit poistettu."],
       "en": ["Clean-up: unused texts removed."]
