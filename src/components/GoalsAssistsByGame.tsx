@@ -22,10 +22,12 @@ const GoalsAssistsByGame: React.FC<{ games: Pick<GameStats, 'gameId' | 'date' | 
   const scrollRef = useRef<HTMLDivElement>(null);
   const oldestFirst = useMemo(() => [...games].reverse(), [games]);
 
+  // Only when the games change: a recount must not pull the coach back from older games.
+  const gamesKey = `${games.length}:${games[0]?.gameId ?? ''}`;
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollLeft = el.scrollWidth;
-  }, [oldestFirst]);
+  }, [gamesKey]);
 
   // Nothing to draw without a goal or an assist; the totals above already say 0.
   if (!games.some((g) => g.goals > 0 || g.assists > 0)) return null;

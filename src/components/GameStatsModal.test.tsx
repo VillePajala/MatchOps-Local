@@ -576,6 +576,9 @@ describe('GameStatsModal', () => {
     expect(screen.queryByTestId('player-stats-list')).not.toBeInTheDocument();
 
     await act(async () => { fireEvent.click(screen.getByTestId('player-stats-all-players')); });
+    await pickPlayer('Ali', 'p1');
+    // The tab itself always means the list, too.
+    await openPlayerTab();
     // The search is as it was left.
     expect(await screen.findByTestId('player-stats-row-p1')).toBeInTheDocument();
     expect(screen.queryByTestId('player-stats-row-p2')).not.toBeInTheDocument();

@@ -1053,12 +1053,15 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   });
 
   // A player's page opens at its top; the list comes back where it was left.
+  // The header starts fully open, whatever the view before had scrolled it to.
   const shownPlayerId = selectedPlayer?.id;
+  const resetHeader = headerCollapse.reset;
   useLayoutEffect(() => {
     if (activeTab === 'player' && contentRef.current) {
+      resetHeader();
       contentRef.current.scrollTop = shownPlayerId ? 0 : listScrollRef.current;
     }
-  }, [activeTab, shownPlayerId]);
+  }, [activeTab, shownPlayerId, resetHeader]);
 
   // Tab styling helpers
   // The tabs are a segmented control: the chosen view is the lifted segment.
