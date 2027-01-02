@@ -294,6 +294,26 @@ describe('Translation File Validation', () => {
       }
     });
 
+    /**
+     * A key put together in code, t(`a.b.${x}Singular`), cannot be found by searching for its
+     * name, and the fallback hides the miss. Removing unused texts once took two of these along.
+     * @critical
+     */
+    it('every key put together in code can reach a shipped text', () => {
+      const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) return e.name === '__tests__' ? [] : walk(full);
+        return /\.tsx?$/.test(e.name) && !e.name.includes('.test.') ? [full] : [];
+      });
+      const built = walk(path.join(process.cwd(), 'src')).flatMap((file) =>
+        [...fs.readFileSync(file, 'utf-8').matchAll(/\b(?:t|translate)\(\s*`([\w.]+)\$\{[^`]+?\}([\w.]*)`/g)]
+          .map(([, start, end]) => ({ start, end, file: path.basename(file) })));
+      expect(built.length).toBeGreaterThan(50);
+      const reaches = (keys: string[]) => ({ start, end }: { start: string; end: string }) =>
+        keys.some((key) => key.startsWith(start) && key.replace(/_(one|other)$/, '').endsWith(end) && key.length > start.length + end.length);
+      for (const keys of [enKeys, fiKeys]) expect(built.filter((b) => !reaches(keys)(b))).toEqual([]);
+    });
+
     it('no TODO/FIXME/TRANSLATE placeholders in EN', () => {
       // Case-SENSITIVE on purpose. A placeholder shouts: "TODO", "TRANSLATE".
       // Matching case-insensitively also caught the ordinary English words, so
@@ -1026,8 +1046,8 @@ describe('Translation File Validation', () => {
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
       // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
-      // Texts that nothing in the app used any more: -720. 5019.
-      expect(enKeys.length).toBe(5019);
+      // Texts that nothing in the app used any more: -718. 5021.
+      expect(enKeys.length).toBe(5021);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1372,8 +1392,8 @@ describe('Translation File Validation', () => {
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
       // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
-      // Texts that nothing in the app used any more: -720. 5019.
-      expect(fiKeys.length).toBe(5019);
+      // Texts that nothing in the app used any more: -718. 5021.
+      expect(fiKeys.length).toBe(5021);
     });
   });
 });

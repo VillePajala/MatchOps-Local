@@ -1176,6 +1176,8 @@
   "seasonTournamentModal": {
     "seasons": "Sarjat",
     "tournaments": "Turnaukset",
+    "seasonSingular": "Sarja",
+    "tournamentSingular": "Turnaus",
     "addSeason": "Lisää sarja",
     "addTournament": "Lisää turnaus",
     "archive": "Arkistoi",

@@ -679,7 +679,7 @@ The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` mer
 - **2027-01-02 — Readability round** (#1329-#1337): large text, all shirt numbers on one list, P12/T12, Finnish wording, larger touch areas, one summary per tournament day, undo in more places, player statistics that open with the list, the new look for Seura, Kilpailut and Tilastot, and big numbers that never run together.
 - **2026-12-31 — Play Store listing with the redesign and Treenit** (texts, pictures and videos, fi + en). The picture order is still to be checked on the public page.
 - **2026-12-18 — Docs- and site-only changes no longer run the app's test suite** (#1243).
-- **2027-01-02 — 720 unused translation keys removed** in both languages (5,739 → 5,019).
+- **2027-01-02 — 718 unused translation keys removed** in both languages (5,739 → 5,021).
 - **Ideas sweep 2026-09-17 cross-offs**: Referee Quick Reference = Rules Directory, Formation Templates (presets) = formation presets, Head-to-Head = `utils/headToHead.ts`, Voice Moments = Kirjuri; `future-vision.md` carries a warning header saying so.
 
 
