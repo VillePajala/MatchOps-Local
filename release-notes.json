@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2027-01-02",
+      "fi": ["Pieniä korjauksia ja parannuksia."],
+      "en": ["Small fixes and improvements."]
+    },
+    {
+      "date": "2027-01-02",
       "fi": [
         "Seura, Kilpailut ja Tilastot: uusi ulkoasu. Kilpailut-välilehdellä näet sarjojen ja viimeisimmän turnauksen tulokset."
       ],

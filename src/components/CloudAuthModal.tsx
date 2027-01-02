@@ -21,7 +21,6 @@ import {
   inputBaseStyle,
   labelStyle,
   linkStyle,
-  warningBoxStyle,
   errorBoxStyle,
   successBoxStyle,
   modalCloseButtonStyle,
@@ -529,14 +528,14 @@ const CloudAuthModal: React.FC<CloudAuthModalProps> = ({
           <>
             {/* Warning icon */}
             <div className="text-center mb-6">
-              <HiOutlineExclamationTriangle className="h-12 w-12 text-action mx-auto mb-3" />
+              <HiOutlineExclamationTriangle className="h-12 w-12 text-loss mx-auto mb-3" />
               <h3 className="font-display text-2xl font-bold text-ink mb-2">
                 {t('cloudAuth.confirm.title', 'Confirm Deletion')}
               </h3>
             </div>
 
             {/* Warning message */}
-            <div className={`${warningBoxStyle} mb-6`}>
+            <div className={`${errorBoxStyle} mb-6`}>
               <p className="text-ink-2 mb-2">
                 {t('cloudAuth.confirm.warning', 'This will permanently delete ALL your data from our servers:')}
               </p>

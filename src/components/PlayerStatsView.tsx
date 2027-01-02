@@ -40,6 +40,7 @@ import ExternalGamesSection from './ExternalGamesSection';
 import logger from '@/utils/logger';
 import { getClubSeasonForDate, currentClubSeasonForPlayer } from '@/utils/clubSeason';
 import PlayerNotesSummaryCard from './PlayerNotesSummaryCard';
+import { widestNumeralEms } from '@/utils/numeralFit';
 import { formatAppDecimal } from '@/utils/localeFormat';
 
 /** The hero's big numbers: four in a row, two by two when the text is large. */
@@ -522,6 +523,11 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
     [playerStats.totalGoals + playerStats.totalAssists, t('playerStats.points', 'Points')],
   ];
 
+  // One size for all the figures, set by the longest: a long career's 165 games
+  // must not run into the goals beside it. Each cell is the container, so this
+  // holds however many columns fit.
+  const heroFigureSize = `min(3.25rem, calc((100cqi - 10px) / ${widestNumeralEms(heroFigures.map(([value]) => value)).toFixed(2)}))`;
+
   return (
     <div className="flex flex-col gap-3.5 font-ui">
         {/* Filter Status Indicator */}
@@ -541,8 +547,13 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           <h2 className="mb-4 font-display text-[1.75rem] font-bold leading-tight break-words hyphens-auto">{statsPlayerName(player, nameStyle)}</h2>
           <div className={HERO_GRID} data-testid="player-totals">
             {heroFigures.map(([value, label]) => (
-              <div key={label} className="min-w-0">
-                <span className="s1-numeral inline-block pr-1 font-display text-[3.25rem] font-extrabold italic leading-none tabular-nums">{value}</span>
+              <div key={label} className="min-w-0 @container">
+                <span
+                  className="s1-numeral inline-block pr-1 font-display text-[3.25rem] font-extrabold italic leading-none tabular-nums"
+                  style={{ fontSize: heroFigureSize }}
+                >
+                  {value}
+                </span>
                 <p className="mt-1 text-sm font-semibold text-ink-2">{label}</p>
               </div>
             ))}

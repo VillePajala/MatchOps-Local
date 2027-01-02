@@ -10,11 +10,15 @@ import RatingBar from '../../RatingBar';
 import { ASSESSMENT_MAX, RATING_STYLE_MAX, ratingBandLevel, ratingDisplayNumber } from '@/config/assessmentMetrics';
 import type { AssessmentRatingStyle } from '@/types/settings';
 import { formatAppDecimal, formatAppPercent } from '@/utils/localeFormat';
+import { numeralEms } from '@/utils/numeralFit';
 import { sectionLabelStyle, cardStyle, cardHeadingStyle } from '@/styles/modalStyles';
+
+/** The three tiles' shares of the row (the grid's columns below). */
+const TILE_SHARES = [1.1, 0.8, 1.2];
 
 /** A summary figure: a list-surface tile with a big italic numeral over a tracked label. */
 const tile = 's1-list flex flex-col items-center justify-start min-w-0 overflow-hidden pt-4 pb-3 text-center';
-const tileNumeral = 'font-display text-[clamp(26px,9vw,34px)] font-extrabold italic leading-[0.9] tabular-nums whitespace-nowrap drop-shadow-[0_2px_0_rgb(0_0_0/0.35)]';
+const tileNumeral = 'font-display font-extrabold italic leading-[0.9] tabular-nums whitespace-nowrap drop-shadow-[0_2px_0_rgb(0_0_0/0.35)]';
 // Sentence case and allowed to wrap: in Inter an uppercase "VOITTOPROSENTTI"
 // is wider than a third of a 320-360px phone and was clipped.
 const tileLabel = 'mt-2 px-1 text-xs font-semibold leading-tight text-ink-3 break-words';
@@ -77,6 +81,14 @@ export function TeamPerformanceCard({
   };
 
   const gdTone = goalDifference > 0 ? 'text-win' : goalDifference < 0 ? 'text-loss' : 'text-draw';
+  const signedDifference = `${goalDifference > 0 ? '+' : ''}${goalDifference}`;
+  const winPercent = formatAppPercent(winPercentage);
+  // One size for the three, small enough for the one with the least room: a
+  // club's 96-48-48 was cut at both ends. 16px = the gaps, 8px = air in a tile.
+  const shareSum = TILE_SHARES.reduce((sum, share) => sum + share, 0);
+  const tileNumeralSize = `min(clamp(26px, 9vw, 34px), ${[`${wins}-${ties}-${losses}`, signedDifference, winPercent]
+    .map((text, i) => `calc(((100cqi - 16px) * ${(TILE_SHARES[i] / shareSum).toFixed(3)} - 8px) / ${numeralEms(text).toFixed(2)})`)
+    .join(', ')})`;
   const kvRow = 'relative flex items-center justify-between gap-3 min-h-12 px-4 before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
 
   return (
@@ -84,7 +96,8 @@ export function TeamPerformanceCard({
       <h3 className={`${sectionLabelStyle} px-1 mb-2.5`}>{title}</h3>
       {/* The three figures that summarise the scope as numeral tiles; the
           rest as plain rows below. */}
-      <div className="grid grid-cols-[1.1fr_0.8fr_1.2fr] gap-2">
+      <div className="@container">
+      <div className="grid gap-2" style={{ gridTemplateColumns: TILE_SHARES.map((share) => `minmax(0, ${share}fr)`).join(' '), fontSize: tileNumeralSize }}>
         <div className={tile}>
           <div className={tileNumeral}>
             {/* Wins-draws-losses everywhere (review 5.2), as on Home and in the
@@ -102,15 +115,15 @@ export function TeamPerformanceCard({
         </div>
         <div className={tile}>
           <div className={`${tileNumeral} ${gdTone}`}>
-            {goalDifference > 0 ? '+' : ''}
-            {goalDifference}
+            {signedDifference}
           </div>
           <div className={tileLabel}>{t('common.goalDifference', 'Goal Difference')}</div>
         </div>
         <div className={tile}>
-          <div className={`${tileNumeral} text-ink`}>{formatAppPercent(winPercentage)}</div>
+          <div className={`${tileNumeral} text-ink`}>{winPercent}</div>
           <div className={tileLabel}>{t('common.winPercentageShort', 'Win %')}</div>
         </div>
+      </div>
       </div>
       <div className="s1-list mt-2.5 overflow-hidden">
         <div className={kvRow}>

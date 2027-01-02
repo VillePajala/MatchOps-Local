@@ -24,6 +24,7 @@ import {
   GRASS_GREEN,
   colorFraction,
   expectNoColor,
+  expectNoCutText,
   expectNoHorizontalOverflow,
   expectNoTextOverflow,
   expectNoVerticalScroll,
@@ -119,6 +120,27 @@ test.describe('Statistics', () => {
     await settle(page);
     await expectCleanLayout(page);
     await expect(page).toHaveScreenshot('player-stats-player.png');
+  });
+
+  /** The owner's own numbers ran together (165 games beside 69 goals, 2027-01-02). */
+  test.describe('a club with years of games', () => {
+    test.use({ variant: 'career' });
+
+    test('big figures keep apart and inside their cards', async ({ page }) => {
+      await openHome(page);
+      await page.getByRole('tab', { name: /^Tilastot$/ }).click();
+      await page.getByRole('button', { name: /^Ko\u00AD?ko\u00AD?nais/ }).click();
+      await expect(page.getByTestId('head-to-head-card')).toBeVisible();
+      await settle(page);
+      await expectNoCutText(page);
+      await expect(page).toHaveScreenshot('stats-big-figures.png');
+      await page.getByRole('tab', { name: 'Pelaaja' }).click();
+      await page.getByRole('button', { name: /^Iivari Syöttönen/ }).click();
+      await expect(page.getByTestId('player-totals')).toBeVisible();
+      await settle(page);
+      await expectNoCutText(page);
+      await expect(page).toHaveScreenshot('player-big-figures.png');
+    });
   });
 });
 

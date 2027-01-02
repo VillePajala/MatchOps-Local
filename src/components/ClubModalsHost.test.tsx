@@ -548,8 +548,9 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
     expect(mockNewGameSetupController.handleStartNewGameWithSetup).toHaveBeenCalledWith(['p1'], 'Home', 'Away');
     // Cancel closes in place and resets the controller's slider state. (The
     // provider's anti-flash guard ignores a close within 200ms of opening -
-    // step Date.now past it instead of sleeping.)
-    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
+    // step Date.now past it instead of sleeping: a full minute, as a computer's
+    // clock can be set back a little in the middle of a test.)
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     try {
       fireEvent.click(screen.getByText('cancel-new-game'));
       await waitFor(() => expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument());
@@ -622,7 +623,7 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
     expect(screen.getByTestId('plan-source')).toHaveTextContent('plan1/g2');
 
     // Step past the provider's 200ms anti-flash close guard (see above).
-    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     try {
       fireEvent.click(screen.getByText('cancel-new-game'));
       await waitFor(() => expect(screen.getByTestId('playtime-planner-modal')).toBeInTheDocument());
@@ -663,7 +664,7 @@ describe('ClubModalsHost (L.0a/L.0b)', () => {
     };
     /** Past the provider's 200ms anti-flash close guard (see above). */
     const pastAntiFlash = async (run: () => void) => {
-      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 300);
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
       try {
         act(run);
         await waitFor(() => expect(screen.queryByTestId('new-game-setup-modal')).not.toBeInTheDocument());

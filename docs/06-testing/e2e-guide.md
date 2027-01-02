@@ -86,6 +86,8 @@ The `visual` CI job (`.github/workflows/ci.yml`) shoots the key screens at **360
 
 **Enlarged text** (`tests/visual/text-size.enlarged.ts`, no images): 14 main views in two more projects, `large-text` (150 % text at 360 px) and `zoomed` (the page 300 px wide). `expectNoCutText(page)` fails when a text is clipped, broken inside a word or runs over the next one.
 
+**Big figures.** The `career` variant copies every finished match 79 times, so the statistics show three-digit totals. Add a new row of large numerals to that test (`a club with years of games`).
+
 **How it runs.** Production build (`next build` + `next start`) with no Supabase or Sentry env, so the app is in local mode and cannot reach a backend; requests to Supabase/Sentry are also blocked in the browser. The `setup` project restores the fictional fixture `tests/visual/fixtures/visual-backup.json` through the app's own restore path (welcome screen, "Onko sinulla varmuuskopio?") once per variant (`VARIANTS` in `support/app.ts`) and every test starts from that saved device state. The clock is fixed (`FIXED_NOW` in `tests/visual/support/app.ts`), so dates and "next match" never drift.
 
 **Run it.** It needs Docker: the suite runs in the official Playwright image, the same one CI uses, so fonts and anti-aliasing match the reference images. A run without Docker renders differently and the pixel diffs fail.

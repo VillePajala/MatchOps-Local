@@ -284,7 +284,7 @@ export async function expectNoCutText(page: Page): Promise<void> {
 
       // Out of its own box without being clipped: it runs over its neighbour.
       let block: HTMLElement = host;
-      while (getComputedStyle(block).display === 'inline' && block.parentElement) block = block.parentElement;
+      while (/^inline(-block)?$/.test(getComputedStyle(block).display) && block.parentElement) block = block.parentElement;
       const own = block.getBoundingClientRect();
       // A name on a player disc may be a little wider than the disc: that is its look.
       const onDisc = !!block.closest('.rounded-full') && own.width <= 50;
