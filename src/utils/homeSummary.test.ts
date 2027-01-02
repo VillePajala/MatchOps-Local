@@ -441,4 +441,14 @@ describe('featuredCompetition / shownCompetitions (Kilpailut cards)', () => {
     expect(ids(shownCompetitions([later, nearest], 'tournament', today))).toEqual(['nearest', 'later']);
     expect(ids(shownCompetitions([past, older, c('undated')], 'tournament', today))).toEqual(['past', 'older']);
   });
+
+  it('tournaments: one on today comes first and is listed once; of many ahead, the nearest two', () => {
+    const onToday = c('onToday', today, today);
+    const a = c('a', '2027-02-01');
+    const b = c('b', '2027-03-01');
+    const far = c('far', '2027-04-01');
+    const past = c('past', '2026-10-01');
+    expect(ids(shownCompetitions([far, b, a, onToday, past], 'tournament', today))).toEqual(['onToday', 'past']);
+    expect(ids(shownCompetitions([far, b, a], 'tournament', today))).toEqual(['a', 'b']);
+  });
 });

@@ -15,6 +15,9 @@ import { sectionLabelStyle, cardStyle, cardHeadingStyle } from '@/styles/modalSt
 
 /** The three tiles' shares of the row (the grid's columns below). */
 const TILE_SHARES = [1.1, 0.8, 1.2];
+/** The two `gap-2`s between the tiles, and the air kept beside a figure in its tile (px). */
+const TILE_GAPS = 16;
+const TILE_AIR = 8;
 
 /** A summary figure: a list-surface tile with a big italic numeral over a tracked label. */
 const tile = 's1-list flex flex-col items-center justify-start min-w-0 overflow-hidden pt-4 pb-3 text-center';
@@ -84,10 +87,10 @@ export function TeamPerformanceCard({
   const signedDifference = `${goalDifference > 0 ? '+' : ''}${goalDifference}`;
   const winPercent = formatAppPercent(winPercentage);
   // One size for the three, small enough for the one with the least room: a
-  // club's 96-48-48 was cut at both ends. 16px = the gaps, 8px = air in a tile.
+  // club's 96-48-48 was cut at both ends.
   const shareSum = TILE_SHARES.reduce((sum, share) => sum + share, 0);
   const tileNumeralSize = `min(clamp(26px, 9vw, 34px), ${[`${wins}-${ties}-${losses}`, signedDifference, winPercent]
-    .map((text, i) => `calc(((100cqi - 16px) * ${(TILE_SHARES[i] / shareSum).toFixed(3)} - 8px) / ${numeralEms(text).toFixed(2)})`)
+    .map((text, i) => `calc(((100cqi - ${TILE_GAPS}px) * ${(TILE_SHARES[i] / shareSum).toFixed(3)} - ${TILE_AIR}px) / ${numeralEms(text).toFixed(2)})`)
     .join(', ')})`;
   const kvRow = 'relative flex items-center justify-between gap-3 min-h-12 px-4 before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
 
@@ -97,33 +100,33 @@ export function TeamPerformanceCard({
       {/* The three figures that summarise the scope as numeral tiles; the
           rest as plain rows below. */}
       <div className="@container">
-      <div className="grid gap-2" style={{ gridTemplateColumns: TILE_SHARES.map((share) => `minmax(0, ${share}fr)`).join(' '), fontSize: tileNumeralSize }}>
-        <div className={tile}>
-          <div className={tileNumeral}>
-            {/* Wins-draws-losses everywhere (review 5.2), as on Home and in the
-                opponent table. Coloured by part for the eye; one plain string
-                for screen readers. */}
-            <span className="sr-only">{wins}-{ties}-{losses}</span>
-            <span aria-hidden="true">
-              <span className={wins > 0 ? 'text-win' : 'text-ink-3'}>{wins}</span>
-              <span className="text-draw">-{ties}-</span>
-              <span className={losses > 0 ? 'text-loss' : 'text-ink-3'}>{losses}</span>
-            </span>
+        <div className="grid gap-2" style={{ gridTemplateColumns: TILE_SHARES.map((share) => `minmax(0, ${share}fr)`).join(' '), fontSize: tileNumeralSize }}>
+          <div className={tile}>
+            <div className={tileNumeral}>
+              {/* Wins-draws-losses everywhere (review 5.2), as on Home and in the
+                  opponent table. Coloured by part for the eye; one plain string
+                  for screen readers. */}
+              <span className="sr-only">{wins}-{ties}-{losses}</span>
+              <span aria-hidden="true">
+                <span className={wins > 0 ? 'text-win' : 'text-ink-3'}>{wins}</span>
+                <span className="text-draw">-{ties}-</span>
+                <span className={losses > 0 ? 'text-loss' : 'text-ink-3'}>{losses}</span>
+              </span>
+            </div>
+            {/* Non-breaking hyphens: a wrap may fall before "(W-D-L)", never inside it. */}
+            <div className={tileLabel}>{t('common.record', 'Record (W-D-L)').replace(/-/g, '\u2011')}</div>
           </div>
-          {/* Non-breaking hyphens: a wrap may fall before "(W-D-L)", never inside it. */}
-          <div className={tileLabel}>{t('common.record', 'Record (W-D-L)').replace(/-/g, '\u2011')}</div>
-        </div>
-        <div className={tile}>
-          <div className={`${tileNumeral} ${gdTone}`}>
-            {signedDifference}
+          <div className={tile}>
+            <div className={`${tileNumeral} ${gdTone}`}>
+              {signedDifference}
+            </div>
+            <div className={tileLabel}>{t('common.goalDifference', 'Goal Difference')}</div>
           </div>
-          <div className={tileLabel}>{t('common.goalDifference', 'Goal Difference')}</div>
+          <div className={tile}>
+            <div className={`${tileNumeral} text-ink`}>{winPercent}</div>
+            <div className={tileLabel}>{t('common.winPercentageShort', 'Win %')}</div>
+          </div>
         </div>
-        <div className={tile}>
-          <div className={`${tileNumeral} text-ink`}>{winPercent}</div>
-          <div className={tileLabel}>{t('common.winPercentageShort', 'Win %')}</div>
-        </div>
-      </div>
       </div>
       <div className="s1-list mt-2.5 overflow-hidden">
         <div className={kvRow}>

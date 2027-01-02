@@ -3,8 +3,10 @@
  * a figure's size by the room it has, so a long career's 165 or a club's
  * 96-48-48 never runs into its neighbour or out of its card.
  *
- * Measured from the font (digits are tabular, 0.5 em), rounded up, with the
- * slant of the last character included.
+ * Measured from `font-display` (Barlow Condensed, extrabold italic, tabular
+ * digits: 0.5 em), rounded up, with the slant of the last character included.
+ * Measure again if that font changes; the picture test "a club with years of
+ * games" shows a figure that no longer fits.
  */
 export function numeralEms(text: string): number {
   const SLANT = 0.1;

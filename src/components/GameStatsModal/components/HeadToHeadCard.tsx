@@ -34,7 +34,8 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
   const visible = expanded ? rows : rows.slice(0, initialRows);
 
   // Years against the same team: 24–12–0 and 120–48 need more than the usual
-  // room, so the number columns take it from the team names, which wrap.
+  // room, so the number columns take it from the team names, which wrap. Eight digits
+  // in the two columns together (12–4–8 and 45–30) still fit at 360 px.
   const wide = rows.some(
     (row) =>
       `${row.wins}${row.ties}${row.losses}`.length + `${row.goalsFor}${row.goalsAgainst}`.length > 8,

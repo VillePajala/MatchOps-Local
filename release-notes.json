@@ -3,6 +3,12 @@
   "releases": [
     {
       "date": "2027-01-02",
+      "internal": true,
+      "fi": ["Pieniä korjauksia ja parannuksia."],
+      "en": ["Small fixes and improvements."]
+    },
+    {
+      "date": "2027-01-02",
       "fi": ["Pieniä korjauksia ja parannuksia."],
       "en": ["Small fixes and improvements."]
     },
