@@ -44,7 +44,7 @@ clean-up, the quick fixes and most of the "later" fixes (see Completed). What is
 
 ### Now
 
-- [ ] **Tidy-up** - this roadmap, old working copies, unused translation keys (up to about 700 of 5,739; some names are built up in code, so each group needs a check).
+- [ ] **Tidy-up** - this roadmap, old working copies.
 - [ ] **Website pictures** - the clock, the planner and the three Home tabs look different now. Last, so they are taken once.
 
 ### Later: views
@@ -91,7 +91,8 @@ The first version has been in production since 2026-11-26, visible only to accou
   - **"Kopioi omaksi harjoitteeksi"** - a concept becomes an own Treenit drill (Issue #1270, part 1 of 4, built);
   - library header matching Treenit's (collection segments, format behind Suodata, club code as a small pill).
 - [ ] **Own concepts ("Omat")** - Issue #1270, **in progress: part 2 of 4** (storage + sync + "Kopioi omaksi konseptiksi"; **migration 089** `own_concepts`, staging only). Then part 3 (the steps editor in the drill editor's concept mode, the ball holder) and part 4 (the concept-only marks: long pass, press and shot arrows, highlights, per-step zones). Owner decisions 2026-12-24: option A (steps in the drill editor); club concepts may be copied into Omat and the copy stays if the club access ends; a deleted theme concept leaves upcoming matches and shows "(poistettu)" on played ones; edits show on played matches (no versions); the format is fixed after creation ("Kopioi" for another format). Own concepts can be deleted.
-- [ ] **Release:** prod migration 089, the PePo 8v8 re-seed (owner OK), then the flag decision (who sees Pelikirja), with the launch-intro sheet + video like Treenit.
+- [ ] **Before anyone else gets a club code:** confirm with the club (PePo) that its material may be used.
+- [ ] **Release:** prod migration 089 (it recreates `clear_all_user_data`: first compare prod's `pg_get_functiondef` with migration 086's version, apply only if they match), the PePo 8v8 re-seed (owner OK), then the flag decision (who sees Pelikirja), with the launch-intro sheet + video like Treenit.
 - **Later (after the release):**
   - **Painopisteet for all concepts** (coaching points, as on drills).
   - **The Treenit link** (from a practice to its concept and back).
@@ -678,6 +679,7 @@ The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` mer
 - **2027-01-02 — Readability round** (#1329-#1337): large text, all shirt numbers on one list, P12/T12, Finnish wording, larger touch areas, one summary per tournament day, undo in more places, player statistics that open with the list, the new look for Seura, Kilpailut and Tilastot, and big numbers that never run together.
 - **2026-12-31 — Play Store listing with the redesign and Treenit** (texts, pictures and videos, fi + en). The picture order is still to be checked on the public page.
 - **2026-12-18 — Docs- and site-only changes no longer run the app's test suite** (#1243).
+- **2027-01-02 — 718 unused translation keys removed** in both languages (5,739 → 5,021).
 - **Ideas sweep 2026-09-17 cross-offs**: Referee Quick Reference = Rules Directory, Formation Templates (presets) = formation presets, Head-to-Head = `utils/headToHead.ts`, Voice Moments = Kirjuri; `future-vision.md` carries a warning header saying so.
 
 
