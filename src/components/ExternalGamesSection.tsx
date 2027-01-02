@@ -544,7 +544,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
   return (
     <>
         {/* External Games Section - Collapsible */}
-        <div className="mt-6 mb-4">
+        <div className={defaultOpen ? 'mt-6 mb-4' : ''}>
           {/* Opened as its own screen (defaultOpen) there is nothing to collapse into:
               the section is always open, so the add button is always in view. */}
           {!defaultOpen && (
@@ -562,8 +562,6 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
             <div className={defaultOpen ? '' : 'mt-3'}>
               {showEmpty ? (
                 <EmptyCard
-                  // In the player's statistics this section already sits inside a card.
-                  plain={!defaultOpen}
                   icon={HiOutlineClipboardDocumentList}
                   title={t('playerStats.noExternalGames', 'No added games yet')}
                   action={{ label: t('playerStats.addExternalStats', 'Add game'), onClick: toggleAddForm, testId: 'add-external-game' }}
@@ -585,7 +583,6 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
               {listStatus === 'failed' && !hasAdjustments && !showAdjForm && (
                 <div className="mt-3">
                   <FailedCard
-                    plain={!defaultOpen}
                     title={t('playerStats.externalLoadFailed', 'Could not load the added games')}
                     body={t('common.tryAgainLater', 'Try again in a moment.')}
                     testId="external-games-load-error"

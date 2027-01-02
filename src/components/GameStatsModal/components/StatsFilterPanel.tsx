@@ -49,7 +49,7 @@ interface StatsFilterPanelProps {
       "not configured" nudge quiet until we actually know. */
   isLoadingClubSeasons?: boolean;
   onOpenSettings?: () => void;
-  /** The subject of the view (e.g. the player picker) - not a filter. */
+  /** What stands above the bar (e.g. the way back to the player list) - not a filter. */
   children?: React.ReactNode;
 }
 

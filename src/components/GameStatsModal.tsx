@@ -1,14 +1,12 @@
 'use client';
 
-import { matchesSearch, playerSearchFields } from '@/utils/listSearch';
-import { sortPlayersByLastName, playerListLabel } from '@/utils/gamePlayerList';
+import { sortPlayersByLastName } from '@/utils/gamePlayerList';
 import { playersForRedaction } from '@/utils/gamePacket';
 import type { AdjustmentScope } from '@/utils/adjustmentScope';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { countsAsPlayed } from '@/utils/matchPlayedDefault';
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { Combobox } from '@headlessui/react';
-import { HiChevronDown, HiOutlineChartBar, HiOutlineMagnifyingGlass, HiOutlineDocumentDuplicate } from 'react-icons/hi2';
+import React, { useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { HiChevronDown, HiChevronLeft, HiOutlineChartBar, HiOutlineMagnifyingGlass, HiOutlineDocumentDuplicate } from 'react-icons/hi2';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { HiOutlineShare } from 'react-icons/hi';
 import { useTranslation } from 'react-i18next';
@@ -60,7 +58,6 @@ import {
   sectionLabelStyle,
   subtextStyle,
   inputBaseStyle,
-  selectStyle,
   secondaryButtonStyle,
   primaryButtonStandardStyle,
   primaryButtonStyle,
@@ -79,6 +76,7 @@ import OpponentNameSweepModal from '@/components/OpponentNameSweepModal';
 import { queryKeys } from '@/config/queryKeys';
 
 // Import extracted hooks
+import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useGameStats } from './GameStatsModal/hooks/useGameStats';
 import { useTournamentSeasonStats } from './GameStatsModal/hooks/useTournamentSeasonStats';
 import { useStatsFilters } from './GameStatsModal/hooks/useStatsFilters';
@@ -97,6 +95,7 @@ import {
   PositionBalanceSection,
 } from './GameStatsModal/components';
 import { GoalsCard, type GoalCardActions } from './GameStatsModal/components/GoalsCard';
+import { PlayerStatsList } from './GameStatsModal/components/PlayerStatsList';
 import { StatsFilterPanel } from './GameStatsModal/components/StatsFilterPanel';
 import { useAiProviderState } from '@/utils/aiProvider';
 import { useLabsEnabled } from '@/utils/labs';
@@ -389,7 +388,12 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(
     initialSelectedPlayerId ? availablePlayers.find(p => p.id === initialSelectedPlayerId) || null : null
   );
+  /** The tab a player was opened from by a tap here; null when the window opened straight on them. */
+  const [playerOpenedFrom, setPlayerOpenedFrom] = useState<StatsTab | null>(null);
   const [playerQuery, setPlayerQuery] = useState('');
+  const contentRef = useRef<HTMLDivElement>(null);
+  /** Where the player list was scrolled to when a player was opened from it. */
+  const listScrollRef = useRef(0);
   const [allAdjustments, setAllAdjustments] = useState<PlayerStatAdjustment[]>([]);
   const { filters, handlers } = useStatsFilters(initialTeamId, {
     seasonId: initialTab === 'season' ? initialCompetitionId : undefined,
@@ -456,12 +460,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     }
   }, [isOpen, playerPool.length]);
 
-  // Filtered players for Player tab combobox (from the unified pool)
-  const filteredPlayers = useMemo(() => {
-    // The app's one search (review 7.L6): name, nickname and shirt number.
-    return playerPool.filter(p => matchesSearch(playerQuery, playerSearchFields(p)));
-  }, [playerPool, playerQuery]);
-
   // Extract available club seasons from games
   const availableClubSeasons = useMemo(() => {
     const gamesArray = Object.values(savedGames || {});
@@ -497,10 +495,12 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     loadData();
   }, [isOpen, showToast, t, userId, getStore]);
 
-  // Reload adjustments when switching to aggregate tabs
-  // (user may have added external games on the Player tab)
+  // Reload adjustments when an aggregate tab or the player list is shown
+  // (external games may have been added on a player's page)
+  const showsPlayerTotals =
+    activeTab === 'season' || activeTab === 'tournament' || activeTab === 'overall' || (activeTab === 'player' && !selectedPlayer);
   useEffect(() => {
-    if (!isOpen || (activeTab !== 'season' && activeTab !== 'tournament' && activeTab !== 'overall')) return;
+    if (!isOpen || !showsPlayerTotals) return;
     let cancelled = false;
     const reload = async () => {
       try {
@@ -517,7 +517,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     };
     reload();
     return () => { cancelled = true; };
-  }, [isOpen, activeTab, getStore]);
+  }, [isOpen, activeTab, showsPlayerTotals, getStore]);
 
   // Sync notes with props
   useEffect(() => {
@@ -536,11 +536,17 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   }, [isEditingNotes]);
 
   // Update selected player and active tab when initialSelectedPlayerId changes
+  // (once per id: a later roster refresh must not pull the coach back from the list)
+  const appliedInitialPlayerRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!isOpen) appliedInitialPlayerRef.current = null;
     if (initialSelectedPlayerId) {
+      if (appliedInitialPlayerRef.current === initialSelectedPlayerId) return;
       const player = playerPool.find(p => p.id === initialSelectedPlayerId);
       if (player) {
+        if (isOpen) appliedInitialPlayerRef.current = initialSelectedPlayerId;
         setSelectedPlayer(player);
+        setPlayerOpenedFrom(null);
         setActiveTab('player');
       }
     } else if (!isOpen) {
@@ -1023,9 +1029,39 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   };
 
   const handlePlayerRowClick = (player: Player) => {
+    if (activeTab === 'player') listScrollRef.current = contentRef.current?.scrollTop ?? 0;
+    setPlayerOpenedFrom(activeTab);
     setSelectedPlayer(player);
     setActiveTab('player');
   };
+
+  const showPlayerList = () => {
+    setSelectedPlayer(null);
+    setPlayerOpenedFrom(null);
+  };
+
+  /** The link above a player: to the list, or to the finish view, which has no tabs to leave the list by. */
+  const leavePlayer = () => {
+    if (currentGameOnly) setActiveTab('currentGame');
+    showPlayerList();
+  };
+
+  // The phone's back button takes the coach from a player to where they tapped them.
+  useHardwareBackSubLevel(isOpen && activeTab === 'player' && !!selectedPlayer && playerOpenedFrom !== null, () => {
+    if (playerOpenedFrom && playerOpenedFrom !== 'player') setActiveTab(playerOpenedFrom);
+    showPlayerList();
+  });
+
+  // A player's page opens at its top; the list comes back where it was left.
+  // The header starts fully open, whatever the view before had scrolled it to.
+  const shownPlayerId = selectedPlayer?.id;
+  const resetHeader = headerCollapse.reset;
+  useLayoutEffect(() => {
+    if (activeTab === 'player' && contentRef.current) {
+      resetHeader();
+      contentRef.current.scrollTop = shownPlayerId ? 0 : listScrollRef.current;
+    }
+  }, [activeTab, shownPlayerId, resetHeader]);
 
   // Tab styling helpers
   // The tabs are a segmented control: the chosen view is the lifted segment.
@@ -1482,7 +1518,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('overall'); }} className={getTabStyle('overall')} aria-selected={activeTab === 'overall'}>
                 {t('gameStatsModal.tabs.overall')}
               </button>
-              <button role="tab" onClick={() => { resetAllFilters(); setActiveTab('player'); }} className={getTabStyle('player')} aria-selected={activeTab === 'player'}>
+              <button role="tab" onClick={() => { resetAllFilters(); listScrollRef.current = 0; showPlayerList(); setActiveTab('player'); }} className={getTabStyle('player')} aria-selected={activeTab === 'player'}>
                 {t('gameStatsModal.tabs.player', 'Player')}
               </button>
               </>)}
@@ -1493,7 +1529,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
         </CollapsibleModalHeader>
 
         {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto min-h-0" onScroll={headerCollapse.onScroll}>
+        <div ref={contentRef} className="flex-1 overflow-y-auto min-h-0" onScroll={headerCollapse.onScroll}>
           {/* HERE, not only in the competitions manager, because this is where
               the damage shows. One team written several ways is several
               opponents to every figure on this screen, and a coach looking at
@@ -1523,7 +1559,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
           )}
           {activeTab === 'player' ? (
             <div className="px-4 sm:px-6 pt-3 sm:pt-4 pb-4 sm:pb-6">
-              {/* Player filter with collapsible Game Type and Season filters */}
               <StatsFilterPanel
                 activeTab={activeTab}
                 seasons={seasons}
@@ -1535,50 +1570,22 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 isLoadingClubSeasons={isLoadingSettings}
                 onOpenSettings={handleOpenSeasonSettings}
               >
-                {/* Player Combobox as primary filter */}
-                <Combobox<Player | null>
-                  value={selectedPlayer}
-                  onChange={(player) => {
-                    setSelectedPlayer(player);
-                    setPlayerQuery('');
-                  }}
-                >
-                  <div className="relative flex-1 min-w-0">
-                    {/* Drawn as the house select (filled well, one CSS down
-                        chevron from `.s1-select`); the button over the chevron
-                        opens the list. */}
-                    <Combobox.Input
-                      className={selectStyle}
-                      onChange={(e) => setPlayerQuery(e.target.value)}
-                      displayValue={(p: Player | null) => (p ? statsPlayerName(p, nameStyle) : '')}
-                      placeholder={t('playerStats.selectPlayerLabel', 'Select Player')}
-                    />
-                    <Combobox.Button
-                      className="absolute inset-y-0 right-0 w-11 rounded-r-[14px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-                      aria-label={t('playerStats.selectPlayerLabel', 'Select Player')}
-                    />
-                    {filteredPlayers.length > 0 && (
-                      <Combobox.Options className="absolute z-20 mt-1.5 w-full max-h-80 overflow-auto rounded-2xl bg-surface-2 py-1 text-[15px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)] focus:outline-none">
-                        {filteredPlayers.map((p) => (
-                          <Combobox.Option
-                            key={p.id}
-                            value={p}
-                            className={({ active }) =>
-                              `flex items-center min-h-11 px-4 text-ink-2 cursor-pointer ${
-                                active ? 'bg-white/[0.08] text-ink' : 'hover:bg-white/[0.05]'
-                              }`
-                            }
-                          >
-                            {playerListLabel(p)}
-                          </Combobox.Option>
-                        ))}
-                      </Combobox.Options>
-                    )}
-                  </div>
-                </Combobox>
+                {selectedPlayer && (
+                  <button
+                    type="button"
+                    onClick={leavePlayer}
+                    data-testid="player-stats-all-players"
+                    className="-ml-1 flex min-h-11 items-center gap-1.5 rounded-full pr-3 text-[15px] font-semibold text-ink-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  >
+                    <HiChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    {currentGameOnly ? t('common.back', 'Back') : t('playerStats.allPlayers', 'All players')}
+                  </button>
+                )}
               </StatsFilterPanel>
-              {/* Player Stats View */}
+              {selectedPlayer ? (
               <PlayerStatsView
+                // Another player starts from a clean page (open sections, half-filled forms).
+                key={selectedPlayer.id}
                 player={selectedPlayer}
                 savedGames={savedGames}
                 masterRoster={masterRoster}
@@ -1599,6 +1606,16 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 assessmentsEnabled={assessmentsEnabled}
                 nameStyle={nameStyle}
               />
+              ) : (
+                <PlayerStatsList
+                  players={playerPool}
+                  rows={playerStats}
+                  query={playerQuery}
+                  onQueryChange={setPlayerQuery}
+                  onPick={handlePlayerRowClick}
+                  nameStyle={nameStyle}
+                />
+              )}
             </div>
           ) : (
             <div className="px-4 sm:px-6 pt-3 sm:pt-4 pb-4 sm:pb-6">

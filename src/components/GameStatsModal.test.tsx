@@ -1,7 +1,6 @@
 import React from 'react';
 import { screen, waitFor, within, fireEvent, act } from '@testing-library/react';
 import { render } from '../../tests/utils/test-utils';
-import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import GameStatsModal from './GameStatsModal';
 import { Player, Season, Tournament } from '@/types';
@@ -253,14 +252,29 @@ const goalActions = (): GoalCardActions => ({
 
 // Helper to render with mocked context/providers
 // Note: QueryClientProvider is automatically included from test-utils render
-const renderComponent = (props: TestProps) => {
-  return render(
-    <div style={{ width: 800, height: 600 }}>
-      <I18nextProvider i18n={i18n}>
-        <GameStatsModal {...props} />
-      </I18nextProvider>
-    </div>
-  );
+const modalTree = (props: TestProps) => (
+  <div style={{ width: 800, height: 600 }}>
+    <I18nextProvider i18n={i18n}>
+      <GameStatsModal {...props} />
+    </I18nextProvider>
+  </div>
+);
+const renderComponent = (props: TestProps) => render(modalTree(props));
+
+const playerSearchBox = () => screen.findByPlaceholderText(i18n.t('playerStats.searchPlaceholder', 'Search players...'));
+
+/** To the Player tab, which opens with the list of players. */
+const openPlayerTab = async () => {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.player', 'Player') }));
+  });
+};
+
+/** Search for a player in the list and open them. */
+const pickPlayer = async (query: string, id: string) => {
+  fireEvent.change(await playerSearchBox(), { target: { value: query } });
+  const row = await screen.findByTestId(`player-stats-row-${id}`);
+  await act(async () => { fireEvent.click(row); });
 };
 
 describe('GameStatsModal', () => {
@@ -528,42 +542,98 @@ describe('GameStatsModal', () => {
     });
   });
 
-  test('filters player list and selects with mouse', async () => {
-    const props = getDefaultProps();
-    await act(async () => {
-      renderComponent(props);
-    });
+  /**
+   * The Player tab opens with the players, not with an empty picker.
+   * @critical
+   */
+  test('the Player tab lists the players with their numbers; a tap opens one and "All players" comes back', async () => {
+    const props = {
+      ...getDefaultProps(),
+      savedGames: {
+        game1: {
+          ...minimalMockAppState,
+          selectedPlayerIds: ['p1', 'p2'],
+          gameEvents: [
+            { id: 'g1', type: 'goal', time: 60, scorerId: 'p1', assisterId: 'p2' },
+            { id: 'g2', type: 'goal', time: 90, scorerId: 'p1' },
+          ],
+          isPlayed: true,
+          gameStatus: 'gameEnd' as const,
+        },
+      } as SavedGamesCollection,
+    };
+    await act(async () => { renderComponent(props); });
+    await openPlayerTab();
 
-    fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.player', 'Player') }));
+    expect(await screen.findByTestId('player-stats-row-p1')).toHaveTextContent(/^Alice1 games? · 2 goals$/);
+    expect(screen.getByTestId('player-stats-row-p2')).toHaveTextContent(/^Bob1 games? · 1 assists?$/);
+    expect(screen.getByTestId('player-stats-row-p3')).toHaveTextContent(/^CharlieNo games$/);
+    // The list has nothing to export.
+    expect(screen.queryByRole('button', { name: i18n.t('common.exportExcel', 'Export Excel') })).not.toBeInTheDocument();
 
-    const user = userEvent.setup();
-    const input = await screen.findByPlaceholderText(
-      i18n.t('playerStats.selectPlayerLabel', 'Select Player')
-    );
-    await user.type(input, 'Bob');
-    const bobOption = await screen.findByRole('option', { name: 'Bob' });
-    await user.click(bobOption);
+    await pickPlayer('Ali', 'p1');
+    expect(await screen.findByRole('heading', { name: 'Alice' })).toBeInTheDocument();
+    expect(screen.queryByTestId('player-stats-list')).not.toBeInTheDocument();
 
-    const bobHeadings = await screen.findAllByRole('heading', { name: 'Bob' });
-    expect(bobHeadings.length).toBeGreaterThan(0);
+    await act(async () => { fireEvent.click(screen.getByTestId('player-stats-all-players')); });
+    await pickPlayer('Ali', 'p1');
+    // The tab itself always means the list, too.
+    await openPlayerTab();
+    // The search is as it was left.
+    expect(await screen.findByTestId('player-stats-row-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('player-stats-row-p2')).not.toBeInTheDocument();
   });
 
-  test('allows selecting player with keyboard', async () => {
-    const props = getDefaultProps();
-    await act(async () => {
-      renderComponent(props);
-    });
+  /** @edge-case */
+  test('a search with no match says so and can be cleared', async () => {
+    await act(async () => { renderComponent(getDefaultProps()); });
+    await openPlayerTab();
+    fireEvent.change(await playerSearchBox(), { target: { value: 'zzz' } });
+    expect(await screen.findByTestId('player-stats-no-match')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.clearSearch', 'Clear search') }));
+    expect(await screen.findByTestId('player-stats-row-p3')).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.player', 'Player') }));
+  /**
+   * The phone's back button: from a player to where they were tapped.
+   * @critical
+   */
+  test('phone back returns from a player to the table they were tapped in', async () => {
+    const props = {
+      ...getDefaultProps(),
+      savedGames: { game1: { ...minimalMockAppState, selectedPlayerIds: ['p1', 'p2'], isPlayed: true, gameStatus: 'gameEnd' as const } } as SavedGamesCollection,
+      initialTab: 'overall' as const,
+    };
+    await act(async () => { renderComponent(props); });
+    await act(async () => { fireEvent.click(await screen.findByRole('cell', { name: 'Alice' })); });
+    expect(await screen.findByRole('heading', { name: 'Alice' })).toBeInTheDocument();
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(await screen.findByRole('tab', { name: i18n.t('gameStatsModal.tabs.overall', 'Overall') })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('player-evidence')).not.toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
 
-    const input = await screen.findByPlaceholderText(
-      i18n.t('playerStats.selectPlayerLabel', 'Select Player')
-    );
-    fireEvent.change(input, { target: { value: 'Cha' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+  /** The finish view has no tabs: a list there would be a dead end. */
+  test('from the finish view, the link above a player goes back to the finish view', async () => {
+    const props = { ...getDefaultProps(), currentGameOnly: true };
+    await act(async () => { renderComponent(props); });
+    await act(async () => { fireEvent.click(screen.getByTestId('finish-player-stats-toggle')); });
+    await act(async () => { fireEvent.click(await screen.findByRole('cell', { name: 'Alice' })); });
+    const back = await screen.findByTestId('player-stats-all-players');
+    expect(back).toHaveTextContent(i18n.t('common.back', 'Back'));
+    await act(async () => { fireEvent.click(back); });
+    expect(await screen.findByTestId('finish-player-stats-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('player-stats-list')).not.toBeInTheDocument();
+  });
 
-    const charlieHeadings = await screen.findAllByRole('heading', { name: 'Charlie' });
-    expect(charlieHeadings.length).toBeGreaterThan(0);
+  /** A roster refresh must not pull the coach back from the list to the player the window opened on. */
+  test('the list stays when the roster refreshes after leaving the deep-linked player', async () => {
+    const props = { ...getDefaultProps(), initialSelectedPlayerId: 'p1', masterRoster: samplePlayers };
+    let view!: ReturnType<typeof renderComponent>;
+    await act(async () => { view = renderComponent(props); });
+    await act(async () => { fireEvent.click(await screen.findByTestId('player-stats-all-players')); });
+    await act(async () => { view.rerender(modalTree({ ...props, masterRoster: samplePlayers.map((p) => ({ ...p })) })); });
+    expect(screen.getByTestId('player-stats-list')).toBeInTheDocument();
   });
 
   /**
@@ -585,18 +655,16 @@ describe('GameStatsModal', () => {
     // A name typed in the table filter...
     fireEvent.change(screen.getByPlaceholderText(i18n.t('common.filterByName', 'Filter By Name')), { target: { value: 'Bob' } });
     // ...then the Player tab, Alice chosen and exported.
-    fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.player', 'Player') }));
-    const input = await screen.findByPlaceholderText(i18n.t('playerStats.selectPlayerLabel', 'Select Player'));
-    fireEvent.change(input, { target: { value: 'Alice' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await openPlayerTab();
+    await pickPlayer('Alice', 'p1');
     await screen.findAllByRole('heading', { name: 'Alice' });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.exportExcel', 'Export Excel') }));
     expect(onExportPlayerExcel).toHaveBeenCalledWith('p1', expect.objectContaining({ id: 'p1' }), ['game1'], expect.any(Object));
 
     // Diana has no games: a message, no export call.
     onExportPlayerExcel.mockClear();
-    fireEvent.change(input, { target: { value: 'Diana' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(screen.getByTestId('player-stats-all-players'));
+    await pickPlayer('Diana', 'p4');
     await screen.findAllByRole('heading', { name: 'Diana' });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.exportExcel', 'Export Excel') }));
     expect(onExportPlayerExcel).not.toHaveBeenCalled();
@@ -613,16 +681,9 @@ describe('GameStatsModal', () => {
       renderComponent(withRoster);
     });
 
-    // Go to Player tab and search for Diana
-    fireEvent.click(screen.getByRole('tab', { name: i18n.t('gameStatsModal.tabs.player', 'Player') }));
-    const input = await screen.findByPlaceholderText(
-      i18n.t('playerStats.selectPlayerLabel', 'Select Player')
-    );
-    fireEvent.change(input, { target: { value: 'Diana' } });
-
-    // Option for Diana should be present even though not in availablePlayers
-    const option = await screen.findByRole('option', { name: 'Diana' });
-    expect(option).toBeInTheDocument();
+    await openPlayerTab();
+    fireEvent.change(await playerSearchBox(), { target: { value: 'Diana' } });
+    expect(await screen.findByTestId('player-stats-row-p4')).toBeInTheDocument();
   });
 
   /**

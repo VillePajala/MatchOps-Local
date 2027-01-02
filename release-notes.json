@@ -4,6 +4,15 @@
     {
       "date": "2027-01-02",
       "fi": [
+        "Pelaajatilastot: valitse pelaaja listasta, niin näet maalit ja syötöt otteluittain."
+      ],
+      "en": [
+        "Player stats: pick a player from the list to see their goals and assists game by game."
+      ]
+    },
+    {
+      "date": "2027-01-02",
+      "fi": [
         "Kumoa: voit nyt kumota myös ottelun poiston, vetämällä tehdyn vaihdon ja suunnitelman muutokset.",
         "Kellonajat: ajat näkyvät nyt muodossa 12.15."
       ],

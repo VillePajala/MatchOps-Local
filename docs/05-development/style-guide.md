@@ -43,6 +43,7 @@ Rules:
 | Boxes | `warningBoxStyle`, `errorBoxStyle`, `successBoxStyle`, `infoBoxStyle` |
 | Empty or failed view | `EmptyCard`, `FailedCard` (`components/StateCards.tsx`), see below |
 | Notice on Home (update, backup...) | `NoticeCard` through `HomeNotices` (`noticeStore.ts`): in the page flow, one card at a time. No new floating notices |
+| Goals and assists per match | `GoalsAssistsByGame`: one row of bars for each, on the same scale, never stacked |
 | Match score | `formatScore`, `formatTeams` (`utils/gameResult.ts`), `HomeAwayMark`: home team first, always |
 | Match in a shared text | `formatMatchLine`, `formatTextScore` (`utils/gameResult.ts`): "MePa–Rantakylän FC 3–2", the score never splits over two lines. Positions in full names, never codes |
 | Full page with one message (crash, reloading) | `MessagePage` + `messageButtonClass`, `MessageSpinner` (`components/MessagePage.tsx`): wordmark, title, text, full-width buttons. `global-error.tsx` and `public/offline.*` draw the same layout themselves: they must work without the app's files |

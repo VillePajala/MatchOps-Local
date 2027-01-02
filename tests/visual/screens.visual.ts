@@ -110,6 +110,25 @@ test.describe('Home', () => {
   });
 });
 
+test.describe('Statistics', () => {
+  test('player statistics: the list and a player', async ({ page }) => {
+    await openHome(page);
+    await page.getByRole('tab', { name: /^Tilastot$/ }).click();
+    await page.getByRole('button', { name: /^Ko\u00AD?ko\u00AD?nais/ }).click();
+    await page.getByRole('tab', { name: 'Pelaaja' }).click();
+    await expect(page.getByTestId('player-stats-list')).toBeVisible();
+    await settle(page);
+    // A long name goes on a second line, it is never cut.
+    await expectCleanLayout(page, ['Maximilian Hämäläinen-Kuvitelma']);
+    await expect(page).toHaveScreenshot('player-stats-list.png');
+    await page.getByRole('button', { name: /^Iivari Syöttönen/ }).click();
+    await expect(page.getByTestId('player-totals')).toBeVisible();
+    await settle(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('player-stats-player.png');
+  });
+});
+
 test.describe('Settings', () => {
   test('settings', async ({ page }) => {
     await openSettings(page);

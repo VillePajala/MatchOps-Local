@@ -30,6 +30,11 @@ const VIEWS: [name: string, variant: Variant, open: (page: Page) => Promise<void
   ['teams', 'fi', tabThen('club', /Jouk\u00AD?ku\u00AD?eet$/)],
   ['saved games', 'fi', tabThen('games', /^Tal\u00AD?len\u00AD?ne\u00AD?tut ot\u00AD?te\u00AD?lut/)],
   ['statistics', 'fi', tabThen('stats', /^Ko\u00AD?ko\u00AD?nais/)],
+  ['player list in statistics', 'fi', async (page) => {
+    await tabThen('stats', /^Ko\u00AD?ko\u00AD?nais/)(page);
+    await page.getByRole('tab', { name: 'Pelaaja' }).click();
+    await settle(page);
+  }],
   ['player statistics', 'fi', async (page) => {
     await tabThen('stats', /^Ko\u00AD?ko\u00AD?nais/)(page);
     await page.getByRole('cell', { name: 'Iivari Syöttönen' }).first().click();

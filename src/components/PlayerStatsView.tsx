@@ -5,9 +5,7 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { statsPlayerName } from '@/utils/playerDisplayName';
 import type { StatsNameStyle } from '@/types/settings';
 import { useTranslation } from 'react-i18next';
-import { EmptyCard } from '@/components/StateCards';
-import { HiOutlineUserCircle } from 'react-icons/hi2';
-import { selectStyle, secondaryButtonStyle, neutralBadgeStyle, cardHeadingStyle, infoBoxStyle } from '@/styles/modalStyles';
+import { secondaryButtonStyle, neutralBadgeStyle, cardHeadingStyle, cardStyle, groupedListStyle, infoBoxStyle } from '@/styles/modalStyles';
 import { useToast } from '@/contexts/ToastProvider';
 import { useDataStore } from '@/hooks/useDataStore';
 import type { TranslationKey } from '@/i18n-types';
@@ -26,7 +24,8 @@ import { useAssessmentRatingStyle } from '@/hooks/useAssessmentRatingStyle';
 import { useAssessmentTemplate } from '@/hooks/useAssessmentTemplate';
 import { format } from 'date-fns';
 import { fi, enUS } from 'date-fns/locale';
-import SparklineChart from './SparklineChart';
+import { HiOutlineInformationCircle } from 'react-icons/hi2';
+import GoalsAssistsByGame from './GoalsAssistsByGame';
 import RatingBar from './RatingBar';
 import { ASSESSMENT_MAX, RATING_STYLE_MAX, ratingBandLevel, ratingDisplayNumber, templateMetricIds } from '@/config/assessmentMetrics';
 import MetricTrendChart from './MetricTrendChart';
@@ -35,7 +34,6 @@ import { exportPlayerDevelopmentCard, isCardExportSupported } from '@/utils/expo
 import { buildPlayerEvidence, DEFAULT_EVIDENCE_SECTIONS, type EvidenceSections } from '@/utils/playerEvidence';
 import { PlayerHero } from '@/components/ReportHero';
 import GameRecapModal from '@/components/GameRecapModal';
-import MetricAreaChart from './MetricAreaChart';
 import { computePositionDiversity } from '@/utils/positionDiversity';
 import { POSITION_IDS, positionAbbrevKey, positionSportOf } from '@/config/positions';
 import ExternalGamesSection from './ExternalGamesSection';
@@ -44,13 +42,57 @@ import { getClubSeasonForDate, currentClubSeasonForPlayer } from '@/utils/clubSe
 import PlayerNotesSummaryCard from './PlayerNotesSummaryCard';
 import { formatAppDecimal } from '@/utils/localeFormat';
 
-/** The league / tournament summary: one 14px box, its competitions split by hairlines. */
-const COMPETITION_BOX = 'rounded-[14px] bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] overflow-hidden';
+/** The hero's big numbers: four in a row, two by two when the text is large. */
+const HERO_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(3.9rem,1fr))] gap-x-2 gap-y-3';
 const COMPETITION_ROW =
-  'relative px-3 py-2.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden';
+  'relative px-[18px] py-3 before:absolute before:top-0 before:left-[18px] before:right-0 before:h-px before:bg-hairline first:before:hidden';
 /** Four equal number columns and a last one sized to "Fair play", so it never wraps; with large text a row as wide as its words. */
-const COMPETITION_GRID = 'grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-x-2 text-center text-sm tight:flex tight:flex-wrap tight:justify-between tight:gap-x-3 tight:gap-y-1';
-const COMPETITION_LABEL = 'text-xs text-ink-3 whitespace-nowrap';
+const COMPETITION_GRID = 'grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-x-2 tight:flex tight:flex-wrap tight:gap-x-4 tight:gap-y-2';
+
+type CompetitionStats = PlayerStatsData['performanceByTournament'];
+
+/** The player's numbers in each league or tournament: one card, one row per competition. */
+const CompetitionCard: React.FC<{ title: string; competitions: CompetitionStats }> = ({ title, competitions }) => {
+  const { t } = useTranslation();
+  const rows = Object.entries(competitions);
+  if (rows.length === 0) return null;
+  return (
+    <div className={groupedListStyle}>
+      <h3 className={`${cardHeadingStyle} px-[18px] pt-4 pb-1`}>{title}</h3>
+      <div>
+        {rows.map(([id, stats]) => {
+          const figures: [number, string][] = [
+            [stats.gamesPlayed, t('playerStats.gamesPlayed_short', 'GP')],
+            [stats.goals, t('playerStats.goals', 'Goals')],
+            [stats.assists, t('playerStats.assists', 'Assists')],
+            [stats.points, t('playerStats.points', 'Points')],
+            [stats.fairPlayCards || 0, t('playerStats.fairPlayLabel', 'Fair play')],
+          ];
+          return (
+            <div key={id} className={COMPETITION_ROW}>
+              <p className="mb-1.5 flex flex-wrap items-center gap-x-2 font-display text-xl font-bold leading-tight text-ink break-words">
+                {stats.name}
+                {stats.isTournamentWinner && (
+                  <span className="flex items-center gap-1 font-ui text-sm font-normal text-ink-2">
+                    🏆 {t('playerStats.fairPlayTrophy', 'Fair Play Trophy')}
+                  </span>
+                )}
+              </p>
+              <div className={COMPETITION_GRID}>
+                {figures.map(([value, label]) => (
+                  <div key={label} className="min-w-0">
+                    <p className={`font-display text-2xl font-extrabold italic leading-none tabular-nums ${value > 0 ? 'text-ink' : 'text-ink-3'}`}>{value}</p>
+                    <p className="mt-1 whitespace-nowrap text-xs text-ink-3">{label}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 /** Round result disc, as in the home screen's results list (V / T / H); tones from the shared RESULT_CLASSES. */
 const ResultDisc: React.FC<{ result: 'W' | 'L' | 'D' | 'N/A' }> = ({ result }) => {
@@ -75,7 +117,7 @@ const ResultDisc: React.FC<{ result: 'W' | 'L' | 'D' | 'N/A' }> = ({ result }) =
 
 // Line badge colours mirror the position-category colours used in the positions editor.
 interface PlayerStatsViewProps {
-  player: Player | null;
+  player: Player;
   savedGames: { [key: string]: AppState };
   onGameClick: (gameId: string) => void;
   seasons: Season[];
@@ -115,7 +157,6 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
   const { userId } = useDataStore();
 
   const [showRatings, setShowRatings] = useState(true);
-  const [selectedMetric, setSelectedMetric] = useState('goalsAssists');
   const [useDemandCorrection, setUseDemandCorrection] = useState(false);
   const [recencyWeighted, setRecencyWeighted] = useState(true);
   const [scope, setScope] = useState<AssessmentScope>('all');
@@ -472,39 +513,22 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
     return calculatePlayerStats(player, savedGames, seasons, tournaments, adjustments, teamId, includeFriendlies);
   }, [player, savedGames, seasons, tournaments, adjustments, teamId, includeFriendlies]);
 
-  if (!player || !playerStats) {
-    return (
-      <EmptyCard
-        icon={HiOutlineUserCircle}
-        title={t('playerStats.selectPlayerLabel', 'Select Player')}
-        body={t('playerStats.selectPlayer', "The player's games, goals and assists appear here.")}
-        testId="player-stats-choose"
-      />
-    );
-  }
+  if (!playerStats) return null;
 
-  const metricOptions = [
-    { key: 'goalsAssists', label: t('playerStats.goalsAssists', 'Goals & Assists') },
-    { key: 'goals', label: t('playerStats.goals', 'Goals') },
-    { key: 'assists', label: t('playerStats.assists', 'Assists') },
-    { key: 'points', label: t('playerStats.points', 'Points') },
-    ...(assessmentTrends ? Object.keys(assessmentTrends).map(m => ({ key: m, label: t(`assessmentMetrics.${m}` as TranslationKey, m) })) : [])
+  const heroFigures: [number, string][] = [
+    [playerStats.totalGames, t('playerStats.gamesPlayed', 'Games Played')],
+    [playerStats.totalGoals, t('playerStats.goals', 'Goals')],
+    [playerStats.totalAssists, t('playerStats.assists', 'Assists')],
+    [playerStats.totalGoals + playerStats.totalAssists, t('playerStats.points', 'Points')],
   ];
 
   return (
-    <div className="s1-list p-4 sm:p-6 font-ui">
-        {/* The name heading is visually hidden: the player picker right above
-            already shows the name (review round 2, 11b), but screen readers still
-            get a heading that says whose statistics follow. */}
-        <h2 className="sr-only">{statsPlayerName(player, nameStyle)}</h2>
-
+    <div className="flex flex-col gap-3.5 font-ui">
         {/* Filter Status Indicator */}
         {selectedClubSeason !== 'all' && unfilteredPlayerStats && unfilteredPlayerStats.totalGames > playerStats.totalGames && (
-          <div className={`${infoBoxStyle} p-3! mb-3`}>
+          <div className={`${infoBoxStyle} p-3!`}>
             <div className="flex items-center gap-2">
-              <svg className="w-4 h-4 text-ink-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-              </svg>
+              <HiOutlineInformationCircle className="w-5 h-5 text-ink-3 flex-shrink-0" aria-hidden="true" />
               <p className="text-sm text-ink-2">
                 {t('playerStats.viewingFilteredStats', 'Showing the selected club season only ({{filtered}} of {{total}} games)', { filtered: playerStats.totalGames, total: unfilteredPlayerStats.totalGames })}
               </p>
@@ -512,33 +536,21 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           </div>
         )}
 
-        {/* Summary Stats */}
-        <div className="mb-3">
-          {/* Primary Stats Row with Averages - straight on the card, no inner box */}
-          {/* min-w-0 cells and a wrap point after the slash: on a 360px phone
-              the per-game figures ran into each other. */}
-          <div className="grid grid-cols-4 gap-2 sm:gap-4 text-center [&>div]:min-w-0">
-            <div>
-              <p className="font-display text-4xl font-extrabold italic text-ink tabular-nums">{playerStats.totalGames}</p>
-              <p className="text-sm text-ink-2 font-medium">{t('playerStats.gamesPlayed', 'Games Played')}</p>
-            </div>
-            <div>
-              <p className="font-display text-4xl font-extrabold italic text-ink tabular-nums">{playerStats.totalGoals}</p>
-              <p className="text-sm text-ink-2 font-medium">{t('playerStats.goals', 'Goals')}</p>
-            </div>
-            <div>
-              <p className="font-display text-4xl font-extrabold italic text-ink tabular-nums">{playerStats.totalAssists}</p>
-              <p className="text-sm text-ink-2 font-medium">{t('playerStats.assists', 'Assists')}</p>
-            </div>
-            <div>
-              <p className="font-display text-4xl font-extrabold italic text-ink tabular-nums">{playerStats.totalGoals + playerStats.totalAssists}</p>
-              <p className="text-sm text-ink-2 font-medium">{t('playerStats.points', 'Points')}</p>
-            </div>
+        {/* The player and the totals */}
+        <div className="s1-hero s1-hero-quiet shrink-0 px-[18px] pt-5 pb-[18px] text-ink">
+          <h2 className="mb-4 font-display text-[1.75rem] font-bold leading-tight break-words hyphens-auto">{statsPlayerName(player, nameStyle)}</h2>
+          <div className={HERO_GRID} data-testid="player-totals">
+            {heroFigures.map(([value, label]) => (
+              <div key={label} className="min-w-0">
+                <span className="s1-numeral inline-block pr-1 font-display text-[3.25rem] font-extrabold italic leading-none tabular-nums">{value}</span>
+                <p className="mt-1 text-sm font-semibold text-ink-2">{label}</p>
+              </div>
+            ))}
           </div>
           {/* Wearing the armband, only when it happened. A zero here would
               read as a mark against the player rather than as a fact. */}
           {playerStats.totalCaptaincies > 0 && (
-            <p className="mt-3 text-sm text-ink-2 text-center" data-testid="player-captaincies">
+            <p className="mt-3 text-sm text-ink-2" data-testid="player-captaincies">
               {t('playerStats.captainGames', 'Captain in {{count}} games', {
                 count: playerStats.totalCaptaincies,
               })}
@@ -551,7 +563,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
             type="button"
             onClick={() => setShowEvidence(true)}
             data-testid="player-evidence"
-            className={`${secondaryButtonStyle} mt-4 w-full`}
+            className={`${secondaryButtonStyle} mt-[18px] w-full`}
           >
             {t('evidence.button', 'Share player summary')}
           </button>
@@ -581,9 +593,11 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           }
         />
 
+        <GoalsAssistsByGame games={playerStats.gameByGameStats} />
+
         {/* Positions played - this player's spread over the current scope */}
         {positionSummary && (
-          <div className={`border-t border-hairline pt-4 mt-4 mb-3 ${positionSummary.totalGames / (playerStats.totalGames || 1) < 0.5 ? 'opacity-60' : ''}`}>
+          <div className={`${cardStyle} px-[18px]! ${positionSummary.totalGames / (playerStats.totalGames || 1) < 0.5 ? 'opacity-60' : ''}`}>
             <div className="flex items-center justify-between gap-2 mb-1">
               <h3 className={cardHeadingStyle}>
                 {t('playerStats.positionsPlayed.title', 'Positions played')}
@@ -623,56 +637,8 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           </div>
         )}
 
-        <ExternalGamesSection
-          player={player}
-          seasons={seasons}
-          tournaments={tournaments}
-          teams={teams}
-          selectedGameTypeFilter={selectedGameTypeFilter}
-          countedIds={countedAdjustmentIds}
-          onAdjustmentsChange={setAdjustments}
-          opponentPool={opponentPool}
-          clubSeasonStartDate={clubSeasonStartDate}
-        />
-
-        {/* Game by Game Stats - Title and Chart */}
-        <div className="mt-6">
-          <h3 className={`${cardHeadingStyle} mb-2`}>{t('playerStats.gameLog', 'Game Log')}</h3>
-          <div className="mb-2">
-            <label htmlFor="metric-select" className="block text-sm font-medium text-ink-2 mb-1">{t('playerStats.metricSelect', 'Select Metric')}</label>
-            <select
-              id="metric-select"
-              value={selectedMetric}
-              onChange={(e) => setSelectedMetric(e.target.value)}
-              className={selectStyle}
-            >
-              {metricOptions.map(opt => (
-                <option key={opt.key} value={opt.key}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-        <div className="mb-4">
-          {selectedMetric === 'goalsAssists' ? (
-            <SparklineChart
-              data={playerStats.gameByGameStats}
-              goalsLabel={t('playerStats.goals', 'Goals')}
-              assistsLabel={t('playerStats.assists', 'Assists')}
-            />
-          ) : (
-            <MetricAreaChart
-              data={
-                selectedMetric === 'goals' || selectedMetric === 'assists' || selectedMetric === 'points'
-                  ? playerStats.gameByGameStats.map(g => ({ date: g.date, value: g[selectedMetric] }))
-                  : (assessmentTrends?.[selectedMetric] || [])
-              }
-              label={metricOptions.find(o => o.key === selectedMetric)?.label || selectedMetric}
-            />
-          )}
-        </div>
-      </div>
-
       {assessmentsEnabled && hasAnyAssessment && (
-        <div className="mt-6">
+        <div>
           <button
             type="button"
             onClick={() => setShowRatings(v => !v)}
@@ -877,7 +843,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
       )}
 
         {playerNotes.length > 0 && (
-          <div data-testid="player-notes" className="s1-list p-4 font-ui mt-2">
+          <div data-testid="player-notes" className={cardStyle}>
             <h3 className="text-base font-semibold text-ink mb-2">{t('playerStats.notesTitle', 'Notes')}</h3>
             <ul className="space-y-2">
               {playerNotes.map((n) => (
@@ -896,7 +862,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
         )}
 
         {player && playerNotes.length > 0 && (
-          <div className="mt-2">
+          <div>
             {/* Read-only, like the translation panel: it reads the record back
                 and cannot become part of it. */}
             <PlayerNotesSummaryCard
@@ -908,59 +874,12 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           </div>
         )}
 
-        {/* Performance by Season/Tournament */}
-        <div className="space-y-4 mt-2">
-          {Object.keys(playerStats.performanceBySeason).length > 0 && (
-            <div className={COMPETITION_BOX}>
-              <h4 className="px-3 pt-3 pb-1 text-base font-semibold text-ink">{t('playerStats.seasonPerformance', 'League stats')}</h4>
-              <div>
-                {Object.entries(playerStats.performanceBySeason).map(([id, stats]) => (
-                  <div key={id} className={COMPETITION_ROW}>
-                    <p className="font-semibold text-ink mb-1 break-words">{stats.name}</p>
-                    <div className={COMPETITION_GRID}>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.gamesPlayed}</p><p className={COMPETITION_LABEL}>{t('playerStats.gamesPlayed_short', 'GP')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.goals}</p><p className={COMPETITION_LABEL}>{t('playerStats.goals', 'Goals')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.assists}</p><p className={COMPETITION_LABEL}>{t('playerStats.assists', 'Assists')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.points}</p><p className={COMPETITION_LABEL}>{t('playerStats.points', 'Points')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.fairPlayCards || 0}</p><p className={COMPETITION_LABEL}>{t('playerStats.fairPlayLabel', 'Fair play')}</p></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {Object.keys(playerStats.performanceByTournament).length > 0 && (
-            <div className={COMPETITION_BOX}>
-              <h4 className="px-3 pt-3 pb-1 text-base font-semibold text-ink">{t('playerStats.tournamentPerformance', 'Tournament stats')}</h4>
-              <div>
-                {Object.entries(playerStats.performanceByTournament).map(([id, stats]) => (
-                  <div key={id} className={COMPETITION_ROW}>
-                    <p className="font-semibold text-ink mb-1 flex flex-wrap items-center gap-x-2">
-                      {stats.name}
-                      {stats.isTournamentWinner && (
-                        <span className="text-ink-2 flex items-center gap-1 text-sm">
-                          🏆 {t('playerStats.fairPlayTrophy', 'Fair Play Trophy')}
-                        </span>
-                      )}
-                    </p>
-                    <div className={COMPETITION_GRID}>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.gamesPlayed}</p><p className={COMPETITION_LABEL}>{t('playerStats.gamesPlayed_short', 'GP')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.goals}</p><p className={COMPETITION_LABEL}>{t('playerStats.goals', 'Goals')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.assists}</p><p className={COMPETITION_LABEL}>{t('playerStats.assists', 'Assists')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.points}</p><p className={COMPETITION_LABEL}>{t('playerStats.points', 'Points')}</p></div>
-                      <div><p className="font-bold text-ink tabular-nums">{stats.fairPlayCards || 0}</p><p className={COMPETITION_LABEL}>{t('playerStats.fairPlayLabel', 'Fair play')}</p></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <CompetitionCard title={t('playerStats.seasonPerformance', 'League stats')} competitions={playerStats.performanceBySeason} />
+        <CompetitionCard title={t('playerStats.tournamentPerformance', 'Tournament stats')} competitions={playerStats.performanceByTournament} />
 
         {/* Individual Game Log List: one hairline grouped list, each row led by
             the same V/T/H disc as the home screen's results. */}
-        <div className="flex-grow mt-4">
-          <div>
+        <div className={groupedListStyle}>
             {playerStats.gameByGameStats.length > 0 ? (
               playerStats.gameByGameStats.map(game => {
                 // External games use a div instead of button (not clickable)
@@ -969,13 +888,13 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                   <GameWrapper
                     key={game.gameId}
                     {...(game.isExternal ? {} : { type: 'button' as const })}
-                    className={`relative w-full min-h-14 flex items-center gap-3 py-2.5 pr-1 text-left rounded-[14px] transition-colors before:absolute before:top-0 before:left-11 before:right-0 before:h-px before:bg-hairline first:before:hidden ${!game.isExternal ? 'hover:bg-white/[0.03] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action' : ''}`}
+                    className={`relative w-full min-h-16 flex items-center gap-3 py-2.5 pl-3.5 pr-4 text-left transition-colors before:absolute before:top-0 before:left-[58px] before:right-0 before:h-px before:bg-hairline first:before:hidden ${!game.isExternal ? 'hover:bg-white/[0.03] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action' : ''}`}
                     onClick={game.isExternal ? undefined : () => onGameClick(game.gameId)}
                     data-testid={`player-game-row-${game.gameId}`}
                   >
                     <ResultDisc result={game.result} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate tight:whitespace-normal tight:overflow-visible tight:break-words font-semibold leading-[1.25] text-ink">
+                      <span className="block break-words font-semibold leading-[1.25] text-ink">
                         {/* Both teams of an added game, home team first like the score. */}
                         {game.isExternal && game.externalTeamName && gameSide(game.homeOrAway) === 'away' ? (
                           <>{game.opponentName} {t('playerStats.vs', 'vs')} <span className="text-ink-3">{game.externalTeamName}</span></>
@@ -1035,7 +954,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                 );
               })
             ) : (
-              <div className="text-center py-6">
+              <div className="px-4 py-6 text-center">
                 {unfilteredPlayerStats && unfilteredPlayerStats.totalGames > 0 ? (
                   // Player has games, but the filters hide them (club season, sport,
                   // gender - review 7.L4: the message used to blame the season only)
@@ -1053,8 +972,19 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
                 )}
               </div>
             )}
-          </div>
         </div>
+
+        <ExternalGamesSection
+          player={player}
+          seasons={seasons}
+          tournaments={tournaments}
+          teams={teams}
+          selectedGameTypeFilter={selectedGameTypeFilter}
+          countedIds={countedAdjustmentIds}
+          onAdjustmentsChange={setAdjustments}
+          opponentPool={opponentPool}
+          clubSeasonStartDate={clubSeasonStartDate}
+        />
     </div>
   );
 };
