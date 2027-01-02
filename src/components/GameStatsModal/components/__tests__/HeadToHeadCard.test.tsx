@@ -42,6 +42,11 @@ describe('HeadToHeadCard (C3)', () => {
     expect(screen.getByTestId('head-to-head-card').querySelector('.\\@container')).not.toBeNull();
   });
 
+  it('gives long figures more room, taken from the names', () => {
+    render(<HeadToHeadCard rows={[row('a', { wins: 24, ties: 12, losses: 0, goalsFor: 120, goalsAgainst: 48 }), row('b')]} />);
+    expect(screen.getByRole('columnheader', { name: 'Team' }).className).toContain('w-[36%]');
+  });
+
   it('writes the record and a negative difference with real dashes', () => {
     render(<HeadToHeadCard rows={[row('a'), row('b', { goalDifference: 0 })]} />);
     const r = screen.getByTestId('head-to-head-row-a');

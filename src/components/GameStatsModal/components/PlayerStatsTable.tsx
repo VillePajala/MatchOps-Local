@@ -61,7 +61,7 @@ export function PlayerStatsTable({
   };
 
   const headerButton = (column: SortableColumn, align: 'left' | 'center') =>
-    `w-full min-h-11 flex items-center gap-0.5 tight:gap-0 ${align === 'left' ? 'justify-start' : 'justify-center'} rounded-lg px-0.5 tight:px-0 text-[min(12px,3.4vw)]/[1.333] font-semibold uppercase tracking-[0.06em] tight:tracking-normal transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+    `w-full min-h-11 flex items-center ${align === 'left' ? 'justify-start gap-0.5 tight:gap-0 px-0.5 tight:px-0' : 'justify-center'} rounded-lg text-[min(12px,3.4vw)]/[1.333] font-semibold uppercase tracking-[0.06em] tight:tracking-normal transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
       sortColumn === column ? 'text-action' : 'text-ink-3'
     }`;
 
@@ -92,6 +92,9 @@ export function PlayerStatsTable({
     </th>
   );
 
+  // A player with 100 goals or assists over the years: that column gets a third digit's room.
+  const countWidth = (values: number[]) => (values.some((value) => value > 99) ? 'min(40px,11.2vw)' : 'min(32px,9vw)');
+
   // In px, and a little smaller on a zoomed page: five number columns leave the name just enough room.
   return (
     <table className="w-full font-ui text-[min(16px,4.5vw)]/[1.5] table-fixed">
@@ -102,8 +105,8 @@ export function PlayerStatsTable({
               total, three-digit goal and assist totals - at 360 px the old
               32/28 px columns ran "107" and "18" together as "10718". */}
           {th('gamesPlayed', t('common.gamesPlayedShort', 'GP'), 'min(40px,11.2vw)')}
-          {th('goals', t('common.goalsShort', 'G'), 'min(32px,9vw)')}
-          {th('assists', t('common.assistsShort', 'A'), 'min(32px,9vw)')}
+          {th('goals', t('common.goalsShort', 'G'), countWidth(playerStats.map((p) => p.goals)))}
+          {th('assists', t('common.assistsShort', 'A'), countWidth(playerStats.map((p) => p.assists)))}
           {th('totalScore', t('common.totalScoreShort', 'Pts'), 'min(40px,11.2vw)')}
           {th('avgPoints', t('common.avgPointsShort', 'Avg'), 'min(42px,11.8vw)')}
         </tr>

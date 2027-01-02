@@ -19,6 +19,13 @@ for (const variant of Object.keys(VARIANTS) as Variant[]) {
     const spec: VariantSpec = VARIANTS[variant];
     Object.assign(backup.localStorage.soccerAppSettings, spec.settings ?? {});
     for (const [id, changes] of Object.entries(spec.games ?? {})) Object.assign(backup.localStorage.savedSoccerGames[id], changes);
+    const games = backup.localStorage.savedSoccerGames;
+    for (const [id, game] of Object.entries<{ gameStatus?: string; gameEvents?: { id: string }[] }>({ ...games })) {
+      if (game.gameStatus !== 'gameEnd') continue;
+      for (let n = 1; n <= (spec.copies ?? 0); n += 1) {
+        games[`${id}_${n}`] = { ...game, gameEvents: game.gameEvents?.map((event) => ({ ...event, id: `${event.id}_${n}` })) };
+      }
+    }
     if (!spec.planning) {
       delete backup.localStorage.trainingSessions;
       backup.localStorage.soccerPlaytimePlans = {};

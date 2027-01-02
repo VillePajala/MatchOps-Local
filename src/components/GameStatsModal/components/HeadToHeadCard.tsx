@@ -33,6 +33,14 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
 
   const visible = expanded ? rows : rows.slice(0, initialRows);
 
+  // Years against the same team: 24–12–0 and 120–48 need more than the usual
+  // room, so the number columns take it from the team names, which wrap.
+  const wide = rows.some(
+    (row) =>
+      `${row.wins}${row.ties}${row.losses}`.length + `${row.goalsFor}${row.goalsAgainst}`.length > 8,
+  );
+  const numberSize = wide ? 'text-sm' : 'text-[15px]';
+
   return (
     <div className="font-ui" data-testid="head-to-head-card">
       <h3 className={`${sectionLabelStyle} px-1 mb-1`}>
@@ -42,7 +50,7 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
         {t('gameStatsModal.headToHeadHint', 'Your record against each team in this view.')}
       </p>
 
-      {/* Fixed layout: the team column keeps at least 44 % and wraps a long
+      {/* Fixed layout: the team column keeps at least 44 % (36 % beside long figures) and wraps a long
           name by words onto a second line; the number columns share the rest.
           The games-played column is left out: W-D-L already adds up to it.
           On a narrow card at large text (the card under ~15rem, i.e. a 360 px
@@ -53,7 +61,7 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
         <table className="w-full table-fixed">
           <thead>
             <tr className="h-[34px] text-xs tight:text-[min(12px,3.6vw)] font-semibold uppercase tracking-[0.03em] tight:tracking-normal text-ink-3">
-              <th scope="col" className="w-[44%] text-left font-semibold py-0 pl-3.5 pr-1.5">
+              <th scope="col" className={`${wide ? 'w-[36%]' : 'w-[44%]'} text-left font-semibold py-0 pl-3.5 pr-1.5`}>
                 {t('gameStatsModal.headToHeadTeam', 'Team')}
               </th>
               <th scope="col" className="text-center font-semibold py-0 px-0.5 whitespace-nowrap">
@@ -83,14 +91,14 @@ export function HeadToHeadCard({ rows, initialRows = 6 }: HeadToHeadCardProps) {
                 </td>
                 {/* Green-grey-red is the app's own W-D-L convention, so the
                     shape of a row reads before any of it is actually read. */}
-                <td className="py-0 px-0.5 text-center text-[15px] font-bold whitespace-nowrap">
+                <td className={`py-0 px-0.5 text-center ${numberSize} font-bold whitespace-nowrap`}>
                   <span className={row.wins > 0 ? 'text-win' : 'text-ink-3'}>{row.wins}</span>
                   <span className="font-medium text-ink-3/60">–</span>
                   <span className={row.ties > 0 ? 'text-draw' : 'text-ink-3'}>{row.ties}</span>
                   <span className="font-medium text-ink-3/60">–</span>
                   <span className={row.losses > 0 ? 'text-loss' : 'text-ink-3'}>{row.losses}</span>
                 </td>
-                <td className="py-0 px-1 text-right text-[15px] text-ink-2 whitespace-nowrap @max-[15rem]:hidden">
+                <td className={`py-0 px-1 text-right ${numberSize} text-ink-2 whitespace-nowrap @max-[15rem]:hidden`}>
                   {row.goalsFor}–{row.goalsAgainst}
                 </td>
                 <td

@@ -21,6 +21,8 @@ export interface VariantSpec {
    */
   planning?: boolean;
   localStorage?: Record<string, string>;
+  /** Add this many copies of every finished match: a club with years of games, for the widest figures. */
+  copies?: number;
 }
 
 /**
@@ -38,6 +40,8 @@ export const VARIANTS = {
   unrecorded: { games: { game_vis_04: { gameDate: '2026-12-13' } } },
   /** FI, with practices (one today) and a match plan; the one-time drag hint is already seen. */
   planning: { planning: true, localStorage: { 'matchops.training.dragHintSeen': '1' } },
+  /** FI, years of matches: three-digit totals and two-digit wins, draws and losses. */
+  career: { copies: 79 },
 } satisfies Record<string, VariantSpec>;
 export type Variant = keyof typeof VARIANTS;
 

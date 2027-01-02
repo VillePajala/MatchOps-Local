@@ -368,8 +368,9 @@ export function HomeSeasonHero({ vuosi, onOpen, t }: {
     <button
       type="button"
       onClick={onOpen}
+      disabled={!onOpen}
       data-testid="competitions-hero"
-      className={`s1-hero ${vuosi ? heroTone(vuosi) : 's1-hero-quiet'} block w-full px-5 pb-4.5 pt-4 text-left text-ink transition-opacity hover:opacity-95 ${HOME_FOCUS}`}
+      className={`s1-hero ${vuosi ? heroTone(vuosi) : 's1-hero-quiet'} block w-full px-5 pb-4.5 pt-4 text-left text-ink transition-opacity enabled:hover:opacity-95 ${HOME_FOCUS}`}
     >
       <span className="flex items-center justify-between gap-3">
         <span className={`${EYEBROW} text-ink-2`}>{seasonTitle(vuosi, t)}</span>

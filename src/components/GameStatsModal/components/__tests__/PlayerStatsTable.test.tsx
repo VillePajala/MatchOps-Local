@@ -55,3 +55,19 @@ describe('PlayerStatsTable name style', () => {
     expect(screen.getByText('Eero Mäki')).toBeInTheDocument();
   });
 });
+
+describe('PlayerStatsTable column room', () => {
+  const player = (goals: number, assists: number) =>
+    [{ id: 'p1', name: 'Aino', goals, assists, totalScore: goals + assists, gamesPlayed: 165, avgPoints: 1 }] as unknown as React.ComponentProps<typeof PlayerStatsTable>['playerStats'];
+  const widthOf = (name: string) => screen.getByRole('columnheader', { name }).getAttribute('style');
+
+  it('a third digit gets its room only in the column that needs it', () => {
+    const { rerender } = render(<PlayerStatsTable {...props} playerStats={player(69, 41)} />);
+    const usual = widthOf('G');
+    expect(usual).toBeTruthy();
+    expect(widthOf('A')).toBe(usual);
+    rerender(<PlayerStatsTable {...props} playerStats={player(132, 41)} />);
+    expect(widthOf('G')).not.toBe(usual);
+    expect(widthOf('A')).toBe(usual);
+  });
+});
