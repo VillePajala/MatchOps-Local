@@ -80,7 +80,9 @@ clean-up, the quick fixes and most of the "later" fixes (see Completed). What is
 
 ### Later: Pelikirja, a release of its own
 
-- **Current reality (branch `feat/pelikirja-basics`, made before the Treenit release, needs moving onto master; everyone else still behind the account flag `pelitapa`):**
+The first version has been in production since 2026-11-26, visible only to accounts with the flag. This is the NEXT version, for every coach:
+
+- **Current reality of the next version (branch `feat/pelikirja-basics`, made before the Treenit release, needs moving onto master; everyone else still behind the account flag `pelitapa`):**
   - concepts are drawn with the Treenit drill board (`DrillDiagramBoard`), futsal on the drill editor's default 25 x 38 m court;
   - **four MatchOps collections, 43 basic concepts** (5v5, 8v8, futsal, 11v11), reviewed by the owner on the review page and rewritten in the owner's voice; built into the app (no database, work offline);
   - the club collection is **deep-reviewed against the club's PDF (16 → 24 concepts, ids kept) and renamed "PePo 8v8"**; on staging only, prod re-seed only with a separate owner OK; the filter button shows a neutral format label ("8v8");
@@ -674,6 +676,8 @@ The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` mer
 - **2026-12-31…2027-01-01 — Visual clean-up, 13 steps** (#1302-#1313): one main button, one look for choices, dialogs, empty and failed views, notices, titles and bottom sheets, home team first in every score, and a guard against new control styles. Closes the whole-app review queued in December.
 - **2027-01-01 — Match and planning round** (#1315-#1328): goals in one place and clearer shared reports, fairer plans, kick-off time and many names at once, one planner with the pitch first, the season's planned playing times, tap the score to correct a goal, half-made practices kept, the running clock on Home, update card kept until read, and an automatic match-day test.
 - **2027-01-02 — Readability round** (#1329-#1337): large text, all shirt numbers on one list, P12/T12, Finnish wording, larger touch areas, one summary per tournament day, undo in more places, player statistics that open with the list, the new look for Seura, Kilpailut and Tilastot, and big numbers that never run together.
+- **2026-12-31 — Play Store listing with the redesign and Treenit** (texts, pictures and videos, fi + en). The picture order is still to be checked on the public page.
+- **2026-12-18 — Docs- and site-only changes no longer run the app's test suite** (#1243).
 - **Ideas sweep 2026-09-17 cross-offs**: Referee Quick Reference = Rules Directory, Formation Templates (presets) = formation presets, Head-to-Head = `utils/headToHead.ts`, Voice Moments = Kirjuri; `future-vision.md` carries a warning header saying so.
 
 
