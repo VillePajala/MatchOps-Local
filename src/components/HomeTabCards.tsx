@@ -401,15 +401,16 @@ export function HomeSeasonHero({ vuosi, onOpen, t }: {
 /** A tournament's day as a calendar leaf: amber while it is ahead. Without a date, a trophy. */
 function DateLeaf({ startDate, ahead, locale }: { startDate?: string; ahead: boolean; locale: string }) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(startDate ?? '');
+  const date = m && new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const shell = 'flex w-[3.25rem] flex-none flex-col overflow-hidden rounded-[11px] bg-white/10 text-center ring-1 ring-inset ring-white/10';
-  if (!m) {
+  // A date that does not exist (2027-13-45) would roll over to another month.
+  if (!date || date.getMonth() + 1 !== Number(m[2]) || date.getDate() !== Number(m[3])) {
     return (
       <span className={`${shell} min-h-13 items-center justify-center text-ink-3`} aria-hidden="true">
         <HiOutlineTrophy className="h-6 w-6" />
       </span>
     );
   }
-  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return (
     <span className={shell} data-testid="date-leaf" data-ahead={ahead}>
       <span
@@ -419,7 +420,7 @@ function DateLeaf({ startDate, ahead, locale }: { startDate?: string; ahead: boo
       >
         {date.toLocaleDateString(locale, { month: 'short' }).replace(/\.$/, '')}
       </span>{' '}
-      <span className={`${NUMERAL} block pb-1.5 pt-[5px] text-[1.625rem] text-ink`}>{Number(m[3])}</span>
+      <span className={`${NUMERAL} block pb-1.5 pt-[5px] text-[1.625rem] text-ink`}>{date.getDate()}</span>
     </span>
   );
 }

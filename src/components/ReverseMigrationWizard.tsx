@@ -600,13 +600,13 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
               </p>
               {dataSummary && (
                 <ul className="text-sm text-ink-2 space-y-1">
-                  <li>&bull; {dataSummary.players} {t('migration.summary.players', 'Players')}</li>
-                  <li>&bull; {dataSummary.games} {t('migration.summary.games', 'Games')}</li>
+                  <li>&bull; {t('migration.summary.players', 'Players')}: {dataSummary.players}</li>
+                  <li>&bull; {t('migration.summary.games', 'Games')}: {dataSummary.games}</li>
                   {(dataSummary.drills ?? 0) > 0 && (
-                    <li>&bull; {dataSummary.drills} {t('migration.summary.drills', 'Drills', { count: dataSummary.drills })}</li>
+                    <li>&bull; {t('migration.summary.drills', 'Drills', { count: dataSummary.drills })}: {dataSummary.drills}</li>
                   )}
                   {(dataSummary.trainingSessions ?? 0) > 0 && (
-                    <li>&bull; {dataSummary.trainingSessions} {t('migration.summary.trainingSessions', 'Practice sessions', { count: dataSummary.trainingSessions })}</li>
+                    <li>&bull; {t('migration.summary.trainingSessions', 'Practice sessions', { count: dataSummary.trainingSessions })}: {dataSummary.trainingSessions}</li>
                   )}
                   {(dataSummary.activeTimeRecords ?? 0) > 0 && (
                     <li>&bull; {t('common.activeTimeCount', { count: dataSummary.activeTimeRecords, defaultValue_one: 'Active time: {{count}} measurement', defaultValue_other: 'Active time: {{count}} measurements' })}</li>

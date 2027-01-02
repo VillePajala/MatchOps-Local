@@ -912,6 +912,8 @@ function activeCompetitions(
         games: linked.length,
         goals: linked.reduce((sum, g) => sum + (g.gameEvents?.filter((e) => e.type === 'goal').length ?? 0), 0),
         record: computeCompetitionRecord(linked),
+        // By the END date: a cup that is on through the weekend stays amber, even
+        // when `shownCompetitions` already lists it as started.
         ahead: (c.endDate || c.startDate || '').slice(0, 10) >= today,
       };
     });

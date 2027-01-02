@@ -406,8 +406,8 @@ describe('ReverseMigrationWizard', () => {
     it('should show data counts in warning', async () => {
       await goToConfirmStep();
 
-      expect(screen.getByText(/10.*players/i)).toBeInTheDocument();
-      expect(screen.getByText(/15.*games/i)).toBeInTheDocument();
+      expect(screen.getByText(/Players: 10$/)).toBeInTheDocument();
+      expect(screen.getByText(/Games: 15$/)).toBeInTheDocument();
     });
 
     it('should require DELETE confirmation', async () => {
