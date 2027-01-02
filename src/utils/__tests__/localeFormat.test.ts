@@ -4,7 +4,7 @@
  */
 import { act } from '@testing-library/react';
 import i18n from '@/i18n';
-import { formatAppDate, formatAppDateRange, formatAppDateTime, formatAppDecimal, formatAppPercent } from '../localeFormat';
+import { formatAppDate, formatAppDateRange, formatAppDateTime, formatAppDecimal, formatAppPercent, formatClock } from '../localeFormat';
 
 const inLanguage = async (lng: string, run: () => void) => {
   await act(async () => { await i18n.changeLanguage(lng); });
@@ -61,6 +61,16 @@ describe('localeFormat', () => {
   it('formats a moment with its time; leaves unparseable input as it was', () => {
     expect(formatAppDateTime(new Date(2026, 9, 3, 14, 5))).toMatch(/03\/10\/2026.*14:05/);
     expect(formatAppDate('not a date')).toBe('not a date');
+  });
+
+  it('writes a clock time with a dot in Finnish and a colon in English', async () => {
+    expect(formatClock('12:15')).toBe('12:15');
+    expect(formatClock('9:05', 'fi')).toBe('9.05');
+    await inLanguage('fi', () => expect(formatClock('12:15')).toBe('12.15'));
+  });
+
+  it('leaves anything that is not a clock time alone', () => {
+    expect(['', '–', '1:02:03'].map((v) => formatClock(v, 'fi'))).toEqual(['', '–', '1:02:03']);
   });
 
   it('keeps fixed digits like toFixed did', () => {

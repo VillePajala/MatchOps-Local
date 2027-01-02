@@ -705,8 +705,10 @@ describe('FieldContainer', () => {
       const props = withField();
       const { unmount } = render(<FieldContainer {...props} />);
       benchTap();
-      act(() => (fieldProps().onPlayersSwap as (a: string, b: string) => void)('bench', 'field'));
-      expect(props.interactions.players.swap).toHaveBeenCalledWith('bench', 'field');
+      // Dragged: the bench player already stands on the pitch, their starting place says it is a sub.
+      const origin = { relX: 0.96, relY: 0.3 };
+      act(() => (fieldProps().onPlayersSwap as (a: string, b: string, o: unknown) => void)('bench', 'field', origin));
+      expect(props.interactions.players.swap).toHaveBeenCalledWith('bench', 'field', origin);
       expect(screen.queryByTestId('sub-hint')).not.toBeInTheDocument();
       unmount();
       render(<FieldContainer {...withField()} />);

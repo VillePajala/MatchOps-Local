@@ -44,7 +44,7 @@ import {
 import { extractTimestampFromId } from '@/utils/idGenerator';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
-import { formatAppDate } from '@/utils/localeFormat';
+import { formatClock, formatAppDate } from '@/utils/localeFormat';
 import { afterRecordEntry } from '@/utils/afterRecord';
 
 /**
@@ -452,7 +452,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
               game.gameDate ? formatAppDate(game.gameDate, i18n.language) : null,
               // Kick-off time only for a fixture still to play: on a result it
               // pushed the competition out of the one line on a phone.
-              isUnplayed && !underWay && !noResult && game.gameDate && game.gameTime ? game.gameTime : null,
+              isUnplayed && !underWay && !noResult && game.gameDate && game.gameTime ? formatClock(game.gameTime, i18n.language) : null,
               game.wentToOvertime ? t('gameResult.overtime', 'OT') : null,
               game.wentToPenalties ? t('gameResult.penalties', 'PKs') : null,
             ].filter(Boolean).join(' · ');
@@ -755,8 +755,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
       <ConfirmationModal
         isOpen={showDeleteConfirm}
         title={t('loadGameModal.deleteConfirmTitle', 'Delete Game')}
-        message={t('loadGameModal.deleteConfirm', 'Are you sure you want to delete the saved game "{{gameName}}"? This action cannot be undone.', { gameName: gameToDelete?.name || '' })}
-        warningMessage={t('loadGameModal.deleteWarning', 'This action is permanent and cannot be undone.')}
+        message={t('loadGameModal.deleteConfirm', 'The saved game "{{gameName}}" is deleted.', { gameName: gameToDelete?.name || '' })}
         onConfirm={handleDeleteConfirmed}
         onCancel={() => {
           setShowDeleteConfirm(false);

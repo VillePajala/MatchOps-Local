@@ -192,6 +192,14 @@ export async function listClips(gameId: string, userId?: string): Promise<AudioC
   return records.map(toMeta).sort((a, b) => a.time - b.time);
 }
 
+/** A game's clips with their audio, kept in memory while a deleted match can still be brought back. */
+export async function readClipsForGame(gameId: string, userId?: string): Promise<AudioClipRecord[]> {
+  if (!hasIndexedDb() || !(await audioDbExists(userId))) return [];
+  return withStore('readonly', userId, (store) =>
+    promisifyRequest(store.index('gameId').getAll(gameId) as IDBRequest<AudioClipRecord[]>),
+  );
+}
+
 export async function countClips(gameId: string, userId?: string): Promise<number> {
   if (!hasIndexedDb()) return 0;
   return withStore('readonly', userId, (store) => promisifyRequest(store.index('gameId').count(gameId)));

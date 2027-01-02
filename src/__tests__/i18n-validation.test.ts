@@ -1024,7 +1024,8 @@ describe('Translation File Validation', () => {
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
-      expect(enKeys.length).toBe(5738);
+      // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
+      expect(enKeys.length).toBe(5742);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1367,7 +1368,8 @@ describe('Translation File Validation', () => {
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
-      expect(fiKeys.length).toBe(5738);
+      // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
+      expect(fiKeys.length).toBe(5742);
     });
   });
 });

@@ -69,7 +69,12 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   getAllPlanLinks: jest.fn(async () => ({})),
 }));
 jest.mock('@/utils/playtimePlanner/gameSubs', () => ({ setGameSubs: jest.fn(async () => true) }));
-jest.mock('@/services/deleteGame', () => ({ deleteGameWithCleanup: jest.fn() }));
+const mockRestoreDeletedGame = jest.fn(async (..._args: unknown[]) => true);
+jest.mock('@/services/deleteGame', () => ({
+  deleteGameWithCleanup: jest.fn(),
+  readGameForUndo: jest.fn(async (gameId: string) => ({ gameId })),
+  restoreDeletedGame: (...args: unknown[]) => mockRestoreDeletedGame(...args),
+}));
 jest.mock('@/utils/appSettings', () => ({
   getCurrentGameIdSetting: jest.fn(),
   saveCurrentGameIdSetting: jest.fn(),
@@ -213,6 +218,29 @@ describe('useBasicHomeActions - deleteGame', () => {
   it('takes the one-game plan of the deleted match with it', async () => {
     await deleteG1();
     expect(deletePlan).toHaveBeenCalledWith('plan1');
+  });
+
+  /** @critical */
+  it('undo brings the match back together with its one-game plan', async () => {
+    (deletePlan as jest.Mock).mockResolvedValueOnce(true);
+    await deleteG1();
+    const [message, , options] = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1];
+    expect(message).toBe('Game deleted');
+    await act(async () => options.action.onClick());
+    expect(mockRestoreDeletedGame).toHaveBeenCalledWith(
+      { gameId: 'g1', plan: { id: 'plan1', games: [{ id: 'pg1' }] } }, 'u1');
+    expect(mockShowToast).toHaveBeenLastCalledWith('Game restored', 'success');
+    // A second tap on the leaving toast restores nothing again.
+    await act(async () => options.action.onClick());
+    expect(mockRestoreDeletedGame).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the match could not be restored', async () => {
+    await deleteG1();
+    mockRestoreDeletedGame.mockRejectedValueOnce(new Error('quota'));
+    const [, , options] = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1];
+    await act(async () => options.action.onClick());
+    expect(mockShowToast).toHaveBeenLastCalledWith('The game could not be restored.', 'error');
   });
 
   /** @critical */

@@ -1067,8 +1067,8 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   const row = page.getByTestId('week-training-row');
   await expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
   // The short text fits 320 px (U4); the full sentence is the row's accessible name.
-  await expect(row).toContainText('Huomenna 17:00: suunnittele');
-  await expect(row).toHaveAttribute('aria-label', /17:00 – harjoitustapahtumaa ei ole vielä suunniteltu/);
+  await expect(row).toContainText('Huomenna 17.00: suunnittele');
+  await expect(row).toHaveAttribute('aria-label', /17.00 – harjoitustapahtumaa ei ole vielä suunniteltu/);
   expect((await row.boundingBox())!.height).toBeLessThan(60);
   await shotR4(page, 'home-tomorrow');
 
@@ -1077,8 +1077,8 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await expect(page.getByTestId('calendar-month-grid')).toBeVisible();
   const cell = (date: string) => page.locator(`[data-testid="calendar-day"][data-date="${date}"]`);
   await expect(cell(day(0))).toHaveAttribute('aria-current', 'date');
-  await expect(cell(day(1))).toHaveAttribute('aria-label', /Harjoitusvuoro 17:00 Suunnittelematta/);
-  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitustapahtuma 16:30 · Pelipäivän treeni, Peli 18:30 · vs Kalenterivastus/);
+  await expect(cell(day(1))).toHaveAttribute('aria-label', /Harjoitusvuoro 17.00 Suunnittelematta/);
+  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitustapahtuma 16.30 · Pelipäivän treeni, Peli 18.30 · vs Kalenterivastus/);
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.getByTestId('calendar-month-grid').scrollIntoViewIfNeeded();
   await shotR4(page, 'month');
@@ -1097,7 +1097,7 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   const weekDay = (date: string) => page.locator(`[data-testid="calendar-week-day"][data-date="${date}"]`);
   if ((await weekDay(day(1)).count()) === 0) await page.getByTestId('calendar-next').click();
   const unplanned = weekDay(day(1)).getByTestId('calendar-mark-unplanned');
-  await expect(unplanned).toContainText('17:00 Suunnittelematta');
+  await expect(unplanned).toContainText('17.00 Suunnittelematta');
   await page.getByTestId('calendar-week-list').scrollIntoViewIfNeeded();
   await shotR4(page, 'week');
   await shotR4(page, 'unplanned');
@@ -1157,8 +1157,8 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await p2.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   const todayRow = p2.getByTestId('week-training-row');
   await expect(todayRow).toHaveAttribute('data-state', 'reminder-today');
-  await expect(todayRow).toContainText('Tänään 23:00: suunnittele');
-  await expect(todayRow).toHaveAttribute('aria-label', 'Tänään 23:00 – suunnittele tai käytä viime kerran pohjaa');
+  await expect(todayRow).toContainText('Tänään 23.00: suunnittele');
+  await expect(todayRow).toHaveAttribute('aria-label', 'Tänään 23.00 – suunnittele tai käytä viime kerran pohjaa');
   expect((await todayRow.boundingBox())!.height).toBeLessThan(60);
   await shotR4(p2, 'home-today');
   await todayRow.click();

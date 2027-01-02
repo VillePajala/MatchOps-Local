@@ -23,6 +23,7 @@ import { useTrainingSessions } from './useTrainingSessions';
 import { heroItem, isPracticeToday } from './practiceHub';
 import PracticeHero, { RunningPracticeChip, useLiveRun } from './PracticeHero';
 import type { TrainingSchedule, TrainingSession } from './types';
+import { formatClock } from '@/utils/localeFormat';
 
 /**
  * The training planner on the Pelit tab and on the basic Home (plan section 3,
@@ -131,7 +132,7 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.
 
 /** "Tomorrow 17:30" / "Tue 8.12. 17:30" (the first letter up: Finnish weekdays are lower case). */
 export function sessionWhen(t: TFunction, s: TrainingSession, today: string, locale?: string): string {
-  return capitalized([dayLabel(t, s.date, today, locale), s.startTime || null].filter(Boolean).join(' '));
+  return capitalized([dayLabel(t, s.date, today, locale), formatClock(s.startTime) || null].filter(Boolean).join(' '));
 }
 
 /**
@@ -144,7 +145,7 @@ export function slimWhen(t: TFunction, s: Pick<TrainingSession, 'date' | 'startT
     days >= 2 && days <= 6
       ? new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(new Date(`${s.date}T12:00:00`))
       : dayLabel(t, s.date, today, locale);
-  return [day, s.startTime || null].filter(Boolean).join(' ');
+  return [day, formatClock(s.startTime) || null].filter(Boolean).join(' ');
 }
 
 /** One slim Home row (owner 2026-12-06 #1 / 2026-12-07): one line, cut with an ellipsis, never wraps. */
@@ -186,11 +187,11 @@ export function trainingRowText(t: TFunction, state: TrainingRowState, today: st
   const { reminder, hasPrevious } = state;
   if (reminder.kind === 'tomorrow') {
     const day = new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(new Date(`${reminder.date}T12:00:00`));
-    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} – no practice session planned yet · Plan', { day, time: reminder.slot.start });
+    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} – no practice session planned yet · Plan', { day, time: formatClock(reminder.slot.start) });
   }
   return hasPrevious
-    ? t('training.reminder.todayOrPrevious', "Today {{time}} – plan it or use last time's as a base", { time: reminder.slot.start })
-    : t('training.reminder.today', 'Today {{time}} – no practice session planned yet · Plan', { time: reminder.slot.start });
+    ? t('training.reminder.todayOrPrevious', "Today {{time}} – plan it or use last time's as a base", { time: formatClock(reminder.slot.start) })
+    : t('training.reminder.today', 'Today {{time}} – no practice session planned yet · Plan', { time: formatClock(reminder.slot.start) });
 }
 
 /**
@@ -201,7 +202,7 @@ export function trainingRowText(t: TFunction, state: TrainingRowState, today: st
  * the row's accessible name.
  */
 export function reminderShortText(t: TFunction, state: Extract<TrainingRowState, { kind: 'reminder' }>): { when: string; action: string } {
-  const time = state.reminder.slot.start;
+  const time = formatClock(state.reminder.slot.start);
   // Today with an earlier practice too: the sheet behind the row offers "use last time's".
   const when = state.reminder.kind === 'tomorrow'
     ? t('training.reminder.tomorrowShort', 'Tomorrow {{time}}', { time })
@@ -384,7 +385,7 @@ function NextGameRow({
       <HiOutlineFlag className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate whitespace-nowrap tight:whitespace-normal tight:overflow-visible tight:break-words text-[15px] font-semibold text-ink">
         {[
-          capitalized([dayLabel(t, game.date, today, locale), game.time || null].filter(Boolean).join(' ')),
+          capitalized([dayLabel(t, game.date, today, locale), (game.time && formatClock(game.time)) || null].filter(Boolean).join(' ')),
           t('training.week.vs', 'vs {{opponent}}', { opponent: game.opponent }),
         ].join(' · ')}
       </span>

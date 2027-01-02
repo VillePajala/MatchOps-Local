@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next';
 import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
 import { formatShortGameDay } from '@/utils/nextGameDates';
+import { formatClock } from '@/utils/localeFormat';
 
 export interface PlanShareMeta {
   teamName: string;
@@ -43,7 +44,7 @@ export function buildPlanShareText(
 
   const lines: string[] = [];
   lines.push([meta.teamName, meta.opponent].filter(Boolean).join(' – '));
-  lines.push([formatShortGameDay(meta.date, meta.language), meta.time].filter(Boolean).join(' '));
+  lines.push([formatShortGameDay(meta.date, meta.language), meta.time && formatClock(meta.time, meta.language)].filter(Boolean).join(' '));
   lines.push('');
 
   // Keeper first, then the rest in pitch order.

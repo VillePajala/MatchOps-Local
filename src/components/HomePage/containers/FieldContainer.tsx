@@ -84,7 +84,7 @@ export interface PlayerInteractions {
   moveEnd: (movedPlayerIds?: string[]) => void;
   remove: (playerId: string) => void;
   drop: (playerId: string, relX: number, relY: number) => void;
-  swap: (playerAId: string, playerBId: string) => void;
+  swap: (playerAId: string, playerBId: string, aOrigin?: Point) => void;
   /**
    * "Make the sub" (C5): carries out a planned group's pairs on the field and
    * offers the undo; `onUndone` runs if that undo is taken. False when every
@@ -476,12 +476,12 @@ export function FieldContainer({
     setSubHintVisible(false);
   }, []);
   const { swap: swapPlayers } = players;
-  const handlePlayersSwap = useCallback((aId: string, bId: string) => {
+  const handlePlayersSwap = useCallback((aId: string, bId: string, aOrigin?: Point) => {
     const benchCount = [aId, bId].filter((id) => {
-      const relX = fcPlayersOnField.find((p) => p.id === id)?.relX;
+      const relX = id === aId && aOrigin ? aOrigin.relX : fcPlayersOnField.find((p) => p.id === id)?.relX;
       return typeof relX === 'number' && isSidelinePosition(relX);
     }).length;
-    swapPlayers(aId, bId);
+    swapPlayers(aId, bId, aOrigin);
     // The first completed bench <-> field swap: the hint has done its job.
     if (benchCount === 1) closeSubHint();
   }, [fcPlayersOnField, swapPlayers, closeSubHint]);

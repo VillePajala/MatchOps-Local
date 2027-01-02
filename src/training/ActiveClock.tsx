@@ -77,6 +77,7 @@ function writePref(key: string, value: string): void {
 
 
 import { useTick } from './ActiveClockRow';
+import { formatClock } from '@/utils/localeFormat';
 
 const ROUND = 'flex aspect-square w-12 min-w-[44px] shrink-0 items-center justify-center rounded-full';
 
@@ -134,7 +135,7 @@ function sessionWhen(s: TrainingSession, locale: string | undefined): string {
     month: 'numeric',
   }).format(new Date(`${s.date}T12:00:00`));
   const start = clockToMinutes(s.startTime);
-  const span = start === null ? '' : ` ${s.startTime}–${minutesToClock(start + sessionDurationMinutes(s))}`;
+  const span = start === null ? '' : ` ${formatClock(s.startTime)}–${minutesToClock(start + sessionDurationMinutes(s))}`;
   return `${date.charAt(0).toLocaleUpperCase(locale) + date.slice(1)}${span}`;
 }
 

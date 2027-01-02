@@ -1613,6 +1613,23 @@ describe('useFieldCoordination', () => {
       expect(at(result.current.playersOnField, 'field')).toEqual([0.96, 0.3]);
     });
 
+    /** @critical a sub made by dragging is a sub too, undo included */
+    it('a dragged bench player trades the place they were dragged FROM, and it can be undone', () => {
+      const onSubstitution = jest.fn();
+      // Mid-drag the bench player already stands by the one they are dropped on.
+      const { result } = renderWithField([pl('field', 0.5, 0.5), pl('bench', 0.52, 0.49)], { onSubstitution });
+      act(() => result.current.handlePlayersSwap('bench', 'field', { relX: 0.96, relY: 0.3 }));
+      expect(onSubstitution).toHaveBeenCalledTimes(1);
+      const [change] = onSubstitution.mock.calls[0];
+      expect(change.inIds).toEqual(['bench']);
+      expect(change.outIds).toEqual(['field']);
+      expect(at(result.current.playersOnField, 'bench')).toEqual([0.5, 0.5]);
+      expect(at(result.current.playersOnField, 'field')).toEqual([0.96, 0.3]);
+      act(() => { expect(result.current.handleRevertSubstitution(change)).toBe(true); });
+      expect(at(result.current.playersOnField, 'bench')).toEqual([0.96, 0.3]);
+      expect(at(result.current.playersOnField, 'field')).toEqual([0.5, 0.5]);
+    });
+
     it('C9: a position swap on the pitch is no substitution', () => {
       const onSubstitution = jest.fn();
       const { result } = renderWithField([pl('a', 0.3, 0.5), pl('b', 0.6, 0.5)], { onSubstitution });

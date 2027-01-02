@@ -52,6 +52,9 @@ export function errorToastDurationMs(message: string): number {
   return Math.min(15000, Math.max(6000, message.length * 70));
 }
 
+/** The fade-out in globals.css (.animate-fade-in-out): it ends as the message goes. */
+const TOAST_FADE_OUT_MS = 300;
+
 export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
   const { t } = useTranslation();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -157,7 +160,7 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
               key={toast.id}
               className={`font-ui text-ink ${long ? 'pl-3' : 'pl-4'} py-2 min-h-12 rounded-2xl animate-fade-in-out flex ${toast.action ? 'flex-wrap' : ''} items-center gap-y-1 ${interactive ? 'pointer-events-auto pr-1' : 'pr-4'} ${toast.action ? 'min-w-[min(18.5rem,calc(100vw-1rem))]' : ''} ${toastStyle[toast.type]}`}
               role={toast.type === 'error' ? 'alert' : 'status'}
-              style={{ animationDuration: `${toast.durationMs}ms` }}
+              style={{ animationDelay: `0ms, ${toast.durationMs - TOAST_FADE_OUT_MS}ms` }}
             >
               {/* One row whenever it can be: a toast lies over the score and the
                   clock (an error's words wrap beside its X). With an action the words and the buttons share the row (the

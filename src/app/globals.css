@@ -539,23 +539,18 @@ body {
 
 /* Toasts: plain opacity fade - no sideways slide (owner round 7:
    professional application style). */
-@keyframes fade-in-out {
-  0% {
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  90% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
+/* The fade is as short for a message that stays ten seconds as for one that stays
+   three: ToastProvider sets when the fade-out starts. */
+@keyframes toast-in {
+  from { opacity: 0; }
+}
+
+@keyframes toast-out {
+  to { opacity: 0; }
 }
 
 .animate-fade-in-out {
-  animation: fade-in-out 3s ease-in-out forwards;
+  animation: toast-in 0.2s ease-out, toast-out 0.3s ease-in 2.7s forwards;
 }
 
 /* StartScreen button animations */

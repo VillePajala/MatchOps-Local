@@ -35,6 +35,7 @@ import {
 import type { Club, ClubFixture, ClubTeam } from '@/types/club';
 import type { Team } from '@/types';
 import type { SavedGamesCollection } from '@/types/game';
+import { formatClock } from '@/utils/localeFormat';
 
 /**
  * "Liitä oma joukkue seuran joukkueeseen" (club-layer-plan.md 2.2 / 7.8),
@@ -559,7 +560,7 @@ const ClubLinkTeamView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                             {dayLabel(g?.gameDate ?? '', locale)} · {g?.opponentName}
                           </span>
                           <span className="block text-[13px] leading-snug text-ink-3">
-                            {t('clubLink.tasoMatch', 'Taso: {{opponent}} {{time}}', { opponent: f?.opponentName ?? '', time: f?.time ?? '' })}
+                            {t('clubLink.tasoMatch', 'Taso: {{opponent}} {{time}}', { opponent: f?.opponentName ?? '', time: formatClock(f?.time ?? '') })}
                             {s.confidence === 'check' ? ` · ${t('clubLink.checkOpponent', 'opponent name differs, check')}` : ''}
                           </span>
                         </span>

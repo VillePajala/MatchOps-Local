@@ -12,6 +12,7 @@ import DepartureSheet from '@/components/DepartureSheet';
 import { primaryButtonLargeStyle } from '@/styles/modalStyles';
 import { EmptyCard } from '@/components/StateCards';
 import { HiOutlineChartBar, HiOutlineIdentification, HiOutlineShare, HiOutlineUser, HiOutlineUserGroup } from 'react-icons/hi2';
+import { formatClock } from '@/utils/localeFormat';
 
 /**
  * HOME SCREEN, S1 "SYKE REFINED" (owner-approved redesign, phase 1 of 3).
@@ -422,7 +423,7 @@ export function ResumeCard({ resume, onResume, locale, t }: {
   // show. Then the kick-off is the number, as on a fixture.
   const notStarted = !resume.isPlayed && !resume.timeElapsedSeconds
     && resume.ourScore === 0 && resume.theirScore === 0 && !!resume.time;
-  const when = [resume.date ? formatWeekdayDate(resume.date, locale) : null, resume.time]
+  const when = [resume.date ? formatWeekdayDate(resume.date, locale) : null, resume.time && formatClock(resume.time)]
     .filter(Boolean)
     .join(' ');
   const who = resume.opponent || t('startScreen.dashResumeGame', 'Game');
@@ -457,7 +458,7 @@ export function ResumeCard({ resume, onResume, locale, t }: {
         <>
           <button type="button" onClick={onResume} className={HERO_BODY}>
             <KickOff
-              big={resume.time!}
+              big={formatClock(resume.time!)}
               weekday={resume.date ? formatWeekday(resume.date, locale, 'long') : undefined}
               date={resume.date ? formatDayMonth(resume.date) : undefined}
             />
@@ -586,7 +587,7 @@ function NextMatchCard({
         <button type="button" onClick={() => onOpen?.(game.id)} className={HERO_BODY}>
           {/* No kick-off time booked: the date becomes the number. */}
           <KickOff
-            big={game.time || date || '–'}
+            big={(game.time && formatClock(game.time)) || date || '–'}
             weekday={weekday || undefined}
             date={game.time ? date : undefined}
           />
@@ -610,7 +611,7 @@ function NextMatchCard({
                     data-testid="next-match-departure"
                     className={`-mx-1 flex min-h-11 items-baseline gap-1.5 rounded-lg px-1 text-left ${HOME_FOCUS}`}
                   >
-                    <b className={STAT_VALUE}>{game.travel.departure}</b>
+                    <b className={STAT_VALUE}>{formatClock(game.travel.departure)}</b>
                     {/* Just the drive; the tilde is the whole hedge on a guess. */}
                     <span className="text-[13px] font-medium text-ink-3">
                       · {game.travel.isEstimate ? `~${driveTime}` : driveTime}
@@ -726,7 +727,7 @@ function UpcomingRow({ game, onOpen, locale, first, t }: {
         </span>
       </span>
       <span className="min-w-[46px] pr-[3px] text-right font-display text-[22px] font-bold italic leading-none text-ink-2 tabular-nums">
-        {game.time || '–'}
+        {game.time ? formatClock(game.time) : '–'}
       </span>
     </button>
   );
@@ -1509,7 +1510,7 @@ export function BasicNextGameCard({
     : game.daysAway === 1
       ? t('startScreen.dashTomorrow', 'Tomorrow')
       : t('startScreen.dashInDays', '{{count}} d', { count: game.daysAway });
-  const when = [formatWeekdayDate(game.date, locale), game.time].filter(Boolean).join(' ');
+  const when = [formatWeekdayDate(game.date, locale), game.time && formatClock(game.time)].filter(Boolean).join(' ');
   const players = t('basicHome.players', '{{count}} players', { count: game.squadCount ?? 0 });
   const planned = planState === 'ready';
   const unplanned = planState === 'none';
@@ -1620,7 +1621,7 @@ function BasicTitle({ game, t }: { game: { teamName?: string; opponent: string; 
 function PreviousLabel({ date, time, locale, t }: { date?: string; time?: string; locale: string; t: TFunction }) {
   return (
     <span className={`${HERO_LABEL} text-ink-3`} data-testid="basic-previous-label">
-      {[t('basicHome.previousGame', 'Previous match'), [date ? formatWeekdayDate(date, locale) : '', time].filter(Boolean).join(' ')]
+      {[t('basicHome.previousGame', 'Previous match'), [date ? formatWeekdayDate(date, locale) : '', time && formatClock(time)].filter(Boolean).join(' ')]
         .filter(Boolean)
         .join(' · ')}
     </span>

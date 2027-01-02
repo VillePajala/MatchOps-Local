@@ -575,7 +575,7 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
       <ConfirmationModal
         isOpen={confirmDeleteId !== null}
         title={t('basicHome.deleteGameTitle', 'Remove this game?')}
-        message={t('basicHome.deleteGameMessage', 'The game and its plan are removed. This cannot be undone.')}
+        message={t('basicHome.deleteGameMessage', 'The game and its plan are removed.')}
         confirmLabel={t('basicHome.deleteGame', 'Remove')}
         variant="danger"
         isConfirming={deleting}

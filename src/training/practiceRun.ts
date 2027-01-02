@@ -15,6 +15,7 @@ import { blockMinutes, type PracticeTimer } from './practiceCardLogic';
 import { TRAINING_LIMITS, type TrainingBlock, type TrainingRunRecord, type TrainingSession } from './types';
 import { pauseOverdue, waitingSince } from './activeTime';
 import { readLiveActiveTime } from './liveActiveTime';
+import { formatClock } from '@/utils/localeFormat';
 
 /** The run is over: what the summary shows and the record keeps. */
 export interface RunFinish {
@@ -163,10 +164,10 @@ export function lastNextNote(
   return best ? { sessionId: best.id, date: best.date, note: best.nextNote!.trim() } : null;
 }
 
-/** Epoch ms -> "18:05" on this device's clock. */
+/** Epoch ms -> "18.05" (fi) / "18:05" (en) on this device's clock, for show. */
 export function clockOf(ms: number): string {
   const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return formatClock(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
 }
 
 // ---------------------------------------------------------------------------

@@ -45,7 +45,7 @@ import type { SavedGamesCollection } from '@/types/game';
 import HomeAwayMark from '@/components/HomeAwayMark';
 import { formatScore, formatTeams, type GameResult } from '@/utils/gameResult';
 import { competitionMetaParts, goalDifferenceDisplay } from '@/components/CompetitionCard';
-import { formatAppDateRange } from '@/utils/localeFormat';
+import { formatClock, formatAppDateRange } from '@/utils/localeFormat';
 import { mapsDirectionsUrl, mapsSearchUrl } from '@/config/externalLinks';
 import { dayMonth } from '@/utils/competitionReport';
 import type { DayReportTranslate } from '@/utils/playtimePlanner/dayReport';
@@ -144,7 +144,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
   const opponentOf = (row: { game: { opponentName?: string } }) =>
     row.game.opponentName?.trim() || t('planDayReport.unknownOpponent', 'Opponent');
   const whenOf = (row: { game: { gameDate?: string; gameTime?: string } }) =>
-    [dayMonth(row.game.gameDate), row.game.gameTime?.trim()].filter(Boolean).join(' ');
+    [dayMonth(row.game.gameDate), formatClock(row.game.gameTime?.trim() ?? '')].filter(Boolean).join(' ');
   const scoreOf = (row: SummaryPlayedRow) =>
     `${formatScore(row.ourScore, row.theirScore, row.game.homeOrAway)}${
       row.shootout ? ` (${t('planDayReport.penaltiesShort', 'pens')} ${formatScore(row.shootout.us, row.shootout.them, row.game.homeOrAway)})` : ''

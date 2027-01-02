@@ -22,6 +22,7 @@ import { pointListsOf, type ActivityBlock, type Drill, type DrillCopy, type Dril
 import { rastiSections, setMinutes, setName, setRoundsLine } from './rasti';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import { nameTellsAgeGroup } from '@/utils/ageGroupLabel';
+import { formatClock } from '@/utils/localeFormat';
 
 /** One harjoite as shared. */
 export interface ShareItem {
@@ -421,7 +422,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
     new Date(`${session.date}T12:00:00`),
   );
   const timeText =
-    hasClock && session.startTime ? `${session.startTime}–${timeline[timeline.length - 1].endClock}` : session.startTime || null;
+    hasClock && session.startTime ? `${formatClock(session.startTime)}–${timeline[timeline.length - 1].endClock}` : formatClock(session.startTime) || null;
   const subtitle = [date.charAt(0).toLocaleUpperCase(locale) + date.slice(1), timeText, ageGroup?.trim() || null, session.location?.trim() || null]
     .filter(Boolean)
     .join(' · ');

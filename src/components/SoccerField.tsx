@@ -52,7 +52,8 @@ interface SoccerFieldProps {
   onDrawingAddPoint: (point: Point) => void; // Point already uses relative
   onDrawingEnd: () => void;
   onPlayerRemove: (playerId: string) => void;
-  onPlayersSwap?: (playerAId: string, playerBId: string) => void;
+  /** `aOrigin`: where a DRAGGED first player started; the swap trades that place, not where the finger let go. */
+  onPlayersSwap?: (playerAId: string, playerBId: string, aOrigin?: Point) => void;
   /** A tap selected a player waiting on the bench lane (the first half of a
    *  manual substitution) - the caller may show its one-time hint (C9). */
   onBenchPlayerSelect?: () => void;
@@ -1167,9 +1168,14 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       const occupant = players.find(p => p.id === action.occupantId);
       if (origin && occupant && typeof occupant.relX === 'number' && typeof occupant.relY === 'number') {
         logger.debug('[Snap] Occupied snap point - swapping', { playerId, occupantId: occupant.id });
-        onPlayerMove(occupant.id, origin.relX, origin.relY);
-        onPlayerMove(playerId, occupant.relX, occupant.relY);
-        onPlayerMoveEnd([playerId, occupant.id]);
+        if (onPlayersSwap) {
+          // The same path as a tapped swap, so a sub made by dragging is a sub too.
+          onPlayersSwap(playerId, occupant.id, { relX: origin.relX, relY: origin.relY });
+        } else {
+          onPlayerMove(occupant.id, origin.relX, origin.relY);
+          onPlayerMove(playerId, occupant.relX, occupant.relY);
+          onPlayerMoveEnd([playerId, occupant.id]);
+        }
         lastPlayerDragRelPosRef.current = null;
         playerDragOriginRef.current = null;
         return true;
@@ -1181,7 +1187,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     onPlayerMove(playerId, action.point.relX, action.point.relY);
     lastPlayerDragRelPosRef.current = action.point;
     return false;
-  }, [formationSnapPoints, subSlots, isTacticsBoardView, onPlayerMove, onPlayerMoveEnd, players, xsFor, sceneFor]);
+  }, [formationSnapPoints, subSlots, isTacticsBoardView, onPlayerMove, onPlayerMoveEnd, onPlayersSwap, players, xsFor, sceneFor]);
 
   /**
    * Renders the field at high resolution for export.

@@ -199,6 +199,14 @@ const hardwareBack = async () => {
   });
 };
 
+/** An edit that says what it did in a toast carrying the undo (a live region of its own). */
+const expectUndoToast = (message: string) =>
+  expect(mockShowToast).toHaveBeenLastCalledWith(
+    message,
+    'success',
+    expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+  );
+
 describe('PlaytimePlannerModal', () => {
   // Deep-review F1: the planner registers on the hardware-back stack now;
   // jsdom's REAL history.back() fires an ASYNC popstate that races the next
@@ -1266,6 +1274,30 @@ describe('PlaytimePlannerModal', () => {
       expect(screen.getByRole('button', { name: '#1: Jo' })).toHaveAttribute('aria-pressed', 'true');
     });
 
+    it('a player put on a held position can be taken back', async () => {
+      await open();
+      const starters = () => screen.getAllByRole('button', { name: /^(GK|#1): / }).map((b) => b.getAttribute('aria-label'));
+      const before = starters();
+      await tap('GK: Alex');
+      await tap(/^Jo/);
+      expectUndoToast('Swapped Jo and Alex');
+      expect(screen.getByRole('button', { name: 'GK: Jo' })).toBeInTheDocument();
+      await act(async () => lastUndo()());
+      expect(starters()).toEqual(before);
+    });
+
+    it('filling the open positions is one edit with one undo', async () => {
+      await open();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('planner-fill-button'));
+      });
+      expectUndoToast('Positions filled');
+      expect(screen.getByRole('button', { name: '#1: Jo' })).toBeInTheDocument();
+      await act(async () => lastUndo()());
+      expect(screen.getByRole('button', { name: '#1: empty' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'GK: Alex' })).toBeInTheDocument();
+    });
+
     it('a row of the add sheet turns it into the edit of that change', async () => {
       await open();
       await tap('GK: Alex');
@@ -1553,7 +1585,6 @@ describe('PlaytimePlannerModal', () => {
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
     await screen.findByLabelText('Game name');
-    const announcement = () => document.querySelector('[data-announcement-nonce]');
 
     // Direct manipulation: tap the GK starter segment, then tap Jo's disc.
     await act(async () => {
@@ -1568,7 +1599,7 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByRole('button', { name: 'GK: Jo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "12' Sam (GK)" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '#1: Alex' })).toBeInTheDocument();
-    expect(announcement()).toHaveTextContent('Swapped Alex and Jo');
+    expectUndoToast('Swapped Alex and Jo');
     // The coach put Jo in goal: the next suggestion keeps them (noteKeeperPicks).
     await waitFor(() => expect(mockSavePlan).toHaveBeenCalled(), { timeout: 2000 });
     expect(mockSavePlan.mock.calls[mockSavePlan.mock.calls.length - 1][0].games[0].suggestedKeepers).toEqual([]);
@@ -1676,7 +1707,6 @@ describe('PlaytimePlannerModal', () => {
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
     await screen.findByLabelText('Game name');
-    const announcement = () => document.querySelector('[data-announcement-nonce]');
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'GK: Alex' }));
@@ -1686,7 +1716,7 @@ describe('PlaytimePlannerModal', () => {
     });
     expect(screen.getByRole('button', { name: 'GK: empty' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "12' Sam (GK)" })).not.toBeInTheDocument();
-    expect(announcement()).toHaveTextContent('Position cleared');
+    expectUndoToast('Position cleared');
   });
 
   it('announces stint move, hand-over and promote (direct-manipulation a11y)', async () => {
@@ -1706,7 +1736,6 @@ describe('PlaytimePlannerModal', () => {
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await enterPlan();
     await screen.findByLabelText('Game name');
-    const announcement = () => document.querySelector('[data-announcement-nonce]');
 
     // 1. Move the stint to an empty position -> "Substitution moved".
     await act(async () => {
@@ -1715,7 +1744,7 @@ describe('PlaytimePlannerModal', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '#1: empty' }));
     });
-    expect(announcement()).toHaveTextContent('Substitution moved');
+    expectUndoToast('Substitution moved');
     expect(screen.getByRole('button', { name: "12' Sam (#1)" })).toBeInTheDocument();
 
     // 2. Hand the stint to a bench player -> "Substitution updated".
@@ -1729,7 +1758,7 @@ describe('PlaytimePlannerModal', () => {
           .find((b) => b.className.includes('rounded-full'))!,
       );
     });
-    expect(announcement()).toHaveTextContent('Substitution updated');
+    expectUndoToast('Substitution updated');
     expect(screen.getByRole('button', { name: "12' Jo (#1)" })).toBeInTheDocument();
 
     // 3. Promote the incomer to starter of its own (empty) slot.
@@ -1739,7 +1768,7 @@ describe('PlaytimePlannerModal', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '#1: empty' }));
     });
-    expect(announcement()).toHaveTextContent('Jo promoted to starter');
+    expectUndoToast('Jo promoted to starter');
     expect(screen.getByRole('button', { name: '#1: Jo' })).toBeInTheDocument();
   });
 

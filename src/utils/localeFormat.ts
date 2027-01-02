@@ -49,6 +49,15 @@ export function formatAppDateTime(value: string | number | Date): string {
     : String(value);
 }
 
+/**
+ * A stored clock time for show: "12:15" -> "12.15" (fi) / "12:15" (en). Only for
+ * text on screen: what is stored, compared or put in a time field stays "HH:MM".
+ * Anything that is not a clock time comes back as it is.
+ */
+export function formatClock(time: string, language?: string): string {
+  return appLocale(language) === 'fi-FI' ? time.replace(/^(\d{1,2}):(\d{2})$/, '$1.$2') : time;
+}
+
 /** 1.25 -> "1,3" (fi) / "1.3" (en); fixed digits, as toFixed gave. */
 export function formatAppDecimal(value: number, digits = 1): string {
   return new Intl.NumberFormat(appLocale(), {

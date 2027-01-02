@@ -105,6 +105,7 @@ import {
   groupedListStyle,
   listRowStyle,
 } from '@/styles/modalStyles';
+import { formatClock } from '@/utils/localeFormat';
 
 /** A secondary action drawn as a quiet underlined link (44px target). */
 const quietActionStyle =
@@ -775,7 +776,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
         }),
       ].join(', ')
     : t('firstPlan.noKeeper', 'No keeper yet');
-  const whenText = [formatShortGameDay(game.gameDate, language), game.gameTime].filter(Boolean).join(' · ');
+  const whenText = [formatShortGameDay(game.gameDate, language), game.gameTime && formatClock(game.gameTime, language)].filter(Boolean).join(' · ');
   const rotationLabel = (rotation: PlanRotation, moments: number): string => {
     if (rotation === 'even') return t('firstPlan.rotationEven', 'Even minutes');
     // A bench too big for one round needs more moments: then it is not "half time only".

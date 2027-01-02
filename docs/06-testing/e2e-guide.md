@@ -59,6 +59,7 @@ npx playwright show-report playwright-report-scenarios   # screenshots and trace
 | M3 mid-match | tap a player, then the pitch; the phone's back button closes the goal question, the clock view and the menu, then goes Home; a reload keeps score, running clock, players and events |
 | M4 no network | goals logged offline survive an offline reload and reach the cloud when the network is back |
 | M5 backup | a goal added in the Goals card after the final whistle moves the result, deleting it puts it back; download a backup, delete the match, restore it: result, events, line-up and statistics are back, also in the cloud |
+| M6 undo | a sub made by dragging can be taken back; a deleted match comes back with its plan and planned changes, before and after the cloud has deleted it |
 
 It runs against a **production build**: opening the app offline relies on the service worker's copy of the built files. `tests/e2e/matchday.sh` makes the build and refuses one that names any other Supabase project. `npm run e2e:scenarios:staging` leaves the match day out for the same reason. That check is the real guard; as a second net, the page's own requests to other Supabase projects, OpenAI, Sentry, Taso and Komoot are blocked in the browser (the service worker's are not seen there).
 

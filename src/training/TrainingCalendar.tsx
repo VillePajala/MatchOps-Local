@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiChevronLeft, HiChevronRight, HiFlag, HiOutlineCalendarDays, HiPlus } from 'react-icons/hi2';
 import BottomSheet from '@/components/BottomSheet';
-import { appLocale, formatAppDateRange } from '@/utils/localeFormat';
+import { formatClock, appLocale, formatAppDateRange } from '@/utils/localeFormat';
 import {
   groupedListStyle,
   secondaryButtonStyle,
@@ -169,12 +169,12 @@ export default function TrainingCalendar({
   const markText = (m: CalendarMark): string => {
     // A tight cell (owner 2026-12-10, W): the time and the theme only, never the word "harjoitustapahtuma"
     // (the glyph, the day sheet's label and the accessible name say it). The word only when there is neither.
-    if (m.kind === 'practice') return [m.time, m.session.theme?.trim()].filter(Boolean).join(' · ') || t('training.sessions.untitled', 'Practice session');
+    if (m.kind === 'practice') return [formatClock(m.time), m.session.theme?.trim()].filter(Boolean).join(' · ') || t('training.sessions.untitled', 'Practice session');
     if (m.kind === 'game')
-      return [m.time, m.game.opponent ? t('training.week.vs', 'vs {{opponent}}', { opponent: m.game.opponent }) : t('training.week.game', 'Game')]
+      return [formatClock(m.time), m.game.opponent ? t('training.week.vs', 'vs {{opponent}}', { opponent: m.game.opponent }) : t('training.week.game', 'Game')]
         .filter(Boolean)
         .join(' · ');
-    return [m.time, t('training.calendar.unplanned', 'Not planned')].join(' ');
+    return [formatClock(m.time), t('training.calendar.unplanned', 'Not planned')].join(' ');
   };
   const markLabel = (m: CalendarMark): string =>
     m.kind === 'practice'

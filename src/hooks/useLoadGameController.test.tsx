@@ -44,6 +44,10 @@ jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   deletePlanLink: jest.fn().mockResolvedValue(undefined),
 }));
+jest.mock('@/services/deleteGame', () => ({
+  ...jest.requireActual('@/services/deleteGame'),
+  readGameForUndo: jest.fn(),
+}));
 jest.mock('@/utils/masterRosterManager', () => ({
   getMasterRoster: jest.fn().mockResolvedValue([]),
 }));
@@ -63,6 +67,7 @@ import { clearTimerAnchor, readTimerAnchor } from '@/utils/timerAnchor';
 import { deleteClipsForGame } from '@/utils/audioClipStore';
 import { deleteGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { deletePlanLink } from '@/utils/playtimePlanner/planLinks';
+import { readGameForUndo } from '@/services/deleteGame';
 
 const mockedGetSavedGames = getSavedGames as jest.MockedFunction<typeof getSavedGames>;
 const mockedGetCurrentId = getCurrentGameIdSetting as jest.MockedFunction<typeof getCurrentGameIdSetting>;
@@ -201,6 +206,28 @@ describe('useLoadGameController (L.3a level crossing)', () => {
     });
     expect(saveCurrentGameIdSetting).toHaveBeenCalledWith('g2', 'user-1');
     expect(onActiveGameDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  /** @critical an undo must never bring back an older version of the live match. */
+  it.each([
+    ['saved', jest.fn(() => Promise.resolve()), true],
+    ['not saved', jest.fn(() => Promise.reject(new Error('quota'))), false],
+  ])('deleting the live match with its last edits %s: undo offered only when they are in it', async (_name, flushLiveMatch, offered) => {
+    (readGameForUndo as jest.Mock).mockResolvedValue({ gameId: 'g1' });
+    mockedDeleteGame.mockResolvedValue('g1');
+    mockedGetLatestGameId.mockReturnValue('g2');
+    const { result } = renderHook(
+      () => useLoadGameController({ onEnterMatch, onActiveGameDeleted, flushLiveMatch }),
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(Object.keys(result.current.savedGames)).toHaveLength(2));
+    await waitFor(() => expect(result.current.currentGameId).toBe('g1'));
+    await act(async () => { await result.current.handleDeleteGame('g1'); });
+    expect(flushLiveMatch).toHaveBeenCalledTimes(1);
+    expect(mockedDeleteGame).toHaveBeenCalledWith('g1', 'user-1');
+    const removed = mockShowToast.mock.calls.filter(([text]) => text === 'Game deleted');
+    expect(removed).toHaveLength(1);
+    expect(!!removed[0][2]?.action).toBe(offered);
   });
 
   it('deleting the LAST game falls back to the default workspace', async () => {
