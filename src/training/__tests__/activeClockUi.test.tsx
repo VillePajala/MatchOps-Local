@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { session } from '../../../tests/fixtures/training';
 import ActiveClock, { attachCandidates } from '../ActiveClock';
 import ActiveClockRow from '../ActiveClockRow';
+import TrainingShortcuts from '../TrainingShortcuts';
 import { finishActiveTime, pauseActive, resumeActive, startActiveTime, type ActiveTimeRecord } from '../activeTime';
 
 const mockT = ((key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
@@ -195,6 +196,30 @@ describe('Aktiivinen aika without a plan (owner Q4, mock picture 14)', () => {
     } finally {
       delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
     }
+  });
+
+  /** Owner's list 2026-12-31: clock, warm-up and settings side by side; a running measurement gets its own row. */
+  it('the Treenit shortcuts: three side by side, and a running clock in a row of its own with its time', () => {
+    const open = { clock: jest.fn(), warmup: jest.fn(), settings: jest.fn() };
+    const shortcuts = <TrainingShortcuts t={mockT} onOpenClock={open.clock} onOpenWarmup={open.warmup} onOpenSettings={open.settings} />;
+    const view = render(shortcuts);
+    const row = screen.getByTestId('training-shortcuts');
+    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['Active time', 'Warm-up', 'Settings']);
+    fireEvent.click(within(row).getByRole('button', { name: 'Active time' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Warm-up' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Training settings' }));
+    expect([open.clock, open.warmup, open.settings].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+    view.unmount();
+
+    const clock = render(<ActiveClock t={mockT} locale="en" onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('active-clock-start'));
+    clock.unmount();
+    render(shortcuts);
+    minutes(1);
+    expect(screen.getByTestId('active-clock-row-state')).toHaveTextContent('Measuring · 1:00');
+    expect(within(screen.getByTestId('training-shortcuts')).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(screen.getByTestId('active-clock-row'));
+    expect(open.clock).toHaveBeenCalledTimes(2);
   });
 
   /** Verifier (r36): the Treenit row says when the clock's pause is overdue, in the overdue look. */
