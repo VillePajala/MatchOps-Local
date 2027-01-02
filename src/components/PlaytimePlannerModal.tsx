@@ -1055,14 +1055,45 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // one the player starts there and any planned change that would have them on
   // elsewhere at the same time is dropped. A player is never in two slots at
   // once (review R13); a later return after they come off is kept.
+  // Taking a held position says so with an undo; filling an empty one needs none.
   const handleAssign = useCallback(
     (gameId: string, slotId: string, playerId: string | null) => {
-      updateActivePlan((plan) => ({
+      const place = (plan: PlaytimePlan): PlaytimePlan => ({
         ...plan,
         games: plan.games.map((g) => (g.id === gameId ? placePlayerInSlot(g, slotId, playerId) : g)),
-      }));
+      });
+      const plan = activePlanRef.current;
+      const held = plan?.games.find((g) => g.id === gameId)?.startingSlots.find((s) => s.slotId === slotId)?.playerId;
+      if (!plan || !playerId || !held || held === playerId) {
+        updateActivePlan(place);
+        return;
+      }
+      const nameOf = (id: string) => plan.players.find((p) => p.id === id)?.name ?? id;
+      editWithUndo(
+        place,
+        t('playtimePlanner.swap.done', 'Swapped {{a}} and {{b}}', { a: nameOf(playerId), b: nameOf(held) }),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [updateActivePlan],
+    [updateActivePlan, editWithUndo, t],
+  );
+
+  // Auto-fill of one game's open positions: one edit, one undo.
+  const handleFillPositions = useCallback(
+    (gameId: string, placements: readonly { slotId: string; playerId: string }[]) => {
+      if (placements.length === 0) return;
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) =>
+            g.id === gameId ? placements.reduce((game, a) => placePlayerInSlot(game, a.slotId, a.playerId), g) : g,
+          ),
+        }),
+        t('playtimePlanner.lineup.filled', 'Positions filled'),
+        PLAN_UNDO_TOAST_MS,
+      );
+    },
+    [editWithUndo, t],
   );
 
   // Open the sub sheet on one planned change (from the field, the list or the sheet).
@@ -1102,37 +1133,32 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // timelines in one game - lineup slots AND sub rows. Announced for SRs.
   const handleSwapPlayers = useCallback(
     (gameId: string, playerAId: string, playerBId: string) => {
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? swapPlayersInGame(g, playerAId, playerBId) : g)),
-      }));
-      const nameOf = (id: string) => activePlan?.players.find((p) => p.id === id)?.name ?? id;
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.swap.done', 'Swapped {{a}} and {{b}}', {
-          a: nameOf(playerAId),
-          b: nameOf(playerBId),
+      const nameOf = (id: string) => activePlanRef.current?.players.find((p) => p.id === id)?.name ?? id;
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? swapPlayersInGame(g, playerAId, playerBId) : g)),
         }),
-        nonce: prev.nonce + 1,
-      }));
+        t('playtimePlanner.swap.done', 'Swapped {{a}} and {{b}}', { a: nameOf(playerAId), b: nameOf(playerBId) }),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [updateActivePlan, t, activePlan],
+    [editWithUndo, t],
   );
 
   // Empty ONE position (starter + its scheduled subs) / EVERY position.
   const handleClearSlot = useCallback(
     (gameId: string, slotId: string) => {
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? { ...g, ...clearSlotSchedule(g, slotId) } : g)),
-      }));
-      // Announce like every sibling action - this one can silently delete
-      // several scheduled subs along with the starter.
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.lineup.clearedSlot', 'Position cleared'),
-        nonce: prev.nonce + 1,
-      }));
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? { ...g, ...clearSlotSchedule(g, slotId) } : g)),
+        }),
+        t('playtimePlanner.lineup.clearedSlot', 'Position cleared'),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [updateActivePlan, t],
+    [editWithUndo, t],
   );
 
   // Promote a scheduled incomer to the kickoff starter of their own slot
@@ -1155,30 +1181,30 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         );
         return;
       }
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? promoteSubToStarter(g, subId) ?? g : g)),
-      }));
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.lineup.promotedStarter', '{{player}} promoted to starter', { player: name }),
-        nonce: prev.nonce + 1,
-      }));
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? promoteSubToStarter(g, subId) ?? g : g)),
+        }),
+        t('playtimePlanner.lineup.promotedStarter', '{{player}} promoted to starter', { player: name }),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [updateActivePlan, t, activePlan, showToast],
+    [editWithUndo, t, activePlan, showToast],
   );
 
   const handleClearAllPlacements = useCallback(
     (gameId: string) => {
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? { ...g, ...clearAllPlacements(g) } : g)),
-      }));
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.lineup.clearedAll', 'Field cleared'),
-        nonce: prev.nonce + 1,
-      }));
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? { ...g, ...clearAllPlacements(g) } : g)),
+        }),
+        t('playtimePlanner.lineup.clearedAll', 'Field cleared'),
+        PLAN_UNDO_TOAST_MS,
+      );
     },
-    [updateActivePlan, t],
+    [editWithUndo, t],
   );
 
   // Empty EVERY game's field in the plan (behind a confirm - it nukes the
@@ -1213,16 +1239,16 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         showStintBlocked(moveRefusal(current, subId, slotId));
         return;
       }
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? moveStintToSlot(g, subId, slotId) ?? g : g)),
-      }));
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.lineup.movedSub', 'Substitution moved'),
-        nonce: prev.nonce + 1,
-      }));
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? moveStintToSlot(g, subId, slotId) ?? g : g)),
+        }),
+        t('playtimePlanner.lineup.movedSub', 'Substitution moved'),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [activePlan, updateActivePlan, showStintBlocked, t],
+    [activePlan, editWithUndo, showStintBlocked, t],
   );
 
   const handleSetSubPlayer = useCallback(
@@ -1234,31 +1260,31 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         showStintBlocked(giveRefusal(current, stint, playerId));
         return;
       }
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? tryGiveStintToPlayer(g, subId, playerId) ?? g : g)),
-      }));
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
-        nonce: prev.nonce + 1,
-      }));
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? tryGiveStintToPlayer(g, subId, playerId) ?? g : g)),
+        }),
+        t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [activePlan, updateActivePlan, showStintBlocked, t],
+    [activePlan, editWithUndo, showStintBlocked, t],
   );
 
   // Save the sub sheet's edit: the same pure step the sheet showed the result of.
   const handleEditSub = useCallback(
     (gameId: string, subId: string, edit: { minute: number; playerId: string | null }) => {
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? editPlannedSub(g, subId, edit)?.game ?? g : g)),
-      }));
-      setSubAnnouncement((prev) => ({
-        text: t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
-        nonce: prev.nonce + 1,
-      }));
+      editWithUndo(
+        (plan) => ({
+          ...plan,
+          games: plan.games.map((g) => (g.id === gameId ? editPlannedSub(g, subId, edit)?.game ?? g : g)),
+        }),
+        t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
+        SUB_UNDO_TOAST_MS,
+      );
     },
-    [updateActivePlan, t],
+    [editWithUndo, t],
   );
 
   // Remove one planned change, without asking: the toast undoes it. When a later
@@ -1981,12 +2007,19 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // and drop assignments/subs whose slot no longer exists - undo restores.
   const handleFormationChange = useCallback(
     (fid: string) => {
-      updateActivePlan((plan) => ({
+      const change = (plan: PlaytimePlan): PlaytimePlan => ({
         ...plan,
         games: plan.games.map((g) => changeGameFormation(g, fid)),
-      }));
+      });
+      // With nobody placed there is nothing to lose.
+      const placed = activePlanRef.current?.games.some((g) => g.subs.length > 0 || g.startingSlots.some((s) => s.playerId));
+      if (!placed) {
+        updateActivePlan(change);
+        return;
+      }
+      editWithUndo(change, t('firstPlan.formationChanged', 'Formation changed'), PLAN_UNDO_TOAST_MS);
     },
-    [updateActivePlan],
+    [updateActivePlan, editWithUndo, t],
   );
   // Length edits scale each game's planned sub times to its new length
   // (fitSubsToLength: whole minutes, half time stays half time) and say so.
@@ -2331,7 +2364,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const fillButton = rowGame && showRowFill && (
     <button
       type="button"
-      onClick={() => rowFill.forEach((a) => handleAssign(rowGame.id, a.slotId, a.playerId))}
+      onClick={() => handleFillPositions(rowGame.id, rowFill)}
       aria-label={t('playtimePlanner.lineup.fillPositionsLabel', 'Fill positions ({{count}}) automatically', {
         count: rowFill.length,
       })}

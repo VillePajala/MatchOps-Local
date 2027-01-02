@@ -1925,6 +1925,15 @@ describe('the players drawn clear of the subs', () => {
           calls.onPlayerMove(id, relX, relY);
           setPlayers((prev) => prev.map((p) => (p.id === id ? { ...p, relX, relY } : p)));
         }}
+        onPlayersSwap={(aId, bId, aOrigin) => {
+          calls.onPlayersSwap(aId, bId, ...(aOrigin ? [aOrigin] : []));
+          if (!aOrigin) return;
+          setPlayers((prev) => {
+            const b = prev.find((p) => p.id === bId)!;
+            return prev.map((p) =>
+              p.id === aId ? { ...p, relX: b.relX, relY: b.relY } : p.id === bId ? { ...p, ...aOrigin } : p);
+          });
+        }}
       />
     );
   };
@@ -2072,7 +2081,8 @@ describe('the players drawn clear of the subs', () => {
       drag(onPitch(winger), slotAt('LM'));
       expect(spotOf('winger')).toEqual([0.96, 0.23]);
       expect(spotOf('second')).toEqual([0.82, 0.5]);
-      expect(calls.onPlayerMoveEnd).toHaveBeenCalledWith(['winger', 'second']);
+      // Reported as the swap it is, with the place the dragged player left.
+      expect(calls.onPlayersSwap).toHaveBeenCalledWith('winger', 'second', { relX: 0.82, relY: 0.5 });
     });
 
     it('does not move the others while the last sub is dragged onto the pitch', () => {

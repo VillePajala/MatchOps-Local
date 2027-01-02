@@ -155,7 +155,7 @@ export interface UseFieldCoordinationReturn {
   handlePlayerMoveEnd: (movedPlayerIds?: string[]) => void;
   handlePlayerRemove: (playerId: string) => void;
   handleDropOnField: (playerId: string, relX: number, relY: number) => void;
-  handlePlayersSwap: (playerAId: string, playerBId: string) => void;
+  handlePlayersSwap: (playerAId: string, playerBId: string, aOrigin?: Point) => void;
   /**
    * "Make the sub" on the planned-sub card (C5): carries out the planned pairs
    * on the field as one history step. Returns what moved and the field it
@@ -499,10 +499,15 @@ export function useFieldCoordination({
     });
   }, [setPlayersOnField, applyPositionGoalieRule]);
 
-  const handlePlayersSwap = useCallback((playerAId: string, playerBId: string) => {
+  const handlePlayersSwap = useCallback((playerAId: string, playerBId: string, aOrigin?: Point) => {
     if (!playerAId || !playerBId || playerAId === playerBId) return;
+    // A dragged disc has already left its place: put it back there first, so the
+    // two trade the places they held before the drag.
+    const fromOrigin = (players: Player[]) =>
+      aOrigin ? players.map(p => (p.id === playerAId ? { ...p, relX: aOrigin.relX, relY: aOrigin.relY } : p)) : players;
 
-    setPlayersOnField(prevPlayers => {
+    setPlayersOnField(currentPlayers => {
+      const prevPlayers = fromOrigin(currentPlayers);
       const playerA = prevPlayers.find(p => p.id === playerAId);
       const playerB = prevPlayers.find(p => p.id === playerBId);
 
@@ -526,10 +531,11 @@ export function useFieldCoordination({
 
     // A bench disc swapped with a field disc is a substitution (C9): reported
     // with the field it leaves, for the undo offer.
-    const change = benchSwapChange(playersOnFieldRef.current, playerAId, playerBId);
+    const before = fromOrigin(playersOnFieldRef.current);
+    const change = benchSwapChange(before, playerAId, playerBId);
     if (change) {
       const to = new Map(change.after.map(a => [a.id, a]));
-      const after = playersOnFieldRef.current.map(p => {
+      const after = before.map(p => {
         const a = to.get(p.id);
         return a ? { ...p, relX: a.relX, relY: a.relY } : p;
       });

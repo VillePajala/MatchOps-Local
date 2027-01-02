@@ -1051,7 +1051,7 @@
     "gamePlural": "Games",
     "loadButtonTooltip": "Load this game",
     "deleteButtonTooltip": "Delete this saved game",
-    "deleteConfirm": "Are you sure you want to delete the saved game \"{{gameName}}\"? This action cannot be undone.",
+    "deleteConfirm": "The saved game \"{{gameName}}\" is deleted.",
     "deleteConfirmTitle": "Delete Game",
     "deleteWarning": "This action is permanent and cannot be undone.",
     "noSavedGames": "No saved games found.",
@@ -3915,6 +3915,7 @@
       "chainShowAll_other": "{{position}}: {{count}} changes, show all",
       "removeSubAction": "Remove sub",
       "clearAll": "Clear field",
+      "filled": "Positions filled",
       "clearedAll": "Field cleared",
       "clearedSlot": "Position cleared",
       "movedSub": "Substitution moved",
@@ -4409,6 +4410,12 @@
     "openGame": "Open the match",
     "opponentLabel": "Opponent"
   },
+  "deletedGame": {
+    "removed": "Game deleted",
+    "restored": "Game restored",
+    "restoredPartly": "The game is back, but some of its details could not be restored.",
+    "restoreFailed": "The game could not be restored."
+  },
   "basicHome": {
     "nextGame": "Next game",
     "players_one": "{{count}} player",
@@ -4431,7 +4438,7 @@
     "overdueDays": "{{count}} d ago",
     "deleteGame": "Remove",
     "deleteGameTitle": "Remove this game?",
-    "deleteGameMessage": "The game and its plan are removed. This cannot be undone.",
+    "deleteGameMessage": "The game and its plan are removed.",
     "addPlayersTitle": "Add players",
     "addPlayersHint": "Paste the list or type the names, one per line. First names are enough.",
     "addPlayersPlaceholder": "Onni\nToivo\nAatos",

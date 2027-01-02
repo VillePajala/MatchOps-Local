@@ -15,7 +15,8 @@ import { queryKeys } from '@/config/queryKeys';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useToast } from '@/contexts/ToastProvider';
-import { deleteGameWithCleanup } from '@/services/deleteGame';
+import { deleteGameWithCleanup, readGameForUndo } from '@/services/deleteGame';
+import { useDeletedGameUndo } from '@/hooks/useDeletedGameUndo';
 import { getGame, getLatestGameId, getSavedGames, saveGame } from '@/utils/savedGames';
 import { getCurrentGameIdSetting, saveCurrentGameIdSetting } from '@/utils/appSettings';
 import { deletePlanLink, getAllPlanLinks, getPlanLink, setPlanLink, type PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
@@ -164,6 +165,8 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
     [userId, refreshGames, showToast, t],
   );
 
+  const offerDeletedGameUndo = useDeletedGameUndo(userId, refreshGames);
+
   const deleteGame = useCallback(
     async (gameId: string): Promise<boolean> => {
       try {
@@ -171,6 +174,7 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
         // failed read gives no links at all, and then no plan is deleted.
         const links: PlanLinksCollection = await getAllPlanLinks().catch(() => ({}));
         const link = links[gameId];
+        const forUndo = await readGameForUndo(gameId, userId);
         const deleted = await deleteGameWithCleanup(gameId, userId);
         if (!deleted) throw new Error('game not found');
         // The one-game plan made for this game has nothing else to plan for,
@@ -181,7 +185,7 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
             const usedElsewhere = Object.entries(links).some(
               ([id, other]) => id !== gameId && other.planId === link.planId,
             );
-            if (plan && plan.games.length === 1 && !usedElsewhere) await deletePlan(plan.id);
+            if (plan && plan.games.length === 1 && !usedElsewhere && (await deletePlan(plan.id)) && forUndo) forUndo.plan = plan;
           } catch (planError) {
             logger.warn('[useBasicHomeActions] plan cleanup after delete failed (non-fatal):', planError);
           }
@@ -193,6 +197,7 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
           await queryClient.invalidateQueries({ queryKey: [...queryKeys.appSettingsCurrentGameId, userId] });
         }
         await refreshGames();
+        offerDeletedGameUndo(forUndo);
         return true;
       } catch (error) {
         logger.error('[useBasicHomeActions] delete failed:', error);
@@ -200,7 +205,7 @@ export function useBasicHomeActions(onChanged?: () => void): BasicHomeActions {
         return false;
       }
     },
-    [userId, queryClient, refreshGames, showToast, t],
+    [userId, queryClient, refreshGames, offerDeletedGameUndo, showToast, t],
   );
 
   const addPlayers = useCallback(

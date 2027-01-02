@@ -3915,6 +3915,7 @@
       "chainShowAll_other": "{{position}}: {{count}} vaihtoa, näytä kaikki",
       "removeSubAction": "Poista vaihto",
       "clearAll": "Tyhjennä kenttä",
+      "filled": "Paikat täytetty",
       "clearedAll": "Kenttä tyhjennetty",
       "clearedSlot": "Paikka tyhjennetty",
       "movedSub": "Vaihto siirretty",
@@ -4409,6 +4410,12 @@
     "openGame": "Avaa ottelu",
     "opponentLabel": "Vastustaja"
   },
+  "deletedGame": {
+    "removed": "Ottelu poistettu",
+    "restored": "Ottelu palautettu",
+    "restoredPartly": "Ottelu palautettiin, mutta kaikkia sen tietoja ei saatu takaisin.",
+    "restoreFailed": "Ottelua ei voitu palauttaa."
+  },
   "basicHome": {
     "nextGame": "Seuraava ottelu",
     "players_one": "{{count}} pelaaja",
@@ -4431,7 +4438,7 @@
     "overdueDays": "{{count}} pv sitten",
     "deleteGame": "Poista",
     "deleteGameTitle": "Poistetaanko ottelu?",
-    "deleteGameMessage": "Ottelu ja sen suunnitelma poistetaan. Tätä ei voi perua.",
+    "deleteGameMessage": "Ottelu ja sen suunnitelma poistetaan.",
     "addPlayersTitle": "Lisää pelaajat",
     "addPlayersHint": "Liitä lista tai kirjoita nimet, kukin omalle rivilleen. Etunimet riittävät.",
     "addPlayersPlaceholder": "Onni\nToivo\nAatos",

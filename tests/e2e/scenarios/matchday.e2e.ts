@@ -674,3 +674,64 @@ test('M5 backup: a deleted match comes back from the backup file with its result
   await expectStats(page, [1, 1], { 'Joona Laine': [1, 1, 0], 'Onni Palo': [1, 0, 1] });
   await expectInCloud(acc, opponent, saved);
 });
+
+test('M6 undo: a sub made by dragging, and a deleted match with its plan, can be taken back', async ({ browser }) => {
+  const acc = await coach('m6');
+  const { page, context } = await open(browser, acc, 'smallPhone');
+  const opponent = 'Honkalan Haukat';
+  await makePlan(page);
+  await matchFromPlan(page, opponent);
+  const before = await expectInCloud(acc, opponent, { status: 'notStarted' });
+  expect(onSideline(before)).toEqual(['Niilo Oja', 'Roope Salo']);
+
+  // Drag Roope from the side of the pitch onto Joona: it is a substitution, with its undo.
+  const box = (await page.getByTestId('soccer-field').boundingBox())!;
+  const cdp = await context.newCDPSession(page);
+  // Where the two are drawn on this screen (the subs' column is not where they are stored).
+  const from = [0.914, 0.516] as const;
+  const to = [0.733, 0.7] as const;
+  const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + x * box.width, y: box.y + y * box.height }] });
+  await finger('touchStart', ...from);
+  for (let i = 1; i <= 8; i++) await finger('touchMove', from[0] + ((to[0] - from[0]) * i) / 8, from[1] + ((to[1] - from[1]) * i) / 8);
+  await finger('touchEnd');
+  await expect(page.getByText(/^Vaihto: Roope.* ↔ Joona/)).toBeVisible();
+  await page.getByRole('button', { name: 'Kumoa', exact: true }).last().tap();
+  await expect(page.getByText(/^Vaihto: Roope/)).toBeHidden();
+  await expect.poll(async () => (await cloudMatch(acc, opponent))?.spots, { timeout: 60_000 }).toEqual(before.spots);
+
+  // Delete the match, wait until the cloud has lost it too, and take it back.
+  await page.goBack();
+  await expect(home(page)).toBeVisible();
+  const planRows = async () => [
+    await rows(acc, `playtime_plan_links?select=plan_id,plan_game_id&game_id=eq.${encodeURIComponent(before.id)}`),
+    await rows<{ subs: unknown }>(acc, `playtime_game_subs?select=subs&game_id=eq.${encodeURIComponent(before.id)}`),
+  ];
+  const planBefore = await planRows();
+  expect(planBefore.map((r) => r.length)).toEqual([1, 1]);
+  await page.getByRole('button', { name: 'Tallennetut ottelut' }).tap();
+  const saves = page.getByRole('dialog', { name: 'Tallennetut ottelut' });
+  const item = saves.getByTestId(`game-item-${before.id}`);
+  const undo = page.getByRole('button', { name: 'Kumoa', exact: true });
+  for (const waitForCloud of [false, true]) {
+    await item.getByRole('button', { name: 'Ottelun toiminnot' }).tap();
+    await page.getByRole('menuitem', { name: 'Poista' }).tap();
+    await page.getByRole('dialog', { name: 'Poistetaanko ottelu?' }).getByRole('button', { name: 'Poista', exact: true }).tap();
+    await expect(item).toHaveCount(0);
+    await expect(page.getByText('Ottelu poistettu', { exact: true })).toBeVisible();
+    if (waitForCloud) await expect.poll(() => cloudMatch(acc, opponent), { timeout: 8_000, intervals: [300] }).toBeNull();
+    await undo.tap();
+    await expect(item).toBeVisible();
+    await expect(page.getByText('Ottelu palautettu', { exact: true })).toBeVisible();
+    await expectInCloud(acc, opponent, before);
+    await expect.poll(planRows, { timeout: 60_000 }).toEqual(planBefore);
+  }
+
+  // It opens as it was, its planned changes on the pitch.
+  await page.goBack();
+  await expect(saves).toBeHidden();
+  await home(page).getByRole('button', { name: 'Avaa ottelu' }).tap();
+  await expect(matchView(page)).toBeVisible();
+  await expect(page.getByTestId('plan-box')).toHaveCount(2);
+  await expectInCloud(acc, opponent, before);
+});
