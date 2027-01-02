@@ -1964,9 +1964,11 @@ describe('Training part 5 on Home', () => {
     mapsUrl: null,
   } as unknown as React.ComponentProps<typeof TrainingWeekStrip>['nextGame'];
 
-  it('the Training tab has a "Warm-up" row that opens the warm-up plan', () => {
+  it('the Training tab has a "Warm-up" shortcut above the calendar that opens the warm-up plan', () => {
     const onOpenWarmup = jest.fn();
     render(<TrainingHomePanel t={t} locale="en" onOpenWarmup={onOpenWarmup} />);
+    // Above the calendar, where a coach finds it without scrolling past the whole list.
+    expect(screen.getByTestId('training-shortcuts').compareDocumentPosition(screen.getByTestId('home-training-panel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByTestId('training-warmup-row'));
     expect(onOpenWarmup).toHaveBeenCalledTimes(1);
   });

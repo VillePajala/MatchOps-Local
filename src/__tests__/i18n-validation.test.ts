@@ -1047,7 +1047,8 @@ describe('Translation File Validation', () => {
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
       // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
       // Texts that nothing in the app used any more: -718. 5021.
-      expect(enKeys.length).toBe(5021);
+      // Treenit shortcuts under the next practice: +2 training.shortcut.*, -4 (the old rows' subtitles). 5019.
+      expect(enKeys.length).toBe(5019);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1393,7 +1394,8 @@ describe('Translation File Validation', () => {
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
       // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
       // Texts that nothing in the app used any more: -718. 5021.
-      expect(fiKeys.length).toBe(5021);
+      // Treenit shortcuts under the next practice: +2 training.shortcut.*, -4 (the old rows' subtitles). 5019.
+      expect(fiKeys.length).toBe(5019);
     });
   });
 });

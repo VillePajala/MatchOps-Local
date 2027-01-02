@@ -22,22 +22,22 @@ export function useTick(on: boolean): number {
   return now;
 }
 
-/** The Treenit > Tapahtumat row that opens the clock (picture 14); shows when a measurement runs. */
+/** The Treenit > Tapahtumat row that opens the clock while a measurement runs (picture 14); idle, TrainingShortcuts has a shortcut instead. */
 export default function ActiveClockRow({ t, onOpen }: { t: T; onOpen: () => void }) {
   const [live] = useLiveActiveTime(ACTIVE_CLOCK_SLOT);
   const now = useTick(!!live);
-  const running = live ? mmss(now - live.startedAt) : null;
   // r36 T32: the paused state shows here too (the buzz needs the clock open; a phone in a pocket does not get it).
   const kind = live ? openPauseKind(live) : null;
   const since = live ? waitingSince(live) : null;
   const pausedFor = since !== null ? mmss(now - since) : null;
   const late = pauseOverdue(live, now);
+  if (!live) return null;
   return (
     <button
       type="button"
       onClick={onOpen}
       data-testid="active-clock-row"
-      data-live={live ? 'true' : undefined}
+      data-live="true"
       className="relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left ring-2 ring-action/70 transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-action"
     >
       <HiOutlineClock className="h-[22px] w-[22px] flex-shrink-0 self-center text-action" aria-hidden="true" />
@@ -49,9 +49,7 @@ export default function ActiveClockRow({ t, onOpen }: { t: T; onOpen: () => void
               ? kind === 'wait'
                 ? t('training.activeTime.openWaiting', 'Measuring · waiting to start {{time}}', { time: pausedFor })
                 : t('training.activeTime.openPaused', 'Measuring paused · {{time}}', { time: pausedFor })
-              : running
-                ? t('training.activeTime.openRunning', 'Measuring · {{time}}', { time: running })
-                : t('training.activeTime.openSub', 'See how much of the practice the drills are really running.')}
+              : t('training.activeTime.openRunning', 'Measuring · {{time}}', { time: mmss(now - live.startedAt) })}
           </span>
         </span>
         <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />

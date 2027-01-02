@@ -4559,7 +4559,10 @@
       "addDrills": "Lisää harjoitteita"
     },
     "warmupRow": "Lämmittely",
-    "warmupRowSub": "Ennen otteluita ja harjoitteena harjoitustapahtumissa",
+    "shortcut": {
+      "clock": "Ajanotto",
+      "settings": "Asetukset"
+    },
     "starter": {
       "title": "Valmiit harjoitteet",
       "ageGroup": "{{range}} v",
@@ -4635,12 +4638,10 @@
     "settings": {
       "attendance": "Läsnäolo pelaajittain",
       "attendanceHint": "Merkitset harjoitustapahtumassa, kuka on paikalla. Kun tämä on pois päältä, ryhmät tehdään kaikista pelaajista.",
-      "rowSub": "Läsnäolo ja pelaajien tasot",
       "save": "Tallenna",
       "saveFailed": "Asetuksia ei saatu tallennettua. Yritä uudelleen.",
       "title": "Treenien asetukset",
       "attendanceHintPlain": "Merkitset harjoitustapahtumassa, kuka on paikalla.",
-      "rowSubSlots": "Harjoitusvuorot ja läsnäolo",
       "discardBody": "Asetusten muutoksia ei ole tallennettu."
     },
     "pointsHeading": {
@@ -5197,7 +5198,6 @@
       "longest": "Pisin tauko",
       "flow": "Treenin kulku",
       "open": "Mittaa aktiivinen aika",
-      "openSub": "Mittaat, kuinka suuren osan treenistä harjoitteet ovat todellisuudessa käynnissä.",
       "openRunning": "Mittaus käynnissä · {{time}}",
       "intro": "Paina Aloita treeni, kun ensimmäinen harjoite alkaa. Sen jälkeen paina aina, kun harjoite pysähtyy tai jatkuu. Lopuksi näet, kuinka suuren osan ajasta harjoitteet olivat käynnissä.",
       "length": "Treenin kokonaispituus",

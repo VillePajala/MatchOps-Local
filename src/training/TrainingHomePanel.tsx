@@ -3,13 +3,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import {
-  HiOutlineAdjustmentsHorizontal,
   HiOutlineCamera,
   HiOutlineChevronRight,
   HiOutlineClipboardDocumentList,
   HiOutlineDocument,
   HiOutlineFlag,
-  HiOutlineFire,
   HiOutlineLightBulb,
   HiPlus,
   HiXMark,
@@ -39,7 +37,7 @@ import { useCalendarGames } from './useCalendarGames';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
-import ActiveClockRow from './ActiveClockRow';
+import TrainingShortcuts from './TrainingShortcuts';
 import type { DrillSection } from './DrillLibrary';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
@@ -455,6 +453,9 @@ export default function TrainingHomePanel({
         </EmptyCard>
       ) : null}
 
+      {/* Right under the next practice (owner's list 2026-12-31): they used to sit below the calendar and the whole list. */}
+      <TrainingShortcuts t={t} onOpenClock={() => setClockOpen(true)} onOpenWarmup={onOpenWarmup} onOpenSettings={() => setSettingsOpen('top')} />
+
       {!isError && (
         <section className={`${HOME_CARD} flex flex-col gap-1 px-3 pb-3 pt-2`} data-testid="home-training-panel" aria-label={t('training.hub.calendar', 'Calendar')}>
           {/* A small Kuukausi / Viikko toggle at most (r5): the month stays compact and visible. */}
@@ -558,50 +559,6 @@ export default function TrainingHomePanel({
         </section>
       )}
 
-      {/* Aktiivinen aika without a plan (owner Q4 = A, mock picture 14). */}
-      <div className={`${HOME_CARD} flex flex-col`}>
-        <ActiveClockRow t={t} onOpen={() => setClockOpen(true)} />
-      </div>
-      <div className={`${HOME_CARD} flex flex-col`}>
-        <button
-          type="button"
-          onClick={() => setSettingsOpen('top')}
-          data-testid="training-settings-row"
-          className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-        >
-          <HiOutlineAdjustmentsHorizontal className="h-[22px] w-[22px] flex-shrink-0 self-center text-ink-2" aria-hidden="true" />
-          <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4">
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.settings.title', 'Training settings')}</span>
-              <span className="block break-words text-[13px] leading-tight text-ink-3">
-                {TRAINING_GROUPS_ENABLED
-                  ? t('training.settings.rowSub', 'Attendance and player levels')
-                  : t('training.settings.rowSubSlots', 'Practice slots and attendance')}
-              </span>
-            </span>
-            <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-          </span>
-        </button>
-        {onOpenWarmup && (
-          <button
-            type="button"
-            onClick={onOpenWarmup}
-            data-testid="training-warmup-row"
-            className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-          >
-            <HiOutlineFire className="h-[22px] w-[22px] flex-shrink-0 self-center text-ink-2" aria-hidden="true" />
-            <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 border-t border-hairline py-2.5 pr-4">
-              <span className="min-w-0 flex-1">
-                <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.warmupRow', 'Warm-up')}</span>
-                <span className="block break-words text-[13px] leading-tight text-ink-3">
-                  {t('training.warmupRowSub', 'Before games, and as a drill in your practice sessions')}
-                </span>
-              </span>
-              <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-            </span>
-          </button>
-        )}
-      </div>
       {/* r28 O2 (owner option A): the Treenit video, a quiet link at the end of the list. The empty
           card carries its own, so the list's end has none then. */}
       {!showEmpty && (
