@@ -465,7 +465,7 @@ const CompetitionSummaryModal: React.FC<CompetitionSummaryModalProps> = ({
               data-testid="summary-report"
             >
               <HiOutlineDocumentText className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{t('competitionReport.tournamentTitle', 'Report')}</span>
+              <span className="truncate">{t('planDayReport.open', 'Summary')}</span>
             </button>
             <button
               type="button"

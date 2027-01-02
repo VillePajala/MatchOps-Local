@@ -80,7 +80,7 @@ const CertificationManager: React.FC<CertificationManagerProps> = ({
               <button
                 type="button"
                 onClick={() => handleRemove(cert)}
-                className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-full text-lg leading-none text-ink-3 hover:text-loss hover:bg-loss/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className="relative after:absolute after:-inset-1 after:content-[''] inline-flex items-center justify-center min-h-9 min-w-9 rounded-full text-lg leading-none text-ink-3 hover:text-loss hover:bg-loss/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
                 aria-label={`${t('common.remove', 'Remove')}: ${cert}`}
               >
                 <HiXMark className="h-5 w-5" aria-hidden="true" />

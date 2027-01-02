@@ -2127,12 +2127,12 @@ describe('Home guide + empty-state guidance', () => {
 
     /** Home entry for the day report: a played plan day with no report yet (rule: dayReportPrompts.test). */
     it.each([['full', undefined], ['basic', 'basic' as const]])(
-      '%s: shows "<plan> done · Write the report" while a day is waiting, and opens the day report',
+      '%s: shows "<plan> done · Write the summary" while a day is waiting, and opens the day report',
       async (_name, appLayout) => {
         mockDayReportPrompt.mockReturnValue({ planId: 'plan1', planName: 'Joulufutis 12.12.', lastGameDate: '2026-12-12' });
         render(<StartScreen {...shellProps()} appLayout={appLayout} homeSummary={summary} />);
         const row = screen.getByTestId('home-day-report-prompt');
-        expect(row).toHaveTextContent('Joulufutis 12.12. done · Write the report');
+        expect(row).toHaveTextContent('Joulufutis 12.12. done · Write the summary');
         await act(async () => {
           fireEvent.click(row);
         });

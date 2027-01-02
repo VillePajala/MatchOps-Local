@@ -45,7 +45,7 @@ const HERO_MAX_VH = 0.58;
 const OVER_BTN =
   'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 const OVER_PILL =
-  'flex h-9 items-center gap-1.5 rounded-full bg-black/65 px-3 text-[13px] font-bold leading-none text-white shadow-lg backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  'relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""] flex h-9 items-center gap-1.5 rounded-full bg-black/65 px-3 text-[13px] font-bold leading-none text-white shadow-lg backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 /**
  * The drill picture as the view's hero (r5 design 5): the whole width, its

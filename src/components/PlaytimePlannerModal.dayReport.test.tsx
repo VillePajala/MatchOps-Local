@@ -73,7 +73,12 @@ jest.mock('@/utils/teams', () => ({
 }));
 jest.mock('@/utils/appSettings', () => ({ getAppSettings: jest.fn(async () => ({ knownVenues: [] })) }));
 jest.mock('@/utils/seasons', () => ({ getSeasons: jest.fn(async () => []) }));
-jest.mock('@/utils/tournaments', () => ({ getTournaments: jest.fn(async () => []) }));
+let mockTournaments: Array<Record<string, unknown>> = [];
+const mockUpdateTournament = jest.fn(async (t: unknown) => t);
+jest.mock('@/utils/tournaments', () => ({
+  getTournaments: jest.fn(async () => mockTournaments),
+  updateTournament: (t: unknown) => mockUpdateTournament(t),
+}));
 
 const game = (id: string, label: string) => ({
   id,
@@ -131,6 +136,7 @@ jest.mock('@/utils/logger', () => {
 beforeEach(() => {
   jest.clearAllMocks();
   sessionStorage.clear();
+  mockTournaments = [];
   // g1 and g2 have games, neither played yet; g3 never created.
   mockGames = {
     game_1_a: unplayed('HJK'),
@@ -175,7 +181,7 @@ describe('planner: plan report', () => {
     mockGames.game_1_a = { ...(mockGames.game_1_a as object), gameStatus: 'gameEnd', homeScore: 3, awayScore: 1 };
     await openPlanSettings();
     const entry = await screen.findByTestId('planner-day-report');
-    expect(entry).toHaveTextContent(/^Report$/);
+    expect(entry).toHaveTextContent(/^Summary$/);
     await act(async () => {
       fireEvent.click(entry);
     });
@@ -201,5 +207,31 @@ describe('planner: plan report', () => {
       { timeout: 3000 },
     );
     expect(within(dialog).getByTestId('day-report-open-editor')).toHaveTextContent('Hyvä päivä.');
+  });
+
+  /** @critical one tournament day, one text: shown from the tournament and saved there, not on the plan */
+  it('shares the text with the tournament when every game made from the plan is in it', async () => {
+    mockTournaments = [{ id: 't1', name: 'Cup', reportText: 'Turnauksen teksti.' }];
+    mockGames.game_1_a = { ...(mockGames.game_1_a as object), gameStatus: 'gameEnd', homeScore: 3, awayScore: 1, tournamentId: 't1' };
+    mockGames.game_2_b = { ...(mockGames.game_2_b as object), tournamentId: 't1' };
+    await openPlanSettings();
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('planner-day-report'));
+    });
+    const dialog = await screen.findByTestId('plan-day-report');
+    expect(within(dialog).getByTestId('day-report-shared')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('day-report-open-editor')).toHaveTextContent('Turnauksen teksti.');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByTestId('day-report-open-editor'));
+    });
+    await act(async () => {
+      fireEvent.change(within(dialog).getByTestId('day-report-text'), { target: { value: 'Uusi teksti.' } });
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByTestId('day-report-save'));
+    });
+    await waitFor(() => expect(mockUpdateTournament).toHaveBeenCalledWith({ id: 't1', name: 'Cup', reportText: 'Uusi teksti.' }));
+    expect(within(dialog).getByTestId('day-report-open-editor')).toHaveTextContent('Uusi teksti.');
+    expect(mockSavePlan).not.toHaveBeenCalledWith(expect.objectContaining({ dayReport: expect.anything() }));
   });
 });

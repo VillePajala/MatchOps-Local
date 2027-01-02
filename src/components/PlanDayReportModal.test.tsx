@@ -136,7 +136,7 @@ describe('PlanDayReportModal', () => {
     renderModal();
     expect(screen.getByTestId('day-report-name')).toHaveTextContent('Joulufutis 12.12.');
     // Named by the plan, not "tournament day".
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('Report · Joulufutis 12.12.');
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Game day summary');
     expect(screen.getByTestId('day-report-subtitle')).toHaveTextContent('Kotkat P11 · Hakalan halli · 2 games · 1W 1D 0L');
     expect(screen.getByTestId('day-report-game-1')).toHaveTextContent('Kallion Kiri');
     expect(screen.getByTestId('day-report-game-1')).toHaveTextContent('2–1');
@@ -250,7 +250,7 @@ describe('PlanDayReportModal', () => {
       expect(hero).toHaveTextContent('Joulufutis 12.12.');
       expect(hero).toHaveTextContent('Kotkat P11 · Hakalan halli');
       expect(within(hero).getByTestId('report-hero-record')).toHaveTextContent('1–1–0W–D–L');
-      const box = screen.getByRole('textbox', { name: 'Share report' }) as HTMLTextAreaElement;
+      const box = screen.getByRole('textbox', { name: 'Share summary' }) as HTMLTextAreaElement;
       expect(box.value).toBe(
         [
           '⚽ Kotkat P11 · Joulufutis 12.12. (Hakalan halli)',
@@ -310,10 +310,10 @@ describe('PlanDayReportModal', () => {
       render(<Host />);
       const props = { onSave };
       // Owner 2026-11-26: just "Report" - the league's name is right below it.
-      expect(screen.getByText('Report', { exact: true })).toBeInTheDocument();
+      expect(screen.getByText('League summary', { exact: true })).toBeInTheDocument();
       expect(screen.queryByText('League report')).not.toBeInTheDocument();
       expect(screen.getByTestId('series-report-players')).toHaveTextContent('GK ×1');
-      expect(screen.getByTestId('day-report-open-editor')).toHaveTextContent('Nothing written yet. Press here to write the report.');
+      expect(screen.getByTestId('day-report-open-editor')).toHaveTextContent('Nothing written yet. Press here to write the summary.');
       await openEditor();
       // No "not saved" notice any more: the text is kept.
       expect(screen.queryByTestId('day-report-not-saved')).not.toBeInTheDocument();
@@ -325,11 +325,11 @@ describe('PlanDayReportModal', () => {
         fireEvent.click(screen.getByTestId('day-report-save'));
       });
       expect(props.onSave).toHaveBeenCalledWith('Hyvä syksy.');
-      expect(mockShowToast).toHaveBeenCalledWith('Report saved.', 'success');
+      expect(mockShowToast).toHaveBeenCalledWith('Summary saved.', 'success');
       await act(async () => {
         fireEvent.click(screen.getByTestId('day-report-share'));
       });
-      const box = screen.getByRole('textbox', { name: 'Share league report' }) as HTMLTextAreaElement;
+      const box = screen.getByRole('textbox', { name: 'Share league summary' }) as HTMLTextAreaElement;
       expect(box.value).toBe(
         [
           '⚽ Kotkat P11 · Harrastesarja',
@@ -363,7 +363,7 @@ describe('PlanDayReportModal', () => {
 
     it('asks before closing with unsaved changes, and not when nothing changed', async () => {
       const props = renderModal({ kind: 'tournament', subject: { name: 'Joulucup', players: [] }, savedText: undefined });
-      expect(screen.getByText('Report', { exact: true })).toBeInTheDocument();
+      expect(screen.getByText('Tournament summary', { exact: true })).toBeInTheDocument();
       expect(screen.queryByText('Tournament report')).not.toBeInTheDocument();
       // Nothing written: closes straight away.
       await act(async () => {
@@ -379,7 +379,7 @@ describe('PlanDayReportModal', () => {
         (document.activeElement as HTMLElement | null)?.blur();
         fireEvent.keyDown(document, { key: 'Escape' });
       });
-      expect(screen.getByText('The report text you wrote has not been saved.')).toBeInTheDocument();
+      expect(screen.getByText('The summary you wrote has not been saved.')).toBeInTheDocument();
       expect(props.onClose).toHaveBeenCalledTimes(1);
       expect(props.onSave).not.toHaveBeenCalled();
     });

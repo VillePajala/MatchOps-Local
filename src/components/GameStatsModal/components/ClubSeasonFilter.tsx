@@ -9,7 +9,6 @@ interface ClubSeasonFilterProps {
   selectedSeason: string;
   onChange: (season: string) => void;
   seasons: string[];
-  hasConfigured: boolean;
   isLoading: boolean;
   onOpenSettings: () => void;
 }
@@ -18,6 +17,8 @@ interface ClubSeasonFilterProps {
  * Club Season Filter Component
  *
  * Reusable season filter dropdown with settings gear icon.
+ * Works before the coach has set a season start: the default (15 November,
+ * clubSeasonDefaults.ts) applies until then.
  * Used in both Player tab and Overall tab for consistent season filtering UI.
  */
 export const ClubSeasonFilter: React.FC<ClubSeasonFilterProps> = ({
@@ -25,7 +26,6 @@ export const ClubSeasonFilter: React.FC<ClubSeasonFilterProps> = ({
   selectedSeason,
   onChange,
   seasons,
-  hasConfigured,
   isLoading,
   onOpenSettings,
 }) => {
@@ -37,9 +37,9 @@ export const ClubSeasonFilter: React.FC<ClubSeasonFilterProps> = ({
         id={id}
         value={selectedSeason}
         onChange={(e) => onChange(e.target.value)}
-        disabled={!hasConfigured || isLoading}
+        disabled={isLoading}
         className={`${selectStyle} flex-1 min-w-0 ${
-          !hasConfigured || isLoading ? 'opacity-50 cursor-not-allowed' : ''
+          isLoading ? 'opacity-50 cursor-not-allowed' : ''
         }`}
       >
         <option value="all">{t('playerStats.allPeriods', 'All Periods')}</option>
@@ -54,9 +54,7 @@ export const ClubSeasonFilter: React.FC<ClubSeasonFilterProps> = ({
       </select>
       <button
         onClick={onOpenSettings}
-        className={`${modalCloseButtonStyle} flex ${
-          !hasConfigured && !isLoading ? 'animate-pulse ring-2 ring-action' : ''
-        }`}
+        className={`${modalCloseButtonStyle} flex`}
         aria-label={t('playerStats.configurePeriodDates', 'Configure Period Dates')}
       >
         <HiCog6Tooth className="w-5 h-5" />

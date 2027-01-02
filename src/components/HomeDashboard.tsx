@@ -1908,7 +1908,7 @@ export function DayReportPromptRow({ planName, onOpen, t }: {
       <span className="min-w-0 flex-1 break-words text-base font-semibold leading-snug text-ink">
         {t('planDayReport.homeDone', '{{name}} done', { name: planName })}
         <span className="text-ink-3"> · </span>
-        <span className="text-action">{t('planDayReport.homeAction', 'Write the report')}</span>
+        <span className="text-action">{t('planDayReport.homeAction', 'Write the summary')}</span>
       </span>
       <HomeIcon name="chev" className="h-4 w-4 flex-shrink-0 text-ink-3" strokeWidth={2} />
     </button>

@@ -4,7 +4,8 @@
  * The day report ("Raportti · <plan>") opened from OUTSIDE the planner:
  * the finish screen of the day's last game and Home's "<plan> valmis · Tee
  * raportti" row. Loads the plan, its games and the roster itself, and saves the
- * text on the plan exactly as the planner does (`dayReport`, synced with it).
+ * text as the planner does: on the plan (`dayReport`), or on the tournament when
+ * all the plan's games are in one (sharedDayText.ts).
  *
  * `gameOverrides` lets the finish screen pass the game it is showing as it is
  * on screen - a goal or a report line from seconds ago may not be in storage
@@ -12,6 +13,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import PlanDayReportModal from '@/components/PlanDayReportModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -19,7 +21,10 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { getSavedGames } from '@/utils/savedGames';
 import { getMasterRoster } from '@/utils/masterRosterManager';
-import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
+import { queryKeys } from '@/config/queryKeys';
+import { getTournaments } from '@/utils/tournaments';
+import { getPlans, savePlan } from '@/utils/playtimePlanner/storage';
+import { clearMovedPlanTexts, saveTournamentDayText, sharedTextForPlan, withoutDayReport, type SharedDayText } from '@/utils/playtimePlanner/sharedDayText';
 import { getAllPlanLinks } from '@/utils/playtimePlanner/planLinks';
 import { createdGameIdsForPlan } from '@/utils/playtimePlanner/createFromPlan';
 import { orderDayGames, type DayReportGameInput } from '@/utils/playtimePlanner/dayReport';
@@ -38,6 +43,8 @@ export interface PlanDayReportLauncherProps {
 
 interface Loaded {
   plan: PlaytimePlan;
+  /** The tournament's text, when the plan shares it. */
+  shared: SharedDayText | null;
   inputs: DayReportGameInput[];
   roster: Player[];
 }
@@ -46,6 +53,7 @@ const PlanDayReportLauncher: React.FC<PlanDayReportLauncherProps> = ({ planId, g
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { userId } = useDataStore();
+  const queryClient = useQueryClient();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The back entry is taken at the tap, not when the load ends: a slow load would push it
   // too long after the tap (Chrome then skips it, and back leaves the app). The report
@@ -68,16 +76,19 @@ const PlanDayReportLauncher: React.FC<PlanDayReportLauncherProps> = ({ planId, g
     let cancelled = false;
     void (async () => {
       try {
-        const [plan, games, links, roster] = await Promise.all([
-          getPlan(planId),
+        const [plans, games, links, roster, tournaments] = await Promise.all([
+          getPlans(),
           getSavedGames(userId),
           getAllPlanLinks(),
           getMasterRoster(userId),
+          getTournaments(userId, true),
         ]);
         if (cancelled) return;
+        const plan = plans[planId];
         if (!plan) throw new Error('plan not found');
         const merged = { ...games, ...(overridesRef.current ?? {}) };
-        setLoaded({ plan, inputs: orderDayGames(plan, createdGameIdsForPlan(merged, links, plan.id), merged), roster });
+        const shared = sharedTextForPlan(plan, tournaments, plans, links, merged);
+        setLoaded({ plan, shared, inputs: orderDayGames(plan, createdGameIdsForPlan(merged, links, plan.id), merged), roster });
       } catch (error) {
         if (cancelled) return;
         logger.error('[PlanDayReportLauncher] Failed to load the day report', error);
@@ -92,28 +103,41 @@ const PlanDayReportLauncher: React.FC<PlanDayReportLauncherProps> = ({ planId, g
   const handleSave = useCallback(
     (text: string) => {
       if (!loaded) return;
-      const { dayReport: _previous, ...rest } = loaded.plan;
-      const next: PlaytimePlan = text ? { ...rest, dayReport: text } : rest;
+      const { shared } = loaded;
+      const rest = withoutDayReport(loaded.plan);
+      const next: PlaytimePlan = text && !shared ? { ...rest, dayReport: text } : rest;
+      const write = async () => {
+        if (shared) {
+          await saveTournamentDayText(shared.tournamentId, text, userId);
+          // The competition lists keep the whole tournament: a stale one would write the old text back.
+          void queryClient.invalidateQueries({ queryKey: queryKeys.tournaments, refetchType: 'all' });
+          await clearMovedPlanTexts(shared);
+        } else if (!(await savePlan(next))) {
+          throw new Error('savePlan returned null');
+        }
+      };
       // Shown at once; the store write follows (and is reported if it fails).
-      setLoaded((current) => (current ? { ...current, plan: next } : current));
-      void savePlan(next)
-        .then((saved) => {
-          if (!saved) throw new Error('savePlan returned null');
-          onSaved?.();
-        })
+      setLoaded((current) =>
+        current
+          ? { ...current, ...(shared ? { shared: { ...shared, text: text || undefined } } : { plan: next }) }
+          : current,
+      );
+      void write()
+        .then(() => onSaved?.())
         .catch((error) => {
           logger.error('[PlanDayReportLauncher] Failed to save the day report', error);
-          showToast(t('planDayReport.saveError', 'Could not save the report. Try again.'), 'error');
+          showToast(t('planDayReport.saveError', 'Could not save the summary. Try again.'), 'error');
         });
     },
-    [loaded, onSaved, showToast, t],
+    [loaded, onSaved, queryClient, showToast, t, userId],
   );
 
   if (!loaded) return null;
   return (
     <PlanDayReportModal
       subject={loaded.plan}
-      savedText={loaded.plan.dayReport}
+      savedText={loaded.shared ? loaded.shared.text : loaded.plan.dayReport}
+      sharedWithTournament={!!loaded.shared}
       inputs={loaded.inputs}
       roster={loaded.roster}
       onSave={handleSave}

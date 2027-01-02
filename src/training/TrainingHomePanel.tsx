@@ -891,7 +891,7 @@ function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onThe
                 <button
                   type="button"
                   onClick={onStarters}
-                  className="block text-left text-[14px] leading-snug text-ink-2 underline decoration-ink-3 underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  className="relative block text-left text-[14px] leading-snug text-ink-2 underline after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] decoration-ink-3 underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                   data-testid="training-intro-starters"
                 >
                   {step.body}

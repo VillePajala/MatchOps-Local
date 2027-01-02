@@ -269,7 +269,7 @@ export default function LibraryFilterSheet({
                 type="button"
                 aria-pressed={filters.tag === tag}
                 onClick={() => toggle('tag', tag, null)}
-                className={`${filters.tag === tag ? chipSelectedStyle : chipStyle} min-h-10!`}
+                className={`${filters.tag === tag ? chipSelectedStyle : chipStyle} min-h-11!`}
                 data-testid="filter-tag"
                 data-tag={tag}
               >

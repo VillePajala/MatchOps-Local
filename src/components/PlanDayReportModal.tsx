@@ -97,6 +97,8 @@ export interface PlanDayReportModalProps {
    * passes false: its own ladder calls closeRequestRef.
    */
   ownHardwareBack?: boolean;
+  /** The plan's text is the tournament's (sharedDayText.ts): named and explained as such. */
+  sharedWithTournament?: boolean;
   /** Open straight on the share view (a competition summary's "Jaa"). */
   initialShare?: boolean;
 }
@@ -114,6 +116,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
   closeRequestRef,
   ownHardwareBack = false,
   initialShare = false,
+  sharedWithTournament = false,
 }) => {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
@@ -215,7 +218,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
     onSave(draft.trim() ? draft : '');
     setEditing(false);
     showToast(
-      kind === 'day' ? t('planDayReport.saved', 'Report saved.') : t('competitionReport.saved', 'Report saved.'),
+      kind === 'day' ? t('planDayReport.saved', 'Summary saved.') : t('competitionReport.saved', 'Summary saved.'),
       'success',
     );
   };
@@ -299,7 +302,8 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
     report.teamName,
     series ? null : report.venue,
     t('planDayReport.gameCount', '{{count}} games', { count: report.games.length }),
-    playedCount > 0 ? formatDayRecord(report.record, tr) : null,
+    // No-break spaces: the record never splits over two lines.
+    playedCount > 0 ? formatDayRecord(report.record, tr).replace(/ /g, '\u00a0') : null,
     series && playedCount > 0
       ? tr('competitionReport.goalsLine', 'goals {{score}}', { score: formatTextScore(series.goalsFor, series.goalsAgainst, 'home') })
       : null,
@@ -309,12 +313,14 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
 
   const title =
     kind === 'season'
-      ? t('competitionReport.seasonTitle', 'Report')
+      ? t('competitionReport.seasonTitle', 'League summary')
       : kind === 'tournament'
-        ? t('competitionReport.tournamentTitle', 'Report')
-        : t('planDayReport.title', 'Report · {{name}}', { name: report.planName });
+        ? t('competitionReport.tournamentTitle', 'Tournament summary')
+        : sharedWithTournament
+          ? t('planDayReport.titleTournament', 'Tournament day summary')
+          : t('planDayReport.title', 'Game day summary');
   const textHeading =
-    kind === 'day' ? t('planDayReport.textHeading', 'Report text') : t('competitionReport.textHeading', 'Report text');
+    kind === 'day' ? t('planDayReport.textHeading', 'Summary text') : t('competitionReport.textHeading', 'Summary text');
   const textPlaceholder =
     kind === 'season'
       ? t('competitionReport.textPlaceholderSeason', 'How has the league gone?')
@@ -534,6 +540,11 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
             <h4 id={`${titleId}-text`} className="text-base font-semibold text-ink mb-3">
               {textHeading}
             </h4>
+            {sharedWithTournament && (
+              <p className="-mt-2 mb-3 text-sm text-ink-3" data-testid="day-report-shared">
+                {t('planDayReport.sharedHint', "The same text is in the tournament's summary.")}
+              </p>
+            )}
             {editing ? (
               <div className="space-y-3">
                 <textarea
@@ -641,8 +652,8 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
                   {saved || (
                     <span className="italic text-ink-3">
                       {kind === 'day'
-                        ? t('planDayReport.noText', 'Nothing written yet. Press here to write the report.')
-                        : t('competitionReport.noText', 'Nothing written yet. Press here to write the report.')}
+                        ? t('planDayReport.noText', 'Nothing written yet. Press here to write the summary.')
+                        : t('competitionReport.noText', 'Nothing written yet. Press here to write the summary.')}
                     </span>
                   )}
                 </button>
@@ -657,7 +668,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
             data-testid="day-report-share"
           >
             <HiOutlineShare aria-hidden="true" />
-            {t('planDayReport.share', 'Share report')}
+            {t('planDayReport.share', 'Share summary')}
           </button>
         </div>
       </div>
@@ -669,10 +680,10 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
         hostAnswersBack
         title={
           kind === 'season'
-            ? t('competitionReport.shareTitleSeason', 'Share league report')
+            ? t('competitionReport.shareTitleSeason', 'Share league summary')
             : kind === 'tournament'
-              ? t('competitionReport.shareTitleTournament', 'Share tournament report')
-              : t('planDayReport.shareTitle', 'Share report')
+              ? t('competitionReport.shareTitleTournament', 'Share tournament summary')
+              : t('planDayReport.shareTitle', 'Share summary')
         }
         hero={
           <CompetitionHero
@@ -687,8 +698,8 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
         title={t('planDayReport.discardTitle', 'Discard changes?')}
         message={
           kind === 'day'
-            ? t('planDayReport.discardMessage', 'The report text you wrote has not been saved.')
-            : t('competitionReport.discardMessage', 'The report text you wrote has not been saved.')
+            ? t('planDayReport.discardMessage', 'The summary you wrote has not been saved.')
+            : t('competitionReport.discardMessage', 'The summary you wrote has not been saved.')
         }
         confirmLabel={t('planDayReport.discardConfirm', 'Discard')}
         cancelLabel={t('planDayReport.keepEditing', 'Keep writing')}

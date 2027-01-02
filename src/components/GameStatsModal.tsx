@@ -428,7 +428,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   // Derive settings values with defaults
   const clubSeasonStartDate = settings?.clubSeasonStartDate ?? DEFAULT_CLUB_SEASON_START_DATE;
   const clubSeasonEndDate = settings?.clubSeasonEndDate ?? DEFAULT_CLUB_SEASON_END_DATE;
-  const hasConfiguredSeasonDates = settings?.hasConfiguredSeasonDates ?? false;
   // Settings -> Player names in statistics: full name (default) or nickname.
   const nameStyle = resolveStatsNameStyle(settings);
   // Off by default (owner decision 2026-09-09), and removed for everyone for
@@ -1334,7 +1333,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
             <span className="text-[13px] font-normal text-ink-2">
               {t('planDayReport.lastGameDone', "The plan's last game is played")}
             </span>
-            <span>{t('planDayReport.finishOpen', '{{name}} · Report', { name: lastPlanGame.planName })}</span>
+            <span>{t('planDayReport.finishOpen', '{{name}} · Summary', { name: lastPlanGame.planName })}</span>
           </button>
         ),
       });
@@ -1533,7 +1532,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 filters={filters}
                 handlers={handlers}
                 availableClubSeasons={availableClubSeasons}
-                hasConfiguredSeasonDates={hasConfiguredSeasonDates}
                 isLoadingClubSeasons={isLoadingSettings}
                 onOpenSettings={handleOpenSeasonSettings}
               >
@@ -1616,7 +1614,6 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                   handlers={handlers}
                   // Club Season Filter props (for Season tab)
                   availableClubSeasons={availableClubSeasons}
-                  hasConfiguredSeasonDates={hasConfiguredSeasonDates}
                   isLoadingClubSeasons={isLoadingSettings}
                   onOpenSettings={handleOpenSeasonSettings}
                 />

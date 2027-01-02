@@ -22,6 +22,7 @@ jest.mock('@/utils/playtimePlanner/planLinks', () => ({
   getPlanLink: (id: string) => mockGetPlanLink(id),
 }));
 const mockGetSavedGames = jest.fn();
+jest.mock('@/utils/tournaments', () => ({ getTournaments: jest.fn(async () => []) }));
 jest.mock('@/utils/savedGames', () => ({ getSavedGames: (...a: unknown[]) => mockGetSavedGames(...a) }));
 jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: undefined }) }));
 

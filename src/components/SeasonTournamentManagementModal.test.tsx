@@ -24,6 +24,15 @@ jest.mock('@/utils/savedGames', () => ({
   getFilteredGames: jest.fn().mockResolvedValue([]),
   getSavedGames: (...a: unknown[]) => mockGetSavedGames(...a),
 }));
+const mockPlans: Record<string, unknown> = {};
+const mockLinks: Record<string, unknown> = {};
+const mockSavePlan = jest.fn(async (p: unknown) => p);
+jest.mock('@/utils/playtimePlanner/storage', () => ({
+  getPlans: jest.fn(async () => mockPlans),
+  getPlan: jest.fn(async (id: string) => mockPlans[id] ?? null),
+  savePlan: (p: unknown) => mockSavePlan(p),
+}));
+jest.mock('@/utils/playtimePlanner/planLinks', () => ({ getAllPlanLinks: jest.fn(async () => mockLinks) }));
 jest.mock('@/utils/seasons', () => ({ getSeasons: jest.fn().mockResolvedValue([]) }));
 
 // Mock usePremium to avoid "Upgrade prompt handler not registered" warnings
@@ -1124,6 +1133,40 @@ describe('opened from a Home card', () => {
       expect(within(view).queryByTestId('day-report-not-saved')).not.toBeInTheDocument();
     });
 
+    /** @critical a text written on the day's plan shows here too, and moves here on Save */
+    it("shows the text of the tournament's plan, and removes the plan's copy only after the save", async () => {
+      const games = { a: played({ gameDate: '2026-12-12', opponentName: 'Early FC', homeScore: 2, awayScore: 0, tournamentId: 't1' }) };
+      mockGetFilteredGames.mockResolvedValue(Object.entries(games));
+      mockGetSavedGames.mockResolvedValue(games);
+      mockPlans.p1 = { id: 'p1', name: 'Day', createdAt: '2026-12-01', games: [], dayReport: 'Suunnitelman teksti.' };
+      mockLinks.a = { planId: 'p1', planGameId: 'g1' };
+      try {
+        renderWithProviders({ kind: 'tournament' });
+        await act(async () => {});
+        fireEvent.click(actionsFor('Tournament 1'));
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('competition-report-t1'));
+        });
+        const view = await screen.findByTestId('plan-day-report');
+        expect(within(view).getByTestId('day-report-open-editor')).toHaveTextContent('Suunnitelman teksti.');
+        await act(async () => {
+          fireEvent.click(within(view).getByTestId('day-report-open-editor'));
+        });
+        expect(mockSavePlan).not.toHaveBeenCalled();
+        await act(async () => {
+          fireEvent.click(within(view).getByTestId('day-report-save'));
+        });
+        expect(defaultProps.updateTournamentMutation.mutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 't1', reportText: 'Suunnitelman teksti.' }),
+        );
+        await waitFor(() => expect(mockSavePlan).toHaveBeenCalledTimes(1));
+        expect(mockSavePlan.mock.calls[0][0]).not.toHaveProperty('dayReport');
+      } finally {
+        delete mockPlans.p1;
+        delete mockLinks.a;
+      }
+    });
+
     /** @critical the report text is saved on the tournament (migration 068), only on Save */
     it('saves the tournament report text on the tournament, and shows it as saved', async () => {
       const games = { a: played({ gameDate: '2026-12-12', opponentName: 'Early FC', homeScore: 2, awayScore: 0 }) };
@@ -1208,7 +1251,7 @@ describe('opened from a Home card', () => {
       await act(async () => {
         fireEvent.click(within(view).getByTestId('day-report-save'));
       });
-      expect(await screen.findByText('Could not save the report. Try again.')).toBeInTheDocument();
+      expect(await screen.findByText('Could not save the summary. Try again.')).toBeInTheDocument();
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         expect.stringContaining('Failed to save the report text'),
         expect.any(Error),
@@ -1327,7 +1370,7 @@ describe('competition summary page', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('summary-share'));
     });
-    expect(await screen.findByText('Share tournament report')).toBeInTheDocument();
+    expect(await screen.findByText('Share tournament summary')).toBeInTheDocument();
   });
 
   it('offers no report before a game is played, and says when there are no games', async () => {

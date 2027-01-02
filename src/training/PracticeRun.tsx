@@ -249,7 +249,7 @@ function RunPoints({ t, lists, max, lines, onMore }: { t: T; lists: PointList[];
         <button
           type="button"
           onClick={onMore}
-          className="-my-1.5 flex min-h-9 items-center self-start rounded-full pl-7 pr-2 text-[14px] font-bold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] -my-1.5 flex min-h-9 items-center self-start rounded-full pl-7 pr-2 text-[14px] font-bold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
           data-testid="run-points-more"
         >
           {t('training.run.morePoints', '+{{count}} more', { count: more })}

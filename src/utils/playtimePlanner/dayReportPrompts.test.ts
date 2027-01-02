@@ -46,6 +46,17 @@ const linksFor = (planId: string, gameIds: string[]): PlanLinksCollection =>
 
 const TODAY = '2026-12-14';
 
+it('does not ask for a summary the tournament already has', () => {
+  const games = {
+    game_1_x: finished('2026-12-12', { tournamentId: 't1' }),
+    game_2_x: finished('2026-12-12', { tournamentId: 't1' }),
+  };
+  const links = linksFor('p', ['game_1_x', 'game_2_x']);
+  expect(findDayReportPrompts([plan('p')], links, games, TODAY)).toHaveLength(1);
+  expect(findDayReportPrompts([plan('p')], links, games, TODAY, new Set(['t1']))).toEqual([]);
+  expect(findDayReportPrompts([plan('p')], links, games, TODAY, new Set(['other']))).toHaveLength(1);
+});
+
 describe('planDayStatus', () => {
   it('is all finished when every game made from the plan is over', () => {
     const games = { game_1_x: finished('2026-12-12'), game_2_x: finished('2026-12-12') };

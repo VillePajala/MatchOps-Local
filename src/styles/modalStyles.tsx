@@ -234,18 +234,27 @@ export const inlineSelectStyle =
 // ============================================================================
 
 /**
+ * A 36px control with a 44px touch area: the extra 4px on each side is
+ * invisible, so the layout stays. Needs at least 8px between neighbours.
+ */
+export const touchPadY = "relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']";
+export const touchPad = "relative after:absolute after:-inset-1 after:content-['']";
+/** A text link (about 20px high) with a 44px touch area. */
+export const touchPadLink = "relative after:absolute after:-inset-x-1 after:-inset-y-3 after:content-['']";
+
+/**
  * Tap-to-pick chip (e.g. a suggested opponent name): a 36px ghost pill.
  * Pair the selected state with a check icon so selection does not rely on
  * colour alone.
  */
 export const chipStyle =
-  `inline-flex items-center gap-1.5 min-h-9 px-3.5 rounded-full font-ui text-sm font-medium text-ink-2 bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] transition-colors hover:bg-white/[0.07] disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `${touchPadY} inline-flex items-center gap-1.5 min-h-9 px-3.5 rounded-full font-ui text-sm font-medium text-ink-2 bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] transition-colors hover:bg-white/[0.07] disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /** The chosen chip: a SOLID amber fill (owner 2026-11-19: a ringed chip read as
  *  "not selected"). Amber is the app's selection colour; the unselected chip
  *  stays an outlined ghost pill, so the two states differ in fill, not hue alone. */
 export const chipSelectedStyle =
-  `inline-flex items-center gap-1.5 min-h-9 px-3.5 rounded-full font-ui text-sm font-semibold text-on-action bg-action shadow-[0_2px_6px_-2px_rgb(2_6_23/0.75)] hover:bg-action-hot disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+  `${touchPadY} inline-flex items-center gap-1.5 min-h-9 px-3.5 rounded-full font-ui text-sm font-semibold text-on-action bg-action shadow-[0_2px_6px_-2px_rgb(2_6_23/0.75)] hover:bg-action-hot disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 // ============================================================================
 // Segmented control, checkbox and field messages (form system)

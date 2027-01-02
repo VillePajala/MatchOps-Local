@@ -64,6 +64,7 @@ import {
   chipStyle,
   chipSelectedStyle,
   segmentTrackStyle,
+  touchPadY,
   segmentStyle,
   segmentSelectedStyle,
   linkStyle,
@@ -129,6 +130,7 @@ import { persistGameFromPlan } from '@/components/HomePage/utils/newGameHandlers
 import PlanCreateGamesSheet from '@/components/PlanCreateGamesSheet';
 import PlanDayReportModal from '@/components/PlanDayReportModal';
 import { isDayGamePlayed, orderDayGames, type DayReportGameInput } from '@/utils/playtimePlanner/dayReport';
+import { clearMovedPlanTexts, saveTournamentDayText, sharedTextForPlan, withoutDayReport, type SharedDayText } from '@/utils/playtimePlanner/sharedDayText';
 import { getAppSettings } from '@/utils/appSettings';
 import { learnVenues, type KnownVenue } from '@/utils/venueBook';
 import { computePlanMinutes } from '@/utils/playtimePlanner/minutes';
@@ -238,7 +240,7 @@ const planVersionKey = (plan: PlaytimePlan): string => JSON.stringify([plan.id, 
 /** The plan's tabs in a 44px track: the segment is drawn 36px high and its touch
  *  area reaches the track's edges, so the target stays 44px. Equal widths until a
  *  large text size needs more for a long label; the vw cap keeps all three whole. */
-const compactSegmentStyle = "min-h-9! min-w-fit! px-1! text-[min(0.875rem,5.4vw)]! relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']";
+const compactSegmentStyle = "min-h-9! min-w-fit! px-1! text-[min(0.875rem,5.4vw)]! " + touchPadY;
 
 /** The tap-to-fold header of a plan-tab card (Replace a player, Games & format). */
 const foldHeaderStyle =
@@ -450,6 +452,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Planned games whose match has kicked off: it keeps the plan it started with.
   const [startedPlanGameIds, setStartedPlanGameIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dayReportGames, setDayReportGames] = useState<DayReportGameInput[] | null>(null);
+  // The tournament's text, when all the plan's games are in one (sharedDayText.ts).
+  const [sharedDayText, setSharedDayText] = useState<SharedDayText | null>(null);
   const dayReportCloseRef = useRef<(() => boolean) | null>(null);
   /** The venue book for "Create all games" (loaded when the sheet opens). */
   const [createAllVenues, setCreateAllVenues] = useState<KnownVenue[]>([]);
@@ -1481,7 +1485,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     if (!plan) return;
     await flushSave();
     try {
-      const [games, links] = await Promise.all([getSavedGames(user?.id), getAllPlanLinks()]);
+      const [games, links, plans, allTournaments] = await Promise.all([
+        getSavedGames(user?.id), getAllPlanLinks(), getPlans(), getTournaments(user?.id, true),
+      ]);
+      setSharedDayText(sharedTextForPlan(plan, allTournaments, plans, links, games));
       setDayReportGames(orderDayGames(plan, createdGameIdsForPlan(games, links, plan.id), games));
     } catch (err) {
       logger.error('[planner] Failed to load games for the day report', err);
@@ -1491,12 +1498,30 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   const handleSaveDayReport = useCallback(
     (text: string) => {
-      updateActivePlan((plan) => {
-        const { dayReport: _previous, ...rest } = plan;
-        return text ? { ...rest, dayReport: text } : rest;
-      });
+      if (!sharedDayText) {
+        updateActivePlan((plan) => (text ? { ...withoutDayReport(plan), dayReport: text } : withoutDayReport(plan)));
+        return;
+      }
+      setSharedDayText({ ...sharedDayText, text: text || undefined });
+      const planId = activePlanRef.current?.id;
+      void (async () => {
+        try {
+          await saveTournamentDayText(sharedDayText.tournamentId, text, user?.id);
+          // The competition lists keep the whole tournament: a stale one would write the old text back.
+          void queryClient.invalidateQueries({ queryKey: queryKeys.tournaments, refetchType: 'all' });
+          if (planId && planId in sharedDayText.fromPlans && activePlanRef.current?.id === planId) {
+            updateActivePlan(withoutDayReport);
+            await clearMovedPlanTexts(sharedDayText, planId);
+          } else {
+            await clearMovedPlanTexts(sharedDayText);
+          }
+        } catch (err) {
+          logger.error('[planner] Failed to save the shared day text', err);
+          showToast(t('planDayReport.saveError', 'Could not save the summary. Try again.'), 'error');
+        }
+      })();
     },
-    [updateActivePlan],
+    [queryClient, sharedDayText, showToast, t, updateActivePlan, user],
   );
 
   // Re-apply the current plan to every unplayed game created from one planned game.
@@ -3164,7 +3189,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         data-testid="planner-day-report"
                         className={`${secondaryButtonStyle} w-full`}
                       >
-                        {t('planDayReport.open', 'Report')}
+                        {t('planDayReport.open', 'Summary')}
                       </button>
                     )}
                   </div>
@@ -3589,7 +3614,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
       {dayReportGames !== null && activePlan && (
         <PlanDayReportModal
           subject={activePlan}
-          savedText={activePlan.dayReport}
+          savedText={sharedDayText ? sharedDayText.text : activePlan.dayReport}
+          sharedWithTournament={!!sharedDayText}
           inputs={dayReportGames}
           roster={roster}
           onSave={handleSaveDayReport}

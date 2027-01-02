@@ -1023,8 +1023,8 @@ describe('Translation File Validation', () => {
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
-      // A new practice from a theme has its own button: +training.suggest.create. 5736.
-      expect(enKeys.length).toBe(5736);
+      // A new practice from a theme has its own button: +training.suggest.create. 5738.
+      expect(enKeys.length).toBe(5738);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1366,8 +1366,8 @@ describe('Translation File Validation', () => {
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
-      // A new practice from a theme has its own button: +training.suggest.create. 5736.
-      expect(fiKeys.length).toBe(5736);
+      // A new practice from a theme has its own button: +training.suggest.create. 5738.
+      expect(fiKeys.length).toBe(5738);
     });
   });
 });

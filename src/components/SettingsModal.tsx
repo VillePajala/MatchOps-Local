@@ -54,7 +54,7 @@ import { LABS_TAP_COUNT, isLabsEnabled, setLabsEnabled, useLabsEnabled } from '@
 import PrivacySettingsSection from '@/components/PrivacySettingsSection';
 import CloudSyncSection from './CloudSyncSection';
 import TransitionOverlay from './TransitionOverlay';
-import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
+import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, touchPadLink, Z_LAYER } from '@/styles/modalStyles';
 import { formatAppDateTime } from '@/utils/localeFormat';
 import NumericInput from '@/components/NumericInput';
 import { checkForUpdateNow } from './ServiceWorkerRegistration';
@@ -1429,10 +1429,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className={`${listRowStyle} py-3`}>
                 <div className="flex gap-5 font-ui text-sm">
                   {/* Same view, with a way back (r28 O1: a new window in the installed app had none). */}
-                  <InAppPageLink href="/privacy-policy" className={linkStyle} testId="settings-privacy-link">
+                  <InAppPageLink href="/privacy-policy" className={`${linkStyle} ${touchPadLink}`} testId="settings-privacy-link">
                     {t('settingsModal.privacyPolicy', 'Privacy Policy')}
                   </InAppPageLink>
-                  <InAppPageLink href="/terms" className={linkStyle} testId="settings-terms-link">
+                  <InAppPageLink href="/terms" className={`${linkStyle} ${touchPadLink}`} testId="settings-terms-link">
                     {t('settingsModal.termsOfService', 'Terms of Service')}
                   </InAppPageLink>
                 </div>
