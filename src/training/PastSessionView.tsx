@@ -29,6 +29,7 @@ import { minutesToClock, clockToMinutes, sessionTimeline } from './practiceCardL
 import type { DrillCopy, TrainingRunRecord, TrainingSession } from './types';
 import { rastiSections } from './rasti';
 import RastiSetGroup from './RastiSetGroup';
+import { formatClock } from '@/utils/localeFormat';
 
 /**
  * A held practice, read-only (r5): green "Pidetty", the day and the real
@@ -123,7 +124,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
   const times = run
     ? `${clockOf(run.startedAt)}–${clockOf(run.endedAt)}`
     : start !== null
-      ? `${session.startTime}–${minutesToClock(start + planned)}`
+      ? `${formatClock(session.startTime)}–${minutesToClock(start + planned)}`
       : null;
   const line = [shortDay(session.date, i18n?.language), times, session.location].filter(Boolean).join(' · ');
 

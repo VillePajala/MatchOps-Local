@@ -18,6 +18,7 @@ import { useCoachFixtures, useFixtureGames, type CoachFixtureGroup } from '@/clu
 import { isOpenable } from '@/club/fixtureGame';
 import { formatScore } from '@/utils/gameResult';
 import type { ClubFixture } from '@/types/club';
+import { formatClock } from '@/utils/localeFormat';
 
 /**
  * "Seuran ottelut" on the Pelit tab (club-layer-plan.md 7.3 - 7.5): the light
@@ -122,14 +123,14 @@ function FixtureRow({
         data-testid="club-fixture-row"
         aria-label={t('clubFixtures.rowAria', '{{day}} {{time}} {{opponent}}, {{homeAway}}', {
           day: dayLabel(f.date, locale),
-          time: f.time ?? '',
+          time: formatClock(f.time ?? ''),
           opponent: f.opponentName,
           homeAway: f.isHome ? t('clubFixtures.home', 'home') : t('clubFixtures.away', 'away'),
         })}
       >
         <span className={`w-[68px] flex-shrink-0 ${off ? 'opacity-50' : ''}`}>
           <span className="block whitespace-nowrap text-[13px] font-semibold capitalize leading-tight text-ink-2">{dayLabel(f.date, locale)}</span>
-          <span className="block font-display text-[18px] font-bold leading-tight tabular-nums text-ink">{f.time ?? '–'}</span>
+          <span className="block font-display text-[18px] font-bold leading-tight tabular-nums text-ink">{formatClock(f.time ?? '–')}</span>
         </span>
         <span className={`min-w-0 flex-1 ${off ? 'opacity-50' : ''}`}>
           <span className={`flex items-baseline gap-1.5 text-[16px] font-semibold leading-snug text-ink ${off ? 'line-through' : ''}`}>

@@ -18,6 +18,7 @@ import {
   type GroupsBlock,
   type TrainingBlock,
 } from './types';
+import { formatClock } from '@/utils/localeFormat';
 
 export { blockMinutes };
 
@@ -33,11 +34,11 @@ export function clockToMinutes(time: string): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-/** 1050 -> "17:30" (wraps past midnight). */
+/** 1050 -> "17.30" (fi) / "17:30" (en), for show (wraps past midnight). */
 export function minutesToClock(total: number): string {
   const m = ((Math.round(total) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  return formatClock(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
 }
 
 export interface TimelineEntry {

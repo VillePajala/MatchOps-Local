@@ -4,6 +4,17 @@
     {
       "date": "2027-01-02",
       "fi": [
+        "Kumoa: voit nyt kumota myös ottelun poiston, vetämällä tehdyn vaihdon ja suunnitelman muutokset.",
+        "Kellonajat: ajat näkyvät nyt muodossa 12.15."
+      ],
+      "en": [
+        "Undo: you can also take back a deleted game, a sub made by dragging and changes to a plan.",
+        "Small fixes and improvements."
+      ]
+    },
+    {
+      "date": "2027-01-02",
+      "fi": [
         "Turnauspäivä: suunnitelmalla ja turnauksella on nyt yksi yhteinen kooste.",
         "Tilastot: voit rajata kauden mukaan heti, ilman asetusten muuttamista."
       ],

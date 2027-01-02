@@ -8,6 +8,7 @@
 import logger from '@/utils/logger';
 import { truncateText, formatDate } from './exportFieldUtils';
 import type { FieldExportOptions } from './types';
+import { formatClock } from '@/utils/localeFormat';
 
 // Header configuration constants
 export const OVERLAY_PADDING = 16;
@@ -170,7 +171,7 @@ export const drawHeader = (
     primaryMeta.push(formatDate(options.gameDate, options.locale));
   }
   if (options.gameTime) {
-    primaryMeta.push(options.gameTime);
+    primaryMeta.push(formatClock(options.gameTime, options.locale));
   }
 
   // Age group

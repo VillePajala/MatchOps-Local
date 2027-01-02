@@ -10,6 +10,7 @@ import { addTargets, sessionHasDrill, withDrillAdded } from './libraryActions';
 import { blocksTotalMinutes, localDate } from './sessionBuilder';
 import { useTrainingSessions } from './useTrainingSessions';
 import type { Drill, TrainingSession } from './types';
+import { formatClock } from '@/utils/localeFormat';
 
 /** Upcoming sessions listed before the list scrolls (the sheet stays a sheet). */
 const ROWS_MAX = 12;
@@ -97,7 +98,7 @@ export default function AddToSessionSheet({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[16px] font-bold leading-snug text-ink">
-                    {[s.startTime, s.theme?.trim() || t('training.detail.practice', 'Practice session')].filter(Boolean).join(' · ')}
+                    {[formatClock(s.startTime), s.theme?.trim() || t('training.detail.practice', 'Practice session')].filter(Boolean).join(' · ')}
                   </span>
                   <span className="block truncate text-[13px] leading-snug text-ink-3">
                     {count === 0

@@ -101,6 +101,7 @@ import {
 } from './practiceCardLogic';
 import type { ActivityBlock, DrillCopy, GroupsBlock, LevelVariant, PointListKind, TrainingRunRating, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import { formatClock } from '@/utils/localeFormat';
 
 /**
  * The Practice Card (harjoituskortti): the whole session as one glanceable
@@ -874,7 +875,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, onDel
           <p className="text-[14px] font-medium text-ink-2">{[forWhom ?? t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}</p>
           <p className="text-[15px] font-semibold text-ink" data-testid="card-meta">
             {[
-              start !== null ? `${session.startTime}–${minutesToClock(start + totalMinutes)}` : null,
+              start !== null ? `${formatClock(session.startTime)}–${minutesToClock(start + totalMinutes)}` : null,
               keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: totalMinutes })),
               session.location,
               expected,

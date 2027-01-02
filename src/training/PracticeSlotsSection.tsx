@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiChevronDown, HiOutlineTrash, HiPlus } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
-import { appLocale, formatAppDateRange } from '@/utils/localeFormat';
+import { formatClock, appLocale, formatAppDateRange } from '@/utils/localeFormat';
 import {
   cardStyle,
   chipSelectedStyle,
@@ -42,7 +42,7 @@ const A_MONDAY = '2024-01-01';
 /** "ti 17:00–18:15" in the app's language. */
 export function slotText(slot: Pick<TrainingSlot, 'weekday' | 'start' | 'end'>, language?: string): string {
   const day = new Intl.DateTimeFormat(appLocale(language), { weekday: 'short' }).format(noonOf(addDays(A_MONDAY, slot.weekday - 1)));
-  return `${day} ${slot.start}–${slot.end}`;
+  return `${day} ${formatClock(slot.start)}–${formatClock(slot.end)}`;
 }
 
 type Draft = { id: string | null; weekday: number; start: string; end: string; location: string };

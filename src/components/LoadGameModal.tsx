@@ -44,7 +44,7 @@ import {
 import { extractTimestampFromId } from '@/utils/idGenerator';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
-import { formatAppDate } from '@/utils/localeFormat';
+import { formatClock, formatAppDate } from '@/utils/localeFormat';
 import { afterRecordEntry } from '@/utils/afterRecord';
 
 /**
@@ -452,7 +452,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
               game.gameDate ? formatAppDate(game.gameDate, i18n.language) : null,
               // Kick-off time only for a fixture still to play: on a result it
               // pushed the competition out of the one line on a phone.
-              isUnplayed && !underWay && !noResult && game.gameDate && game.gameTime ? game.gameTime : null,
+              isUnplayed && !underWay && !noResult && game.gameDate && game.gameTime ? formatClock(game.gameTime, i18n.language) : null,
               game.wentToOvertime ? t('gameResult.overtime', 'OT') : null,
               game.wentToPenalties ? t('gameResult.penalties', 'PKs') : null,
             ].filter(Boolean).join(' · ');

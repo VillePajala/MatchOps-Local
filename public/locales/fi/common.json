@@ -4413,8 +4413,8 @@
   "deletedGame": {
     "removed": "Ottelu poistettu",
     "restored": "Ottelu palautettu",
-    "restoredPartly": "Ottelu palautettiin, mutta kaikkia sen tietoja ei saatu takaisin.",
-    "restoreFailed": "Ottelua ei voitu palauttaa."
+    "restoredPartly": "Ottelu palautettiin vain osittain.",
+    "restoreFailed": "Palautus ei onnistunut."
   },
   "basicHome": {
     "nextGame": "Seuraava ottelu",

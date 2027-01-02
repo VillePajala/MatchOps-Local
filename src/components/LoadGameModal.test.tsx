@@ -624,7 +624,7 @@ describe('LoadGameModal', () => {
       expect(details).toHaveClass('truncate');
       expect(details).toHaveTextContent(/ · P12 Harrastesarja 2026/);
       // Played: date · competition, no kick-off time.
-      expect(details).not.toHaveTextContent('10:00');
+      expect(details).not.toHaveTextContent('10.00');
       const badge = within(gameCard).getByTitle(/needsFinishing/i);
       expect(badge).toHaveClass('bg-white/[0.06]');
       expect(badge.className).not.toContain('text-action');
@@ -878,7 +878,7 @@ describe('LoadGameModal', () => {
 
       const gameCard = await screen.findByTestId('game-item-game_with_time');
       // Should display the time alongside the date
-      expect(gameCard.textContent).toContain('18:30');
+      expect(gameCard.textContent).toContain('18.30');
     });
 
     /** @edge-case a played game's one details line is date · competition; the time is left off. */
@@ -901,7 +901,7 @@ describe('LoadGameModal', () => {
       await renderModal({ savedGames: games });
 
       const gameCard = await screen.findByTestId('game-item-game_played_time');
-      expect(gameCard.textContent).not.toContain('18:30');
+      expect(gameCard.textContent).not.toContain('18.30');
     });
 
     it('displays only date when gameTime is not set', async () => {

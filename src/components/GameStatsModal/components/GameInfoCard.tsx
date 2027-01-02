@@ -9,6 +9,7 @@ import { HiOutlineMapPin } from 'react-icons/hi2';
 import { mapsSearchUrl } from '@/config/externalLinks';
 import { sectionLabelStyle } from '@/styles/modalStyles';
 import type { GameResult } from '@/utils/gameResult';
+import { formatClock } from '@/utils/localeFormat';
 
 /** A meta field's tracked label, its numeral value and its text value. */
 const metaKey = 'mb-0.5 text-xs font-semibold uppercase tracking-[0.14em] text-ink-3';
@@ -113,7 +114,7 @@ export function GameInfoCard({
           <div className="py-2.5">
             <dt className={metaKey}>{t('common.time')}</dt>
             <dd className={gameTime ? metaNumeral : metaText}>
-              {gameTime || t('common.notSet')}
+              {gameTime ? formatClock(gameTime) : t('common.notSet')}
             </dd>
           </div>
           <div className="col-span-full flex items-center gap-3 border-t border-hairline py-2.5">

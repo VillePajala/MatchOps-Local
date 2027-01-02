@@ -288,7 +288,7 @@ describe('PlanQuickView (compact planner)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Away' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByTestId('plan-quick-teams')).toHaveTextContent(`${opponentName} – ${teamName}`);
-    expect(screen.getByTestId('plan-quick-date')).toHaveTextContent('18:00');
+    expect(screen.getByTestId('plan-quick-date')).toHaveTextContent('18.00');
     await waitFor(() => expect(mockGameStore['game-1']).toMatchObject({ gameTime: '18:00', homeOrAway: 'away' }));
     expect(mockGameStore['game-1']).toMatchObject({ homeScore: 1, awayScore: 3 });
   });

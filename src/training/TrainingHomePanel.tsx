@@ -72,6 +72,7 @@ import { STARTER_DRILL_COUNT } from './treenitIntro';
 import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeSheet';
 import { readKeptTheme, writeKeptTheme, type ThemePracticeValues } from './keptThemePractice';
 import { todayIso } from '@/utils/todayIso';
+import { formatClock } from '@/utils/localeFormat';
 
 /** The starter drills' count (kept in treenitIntro.ts, shared with the intro sheet; a test pins it). */
 export { STARTER_DRILL_COUNT };
@@ -665,7 +666,7 @@ export default function TrainingHomePanel({
           <PlanSlotSheet
             t={t}
             locale={locale}
-            title={[capitalized(new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${planning.date}T12:00:00`))), planning.slot.start].join(' ')}
+            title={[capitalized(new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${planning.date}T12:00:00`))), formatClock(planning.slot.start)].join(' ')}
             previous={previousPracticeWithDrills(sessions, planning.date)}
             onUsePrevious={() => {
               const session = sessionFromPrevious(sessions, planning) ?? sessionForSlot(sessions, planning);
@@ -999,7 +1000,7 @@ function AgendaRow({
         <span className={`w-[3px] flex-shrink-0 self-stretch rounded-full ${bar}`} aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-2 tight:flex-wrap tight:gap-y-0">
-            {item.time && <span className={`flex-shrink-0 font-display text-[19px] font-bold leading-none tabular-nums ${accent}`}>{item.time}</span>}
+            {item.time && <span className={`flex-shrink-0 font-display text-[19px] font-bold leading-none tabular-nums ${accent}`}>{formatClock(item.time)}</span>}
             <span
               className={`min-w-0 truncate tight:whitespace-normal tight:overflow-visible tight:break-words text-[16px] leading-snug ${titleMuted ? 'font-medium text-ink-3' : 'font-semibold text-ink'}`}
               data-testid={item.kind === 'session' ? 'session-row-title' : undefined}
