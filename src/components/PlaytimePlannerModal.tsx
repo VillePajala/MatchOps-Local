@@ -1516,6 +1516,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             await clearMovedPlanTexts(sharedDayText);
           }
         } catch (err) {
+          // The tournament refused it: the plan keeps the text, so it is never lost.
+          if (text && planId && activePlanRef.current?.id === planId) {
+            logger.warn('[planner] Kept the day text on the plan', { error: err });
+            updateActivePlan((plan) => ({ ...plan, dayReport: text }));
+            return;
+          }
           logger.error('[planner] Failed to save the shared day text', err);
           showToast(t('planDayReport.saveError', 'Could not save the summary. Try again.'), 'error');
         }

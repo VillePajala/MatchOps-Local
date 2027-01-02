@@ -11,6 +11,7 @@
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import type { Tournament } from '@/types';
 import type { AppState } from '@/types/game';
+import logger from '@/utils/logger';
 import { getTournaments, updateTournament } from '@/utils/tournaments';
 import { createdGameIdsForPlan } from './createFromPlan';
 import type { PlanLinksCollection } from './planLinks';
@@ -83,14 +84,19 @@ export function withoutDayReport(plan: PlaytimePlan): PlaytimePlan {
 
 /**
  * Remove the plans' copies once the tournament holds the text. A plan whose
- * text has changed since it was read is left alone.
+ * text has changed since it was read is left alone. Never throws: the text is
+ * already stored, and a copy that stays behind is only shown joined next time.
  */
 export async function clearMovedPlanTexts(shared: SharedDayText, skipPlanId?: string): Promise<void> {
   for (const [planId, text] of Object.entries(shared.fromPlans)) {
     if (planId === skipPlanId) continue;
-    const plan = await getPlan(planId);
-    if (!plan || plan.dayReport !== text) continue;
-    if (!(await savePlan(withoutDayReport(plan)))) throw new Error('savePlan returned null');
+    try {
+      const plan = await getPlan(planId);
+      if (!plan || plan.dayReport !== text) continue;
+      if (!(await savePlan(withoutDayReport(plan)))) throw new Error('savePlan returned null');
+    } catch (error) {
+      logger.warn('[sharedDayText] a plan kept its copy of the text', { error });
+    }
   }
 }
 

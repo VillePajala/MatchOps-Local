@@ -108,7 +108,14 @@ const PlanDayReportLauncher: React.FC<PlanDayReportLauncherProps> = ({ planId, g
       const next: PlaytimePlan = text && !shared ? { ...rest, dayReport: text } : rest;
       const write = async () => {
         if (shared) {
-          await saveTournamentDayText(shared.tournamentId, text, userId);
+          try {
+            await saveTournamentDayText(shared.tournamentId, text, userId);
+          } catch (error) {
+            // The tournament refused it: the plan keeps the text, so it is never lost.
+            if (!text || !(await savePlan({ ...loaded.plan, dayReport: text }))) throw error;
+            logger.warn('[PlanDayReportLauncher] Kept the day text on the plan', { error });
+            return;
+          }
           // The competition lists keep the whole tournament: a stale one would write the old text back.
           void queryClient.invalidateQueries({ queryKey: queryKeys.tournaments, refetchType: 'all' });
           await clearMovedPlanTexts(shared);

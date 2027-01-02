@@ -12,6 +12,7 @@ import { getPlan, savePlan } from './storage';
 import type { PlaytimePlan } from './types';
 
 jest.mock('@/utils/tournaments', () => ({ getTournaments: jest.fn(), updateTournament: jest.fn() }));
+jest.mock('@/utils/logger', () => ({ __esModule: true, default: { warn: jest.fn(), error: jest.fn() } }));
 jest.mock('./storage', () => ({ getPlan: jest.fn(), savePlan: jest.fn() }));
 
 const plan = (id: string, dayReport?: string, createdAt = '2026-12-01T10:00:00Z') =>
@@ -82,5 +83,11 @@ describe('the day text a plan shares with its tournament', () => {
     expect(savePlan).toHaveBeenCalledTimes(1);
     expect((savePlan as jest.Mock).mock.calls[0][0]).toMatchObject({ id: 'sat' });
     expect((savePlan as jest.Mock).mock.calls[0][0]).not.toHaveProperty('dayReport');
+  });
+
+  it('does not fail when a plan copy cannot be removed: the text is already stored', async () => {
+    (getPlan as jest.Mock).mockResolvedValue(plan('sat', 'Saturday'));
+    (savePlan as jest.Mock).mockResolvedValue(null);
+    await expect(clearMovedPlanTexts({ tournamentId: 't1', fromPlans: { sat: 'Saturday' } })).resolves.toBeUndefined();
   });
 });

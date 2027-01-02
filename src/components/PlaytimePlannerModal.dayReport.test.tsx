@@ -234,4 +234,30 @@ describe('planner: plan report', () => {
     expect(within(dialog).getByTestId('day-report-open-editor')).toHaveTextContent('Uusi teksti.');
     expect(mockSavePlan).not.toHaveBeenCalledWith(expect.objectContaining({ dayReport: expect.anything() }));
   });
+
+  /** @critical a tournament that cannot be saved must not cost the coach the text */
+  it('keeps the text on the plan when the tournament cannot be saved', async () => {
+    mockTournaments = [{ id: 't1', name: 'Cup' }];
+    mockUpdateTournament.mockResolvedValueOnce(null);
+    mockGames.game_1_a = { ...(mockGames.game_1_a as object), gameStatus: 'gameEnd', homeScore: 3, awayScore: 1, tournamentId: 't1' };
+    mockGames.game_2_b = { ...(mockGames.game_2_b as object), tournamentId: 't1' };
+    await openPlanSettings();
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('planner-day-report'));
+    });
+    const dialog = await screen.findByTestId('plan-day-report');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByTestId('day-report-open-editor'));
+    });
+    await act(async () => {
+      fireEvent.change(within(dialog).getByTestId('day-report-text'), { target: { value: 'Tärkeä teksti.' } });
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByTestId('day-report-save'));
+    });
+    await waitFor(
+      () => expect(mockSavePlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'cup', dayReport: 'Tärkeä teksti.' })),
+      { timeout: 3000 },
+    );
+  });
 });
