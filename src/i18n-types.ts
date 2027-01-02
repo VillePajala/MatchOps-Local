@@ -1851,7 +1851,6 @@ export type TranslationKey =
   | 'loadGameModal.deleteConfirm'
   | 'loadGameModal.deleteConfirmTitle'
   | 'loadGameModal.deleteMenuItem'
-  | 'loadGameModal.deleteWarning'
   | 'loadGameModal.errors.cannotDeleteDefault'
   | 'loadGameModal.errors.createGameFailed'
   | 'loadGameModal.errors.deleteFailedCatch'

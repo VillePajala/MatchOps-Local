@@ -155,9 +155,16 @@ export function useLoadGameController({ onEnterMatch, onActiveGameDeleted, flush
       setIsGameDeleting(true);
       setProcessingGameId(gameId);
       try {
-        // The live match's last edits belong to what an undo brings back.
-        if (currentGameIdQuery.data === gameId) await flushLiveMatch?.().catch(() => undefined);
-        const forUndo = await readGameForUndo(gameId, userId);
+        // The live match's last edits belong to what an undo brings back: if they
+        // could not be saved, offer no undo rather than an older version.
+        let lastEditsSaved = true;
+        if (currentGameIdQuery.data === gameId) {
+          await flushLiveMatch?.().catch((error) => {
+            lastEditsSaved = false;
+            logger.warn('[useLoadGameController] last edits not saved before delete, no undo offered:', error);
+          });
+        }
+        const forUndo = lastEditsSaved ? await readGameForUndo(gameId, userId) : null;
         // The game and what only exists because of it (anchor, planned subs,
         // plan link, voice clips) - shared with basic Home's "Poista".
         const deletedGameId = await deleteGameWithCleanup(gameId, userId);

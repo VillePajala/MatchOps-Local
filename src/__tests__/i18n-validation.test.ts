@@ -1023,8 +1023,9 @@ describe('Translation File Validation', () => {
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
-      // A new practice from a theme has its own button: +training.suggest.create. 5743.
-      expect(enKeys.length).toBe(5743);
+      // A new practice from a theme has its own button: +training.suggest.create. 5738.
+      // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
+      expect(enKeys.length).toBe(5742);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1366,8 +1367,9 @@ describe('Translation File Validation', () => {
       // Players and single changes in the one-match plan: +19 firstPlan.*, +2 subs.*, -2 (the way to the full planner, the rotation sheet). 5726.
       // Robot coaches, round 2: +7 -5 firstPlan.*, +1 plannedMinutes.neverThere, +3 attendance.evenOut*. 5732.
       // All shirt numbers on one list: +taso.numbersTitle, sameNumber, numbersPartlySaved. 5735.
-      // A new practice from a theme has its own button: +training.suggest.create. 5743.
-      expect(fiKeys.length).toBe(5743);
+      // A new practice from a theme has its own button: +training.suggest.create. 5738.
+      // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
+      expect(fiKeys.length).toBe(5742);
     });
   });
 });

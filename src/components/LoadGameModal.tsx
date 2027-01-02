@@ -756,7 +756,6 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
         isOpen={showDeleteConfirm}
         title={t('loadGameModal.deleteConfirmTitle', 'Delete Game')}
         message={t('loadGameModal.deleteConfirm', 'The saved game "{{gameName}}" is deleted.', { gameName: gameToDelete?.name || '' })}
-        warningMessage={t('loadGameModal.deleteWarning', 'This action is permanent and cannot be undone.')}
         onConfirm={handleDeleteConfirmed}
         onCancel={() => {
           setShowDeleteConfirm(false);

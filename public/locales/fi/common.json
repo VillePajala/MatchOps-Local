@@ -1053,7 +1053,6 @@
     "deleteButtonTooltip": "Poista tallennettu peli",
     "deleteConfirm": "Tallennettu ottelu \"{{gameName}}\" poistetaan.",
     "deleteConfirmTitle": "Poistetaanko ottelu?",
-    "deleteWarning": "Tämä toiminto on pysyvä eikä sitä voi perua.",
     "noSavedGames": "Tallennettuja pelejä ei löytynyt.",
     "closeButton": "Sulje",
     "exportAllJsonButton": "JSON",
