@@ -8,7 +8,8 @@ import { useAppLanguage } from '@/hooks/useAppLanguage';
 // and calling updateAppSettings could cause DataStore conflicts when switching modes.
 import { type SetupProgress } from '@/components/RecommendedSetupCard';
 import type { HomeSummary } from '@/utils/homeSummary';
-import { HomeDashboard, HomeTeamScopeSelect, HomeSeasonHero, HomeStatsEmpty, HomeStatsHero, HomeTeamsCard, HomeClubCard, HomeIcon, HOME_CARD, HOME_FOCUS, formatDayMonth, DayReportPromptRow } from '@/components/HomeDashboard';
+import { HomeDashboard, HomeTeamScopeSelect, HomeIcon, HOME_CARD, HOME_FOCUS, DayReportPromptRow } from '@/components/HomeDashboard';
+import { HomeClubCard, HomeCompetitionsCard, HomeSeasonHero, HomeStatsEmpty, HomeStatsHero, HomeStatsLinks, HomeTeamsCard } from '@/components/HomeTabCards';
 import { primaryButtonLargeStyle, subtextStyle } from '@/styles/modalStyles';
 import BottomSheet from '@/components/BottomSheet';
 import { EmptyCard, FailedCard } from '@/components/StateCards';
@@ -19,7 +20,6 @@ import PlanDayReportLauncher from '@/components/PlanDayReportLauncher';
 import PlannedMinutesModal, { plannedGamesText } from '@/components/PlannedMinutesModal';
 import { usePlannedMinutesCount } from '@/hooks/usePlannedMinutes';
 import { useDataStore } from '@/hooks/useDataStore';
-import type { HomeCompetition } from '@/utils/homeSummary';
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { APP_VERSION } from '@/config/constants';
 import { commonClubName } from '@/utils/homeTeamScope';
@@ -121,12 +121,25 @@ const ROW_CHEVRON = <HiOutlineChevronRight className="w-4 h-4 flex-shrink-0 text
 const ROW_ADD = <HomeIcon name="plus" className="h-[18px] w-[18px] flex-shrink-0 text-ink-3" strokeWidth={2} />;
 const ROW_EXTERNAL = <HiOutlineArrowTopRightOnSquare className="w-[18px] h-[18px] flex-shrink-0 text-ink-3" aria-hidden="true" />;
 
+/** Rows with their icon on a round plate, and a little taller (the Seura, Kilpailut and Tilastot tabs). */
+const RowDiscs = React.createContext(false);
+
 /** The container that makes a run of rows one object instead of several. */
-const HomeGroup: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className={`${HOME_CARD} flex flex-col`}>
-    {children}
-  </div>
+const HomeGroup: React.FC<{ children: React.ReactNode; discs?: boolean }> = ({ children, discs = false }) => (
+  <RowDiscs.Provider value={discs}>
+    <div className={`${HOME_CARD} flex flex-col`}>
+      {children}
+    </div>
+  </RowDiscs.Provider>
 );
+
+/** A row's leading icon, as its group draws it. */
+const HomeRowIcon: React.FC<{ icon: RowIcon }> = ({ icon: Icon }) =>
+  React.useContext(RowDiscs) ? (
+    <span className="s1-disc my-3 -mx-1 self-center" aria-hidden="true"><Icon className="h-[21px] w-[21px]" /></span>
+  ) : (
+    <Icon className={ROW_ICON} aria-hidden="true" />
+  );
 
 type RowIcon = React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
@@ -142,7 +155,7 @@ const HomeRow: React.FC<{
   count?: number;
   /** One short line under the label saying what is behind the row. */
   subtitle?: string;
-}> = ({ icon: Icon, label, onClick, disabled, testId, trailing, count, subtitle }) => (
+}> = ({ icon, label, onClick, disabled, testId, trailing, count, subtitle }) => (
   <button
     type="button"
     onClick={onClick}
@@ -150,7 +163,7 @@ const HomeRow: React.FC<{
     data-testid={testId}
     className={`${ROW_BASE} ${disabled ? ROW_OFF : ROW_ON}`}
   >
-    <Icon className={ROW_ICON} aria-hidden="true" />
+    <HomeRowIcon icon={icon} />
     <span className={ROW_RULE}>
       {subtitle ? (
         <span className="min-w-0 flex-1">
@@ -167,9 +180,9 @@ const HomeRow: React.FC<{
 );
 
 /** Same row, for a destination outside the app. The corner icon is honest. */
-const HomeLinkRow: React.FC<{ icon: RowIcon; label: string; subtitle?: string; href: string }> = ({ icon: Icon, label, subtitle, href }) => (
+const HomeLinkRow: React.FC<{ icon: RowIcon; label: string; subtitle?: string; href: string }> = ({ icon, label, subtitle, href }) => (
   <a href={href} target="_blank" rel="noopener noreferrer" className={`${ROW_BASE} ${ROW_ON}`}>
-    <Icon className={ROW_ICON} aria-hidden="true" />
+    <HomeRowIcon icon={icon} />
     <span className={ROW_RULE}>
       {subtitle ? (
         <span className="min-w-0 flex-1">
@@ -231,16 +244,6 @@ const StepBadge: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="flex-shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">{children}</span>
 );
 
-/**
- * The subtitle under a Kilpailut row: the league or tournament it is about
- * ("IPS Talviturnaus · 28.2." - a tournament's date is the point of it).
- */
-const competitionSubtitle = (c: HomeCompetition | null | undefined, withDate: boolean): string | undefined => {
-  if (!c) return undefined;
-  const date = withDate && c.startDate ? formatDayMonth(c.startDate) : '';
-  return date ? `${c.name} · ${date}` : c.name;
-};
-
 type HomeTabId = 'games' | 'training' | 'team' | 'seasons' | 'stats';
 /** The tab bar's order, which swiping follows. */
 const HOME_TAB_ORDER: HomeTabId[] = ['games', 'team', 'seasons', 'stats'];
@@ -297,6 +300,8 @@ interface StartScreenProps {
   onViewStatsTab?: (tab: 'season' | 'tournament' | 'overall' | 'player') => void;
   /** Tilastot's "Joukkueet" rows: that team's stats ('' = games naming no team). */
   onViewTeamStats?: (teamId: string) => void;
+  /** A league or tournament on Kilpailut: its own stats. */
+  onViewCompetitionStats?: (kind: 'season' | 'tournament', id: string) => void;
   /** Kilpailut's "Sarjat / Turnaukset" rows with none yet: the add sheet. */
   onAddCompetition?: (kind: 'season' | 'tournament') => void;
   /** Gear sheet: direct sign out (cloud mode only). */
@@ -399,6 +404,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
   onViewStats,
   onViewStatsTab,
   onViewTeamStats,
+  onViewCompetitionStats,
   onAddCompetition,
   onSignOut,
   onOpenSettings,
@@ -924,6 +930,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   never the Pelit / Tilastot team choice (that one is homeStatsSummary). */}
               <HomeClubCard
                 title={clubName ?? t('startScreen.tabTeam', 'Club')}
+                kitColors={(teamScopeOptions ?? []).map((team) => team.color)}
                 counts={counts}
                 vuosi={homeSummary?.vuosi ?? null}
                 onPlayers={onManageRoster}
@@ -936,7 +943,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               <p className="px-1 pt-1.5 text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">
                 {t('startScreen.clubSectionCoaching', 'Coaching')}
               </p>
-              <HomeGroup>
+              <HomeGroup discs>
                 <HomeRow
                   icon={HiOutlineClipboardDocumentList}
                   label={t('startScreen.rowTraining', 'Warmup Plan')}
@@ -974,15 +981,14 @@ const StartScreen: React.FC<StartScreenProps> = ({
             </>
           ) : activeTab === 'seasons' ? (
             /* Competitions panel (owner, 2026-11-19): a SHORT overview, never a
-               second list - the season hero with its form strip, then one row
-               each for leagues and tournaments naming the one that matters
-               now. The rows open the managers; the page stays one screen tall
-               however many competitions there are. */
+               full list - the season hero, then a card each for leagues and
+               tournaments with the results of the few that matter now. A card's
+               header opens the manager, so the tab stays short however many
+               competitions there are. */
             <>
               {dashboardOn && homeSummary && (
                 <HomeSeasonHero
                   vuosi={homeSummary.vuosi}
-                  recent={homeSummary.recent}
                   onOpen={onViewStatsTab ? () => onViewStatsTab('overall') : onViewStats}
                   t={t}
                 />
@@ -990,6 +996,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               {!counts?.seasons && !counts?.tournaments && homeDataState}
               {noCompetitionsYet ? (
                 <EmptyCard
+                  hero
                   icon={HiOutlineTrophy}
                   title={t('startScreen.emptyCompetitionsTitle', 'No leagues or tournaments yet')}
                   body={t('startScreen.emptyCompetitions', 'Stats add up by league and by tournament.')}
@@ -1010,51 +1017,42 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   testId="home-competitions-empty"
                 />
               ) : (
-              <HomeGroup>
-                {/* With none yet, a row offers adding one instead of a dead 0. */}
-                {counts?.seasons === 0 ? (
-                  <HomeRow
-                    icon={HiOutlineCalendarDays}
-                    label={t('seasonTournamentModal.seasons', 'Leagues')}
-                    subtitle={t('seasonTournamentModal.addSeason', 'Add League')}
-                    onClick={onAddCompetition ? () => onAddCompetition('season') : onManageSeasons}
-                    disabled={!onAddCompetition && !onManageSeasons}
-                    trailing={ROW_ADD}
-                    testId="home-seasons-row"
-                  />
-                ) : (
-                  <HomeRow
-                    icon={HiOutlineCalendarDays}
-                    label={t('seasonTournamentModal.seasons', 'Leagues')}
-                    count={counts?.seasons}
-                    subtitle={competitionSubtitle(competitions?.featuredSeason, false)}
-                    onClick={onManageSeasons}
-                    disabled={!onManageSeasons}
-                    testId="home-seasons-row"
-                  />
-                )}
-                {counts?.tournaments === 0 ? (
-                  <HomeRow
-                    icon={HiOutlineTrophy}
-                    label={t('seasonTournamentModal.tournaments', 'Tournaments')}
-                    subtitle={t('seasonTournamentModal.addTournament', 'Add Tournament')}
-                    onClick={onAddCompetition ? () => onAddCompetition('tournament') : onManageTournaments}
-                    disabled={!onAddCompetition && !onManageTournaments}
-                    trailing={ROW_ADD}
-                    testId="home-tournaments-row"
-                  />
-                ) : (
-                  <HomeRow
-                    icon={HiOutlineTrophy}
-                    label={t('seasonTournamentModal.tournaments', 'Tournaments')}
-                    count={counts?.tournaments}
-                    subtitle={competitionSubtitle(competitions?.featuredTournament, true)}
-                    onClick={onManageTournaments}
-                    disabled={!onManageTournaments}
-                    testId="home-tournaments-row"
-                  />
-                )}
-              </HomeGroup>
+                ([
+                  ['season', t('seasonTournamentModal.seasons', 'Leagues'), t('seasonTournamentModal.addSeason', 'Add League'), HiOutlineCalendarDays, counts?.seasons, competitions?.shownSeasons, onManageSeasons, 'home-seasons-row'],
+                  ['tournament', t('seasonTournamentModal.tournaments', 'Tournaments'), t('seasonTournamentModal.addTournament', 'Add Tournament'), HiOutlineTrophy, counts?.tournaments, competitions?.shownTournaments, onManageTournaments, 'home-tournaments-row'],
+                ] as const).map(([kind, title, addLabel, Icon, count, shown, onManage, testId]) =>
+                  // With none yet, a row offers adding one instead of a dead 0.
+                  count === 0 ? (
+                    <HomeGroup key={kind} discs>
+                      <HomeRow
+                        icon={Icon}
+                        label={title}
+                        subtitle={addLabel}
+                        onClick={onAddCompetition ? () => onAddCompetition(kind) : onManage}
+                        disabled={!onAddCompetition && !onManage}
+                        trailing={ROW_ADD}
+                        testId={testId}
+                      />
+                    </HomeGroup>
+                  ) : (
+                    <HomeCompetitionsCard
+                      key={kind}
+                      kind={kind}
+                      title={title}
+                      icon={Icon}
+                      count={count}
+                      items={shown ?? []}
+                      onOpenAll={onManage}
+                      // Nothing played in it yet: no stats to show, so the manager.
+                      onOpenItem={(item) =>
+                        item.record.gamesPlayed > 0 && onViewCompetitionStats ? onViewCompetitionStats(kind, item.id) : onManage?.()
+                      }
+                      locale={language}
+                      testId={testId}
+                      t={t}
+                    />
+                  ),
+                )
               )}
             </>
           ) : activeTab === 'stats' ? (
@@ -1085,24 +1083,25 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 </>
               )}
               {!hasSavedGames && (homeDataStatus === 'ready' ? <HomeStatsEmpty t={t} /> : homeDataState)}
-              {/* The four stats views as ONE grouped list (owner, 2026-11-19),
-                  topping up a player's record as its last row - a stats task
-                  that works before the first recorded match too. */}
-              {(hasSavedGames || externalGameRow) && <HomeGroup>
-                {hasSavedGames && ([
-                  ['season', t('startScreen.statsSeason', 'League stats'), HiOutlineCalendarDays],
-                  ['tournament', t('startScreen.statsTournament', 'Tournament stats'), HiOutlineTrophy],
-                  ['overall', t('startScreen.statsOverall', 'Overall stats'), HiOutlineChartBar],
-                  ['player', t('startScreen.statsPlayer', 'Player stats'), HiOutlineUserCircle],
-                ] as const).map(([tab, label, Icon]) => (
-                  <HomeRow
-                    key={tab}
-                    icon={Icon}
-                    label={label}
-                    onClick={onViewStatsTab ? () => onViewStatsTab(tab) : onViewStats}
-                    testId={`home-stats-${tab}`}
-                  />
-                ))}
+              {/* The four stats views two by two (owner, 2027-01-02), then the
+                  planned playing times and topping up a player's record - a
+                  stats task that works before the first recorded match too. */}
+              {hasSavedGames && (
+                <HomeStatsLinks
+                  links={([
+                    ['season', t('startScreen.statsSeason', 'League stats'), HiOutlineCalendarDays],
+                    ['tournament', t('startScreen.statsTournament', 'Tournament stats'), HiOutlineTrophy],
+                    ['overall', t('startScreen.statsOverall', 'Overall stats'), HiOutlineChartBar],
+                    ['player', t('startScreen.statsPlayer', 'Player stats'), HiOutlineUserCircle],
+                  ] as const).map(([id, label, icon]) => ({
+                    id,
+                    label,
+                    icon,
+                    onClick: onViewStatsTab ? () => onViewStatsTab(id) : onViewStats,
+                  }))}
+                />
+              )}
+              {(hasSavedGames || externalGameRow) && <HomeGroup discs>
                 {hasSavedGames && (
                   <PlannedMinutesHomeRow
                     teamScope={teamScope ?? 'all'}

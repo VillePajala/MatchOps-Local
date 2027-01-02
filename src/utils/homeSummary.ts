@@ -15,7 +15,7 @@ import { DEFAULT_GAME_ID } from '@/config/constants';
 import { filterGameIds } from '@/components/GameStatsModal/utils/gameFilters';
 import { getClubSeasonForDate } from './clubSeason';
 import { resolveGameResult, withGameSide, type GameResult, type GameSide } from './gameResult';
-import { computeTeamRecord, type TeamRecord } from './teamRecord';
+import { computeCompetitionRecord, computeTeamRecord, type TeamRecord } from './teamRecord';
 import { countsAsPlayed, hasBeenPlayed, hasTimerProgress, isNeverStarted, isUnderWay } from './matchPlayedDefault';
 import { periodEndSeconds } from './matchStructure';
 import { daysBetween } from './todayIso';
@@ -258,6 +258,8 @@ export interface HomeUpcomingGame {
 export interface HomeVuosi extends TeamRecord {
   /** Club-season label, e.g. "24/25". */
   label: string;
+  /** The last five results of the SAME games as the record (played, no friendlies), newest first. */
+  form?: GameResult[];
 }
 
 export interface HomeResumeGame {
@@ -357,6 +359,10 @@ export interface HomeCompetition extends CompetitionCardItem {
   id: string;
   games: number;
   goals: number;
+  /** Wins, draws and losses of its played games - the same figures as the manager's card. */
+  record: TeamRecord;
+  /** Today or still to come (a tournament's date leaf is amber then). */
+  ahead: boolean;
 }
 
 export interface HomeSummary {
@@ -399,17 +405,17 @@ export interface HomeSummary {
   /** The same games split home / away - the card's view when only one team played. */
   homeAway?: { home: TeamRecord; away: TeamRecord } | null;
   /**
-   * The active (not archived) leagues and tournaments, newest first - where
-   * the Kilpailut rows' featured league / tournament comes from. Absent until
-   * the entity data has loaded.
+   * The active (not archived) leagues and tournaments, newest first, and the
+   * few Kilpailut shows with their results. Absent until the entity data has
+   * loaded.
    */
   competitions?: {
     seasons: HomeCompetition[];
     tournaments: HomeCompetition[];
-    /** The league Kilpailut names under its "Sarjat" row - see `featuredCompetition`. */
-    featuredSeason: HomeCompetition | null;
-    /** The tournament Kilpailut names under its "Turnaukset" row. */
-    featuredTournament: HomeCompetition | null;
+    /** The leagues on Kilpailut's "Sarjat" card - see `shownCompetitions`. */
+    shownSeasons: HomeCompetition[];
+    /** The tournaments on its "Turnaukset" card. */
+    shownTournaments: HomeCompetition[];
   };
   /** Every played game in scope (not capped like `recent`) - the basic Home's "Pelatut pelit · N". */
   playedCount?: number;
@@ -579,7 +585,7 @@ export function buildHomeSummary(
         }
       }
     }
-    vuosi = { label, ...computeTeamRecord(seasonGames) };
+    vuosi = { label, ...computeTeamRecord(seasonGames), form: lastResults(seasonGames) };
 
     // Per team, over the SAME games as the record above (same season, team
     // scope, played-only, no friendlies), so the rows add up to the hero.
@@ -591,14 +597,10 @@ export function buildHomeSummary(
       else byTeam.set(key, [g]);
     }
     teamRecords = Array.from(byTeam, ([teamId, teamGames]) => {
-      const newestFirst = teamGames
-        .map((g): [string, AppState] => ['', g])
-        .sort(compareNewestFirst)
-        .map(([, g]) => g);
       return {
         teamId,
-        fallbackName: newestFirst[0]?.teamName || '',
-        form: newestFirst.slice(0, 5).map((g) => resolveGameResult(g)),
+        fallbackName: newestFirst(teamGames)[0]?.teamName || '',
+        form: lastResults(teamGames),
         ...computeTeamRecord(teamGames),
       };
     }).sort((a, b) => b.gamesPlayed - a.gamesPlayed || a.fallbackName.localeCompare(b.fallbackName));
@@ -846,13 +848,13 @@ export function buildHomeSummary(
     homeAway,
     competitions: opts.seasons || opts.tournaments
       ? (() => {
-          const seasons = activeCompetitions(opts.seasons ?? [], all, 'seasonId');
-          const tournaments = activeCompetitions(opts.tournaments ?? [], all, 'tournamentId');
+          const seasons = activeCompetitions(opts.seasons ?? [], all, 'seasonId', opts.today);
+          const tournaments = activeCompetitions(opts.tournaments ?? [], all, 'tournamentId', opts.today);
           return {
             seasons,
             tournaments,
-            featuredSeason: featuredCompetition(seasons, 'season', opts.today),
-            featuredTournament: featuredCompetition(tournaments, 'tournament', opts.today),
+            shownSeasons: shownCompetitions(seasons, 'season', opts.today),
+            shownTournaments: shownCompetitions(tournaments, 'tournament', opts.today),
           };
         })()
       : undefined,
@@ -861,6 +863,15 @@ export function buildHomeSummary(
     ...(basicCard ? { basicCard, missingResult, hasLaterMatch } : {}),
   };
 }
+
+const newestFirst = (games: AppState[]): AppState[] =>
+  games
+    .map((g): [string, AppState] => ['', g])
+    .sort(compareNewestFirst)
+    .map(([, g]) => g);
+
+/** The last five results, newest first. */
+const lastResults = (games: AppState[]): GameResult[] => newestFirst(games).slice(0, 5).map((g) => resolveGameResult(g));
 
 /**
  * The not-archived leagues or tournaments as Home cards, ordered as the
@@ -872,6 +883,7 @@ function activeCompetitions(
   list: Array<Season | Tournament>,
   games: SavedGamesCollection,
   key: 'seasonId' | 'tournamentId',
+  today: string,
 ): HomeCompetition[] {
   return list
     .filter((c) => !c.archived)
@@ -899,12 +911,14 @@ function activeCompetitions(
         series: 'series' in c ? c.series : undefined,
         games: linked.length,
         goals: linked.reduce((sum, g) => sum + (g.gameEvents?.filter((e) => e.type === 'goal').length ?? 0), 0),
+        record: computeCompetitionRecord(linked),
+        ahead: (c.endDate || c.startDate || '').slice(0, 10) >= today,
       };
     });
 }
 
 /**
- * The one league or tournament Kilpailut names in its row's subtitle.
+ * The league or tournament that matters most now: first on its Kilpailut card.
  *
  * League: the one running today (started, not ended), else the latest one that
  * has started, else the first listed. Tournament: the one on today, else the
@@ -932,6 +946,37 @@ export function featuredCompetition(
     if (ahead.length > 0) return ahead[ahead.length - 1];
   }
   return items.find(started) ?? items[0] ?? null;
+}
+
+/** Kilpailut shows a few with their results; its header's count and tap lead to all of them. */
+const SHOWN_LEAGUES = 3;
+const SHOWN_TOURNAMENTS = 2;
+
+/**
+ * The few leagues or tournaments on a Kilpailut card, the one that matters most
+ * now first (`featuredCompetition`).
+ *
+ * Leagues: then the others that have results, then the rest. Tournaments: then
+ * the latest one already behind the coach, for its result, else the next one.
+ */
+export function shownCompetitions(
+  items: HomeCompetition[],
+  kind: 'season' | 'tournament',
+  today: string,
+): HomeCompetition[] {
+  const first = featuredCompetition(items, kind, today);
+  if (!first) return [];
+  const rest = items.filter((c) => c !== first);
+  if (kind === 'season') {
+    const played = rest.filter((c) => c.record.gamesPlayed > 0);
+    return [first, ...played, ...rest.filter((c) => c.record.gamesPlayed === 0)].slice(0, SHOWN_LEAGUES);
+  }
+  const day = (c: HomeCompetition) => c.startDate?.slice(0, 10) ?? '';
+  // `rest` is newest first: the first started one is the latest, the last future one the nearest.
+  const behind = rest.filter((c) => !!day(c) && day(c) <= today);
+  const future = rest.filter((c) => day(c) > today).reverse();
+  const undated = rest.filter((c) => !day(c));
+  return [first, ...behind.slice(0, 1), ...future, ...behind.slice(1), ...undated].slice(0, SHOWN_TOURNAMENTS);
 }
 
 /** The same calendar day a year earlier (29 February clamps to the 28th). */

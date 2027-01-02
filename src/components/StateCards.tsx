@@ -26,6 +26,8 @@ interface StateCardProps {
   action?: StateCardAction;
   /** Already inside a card or a sheet: the same content without its own surface. */
   plain?: boolean;
+  /** The card is the whole view (an empty Home tab): the hero surface, a bigger icon and title. */
+  hero?: boolean;
   testId?: string;
 }
 
@@ -49,10 +51,14 @@ const StateCard: React.FC<
     children?: React.ReactNode;
     role?: 'alert';
   }
-> = ({ icon: Icon, iconTone, title, body, action, secondAction, children, plain, testId, role }) => (
-  <div className={`${plain ? '' : cardStyle} ${LAYOUT} px-5! py-6!`} role={role} data-testid={testId}>
-    {Icon && <Icon className={`h-9 w-9 ${iconTone}`} aria-hidden="true" />}
-    <h3 className="max-w-full text-balance break-words font-display text-[22px] font-bold leading-tight text-ink">{title}</h3>
+> = ({ icon: Icon, iconTone, title, body, action, secondAction, children, plain, hero, testId, role }) => (
+  <div className={`${plain ? '' : hero ? 's1-hero s1-hero-quiet' : cardStyle} ${LAYOUT} px-5! py-6!`} role={role} data-testid={testId}>
+    {Icon && (hero ? (
+      <span className="s1-disc h-19! w-19!" aria-hidden="true"><Icon className="h-10 w-10" /></span>
+    ) : (
+      <Icon className={`h-9 w-9 ${iconTone}`} aria-hidden="true" />
+    ))}
+    <h3 className={`max-w-full text-balance break-words font-display ${hero ? 'text-[1.75rem]' : 'text-[22px]'} font-bold leading-tight text-ink`}>{title}</h3>
     {body && <p className={`${subtextStyle} max-w-[34ch] text-balance`}>{body}</p>}
     {action && <ActionButton action={action} className={`${primaryButtonStyle} w-full`} />}
     {secondAction && <ActionButton action={secondAction} className={`${secondaryButtonStyle} w-full`} />}

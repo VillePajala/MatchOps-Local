@@ -50,6 +50,7 @@ type LiftedHandlerProps =
   | 'onViewStats'
   | 'onViewStatsTab'
   | 'onViewTeamStats'
+  | 'onViewCompetitionStats'
   | 'onAddCompetition'
   | 'onManageRoster'
   | 'onManageTeams'
@@ -239,6 +240,8 @@ export default function StartScreenLiftedBridge({ onSetupModalsClosed, layoutNot
       // Tilastot's "Joukkueet" rows: overall stats with that team's filter
       // set ('' = the games naming no team, the stats filter's 'legacy').
       onViewTeamStats={(teamId) => openClubStatsToTab('overall', { teamId: teamId || 'legacy' })}
+      // Kilpailut's rows: that league's or tournament's own stats.
+      onViewCompetitionStats={(kind, competitionId) => openClubStatsToTab(kind, { competitionId })}
       onManageRoster={() => setIsRosterModalOpen(true)}
       onManageTeams={() => setIsTeamManagerOpen(true)}
       onManagePersonnel={() => setIsPersonnelManagerOpen(true)}
