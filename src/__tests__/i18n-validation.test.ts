@@ -1026,7 +1026,8 @@ describe('Translation File Validation', () => {
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
       // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
-      expect(enKeys.length).toBe(5739);
+      // Texts that nothing in the app used any more: -720. 5019.
+      expect(enKeys.length).toBe(5019);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1371,7 +1372,8 @@ describe('Translation File Validation', () => {
       // A new practice from a theme has its own button: +training.suggest.create. 5738.
       // Undo in more places: +4 deletedGame.*, +lineup.filled, -loadGameModal.deleteWarning. 5742.
       // Player statistics open with the list: +playerStats.allPlayers, byGame, -5 (player picker, metric menu, log title). 5739.
-      expect(fiKeys.length).toBe(5739);
+      // Texts that nothing in the app used any more: -720. 5019.
+      expect(fiKeys.length).toBe(5019);
     });
   });
 });
